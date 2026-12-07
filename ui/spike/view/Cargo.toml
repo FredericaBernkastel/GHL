@@ -2,6 +2,7 @@
 name = "spike-view"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "A view of the display's own size (2560x1440 cells): what a frame costs from each holder of the state, by read-back and upload or drawn from the engine's own buffers on a shared device"
 
 [dependencies]

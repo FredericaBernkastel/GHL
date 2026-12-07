@@ -2,6 +2,7 @@
 name = "schedbench"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "CPU micro-benchmark for the gate-order study: networks in two gate orders, with and without pins, built as GHL builds them (a copy of depthbench)"
 build = "build.rs"
 

@@ -2,6 +2,7 @@
 name = "bitslice-bench"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "CPU micro-benchmark: byte-per-cell LUT step vs bit-sliced u64 step (Hutton32b)"
 
 [dependencies]

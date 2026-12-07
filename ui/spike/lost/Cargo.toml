@@ -2,6 +2,7 @@
 name = "spike-lost"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "What a lost graphics device costs a run (ui/spec.html, work eng-device-lost): a device lost under a universe and under a session that the GPU holds, and what is left, how long the way back takes"
 
 [dependencies]

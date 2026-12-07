@@ -1,8 +1,6 @@
 # GHL: Racing HashLife Against Bit-Sliced Plain-Cell Engines for Exact Cellular Automata on the CPU and GPU
 
-**Liserotte W.** <bernkastel.frederica@protonmail.com> (independent researcher) · **Claude Fable 5.2**
-
-**Code and data**: <https://github.com/FredericaBernkastel/GHL>. Every file this paper names lies in that repository or in one it includes as a submodule, each at a fixed commit: Golly's own repository at the commit of Golly 5.1 [\[1\]] (`research/golly`), the Rule Table Repository [\[2\]] (`research/ruletablerepository`) and Hutton32-Computer [\[3\]] (`research/hutton32-computer`), which hold the patterns and rule tables of Golly, of other authors and of the 32-state machines. The online version links each file to its path, and in print a file is found there by its name.
+**Liserotte W.** <bernkastel.frederica@protonmail.com> (independent researcher)
 
 **Abstract**: HashLife, as envisioned by Bill Gosper, advances cellular automata by memoizing the futures of recurring quadtree nodes. On content without recurrence, engines stepping every cell prevail by several orders of magnitude. The faster kind depends on content and run length and may change mid-run. I present GHL, a generalized algorithm portfolio for the radius-1 multistate rules that forgoes predicting the winner: it races a HashLife recursion against plain-cell engines started from the same state, keeping the first to finish. All engines are exact, each shortcut being an instance of a single locality property of the rule, so whichever finishes first holds the answer. A universal compiler transforms rule tables into Boolean gate networks, synthesized GPU kernels, verified on every neighbourhood, evaluated bit-sliced. Plain cells run on sparse CPU tiles that simulate only changed areas; GPU active tiles advance multiple generations per dispatch, skip tiles whose surroundings repeat, and follow precomputed light-cone regions. On one desktop computer GHL outruns Golly 5.1 in its best configuration on all 56 cases of a benchmark suite, by a median factor of 2.3x on the CPU alone, 3.0x with the GPU, at least 10x on 18 cases and by over 1,000x on large dense universes of non-repeating content.
 
@@ -12,8 +10,11 @@
 
 ![GHL at a glance](research/figures/ghl_overview.svg)
 
-**Fig. 1.** GHL at a glance. The top strip defines the terms: the universe as a quadtree of tiles; a run as a race of three exact engines, ended by the first finisher; the memo of the HashLife recursion; plain cells on CPU and GPU; the rule as a circuit. (1) Six universes of the evaluation: [`advanced counter v2.rle`], [`squares.rle`], [`chaotic.rle`], [`lotr1.ANSI-1M.rle`], [`Unit-Life-Cell-512x512.rle`], and a random soup of Life of 2048 × 2048 cells (density one half, seed 1, from `life-soup` of [`overview.rs`]). (2) The rule as a circuit: a hand-written, optimised 367-gate network of Hutton32b, drawn in full while evaluating 32 cells of [`squares.rle`], above Life's adder tree (further optimisation yields the 317 gates of Table I). (3) The host recursion's memo, from an engine run: [`squares.rle`] as the quadtree held, with the tiles one 8-generation step had to compute; a node that step missed, as IDs and as memo entry; the memo tables, slot by slot; the missed windows, stepped in registers at the floor; and the light cone, which tells the host what each GPU dispatch must step, on the R-pentomino (five cells, in `beam` of [`figdata.rs`]) growing without end under the rule Life without death. (4) GPU active tiles on 2 × 2 copies of [`Unit-Life-Cell-512x512.rle`] in one epoch of 32 dispatches of 16 generations: the dispatches that stepped each tile; one workgroup's 16 generations, lane by lane; and the evaluation GPU as a block diagram with measured bandwidth on every link, the plain kernel at the memory-bus limit. (5) Why a floor: GPU-measured rates of brute force, table probe and insert price a probe in cell-updates and so fix the smallest window whose hit saves more than a probe costs, the floor of the GPU memo table of Section IX-B; beside them, GHL against Golly 5.1 on twelve cases, Golly in its fastest configuration except on one row timing its HashLife on the soup `soup:2048:1` of the suite ([`vs_golly_suite.tsv`]). Four cases lie outside the suite of Section VII ([`vs_golly_panel5.tsv`]): the first period of the ROM [`lotr1.ANSI-1M.rle`], its second period alone, and two sparse universes of 2,304 copies, [`sparse100k.mc`] and [`sparse_ulc.mc`]. Golly wins only the ROM's second period, against CPU-only GHL (0.13×): its memo already holds the first period, which GHL's winning plain cells step again. All panels are computed from engine runs and measurement logs.
+**Fig. 1.** GHL at a glance. The top strip defines the terms: the universe as a quadtree of tiles; a run as a race of three exact engines, ended by the first finisher; the memo of the HashLife recursion; plain cells on CPU and GPU; the rule as a circuit.
 
+**Code and data**: <https://github.com/FredericaBernkastel/GHL>. Every file this paper names lies in that repository or in one it includes as a submodule, each at a fixed commit: Golly's own repository at the commit of Golly 5.1 [\[1\]] (`research/golly`), the Rule Table Repository [\[2\]] (`research/ruletablerepository`) and Hutton32-Computer [\[3\]] (`research/hutton32-computer`), which hold the patterns and rule tables of Golly, of other authors and of the 32-state machines. The online version links each file to its path, and in print a file is found there by its name.
+
+**License**: © 2026 Liserotte W. This paper is licensed under [CC BY 4.0] ([`LICENSE`]). The software it describes is licensed separately, under MIT and AGPL-3.0, as stated in its repository.
 
 ## Formalization
 
@@ -549,7 +550,7 @@ Every figure and table of results is rebuilt from the repository, <https://githu
 | Fig. 7 | `python ghl/tests/fixtures/vs_golly.py --ghl auto,gpu`; bench-xl as for Fig. 8; `python research/tools/fig_results.py` |
 | Fig. 8 | `bash research/tools/bench_xl.sh` (checks the suite against Golly's patterns with `research/tools/bench_xl_suite.py`, then Golly's times, then GHL's in both configurations; about three hours, most of it Golly's long runs); `python research/tools/bench_xl_cells.py` (every pattern's bounding box, for the cell-updates); `python research/tools/fig_results.py` |
 | Section III-C, networks on the CPU | `python research/tools/table_networks_cpu.py --out LOG` |
-| Table I | the netlist files in [`generated/`]; `cargo run --release -p ruletable2netlist -- RULE --seconds S --out DIR` |
+| Table I | the netlist files in [`generated/`]; `cargo run --release -p ruletable2netlist --bin ruletable2netlist -- RULE --seconds S --out DIR` |
 | Section III-C, every table | `python research/tools/make_circuit_bundle.py` packs the compiler, the tables and the smallest known networks; on a Linux machine, `python3 run_circuits.py` in the unpacked bundle ([`research/batch/`]); the results in [`circuits/`], each network proven again by `ruletable2netlist RULE --check NETLIST` (`proofs.txt`) |
 | Section III-C, depth | in `research`, `python tools/depth_synth.py out/depth/nets --gates 342 --depths 8,16,24,32,48,64,80,96,128,171` and `python tools/depth_variants.py NETLIST out/depth/nets` write the networks beside the batch's, `bash tools/depth_series.sh ./target/release/ca-research` times them, `python tools/depth_report.py LOG` sums up ([`depth-series.txt`]) |
 | Section III-D | `python ghl/tests/fixtures/rule_oracle.py` |
@@ -560,22 +561,14 @@ The logs behind every number of this paper are in [`2026-11-29/`] and [`2026-11-
 [\[1\]]: #references
 [\[2\]]: #references
 [\[3\]]: #references
-[`advanced counter v2.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
-[`squares.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/squares.rle
-[`chaotic.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/chaotic.rle
-[`lotr1.ANSI-1M.rle`]: research/patterns/misc/extra/lotr1.ANSI-1M.rle
-[`Unit-Life-Cell-512x512.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle
-[`overview.rs`]: ghl/examples/overview.rs
-[`figdata.rs`]: ghl/examples/figdata.rs
-[`vs_golly_suite.tsv`]: ghl/tests/fixtures/vs_golly_suite.tsv
-[`vs_golly_panel5.tsv`]: ghl/tests/fixtures/vs_golly_panel5.tsv
-[`sparse100k.mc`]: research/patterns/sparse/sparse100k.mc
-[`sparse_ulc.mc`]: research/patterns/sparse/sparse_ulc.mc
+[CC BY 4.0]: https://creativecommons.org/licenses/by/4.0/
+[`LICENSE`]: research/paper2/LICENSE
 [\[4\]]: #references
 [\[5\]]: #references
 [\[6\]]: #references
 [\[7\]]: #references
 [`codon4-auto-retract.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/codon4-auto-retract.rle
+[`lotr1.ANSI-1M.rle`]: research/patterns/misc/extra/lotr1.ANSI-1M.rle
 [\[8\]]: #references
 [\[9\]]: #references
 [\[10\]]: #references
@@ -620,13 +613,17 @@ The logs behind every number of this paper are in [`2026-11-29/`] and [`2026-11-
 [`order.tsv`]: research/logs/2026-12-07/gate-order/order.tsv
 [`decision.tsv`]: research/logs/2026-12-07/gate-order/decision.tsv
 [`fix-summary.tsv`]: research/logs/2026-12-07/retime/ab/fix-summary.tsv
+[`advanced counter v2.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
 [`Hutton-replicator.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/Hutton-replicator.rle
+[`squares.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/squares.rle
 [`32x32 movie.mc`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/32x32%20movie/32x32%20movie.mc
 [`Highway2074575.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Turmites/Highway2074575.rle
 [`vs_golly.py`]: ghl/tests/fixtures/vs_golly.py
+[`vs_golly_suite.tsv`]: ghl/tests/fixtures/vs_golly_suite.tsv
 [`bench_xl_suite.py`]: research/tools/bench_xl_suite.py
 [`rule_oracle.py`]: ghl/tests/fixtures/rule_oracle.py
 [`gpubench.rs`]: ghl/examples/gpubench.rs
+[`chaotic.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/chaotic.rle
 [`small-JvN-self-replicator.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/small-JvN-self-replicator.rle
 [`partial-constructor.mc`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/partial-constructor.mc.gz
 [`lotr1.PPMd-244K.rle`]: research/patterns/misc/extra/lotr1.PPMd-244K.rle

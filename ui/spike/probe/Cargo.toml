@@ -2,6 +2,7 @@
 name = "spike-probe"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "What a window's surface offers on each backend (formats, colour spaces, present modes, the display's HDR range) and what winit says of the displays' rates"
 
 [dependencies]

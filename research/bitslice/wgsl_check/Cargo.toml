@@ -2,6 +2,7 @@
 name = "wgsl-check"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "Parse + validate research/bitslice/step_planes.wgsl with naga (the WGSL front end wgpu 30 uses)"
 
 [dependencies]

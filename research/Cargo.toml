@@ -2,6 +2,7 @@
 name = "ca-research"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "Measurement harness for paper.md (hash-consed tile CA on GPU)"
 
 [dependencies]

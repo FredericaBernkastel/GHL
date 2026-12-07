@@ -2,6 +2,7 @@
 name = "ghl"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "GPU HashLife (GHL): HashLife for every rule of Golly's HashLife family, on the GPU through wgpu"
 readme = "README.md"
 

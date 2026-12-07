@@ -2,6 +2,7 @@
 name = "spike-blend"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "The generations within one frame, averaged (ui/spec.html, work eng-time-blend): pictures of the counter at strides 1 to 64 drawn three ways, and what averaging costs each engine"
 
 [dependencies]

@@ -2,6 +2,7 @@
 name = "depthbench"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "CPU micro-benchmark: what a bit-sliced gate network's depth costs, on u64 and AVX2 words"
 build = "build.rs"
 
