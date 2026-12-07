@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # bench-xl: GHL against Golly 5.1 on 512 cases from every pattern known here, CPU only and with the
-# GPU in the race (research/tools/bench_xl_suite.py writes the suite).
+# GPU in the race (the suite: ghl/tests/fixtures/bench_xl.tsv, which research/tools/bench_xl_suite.py
+# wrote and checks against Golly's patterns, read from its git, the submodule research/golly).
 #
 #   bash research/tools/bench_xl.sh [LOGDIR]        from the repository's root, on an idle machine
 #
@@ -16,7 +17,8 @@ mkdir -p "$LOG" research/out/vs_golly
 PY=${PYTHON:-python}
 SUITE=ghl/tests/fixtures/bench_xl.tsv
 CACHE=research/out/vs_golly/bench-xl-golly.tsv
-[ -f "$SUITE" ] || $PY research/tools/bench_xl_suite.py || exit 1
+[ -d research/golly/Patterns ] || git submodule update --init research/golly || exit 1
+if [ -f "$SUITE" ]; then $PY research/tools/bench_xl_suite.py --check || exit 1; else $PY research/tools/bench_xl_suite.py --write || exit 1; fi
 [ -f "$CACHE" ] || cp research/out/vs_golly/collection-cache.tsv "$CACHE" 2>/dev/null || : > "$CACHE"
 cargo build --release -p ghl --example run || exit 1
 (cd research && cargo build --release) || exit 1

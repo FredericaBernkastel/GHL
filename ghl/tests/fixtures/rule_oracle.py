@@ -11,7 +11,8 @@ netlist (and so the parser of `ca-rule`) against Golly. The files are:
   supports, `@TREE` files and sections, the first of two sections, unknown sections;
 * random tables over every pair of neighbourhood and symmetry, with variables, bound variables,
   copied outputs and the compact form;
-* the rule files that come with Golly, and those in research/rules.
+* the rule files that come with Golly (its git, the submodule research/golly, at the commit of
+  Golly 5.1), and those in research/rules.
 
 A rule both programs refuse counts as agreeing. usage:
 
@@ -31,7 +32,8 @@ RULES = os.path.join(OUT, "rules")
 SOUPS = os.path.join(OUT, "soups")
 _WIN = r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe"
 BGOLLY = os.environ.get("BGOLLY") or (_WIN if os.path.exists(_WIN) else shutil.which("bgolly") or "bgolly")
-GOLLY_RULES = os.path.join(os.path.dirname(BGOLLY), "Rules")
+# Golly's rule files: its git, the submodule research/golly (BGOLLY names the executable only)
+GOLLY_RULES = os.path.join(ROOT, "research", "golly", "Rules")
 
 
 def exe(path):

@@ -17,7 +17,7 @@
 //! universe; `price_based_controller_step_rule_scales` reports the steps the step rule can choose
 //! beyond those.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ghl::{
   cpu::{Engine, Fingerprint},
@@ -27,9 +27,10 @@ use ghl::{
 };
 use rustc_hash::FxHashSet;
 
-fn research() -> PathBuf {
-  PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research")
-}
+#[path = "support/sources.rs"]
+mod sources;
+
+use sources::research;
 
 fn dense(path: &std::path::Path) -> Grid {
   match Pattern::load(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).pattern {
@@ -61,7 +62,8 @@ fn compose(spec: &str, rule: &Rule) -> Grid {
     };
     let (x, y) = pos.split_once(',').unwrap();
     let (x, y) = (x.parse::<usize>().unwrap(), y.parse::<usize>().unwrap());
-    let p = if path.starts_with("patterns/") { research().join(path) } else { PathBuf::from(path) };
+    // (a name relative to research/, as research/tools/composite_spec.txt gives it, or a full path)
+    let p = if Path::new(path).is_absolute() { PathBuf::from(path) } else { research().join(path) };
     let mut g = dense(&p);
     if let Some(seed) = seed {
       let live: Vec<usize> = (0..g.cells.len()).filter(|&i| g.cells[i] != 0).collect();
@@ -165,7 +167,7 @@ struct Universe0 {
 fn hutton_universes(rule: &Rule) -> Vec<Universe0> {
   let p = research().join("patterns");
   let spec = std::fs::read_to_string(research().join("tools/composite_spec.txt")).unwrap();
-  let cha = p.join("misc/chaotic.rle").display().to_string();
+  let cha = sources::pattern("hutton32-computer/misc/chaotic.rle").display().to_string();
   let ch8 = [(64, 64, None), (576, 64, Some(1)), (1088, 64, Some(2)), (1600, 64, Some(3)), (64, 576, Some(4)), (576, 576, Some(5)), (1088, 576, Some(6)), (1600, 576, Some(7))]
     .iter()
     .map(|(x, y, s)| match s {
@@ -177,19 +179,18 @@ fn hutton_universes(rule: &Rule) -> Vec<Universe0> {
   vec![
     Universe0 { name: "mixed", grid: compose(spec.trim(), rule), gens: 4096 },
     Universe0 { name: "ROM", grid: dense(&p.join("misc/extra/lotr1.PPMd-244K.rle")), gens: 2112 },
-    Universe0 { name: "counter", grid: dense(&p.join("advanced counter v2.rle")), gens: 16384 },
+    Universe0 { name: "counter", grid: dense(&sources::pattern("hutton32-computer/advanced counter v2.rle")), gens: 16384 },
     Universe0 { name: "8 chaotic", grid: compose(&ch8, rule), gens: 8192 },
   ]
 }
 
 fn life_universes() -> Vec<Universe0> {
-  let p = research().join("patterns");
   vec![
     Universe0 { name: "soup", grid: soup(512, 1), gens: 1024 },
-    Universe0 { name: "Unit Life Cell", grid: dense(&p.join("life/Unit-Life-Cell-512x512.rle")), gens: 11520 },
-    Universe0 { name: "metapixel galaxy", grid: dense(&p.join("life/metapixel-galaxy.mc")), gens: 4096 },
-    Universe0 { name: "catacryst", grid: dense(&p.join("life/catacryst.mc")), gens: 4096 },
-    Universe0 { name: "gotts-dots", grid: dense(&p.join("life/gotts-dots.mc")), gens: 4096 },
+    Universe0 { name: "Unit Life Cell", grid: dense(&sources::pattern("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle")), gens: 11520 },
+    Universe0 { name: "metapixel galaxy", grid: dense(&sources::pattern("golly/Patterns/HashLife/Metacell/metapixel-galaxy.mc.gz")), gens: 4096 },
+    Universe0 { name: "catacryst", grid: dense(&sources::pattern("golly/Patterns/HashLife/Eventful/catacryst.mc")), gens: 4096 },
+    Universe0 { name: "gotts-dots", grid: dense(&sources::pattern("golly/Patterns/HashLife/Eventful/gotts-dots.mc")), gens: 4096 },
   ]
 }
 

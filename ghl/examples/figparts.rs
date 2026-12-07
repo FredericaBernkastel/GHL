@@ -19,9 +19,13 @@
 //!
 //!     cargo run --release -p ghl --example figparts [-- OUT_DIR [GOLLY_DIR]]
 //!
-//! (default `research/out/figparts`; Golly's folder holds the turmite and its rule file)
+//! (default `research/out/figparts`; Golly's folder holds the turmite and its rule file: by default the
+//! submodule `research/golly`, Golly's git)
 
 use std::{collections::HashMap, fmt::Write as _, fs, path::PathBuf};
+
+#[path = "../tests/support/sources.rs"]
+mod sources;
 
 use ghl::{
   cpu::{sparse::Sparse, tiles::Tiles},
@@ -42,9 +46,9 @@ const SQUARES_AT: u64 = 20_480;
 fn main() {
   let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
   let out = std::env::args().nth(1).map(PathBuf::from).unwrap_or_else(|| root.join("research/out/figparts"));
-  let golly = std::env::args().nth(2).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:/Program Files/golly-5.1-win-64bit"));
+  let golly = std::env::args().nth(2).map(PathBuf::from).unwrap_or_else(sources::golly);
   fs::create_dir_all(&out).unwrap();
-  let pat = |p: &str| root.join("research/patterns").join(p);
+  let pat = sources::pattern;
   let mut json = String::from("{\n");
 
   // ---- how much of the table a kernel addresses ------------------------------------------------
@@ -61,8 +65,8 @@ fn main() {
     ("presets/hutton32b_8bit_counter.rle", "counter", GPU_GENS, "show"),
     ("presets/hutton32b_8bit_counter.rle", "counter", 16, "cpu"),
     ("presets/hutton32b_8bit_counter.rle", "counter", 1024, "cpu"),
-    ("advanced counter v2.rle", "counter-gpu", GPU_GENS, "gpu"),
-    ("misc/chaotic.rle", "chaotic", GPU_GENS, "gpu"),
+    ("hutton32-computer/advanced counter v2.rle", "counter-gpu", GPU_GENS, "gpu"),
+    ("hutton32-computer/misc/chaotic.rle", "chaotic", GPU_GENS, "gpu"),
     ("misc/extra/lotr1.ANSI-1M.rle", "rom", GPU_GENS, "gpu"),
   ];
   for (file, key, gens, used) in tiled {
@@ -148,7 +152,7 @@ fn main() {
   let soup = soup(256, 1);
   let soup_frame = (-128i64, -128i64, 512usize, 512usize);
   let a = trace_tiles(&out, "soup", &life, &soup, (0, 0), RUN, &SOUP_AT, soup_frame);
-  let sq = Pattern::load(pat("misc/squares.rle")).expect("squares.rle");
+  let sq = Pattern::load(pat("hutton32-computer/misc/squares.rle")).expect("squares.rle");
   let sq_rule = Rule::named(&sq.rule).expect("the rule of squares.rle");
   let Pattern::Cells(sqg) = &sq.pattern else { panic!("squares.rle: a grid of cells") };
   let b = trace_tiles(&out, "squares", &sq_rule, sqg, (0, 0), RUN, &[SQUARES_AT], (-64, -64, 832, 576));

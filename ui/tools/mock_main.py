@@ -17,10 +17,11 @@ overlay of tiles, the rule's network. What it is drawn from:
                                         each of 65,536 generations
     ghl/src/rule/generated/hutton32.netlist
                                         the rule's gate network, evaluated here on 32 cells of the pattern
-    research/patterns/                  the project's folder of patterns, as it is on disk: the drawer lists it
-    research/logs/2026-12-01/bench-xl.tsv
-                                        the paper's benchmark of every known pattern: the rule each file of the
-                                        drawer is run under, and how many patterns of Golly's collection it ran
+    research/patterns/, research/hutton32-computer/, research/golly/Patterns/
+                                        the library's folders of patterns, as they are on disk and in the
+                                        program's order: the project's, then two submodules, Hutton32-Computer's
+                                        (where squares.rle is) and Golly's collection; each file's rule is the
+                                        one its own header names
     research/logs/2026-12-02/uibench-cpu.tsv
                                         the session's own numbers on this pattern: rates, frames, races
     ui/tools/pictos.py                  the lamps: a pictogram for every visual and overlay of the registry
@@ -62,8 +63,7 @@ UX, UY, PX = 320, 100, 3     # the universe's cell (0, 0) in the window, and the
 TILE, STRIP = 64, 4          # the CPU's tiles: 64 x 64 cells, in strips of 4 rows
 TZ = 4                       # the pixels of a cell in the enlarged tile
 RY = 44                      # where the rulers begin, under the top strip
-OWN = "misc/squares.rle"     # the pattern that is open, in the project's folder of patterns
-BENCH = os.path.join(ROOT, "research", "logs", "2026-12-01", "bench-xl.tsv")
+OWN = ("hutton32-computer", "misc/squares.rle")  # the pattern that is open: its folder of the library, its path in it
 # the menus: a group of the key table each, in the order a person looks for them
 MENUS = ("File", "Edit", "View", "Run", "Overlays", "Visuals", "Light", "Instruments", "Panel", "Window", "Palette and focus")
 # the tools, by kind: an action, how it stands (on: its switch is on; off: it cannot run now), another icon
@@ -235,42 +235,54 @@ def head(icon, name, n=None, tag=False):
 
 
 def library():
-    """The drawer's rows: the project's folder of patterns as it is on disk, with the open pattern's folder open; a
-    folder's count is the patterns in it, a file's detail the rule bench-xl ran it under. Then Golly's collection,
-    closed, with the count of its patterns that bench-xl ran. A row: (kind, depth, name, detail, open or chosen)."""
-    root = os.path.join(ROOT, "research", "patterns")
-    rule, golly, home = {}, set(), None
-    for r in tsv(BENCH):
-        p = r["pattern"].replace("\\", "/")
-        m = re.match(r"[A-Za-z]:/.*/([^/]+)/Patterns/", p)
-        if m:
-            golly.add(p)
-            home = m.group(1)
-        elif not re.match(r"[A-Za-z]:/", p):
-            rule[p] = r["rule"]
+    """The drawer's rows, as the program lists its library (ui/src/patterns.rs, known_folders): its folders of patterns
+    as they are on disk, in its order, each named as the program names it: the project's (research/patterns), then
+    Hutton32-Computer's (research/hutton32-computer, a submodule), open at the open pattern's folder, then Golly's
+    collection (research/golly/Patterns, a submodule, named by the folder its Patterns folder is in). A folder's count
+    is the patterns in it, a folder with none left out; a file's detail is the rule its own header names. A row:
+    (kind, depth, name, detail, open or chosen). Also the count of each folder of the library, by its name."""
+    roots = [os.path.join(ROOT, "research", "patterns"), os.path.join(ROOT, "research", "hutton32-computer"),
+             os.path.join(ROOT, "research", "golly", "Patterns")]
+
+    def named(d):
+        up = os.path.basename(os.path.dirname(d))
+        return up if os.path.basename(d).lower() == "patterns" and up != "research" else os.path.basename(d)
 
     def pattern(n):
-        return n.lower().endswith((".rle", ".mc"))
+        return n.lower().endswith((".rle", ".mc", ".rle.gz", ".mc.gz"))
 
     def count(d):
         return sum(1 for _, _, fs in os.walk(d) for f in fs if pattern(f))
+
+    def rule(p):
+        """The rule a pattern file's header names: an RLE's `rule =`, a macrocell's #R line."""
+        text = open(p, encoding="utf-8", errors="replace").read(1 << 16)
+        m = re.search(r"^\s*x\s*=.*?rule\s*=\s*([^\s,]+)", text, re.M | re.I) if p.lower().endswith(".rle") else re.search(r"^#R\s+(\S+)", text, re.M)
+        assert m, f"{p} names its rule"
+        return m.group(1)
 
     def listing(d, rel, depth, opened):
         names = sorted(os.listdir(d), key=str.lower)
         out = []
         for n in names:
-            if os.path.isdir(os.path.join(d, n)):
+            sub = os.path.join(d, n)
+            if os.path.isdir(sub) and count(sub):
                 is_open = rel + n in opened
-                out.append(("dir", depth, n, count(os.path.join(d, n)), is_open))
+                out.append(("dir", depth, n, count(sub), is_open))
                 if is_open:
-                    out += listing(os.path.join(d, n), rel + n + "/", depth + 1, opened)
+                    out += listing(sub, rel + n + "/", depth + 1, opened)
         for n in names:
             if pattern(n) and os.path.isfile(os.path.join(d, n)):
-                out.append(("file", depth, n, rule[rel + n], rel + n == OWN))
+                out.append(("file", depth, n, rule(os.path.join(d, n)), rel + n == OWN[1]))
         return out
-    rows = [("dir", 0, os.path.basename(root), count(root), True)] + listing(root, "", 1, {os.path.dirname(OWN)})
-    assert sum(1 for r in rows if r[0] == "file" and r[4]) == 1 and home and golly
-    return rows + [("dir", 0, home, len(golly), False)], count(root), len(golly)
+    rows = []
+    for d in roots:
+        mine = named(d) == OWN[0]
+        rows.append(("dir", 0, named(d), count(d), mine))
+        if mine:
+            rows += listing(d, "", 1, {os.path.dirname(OWN[1])})
+    assert sum(1 for r in rows if r[0] == "file" and r[4]) == 1
+    return rows, {named(d): count(d) for d in roots}
 
 
 def work(w, h, tiles, cur, empty):
@@ -693,21 +705,35 @@ def main():
 
     # ---- left: the drawer of patterns with its grip, the tiles at work on its lower edge, the console of lamps ----
     plate = '<div class="k-plate k-float k-s2 k-cut-tl k-cut-br k-bar-r k-panel fill">'
-    tree, n_own, n_golly = library()
+    tree, counts = library()
+    # the drawer is as tall as the left column leaves it: under it the tiles at work and the console. A library longer
+    # than that scrolls, as the program's drawer does, so that the open pattern is in view, with the thumb on its edge.
+    all_lamps, areas = pictos.lamps()
+    hive, hive_w, hive_h = pictos.hive(LIT)
+    ch = 10 + 30 + 12 + hive_h + 12
+    wh = 98 + WORK_H
+    fixed = 14 + 30 + 8 + 23 + 8 + 14
+    fit = (H - 12 - ch - GAP - wh - TY - fixed) // 24
+    chosen = next(i for i, r in enumerate(tree) if r[0] == "file" and r[4])
+    first = 0 if len(tree) <= fit else min(max(0, chosen - fit + 3), len(tree) - fit)
+    in_view = tree[first:first + fit]
+    assert in_view[chosen - first][4], "the open pattern is in view"
     tree_rows = ""
-    for kind, depth, name, detail, on in tree:
+    for kind, depth, name, detail, on in in_view:
         if kind == "dir":
             tree_rows += (f'<div style="--d:{depth}">{ic("chevron-down" if on else "chevron-right")}{ic("folder")}'
                           f'<span>{html.escape(name)}</span><small>{detail:,}</small></div>')
         else:
             tree_rows += (f'<div style="--d:{depth}"' + (' class="is-on"' if on else "") + f'><i></i>{ic("file")}'
                           f'<span class="k-file">{html.escape(name)}</span><small>{html.escape(detail)}</small></div>')
-    dy, dh = TY, 14 + 30 + 8 + 23 + 8 + 24 * len(tree) + 14
-    wy, wh = dy + dh, 98 + WORK_H                       # the tiles at work, on the drawer's lower edge: snapped
+    if len(in_view) < len(tree):
+        tree_rows += f'<i class="k-scroll" style="top:{100 * first / len(tree):.1f}%;height:{100 * len(in_view) / len(tree):.1f}%"></i>'
+    dy, dh = TY, fixed + 24 * len(in_view)
+    wy = dy + dh                                        # the tiles at work, on the drawer's lower edge: snapped
     fxl.append(at(0, dy, 288, dh, item="file.library", n=16, cls="cl-r", inner=(
         '<div class="k-plate k-float k-s2 k-cut-tl k-cut-br k-bar-r fill drawer">' + head("library", "Patterns")
         + f'<div class="k-field filter">{ic("list-filter", "k-small")}<span class="k-dim">type to narrow</span></div>'
-        f'<div class="k-tree">{tree_rows}</div></div>')))
+        f'<div class="k-tree" style="position:relative">{tree_rows}</div></div>')))
     fxl.append(at(288, dy + 46, 14, 56, inner=f'<span class="k-grip" data-act="frame.left">{ic("panel-left")}</span>'))
     fxl.append(at(0, wy, 288, wh, item="viseng.work", n=7, cls="cl-r", inner=(
         plate + head("chart-scatter", "Tiles")
@@ -718,9 +744,6 @@ def main():
     # The callout stands 30 to the chain's right, so that it does not cover it.
     fxl.append(at(288 // 2 + 30, wy, 1, 1, item="frame.panel-link", n=19, keep=False, inner=(
         f'<i class="k-link is-on" data-act="panel.link" style="left:-30px;top:0">{ic(icons.of_action("panel.link"))}</i>')))
-    all_lamps, areas = pictos.lamps()
-    hive, hive_w, hive_h = pictos.hive(LIT)
-    ch = 10 + 30 + 12 + hive_h + 12
     assert hive_w <= 296 - 12 and wy + wh + GAP <= H - 12 - ch, "the console has its room under the tiles at work"
     # the console has no plate and a lamp no ground: nothing lies behind them but the window's own ground
     console = at(0, H - 12 - ch, 296, ch, item="vis.lamps", n=17, cls="cl-r", inner=(
@@ -874,7 +897,7 @@ where the focus is on its key.</figcaption>
 <li><span class="cl">13</span><span>Light what changed: the {changed:,} cells that are not what they were two generations ago changed in this frame, and glow as a cell does in the frame it changed. Hutton32 has {len(pal)} states, so each glows in its state's own colour, {GLOW:g} times as bright as that colour is at paper white, which for a colour with a full primary is the peak; a rule of two states would glow white. Over the next tenth of a second they fall back to their own light. The {changed - len(chg)} that died have the ground's colour and nothing to glow in. A few give off sparks. On a display without the light they are drawn as they are.</span></li>
 <li><span class="cl">14</span><span>The main menu: a menu for each group of the key table, and every action of the group a row in it.</span></li>
 <li><span class="cl">15</span><span>The tools, for a person with a pointer: the run, editing, the view, and a few switches, {len(flat)} in all. A switch that is on is warm, a tool that cannot run now is faint: nothing is selected and nothing has been drawn, so there is nothing to copy, paste, undo or redo. The pointer rests on one, and its tip gives the action's name, its key and where it stands; rest the pointer on any control of this drawing and the page does the same.</span></li>
-<li><span class="cl">16</span><span>The drawer of patterns: the project's folder as it is on disk, {n_own} patterns, with the open pattern marked and each file's rule at the right, and Golly's collection under it; typing narrows the list. The grip at its edge puts the drawer away and brings it back, as its key does.</span></li>
+<li><span class="cl">16</span><span>The drawer of patterns: the library's folders as they are on disk, the project's ({counts["patterns"]} patterns), Hutton32-Computer's ({counts["hutton32-computer"]}), open at the open pattern's folder with the pattern marked and each file's rule at the right, from its header, and Golly's collection ({counts["golly"]:,}); a list longer than the drawer scrolls, the open pattern in view, and typing narrows it. The grip at its edge puts the drawer away and brings it back, as its key does.</span></li>
 <li><span class="cl">17</span><span>The console: a lamp for every visual and every overlay, {len(all_lamps)} of them under the head Overlays, packed as a honeycomb with no cell empty: an area is a region of touching cells with its name, one word, in cells of its own, and each region is an island with a hairline round it, {pictos.GAP} pixels from the next. Each lamp is a pictogram in the colour of what it reads, on no plate and no ground of its own: the window's ground is behind them. The {len(LIT)} that are on are lit at the top of the display's range, with a bar under each; the others keep half their colour. A click on a lamp turns its thing on or off.</span></li>
 <li><span class="cl">18</span><span>Where a panel's five small buttons come while the pointer is over the panel, and only then: its settings (the gear, which opens the settings window at the panel's section), into a window of its own, down to its head, as large as the window, and away. In this drawing the pointer rests on a tool, so no panel shows them; rest the pointer on any panel here and they come. A panel with a head has them at the head's right; the generation and the dial, which have none, in their corner. The two panels that follow the cursor, the circuit and the selection, have a padlock before the five, which comes with them: shut, it stays, and the panel keeps the cells it showed.</span></li>
 <li><span class="cl">19</span><span>The drawer of patterns and the tiles at work under it are snapped, edge on edge, and linked: the chain on their seam is lit, and dragging either moves both. Between snapped panels that are not linked the chain is not lit, and is there only while the pointer is over one of them.</span></li>
@@ -883,7 +906,7 @@ where the focus is on its key.</figcaption>
     stats = dict(gen=gen, bw=bw, bh=bh, pop=snap["population"], held=snap["held"], stepped=snap["stepped"], strips=snap["strips"], changed_strips=snap["changed"],
                  changed_cells=changed, gates=len(net.order), depth=net.depth(), rate=rate, rate_first=rate_first, fps=fps, gap99=gap99, gapmax=gapmax,
                  races=races, cursor=(cx, cy), word=(wx0, wy), wires=where["wires"], crossings=where["crossings"], tools=len(flat), lamps=len(all_lamps),
-                 tree=len(tree), patterns=(n_own, n_golly), empty=empty, tool_x=tool_x, ey=ey, rows=where["rows"], busy=busy, figure_bytes=len(figure))
+                 tree=(len(in_view), len(tree)), patterns=counts, empty=empty, tool_x=tool_x, ey=ey, rows=where["rows"], busy=busy, figure_bytes=len(figure))
     print(stats)
     return figure, stats
 
@@ -1080,7 +1103,7 @@ window shows, and no instrument lies over a live cell.</p>
 <tr><td>The network, the word's bit-planes, every wire's and gate's light, the next generation</td><td><code>hutton32.netlist</code>, the network the engine runs, evaluated on the 32 cells under the cursor</td></tr>
 <tr><td>__RATE__ and __RATE1__ generations a second, __FPS__ frames a second, the 99th percentile and the worst frame, the races counted</td><td>The session's own bench on this pattern with the CPU alone, 2026-12-02: the rate after a rewind and on the first run</td></tr>
 <tr><td>The tiles at work: each tile's live cells and the strips of it stepped</td><td>The same run: the cells of generation __GEN__ counted tile by tile, and the engine's report of the strips it stepped in each</td></tr>
-<tr><td>The drawer: the folders, the files of the open one, the counts</td><td>The project's folder of patterns as it is on disk; each file's rule, and the count beside Golly's collection, from the paper's log of every known pattern, 2026-12-01</td></tr>
+<tr><td>The drawer: the folders, the files of the open one, the counts</td><td>The library's folders of patterns as they are on disk: the project's, and two submodules, Hutton32-Computer's and Golly's collection; each file's rule from its own header</td></tr>
 <tr><td>The console: which lamps there are, and which are lit</td><td>The registry of this document: a lamp for every visual of the catalogue and every overlay; lit, the ones this window shows</td></tr>
 <tr><td>The menus and the tools</td><td>The key table: a menu a group, a tool an action with its icon; which tools are on or cannot run follows from the state drawn</td></tr>
 <tr><td>The heights of the frame meter's other bars, and which minute-marks of the dial's inner ring are the recursion's</td><td>Drawn: the bench kept the percentiles and the count of races, not every frame and not the moment of each race</td></tr>

@@ -53,8 +53,14 @@ struct Case {
   pattern: Pattern,
 }
 
+/// A pattern of the project's (`research/patterns`), else of the submodules: Hutton32-Computer's
+/// (`research/hutton32-computer`) or Golly's collection (`research/golly`); gzipped or not.
 fn file(rel: &str) -> Case {
-  let path = root().join("research/patterns").join(rel);
+  let path = ["research/patterns", "research/hutton32-computer", "research/golly/Patterns"]
+    .iter()
+    .map(|d| root().join(d).join(rel))
+    .find(|p| p.exists())
+    .unwrap_or_else(|| panic!("{rel}: in none of research/patterns, research/hutton32-computer, research/golly/Patterns"));
   let loaded = Pattern::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
   let rule_name = if loaded.rule.is_empty() { "Hutton32b".to_string() } else { loaded.rule.clone() };
   let rule = Rule::named(&rule_name).unwrap_or_else(|e| panic!("rule {rule_name}: {e}"));
@@ -117,7 +123,7 @@ fn session_mode(seconds: f64) {
   let mut rows = Vec::new();
   let cases: Vec<(Case, bool)> = vec![
     (file("presets/hutton32b_8bit_counter.rle"), false),
-    (file("life/metapixel-galaxy.mc"), false),
+    (file("HashLife/Metacell/metapixel-galaxy.mc.gz"), false),
     (file("misc/extra/lotr1.ANSI-1M.rle"), false),
     (soup_case(2560, 1440, "B3/S23"), false),
     (file("misc/squares.rle"), true),
@@ -376,7 +382,7 @@ fn gpu_mode() {
     (soup_case(2560, 1440, "Hutton32b"), Regime::PlainCells, 64),
     (file("presets/hutton32b_8bit_counter.rle"), Regime::Memo, 1024),
     (file("misc/extra/lotr1.ANSI-1M.rle"), Regime::Memo, 64),
-    (file("life/metapixel-galaxy.mc"), Regime::Memo, 1024),
+    (file("HashLife/Metacell/metapixel-galaxy.mc.gz"), Regime::Memo, 1024),
   ];
   for (case, regime, steps) in &cases {
     let line = gpu_case(case, *regime, *steps, &device, &queue, &info, period, &mut rows);

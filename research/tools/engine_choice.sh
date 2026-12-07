@@ -7,17 +7,19 @@
 #   C16 : the same with 16-gen macro-steps
 R="$1"; G="${2:-4096}"; EXTRA=("${@:3}")
 P="$(dirname "$0")/../patterns"
-C="$P/misc/chaotic.rle"; K="$P/advanced counter v2.rle"
+# Hutton32-Computer's patterns: the submodule research/hutton32-computer
+HC="$(dirname "$0")/../hutton32-computer"
+C="$HC/misc/chaotic.rle"; K="$HC/advanced counter v2.rle"
 declare -a NAMES=("ROM lotr1.PPMd" "chaotic (perturbed)" "counter" "32x32 movie" "squares" "serial display" "Segmented ROM" "16x16 movie")
 declare -a ARGS=(
   "--pattern|$P/misc/extra/lotr1.PPMd-244K.rle"
   "--compose|$C@64,64~3"
   "--compose|$K@64,64+7000"
-  "--pattern|$P/32x32 movie/32x32 movie.mc"
-  "--pattern|$P/misc/squares.rle"
-  "--pattern|$P/misc/serial display (32x32).mc"
-  "--pattern|$P/misc/Segmented ROM (256k).mc"
-  "--pattern|$P/16x16 movie/16x16 movie.mc"
+  "--pattern|$HC/32x32 movie/32x32 movie.mc"
+  "--pattern|$HC/misc/squares.rle"
+  "--pattern|$HC/misc/serial display (32x32).mc"
+  "--pattern|$HC/misc/Segmented ROM (256k).mc"
+  "--pattern|$HC/16x16 movie/16x16 movie.mc"
 )
 total() { grep -E "^$1" | awk '{print $(NF-3) "|" $(NF-1)}'; }
 printf "%-22s %10s | %14s %14s %14s %14s\n" "content" "cells ms" "F16 ms/MiB" "F32 ms/MiB" "C64 ms/MiB" "C16 ms/MiB"

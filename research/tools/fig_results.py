@@ -142,7 +142,8 @@ def cpu_network(rule):
     return cpu_network.forms.get(rule) in ("network", "adder")
 # the box of every pattern of bench-xl as it is loaded (bench_xl_cells.py)
 BENCH_CELLS = os.path.join(HERE, "..", "logs", "2026-12-02", "bench-xl-cells.tsv")
-GOLLY_DIR = os.path.dirname(os.environ.get("BGOLLY") or r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe")
+# Golly's rule files: its git, the submodule research/golly
+GOLLY_DIR = os.path.join(HERE, "..", "golly")
 # the shape of a mark: the kind of rule
 SHAPES = {"life-like": "circle", "von Neumann": "square", "table": "triangle", "tree": "diamond"}
 KIND_TEXT = {"life-like": "Life-like rules: an adder tree, or on the GPU a compiled network for three", "von Neumann": "von Neumann's family: an embedded circuit, compiled",
@@ -253,7 +254,10 @@ def suite_cases():
 
 
 def bench_cases():
-    return cases_of(BENCH, BENCH_NOSTATE)
+    """bench-xl's cases as timed, without those of the 29 patterns of Golly 3.2's folder that no public
+    repository holds, dropped from the suite (research/patterns/moved.tsv)."""
+    import bench_xl_suite as bx
+    return [c for c in cases_of(BENCH, BENCH_NOSTATE) if not bx.dropped(c["pattern"])]
 
 
 def case_name(c):
@@ -306,11 +310,15 @@ def rule_label(rule):
 
 
 def fig7_cases():
+    import bench_xl_suite as bx
     suite = {(c["pattern"], c["gens"], c["rule"]): c for c in suite_cases()}
     shown = []
+    # a case by its file, so that a log naming Golly's patterns by their former copies
+    # (research/patterns/life/...) and one naming them in the submodule (golly/Patterns/...) both match
+    same = lambda p, k: p == k or (not p.startswith("soup:") and bx.case_path(p) == bx.case_path(k))  # noqa: E731
     for g, keys in SHOWCASE.items():
         for k in keys:
-            hits = [c for (p, n, r), c in suite.items() if p == k[0] and n == k[1] and (len(k) < 3 or r == k[2])]
+            hits = [c for (p, n, r), c in suite.items() if same(p, k[0]) and n == k[1] and (len(k) < 3 or r == k[2])]
             assert len(hits) == 1, k
             assert hits[0]["cpu"] and hits[0]["gpu"], k
             shown.append(hits[0])

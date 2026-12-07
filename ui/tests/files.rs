@@ -35,20 +35,20 @@ fn a_pattern_opens_at_generation_zero_fitted_under_its_rule() {
   let (cells, uni) = frame_and_universe(&app, &f);
   assert_eq!(cells, uni);
   assert_eq!(cells.iter().filter(|&&c| c != 0).count(), 5, "the glider's five cells are on screen");
-  // macrocell
-  app.apply(Command::value("file.open", &research("life/metapixel-galaxy.mc").display().to_string()));
+  // macrocell, gzipped, of Golly's collection
+  app.apply(Command::value("file.open", &golly("HashLife/Metacell/metapixel-galaxy.mc.gz").display().to_string()));
   opened(&mut app);
-  assert_eq!(app.doc.name, "metapixel-galaxy.mc");
+  assert_eq!(app.doc.name, "metapixel-galaxy.mc.gz");
   assert!(app.session.with(|u| u.population()) > 0);
   // and a path typed is completed from the disk
   app.apply(Command::act("file.open"));
-  let mut dir = research("life").display().to_string();
-  dir.push_str("\\metapix");
+  let mut dir = golly("HashLife/Metacell").display().to_string();
+  dir.push_str("\\metapixel-g");
   if let Some(p) = &mut app.palette {
     p.text = dir;
   }
   press(&mut app, ghl_ui::keys::Key::Tab);
-  assert!(app.palette.as_ref().is_some_and(|p| p.text.ends_with("metapixel-galaxy.mc")), "completed: {:?}", app.palette.as_ref().map(|p| &p.text));
+  assert!(app.palette.as_ref().is_some_and(|p| p.text.ends_with("metapixel-galaxy.mc.gz")), "completed: {:?}", app.palette.as_ref().map(|p| &p.text));
 }
 
 /// spec: file.drop
@@ -136,17 +136,17 @@ fn the_drawer_lists_the_library_and_typing_narrows_it() {
   assert!(app.library.typing, "Ctrl+L: the drawer's field");
   type_text(&mut app, "galaxy");
   let rows = app.drawer_rows(1);
-  assert!(rows.iter().any(|r| r.name == "metapixel-galaxy.mc"), "narrowed to the names that hold it");
+  assert!(rows.iter().any(|r| r.name == "metapixel-galaxy.mc.gz"), "narrowed to the names that hold it");
   assert!(rows.iter().filter(|r| !r.folder).all(|r| r.name.to_lowercase().contains("galaxy")));
-  let i = rows.iter().position(|r| r.name == "metapixel-galaxy.mc").unwrap();
+  let i = rows.iter().position(|r| r.name == "metapixel-galaxy.mc.gz").unwrap();
   app.library.selected = i;
   press(&mut app, ghl_ui::keys::Key::Enter);
   opened(&mut app);
-  assert_eq!(app.doc.name, "metapixel-galaxy.mc", "Enter opens one");
+  assert_eq!(app.doc.name, "metapixel-galaxy.mc.gz", "Enter opens one");
   wait(&mut app, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the headers are read");
   let scene = app.scene();
   assert!(scene.drawer.iter().any(|l| l.current), "the pattern that is open is marked");
-  let h = app.library.headers.get(&research("life/metapixel-galaxy.mc")).expect("its header");
+  let h = app.library.headers.get(&golly("HashLife/Metacell/metapixel-galaxy.mc.gz")).expect("its header");
   assert_eq!(h.rule.as_deref(), Some("B3/S23"));
   assert!(h.size.is_some() && h.population.is_some(), "its box and population, read from the file");
 }

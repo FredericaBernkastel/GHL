@@ -21,7 +21,13 @@ a row to time it again. `--golly-only` fills the cache without running GHL. A GH
 hundred times Golly's time (at least 30 s).
 
 The suite is a TSV of `pattern<TAB>generations[<TAB>rule]`; a pattern is relative to
-research/patterns, or `soup:<side>:<seed>` for a random two-state soup written to research/out.
+research/patterns, a name into a submodule below research/ (research/tools/sources.py: `golly/...` in
+Golly's git at the commit of Golly 5.1, `golly@<commit>/...` at another of its commits,
+`ruletablerepository/...zip/<member>`, `hutton32-computer/...`), or `soup:<side>:<seed>` for a random
+two-state soup written to research/out. A pattern in a zip, at another commit or gzipped is taken out
+into research/out/unpacked first, so that both programs read the same plain file. Rule files come from
+research/rules, the rules research/rules/external.tsv lists and Golly's Rules folder; `BGOLLY` names
+Golly's executable only.
 Prints one row per case with the ratio Golly's time / GHL's time (above 1: GHL is faster) and, at the
 end, the cases GHL loses.
 """
@@ -40,19 +46,27 @@ RULES = os.path.join(ROOT, "research", "rules") + os.sep
 OUT = os.path.join(ROOT, "research", "out", "vs_golly")
 _WIN = r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe"
 BGOLLY = os.environ.get("BGOLLY") or (_WIN if os.path.exists(_WIN) else shutil.which("bgolly") or "bgolly")
-# Golly's own rule files, beside its executable
-GOLLY_RULES = os.path.join(os.path.dirname(BGOLLY), "Rules") + os.sep
+# the patterns and rule files of other repositories, the submodules below research/ (Golly's git,
+# pinned to Golly 5.1's files; the Rule Table Repository; Hutton32-Computer): research/tools/sources.py
+sys.path.insert(0, os.path.join(ROOT, "research", "tools"))
+import sources  # noqa: E402
+
+
+def pattern_path(name):
+    """The file of a suite's pattern name: a path into a submodule (sources.py: a zip's member, a file
+    at another commit, a gzipped one, taken out into research/out/unpacked), an absolute path, or a
+    path relative to research/patterns."""
+    if sources.is_external(name):
+        return sources.path(name)
+    return name if os.path.isabs(name) else os.path.join(PAT, name)
 
 
 def rule_file(rule):
-    """The file of a rule that is neither B/S notation nor built into Golly: (folder, path) or None.
-    research/rules/golly-3.2 holds the rule files of an older Golly's Rules folder that Golly 5.1's
-    lacks."""
-    for d in (RULES, os.path.join(RULES, "golly-3.2") + os.sep, GOLLY_RULES):
-        for ext in (".rule", ".table", ".tree"):
-            if os.path.exists(os.path.join(d, rule + ext)):
-                return d, os.path.join(d, rule + ext)
-    return None
+    """The file of a rule that is neither B/S notation nor built into Golly: (folder, path) or None,
+    looked up in research/rules, in the rules research/rules/external.tsv lists (taken out into
+    research/out/rules) and in Golly's Rules folder (sources.rule_dirs)."""
+    path = sources.rule_file(rule)
+    return (os.path.dirname(path) + os.sep, path) if path else None
 
 
 def exe(path):
@@ -281,7 +295,7 @@ def main():
     if any(c in ("gpu", "plain", "shared", "memo", "memo-host") for c in configs):
         warmed = set()
         for name, gens, rule_override in cases:
-            pat = soup(*map(int, name.split(":")[1:])) if name.startswith("soup:") else os.path.join(PAT, name)
+            pat = soup(*map(int, name.split(":")[1:])) if name.startswith("soup:") else pattern_path(name)
             rule = rule_override or rule_of(pat)
             found = rule_file(rule)
             if found is None or rule in warmed or rule in ("Hutton32", "Hutton32b"):
@@ -296,7 +310,7 @@ def main():
             _, side, seed = name.split(":")
             pat = soup(int(side), int(seed))
         else:
-            pat = os.path.join(PAT, name)
+            pat = pattern_path(name)
         rule = rule_override or rule_of(pat)
         g, gcfg, gfp = golly_cached(cache, (name, gens, rule), lambda: golly_case(pat, rule, gens, timeout, rule_override is not None))
         ghl_limit = timeout if g is None else min(timeout, max(30.0, 100 * g))

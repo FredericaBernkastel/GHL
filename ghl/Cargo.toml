@@ -22,6 +22,8 @@ ruletable2netlist = { path = "../ruletable2netlist", optional = true }
 bytemuck = { version = "1", features = ["derive", "must_cast"] }
 rustc-hash = "2"
 bitflags = "2"
+# gzip-packed pattern files (Golly keeps some as `.mc.gz`); its default backend is pure Rust
+flate2 = "1"
 wgpu = { version = "30", optional = true }
 pollster = { version = "0.4", optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }

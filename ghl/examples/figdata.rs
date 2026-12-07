@@ -27,6 +27,9 @@
 
 use std::{collections::HashMap, fmt::Write as _, fs, path::PathBuf};
 
+#[path = "../tests/support/sources.rs"]
+mod sources;
+
 use ghl::{
   cpu::{tiles::Tiles, Engine, FloorPolicy, Outcome},
   gpu::{
@@ -57,7 +60,7 @@ fn main() {
   let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
   let out = std::env::args().nth(1).map(PathBuf::from).unwrap_or_else(|| root.join("research/out/figdata"));
   fs::create_dir_all(&out).unwrap();
-  let loaded = Pattern::load(root.join("research/patterns/misc/squares.rle")).expect("squares.rle");
+  let loaded = Pattern::load(sources::pattern("hutton32-computer/misc/squares.rle")).expect("squares.rle");
   let rule = Rule::named(&loaded.rule).expect("the pattern's rule");
   let planes = rule.planes() as usize;
   let host = || Universe::new(rule.clone(), Config { regime: Some(Regime::HostRecursion), ..Config::cpu() }).expect("a universe");
@@ -284,7 +287,7 @@ fn main() {
   );
   fs::write(out.join("figdata.json"), json).unwrap();
   eprintln!("written {}", out.join("figdata.json").display());
-  ulc(&root, &out, &ctx);
+  ulc(&out, &ctx);
   // panel 3's picture: the cells from the universe's (0, 0), the size of the first design's picture of them
   quadtree(&out, &rule, &gen0, at0, &snaps[&(AT + 8)], fx, fy, fw, fh, (650, 423));
   if std::env::var("GHL_CANDIDATES").is_ok() {
@@ -837,8 +840,8 @@ const ULC_BLOCK: usize = 4;
 /// here, and its cells at the end with the host's. Written: the frame's cells at the epoch's start,
 /// its density at the start of every dispatch, every dispatch's flags, and the cells of one tile's
 /// neighbourhood at every generation of the dispatch that wakes it and the one before.
-fn ulc(root: &std::path::Path, out: &std::path::Path, ctx: &GpuContext) {
-  let loaded = Pattern::load(root.join("research/patterns/life/Unit-Life-Cell-512x512.rle")).expect("the Unit Life Cell");
+fn ulc(out: &std::path::Path, ctx: &GpuContext) {
+  let loaded = Pattern::load(sources::pattern("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle")).expect("the Unit Life Cell");
   let rule = Rule::named(&loaded.rule).expect("its rule");
   let one = match &loaded.pattern {
     Pattern::Cells(g) => g.clone(),

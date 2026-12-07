@@ -927,7 +927,7 @@ Over the twelve patterns the median of frames a second at full speed went from 4
 
 **Default forms by measurement** (2026-12-07; `research/tools/circuits_vs_lut.py` driving `ghl/examples/formbench.rs` and the engine; logs in [`research/logs/2026-12-06/`](research/logs/2026-12-06/): `circuits-vs-lut.tsv`, a row per rule, `circuits-vs-lut-patterns.tsv`, a row per rule and pattern at engine level, `circuits-vs-lut-README.txt` with the commands, the raw output `circuits-vs-lut-{gpu,cpu,engine}.txt` and the per-second CPU load `circuits-vs-lut-load.csv`; the index of embedded networks is emitted from the TSV by `emit_tables.py`; the paper's Table I by `research/paper2/table_circuits.py`).
 
-*What decides.* Each rule was measured on its real patterns, up to six of several sizes (four on the GPU and the CPU core), from bench-xl, `research/patterns` and Golly's `Patterns`, those Golly takes over 5 s for 65,536 generations left out unless a rule had no other: 105 patterns for 51 rules (the 4 canonical circuits, the 38 candidate table and tree networks, the 4 MarBlocks ones keyed by their `@TREE`, and the 9 Life-like rules of the suite). 51 of the engine runs read Golly's install folder; the 44 files not yet in the repository were then copied to `research/patterns/golly-5.1/`, which later runs read. Three parts: the GPU's plain and shared-tile kernels on $4096^{2}$ cells, each pattern repeated over the grid, and uniform random states as the worst case, reported and never deciding; one CPU core on $1024^{2}$ cells, the compiled network, the adder tree or the interpreted network against the LUT or the tree cell by cell; and the engine on the CPU alone, 65,536 generations of each pattern, lookups on 2×2 base tiles against the compiled network on 8×8 (Life-like rules: the CPU tiles of 16×16 with the adder tree). The form of least geometric mean over the rule's patterns becomes the default. An engine run under 10 ms in every form does not count (49 of 113: the engine's overhead, not the rule's cost); a rule with no longer run is a tie. A tie, within 5 % on the GPU's kernels (strides of 0.2 s, best of three) or 20 % for whole engine runs, keeps the form that ran before: lookups on the CPU and the network on the GPU for the table networks, the canonical circuits their own, Life-like rules the adder tree. The GPU decides on both kernels together: the plain kernel alone is bound by memory for Life-like rules (every form 1.44e12 cell-updates/s), and the largest networks lose the shared-tile kernel's occupancy (Devore 1.33× on the plain kernel and 0.59× on the shared-tile one, Perrier 1.19× and 0.44×). Timing: 800, 398, 148 and 1,069 s, the display held on, the timer at 1 ms, the other sessions holding their builds; the CPU load averaged 45 %, most of it the engine's own threads.
+*What decides.* Each rule was measured on its real patterns, up to six of several sizes (four on the GPU and the CPU core), from bench-xl, `research/patterns` and Golly's `Patterns`, those Golly takes over 5 s for 65,536 generations left out unless a rule had no other: 105 patterns for 51 rules (the 4 canonical circuits, the 38 candidate table and tree networks, the 4 MarBlocks ones keyed by their `@TREE`, and the 9 Life-like rules of the suite). 51 of the engine runs read Golly's install folder; the 44 files not yet in the repository were then copied to `research/patterns/golly-5.1/`, which later runs read (since replaced by the Golly submodule, `research/golly`; `research/patterns/moved.tsv` maps the old paths). Three parts: the GPU's plain and shared-tile kernels on $4096^{2}$ cells, each pattern repeated over the grid, and uniform random states as the worst case, reported and never deciding; one CPU core on $1024^{2}$ cells, the compiled network, the adder tree or the interpreted network against the LUT or the tree cell by cell; and the engine on the CPU alone, 65,536 generations of each pattern, lookups on 2×2 base tiles against the compiled network on 8×8 (Life-like rules: the CPU tiles of 16×16 with the adder tree). The form of least geometric mean over the rule's patterns becomes the default. An engine run under 10 ms in every form does not count (49 of 113: the engine's overhead, not the rule's cost); a rule with no longer run is a tie. A tie, within 5 % on the GPU's kernels (strides of 0.2 s, best of three) or 20 % for whole engine runs, keeps the form that ran before: lookups on the CPU and the network on the GPU for the table networks, the canonical circuits their own, Life-like rules the adder tree. The GPU decides on both kernels together: the plain kernel alone is bound by memory for Life-like rules (every form 1.44e12 cell-updates/s), and the largest networks lose the shared-tile kernel's occupancy (Devore 1.33× on the plain kernel and 0.59× on the shared-tile one, Perrier 1.19× and 0.44×). Timing: 800, 398, 148 and 1,069 s, the display held on, the timer at 1 ms, the other sessions holding their builds; the CPU load averaged 45 %, most of it the engine's own threads.
 
 *Correctness.* Every form agreed with every other after 8 generations on the GPU and 4 on the CPU core, on every content; at engine level the final states of all forms were equal, and equal to Golly 5.1's (bench-xl's cache) wherever it had them. `rule::tests::table_circuits` checks every index entry, exhaustively up to $2^{26}$ neighbourhoods (MarBlocks-7-rep has $4.0 \cdot 10^{7}$) and on $2^{26}$ random ones beyond, Life-like networks on all 512. The suite found two old overflows, fixed: a node's side past level 31 (now `u32::MAX`) and `Rect::area` past $2^{64}$ (now saturating, `bbox_cells` in `f64`).
 
@@ -940,6 +940,14 @@ Over the twelve patterns the median of frames a second at full speed went from 4
 **Re-timing against Golly** (2026-12-07; logs and scripts in [`research/logs/2026-12-07/retime/`](research/logs/2026-12-07/retime/), whose `README.md` holds the details). The suite and all 512 cases of bench-xl were timed again on the build with the default forms by measurement, the gate order and pins and the per-universe tuning (`retime.ps1`: display held on, timer at 1 ms, the other sessions holding; Golly's times from the caches). Every compared final state equals Golly's. The suite: 56 of 56 faster in both configurations, medians 2.34× with the CPU alone and 3.01× with the GPU, 18 cases at 10× or more with the GPU. bench-xl: both programs finished 498 cases; GHL faster on 447 with the CPU alone (median 1.95×) and on 431 with the GPU (1.91×), 44 at 10× or more with the GPU; eleven finished by GHL alone, three by neither. The tables whose network became the CPU's default ran 0.41× their former time as a geometric mean (`HPP-demo.rle`, 4,096 generations: 273× Golly with the CPU alone). Section VIII of the paper and `fig_suite.svg`, `fig_bench_xl.svg` are drawn from these logs (`research/tools/fig_results.py`, whose bench-xl figure now lists the losses under Life-like rules by name).
 
 *Single measurements.* Rules whose form did not change ran 7 to 13 % slower by group than the bench-xl of 2026-12-01, and a few cases far slower (`roth.mc`, B3/S23, 65,536 generations: 3.8×). An A/B of three builds on the six slowest cases and two controls (`ab/ab.py`, five interleaved rounds, the minimum per build) showed most of it to be noise of a single measurement: the re-time's own binary ran `roth.mc` in 0.038 s, not 0.143 s, and the other outliers 1.06 to 1.71× faster than recorded, the controls matching to 1 %; the 2026-12-01 build reproduced its old times to 0.85–1.02×. What is real: against 2026-12-01, 1.10× (CPU alone) and 1.08× (GPU) on the five Life-like cases and Langton's ant, 1.03× on the controls; of that, the commits since 2026-12-01 1.07× and 1.09× (Langton's ant 1.23×), the uncommitted changes 1.03× with the CPU alone and nothing with the GPU. The engine session traced the latter to code generation: the compiled-network arms inlined into the Life kernels grew `Win::run_avx2`'s stack frame past 4 KB (a `__chkstk` probe per call) and changed `Tiles::run_until`; moving them out of line (`#[inline(never)]` on `step_compiled` and a new `Compiled::eval_avx2`) is the fix: the floor's frame is 0x918 bytes without the probe, and `ab.py fix` measured the fixed build at HEAD's speed (1.008× with the CPU alone, 1.004× with the recursion alone, 0.96× the re-time's binary). The same batch timed the gate pins and native code on six 32-state circuit cases and Circle: without pins 0.97×, with `-C target-cpu=native` 0.97×, native without pins as native on the circuits and 0.97× native on Circle. In the build of that day the pins cost about 3 % rather than gain, their stack traffic moving 1 % where the gate-order harness saw 16 %; they were then dropped, and the networks emitted in the order of `order.tsv` (gate-order entry above). The paper reports the re-time as measured and names the A/B in its threats to validity (Section IX-C).
+
+**Golly's patterns and rules from its git** (2026-12-07). Golly's own repository (`https://git.code.sf.net/p/golly/code`) is the submodule `research/golly`, pinned to `53bdb74e` (2026-11-15), the commit whose `Patterns/` and `Rules/` hold exactly the 687 files of the installed Golly 5.1 (compared by git blob, line ends aside: the Windows release has CRLF where git holds most files with LF). Golly's git has no release tags; the commit was found by scoring every commit from the 5.1 version bump on against the installed folder. The Rule Table Repository was considered first and dropped: its rule list is archived, and of bench-xl's 284 patterns from Golly 5.1 it holds one, of the 41 rules bench-xl takes from Golly's Rules folder 19.
+
+*What reads it.* `ghl/tests/fixtures/vs_golly.py` resolves a suite's name `golly/...` below `research/`, unpacks a gzipped pattern into `research/out/unpacked` (both programs read the same plain file, byte for byte the former `research/out/bench-xl` copy) and takes Golly's rule files from the submodule; `BGOLLY` names the executable only. `rule_oracle.py`, `research/tools/` (bench_xl_suite, bench_xl_cells, circuits_vs_lut, table_networks_cpu, make_circuit_bundle, fig_results, the shell scripts) and `research/reproduce.sh` read the submodule as well; `bench_xl_suite.case_path` maps any case name a log holds, old or new, to its file. `bench_xl.tsv` and `vs_golly_suite.tsv` name 414 cases anew (`golly/Patterns/...`), each checked to have the content of the file it named before, and Golly's local caches were renamed with them, so no Golly time is taken again. `bench_xl_suite.py` now checks the suite against its sources by default (`--write` would hand the second run lengths to other patterns, the order of the names having changed).
+
+*Duplicates.* 80 files of `research/patterns` were copies of Golly's (all of `golly-5.1/`, `life/`, `replicators/` and ten of `Self-Rep/JvN/`) and were removed; `research/patterns/moved.tsv` maps each to its file in the submodule, for the logs that name them. None of the rule files was a copy. The paper and this file link Golly's files at the pinned commit on SourceForge, since GitHub shows a submodule only as a pointer. *Golly 3.2's folder.* `research/patterns/golly-3.2` and `research/rules/golly-3.2`, copies from a local Golly 3.2 folder (1,378 of its 1,778 files were never in Golly's git), were removed too. Of the 80 patterns, 51 come from public repositories: 12 from Golly's git at older commits (`golly@<commit>/...`, taken out by `git show`), 24 from zips of the Rule Table Repository (the submodule `research/ruletablerepository`, `gh-pages` at `3646a185`) and 15 from Hutton32-Computer (the submodule `research/hutton32-computer` at `f767939c`, of which the folder's `Hutton32` was a clone); `research/patterns/external.tsv` lists them. The other 29 (20 of `particles`, 7 older versions of Golly's HashLife patterns, `WireWorld/3-xor.mc`, `Hutton32/misc/ring buffer.mc`) are in no public repository: their 41 cases left bench-xl, now 471 cases of 357 patterns under 76 rules (CompParticles, Particles and SimpleParticles lost all theirs), and the paper's Section VIII, Table II and Figs. 7 and 8 were recomputed from the same logs without them (`fig_results.bench_cases`), nothing timed again. Of the 8 rules, 6 come from the Repository's zips and `LifeHistory.rule` from Golly's git at `29af74c3`, the parent of the commit that removed it (`research/rules/external.tsv`; `research/tools/sources.py` takes them out into `research/out/rules`); `CompParticles.rule`, in no public repository but the source of an embedded network, moved to `research/rules`. Every file taken from a new source was checked to have the content of the copy it replaces. The forms benchmark (Table I) had measured CompParticles, Particles and SimpleParticles on dropped patterns only; Table I's caption says so.
+
+*Hutton32-Computer's patterns and the canonical tables.* With the two new submodules, 16 more files of `research/` were copies: 12 Hutton32 and Hutton32b patterns of Hutton32-Computer (`squares.rle`, `chaotic.rle`, the two movies, `advanced counter v2.rle` and seven more; the same content, with CRLF line ends where the repository has LF) and the four tables GHL embeds circuits for, byte for byte (`Hutton32.table`, `JvN29.table` and `Nobili32.table` from the Repository's `downloads`, `Hutton32b.rule` from Hutton32-Computer's `doc`). They were removed and every reader moved to the submodules: the suites' and caches' names (`hutton32-computer/...`), `research/rules/external.tsv` (the tables taken out into `research/out/rules` for lookups by name), `reproduce.sh` and the tool scripts (a `pat` helper picks the submodule's file where there is one), `make_circuit_bundle.py`, the paper's and this file's links (to GitHub at the pinned commits; `build_paper.py` rewrites a link into any of the three submodules), ghl's tests and examples and the UI. `research/patterns` keeps what no repository holds: the two presets, the two ROMs of `misc/extra` and the two sparse universes; `research/rules` keeps `CompParticles.rule`.
 
 ## 10. The first design: cost model, algorithm and measurements
 
@@ -1997,74 +2005,74 @@ Each rule has one authoritative definition (Table XXXVII). The harness's CPU rul
 [\[4\]]: #references-of-the-first-design
 [`ghashbase`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/gollybase/ghashbase.h
 [`lotr1.ANSI-1M`]: research/patterns/misc/extra/lotr1.ANSI-1M.rle
-[`advanced counter v2`]: research/patterns/advanced%20counter%20v2.rle
-[`32x32 movie`]: research/patterns/32x32%20movie/32x32%20movie.mc
-[`16x16 movie`]: research/patterns/16x16%20movie/16x16%20movie.mc
-[`Segmented ROM (256k)`]: research/patterns/misc/Segmented%20ROM%20%28256k%29.mc
-[`component-basis`]: research/patterns/component-basis.rle
-[`squares`]: research/patterns/misc/squares.rle
-[`chaotic`]: research/patterns/misc/chaotic.rle
+[`advanced counter v2`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
+[`32x32 movie`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/32x32%20movie/32x32%20movie.mc
+[`16x16 movie`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/16x16%20movie/16x16%20movie.mc
+[`Segmented ROM (256k)`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/Segmented%20ROM%20(256k).mc
+[`component-basis`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/component-basis.rle
+[`squares`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/squares.rle
+[`chaotic`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/chaotic.rle
 [`lotr1.*`]: research/patterns/misc/extra/
-[serial]: research/patterns/misc/serial%20display%20%2832x32%29.mc
-[parallel]: research/patterns/misc/parallel%20display%20%2816x16%29.mc
-[demultiplexer]: research/patterns/misc/efficient_demultiplexer.mc
-[`cpu`]: research/patterns/misc/weird%20designs/cpu.mc
-[`BIN2BCD`]: research/patterns/misc/BIN2BCD.rle
+[serial]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/serial%20display%20(32x32).mc
+[parallel]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/parallel%20display%20(16x16).mc
+[demultiplexer]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/efficient_demultiplexer.mc
+[`cpu`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/weird%20designs/cpu.mc
+[`BIN2BCD`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/BIN2BCD.rle
 [lotr1.PPMd-244K.rle]: research/patterns/misc/extra/lotr1.PPMd-244K.rle
-[counter]: research/patterns/advanced%20counter%20v2.rle
+[counter]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
 [\[29\]]: #references-of-the-first-design
-[Hutton32b.rule]: research/rules/Hutton32b.rule
-[`Hutton32.table`]: research/rules/Hutton32.table
-[Unit Life Cell]: research/patterns/life/Unit-Life-Cell-512x512.rle
-[metapixel galaxy]: research/patterns/life/metapixel-galaxy.mc
-[`ruler`]: research/patterns/life/ruler.mc
-[`wedge-grow`]: research/patterns/life/wedge-grow.mc
-[`gotts-dots`]: research/patterns/life/gotts-dots.mc
-[`metacatacryst`]: research/patterns/life/metacatacryst.mc
-[`catacryst`]: research/patterns/life/catacryst.mc
-[`mosquito5`]: research/patterns/life/mosquito5.mc
-[`jagged`]: research/patterns/life/jagged.mc
-[`totalperiodic`]: research/patterns/life/totalperiodic.mc
+[Hutton32b.rule]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/doc/Hutton32b.rule
+[`Hutton32.table`]: https://github.com/GollyGang/ruletablerepository/blob/3646a185c6049180980de2989b27662a10bb3b86/downloads/Hutton32.table
+[Unit Life Cell]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle
+[metapixel galaxy]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Metacell/metapixel-galaxy.mc.gz
+[`ruler`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/ruler.mc
+[`wedge-grow`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/wedge-grow.mc
+[`gotts-dots`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/gotts-dots.mc
+[`metacatacryst`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/metacatacryst.mc
+[`catacryst`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/catacryst.mc
+[`mosquito5`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/mosquito5.mc
+[`jagged`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/jagged.mc
+[`totalperiodic`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/totalperiodic.mc
 [`README.md`]: research/patterns/README.md
 [Hutton32b counter]: research/patterns/presets/hutton32b_8bit_counter.rle
 [Hutton32 counter]: research/patterns/presets/hutton32_8bit_counter_old.rle
 [`lotr1.PPMd-244K`]: research/patterns/misc/extra/lotr1.PPMd-244K.rle
-[segmented ROM]: research/patterns/misc/Segmented%20ROM%20%28256k%29.mc
-[16×16]: research/patterns/16x16%20movie/16x16%20movie.mc
-[32×32]: research/patterns/32x32%20movie/32x32%20movie.mc
-[CPU]: research/patterns/misc/weird%20designs/cpu.mc
-[BCD converter]: research/patterns/misc/BIN2BCD.rle
-[component sheet]: research/patterns/component-basis.rle
-[replicator]: research/patterns/replicators/Hutton-replicator.rle
+[segmented ROM]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/Segmented%20ROM%20(256k).mc
+[16×16]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/16x16%20movie/16x16%20movie.mc
+[32×32]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/32x32%20movie/32x32%20movie.mc
+[CPU]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/weird%20designs/cpu.mc
+[BCD converter]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/BIN2BCD.rle
+[component sheet]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/component-basis.rle
+[replicator]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/Hutton-replicator.rle
 [`logs/`]: research/logs/
 [`ruletable2netlist`]: ruletable2netlist/
 [`hl.rs`]: research/src/hl.rs
-[Hutton replicator]: research/patterns/replicators/Hutton-replicator.rle
+[Hutton replicator]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/Hutton-replicator.rle
 [lotr1.ANSI-1M.rle]: research/patterns/misc/extra/lotr1.ANSI-1M.rle
 [ROMs]: research/patterns/misc/extra/lotr1.ANSI-1M.rle
-[counters]: research/patterns/advanced%20counter%20v2.rle
-[Unit Life Cells]: research/patterns/life/Unit-Life-Cell-512x512.rle
-[`serial display`]: research/patterns/misc/serial%20display%20%2832x32%29.mc
-[Segmented ROM (256k)]: research/patterns/misc/Segmented%20ROM%20%28256k%29.mc
-[16×16 movie]: research/patterns/16x16%20movie/16x16%20movie.mc
-[serial display (32×32)]: research/patterns/misc/serial%20display%20%2832x32%29.mc
-[BIN2BCD]: research/patterns/misc/BIN2BCD.rle
-[parallel display (16×16)]: research/patterns/misc/parallel%20display%20%2816x16%29.mc
-[efficient demultiplexer]: research/patterns/misc/efficient_demultiplexer.mc
-[advanced counter v2]: research/patterns/advanced%20counter%20v2.rle
-[chaotic]: research/patterns/misc/chaotic.rle
-[32×32 movie]: research/patterns/32x32%20movie/32x32%20movie.mc
-[squares]: research/patterns/misc/squares.rle
-[ruler]: research/patterns/life/ruler.mc
-[wedge-grow]: research/patterns/life/wedge-grow.mc
-[gotts-dots]: research/patterns/life/gotts-dots.mc
-[metacatacryst]: research/patterns/life/metacatacryst.mc
-[catacryst]: research/patterns/life/catacryst.mc
-[mosquito5]: research/patterns/life/mosquito5.mc
-[jagged]: research/patterns/life/jagged.mc
-[totalperiodic]: research/patterns/life/totalperiodic.mc
+[counters]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
+[Unit Life Cells]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle
+[`serial display`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/serial%20display%20(32x32).mc
+[Segmented ROM (256k)]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/Segmented%20ROM%20(256k).mc
+[16×16 movie]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/16x16%20movie/16x16%20movie.mc
+[serial display (32×32)]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/serial%20display%20(32x32).mc
+[BIN2BCD]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/BIN2BCD.rle
+[parallel display (16×16)]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/parallel%20display%20(16x16).mc
+[efficient demultiplexer]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/efficient_demultiplexer.mc
+[advanced counter v2]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
+[chaotic]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/chaotic.rle
+[32×32 movie]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/32x32%20movie/32x32%20movie.mc
+[squares]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/squares.rle
+[ruler]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/ruler.mc
+[wedge-grow]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/wedge-grow.mc
+[gotts-dots]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/gotts-dots.mc
+[metacatacryst]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/metacatacryst.mc
+[catacryst]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/catacryst.mc
+[mosquito5]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/mosquito5.mc
+[jagged]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/jagged.mc
+[totalperiodic]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/totalperiodic.mc
 [`lotr1.PPMd`]: research/patterns/misc/extra/lotr1.PPMd-244K.rle
-[`Segmented ROM`]: research/patterns/misc/Segmented%20ROM%20%28256k%29.mc
+[`Segmented ROM`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/Segmented%20ROM%20(256k).mc
 [`bench/`]: research/bitslice/bench/
 [\[32\]]: #references-of-the-first-design
 [\[33\]]: #references-of-the-first-design

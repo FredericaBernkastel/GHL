@@ -26,13 +26,13 @@ C="$D/../bitslice/compiled"
 
 if [ "$WHAT" = circuits ]; then
 echo "=== circuits read back and compared with their rule tables"
-"$X" "$D/../rules/Hutton32b.rule" --quiet --check "$C/Hutton32b.netlist" --lut "$D/../out/lut_table_Hutton32b.bin" "${G[@]}"
-"$X" "$D/../rules/Hutton32.table" --quiet --check "$C/Hutton32.netlist" --lut "$D/../out/lut_table_Hutton32.bin" "${G[@]}"
-[ -e "$C/Hutton32b-from367.netlist" ] && "$X" "$D/../rules/Hutton32b.rule" --quiet --check "$C/Hutton32b-from367.netlist" --lut "$D/../out/lut_table_Hutton32b.bin" "${G[@]}"
-"$X" "$D/../rules/Hutton32b.rule" --quiet --check "$D/../bitslice/circuit.netlist" --lut "$D/../out/lut_table_Hutton32b.bin" "${G[@]}"
+"$X" "$D/../hutton32-computer/doc/Hutton32b.rule" --quiet --check "$C/Hutton32b.netlist" --lut "$D/../out/lut_table_Hutton32b.bin" "${G[@]}"
+"$X" "$D/../ruletablerepository/downloads/Hutton32.table" --quiet --check "$C/Hutton32.netlist" --lut "$D/../out/lut_table_Hutton32.bin" "${G[@]}"
+[ -e "$C/Hutton32b-from367.netlist" ] && "$X" "$D/../hutton32-computer/doc/Hutton32b.rule" --quiet --check "$C/Hutton32b-from367.netlist" --lut "$D/../out/lut_table_Hutton32b.bin" "${G[@]}"
+"$X" "$D/../hutton32-computer/doc/Hutton32b.rule" --quiet --check "$D/../bitslice/circuit.netlist" --lut "$D/../out/lut_table_Hutton32b.bin" "${G[@]}"
 echo "=== the two tables compiled as built, their transitions simplified first"
-"$X" "$D/../rules/Hutton32b.rule" --quiet --raw --lut "$D/../out/lut_table_Hutton32b.bin"
-"$X" "$D/../rules/Hutton32.table" --quiet --raw --lut "$D/../out/lut_table_Hutton32.bin"
+"$X" "$D/../hutton32-computer/doc/Hutton32b.rule" --quiet --raw --lut "$D/../out/lut_table_Hutton32b.bin"
+"$X" "$D/../ruletablerepository/downloads/Hutton32.table" --quiet --raw --lut "$D/../out/lut_table_Hutton32.bin"
 elif [ -d "$RULES" ]; then
   echo "=== the rule tables Golly ships, compiled as built"
   for f in "$RULES"/*.rule; do

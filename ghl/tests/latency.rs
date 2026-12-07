@@ -12,11 +12,10 @@
 
 #[path = "support/drive.rs"]
 mod drive;
+#[path = "support/sources.rs"]
+mod sources;
 
-use std::{
-  path::PathBuf,
-  time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use ghl::{
   live::{Session, SessionConfig, Speed, View},
@@ -42,8 +41,8 @@ fn soup(w: usize, h: usize, states: u32, seed: u64) -> Grid {
 }
 
 fn file(rel: &str) -> Option<(Grid, Rule)> {
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns").join(rel);
-  let (g, rule) = ghl::io::read_rle(&std::fs::read_to_string(path).ok()?).ok()?;
+  let path = sources::pattern(rel);
+  let (g, rule) = ghl::io::read_rle(&ghl::io::read_text(path).ok()?).ok()?;
   Some((g, Rule::named(if rule.is_empty() { "Hutton32b" } else { &rule }).ok()?))
 }
 
@@ -51,7 +50,7 @@ fn file(rel: &str) -> Option<(Grid, Rule)> {
 /// 32 states, a circuit that computes, a circuit that counts.
 fn cases() -> Vec<(String, Rule, Grid)> {
   let mut out = vec![("a soup of Life, 512 x 512".to_string(), Rule::named("B3/S23").unwrap(), soup(512, 512, 2, 1)), ("a soup of Hutton32b, 256 x 256".to_string(), Rule::named("Hutton32b").unwrap(), soup(256, 256, 32, 2))];
-  for rel in ["misc/squares.rle", "presets/hutton32b_8bit_counter.rle"] {
+  for rel in ["hutton32-computer/misc/squares.rle", "presets/hutton32b_8bit_counter.rle"] {
     if let Some((g, rule)) = file(rel) {
       out.push((rel.to_string(), rule, g));
     }

@@ -9,6 +9,8 @@
 R="$1"; SECTIONS="${2:-ABCDEFGHST}"; QUICK="$3"
 want() { case "$SECTIONS" in *"$1"*) return 0;; *) return 1;; esac; }
 P="$(dirname "$0")/../patterns"
+# Hutton32-Computer's patterns: the submodule research/hutton32-computer
+HC="$(dirname "$0")/../hutton32-computer"
 T=out/bitslice-tmp; mkdir -p "$T"
 C=${CIRCUIT:-bitslice/step_planes.wgsl}
 W=(); [ -n "$CIRCUIT" ] && W=(--wgsl "$CIRCUIT")
@@ -39,7 +41,7 @@ if want A; then
 echo "=== A. large grids (16384 x 16384): bit-plane kernel and byte-LUT kernel on the same content"
 run "random, held constant | bit-plane" "$R" gpu-bitslice --side 16384 --gens 64 --same-src --verify "${W[@]}"
 run "random, held constant | byte LUT " "$R" gpu-brute2   --side 16384 --gens 64 --same-src --verify
-for item in "counter|$P/advanced counter v2.rle" "chaotic|$P/misc/chaotic.rle" "ROM|$P/misc/extra/lotr1.ANSI-1M.rle"; do
+for item in "counter|$HC/advanced counter v2.rle" "chaotic|$HC/misc/chaotic.rle" "ROM|$P/misc/extra/lotr1.ANSI-1M.rle"; do
   name="${item%%|*}"; file="${item#*|}"
   run "$name tiled | bit-plane" "$R" gpu-bitslice --side 16384 --gens 64 --pattern "$file" $V "${W[@]}"
   run "$name tiled | byte LUT " "$R" gpu-brute2   --side 16384 --gens 64 --pattern "$file" $V
@@ -53,10 +55,10 @@ fi
 
 if want C; then
 echo "=== C. small grids, bound by dispatch latency (three runs each)"
-run "counter, verified" "$R" gpu-bitslice --side 200 --gens 65536 --pattern "$P/advanced counter v2.rle" --verify
-for i in 1 2 3; do run "counter 224x205" "$R" gpu-bitslice --side 200 --gens 65536 --pattern "$P/advanced counter v2.rle"; done
-run "squares, verified" "$R" gpu-bitslice --side 672 --gens 65536 --pattern "$P/misc/squares.rle" --verify
-for i in 1 2 3; do run "squares 672x431" "$R" gpu-bitslice --side 672 --gens 65536 --pattern "$P/misc/squares.rle"; done
+run "counter, verified" "$R" gpu-bitslice --side 200 --gens 65536 --pattern "$HC/advanced counter v2.rle" --verify
+for i in 1 2 3; do run "counter 224x205" "$R" gpu-bitslice --side 200 --gens 65536 --pattern "$HC/advanced counter v2.rle"; done
+run "squares, verified" "$R" gpu-bitslice --side 672 --gens 65536 --pattern "$HC/misc/squares.rle" --verify
+for i in 1 2 3; do run "squares 672x431" "$R" gpu-bitslice --side 672 --gens 65536 --pattern "$HC/misc/squares.rle"; done
 fi
 
 if want D; then
@@ -106,14 +108,14 @@ fi
 if want T; then
 echo "=== T. shared tile: k generations per dispatch in workgroup-shared memory (gpu-tile)"
 for k in 1 2 3 4 8; do run "random 1024x1024 k=$k" "$R" gpu-tile --k $k --side 1024 --gens 48 --verify; done
-run "chaotic k=4, 3x9 groups" "$R" gpu-tile --k 4 --tw 3 --th 9 --side 700 --gens 64 --pattern "$P/misc/chaotic.rle" --verify
+run "chaotic k=4, 3x9 groups" "$R" gpu-tile --k 4 --tw 3 --th 9 --side 700 --gens 64 --pattern "$HC/misc/chaotic.rle" --verify
 echo "--- small grids (plain kernel: counter 273k, squares 172k gens/s; section C)"
-run "counter k=16, 7x16 groups" "$R" gpu-tile --k 16 --tw 7 --th 16 --side 200 --gens 65536 --pattern "$P/advanced counter v2.rle" --verify
-for i in 1 2 3; do run "counter k=16, 7x16 groups" "$R" gpu-tile --k 16 --tw 7 --th 16 --side 200 --gens 65536 --pattern "$P/advanced counter v2.rle"; done
-run "squares k=16, 6x48 groups, verified" "$R" gpu-tile --k 16 --tw 6 --th 48 --side 672 --gens 65536 --pattern "$P/misc/squares.rle" --verify
-for i in 1 2 3; do run "squares k=16, 6x48 groups" "$R" gpu-tile --k 16 --tw 6 --th 48 --side 672 --gens 65536 --pattern "$P/misc/squares.rle"; done
-for th in 16 32 48; do run "chaotic k=16, 5x$th groups, verified" "$R" gpu-tile --k 16 --tw 5 --th $th --side 160 --gens 65536 --pattern "$P/misc/chaotic.rle" --verify; done
-for th in 16 32; do for i in 1 2; do run "squares k=16, 6x$th groups" "$R" gpu-tile --k 16 --tw 6 --th $th --side 672 --gens 65536 --pattern "$P/misc/squares.rle"; done; done
+run "counter k=16, 7x16 groups" "$R" gpu-tile --k 16 --tw 7 --th 16 --side 200 --gens 65536 --pattern "$HC/advanced counter v2.rle" --verify
+for i in 1 2 3; do run "counter k=16, 7x16 groups" "$R" gpu-tile --k 16 --tw 7 --th 16 --side 200 --gens 65536 --pattern "$HC/advanced counter v2.rle"; done
+run "squares k=16, 6x48 groups, verified" "$R" gpu-tile --k 16 --tw 6 --th 48 --side 672 --gens 65536 --pattern "$HC/misc/squares.rle" --verify
+for i in 1 2 3; do run "squares k=16, 6x48 groups" "$R" gpu-tile --k 16 --tw 6 --th 48 --side 672 --gens 65536 --pattern "$HC/misc/squares.rle"; done
+for th in 16 32 48; do run "chaotic k=16, 5x$th groups, verified" "$R" gpu-tile --k 16 --tw 5 --th $th --side 160 --gens 65536 --pattern "$HC/misc/chaotic.rle" --verify; done
+for th in 16 32; do for i in 1 2; do run "squares k=16, 6x$th groups" "$R" gpu-tile --k 16 --tw 6 --th $th --side 672 --gens 65536 --pattern "$HC/misc/squares.rle"; done; done
 echo "--- one ROM, one period (plain kernel: 41k gens/s; section B)"
 for cfg in "2 6 28" "4 6 24" "8 6 24"; do
   set -- $cfg
@@ -121,5 +123,5 @@ for cfg in "2 6 28" "4 6 24" "8 6 24"; do
 done
 echo "--- large grid (plain kernel: 3.0e11; section A)"
 for k in 1 2 3 4 6 8; do run "random 16384^2 k=$k" "$R" gpu-tile --k $k --side 16384 --gens 48 --same-src; done
-run "counter tiled 16384^2 k=3" "$R" gpu-tile --k 3 --side 16384 --gens 48 --pattern "$P/advanced counter v2.rle" $V
+run "counter tiled 16384^2 k=3" "$R" gpu-tile --k 3 --side 16384 --gens 48 --pattern "$HC/advanced counter v2.rle" $V
 fi

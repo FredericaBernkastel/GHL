@@ -12,12 +12,11 @@ use std::{path::PathBuf, time::Instant};
 
 use ghl::{Config, Controller, Engines, Grid, Pattern, Regime, Rule, Universe};
 
-fn patterns() -> PathBuf {
-  PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns")
-}
+#[path = "../tests/support/sources.rs"]
+mod sources;
 
 fn load(rel: &str) -> (Pattern, Rule) {
-  let loaded = Pattern::load(patterns().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+  let loaded = Pattern::load(sources::pattern(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
   let rule = if loaded.rule.is_empty() { "Hutton32b".to_string() } else { loaded.rule.clone() };
   (loaded.pattern, Rule::named(&rule).unwrap())
 }
@@ -76,7 +75,7 @@ fn gpu(regime: Regime) -> Config {
 
 fn stage0() {
   println!("== Stage 0: the host recursion (one thread) against Golly's recorded speed (fixtures/golly.tsv)");
-  for (file, gens) in [("advanced counter v2.rle", 1u64 << 20), ("misc/chaotic.rle", 1 << 20), ("life/Unit-Life-Cell-512x512.rle", 1 << 20), ("misc/squares.rle", 65536)] {
+  for (file, gens) in [("hutton32-computer/advanced counter v2.rle", 1u64 << 20), ("hutton32-computer/misc/chaotic.rle", 1 << 20), ("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle", 1 << 20), ("hutton32-computer/misc/squares.rle", 65536)] {
     let (p, rule) = load(file);
     timed(file, "0.26-0.97x Golly", &rule, &p, Config::cpu_step(10), gens, false);
   }
@@ -84,11 +83,11 @@ fn stage0() {
 
 fn stage1() {
   println!("== Stage 1: plain cells on the GPU");
-  let (counter, h32b) = load("advanced counter v2.rle");
+  let (counter, h32b) = load("hutton32-computer/advanced counter v2.rle");
   timed("counter, shared tile", "3.0e10 (804,105 gens/s)", &h32b, &counter, gpu(Regime::SharedTile), 65536, true);
-  let (chaotic, _) = load("misc/chaotic.rle");
+  let (chaotic, _) = load("hutton32-computer/misc/chaotic.rle");
   timed("chaotic, shared tile", "1.8e10 (892,832 gens/s)", &h32b, &chaotic, gpu(Regime::SharedTile), 65536, true);
-  let (squares, h32) = load("misc/squares.rle");
+  let (squares, h32) = load("hutton32-computer/misc/squares.rle");
   timed("squares, shared tile (Hutton32 circuit)", "1.57e11 (571,123 gens/s)", &h32, &squares, gpu(Regime::SharedTile), 16384, true);
   let (rom, _) = load("misc/extra/lotr1.ANSI-1M.rle");
   timed("ROM, plain kernel", "3.9e11 (40,859 gens/s)", &h32b, &rom, gpu(Regime::PlainCells), 2112, true);
@@ -113,16 +112,16 @@ fn stage2_3() {
     let tag = if gpu_miss { "GPU miss path" } else { "host learning" };
     let (rom, h32b) = load("misc/extra/lotr1.PPMd-244K.rle");
     timed(&format!("ROM (PPMd), {tag}"), "1.6e13 at 32x32 tiles", &h32b, &rom, Config { gpu_miss_path: gpu_miss, ..gpu(Regime::Memo) }, 1584 * 4, true);
-    let (ulc, life) = load("life/Unit-Life-Cell-512x512.rle");
+    let (ulc, life) = load("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle");
     timed(&format!("Unit Life Cell, {tag}"), "3.6e14 at 32x32 tiles", &life, &ulc, Config { gpu_miss_path: gpu_miss, ..gpu(Regime::Memo) }, 17280, true);
-    let (chaotic, _) = load("misc/chaotic.rle");
+    let (chaotic, _) = load("hutton32-computer/misc/chaotic.rle");
     timed(&format!("chaotic (non-repeating logic), {tag}"), "1.8e12 (miss path)", &h32b, &chaotic, Config { gpu_miss_path: gpu_miss, ..gpu(Regime::Memo) }, 16384, true);
   }
 }
 
 fn stage4() {
   println!("== Stage 4: Algorithm 1 choosing the engine, the controllers");
-  let (counter, h32b) = load("advanced counter v2.rle");
+  let (counter, h32b) = load("hutton32-computer/advanced counter v2.rle");
   timed("counter, Algorithm 1 (racing)", "fastest of the three", &h32b, &counter, Config { engines: Engines::Gpu, ..Config::default() }, 65536, true);
   for c in [Controller::Uniform, Controller::Algorithm3, Controller::Priced, Controller::PlainCells] {
     timed(&format!("counter, host recursion, {c:?}"), "model: Tables XXIX, XXX", &h32b, &counter, Config { controller: c, ..Config::cpu() }, 16384, true);
@@ -173,15 +172,14 @@ fn edge() {
   }
 }
 
-/// Edge case: `codon4-auto-retract` (Nobili32, `research/rules/Nobili32.table`), a self-replicator
+/// Edge case: `codon4-auto-retract` (Nobili32, `ruletablerepository/downloads/Nobili32.table`), a self-replicator
 /// whose tape is one cell tall and 37,780 cells long, so that every base tile and floor window on it
 /// is mostly empty. `GHL_CODON=16:10,20:10` sets the runs as `log2 generations:log2 step` (a number
 /// above 63 is a count of generations; default 2^16, 2^20 and 2^24 at step 1024); the dense
 /// kernels and the memo engines run only up to 2^20.
 fn codon() {
-  let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-  let rule = Rule::load(root.join("research/rules/Nobili32.table")).unwrap();
-  let loaded = Pattern::load(patterns().join("Self-Rep/JvN/codon4-auto-retract.rle")).unwrap();
+  let rule = Rule::load(sources::file("ruletablerepository/downloads/Nobili32.table")).unwrap();
+  let loaded = Pattern::load(sources::pattern("golly/Patterns/Self-Rep/JvN/codon4-auto-retract.rle")).unwrap();
   // `g:k`: 2^g generations (or g generations when g > 63) at steps of 2^k
   let runs: Vec<(u64, u32)> = std::env::var("GHL_CODON")
     .unwrap_or_else(|_| "16:10,20:10,24:10".into())

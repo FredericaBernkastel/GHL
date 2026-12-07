@@ -24,6 +24,9 @@ use ghl::{
   Config, GpuContext, Grid, Pattern, Rule, Universe,
 };
 
+#[path = "../tests/support/sources.rs"]
+mod sources;
+
 fn soup(w: usize, h: usize, states: u32, seed: u64) -> Grid {
   let mut g = Grid::new(w, h);
   let mut s = seed | 1;
@@ -37,7 +40,7 @@ fn soup(w: usize, h: usize, states: u32, seed: u64) -> Grid {
 }
 
 fn file(rel: &str) -> (String, Pattern, Rule) {
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns").join(rel);
+  let path = sources::pattern(rel);
   let loaded = Pattern::load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
   let rule = Rule::named(if loaded.rule.is_empty() { "Hutton32b" } else { &loaded.rule }).unwrap();
   (path.file_name().unwrap().to_string_lossy().into_owned(), loaded.pattern, rule)
@@ -196,12 +199,12 @@ fn main() {
   let life = Rule::named("B3/S23").unwrap();
   let soup_pattern = Pattern::Cells(soup(2560, 1440, 2, 0x5EED));
   let mut cases: Vec<(String, Pattern, Rule, bool)> = Vec::new();
-  for rel in ["presets/hutton32b_8bit_counter.rle", "life/metapixel-galaxy.mc", "misc/extra/lotr1.ANSI-1M.rle"] {
+  for rel in ["presets/hutton32b_8bit_counter.rle", "golly/Patterns/HashLife/Metacell/metapixel-galaxy.mc.gz", "misc/extra/lotr1.ANSI-1M.rle"] {
     let (name, p, r) = file(rel);
     cases.push((name, p, r, false));
   }
   cases.push(("soup 2560x1440".into(), soup_pattern.clone(), life.clone(), false));
-  let (name, p, r) = file("misc/squares.rle");
+  let (name, p, r) = file("hutton32-computer/misc/squares.rle");
   cases.push((name, p, r, true));
   cases.push(("soup 2560x1440".into(), soup_pattern, life, true));
   let mut text = format!("framebench: {} s a run, Speed::Max, frames every 2 ms at most, a window thread drawing every new frame; {}\n", seconds, ctx.describe());

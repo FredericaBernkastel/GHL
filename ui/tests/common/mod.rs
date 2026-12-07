@@ -102,6 +102,17 @@ pub fn research(rel: &str) -> PathBuf {
   ghl_ui::files::repo().join("research").join("patterns").join(rel)
 }
 
+/// Hutton32-Computer's patterns, as the repository holds them (the submodule `research/hutton32-computer`).
+#[allow(dead_code)]
+pub fn hutton32(rel: &str) -> PathBuf {
+  ghl_ui::files::repo().join("research").join("hutton32-computer").join(rel)
+}
+
+/// Golly's collection of patterns, as the repository holds it (the submodule `research/golly`).
+pub fn golly(rel: &str) -> PathBuf {
+  ghl_ui::files::repo().join("research").join("golly").join("Patterns").join(rel)
+}
+
 /// A file in a folder of the test's own.
 pub fn scratch(name: &str, bytes: &[u8]) -> PathBuf {
   let dir = std::env::temp_dir().join(format!("ghl-ui-tests-{}", std::process::id()));

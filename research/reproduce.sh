@@ -68,12 +68,22 @@ life-floors       Life: fixed floors priced at the rate of the Life kernel and o
 
 R=./target/release/ca-research
 P=patterns
-CTR="$P/advanced counter v2.rle"
-CHA=$P/misc/chaotic.rle
-SQ=$P/misc/squares.rle
+# Hutton32-Computer's patterns (the submodule hutton32-computer); pat NAME: its file, else research/patterns'
+HC=hutton32-computer
+pat() { if [ -e "$HC/$1" ]; then echo "$HC/$1"; else echo "$P/$1"; fi; }
+# the rule files of other repositories, taken out into out/rules under their names (tools/sources.py)
+py tools/sources.py >/dev/null || exit 1
+# Golly's patterns: its git, the submodule golly (git submodule update --init research/golly); a gzipped
+# one unpacked into out/unpacked, as ghl/tests/fixtures/vs_golly.py unpacks it
+G=golly/Patterns
+[ -d "$G" ] || { echo "no research/golly: run git submodule update --init research/golly" >&2; exit 1; }
+unpacked() { local u="out/unpacked/golly/Patterns/$1"; [ -e "$u" ] || { mkdir -p "$(dirname "$u")"; gunzip -c "$G/$1.gz" > "$u"; }; echo "$u"; }
+CTR="$HC/advanced counter v2.rle"
+CHA=$HC/misc/chaotic.rle
+SQ=$HC/misc/squares.rle
 ROM=$P/misc/extra/lotr1.ANSI-1M.rle
 PPMD=$P/misc/extra/lotr1.PPMd-244K.rle
-ULC=$P/life/Unit-Life-Cell-512x512.rle
+ULC=$G/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle
 NEW=$P/presets/hutton32b_8bit_counter.rle
 OLD=$P/presets/hutton32_8bit_counter_old.rle
 # eight perturbed copies of chaotic on a 512-cell pitch
@@ -97,7 +107,7 @@ venv() { # a venv with numpy for the circuit checks; sets VPY
 }
 
 lutbin() { # the 2^25-byte Hutton32b table that bitslice/ and bitslice/bench read
-  [ -e out/lut_table_Hutton32b.bin ] || $R rulediff --a hutton32b --b table:rules/Hutton32b.rule >/dev/null
+  [ -e out/lut_table_Hutton32b.bin ] || $R rulediff --a hutton32b --b table:hutton32-computer/doc/Hutton32b.rule >/dev/null
 }
 
 bgolly() {
@@ -119,7 +129,7 @@ r2n() { # the compiler of rule tables, a crate of the workspace above research/;
 
 lutbin32() { # the tables of next states of both 32-state rules
   lutbin
-  [ -e out/lut_table_Hutton32.bin ] || $R rulediff --a hutton32 --b table:rules/Hutton32.table >/dev/null
+  [ -e out/lut_table_Hutton32.bin ] || $R rulediff --a hutton32 --b table:ruletablerepository/downloads/Hutton32.table >/dev/null
 }
 
 series() { REPEATS=5 bash tools/bitslice_series.sh $R "$1"; } # sections of the bit-plane kernel series, 5 runs each
@@ -128,9 +138,9 @@ run() {
   case "$1" in
   correctness)
     $R selftest
-    $R rulediff --a hutton32  --b table:rules/Hutton32.table      # 0: the CPU rule is the table
-    $R rulediff --a hutton32b --b table:rules/Hutton32b.rule      # 0
-    $R rulediff --a table:rules/Hutton32.table --b table:rules/Hutton32b.rule ;; # the two rules differ in 74 854
+    $R rulediff --a hutton32  --b table:ruletablerepository/downloads/Hutton32.table      # 0: the CPU rule is the table
+    $R rulediff --a hutton32b --b table:hutton32-computer/doc/Hutton32b.rule      # 0
+    $R rulediff --a table:ruletablerepository/downloads/Hutton32.table --b table:hutton32-computer/doc/Hutton32b.rule ;; # the two rules differ in 74 854
   lut-kernel)
     $R gpu-brute --pattern "$CTR" --gens 65536 --per-submit 1024 --verify --repeats 5
     $R gpu-brute --pattern $NEW --gens 65536 --per-submit 1024 --verify --repeats 5
@@ -176,13 +186,13 @@ run() {
     for f in "misc/Segmented ROM (256k).mc" "misc/serial display (32x32).mc" "misc/parallel display (16x16).mc" \
              "16x16 movie/16x16 movie.mc" "misc/efficient_demultiplexer.mc" "misc/chaotic.rle" "misc/squares.rle" \
              "component-basis.rle" "misc/extra/lotr1.PPMd-244K.rle"; do
-      for lt in 4 5; do $R flat --pattern "$P/$f" --lt $lt --a 2 --gens 16384 --quiet --summary | grep SUMMARY; done
+      for lt in 4 5; do $R flat --pattern "$(pat "$f")" --lt $lt --a 2 --gens 16384 --quiet --summary | grep SUMMARY; done
     done
-    $R flat --pattern "$P/32x32 movie/32x32 movie.mc" --lt 4 --a 2 --gens 131072 --summary
+    $R flat --pattern "$HC/32x32 movie/32x32 movie.mc" --lt 4 --a 2 --gens 131072 --summary
     $R flat --pattern $ROM --lt 4 --a 2 --gens 4096 --summary
-    for f in "misc/weird designs/cpu.mc" "misc/BIN2BCD.rle"; do $R flat --pattern "$P/$f" --lt 4 --a 2 --gens 65536; done ;;
+    for f in "misc/weird designs/cpu.mc" "misc/BIN2BCD.rle"; do $R flat --pattern "$(pat "$f")" --lt 4 --a 2 --gens 65536; done ;;
   batches)
-    $R root --pattern $P/replicators/Hutton-replicator.rle --k 14 --gens 262144 ;;
+    $R root --pattern $G/Self-Rep/JvN/Hutton-replicator.rle --k 14 --gens 262144 ;;
   latency)
     $R gpu-latency ;;
   sweep)
@@ -200,21 +210,21 @@ run() {
     $R gpu-sparse --pattern "$CTR" --lt 4 --reps 48 --pitch 8 --cycles 1024 --export-mc out/golly/sparse100k.mc --repeats 5
     py tools/time_golly.py out/golly/sparse100k.mc 16384 16 1024 16384 --timeout 600 --repeats 3
     py tools/time_golly.py out/golly/sparse100k.mc 1048576 1024 65536 --timeout 900 --repeats 3
-    bgolly -q -q -a RuleLoader -s rules/ -M 8000 -m 16384 -i 1024 -o out/golly/sparse100k_out.mc out/golly/sparse100k.mc
+    bgolly -q -q -a RuleLoader -s out/rules/ -M 8000 -m 16384 -i 1024 -o out/golly/sparse100k_out.mc out/golly/sparse100k.mc
     $R fingerprint --pattern out/golly/sparse100k_out.mc     # Golly's final state
     $R root --pattern out/golly/sparse100k.mc --k 10 --gens 16384 --a 2 ;; # the CPU engine's
   head2head) # 8x8 base tiles, as GHL; the last column compares the final states. The counter and
              # chaotic at 2^24 generations are in the runlength target
-    py tools/head2head.py 16777216 10 --a 3 --timeout 300 "$P/misc/Segmented ROM (256k).mc" "$P/16x16 movie/16x16 movie.mc" \
-      "$P/misc/serial display (32x32).mc" $P/misc/BIN2BCD.rle "$P/misc/parallel display (16x16).mc" \
-      $P/misc/efficient_demultiplexer.mc "$P/misc/weird designs/cpu.mc"
-    py tools/head2head.py 65536 10 --a 3 --timeout 300 "$P/32x32 movie/32x32 movie.mc" $SQ
-    py tools/head2head.py 65536 12 --a 3 --timeout 300 $P/replicators/Hutton-replicator.rle ;;
+    py tools/head2head.py 16777216 10 --a 3 --timeout 300 "$HC/misc/Segmented ROM (256k).mc" "$HC/16x16 movie/16x16 movie.mc" \
+      "$HC/misc/serial display (32x32).mc" $HC/misc/BIN2BCD.rle "$HC/misc/parallel display (16x16).mc" \
+      $HC/misc/efficient_demultiplexer.mc "$HC/misc/weird designs/cpu.mc"
+    py tools/head2head.py 65536 10 --a 3 --timeout 300 "$HC/32x32 movie/32x32 movie.mc" $SQ
+    py tools/head2head.py 65536 12 --a 3 --timeout 300 $G/Self-Rep/JvN/Hutton-replicator.rle ;;
   rules-upstream)
     curl -sL --retry 3 https://gollygang.github.io/ruletablerepository/downloads/Hutton32.table \
-      | cmp - rules/Hutton32.table && echo "rules/Hutton32.table: same as published"
+      | cmp - ruletablerepository/downloads/Hutton32.table && echo "ruletablerepository/downloads/Hutton32.table: same as published"
     curl -sL --retry 3 https://raw.githubusercontent.com/FredericaBernkastel/Hutton32-Computer/master/doc/Hutton32b.rule \
-      | cmp - rules/Hutton32b.rule && echo "rules/Hutton32b.rule: same as published" ;;
+      | cmp - hutton32-computer/doc/Hutton32b.rule && echo "hutton32-computer/doc/Hutton32b.rule: same as published" ;;
   sweep-tiles)
     $R gpu-sweep --pattern $ROM --lt 4 --reps 32 --cycles 33 --per-submit 4 --repeats 5
     $R gpu-sweep --pattern $ROM --lt 5 --reps 32 --cycles 33 --per-submit 4 --repeats 5
@@ -225,7 +235,7 @@ run() {
     for spec in "advanced counter v2.rle|65536" "misc/chaotic.rle|16384" "misc/extra/lotr1.PPMd-244K.rle|528" \
                 "misc/extra/lotr1.PPMd-244K.rle|8448" "32x32 movie/32x32 movie.mc|16384" "misc/serial display (32x32).mc|16384"; do
       IFS='|' read -r f g <<< "$spec"
-      for lt in 3 4 5 6 7 8; do $R flat --pattern "$P/$f" --lt $lt --a 2 --gens $g --quiet | grep MODEL; done
+      for lt in 3 4 5 6 7 8; do $R flat --pattern "$(pat "$f")" --lt $lt --a 2 --gens $g --quiet | grep MODEL; done
     done ;;
   floors) # --a 2: 4x4 base tiles, --a 3: 8x8
     for a in 2 3; do
@@ -237,7 +247,7 @@ run() {
     for spec in "misc/extra/lotr1.PPMd-244K.rle|512" "advanced counter v2.rle|16384" "misc/chaotic.rle|8192" \
                 "32x32 movie/32x32 movie.mc|4096" "misc/squares.rle|4096"; do
       IFS='|' read -r f g <<< "$spec"
-      $R root --pattern "$P/$f" --k 6 --gens $g --a 3
+      $R root --pattern "$(pat "$f")" --k 6 --gens $g --a 3
     done ;;
   engine-choice)
     bash tools/engine_choice.sh $R 4096 ;;
@@ -337,8 +347,8 @@ run() {
     bgolly -q -q -a HashLife -M 8000 -m 4096 -i 1024 -o out/life/soup2048_4096.mc out/life/soup2048.rle
     $R fingerprint --pattern out/life/soup2048_4096.mc ;;  # Golly's final state
   life-h2h) # 8x8 base tiles, as for Hutton32b; the last column compares the final states
-    py tools/head2head.py 16777216 10 --a 3 --timeout 300 $P/life/metapixel-galaxy.mc "$ULC" $P/life/ruler.mc       $P/life/wedge-grow.mc $P/life/gotts-dots.mc $P/life/metacatacryst.mc
-    py tools/head2head.py 1048576 10 --a 3 --timeout 300 $P/life/catacryst.mc $P/life/mosquito5.mc $P/life/jagged.mc       $P/life/totalperiodic.mc ;;
+    py tools/head2head.py 16777216 10 --a 3 --timeout 300 "$(unpacked HashLife/Metacell/metapixel-galaxy.mc)" "$ULC" $G/HashLife/Eventful/ruler.mc $G/HashLife/Eventful/wedge-grow.mc $G/HashLife/Eventful/gotts-dots.mc $G/HashLife/Eventful/metacatacryst.mc
+    py tools/head2head.py 1048576 10 --a 3 --timeout 300 $G/HashLife/Eventful/catacryst.mc $G/HashLife/Eventful/mosquito5.mc $G/HashLife/Eventful/jagged.mc $G/HashLife/Eventful/totalperiodic.mc ;;
   life-sweep) # GHL's floor for Life is 32x32 windows on 16x16 base tiles (--a 4)
     $R gpu-sweep --pattern "$ULC" --a 4 --lt 5 --reps 1 --cycles 3600 --per-submit 360 --repeats 5
     for lt in 5 6 7 8; do

@@ -17,8 +17,10 @@ Writes to research/out/batch/ (default):
   rulecircuits-tables.tar.gz           rules/, seeds/ and rules.tsv alone
 
 The rule tables, in this order (the first file of a name is kept): the four of von Neumann's family
-that GHL embeds (research/rules/), then every rule file with a table in each --golly folder (default:
-Golly 5.1's and the user's Golly 3.2's Rules folders on this machine). A .rule file is kept only if it
+that GHL embeds and the rule files of Golly 3.2 that Golly 5.1 lacks (both from the submodules:
+research/rules/external.tsv lists them, research/tools/sources.py takes them out into
+research/out/rules), research/rules, then every rule file with a table in each --golly folder
+(default: Golly's Rules folder from its git, the submodule research/golly). A .rule file is kept only if it
 has a @TABLE section; rule trees alone cannot be compiled.
 
 The Linux executables are built beforehand by research/batch/build_linux.sh (static, musl).
@@ -34,7 +36,10 @@ import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-GOLLY = [r"C:\Program Files\golly-5.1-win-64bit\Rules", r"D:\Program Files\golly-3.2-win\Rules"]
+# Golly's rule files (its git, the submodule research/golly) and those of Golly 3.2 that Golly 5.1 lacks
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sources as _sources  # noqa: E402
+GOLLY = [os.path.join(ROOT, "research", "golly", "Rules")]
 SEEDS = os.path.join(ROOT, "ghl", "src", "rule", "generated")
 TARGET = os.path.join(ROOT, "target", "x86_64-unknown-linux-musl")
 BINS = {"ruletable2netlist": os.path.join(TARGET, "release", "ruletable2netlist"),
@@ -61,7 +66,8 @@ def describe(text):
 
 def collect(golly_dirs):
     """[(stem, source path, source label)], one per rule name."""
-    sources = [(os.path.join(ROOT, "research", "rules"), "research/rules (GHL's embedded tables)")]
+    sources = [(_sources.rule_dirs()[1], "research/out/rules (GHL's embedded tables and Golly 3.2's, from the submodules)"),
+               (os.path.join(ROOT, "research", "rules"), "research/rules")]
     sources += [(d, d) for d in golly_dirs]
     seen, out = {}, []
     for d, label in sources:

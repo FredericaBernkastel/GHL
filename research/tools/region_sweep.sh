@@ -12,7 +12,9 @@ R="$1"; shift
 RLS=("$@"); [ $# -eq 0 ] && RLS=(6 7 8 9 10)
 D="$(dirname "$0")"
 P="$D/../patterns"
-CTR="$P/advanced counter v2.rle"; CHA="$P/misc/chaotic.rle"; PPMD="$P/misc/extra/lotr1.PPMd-244K.rle"
+# Hutton32-Computer's patterns: the submodule research/hutton32-computer
+HC="$D/../hutton32-computer"
+CTR="$HC/advanced counter v2.rle"; CHA="$HC/misc/chaotic.rle"; PPMD="$P/misc/extra/lotr1.PPMd-244K.rle"
 CH8="$CHA@64,64;$CHA@576,64~1;$CHA@1088,64~2;$CHA@1600,64~3;$CHA@64,576~4;$CHA@576,576~5;$CHA@1088,576~6;$CHA@1600,576~7"
 for rl in "${RLS[@]}"; do
   echo "=== region $((1 << rl))x$((1 << rl)) (--rl $rl)"

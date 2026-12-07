@@ -8,7 +8,7 @@ per rule.
 Rules: the four canonical circuits, every candidate table or tree network of
 ghl/src/rule/generated/tables.rs, and B3/S23 and the Life-like rules of
 ghl/tests/fixtures/vs_golly_suite.tsv (compiled network, adder tree, LUT). Patterns: every real
-pattern of the rule (bench-xl at any run length, research/patterns, Golly's Patterns read from their copies in research/patterns/golly-5.1 where those exist), those Golly
+pattern of the rule (bench-xl at any run length, research/patterns, Golly's Patterns from its git, the submodule research/golly), those Golly
 runs 65,536 generations of in more than GOLLY_CAP seconds (bench-xl's cache) left out, then at most
 PER_RULE of them, evenly spread over their sizes (`--part patterns` lists them). A rule without a
 real pattern (MRM, Worm-complement, the B0 rules of the suite) is not decided by real content: its
@@ -67,7 +67,8 @@ import bench_xl_suite as bx  # noqa: E402
 EXE = ".exe" if os.name == "nt" else ""
 FORMBENCH = os.path.join(ROOT, "target", "release", "examples", "formbench" + EXE)
 RUN = os.path.join(ROOT, "target", "release", "examples", "run" + EXE)
-GOLLY = os.path.dirname(os.environ.get("BGOLLY") or r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe")
+# Golly's patterns and rule files: its git, the submodule research/golly (Golly 5.1's files)
+GOLLY = os.path.join(ROOT, "research", "golly")
 OUT = os.path.join(ROOT, "research", "out", "circuits-vs-lut")
 LOGS = os.path.join(ROOT, "research", "logs", "2026-12-06")
 TSV = os.path.join(LOGS, "circuits-vs-lut.tsv")
@@ -129,20 +130,9 @@ def golly_cache():
         for line in open(cache, encoding="utf-8"):
             f = line.rstrip("\n").split("\t")
             if len(f) > 3 and f[3]:
-                pat = f[0] if os.path.isabs(f[0]) else os.path.join(PAT, f[0])
+                pat = f[0] if os.path.isabs(f[0]) else bx.suite_path(f[0])
                 out[(os.path.normcase(os.path.abspath(pat)), f[1], f[2])] = (float(f[3]), f[7] if len(f) > 7 else "")
     return out
-
-
-def repo_copy(pat):
-    """The repository's copy of a pattern of Golly's (research/patterns/golly-5.1 at the same subpath),
-    where there is one: every pattern a measurement reads lives in the repository."""
-    top = os.path.normcase(os.path.join(GOLLY, "Patterns"))
-    if os.path.normcase(os.path.abspath(pat)).startswith(top + os.sep):
-        copy = os.path.join(PAT, "golly-5.1", os.path.relpath(pat, os.path.join(GOLLY, "Patterns")))
-        if os.path.exists(copy):
-            return copy
-    return pat
 
 
 def all_patterns(rules):
@@ -150,7 +140,6 @@ def all_patterns(rules):
     found, seen = {}, set()
 
     def add(pat):
-        pat = repo_copy(pat)
         key = os.path.normcase(os.path.abspath(pat))
         if key in seen:
             return
@@ -165,7 +154,7 @@ def all_patterns(rules):
     for line in open(os.path.join(ROOT, "ghl", "tests", "fixtures", "bench_xl.tsv"), encoding="utf-8"):
         if not line.startswith("#") and line.strip():
             name = line.rstrip("\n").split("\t")[0]
-            add(name if os.path.isabs(name) else os.path.join(PAT, name))
+            add(name if os.path.isabs(name) else bx.suite_path(name))
     for top in (PAT, os.path.join(GOLLY, "Patterns")):
         for base, _, files in os.walk(top):
             for f in sorted(files):

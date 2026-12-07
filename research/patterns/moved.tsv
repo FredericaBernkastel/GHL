@@ -1,0 +1,182 @@
+# Patterns and rule files that were copies in research/patterns and research/rules, removed in favour of the file in a submodule (research/tools/sources.py
+# names them: golly/... at Golly 5.1's commit, golly@<commit>/... at another commit of Golly's git,
+# ruletablerepository/... (a zip's member as .zip/<member>), hutton32-computer/...; the same content, line ends aside, a .gz unpacked),
+# or dropped (new empty): patterns of research/patterns/golly-3.2 that no public repository holds. Logs written
+# before name the old paths.
+old	new
+research/patterns/Self-Rep/JvN/JvN-loop-replicator.rle	research/golly/Patterns/Self-Rep/JvN/JvN-loop-replicator.rle.gz
+research/patterns/Self-Rep/JvN/cell-coders-demo.rle	research/golly/Patterns/Self-Rep/JvN/cell-coders-demo.rle
+research/patterns/Self-Rep/JvN/codon4-auto-retract.rle	research/golly/Patterns/Self-Rep/JvN/codon4-auto-retract.rle
+research/patterns/Self-Rep/JvN/counter-demo.rle	research/golly/Patterns/Self-Rep/JvN/counter-demo.rle
+research/patterns/Self-Rep/JvN/partial-constructor.mc	research/golly/Patterns/Self-Rep/JvN/partial-constructor.mc.gz
+research/patterns/Self-Rep/JvN/read-arm-demo.rle	research/golly/Patterns/Self-Rep/JvN/read-arm-demo.rle
+research/patterns/Self-Rep/JvN/small-JvN-self-replicator.rle	research/golly/Patterns/Self-Rep/JvN/small-JvN-self-replicator.rle
+research/patterns/Self-Rep/JvN/sphinx-midpoint.mc	research/golly/Patterns/Self-Rep/JvN/sphinx-midpoint.mc.gz
+research/patterns/Self-Rep/JvN/sphinx-spark.mc	research/golly/Patterns/Self-Rep/JvN/sphinx-spark.mc.gz
+research/patterns/Self-Rep/JvN/sphinx.mc	research/golly/Patterns/Self-Rep/JvN/sphinx.mc.gz
+research/patterns/golly-5.1/HashLife/Eventful/roth.mc	research/golly/Patterns/HashLife/Eventful/roth.mc
+research/patterns/golly-5.1/Life-Like/Day-and-Night-gun-and-antigun.rle	research/golly/Patterns/Life-Like/Day-and-Night-gun-and-antigun.rle
+research/patterns/golly-5.1/Life-Like/HighLife-replicator-spaceship.rle	research/golly/Patterns/Life-Like/HighLife-replicator-spaceship.rle
+research/patterns/golly-5.1/Life-Like/highlife-c98o-spaceship-p1728-gun.rle	research/golly/Patterns/Life-Like/highlife-c98o-spaceship-p1728-gun.rle
+research/patterns/golly-5.1/Life-Like/replicator.rle	research/golly/Patterns/Life-Like/replicator.rle
+research/patterns/golly-5.1/Life/Guns/p148-B29-gun.rle	research/golly/Patterns/Life/Guns/p148-B29-gun.rle
+research/patterns/golly-5.1/Life/Methuselahs/ark1.rle	research/golly/Patterns/Life/Methuselahs/ark1.rle
+research/patterns/golly-5.1/Life/Spaceships/corderships.rle	research/golly/Patterns/Life/Spaceships/corderships.rle
+research/patterns/golly-5.1/Life/Syntheses/make-osc-p5-plus.rle	research/golly/Patterns/Life/Syntheses/make-osc-p5-plus.rle
+research/patterns/golly-5.1/Life/Syntheses/two-glider-collisions-lh.rle	research/golly/Patterns/Life/Syntheses/two-glider-collisions-lh.rle
+research/patterns/golly-5.1/Loops/Byl-Loop.rle	research/golly/Patterns/Loops/Byl-Loop.rle
+research/patterns/golly-5.1/Loops/Chou-Reggia-Loop-1.rle	research/golly/Patterns/Loops/Chou-Reggia-Loop-1.rle
+research/patterns/golly-5.1/Loops/Chou-Reggia-Loop-2.rle	research/golly/Patterns/Loops/Chou-Reggia-Loop-2.rle
+research/patterns/golly-5.1/Loops/Evoloop-finite.rle	research/golly/Patterns/Loops/Evoloop-finite.rle
+research/patterns/golly-5.1/Loops/Evoloop.rle	research/golly/Patterns/Loops/Evoloop.rle
+research/patterns/golly-5.1/Loops/Langtons-Loops.rle	research/golly/Patterns/Loops/Langtons-Loops.rle
+research/patterns/golly-5.1/Loops/Perrier-Loop.rle	research/golly/Patterns/Loops/Perrier-Loop.rle
+research/patterns/golly-5.1/Loops/Perrier-Parenthesis-Checker.rle	research/golly/Patterns/Loops/Perrier-Parenthesis-Checker.rle
+research/patterns/golly-5.1/Loops/SDSR-Loop.rle	research/golly/Patterns/Loops/SDSR-Loop.rle
+research/patterns/golly-5.1/Loops/Tempesti-Loop.rle	research/golly/Patterns/Loops/Tempesti-Loop.rle
+research/patterns/golly-5.1/Non-Totalistic/MarBlocks/modulo-3.rle	research/golly/Patterns/Non-Totalistic/MarBlocks/modulo-3.rle
+research/patterns/golly-5.1/Non-Totalistic/MarBlocks/modulo-5.rle	research/golly/Patterns/Non-Totalistic/MarBlocks/modulo-5.rle
+research/patterns/golly-5.1/Non-Totalistic/MarBlocks/replicator-mod-3.rle	research/golly/Patterns/Non-Totalistic/MarBlocks/replicator-mod-3.rle
+research/patterns/golly-5.1/Non-Totalistic/MarBlocks/replicator-mod-5.rle	research/golly/Patterns/Non-Totalistic/MarBlocks/replicator-mod-5.rle
+research/patterns/golly-5.1/Non-Totalistic/MarBlocks/replicator-mod-7.rle	research/golly/Patterns/Non-Totalistic/MarBlocks/replicator-mod-7.rle
+research/patterns/golly-5.1/Other-Rules/Ed-rep.rle	research/golly/Patterns/Other-Rules/Ed-rep.rle
+research/patterns/golly-5.1/Other-Rules/HPP-demo-small.rle	research/golly/Patterns/Other-Rules/HPP-demo-small.rle
+research/patterns/golly-5.1/Other-Rules/HPP-demo.rle	research/golly/Patterns/Other-Rules/HPP-demo.rle
+research/patterns/golly-5.1/Other-Rules/circle-generator.rle	research/golly/Patterns/Other-Rules/circle-generator.rle
+research/patterns/golly-5.1/Other-Rules/life-on-the-edge.rle	research/golly/Patterns/Other-Rules/life-on-the-edge.rle
+research/patterns/golly-5.1/Other-Rules/life-on-the-slope.rle	research/golly/Patterns/Other-Rules/life-on-the-slope.rle
+research/patterns/golly-5.1/Patersons-Worms/worm-1040512.rle	research/golly/Patterns/Patersons-Worms/worm-1040512.rle
+research/patterns/golly-5.1/Patersons-Worms/worm-1042015.rle	research/golly/Patterns/Patersons-Worms/worm-1042015.rle
+research/patterns/golly-5.1/Patersons-Worms/worm-1042020.rle	research/golly/Patterns/Patersons-Worms/worm-1042020.rle
+research/patterns/golly-5.1/Patersons-Worms/worm-1252121.rle	research/golly/Patterns/Patersons-Worms/worm-1252121.rle
+research/patterns/golly-5.1/Patersons-Worms/worm-1525115.rle	research/golly/Patterns/Patersons-Worms/worm-1525115.rle
+research/patterns/golly-5.1/Self-Rep/Banks/Banks-I-demo.rle	research/golly/Patterns/Self-Rep/Banks/Banks-I-demo.rle
+research/patterns/golly-5.1/Self-Rep/Banks/Banks-II-demo.rle	research/golly/Patterns/Self-Rep/Banks/Banks-II-demo.rle
+research/patterns/golly-5.1/Self-Rep/Banks/Banks-III-demo.rle	research/golly/Patterns/Self-Rep/Banks/Banks-III-demo.rle
+research/patterns/golly-5.1/Self-Rep/Banks/Banks-IV-constructor.rle	research/golly/Patterns/Self-Rep/Banks/Banks-IV-constructor.rle.gz
+research/patterns/golly-5.1/Self-Rep/Banks/Banks-IV-demo.rle	research/golly/Patterns/Self-Rep/Banks/Banks-IV-demo.rle
+research/patterns/golly-5.1/Self-Rep/Codd/clocking-on-demo.rle	research/golly/Patterns/Self-Rep/Codd/clocking-on-demo.rle
+research/patterns/golly-5.1/Self-Rep/Codd/echo-switch-demo.rle	research/golly/Patterns/Self-Rep/Codd/echo-switch-demo.rle
+research/patterns/golly-5.1/Self-Rep/Codd/extend-coder-demo.rle	research/golly/Patterns/Self-Rep/Codd/extend-coder-demo.rle
+research/patterns/golly-5.1/Self-Rep/Codd/sheathing-problems.rle	research/golly/Patterns/Self-Rep/Codd/sheathing-problems.rle
+research/patterns/golly-5.1/Self-Rep/Codd/signals-demo.rle	research/golly/Patterns/Self-Rep/Codd/signals-demo.rle
+research/patterns/golly-5.1/Self-Rep/Devore/Devore-body.rle	research/golly/Patterns/Self-Rep/Devore/Devore-body.rle
+research/patterns/golly-5.1/Self-Rep/Devore/Devore-rep.rle	research/golly/Patterns/Self-Rep/Devore/Devore-rep.rle
+research/patterns/golly-5.1/Self-Rep/Devore/crossover.rle	research/golly/Patterns/Self-Rep/Devore/crossover.rle
+research/patterns/golly-5.1/Self-Rep/Devore/discriminator.rle	research/golly/Patterns/Self-Rep/Devore/discriminator.rle
+research/patterns/golly-5.1/Self-Rep/JvN/Hutton-replicator.rle	research/golly/Patterns/Self-Rep/JvN/Hutton-replicator.rle
+research/patterns/golly-5.1/Self-Rep/JvN/N-compressed-replicator.rle	research/golly/Patterns/Self-Rep/JvN/N-compressed-replicator.rle
+research/patterns/golly-5.1/Self-Rep/JvN/codon4-auto-retract.rle	research/golly/Patterns/Self-Rep/JvN/codon4-auto-retract.rle
+research/patterns/golly-5.1/Self-Rep/JvN/construction-arm-demo.rle	research/golly/Patterns/Self-Rep/JvN/construction-arm-demo.rle
+research/patterns/golly-5.1/Self-Rep/JvN/read-arm-demo.rle	research/golly/Patterns/Self-Rep/JvN/read-arm-demo.rle
+research/patterns/golly-5.1/Self-Rep/JvN/small-JvN-self-replicator.rle	research/golly/Patterns/Self-Rep/JvN/small-JvN-self-replicator.rle
+research/patterns/golly-5.1/Super/pure-nonfiller-LifeHistory.rle	research/golly/Patterns/Super/pure-nonfiller-LifeHistory.rle
+research/patterns/golly-5.1/Turmites/Highway2074575.rle	research/golly/Patterns/Turmites/Highway2074575.rle
+research/patterns/golly-5.1/WireWorld/primes.mc	research/golly/Patterns/WireWorld/primes.mc
+research/patterns/life/Unit-Life-Cell-512x512.rle	research/golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle
+research/patterns/life/catacryst.mc	research/golly/Patterns/HashLife/Eventful/catacryst.mc
+research/patterns/life/gotts-dots.mc	research/golly/Patterns/HashLife/Eventful/gotts-dots.mc
+research/patterns/life/jagged.mc	research/golly/Patterns/HashLife/Eventful/jagged.mc
+research/patterns/life/metacatacryst.mc	research/golly/Patterns/HashLife/Eventful/metacatacryst.mc
+research/patterns/life/metapixel-galaxy.mc	research/golly/Patterns/HashLife/Metacell/metapixel-galaxy.mc.gz
+research/patterns/life/mosquito5.mc	research/golly/Patterns/HashLife/Eventful/mosquito5.mc
+research/patterns/life/ruler.mc	research/golly/Patterns/HashLife/Eventful/ruler.mc
+research/patterns/life/totalperiodic.mc	research/golly/Patterns/HashLife/Eventful/totalperiodic.mc
+research/patterns/life/wedge-grow.mc	research/golly/Patterns/HashLife/Eventful/wedge-grow.mc
+research/patterns/replicators/Hutton-replicator.rle	research/golly/Patterns/Self-Rep/JvN/Hutton-replicator.rle
+research/patterns/golly-3.2/Banks/Banks-I-demo.rle	research/golly@8d113b24/Patterns/Self-Rep/Banks/Banks-I-demo.rle
+research/patterns/golly-3.2/Banks/Banks-III-demo.rle	research/golly@8d113b24/Patterns/Self-Rep/Banks/Banks-III-demo.rle
+research/patterns/golly-3.2/Blocks_and_Walls/Block Mover.rle	research/ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Block Mover.rle
+research/patterns/golly-3.2/Blocks_and_Walls/Evade Blocker.rle	research/ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Evade Blocker.rle
+research/patterns/golly-3.2/Blocks_and_Walls/Generic Detector.rle	research/ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Generic Detector.rle
+research/patterns/golly-3.2/Blocks_and_Walls/Omniperiodicity.rle	research/ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Omniperiodicity.rle
+research/patterns/golly-3.2/Blocks_and_Walls/RudimentaryHeadDetector.rle	research/ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/RudimentaryHeadDetector.rle
+research/patterns/golly-3.2/Codd/repeater-emitter-demo.rle	research/golly@8d113b24/Patterns/Self-Rep/Codd/repeater-emitter-demo.rle
+research/patterns/golly-3.2/HashLife/Replicator-p237228340.mc	
+research/patterns/golly-3.2/HashLife/broken-lines.mc	research/golly@8d113b24/Patterns/HashLife/broken-lines.mc
+research/patterns/golly-3.2/HashLife/demonoid-c512-hashlife-friendly.mc	
+research/patterns/golly-3.2/HashLife/loafer-gun-p8388608-linear.mc	
+research/patterns/golly-3.2/HashLife/metapixel-galaxy.mc	
+research/patterns/golly-3.2/HashLife/metapixel-p216-gun.mc	
+research/patterns/golly-3.2/HashLife/metapixel-parity64.mc	
+research/patterns/golly-3.2/HashLife/triple-Snark-wick-extruder.rle	
+research/patterns/golly-3.2/Hutton32/advanced counter v2 (synchronous ver.).rle	research/hutton32-computer/advanced counter v2 (synchronous ver.).rle
+research/patterns/golly-3.2/Hutton32/misc/Segmented ROM prototype.rle	research/hutton32-computer/misc/Segmented ROM prototype.rle
+research/patterns/golly-3.2/Hutton32/misc/deprecated stuff.rle	research/hutton32-computer/misc/deprecated stuff.rle
+research/patterns/golly-3.2/Hutton32/misc/display interface prototype.mc	research/hutton32-computer/misc/display interface prototype.mc
+research/patterns/golly-3.2/Hutton32/misc/fractal.rle	research/hutton32-computer/misc/fractal.rle
+research/patterns/golly-3.2/Hutton32/misc/ring buffer.mc	
+research/patterns/golly-3.2/Hutton32/misc/ruletable tests.mc	research/hutton32-computer/misc/ruletable tests.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/4bit.mc	research/hutton32-computer/misc/weird designs/4bit.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/9bit.mc	research/hutton32-computer/misc/weird designs/9bit.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/bit.mc	research/hutton32-computer/misc/weird designs/bit.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/cpu-2.mc	research/hutton32-computer/misc/weird designs/cpu-2.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/full-adder.mc	research/hutton32-computer/misc/weird designs/full-adder.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/full-register-adder.mc	research/hutton32-computer/misc/weird designs/full-register-adder.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/nand.mc	research/hutton32-computer/misc/weird designs/nand.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/serial-parallel.mc	research/hutton32-computer/misc/weird designs/serial-parallel.mc
+research/patterns/golly-3.2/Hutton32/misc/weird designs/xor.mc	research/hutton32-computer/misc/weird designs/xor.mc
+research/patterns/golly-3.2/Life/Miscellaneous/sawtooth6b.rle	research/golly@8d113b24/Patterns/Life/Miscellaneous/sawtooth6b.rle
+research/patterns/golly-3.2/Life/Oscillators/DRH-oscillators.rle	research/golly@8d113b24/Patterns/Life/Oscillators/DRH-oscillators.rle
+research/patterns/golly-3.2/Life/Oscillators/oscillator-stamp-collection-24Nov2021.rle	research/golly@1cb44143/Patterns/Life/Oscillators/oscillator-stamp-collection-24Nov2021.rle
+research/patterns/golly-3.2/Life/Rakes/c3-forward-rake-p333.rle	research/golly@8d113b24/Patterns/Life/Rakes/c3-forward-rake-p333.rle
+research/patterns/golly-3.2/Life/Signal-Circuitry/Herschel-conduit-stamp-collection.rle	research/ruletablerepository/downloads/LifeHistoryRules.zip/LifeHistoryRules/Herschel-conduits.rle
+research/patterns/golly-3.2/Life/Signal-Circuitry/lightspeed-telegraph.rle	research/golly@b006a5bd/Patterns/Life/Signal-Circuitry/lightspeed-telegraph.rle
+research/patterns/golly-3.2/Life/Signal-Circuitry/signal-turn.rle	research/golly@9da9e252/Patterns/Life/Signal-Circuitry/signal-turn.rle
+research/patterns/golly-3.2/Life/Spaceships/short-thin-race.rle	research/golly@f60fd249/Patterns/Life/Spaceships/short-thin-race.rle
+research/patterns/golly-3.2/Life/Syntheses/make-lightbulb.rle	research/golly@e9987fa9/Patterns/Life/Syntheses/make-lightbulb.rle
+research/patterns/golly-3.2/Turmites/WireWoldMarked/MarkedPrimesComputer.rle	research/ruletablerepository/downloads/WireWorldMarked.zip/MarkedPrimesComputer.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerBuilder1.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder1.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerBuilder2.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder2.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerBuilder3.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder3.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerBuilder4.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder4.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerGun.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerGun.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator1.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator1.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator2.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator2.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator3.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator3.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator3v2.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator3v2.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator5.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator5.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator6.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator6.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerReplicator7.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator7.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerTranslator.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerTranslator.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3builder.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3builder.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3spacefiller.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3spacefiller.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3stuff.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3stuff.rle
+research/patterns/golly-3.2/WWEJ3/WWEJ3test.rle	research/ruletablerepository/downloads/WWEJ3.zip/WWEJ3test.rle
+research/patterns/golly-3.2/WireWorld/3-xor.mc	
+research/patterns/golly-3.2/particles/MemoryChip.mc	
+research/patterns/golly-3.2/particles/OR_loop.mc	
+research/patterns/golly-3.2/particles/WallCreator.mc	
+research/patterns/golly-3.2/particles/adder.mc	
+research/patterns/golly-3.2/particles/countdown.mc	
+research/patterns/golly-3.2/particles/crossover.mc	
+research/patterns/golly-3.2/particles/doubled_OR_loop.mc	
+research/patterns/golly-3.2/particles/freq4to12.mc	
+research/patterns/golly-3.2/particles/memory.mc	
+research/patterns/golly-3.2/particles/memoryAddressEncoder.mc	
+research/patterns/golly-3.2/particles/memoryBackup.mc	
+research/patterns/golly-3.2/particles/memoryBackup_12_23_12.mc	
+research/patterns/golly-3.2/particles/memoryBackup_12_26_12.mc	
+research/patterns/golly-3.2/particles/memoryBackup_12_27_12.mc	
+research/patterns/golly-3.2/particles/memory_block.mc	
+research/patterns/golly-3.2/particles/parallel_counter.mc	
+research/patterns/golly-3.2/particles/random.mc	
+research/patterns/golly-3.2/particles/sequenceGenerator.mc	
+research/patterns/golly-3.2/particles/subtractor.mc	
+research/patterns/golly-3.2/particles/virtualMemoryModule.mc	
+research/patterns/16x16 movie/16x16 movie.mc	research/hutton32-computer/16x16 movie/16x16 movie.mc
+research/patterns/32x32 movie/32x32 movie.mc	research/hutton32-computer/32x32 movie/32x32 movie.mc
+research/patterns/advanced counter v2.rle	research/hutton32-computer/advanced counter v2.rle
+research/patterns/component-basis.rle	research/hutton32-computer/component-basis.rle
+research/patterns/misc/BIN2BCD.rle	research/hutton32-computer/misc/BIN2BCD.rle
+research/patterns/misc/Segmented ROM (256k).mc	research/hutton32-computer/misc/Segmented ROM (256k).mc
+research/patterns/misc/chaotic.rle	research/hutton32-computer/misc/chaotic.rle
+research/patterns/misc/efficient_demultiplexer.mc	research/hutton32-computer/misc/efficient_demultiplexer.mc
+research/patterns/misc/parallel display (16x16).mc	research/hutton32-computer/misc/parallel display (16x16).mc
+research/patterns/misc/serial display (32x32).mc	research/hutton32-computer/misc/serial display (32x32).mc
+research/patterns/misc/squares.rle	research/hutton32-computer/misc/squares.rle
+research/patterns/misc/weird designs/cpu.mc	research/hutton32-computer/misc/weird designs/cpu.mc
+research/rules/Hutton32.table	research/ruletablerepository/downloads/Hutton32.table
+research/rules/Hutton32b.rule	research/hutton32-computer/doc/Hutton32b.rule
+research/rules/JvN29.table	research/ruletablerepository/downloads/JvN29.table
+research/rules/Nobili32.table	research/ruletablerepository/downloads/Nobili32.table

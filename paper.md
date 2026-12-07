@@ -2,6 +2,8 @@
 
 **Liserotte W.** <bernkastel.frederica@protonmail.com> (independent researcher) · **Claude Fable 5.2**
 
+**Code and data**: <https://github.com/FredericaBernkastel/GHL>. Every file this paper names lies in that repository or in one it includes as a submodule, each at a fixed commit: Golly's own repository at the commit of Golly 5.1 [\[1\]] (`research/golly`), the Rule Table Repository [\[2\]] (`research/ruletablerepository`) and Hutton32-Computer [\[3\]] (`research/hutton32-computer`), which hold the patterns and rule tables of Golly, of other authors and of the 32-state machines. The online version links each file to its path, and in print a file is found there by its name.
+
 **Abstract**: HashLife, as envisioned by Bill Gosper, advances cellular automata by memoizing the futures of recurring quadtree nodes. On content without recurrence, engines stepping every cell prevail by several orders of magnitude. The faster kind depends on content and run length and may change mid-run. I present GHL, a generalized algorithm portfolio for the radius-1 multistate rules that forgoes predicting the winner: it races a HashLife recursion against plain-cell engines started from the same state, keeping the first to finish. All engines are exact, each shortcut being an instance of a single locality property of the rule, so whichever finishes first holds the answer. A universal compiler transforms rule tables into Boolean gate networks, synthesized GPU kernels, verified on every neighbourhood, evaluated bit-sliced. Plain cells run on sparse CPU tiles that simulate only changed areas; GPU active tiles advance multiple generations per dispatch, skip tiles whose surroundings repeat, and follow precomputed light-cone regions. On one desktop computer GHL outruns Golly 5.1 in its best configuration on all 56 cases of a benchmark suite, by a median factor of 2.3x on the CPU alone, 3.0x with the GPU, at least 10x on 18 cases and by over 1,000x on large dense universes of non-repeating content.
 
 **Index Terms**: Cellular automata, HashLife, memoization, GPU computing, bit slicing, algorithm portfolios, logic synthesis, von Neumann neighbourhood.
@@ -141,7 +143,7 @@ For every set $E$ and every schedule of the threads, a run returns $F^{T}(c_{t})
 
 ## I. Introduction
 
-Radius-1 cellular automata sustain a long engineering tradition. Life patterns range from logic gates to self-similar "metapixels" emulating Life itself; von Neumann's 29-state automaton [\[1\]], devised for self-replication, and its descendants Nobili32 [\[2\]], Hutton32 [\[3\]] (both catalogued in [\[4\]]) and Hutton32b [\[5\]] host replicators, memories and processors of millions of cells. Golly [\[6\]], where such patterns are built and run, owes its reach to HashLife [\[7\]]: a quadtree universe whose equal squares share one node, each node remembering its centre some generations ahead. Recurrence in space and time then eliminates almost all work: Golly advances a Nobili32 self-replicator ([`codon4-auto-retract.rle`]), machine and tape within a box of $4.3 \cdot 10^{6}$ cells, by $4.3 \cdot 10^{9}$ generations in 48.7 s, $3.8 \cdot 10^{14}$ cell-updates/s.
+Radius-1 cellular automata sustain a long engineering tradition. Life patterns range from logic gates to self-similar "metapixels" emulating Life itself; von Neumann's 29-state automaton [\[4\]], devised for self-replication, and its descendants Nobili32 [\[5\]], Hutton32 [\[6\]] (both catalogued in [\[2\]]) and Hutton32b [\[3\]] host replicators, memories and processors of millions of cells. Golly [\[1\]], where such patterns are built and run, owes its reach to HashLife [\[7\]]: a quadtree universe whose equal squares share one node, each node remembering its centre some generations ahead. Recurrence in space and time then eliminates almost all work: Golly advances a Nobili32 self-replicator ([`codon4-auto-retract.rle`]), machine and tape within a box of $4.3 \cdot 10^{6}$ cells, by $4.3 \cdot 10^{9}$ generations in 48.7 s, $3.8 \cdot 10^{14}$ cell-updates/s.
 
 Without recurrence the machinery degenerates into overhead, every node being new and its memo entry costlier than the cells it stands for. On every random soup of my benchmark Golly's fastest configuration is the non-memoizing QuickLife. On a 32-state ROM of $9.5 \cdot 10^{6}$ cells ([`lotr1.ANSI-1M.rle`]), 86 % live at the end of a run in which no content repeats, Golly's best configuration needs 266 s for 2,112 generations, $7.5 \cdot 10^{7}$ cell-updates/s: over six orders of magnitude below the replicator, same program, same rule family. Engines stepping every cell, here *plain-cell engines*, excel on such content, above all on a GPU, yet lose by orders of magnitude wherever HashLife wins.
 
@@ -161,7 +163,7 @@ Overall, my contributions:
 2. **GPU active tiles** (as above, Section V-C)
 3. **Rules as bit-sliced gate networks** (Section III): a compiler from Golly rule tables to AND/OR/XOR/NOT networks proven equal to the table on every neighbourhood, some of over $10^{11}$ neighbourhoods, evaluated on 256 cells per CPU instruction and 32 per GPU word; rule parsers agreeing with Golly's on all 252 rule files tested.
 4. **A recursion organised around memory latency; plain cells driven by change** (Sections IV and V): per-level open-addressing tables with hashes beside IDs, batched prefetch of a missed node's lookups, floor windows brute-forced in vector registers; CPU tiles stepping only changed four-row strips; events for rules without a network.
-5. **An evaluation against Golly 5.1 at its best** (Sections VII and VIII): 56 cases under the four von Neumann-family rules and nine Life-like rules, plus bench-xl: 512 cases from every pattern at hand under 79 rules.
+5. **An evaluation against Golly 5.1 at its best** (Sections VII and VIII): 56 cases under the four von Neumann-family rules and nine Life-like rules, plus bench-xl: 471 cases from every pattern at hand under 76 rules.
 
 ## II. Background and Related Work
 
@@ -169,7 +171,7 @@ GHL joins separately developed lines of work: memoized simulation (Section II-A)
 
 ### A. Memoized simulation
 
-Gosper's HashLife [\[7\]] hash-conses a quadtree and memoizes, per node of side $2s$, its centre of side $s$ advanced $s/2$ generations, assembled from nine overlapping sub-results of the level below and four more built from them. Golly [\[6\]] implements it generically for rule tables and trees (2×2-cell leaves) and for two-state rules (8×8 bit-square leaves advanced through a 65,536-entry table), beside QuickLife, a non-memoizing algorithm for Life-like rules, a built-in algorithm for von Neumann's 29-state rule and its 32-state extensions, and RuleLoader, which feeds rule tables and trees to the generic HashLife. lifelib [\[8\]] advances 16×16 bit-plane leaves with SIMD instructions on one thread.
+Gosper's HashLife [\[7\]] hash-conses a quadtree and memoizes, per node of side $2s$, its centre of side $s$ advanced $s/2$ generations, assembled from nine overlapping sub-results of the level below and four more built from them. Golly [\[1\]] implements it generically for rule tables and trees (2×2-cell leaves) and for two-state rules (8×8 bit-square leaves advanced through a 65,536-entry table), beside QuickLife, a non-memoizing algorithm for Life-like rules, a built-in algorithm for von Neumann's 29-state rule and its 32-state extensions, and RuleLoader, which feeds rule tables and trees to the generic HashLife. lifelib [\[8\]] advances 16×16 bit-plane leaves with SIMD instructions on one thread.
 
 Parallel variants are few. Rokicki sketched a level-by-level ("lockstep") recursion in 2014 [\[9\]] and noted in 2018 that no parallel HashLife had been seen to outperform a single-threaded one [\[10\]]. LaForest [\[11\]] reported 1.18× over plain Life from a 4×4 → 2×2 LUT on a GPU. gol_engines [\[12\]], the only measured parallel HashLife I found, steals work among CPU threads, for Life only, ranging from below 1× to 31× across patterns. GPU hash tables reach some $10^{9}$ operations per second out of cache [\[13\]], [\[14\]], [\[15\]], [\[16\]]; Section IX-B reports my own GPU memo table.
 
@@ -177,7 +179,7 @@ Parallel variants are few. Rokicki sketched a level-by-level ("lockstep") recurs
 
 Bit-sliced Life kernels on GPUs reach $10^{12}$ to $10^{13}$ cell-updates/s [\[17\]], [\[18\]]; multi-state rules have run on GPUs through WebGPU [\[19\]], von Neumann's automaton on a SIMD machine in 1989 [\[20\]]. Advancing a block several steps in fast memory from an equally wide halo, at the price of redundant halo work, is the ghost-zone or overlapped time tiling of GPU stencil codes [\[21\]], [\[22\]]; GHL's active tiles add an exact test of which blocks need stepping, and dispatch regions without read-back. Dispatch overheads of WebGPU, the API family GHL uses through wgpu, are characterised in [\[23\]]. FFT convolution, used for continuous automata of large radius [\[24\]], [\[25\]], loses to direct kernels at radius 1 [\[26\]], [\[27\]].
 
-**Simulating only what changes** is old: event-driven ("selective trace") logic simulation evaluates only elements whose inputs changed [\[28\]], and QuickLife keeps two generations per block of Life, skipping blocks of period one or two [\[6\]]. GHL tracks activity per strip of rows, per tile on the CPU, per cell for rules evaluated by lookups, and per tile and dispatch on the GPU (where the GPU itself must decide, from flags, without the host).
+**Simulating only what changes** is old: event-driven ("selective trace") logic simulation evaluates only elements whose inputs changed [\[28\]], and QuickLife keeps two generations per block of Life, skipping blocks of period one or two [\[1\]]. GHL tracks activity per strip of rows, per tile on the CPU, per cell for rules evaluated by lookups, and per tile and dispatch on the GPU (where the GPU itself must decide, from flags, without the host).
 
 ### C. Bit slicing and logic synthesis
 
@@ -205,7 +207,7 @@ GPU kernels are generated as WGSL from the network, the rule substituted before 
 
 ### B. Life-like rules
 
-An outer-totalistic two-state rule depends only on a cell and its live-neighbour count. Its network is an adder tree of 26 two-input operations summing the eight neighbour bits of 32 cells into four-bit counts, from which birth and survival sets are decoded. The CPU tiles of Section V-A sum each row's three cells once and reuse the sums for the rows above and below. The compiler of Section III-C also builds a network for each single rule: on the GPU those of B36/S23, B3678/S34678 and B1357/S1357, of 25, 24 and 7 gates against the adder tree's 43, 54 and 46 with its decoding, outran it by 6 to 16 % and are embedded, while B3/S23's, of 25 gates against 40, tied it. On the CPU the adder tree, inlined into the tiles, stays 1.2 to 2.2× ahead of a compiled network, which is called through a pointer.
+An outer-totalistic two-state rule depends only on a cell and its live-neighbour count. Its network is an adder tree of 26 two-input operations summing the eight neighbour bits of 32 cells into four-bit counts, from which birth and survival sets are decoded. The CPU tiles of Section V-A sum each row's three cells once and reuse the sums for the rows above and below. The compiler of Section III-C also builds a network for each single rule: on the GPU those of B36/S23, B3678/S34678 and B1357/S1357, of 25, 24 and 7 gates against the adder tree's 43, 54 and 46 with its decoding, outran it by 6 to 16 % and are embedded, while B3/S23's, of 25 gates against 40, tied it ([`life.tsv`], every network in [`life-networks`]). On the CPU the adder tree, inlined into the tiles, stays 1.2 to 2.2× ahead of a compiled network, which is called through a pointer.
 
 ### C. Compiling rule tables into circuits
 
@@ -215,14 +217,14 @@ Transitions are first simplified as in multiple-valued two-level minimisation [\
 
 Every network is then optimised for as long as allowed. Resubstitution with observability don't-cares, guided by simulation on sampled neighbourhoods [\[32\]], [\[33\]], replaces a node by a constant, another node or one or two new gates wherever these agree on the neighbourhoods that matter. Replacements that hold on the sample are proven in batches by the diagrams, a proof taking milliseconds; a failed proof adds neighbourhoods on which the network errs, drawn at random from all of them, to the sample and undoes the batch, so that only networks equal to the table everywhere are kept. When no replacement helps, the network is rederived from a cover by cuts [\[34\]] and the search resumes. Inverters are placed last, through the polarity of each XOR's inputs. Table I lists the embedded circuits, and Fig. 3 follows one table through these stages.
 
-**TABLE I.** The gate networks GHL embeds, read from their netlist files, each equal to its rule's table on every neighbourhood, and what each gains: the time of the rule's lookups over the network's, a geometric mean over the rule's real patterns, on the CPU for whole runs of the engine and on the GPU for its plain and shared-tile kernels. Bold: the network is the default form there. Against: the lookups compared, a LUT or the rule tree of the rule's file, and for Life-like rules the adder tree. vN, M: von Neumann and Moore neighbourhoods. †: more than $2^{30}$ neighbourhoods, equality proven by decision diagrams alone. Tie: every run on the CPU took under 10 ms. —: no real pattern ran; in parentheses, a grid started from uniform random states, for want of a real pattern
+**TABLE I.** The gate networks GHL embeds, read from their netlist files, each equal to its rule's table on every neighbourhood, and what each gains: the time of the rule's lookups over the network's, a geometric mean over the rule's real patterns, on the CPU for whole runs of the engine and on the GPU for its plain and shared-tile kernels. Bold: the network is the default form there. Against: the lookups compared, a LUT or the rule tree of the rule's file, and for Life-like rules the adder tree. vN, M: von Neumann and Moore neighbourhoods. †: more than $2^{30}$ neighbourhoods, equality proven by decision diagrams alone. Tie: every run on the CPU took under 10 ms. —: no real pattern ran; in parentheses, a grid started from uniform random states, for want of a real pattern. CompParticles, Particles and SimpleParticles were measured on patterns of an older Golly's folder that no public repository holds and that bench-xl no longer runs
 
 | Rule | States | Neighbours | Gates | Depth | Against | CPU | GPU |
 |---|---|---|---|---|---|---|---|
-| Hutton32b [\[5\]] | 32 | vN | 317 | 55 | LUT | **1.94×** | **4.63×** |
-| Hutton32 [\[3\]] | 32 | vN | 342 | 80 | LUT | **1.18×** | **4.17×** |
-| Nobili32 [\[2\]] | 32 | vN | 176 | 54 | LUT | **1.40×** | **6.31×** |
-| JvN29 [\[1\]] | 29 | vN | 128 | 38 | LUT | **1.23×** | **7.63×** |
+| Hutton32b [\[3\]] | 32 | vN | 317 | 55 | LUT | **1.94×** | **4.63×** |
+| Hutton32 [\[6\]] | 32 | vN | 342 | 80 | LUT | **1.18×** | **4.17×** |
+| Nobili32 [\[5\]] | 32 | vN | 176 | 54 | LUT | **1.40×** | **6.31×** |
+| JvN29 [\[4\]] | 29 | vN | 128 | 38 | LUT | **1.23×** | **7.63×** |
 | Banks-I | 2 | vN | 8 | 4 | LUT | tie | **2.23×** |
 | Banks-II | 3 | vN | 43 | 17 | LUT | 0.91× | **10.3×** |
 | Banks-III | 2 | M | 92 | 35 | LUT | tie | **7.15×** |
@@ -274,7 +276,7 @@ Optimisation trades depth for gates, the median depth rising from 27 to 51; dept
 
 ### D. Agreement with Golly
 
-GHL's parsers for `.rule`, `.table` and `.tree` files were checked against the format specification [\[43\]] and, where it leaves a point open, against Golly's loader [\[6\]]: every file was run from random soups in Golly's RuleLoader and in GHL, final states compared, and every table compiled, its netlist checked against Golly. The files: 36 written for points of the specification (every pair of neighbourhood and symmetry, bound variables, outputs of every kind, the first of two sections, unknown sections, comments and whitespace), 150 random tables, the 62 rule files shipped with Golly and the four von Neumann-family tables. All 252 agree with Golly, as does the netlist of every table.
+GHL's parsers for `.rule`, `.table` and `.tree` files were checked against the format specification [\[43\]] and, where it leaves a point open, against Golly's loader [\[1\]]: every file was run from random soups in Golly's RuleLoader and in GHL, final states compared, and every table compiled, its netlist checked against Golly. The files: 36 written for points of the specification (every pair of neighbourhood and symmetry, bound variables, outputs of every kind, the first of two sections, unknown sections, comments and whitespace), 150 random tables, the 62 rule files shipped with Golly and the four von Neumann-family tables. All 252 agree with Golly, as does the netlist of every table.
 
 ## IV. The Memo Engine
 
@@ -380,20 +382,20 @@ Fig. 6 follows the race on [`squares.rle`], a Hutton32 circuit of 274,950 cells 
 
 *Machine.* One desktop computer: an Intel Core i5-6600K (four cores, no simultaneous multithreading), 16 GB of memory and an NVIDIA GeForce RTX 5060 Ti under Windows 11, GHL's GPU code on wgpu 30 over Vulkan.
 
-*Baseline.* Golly 5.1 [\[6\]], its command-line `bgolly` without rendering, in its best configuration per case: every algorithm accepting the rule (HashLife and QuickLife for Life-like rules, the built-in algorithm for the von Neumann family, RuleLoader for rule files), each at two steps, $2^{10}$ generations and the largest power of two dividing the run; the fastest configuration counts. Golly is timed without output, loading time subtracted, as the median of runs totalling at least a second (at most five); times under 30 ms as the median of 30 runs minus the median of 30 loads, taken in turns. Golly runs on one core.
+*Baseline.* Golly 5.1 [\[1\]], its command-line `bgolly` without rendering, in its best configuration per case: every algorithm accepting the rule (HashLife and QuickLife for Life-like rules, the built-in algorithm for the von Neumann family, RuleLoader for rule files), each at two steps, $2^{10}$ generations and the largest power of two dividing the run; the fastest configuration counts. Golly is timed without output, loading time subtracted, as the median of runs totalling at least a second (at most five); times under 30 ms as the median of 30 runs minus the median of 30 loads, taken in turns. Golly runs on one core.
 
 *GHL.* Two configurations, timed one after the other for each case: the CPU alone (the default, in which the recursion races CPU tiles or events) and with the GPU as a third engine. The GPU's kernels of a rule given by a rule file are compiled once, untimed, before its cases are timed: the shader compiler needs up to a minute for a network of 4,210 gates. Each run starts from a fresh universe with a cold memo; creating the universe and loading the pattern are untimed, like Golly's loading; the time of `Universe::step` is the median of runs totalling a second (at most five). The recursion uses one core, CPU tiles the others.
 
 *Correctness.* Every final state is compared with Golly's by fingerprint: population, bounding box and a hash of the cells. A fingerprint visits every live cell, which colonies of $10^{9}$ cells and more make too slow for either program; such a case is timed without it and its state is not compared.
 
-*Benchmarks.* Table II lists the four sets. The suite holds the patterns on which earlier versions of GHL were developed, at run lengths from 1,024 to $4.3 \cdot 10^{9}$ generations, and random soups of nine Life-like rules, five with B0; bench-xl holds every pattern at hand whose rule both programs run unbounded: those of Golly 5.1's folders of its HashLife family, of this repository and of an older Golly (3.2), each counted once by content, each run for 65,536 generations and, taken from the rules in turn, 126 of them also for 4,096 or $2^{20}$ ($2^{20}$ where Golly's 65,536 took under half a second). Golly is cut off after 30 s per configuration there, GHL after 30 s. The suite names its random soups `soup:S:N`: a square of side S whose cells are live with probability one half, drawn from seed N by [`vs_golly.py`].
+*Benchmarks.* Table II lists the four sets. The suite holds the patterns on which earlier versions of GHL were developed, at run lengths from 1,024 to $4.3 \cdot 10^{9}$ generations, and random soups of nine Life-like rules, five with B0; bench-xl holds every pattern at hand whose rule both programs run unbounded: those of Golly 5.1's folders of its HashLife family, of this repository and those of an older Golly's (3.2) that public repositories hold (Golly's git at older commits, the Rule Table Repository [\[2\]], Hutton32-Computer), each counted once by content, each run for 65,536 generations and, taken from the rules in turn, 114 of them also for 4,096 or $2^{20}$ ($2^{20}$ where Golly's 65,536 took under half a second). Golly is cut off after 30 s per configuration there, GHL after 30 s. The suite names its random soups `soup:S:N`: a square of side S whose cells are live with probability one half, drawn from seed N by [`vs_golly.py`].
 
 **TABLE II.** The benchmark sets
 
 | Set | Size | Rules | Generations per run | Shown in |
 |---|---|---|---|---|
 | the suite, [`vs_golly_suite.tsv`] | 56 cases of 31 patterns and 7 random soups | Hutton32, Hutton32b, Nobili32, JvN29; Life and 8 other Life-like rules | 1,024 to 4,311,744,512 | Fig. 7 |
-| bench-xl, [`bench_xl_suite.py`] | 512 cases of 386 patterns: Golly 5.1's pattern folders, this repository's, an older Golly's | 79 rules: 27 Life-like, von Neumann's family, 31 tables (27 with an embedded network), 17 rule trees | 65,536 each; 4,096 or $2^{20}$ for 126 | Figs. 7, 8 |
+| bench-xl, [`bench_xl_suite.py`] | 471 cases of 357 patterns: Golly 5.1's pattern folders, this repository's, an older Golly's held in public repositories | 76 rules: 27 Life-like, von Neumann's family, 28 tables (24 with an embedded network), 17 rule trees | 65,536 each; 4,096 or $2^{20}$ for 114 | Figs. 7, 8 |
 | rule files, [`rule_oracle.py`] | 252 files: 36 for the specification, 150 random, Golly's 62, 4 of von Neumann's family | every neighbourhood and symmetry Golly offers | 40, from two soups | Section III-D |
 | GPU kernels, [`gpubench.rs`] | random soups of 7 sides, $64^{2}$ to $8192^{2}$ cells, × 2 kernels | Life, Hutton32 | 256, the best of three runs after one warm-up | Fig. 5 |
 
@@ -413,14 +415,11 @@ Those 18, all finished first by the GPU's active tiles, are of three kinds. Seve
 
 ![bench-xl: GHL against Golly 5.1 on every pattern at hand, with the CPU alone and with the GPU in the race, as ratios of times by Golly's time and as GHL's cell-updates per second by GHL's time](research/figures/fig_bench_xl.svg)
 
-**Fig. 8.** bench-xl, 512 cases from 386 patterns under 79 rules, against Golly 5.1 at its best: two marks per case both programs finished, a ring for the CPU alone and a dot for the GPU in the race, joined by a line where they differ, coloured by the first finisher and shaped by the kind of rule; dashed circles mark the cases timed without comparing final states. Left: Golly's time across and the ratio of the two times up. Right: GHL's time across and GHL's cell-updates per second up, a case's cell-updates being the cells of its pattern's bounding box as loaded times the generations run; a case's two runs did the same work, so the line joining them has slope −1.
+**Fig. 8.** bench-xl, 471 cases from 357 patterns under 76 rules, against Golly 5.1 at its best: two marks per case both programs finished, a ring for the CPU alone and a dot for the GPU in the race, joined by a line where they differ, coloured by the first finisher and shaped by the kind of rule; dashed circles mark the cases timed without comparing final states. Left: Golly's time across and the ratio of the two times up. Right: GHL's time across and GHL's cell-updates per second up, a case's cell-updates being the cells of its pattern's bounding box as loaded times the generations run; a case's two runs did the same work, so the line joining them has slope −1.
 
-bench-xl (Fig. 8) widens the comparison to every pattern at hand. Both programs finished 498 of its 512 cases; with the CPU alone GHL was faster on 447, by a median factor of 1.9, and with the GPU in the race on 431, by a median factor of 1.9 too but at least ten times on 44 cases against 22. In cell-updates per second (Fig. 8, right) the median case runs at $2.2 \cdot 10^{11}$ with the CPU alone and at $2.7 \cdot 10^{11}$ with the GPU, against $1.3 \cdot 10^{11}$ in Golly; GHL's rates span 17 orders of magnitude, up to $4.4 \cdot 10^{20}$, since a run the recursion leaps through counts every cell of every generation it stands for. By kind of rule, with the CPU alone: von Neumann's family 61 of 63, Life-like rules 242 of 254, rule trees 29 of 32, the other tables 115 of 149 at a median of 1.3, many of whose patterns take Golly under a millisecond. Those tables gain most from their embedded networks, on the GPU above all: [`HPP-demo.rle`], a lattice gas, which Golly needs 24 s to run for 4,096 generations, is 273 times faster with the CPU alone, whose default form for HPP is its network (Table I), and 3,003 times with the GPU; [`Evoloop-finite.rle`] is 47 times and the circle generator [`circle-generator.rle`] 34 times faster with the GPU over 65,536 generations, against 1.1 and 2.9 times with the CPU alone. The largest gains, 3,643 and 4,577 times on the CPU alone, occur on [`binary-counter-and-iterated-log-gun.rle`] and [`knightwise-linear-replicator.rle`], under two rules with B0 and without S8, which Golly's HashLife refuses and its QuickLife runs unmemoized, whereas GHL's recursion memoizes them as alternating rules.
+bench-xl (Fig. 8) widens the comparison to every pattern at hand. Both programs finished 457 of its 471 cases; with the CPU alone GHL was faster on 423, by a median factor of 2.0x, and with the GPU in the race on 411, by a median factor of 2.0x too but at least 10x on 43 cases against 22. In cell-updates per second (Fig. 8, right) the median case runs at $2.2 \cdot 10^{11}$ with the CPU alone and at $2.8 \cdot 10^{11}$ with the GPU, against $1.2 \cdot 10^{11}$ in Golly; GHL's rates span 17 orders of magnitude, up to $3.2 \cdot 10^{20}$, since a run the recursion leaps through counts every cell of every generation it stands for.
 
-Of the 51 losses with the CPU alone, 33 take Golly under two milliseconds, where the fixed costs of a run decide (counting the universe, loading the tiles, starting a second thread); six are small objects that move or turn under Life-like rules ([`gems-c5648-spaceship.rle`], a spaceship; [`coral.rle`]; [`mortality.rle`]; [`spiral-growth.rle`], twice; [`breeder2.rle`]), whose few active cells the CPU tiles step in strips 64 cells wide, where QuickLife's smaller units follow them more closely; two more under Life lie within the error of a single measurement: Golly 5.1's triple-Snark wick extruder ([`HashLife/Constructions/triple-Snark-wick-extruder.rle`]), 0.88 times Golly, whose version in the older Golly ([`golly-3.2/HashLife/triple-Snark-wick-extruder.rle`]) won 1.16 times, and [`roth.mc`], 0.43 times, which ran 1.6 times faster than Golly when timed again (Section IX-C). The other ten are at most 2.6 times slower: two runs of a Codd constructor ([`golly-constructor.rle`]), Langton's ant ([`Langtons-Ant.rle`]) over 65,536 and $2^{20}$ generations, a turmite ([`FibonacciSpiral.rle`]) over $2^{20}$, two builders under WWEJ3 ([`WWEJ3HaymanizerBuilder2.rle`], [`WWEJ3HaymanizerBuilder3.rle`]) and three runs that take Golly 2.2 to 2.5 ms ([`memoryBackup.mc`], [`full-register-adder.mc`], [`golly-3.2/Banks/Banks-III-demo.rle`]). With the GPU in the race 67 cases are lost: joining costs most where a run is shortest (on the 70 cases Golly finishes in under a millisecond the median ratio falls from 1.05 to 0.81), and 25 cases won by the CPU alone are lost, 12 of them under 2 ms in Golly; the costliest are a turmite's two runs ([`Extinction.rle`]), 2.2 and 2.3 times faster than Golly without the GPU and 0.41 and 0.40 times with it, and among longer runs Banks-IV's constructor ([`Banks-IV-constructor.rle`]) falls from 3.7 to 1.1 times. Five self-replicating loops ([`Byl-Loop.rle`], [`Chou-Reggia-Loop-1.rle`], [`Chou-Reggia-Loop-2.rle`], [`Langtons-Loops.rle`], [`Tempesti-Loop.rle`]) end their $2^{20}$ generations as colonies of $10^{9}$ cells and more, too many for the fingerprint in either program: they were timed without it, 1.5 to 3.0 times faster than Golly, and their states were not compared. Of the remaining cases, eleven were finished by GHL alone, among them the two ROMs, which Golly did not run for 65,536 generations within 30 s per configuration, and three by neither.
-
-Each engine finishes first on some cases, none on all. On the suite with the CPU alone the recursion finished first in 41 cases and the CPU tiles in 15; with the GPU its active tiles took 24, the recursion 31 and the CPU tiles one, the soup `soup:512:2` under B0/S, which settles into period two at once and finishes on the tiles after four generations (Algorithm 1, line 5). On bench-xl with the CPU alone the recursion took 415 cases, the CPU tiles 52 and the events 31, the turmites among them; with the GPU the recursion took 396, the GPU's tiles 65, the events 24 and the CPU tiles 13. Where engines differ, they differ widely: adding the GPU's tiles multiplies the race's speed by 31 on the larger ROM and by 23 to 27 on three soups (`soup:256:3` under B1357/S1357, `soup:256:2` under B0/S8, `soup:512:2` under B03/S23), yet no plain-cell engine on this GPU can advance $2^{24}$ generations in under 3 s, at a chained dispatch per 16 generations, where the recursion advances [`Unit-Life-Cell-512x512.rle`] by as many in about 20 ms. The race separates such cases without a rule naming them.
-
+Of the 34 losses with the CPU alone, 17 take Golly under two milliseconds, where the fixed costs of a run decide (counting the universe, loading the tiles, starting a second thread). Of the remaining cases, eleven were finished by GHL alone, among them the two ROMs, which Golly did not run for 65,536 generations within 30 s per configuration, and three by neither.  
 A GPU that joins without winning taxes the race, most clearly on the soup `soup:256:1` of Life, 256×256 cells, run for 65,536 generations and won by the recursion in both configurations: 2.8 times faster than Golly without the GPU, 1.3 times with it. On the eleven other cases of at most $2^{21}$ generations not won by the GPU's tiles, the configurations differ by no more than on the 20 runs too long for the GPU to join, on which both execute the same code (Section IX-C).
 
 ### B. What the GPU's design is worth
@@ -461,9 +460,9 @@ GHL also contains a GPU memo engine: tables of tile IDs in GPU memory under a lo
 
 *Repeatability.* The two configurations were timed one after the other, and on the 20 suite cases of more than $2^{21}$ generations, which the GPU does not join, they execute the same code. There the speed-up over Golly measured for one configuration was 0.68 to 1.34 times that of the other, 1.00 at the median. Seven of the 56 CPU-only wins (1.25 to 1.47 times Golly) and three with the GPU (1.30 to 1.46) are narrower than that spread and should be read as parity. A single measurement can err further on a machine whose other programs keep running: six cases of bench-xl with unexpectedly long times, timed again as the minimum of five interleaved runs, ran 1.06 to 3.7 times faster than in bench-xl, [`roth.mc`] most (0.038 s against 0.143 s), while two controls matched to within 1 % ([`ab-summary.tsv`]).
 
-*Few held-out patterns.* The suite holds the patterns GHL was developed on, and the patterns of Golly 5.1's folders, 256 of bench-xl's 386, were measured at 65,536 generations while the engines and the race constants, (16) and (17), were being built. bench-xl's other patterns and its runs of 4,096 and $2^{20}$ generations were not, though each rule's default forms (Table I) were chosen on up to six of its patterns from the same folders, 105 in all (Section III-C). The results describe the race on content of these kinds, not on content unlike all of it.
+*Few held-out patterns.* The suite holds the patterns GHL was developed on, and the patterns of Golly 5.1's folders, 256 of bench-xl's 357, were measured at 65,536 generations while the engines and the race constants, (16) and (17), were being built. bench-xl's other patterns and its runs of 4,096 and $2^{20}$ generations were not, though each rule's default forms (Table I) were chosen on up to six of its patterns from the same folders, 105 in all (Section III-C). The results describe the race on content of these kinds, not on content unlike all of it.
 
-*What was compared.* GHL reads Golly's HashLife family: B/S rules, rule tables and rule trees. Rules of other Golly algorithms (Generations, Larger-than-Life, non-totalistic and Margolus rules) and patterns in MCell format lie outside both comparisons. Of bench-xl's 512 cases, three were finished by neither program within its limit (30 s per Golly configuration, 30 s for GHL), unboundedly growing patterns under three rule trees ([`Ed-rep.rle`], [`life-on-the-edge.rle`], [`life-on-the-slope.rle`], 65,536 generations each), and eleven by GHL alone.
+*What was compared.* GHL reads Golly's HashLife family: B/S rules, rule tables and rule trees. Rules of other Golly algorithms (Generations, Larger-than-Life, non-totalistic and Margolus rules) and patterns in MCell format lie outside both comparisons. Of bench-xl's 471 cases, three were finished by neither program within its limit (30 s per Golly configuration, 30 s for GHL), unboundedly growing patterns under three rule trees ([`Ed-rep.rle`], [`life-on-the-edge.rle`], [`life-on-the-slope.rle`], 65,536 generations each), and eleven by GHL alone.
 
 ## X. Conclusion
 
@@ -488,12 +487,12 @@ In the age of Darwin-Gödel Machines, as they weave algebraic patterns just as t
 
 Sources marked † were read as abstract or secondary summary only.
 
-[1] T. Hutton, "JvN29.table," Golly rule table repository. [Online]. Available: http://gollygang.github.io/ruletablerepository/downloads/JvN29.table  
-[2] T. Hutton, "Nobili32.table," Golly rule table repository. [Online]. Available: http://gollygang.github.io/ruletablerepository/downloads/Nobili32.table  
-[3] T. Hutton, "Hutton32.table," Golly rule table repository. [Online]. Available: http://gollygang.github.io/ruletablerepository/downloads/Hutton32.table  
-[4] "TheRules," GollyGang/ruletablerepository wiki, GitHub. [Online]. Available: https://github.com/gollygang/ruletablerepository/wiki/TheRules  
-[5] "Hutton32b.rule," Hutton32-Computer repository. [Online]. Available: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/master/doc/Hutton32b.rule  
-[6] The Golly Gang, Golly 5.1, branch `master`, commit 53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e (2026-11-15); source files [`ghashbase.h`], [`ghashbase.cpp`], [`hlifealgo.cpp`], [`ruletable_algo.cpp`], [`jvnalgo.cpp`]. [Online]. Available: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/  
+[1] The Golly Gang, Golly 5.1, branch `master`, commit 53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e (2026-11-15); source files [`ghashbase.h`], [`ghashbase.cpp`], [`hlifealgo.cpp`], [`ruletable_algo.cpp`], [`jvnalgo.cpp`]. [Online]. Available: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/  
+[2] "TheRules," GollyGang/ruletablerepository wiki, GitHub. [Online]. Available: https://github.com/gollygang/ruletablerepository/wiki/TheRules  
+[3] "Hutton32b.rule," Hutton32-Computer repository. [Online]. Available: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/master/doc/Hutton32b.rule  
+[4] T. Hutton, "JvN29.table," Golly rule table repository. [Online]. Available: http://gollygang.github.io/ruletablerepository/downloads/JvN29.table  
+[5] T. Hutton, "Nobili32.table," Golly rule table repository. [Online]. Available: http://gollygang.github.io/ruletablerepository/downloads/Nobili32.table  
+[6] T. Hutton, "Hutton32.table," Golly rule table repository. [Online]. Available: http://gollygang.github.io/ruletablerepository/downloads/Hutton32.table  
 [7] R. W. Gosper, "Exploiting regularities in large cellular spaces," *Physica D*, vol. 10, no. 1–2, pp. 75–80, 1984, doi: 10.1016/0167-2789(84)90251-3.  
 [8] A. P. Goucher, "lifelib." [Online]. Available: https://gitlab.com/apgoucher/lifelib  
 [9] T. Rokicki, "lockstep hashlife," golly-test mailing list, 2014. [Online]. Available: https://sourceforge.net/p/golly/mailman/message/32515364/  
@@ -536,7 +535,7 @@ Sources marked † were read as abstract or secondary summary only.
 
 ## Appendix A. Reproducing the Results
 
-Every figure and table of results is rebuilt from the repository with the commands of Table IV. The harness needs Rust, Python 3, a GPU with Vulkan or DX12 and, for Golly's side, Golly 5.1's `bgolly` (taken from `$BGOLLY` or Golly's Windows install path); Golly's times are cached in [`golly.tsv`], where a deleted row is measured again. Timings need an otherwise idle machine.
+Every figure and table of results is rebuilt from the repository, <https://github.com/FredericaBernkastel/GHL>, cloned with its submodules (`git clone --recurse-submodules`, or `git submodule update --init` in a clone), with the commands of Table IV; the scripts read patterns and rules from the submodules, taking a file out of a zip, an older commit or a gzip into `research/out` where needed ([`sources.py`]). The harness needs Rust, Python 3, a GPU with Vulkan or DX12 and, for Golly's side, Golly 5.1's `bgolly` (taken from `$BGOLLY` or Golly's Windows install path); Golly's times are cached in `research/out/vs_golly/golly.tsv`, which git does not keep and where a deleted row is measured again; every log of results records the Golly time it used beside GHL's. Timings need an otherwise idle machine.
 
 **TABLE IV.** One command per result (from the repository's root; `--out FILE` writes a log)
 
@@ -548,7 +547,7 @@ Every figure and table of results is rebuilt from the repository with the comman
 | Fig. 5 | `cargo run --release -p ghl --example gpubench`; `python research/tools/fig_results.py` |
 | Fig. 6 | `python ghl/tests/fixtures/vs_golly.py --suite ghl/tests/fixtures/vs_golly_runlength.tsv --ghl gpu,auto,host,tiles,shared --timeout 150`, the same with [`vs_golly_runlength_4m.tsv`] and `--timeout 600`; `python research/tools/fig_overview.py` |
 | Fig. 7 | `python ghl/tests/fixtures/vs_golly.py --ghl auto,gpu`; bench-xl as for Fig. 8; `python research/tools/fig_results.py` |
-| Fig. 8 | `bash research/tools/bench_xl.sh` (writes the suite with `research/tools/bench_xl_suite.py` if it is missing, then Golly's times, then GHL's in both configurations; about three hours, most of it Golly's long runs); `python research/tools/bench_xl_cells.py` (every pattern's bounding box, for the cell-updates); `python research/tools/fig_results.py` |
+| Fig. 8 | `bash research/tools/bench_xl.sh` (checks the suite against Golly's patterns with `research/tools/bench_xl_suite.py`, then Golly's times, then GHL's in both configurations; about three hours, most of it Golly's long runs); `python research/tools/bench_xl_cells.py` (every pattern's bounding box, for the cell-updates); `python research/tools/fig_results.py` |
 | Section III-C, networks on the CPU | `python research/tools/table_networks_cpu.py --out LOG` |
 | Table I | the netlist files in [`generated/`]; `cargo run --release -p ruletable2netlist -- RULE --seconds S --out DIR` |
 | Section III-C, every table | `python research/tools/make_circuit_bundle.py` packs the compiler, the tables and the smallest known networks; on a Linux machine, `python3 run_circuits.py` in the unpacked bundle ([`research/batch/`]); the results in [`circuits/`], each network proven again by `ruletable2netlist RULE --check NETLIST` (`proofs.txt`) |
@@ -558,25 +557,25 @@ Every figure and table of results is rebuilt from the repository with the comman
 The logs behind every number of this paper are in [`2026-11-29/`] and [`2026-11-30/`], where the Nobili32 cases were timed again with the gate network of Table I (`vs_golly.py --only codon4`), and the history of the implementation, with the measurements of its earlier designs, in [`implementation.md`].
 
 <!-- link targets -->
-[`advanced counter v2.rle`]: research/patterns/advanced%20counter%20v2.rle
-[`squares.rle`]: research/patterns/misc/squares.rle
-[`chaotic.rle`]: research/patterns/misc/chaotic.rle
+[\[1\]]: #references
+[\[2\]]: #references
+[\[3\]]: #references
+[`advanced counter v2.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/advanced%20counter%20v2.rle
+[`squares.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/squares.rle
+[`chaotic.rle`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/misc/chaotic.rle
 [`lotr1.ANSI-1M.rle`]: research/patterns/misc/extra/lotr1.ANSI-1M.rle
-[`Unit-Life-Cell-512x512.rle`]: research/patterns/life/Unit-Life-Cell-512x512.rle
+[`Unit-Life-Cell-512x512.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle
 [`overview.rs`]: ghl/examples/overview.rs
 [`figdata.rs`]: ghl/examples/figdata.rs
 [`vs_golly_suite.tsv`]: ghl/tests/fixtures/vs_golly_suite.tsv
 [`vs_golly_panel5.tsv`]: ghl/tests/fixtures/vs_golly_panel5.tsv
 [`sparse100k.mc`]: research/patterns/sparse/sparse100k.mc
 [`sparse_ulc.mc`]: research/patterns/sparse/sparse_ulc.mc
-[\[1\]]: #references
-[\[2\]]: #references
-[\[3\]]: #references
 [\[4\]]: #references
 [\[5\]]: #references
 [\[6\]]: #references
 [\[7\]]: #references
-[`codon4-auto-retract.rle`]: research/patterns/Self-Rep/JvN/codon4-auto-retract.rle
+[`codon4-auto-retract.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/codon4-auto-retract.rle
 [\[8\]]: #references
 [\[9\]]: #references
 [\[10\]]: #references
@@ -613,55 +612,30 @@ The logs behind every number of this paper are in [`2026-11-29/`] and [`2026-11-
 [\[41\]]: #references
 [\[42\]]: #references
 [`hutton32b_8bit_counter.rle`]: research/patterns/presets/hutton32b_8bit_counter.rle
+[`life.tsv`]: research/logs/2026-12-07/life-networks/life.tsv
+[`life-networks`]: research/logs/2026-12-07/life-networks
 [\[43\]]: #references
 [`implementation.md`]: implementation.md
 [`depth-report.txt`]: research/logs/2026-11-30/depth-report.txt
 [`order.tsv`]: research/logs/2026-12-07/gate-order/order.tsv
 [`decision.tsv`]: research/logs/2026-12-07/gate-order/decision.tsv
 [`fix-summary.tsv`]: research/logs/2026-12-07/retime/ab/fix-summary.tsv
-[`Hutton-replicator.rle`]: research/patterns/replicators/Hutton-replicator.rle
-[`32x32 movie.mc`]: research/patterns/32x32%20movie/32x32%20movie.mc
-[`Highway2074575.rle`]: research/patterns/golly-5.1/Turmites/Highway2074575.rle
+[`Hutton-replicator.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/Hutton-replicator.rle
+[`32x32 movie.mc`]: https://github.com/FredericaBernkastel/Hutton32-Computer/blob/f767939cfc95c79fe7de06210876ebb24adeed7f/32x32%20movie/32x32%20movie.mc
+[`Highway2074575.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Turmites/Highway2074575.rle
 [`vs_golly.py`]: ghl/tests/fixtures/vs_golly.py
 [`bench_xl_suite.py`]: research/tools/bench_xl_suite.py
 [`rule_oracle.py`]: ghl/tests/fixtures/rule_oracle.py
 [`gpubench.rs`]: ghl/examples/gpubench.rs
-[`small-JvN-self-replicator.rle`]: research/patterns/Self-Rep/JvN/small-JvN-self-replicator.rle
-[`partial-constructor.mc`]: research/patterns/Self-Rep/JvN/partial-constructor.mc
+[`small-JvN-self-replicator.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/small-JvN-self-replicator.rle
+[`partial-constructor.mc`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Self-Rep/JvN/partial-constructor.mc.gz
 [`lotr1.PPMd-244K.rle`]: research/patterns/misc/extra/lotr1.PPMd-244K.rle
-[`HPP-demo.rle`]: research/patterns/golly-5.1/Other-Rules/HPP-demo.rle
-[`Evoloop-finite.rle`]: research/patterns/golly-5.1/Loops/Evoloop-finite.rle
-[`circle-generator.rle`]: research/patterns/golly-5.1/Other-Rules/circle-generator.rle
-[`binary-counter-and-iterated-log-gun.rle`]: research/patterns/golly-5.1/Life-Like/binary-counter-and-iterated-log-gun.rle
-[`knightwise-linear-replicator.rle`]: research/patterns/golly-5.1/Life-Like/knightwise-linear-replicator.rle
-[`gems-c5648-spaceship.rle`]: research/patterns/golly-5.1/Life-Like/gems-c5648-spaceship.rle
-[`coral.rle`]: research/patterns/golly-5.1/Life-Like/coral.rle
-[`mortality.rle`]: research/patterns/golly-5.1/Life-Like/mortality.rle
-[`spiral-growth.rle`]: research/patterns/golly-5.1/Life-Like/spiral-growth.rle
-[`breeder2.rle`]: research/patterns/golly-5.1/Life-Like/Morley/breeder2.rle
-[`HashLife/Constructions/triple-Snark-wick-extruder.rle`]: research/patterns/golly-5.1/HashLife/Constructions/triple-Snark-wick-extruder.rle
-[`golly-3.2/HashLife/triple-Snark-wick-extruder.rle`]: research/patterns/golly-3.2/HashLife/triple-Snark-wick-extruder.rle
-[`roth.mc`]: research/patterns/golly-5.1/HashLife/Eventful/roth.mc
-[`golly-constructor.rle`]: research/patterns/golly-5.1/Self-Rep/Codd/golly-constructor.rle
-[`Langtons-Ant.rle`]: research/patterns/golly-5.1/Other-Rules/Langtons-Ant.rle
-[`FibonacciSpiral.rle`]: research/patterns/golly-5.1/Turmites/FibonacciSpiral.rle
-[`WWEJ3HaymanizerBuilder2.rle`]: research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerBuilder2.rle
-[`WWEJ3HaymanizerBuilder3.rle`]: research/patterns/golly-3.2/WWEJ3/WWEJ3HaymanizerBuilder3.rle
-[`memoryBackup.mc`]: research/patterns/golly-3.2/particles/memoryBackup.mc
-[`full-register-adder.mc`]: research/patterns/golly-3.2/Hutton32/misc/weird%20designs/full-register-adder.mc
-[`golly-3.2/Banks/Banks-III-demo.rle`]: research/patterns/golly-3.2/Banks/Banks-III-demo.rle
-[`Extinction.rle`]: research/patterns/golly-5.1/Turmites/Extinction.rle
-[`Banks-IV-constructor.rle`]: research/patterns/golly-5.1/Self-Rep/Banks/Banks-IV-constructor.rle
-[`Byl-Loop.rle`]: research/patterns/golly-5.1/Loops/Byl-Loop.rle
-[`Chou-Reggia-Loop-1.rle`]: research/patterns/golly-5.1/Loops/Chou-Reggia-Loop-1.rle
-[`Chou-Reggia-Loop-2.rle`]: research/patterns/golly-5.1/Loops/Chou-Reggia-Loop-2.rle
-[`Langtons-Loops.rle`]: research/patterns/golly-5.1/Loops/Langtons-Loops.rle
-[`Tempesti-Loop.rle`]: research/patterns/golly-5.1/Loops/Tempesti-Loop.rle
-[`mosquito5.mc`]: research/patterns/life/mosquito5.mc
+[`mosquito5.mc`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/mosquito5.mc
+[`roth.mc`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/HashLife/Eventful/roth.mc
 [`ab-summary.tsv`]: research/logs/2026-12-07/retime/ab/ab-summary.tsv
-[`Ed-rep.rle`]: research/patterns/golly-5.1/Other-Rules/Ed-rep.rle
-[`life-on-the-edge.rle`]: research/patterns/golly-5.1/Other-Rules/life-on-the-edge.rle
-[`life-on-the-slope.rle`]: research/patterns/golly-5.1/Other-Rules/life-on-the-slope.rle
+[`Ed-rep.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Other-Rules/Ed-rep.rle
+[`life-on-the-edge.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Other-Rules/life-on-the-edge.rle
+[`life-on-the-slope.rle`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/Patterns/Other-Rules/life-on-the-slope.rle
 [\[44\]]: #references
 [\[45\]]: #references
 [Universal Constructor]: https://en.wikipedia.org/wiki/Von_Neumann_universal_constructor
@@ -670,7 +644,7 @@ The logs behind every number of this paper are in [`2026-11-29/`] and [`2026-11-
 [`hlifealgo.cpp`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/gollybase/hlifealgo.cpp
 [`ruletable_algo.cpp`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/gollybase/ruletable_algo.cpp
 [`jvnalgo.cpp`]: https://sourceforge.net/p/golly/code/ci/53bdb74e48cd0792f87a2e3e6a5bb0c5d7d5af0e/tree/gollybase/jvnalgo.cpp
-[`golly.tsv`]: research/out/vs_golly/golly.tsv
+[`sources.py`]: research/tools/sources.py
 [`vs_golly_runlength_4m.tsv`]: ghl/tests/fixtures/vs_golly_runlength_4m.tsv
 [`generated/`]: ghl/src/rule/generated/
 [`research/batch/`]: research/batch/README.md

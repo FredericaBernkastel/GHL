@@ -167,13 +167,14 @@ impl Default for Entry {
 impl Entry {
   /// The playlist as shipped: the default preset, then a universe of each kind the library
   /// holds — the two movies of Hutton32's computers, Life's metapixels far zoomed out, and a
-  /// soup that plays until it settles. Paths are in the library (`research/patterns`).
+  /// soup that plays until it settles. Paths are in the library's folders (`research/patterns`,
+  /// `research/hutton32-computer`, then Golly's collection, `research/golly/Patterns`).
   pub fn shipped() -> Vec<Entry> {
     let e = |pattern: &str, speed: &str, minutes| Entry { pattern: pattern.into(), speed: speed.into(), view: EntryView::Fitted, minutes };
     vec![
       e("", "", 10),
       e("32x32 movie/32x32 movie.mc", "max", 10),
-      e("life/metapixel-galaxy.mc", "4,096", 10),
+      e("HashLife/Metacell/metapixel-galaxy.mc.gz", "4,096", 10),
       e("16x16 movie/16x16 movie.mc", "max", 10),
       e("soup 1440 B3/S23", "1,024", 5),
     ]

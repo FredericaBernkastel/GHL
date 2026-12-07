@@ -88,7 +88,8 @@ fn delta(out: &mut Vec<u8>, now: &[u8], before: &[u8]) -> usize {
 }
 
 fn squares(root: &Path) -> (Rule, Pattern) {
-  let loaded = Pattern::load(root.join("research/patterns/misc/squares.rle")).expect("squares.rle");
+  // Hutton32-Computer's, as the repository holds it (the submodule research/hutton32-computer)
+  let loaded = Pattern::load(root.join("research/hutton32-computer/misc/squares.rle")).expect("squares.rle");
   assert_eq!(loaded.rule, "Hutton32");
   (Rule::named("Hutton32").expect("Hutton32"), loaded.pattern)
 }
@@ -812,7 +813,8 @@ fn netlists(dir: &Path) {
     eprintln!("netlists: {name}, {} gates, depth {}", net.gates().len(), net.depth());
   }
   // how each platform computes the rules the Rules window's drawing shows, as ghl says (Rule::forms)
-  let golly = std::env::var("BGOLLY").map(|b| PathBuf::from(b).parent().unwrap().join("Rules")).unwrap_or_else(|_| PathBuf::from("C:/Program Files/golly-5.1-win-64bit/Rules"));
+  // Golly's rules, as the repository holds them (the submodule research/golly)
+  let golly = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../research/golly/Rules");
   let rules = [
     ("Hutton32b", ghl::Rule::named("Hutton32b").unwrap()),
     ("B3/S23", ghl::Rule::named("B3/S23").unwrap()),
@@ -842,7 +844,8 @@ fn netlists(dir: &Path) {
 fn main() {
   let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
   let parts: Vec<String> = std::env::args().skip(1).collect();
-  let golly = std::env::var("GHL_GOLLY").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("C:/Program Files/golly-5.1-win-64bit"));
+  // Golly's collection of patterns and rules, as the repository holds it (the submodule research/golly)
+  let golly = root.join("research/golly");
   let want = |p: &str| parts.is_empty() || parts.iter().any(|a| a == p);
   let dir = |p: &str| {
     let d = root.join("research/out/visdump").join(p);

@@ -1,0 +1,32 @@
+# B1245678_S0145678 (2 states, Moore, 283 transitions) as a bit-sliced gate network, the netlist B1245678_S0145678.netlist optimised by ruletable2netlist.
+# Checked against the table on 512 neighbourhoods (all of them).
+# 27 gates (AND 9, OR 8, XOR 10, NOT 0), depth 13
+INPUT c0 n0 ne0 e0 se0 s0 sw0 w0 nw0
+t0 = XOR s0 w0
+t1 = AND s0 w0
+t2 = XOR n0 nw0
+t3 = AND n0 nw0
+t4 = AND ne0 t2
+t5 = OR t3 t4
+t6 = XOR se0 sw0
+t7 = XOR e0 t0
+t8 = XOR t6 t7
+t9 = AND t6 t7
+t10 = AND se0 sw0
+t11 = XOR t9 t10
+t12 = OR t5 t11
+t13 = AND t5 t11
+t14 = AND e0 t0
+t15 = OR t1 t14
+t16 = OR t13 t15
+t17 = OR t12 t16
+t18 = XOR t2 t8
+t19 = XOR ne0 t18
+t20 = AND t8 t17
+t21 = OR c0 t20
+t22 = XOR t8 t21
+t23 = OR t19 t22
+t24 = XOR t17 t23
+t25 = AND t12 t16
+t26 = OR t24 t25
+OUTPUT o0 t26

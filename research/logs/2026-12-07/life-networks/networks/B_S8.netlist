@@ -1,0 +1,13 @@
+# B_S8 (2 states, Moore, 255 transitions) as a bit-sliced gate network, the netlist B_S8.netlist optimised by ruletable2netlist.
+# Checked against the table on 512 neighbourhoods (all of them).
+# 8 gates (AND 8, OR 0, XOR 0, NOT 0), depth 4
+INPUT c0 n0 ne0 e0 se0 s0 sw0 w0 nw0
+t0 = AND s0 w0
+t1 = AND n0 nw0
+t2 = AND se0 sw0
+t3 = AND ne0 e0
+t4 = AND t0 t1
+t5 = AND t2 t3
+t6 = AND t4 t5
+t7 = AND c0 t6
+OUTPUT o0 t7

@@ -2,12 +2,14 @@
 
 usage: python ghl/tests/fixtures/golly_survey.py [--out FILE] [--gens N[,N..]] [FOLDER ..]
 
-Walks the folders of Golly's `Patterns` directory (by default those whose rules GHL runs: Life,
-HashLife, Life-Like, Loops, Self-Rep, Other-Rules, Turmites, Patersons-Worms, WireWorld) and writes
+Walks the folders of Golly's `Patterns` directory, in the submodule research/golly (Golly's git, the
+files of Golly 5.1), by default those whose rules GHL runs (Life, HashLife, Life-Like, Loops,
+Self-Rep, Other-Rules, Turmites, Patersons-Worms, WireWorld), and writes
 one line per pattern and generation count: `absolute path<TAB>generations`. A pattern is kept when
 it is RLE or macrocell (not gzipped, not MCell) and its rule is B/S notation without the
-non-totalistic extensions, one of the von Neumann family that Golly builds in, or a rule file of
-Golly's `Rules` folder or of research/rules.
+non-totalistic extensions, one of the von Neumann family that Golly builds in, or a rule file that
+research/tools/sources.py finds (research/rules, the rules it takes out of other repositories,
+Golly's `Rules` folder), as vs_golly.py finds it.
 """
 import os
 import re
@@ -15,7 +17,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-GOLLY = os.path.dirname(os.environ.get("BGOLLY") or r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe")
+GOLLY = os.path.join(ROOT, "research", "golly")
+sys.path.insert(0, os.path.join(ROOT, "research", "tools"))
+import sources  # noqa: E402
 FOLDERS = ["Life", "HashLife", "Life-Like", "Loops", "Self-Rep", "Other-Rules", "Turmites", "Patersons-Worms", "WireWorld"]
 
 
@@ -47,17 +51,15 @@ def supported(rule):
         return True
     if r.lower() in ("hutton32", "nobili32", "hutton32b", "jvn29"):
         return True
-    for d in (os.path.join(GOLLY, "Rules"), os.path.join(ROOT, "research", "rules")):
-        for ext in (".rule", ".table", ".tree"):
-            if os.path.exists(os.path.join(d, r + ext)):
-                return True
-    return False
+    return sources.rule_file(r) is not None
 
 
 def main():
     out = opt("--out", os.path.join(ROOT, "research", "out", "vs_golly", "survey.tsv"))
     gens = [int(g) for g in opt("--gens", "4096,1048576").split(",")]
     folders = sys.argv[1:] or FOLDERS
+    if not os.path.isdir(os.path.join(GOLLY, "Patterns")):
+        sys.exit(f"{os.path.join(GOLLY, 'Patterns')} is missing; run: git submodule update --init research/golly")
     rows, skipped = [], {}
     for folder in folders:
         for base, _, files in os.walk(os.path.join(GOLLY, "Patterns", folder)):

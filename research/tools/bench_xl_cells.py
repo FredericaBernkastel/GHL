@@ -18,20 +18,16 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-PAT = os.path.join(ROOT, "research", "patterns")
-RULES = os.path.join(ROOT, "research", "rules")
-BGOLLY = os.environ.get("BGOLLY") or r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe"
+sys.path.insert(0, HERE)
+import bench_xl_suite as bx  # noqa: E402
 RUN = os.path.join(ROOT, "target", "release", "examples", "run" + (".exe" if os.name == "nt" else ""))
 
 
 def rule_file(rule):
     """The file of a rule that is neither B/S notation nor built into GHL, found where
-    `vs_golly.py` finds it: research/rules, research/rules/golly-3.2, Golly's Rules folder."""
-    for d in (RULES, os.path.join(RULES, "golly-3.2"), os.path.join(os.path.dirname(BGOLLY), "Rules")):
-        for ext in (".rule", ".table", ".tree"):
-            if os.path.exists(os.path.join(d, rule + ext)):
-                return os.path.join(d, rule + ext)
-    return None
+    `vs_golly.py` finds it (research/tools/sources.py: research/rules, the rules of
+    research/rules/external.tsv, Golly's Rules folder)."""
+    return bx.sources.rule_file(rule)
 
 
 def main():
@@ -44,7 +40,7 @@ def main():
     assert len({p for p, _ in patterns}) == len(patterns), "a pattern has one rule"
     rows, failed = [], []
     for p, rule in patterns:
-        path = p if os.path.isabs(p) else os.path.join(PAT, p)
+        path = bx.case_path(p)
         found = rule_file(rule)
         rule_arg = found if found and rule not in ("Hutton32", "Hutton32b") else rule
         out = subprocess.run([RUN, path, "0", "--rule", rule_arg, "--config", "cpu", "--max-runs", "1"], capture_output=True, text=True, errors="replace", timeout=600)

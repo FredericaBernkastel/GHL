@@ -412,7 +412,7 @@ impl Folder {
 
 /// The patterns under `dir`, folder by folder, `depth` folders down.
 pub fn folder(dir: &Path, depth: u32) -> Folder {
-  // a program's own "Patterns" folder is named by the program it is in (golly-5.1-win-64bit)
+  // a program's own "Patterns" folder is named by the folder it is in (research/golly/Patterns reads as golly)
   let own = file_name(dir);
   let name = if own.eq_ignore_ascii_case("patterns") { dir.parent().map(file_name).filter(|n| !n.is_empty() && n != "research").unwrap_or(own) } else { own };
   let mut f = Folder { path: dir.to_path_buf(), name, folders: Vec::new(), files: Vec::new() };
@@ -431,20 +431,16 @@ pub fn folder(dir: &Path, depth: u32) -> Folder {
   f
 }
 
-/// The folders the program knows of patterns, and of rules, where they are on this machine.
+/// The folders the program knows of patterns, and of rules: the project's own, then Hutton32-Computer's and Golly's
+/// collection, which the repository holds as submodules (`research/hutton32-computer`, and `research/golly`, the
+/// files of Golly 5.1). Rules are looked up in the order
+/// `research/tools/sources.py` gives (`rule_dirs`): the project's, the rules it takes out of other repositories
+/// (`research/out/rules`, there once it has run), then Golly's. A Golly installed on the machine is not read: its files
+/// are the submodule's, and a library that read both would list each of them twice.
 pub fn known_folders() -> (Vec<PathBuf>, Vec<PathBuf>) {
-  let repo = files::repo();
-  let mut patterns = vec![repo.join("research").join("patterns")];
-  let mut rules = vec![repo.join("research").join("rules")];
-  for g in ["C:\\Program Files\\golly-5.1-win-64bit", "D:\\Program Files\\golly-3.2-win"] {
-    let g = PathBuf::from(g);
-    if files::is_dir(&g.join("Patterns")) {
-      patterns.push(g.join("Patterns"));
-    }
-    if files::is_dir(&g.join("Rules")) {
-      rules.push(g.join("Rules"));
-    }
-  }
+  let research = files::repo().join("research");
+  let mut patterns = vec![research.join("patterns"), research.join("hutton32-computer"), research.join("golly").join("Patterns")];
+  let mut rules = vec![research.join("rules"), research.join("out").join("rules"), research.join("golly").join("Rules")];
   patterns.retain(|p| files::is_dir(p));
   rules.retain(|p| files::is_dir(p));
   (patterns, rules)
@@ -456,14 +452,13 @@ pub fn preset() -> PathBuf {
 }
 pub const PRESET_TICK: u64 = 272;
 
-/// A path as a playlist entry gives it: as typed, or in the library's first folder
-/// (`research/patterns`) where it is relative and found there.
+/// A path as a playlist entry gives it: as typed, or, where it is relative, in the first of the library's folders
+/// that holds it (`research/patterns`, `research/hutton32-computer`, then Golly's collection, `research/golly/Patterns`).
 pub fn library_path(typed: &str) -> PathBuf {
   let p = files::expand(typed);
   if p.is_relative() {
-    let in_library = files::repo().join("research").join("patterns").join(&p);
-    if in_library.exists() {
-      return in_library;
+    if let Some(found) = known_folders().0.into_iter().map(|d| d.join(&p)).find(|q| q.exists()) {
+      return found;
     }
   }
   p

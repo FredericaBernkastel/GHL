@@ -1,20 +1,23 @@
 //! The interface of roadmap Sections 7 and 8 beyond stepping: time budgets, observers on other
 //! threads, maps, traces, rule files.
 
-use std::{path::PathBuf, time::Duration};
+#[path = "support/sources.rs"]
+mod sources;
+
+use std::time::Duration;
 
 use ghl::{inspect::Tile, io::read_rle, Config, Pattern, Rect, Rule, Universe};
 
 fn load(rel: &str) -> (ghl::Grid, Rule) {
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns").join(rel);
-  let (g, rule) = read_rle(&std::fs::read_to_string(path).unwrap()).unwrap();
+  let path = sources::pattern(rel);
+  let (g, rule) = read_rle(&ghl::io::read_text(path).unwrap()).unwrap();
   (g, Rule::named(if rule.is_empty() { "Hutton32b" } else { &rule }).unwrap())
 }
 
 /// `step_for` runs whole epochs within the budget and ends where `step` of as many generations does.
 #[test]
 fn step_for_equals_step() {
-  let (g, rule) = load("misc/chaotic.rle");
+  let (g, rule) = load("hutton32-computer/misc/chaotic.rle");
   let mut u = Universe::new(rule.clone(), Config::cpu()).unwrap();
   u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
   let r = u.step_for(Duration::from_millis(30));

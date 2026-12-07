@@ -102,13 +102,15 @@ pub struct Loaded {
 }
 
 impl Pattern {
-  /// Load a pattern by extension: `.rle`, `.mc` (and `.png` with the `png` feature).
+  /// Load a pattern by extension: `.rle`, `.mc` (and `.png` with the `png` feature). A file packed
+  /// with gzip is unpacked as it is read, known by its first two bytes whatever its name; its
+  /// format is the extension before a `.gz` (`metapixel-galaxy.mc.gz`), as Golly reads it.
   pub fn load(path: impl AsRef<Path>) -> Result<Loaded> {
     let path = path.as_ref();
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = format_extension(path);
     match ext.as_str() {
       "rle" => {
-        let text = std::fs::read_to_string(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        let text = read_text(path)?;
         let (cells, w, h, rule) = rle::read_rle_cells(&text)?;
         // a grid up to 2^26 cells; beyond that the cells as they are (a breeder's RLE spans
         // hundreds of thousands of cells each way with a few dozen alive)
@@ -122,7 +124,7 @@ impl Pattern {
         Ok(Loaded { pattern: Pattern::Cells(g), rule })
       }
       "mc" => {
-        let text = std::fs::read_to_string(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        let text = read_text(path)?;
         let m = Macrocell::parse(&text)?;
         let rule = m.rule.clone();
         Ok(Loaded { pattern: Pattern::Macrocell(m), rule })
@@ -134,8 +136,72 @@ impl Pattern {
   }
 }
 
+/// The extension that names a file's format, in lower case: the one before `.gz` where there is one.
+fn format_extension(path: &Path) -> String {
+  let lower = |p: &Path| p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+  match lower(path).as_str() {
+    "gz" => path.file_stem().map(|s| lower(Path::new(s))).unwrap_or_default(),
+    e => e.to_string(),
+  }
+}
+
+/// The text of a pattern file, unpacked where it is gzip (it begins with the bytes `1f 8b`).
+pub fn read_text(path: impl AsRef<Path>) -> Result<String> {
+  use std::io::Read;
+  let path = path.as_ref();
+  let io = |e: std::io::Error| Error::Io(format!("{}: {e}", path.display()));
+  let bytes = std::fs::read(path).map_err(io)?;
+  let bytes = if bytes.starts_with(&[0x1f, 0x8b]) {
+    let mut out = Vec::new();
+    flate2::read::MultiGzDecoder::new(&bytes[..]).read_to_end(&mut out).map_err(io)?;
+    out
+  } else {
+    bytes
+  };
+  String::from_utf8(bytes).map_err(|e| Error::Io(format!("{}: not UTF-8 text: {e}", path.display())))
+}
+
 impl From<Grid> for Pattern {
   fn from(g: Grid) -> Self {
     Pattern::Cells(g)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::io::Write;
+
+  /// A pattern packed with gzip loads as the same pattern unpacked, by its `.rle.gz` or `.mc.gz`
+  /// name and by its first bytes under any name.
+  #[test]
+  fn gzip_patterns_load_as_their_text() {
+    let dir = std::env::temp_dir().join(format!("ghl-gzip-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let rle = "x = 3, y = 3, rule = B3/S23\nbo$2bo$3o!\n";
+    let mc = "[M2] (golly 5.1)\n#R B3/S23\n.**$**.$.*.$\n";
+    let pack = |name: &str, text: &str| {
+      let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+      z.write_all(text.as_bytes()).unwrap();
+      std::fs::write(dir.join(name), z.finish().unwrap()).unwrap();
+    };
+    std::fs::write(dir.join("glider.rle"), rle).unwrap();
+    std::fs::write(dir.join("r.mc"), mc).unwrap();
+    pack("glider.rle.gz", rle);
+    pack("r.mc.gz", mc);
+    // packed under a plain name: known by its magic
+    pack("packed.rle", rle);
+    let cells = |name: &str| match Pattern::load(dir.join(name)).unwrap() {
+      Loaded { pattern: Pattern::Cells(g), rule } => (g, rule),
+      _ => panic!("{name}: a grid"),
+    };
+    assert_eq!(cells("glider.rle.gz"), cells("glider.rle"));
+    assert_eq!(cells("packed.rle"), cells("glider.rle"));
+    let mc_of = |name: &str| match Pattern::load(dir.join(name)).unwrap() {
+      Loaded { pattern: Pattern::Macrocell(m), rule } => (m.rule.clone(), rule, read_text(dir.join(name)).unwrap()),
+      _ => panic!("{name}: a macrocell"),
+    };
+    assert_eq!(mc_of("r.mc.gz"), mc_of("r.mc"));
+    std::fs::remove_dir_all(&dir).unwrap();
   }
 }

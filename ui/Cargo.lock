@@ -936,6 +936,7 @@ dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
  "ca-rule",
+ "flate2",
  "pollster 0.4.0",
  "rustc-hash 2.1.3",
  "wgpu",

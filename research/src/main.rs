@@ -34,6 +34,21 @@ pub fn repo_root() -> PathBuf {
 pub fn patterns_dir() -> PathBuf {
   PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("patterns")
 }
+/// A pattern or rule file by its name, as research/tools/sources.py names it: relative to
+/// `research/` where it begins with a submodule's folder (`golly/Patterns/...`, Golly's git;
+/// `hutton32-computer/...`; `ruletablerepository/downloads/...`), else relative to `research/patterns`.
+/// Panics with the command that fetches a submodule where it is missing.
+pub fn source_path(name: &str) -> PathBuf {
+  let research = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+  let first = name.split('/').next().unwrap_or("");
+  if ["golly", "ruletablerepository", "hutton32-computer"].contains(&first) {
+    let sub = research.join(first);
+    let filled = std::fs::read_dir(&sub).is_ok_and(|mut d| d.next().is_some());
+    assert!(filled, "{} is missing; run: git submodule update --init research/{first}", sub.display());
+    return research.join(name);
+  }
+  patterns_dir().join(name)
+}
 pub fn out_dir() -> PathBuf {
   let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("out");
   std::fs::create_dir_all(&p).unwrap();
@@ -168,7 +183,7 @@ fn main() {
           "                                               gpu-life ported to CubeCL (build with --features cubecl)",
           "rules (--rule, --a, --b, --against): hutton32 | hutton32b (canonical; the WGSL files in archive/src/kernel/rules),",
           "  hutton32-v1 | hutton32b-v1 (those files as archived in commit 256ef91), table:<Golly .rule or .table file>",
-          "  (the canonical tables: table:rules/Hutton32.table, table:rules/Hutton32b.rule),",
+          "  (the canonical tables: table:ruletablerepository/downloads/Hutton32.table, table:hutton32-computer/doc/Hutton32b.rule),",
           "  or a Life-like rule in B/S notation (B3/S23, B36/S23, B2/S34H, ...: Moore, hexagonal, von Neumann)",
           "patterns (--pattern): palette PNG, RLE or macrocell; the report's are in patterns/ (default: the counter preset)",
         ]

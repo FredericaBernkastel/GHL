@@ -1,0 +1,30 @@
+# B3_S23 (2 states, Moore, 228 transitions) as a bit-sliced gate network, compiled from the rule table and optimised by ruletable2netlist.
+# Checked against the table on 512 neighbourhoods (all of them).
+# 25 gates (AND 7, OR 6, XOR 12, NOT 0), depth 13
+INPUT c0 n0 ne0 e0 se0 s0 sw0 w0 nw0
+t0 = XOR w0 nw0
+t1 = XOR s0 sw0
+t2 = AND w0 nw0
+t3 = AND s0 sw0
+t4 = XOR ne0 se0
+t5 = XOR e0 se0
+t6 = OR t4 t5
+t7 = XOR ne0 t5
+t8 = AND t0 t1
+t9 = OR t3 t8
+t10 = OR t2 t9
+t11 = XOR n0 t7
+t12 = XOR t0 t11
+t13 = XOR t1 t12
+t14 = AND t2 t3
+t15 = XOR n0 t13
+t16 = AND t11 t15
+t17 = OR c0 t13
+t18 = XOR t7 t16
+t19 = AND t10 t18
+t20 = XOR t6 t16
+t21 = OR t14 t19
+t22 = OR t20 t21
+t23 = XOR t10 t22
+t24 = AND t17 t23
+OUTPUT o0 t24

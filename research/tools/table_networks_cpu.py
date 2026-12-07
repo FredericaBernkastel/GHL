@@ -19,7 +19,8 @@ sys.path.insert(0, HERE)
 import bench_xl_suite as bx  # noqa: E402
 
 RUN = os.path.join(ROOT, "target", "release", "examples", "run.exe" if os.name == "nt" else "run")
-GOLLY = os.path.dirname(os.environ.get("BGOLLY") or r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe")
+# Golly's rule files: its git, the submodule research/golly
+GOLLY = os.path.join(ROOT, "research", "golly")
 
 
 def ghl(pat, rule_file, extra):
@@ -50,7 +51,7 @@ def main():
         name, gens = line.rstrip("\n").split("\t")[:2]
         if gens != "65536":
             continue
-        pat = name if os.path.isabs(name) else os.path.join(ROOT, "research", "patterns", name)
+        pat = bx.case_path(name)
         rule = bx.rule_of(open(pat, "rb").read())
         if rule in nets and rule not in first and (name, rule) in golly:
             first[rule] = (name, pat)

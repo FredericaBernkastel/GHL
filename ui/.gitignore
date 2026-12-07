@@ -1,1 +1,5 @@
 /target
+# what a failed snapshot test leaves beside its reference image (egui_kittest): the new render, the old one and the diff
+/tests/snapshots/*.new.png
+/tests/snapshots/*.old.png
+/tests/snapshots/*.diff.png

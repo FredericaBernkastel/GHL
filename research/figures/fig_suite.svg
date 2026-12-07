@@ -444,20 +444,22 @@
 <circle cx="586.63" cy="988.05" r="4.2" fill="#CC79A7"/>
 <text x="596.5" y="991.6" font-size="10" fill="#1a1a1a" stroke="#edf3f8" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">1.1×</text>
 <text x="578.6" y="991.6" font-size="10" fill="#1a1a1a" text-anchor="end" stroke="#f1f1f1" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">1.0×</text>
-<text x="24.0" y="1007.1" font-size="10.5" fill="#1a1a1a"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">memoryBackup_12_27_12.mc</tspan></text>
-<text x="267.3" y="1007.1" font-size="10.5" fill="#1a1a1a"><tspan font-weight="bold" font-style="italic" fill="#0072B2">CompParticles</tspan></text>
+<text x="24.0" y="1007.1" font-size="10.5" fill="#1a1a1a"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">Herschel-conduit-stamp-collection.rle</tspan></text>
+<text x="267.3" y="1007.1" font-size="10.5" fill="#1a1a1a"><tspan font-weight="bold" font-style="italic" fill="#0072B2">LifeHistory</tspan></text>
 <text x="462.8" y="1007.1" font-size="10.5" fill="#1a1a1a" text-anchor="end">65,536</text>
-<text x="522.0" y="1007.1" font-size="10.5" fill="#555555" text-anchor="end">97.6 ms</text>
-<circle cx="601.77" cy="1003.55" r="3.8000000000000003" fill="#ffffff" stroke="#CC79A7" stroke-width="1.7"/>
-<circle cx="602.55" cy="1003.55" r="4.2" fill="#CC79A7"/>
-<text x="610.6" y="1007.1" font-size="10" fill="#1a1a1a" stroke="#edf3f8" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">1.4×</text>
-<text x="24.0" y="1022.6" font-size="10.5" fill="#1a1a1a"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">Herschel-conduit-stamp-collection.rle</tspan></text>
-<text x="267.3" y="1022.6" font-size="10.5" fill="#1a1a1a"><tspan font-weight="bold" font-style="italic" fill="#0072B2">LifeHistory</tspan></text>
+<text x="522.0" y="1007.1" font-size="10.5" fill="#555555" text-anchor="end">82.8 ms</text>
+<circle cx="626.77" cy="1003.55" r="3.8000000000000003" fill="#ffffff" stroke="#CC79A7" stroke-width="1.7"/>
+<circle cx="626.86" cy="1003.55" r="4.2" fill="#CC79A7"/>
+<text x="634.9" y="1007.1" font-size="10" fill="#1a1a1a" stroke="#edf3f8" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">2.1×</text>
+<text x="24.0" y="1022.6" font-size="10.5" fill="#1a1a1a"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">Omniperiodicity.rle</tspan></text>
+<text x="267.3" y="1022.6" font-size="10.5" fill="#1a1a1a"><tspan font-weight="bold" font-style="italic" fill="#0072B2">Blocks_and_Walls</tspan></text>
 <text x="462.8" y="1022.6" font-size="10.5" fill="#1a1a1a" text-anchor="end">65,536</text>
-<text x="522.0" y="1022.6" font-size="10.5" fill="#555555" text-anchor="end">82.8 ms</text>
-<circle cx="626.77" cy="1019.05" r="3.8000000000000003" fill="#ffffff" stroke="#CC79A7" stroke-width="1.7"/>
-<circle cx="626.86" cy="1019.05" r="4.2" fill="#CC79A7"/>
-<text x="634.9" y="1022.6" font-size="10" fill="#1a1a1a" stroke="#edf3f8" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">2.1×</text>
+<text x="522.0" y="1022.6" font-size="10.5" fill="#555555" text-anchor="end">1.28 ms</text>
+<line x1="612.66" y1="1019.05" x2="616.79" y2="1019.05" stroke="#8c8c8c" stroke-width="1"/>
+<circle cx="612.66" cy="1019.05" r="3.8000000000000003" fill="#ffffff" stroke="#CC79A7" stroke-width="1.7"/>
+<circle cx="616.79" cy="1019.05" r="4.2" fill="#CC79A7"/>
+<text x="624.8" y="1022.6" font-size="10" fill="#1a1a1a" stroke="#edf3f8" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">1.7×</text>
+<text x="604.7" y="1022.6" font-size="10" fill="#1a1a1a" text-anchor="end" stroke="#f1f1f1" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">1.6×</text>
 <line x1="24.00" y1="1026.80" x2="1124.00" y2="1026.80" stroke="#8c8c8c" stroke-width="0.8"/>
 <text x="24.0" y="1041.3" font-size="11" fill="#555555">Rule trees, without a network: turmites, ants, emulated block rules (bench-xl)</text>
 <text x="24.0" y="1059.1" font-size="10.5" fill="#1a1a1a"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">LangtonsAnt_LLRR.rle</tspan></text>

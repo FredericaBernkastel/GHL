@@ -3,7 +3,8 @@
 
 #![cfg(feature = "gpu")]
 
-use std::path::PathBuf;
+#[path = "support/sources.rs"]
+mod sources;
 
 use ghl::{io::read_rle, Config, Engines, Grid, Pattern, Rect, Regime, Rule, Universe};
 
@@ -22,8 +23,7 @@ fn has_gpu() -> bool {
 }
 
 fn load(rel: &str) -> (Grid, Rule) {
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns").join(rel);
-  let (g, rule) = read_rle(&std::fs::read_to_string(path).unwrap()).unwrap();
+  let (g, rule) = read_rle(&ghl::io::read_text(sources::pattern(rel)).unwrap()).unwrap();
   (g, Rule::named(if rule.is_empty() { "Hutton32b" } else { &rule }).unwrap())
 }
 
@@ -108,7 +108,7 @@ fn memo_engine_equals_the_host() {
   if !has_gpu() {
     return;
   }
-  for (file, gens) in [("presets/hutton32b_8bit_counter.rle", 2048u64), ("misc/chaotic.rle", 1024), ("life/Unit-Life-Cell-512x512.rle", 512)] {
+  for (file, gens) in [("presets/hutton32b_8bit_counter.rle", 2048u64), ("hutton32-computer/misc/chaotic.rle", 1024), ("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle", 512)] {
     let (g, rule) = load(file);
     let want = host_run(&rule, &g, (0, 0), gens);
     for gpu_miss in [false, true] {
@@ -137,7 +137,7 @@ fn memo_overflows_are_recovered() {
   if !has_gpu() {
     return;
   }
-  for (file, gens) in [("misc/chaotic.rle", 1024u64), ("life/Unit-Life-Cell-512x512.rle", 512)] {
+  for (file, gens) in [("hutton32-computer/misc/chaotic.rle", 1024u64), ("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle", 512)] {
     let (g, rule) = load(file);
     let want = host_run(&rule, &g, (0, 0), gens);
     for gpu_miss in [false, true] {
@@ -168,7 +168,7 @@ fn sparse_universe_runs_on_active_blocks() {
   if !has_gpu() {
     return;
   }
-  let (g, rule) = load("misc/chaotic.rle");
+  let (g, rule) = load("hutton32-computer/misc/chaotic.rle");
   let mut cells = Vec::new();
   for (ox, oy) in [(0i64, 0i64), (3000, 200), (900, 2500)] {
     for y in 0..g.h {
@@ -276,7 +276,7 @@ fn sharded_dense_regime_equals_the_host() {
   if !has_gpu() {
     return;
   }
-  let (g, rule) = load("misc/chaotic.rle");
+  let (g, rule) = load("hutton32-computer/misc/chaotic.rle");
   let want = host_run(&rule, &g, (0, 0), 700);
   let c = Config { gpu_grid_shard_words: Some(30_000), ..gpu_config(Regime::PlainCells) };
   let mut u = Universe::new(rule, c).unwrap();
@@ -561,7 +561,7 @@ fn dispatches_keep_to_the_devices_limit() {
   };
   assert_eq!(ctx.max_groups(), 256);
   let (mut dense, mut refused) = (0, 0);
-  for (file, gens) in [("misc/chaotic.rle", 1024u64), ("life/Unit-Life-Cell-512x512.rle", 512)] {
+  for (file, gens) in [("hutton32-computer/misc/chaotic.rle", 1024u64), ("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle", 512)] {
     let (g, rule) = load(file);
     let want = host_run(&rule, &g, (0, 0), gens);
     for gpu_miss in [false, true] {
@@ -618,8 +618,7 @@ fn a_huge_universe_runs_in_the_memo_regime() {
   if !has_gpu() {
     return;
   }
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns/life/metapixel-galaxy.mc");
-  let loaded = Pattern::load(path.to_str().unwrap()).unwrap();
+  let loaded = Pattern::load(sources::pattern("golly/Patterns/HashLife/Metacell/metapixel-galaxy.mc.gz")).unwrap();
   let rule = Rule::named("B3/S23").unwrap();
   let mut host = Universe::new(rule.clone(), Config::cpu()).unwrap();
   host.load(&loaded.pattern, (0, 0)).unwrap();

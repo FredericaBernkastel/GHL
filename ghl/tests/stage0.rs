@@ -2,7 +2,8 @@
 //! oracles. The oracle of every engine is per-cell stepping; on the large grids here it is the
 //! bit-sliced brute force of `cpu::leaf`, which the unit tests check against per-cell stepping.
 
-use std::path::PathBuf;
+#[path = "support/sources.rs"]
+mod sources;
 
 use ghl::{Regime, 
   cpu::{grid_fingerprint, Engine, Flat, Leaf, PlaneGrid},
@@ -10,12 +11,8 @@ use ghl::{Regime,
   Config, Controller, Format, Grid, Pattern, Rect, Rule, Universe,
 };
 
-fn patterns() -> PathBuf {
-  PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns")
-}
-
 fn load(rel: &str) -> (Grid, Rule) {
-  let text = std::fs::read_to_string(patterns().join(rel)).unwrap();
+  let text = ghl::io::read_text(sources::pattern(rel)).unwrap();
   let (g, rule) = read_rle(&text).unwrap();
   let rule = if rule.is_empty() { "Hutton32b".to_string() } else { rule };
   (g, Rule::named(&rule).unwrap())
@@ -95,7 +92,7 @@ fn selftest_root_stepping() {
 /// The universe ends in the oracle's state under every step size, controller and origin.
 #[test]
 fn universe_matches_the_oracle() {
-  let cases = [("presets/hutton32b_8bit_counter.rle", 1000u64), ("misc/chaotic.rle", 777), ("life/Unit-Life-Cell-512x512.rle", 300)];
+  let cases = [("presets/hutton32b_8bit_counter.rle", 1000u64), ("hutton32-computer/misc/chaotic.rle", 777), ("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle", 300)];
   for (file, gens) in cases {
     let (pat, rule) = load(file);
     let m = gens as usize + 8;
@@ -212,7 +209,7 @@ bo$2bo$3o299998$300000bo$300001bo$299999b3o!
 
 #[test]
 fn plain_cells_regions_are_stepped_as_blocks() {
-  let (pat, rule) = load("misc/chaotic.rle");
+  let (pat, rule) = load("hutton32-computer/misc/chaotic.rle");
   let m = 520;
   let want = grid_fingerprint(&oracle(&rule, &pat.padded(m, m, pat.w + 2 * m, pat.h + 2 * m), 512, 0));
   let mut u = Universe::new(rule, Config { controller: Controller::PlainCells, step_log2: Some(4), ..Config::cpu() }).unwrap();
@@ -290,7 +287,7 @@ fn edits_queries_and_files() {
 
 #[test]
 fn life_macrocell_two_state_round_trip() {
-  let (pat, rule) = load("life/Unit-Life-Cell-512x512.rle");
+  let (pat, rule) = load("golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle");
   let mut u = Universe::new(rule.clone(), Config::cpu()).unwrap();
   u.load(&Pattern::Cells(pat), (0, 0)).unwrap();
   let mut out = Vec::new();

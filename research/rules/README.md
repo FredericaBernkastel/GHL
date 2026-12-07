@@ -1,16 +1,18 @@
-# Canonical rule tables
+# Rule files
 
-Byte-for-byte copies of the tables that define the rules (`paper.md`, Appendix B, for the first two):
+The rule files the paper and the harness use come from other repositories, read from the submodules below `research/` at fixed commits; [`external.tsv`](external.tsv) lists them, and `research/tools/sources.py` takes each out into `research/out/rules` under the rule's own name (`python research/tools/sources.py`), the folder `bgolly -s` and the scripts read:
 
-| File | Rule | Upstream |
+| Rule | From | Note |
 |---|---|---|
-| `Hutton32.table` | Hutton32 (Tim Hutton) | http://gollygang.github.io/ruletablerepository/downloads/Hutton32.table |
-| `Hutton32b.rule` | Hutton32b | https://raw.githubusercontent.com/FredericaBernkastel/Hutton32-Computer/master/doc/Hutton32b.rule |
-| `Nobili32.table` | Nobili32 (Renato Nobili), generated from Golly's built-in Nobili32 | http://gollygang.github.io/ruletablerepository/downloads/Nobili32.table |
-| `JvN29.table` | JvN29 (John von Neumann's 29-state rule), generated from Golly's built-in JvN29 by `make-ruletable.cpp` | http://gollygang.github.io/ruletablerepository/downloads/JvN29.table |
+| Hutton32 (Tim Hutton) | `research/ruletablerepository/downloads/Hutton32.table` | |
+| Hutton32b | `research/hutton32-computer/doc/Hutton32b.rule` | |
+| Nobili32 (Renato Nobili) | `research/ruletablerepository/downloads/Nobili32.table` | generated from Golly's built-in Nobili32 |
+| JvN29 (John von Neumann's 29-state rule) | `research/ruletablerepository/downloads/JvN29.table` | generated from Golly's built-in JvN29 by `make-ruletable.cpp` |
+| Blocks_and_Walls, MRM, Particles, SimpleParticles, WWEJ3, WireWorldMarked | zips of the Rule Table Repository (`research/ruletablerepository/downloads`) | rules of an older Golly's folder (Golly 3.2) that Golly 5.1's lacks |
+| LifeHistory | Golly's git at `29af74c3`, the parent of the commit that removed it (`research/golly`) | Golly 5.1 runs LifeHistory with its Super algorithm instead |
 
-The harness reads them as `table:rules/Hutton32.table` and `table:rules/Hutton32b.rule`. This folder also serves as the rule folder for `bgolly` (`-s rules/`) in `tools/time_golly.py` and `tools/head2head.py`; Golly's built-in Hutton32 (`-a JvN`) needs no file.
+Golly's own rule files are in its git's `Rules` folder (`research/golly/Rules`, Golly 5.1's). These four tables and the Golly 3.2 rules were copies here, the first four byte for byte; `research/patterns/moved.tsv` maps the old paths.
 
-`Nobili32.table` runs `patterns/Self-Rep/JvN/codon4-auto-retract.rle` (copied from Golly 5.1's `Patterns/Self-Rep/JvN`) in ghl's edge cases; Golly runs the pattern with its built-in Nobili32 (`-a JvN`).
+`CompParticles.rule` stays here: a rule of the older Golly's folder that no public repository holds, kept because GHL embeds a network compiled from it.
 
-`JvN29.table` is also embedded in ghl (`ghl/src/rule/generated/`, with its 129-gate circuit) and runs the JvN29 patterns copied from Golly 5.1's `Patterns/Self-Rep/JvN` into `patterns/Self-Rep/JvN/` (the gzipped ones decompressed); Golly runs them with its built-in JvN29 (`-a JvN`).
+Golly runs Hutton32 and Nobili32 with its built-in JvN algorithm (`-a JvN`); `Nobili32.table` runs Golly's `Self-Rep/JvN/codon4-auto-retract.rle` (in `research/golly/Patterns`) in ghl's edge cases.

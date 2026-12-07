@@ -1,7 +1,9 @@
 """Build paper.md from paper_src.md: number tables (Roman), resolve [@key] citations in order of
 first appearance (IEEE), emit the reference list. Usage: python build_paper.py src out"""
 import io
+import os
 import re
+import subprocess
 import sys
 
 REFS = {
@@ -88,6 +90,26 @@ def cite_group(nums):
     return ", ".join(parts)
 
 
+# the submodules below research/, and where a file of each is seen on the web at a commit
+SUBMODULE_WEB = {
+    "golly": "https://sourceforge.net/p/golly/code/ci/{commit}/tree/{path}",
+    "ruletablerepository": "https://github.com/GollyGang/ruletablerepository/blob/{commit}/{path}",
+    "hutton32-computer": "https://github.com/FredericaBernkastel/Hutton32-Computer/blob/{commit}/{path}",
+}
+
+
+def pinned(sub):
+    """The commit the repository pins for the submodule research/<sub>."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = subprocess.run(["git", "-C", here, "ls-files", "-s", "--", f"../{sub}"], capture_output=True, text=True).stdout.split()
+    assert out and out[0] == "160000", f"research/{sub} is not a submodule of the repository"
+    return out[1]
+
+
+def golly_commit():
+    return pinned("golly")
+
+
 def main(src, out):
     s = io.open(src, encoding="utf-8").read()
     # tables
@@ -111,6 +133,12 @@ def main(src, out):
     s = re.sub(r"\[(@[^\]]+)\]", lambda m: cite_group([idx[k] for k in re.findall(r"@(\w+)", m[1])]), s)
     reflist = PREAMBLE + "\n\n" + "\n".join(f"[{idx[k]}] {REFS[k]}  " for k in order)
     s = s.replace("{REFERENCES}", reflist.rstrip())
+    # a link into a submodule (research/golly, research/ruletablerepository, research/hutton32-computer)
+    # cannot open from GitHub, which shows a submodule as a pointer to another repository: it goes to the
+    # file in that repository at the pinned commit
+    for sub, web in SUBMODULE_WEB.items():
+        s, n = re.subn(r"\]\(research/" + re.escape(sub) + r"/([^)\s]+)\)", lambda m: "](" + web.format(commit=pinned(sub), path=m[1]) + ")", s)
+        print(f"{n} links into {sub} at {pinned(sub)[:8]}")
     io.open(out, "w", encoding="utf-8", newline="\n").write(s)
     print(f"{len(keys)} tables: " + ", ".join(f"{k}={num[k]}" for k in keys))
     print(f"{len(order)} references; unused: {unused}")

@@ -46,6 +46,16 @@ fn research(rel: &str) -> String {
   PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("research").join("patterns").join(rel).display().to_string()
 }
 
+/// Hutton32-Computer's patterns, as the repository holds them (the submodule `research/hutton32-computer`).
+fn hutton32(rel: &str) -> String {
+  PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("research").join("hutton32-computer").join(rel).display().to_string()
+}
+
+/// Golly's collection of patterns, as the repository holds it (the submodule `research/golly`).
+fn golly(rel: &str) -> String {
+  PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("research").join("golly").join("Patterns").join(rel).display().to_string()
+}
+
 /// spec: frame.lost
 #[test]
 #[ignore = "opens a window on the display"]
@@ -75,8 +85,8 @@ fn an_undocked_panel_draws_in_a_window_of_its_own() {
 #[ignore = "covers the display for some two minutes"]
 fn the_display_rate_on_four_universes_with_a_view_of_the_displays_size() {
   let counter = research("presets/hutton32b_8bit_counter.rle");
-  let galaxy = research("life/metapixel-galaxy.mc");
-  let squares = research("misc/squares.rle");
+  let galaxy = golly("HashLife/Metacell/metapixel-galaxy.mc.gz");
+  let squares = hutton32("misc/squares.rle");
   for args in [vec![counter.as_str(), "--one"], vec![galaxy.as_str(), "--one"], vec![squares.as_str(), "--one"], vec!["--soup", "1440", "--one"]] {
     let mut a = vec!["--fullscreen", "--measure", "20"];
     a.extend(args.iter().copied());

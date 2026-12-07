@@ -16,8 +16,9 @@ ghl embeds a circuit only where it outran the lookups on a platform, so the libr
 
 Nothing on the page is typed. What the drawing is made from:
 
-    the rule files                  Golly's own folder (beside $BGOLLY, or its default install), research/rules and
-                                    research/rules/golly-3.2, and the four tables of von Neumann's family that ghl
+    the rule files                  Golly's (research/golly/Rules, the submodule of Golly's files), research/rules,
+                                    the rules other repositories hold (research/out/rules, taken out of them by
+                                    research/tools/sources.py), and the four tables of von Neumann's family that ghl
                                     holds (ghl/src/rule/generated): the list, each file's text, and its statistics,
                                     counted from the text
     ghl/src/rule/generated          every netlist ghl embeds (tables/ and the family's beside it), as mock_vis.py
@@ -52,9 +53,10 @@ BEGIN, END = "<!-- mock_rules: begin -->", "<!-- mock_rules: end -->"
 FW, FH = ms.FW, ms.FH
 PANEL = ms.PANEL               # the window: where the settings window is
 LEFT = 320                     # the column of the field and the list
-GOLLY = os.path.join(os.path.dirname(os.environ["BGOLLY"]), "Rules") if os.environ.get("BGOLLY") else r"C:\Program Files\golly-5.1-win-64bit\Rules"
+GOLLY = os.path.join(ROOT, "research", "golly", "Rules")  # Golly's rules, as the repository holds them (its submodule)
+OUT_RULES = os.path.join(ROOT, "research", "out", "rules")  # the rules of other repositories, taken out by sources.py
 FOLDERS = (("Golly's rules", GOLLY), ("research/rules", os.path.join(ROOT, "research", "rules")),
-           ("research/rules/golly-3.2", os.path.join(ROOT, "research", "rules", "golly-3.2")))
+           ("Other repositories' rules", OUT_RULES))
 FAMILY = (("Hutton32", "Hutton32.table"), ("Hutton32b", "Hutton32b.rule"), ("Nobili32", "Nobili32.table"), ("JvN29", "JvN29.table"))
 CELLS = {"vonNeumann": 5, "Moore": 9, "hexagonal": 7, "oneDimensional": 3}
 NBHD = {"vonNeumann": "von Neumann", "Moore": "Moore", "hexagonal": "hexagonal", "oneDimensional": "one-dimensional"}
@@ -156,6 +158,10 @@ def rule_text(path):
 
 def library():
     """The list: von Neumann's family as ghl holds it, then every folder of rules in its order, a rule once."""
+    # the rules other repositories hold, taken out of their zips and histories first (research/tools/sources.py)
+    sys.path.insert(0, os.path.join(ROOT, "research", "tools"))
+    import sources
+    assert os.path.normcase(os.path.normpath(OUT_RULES)) in [os.path.normcase(os.path.normpath(d)) for d in sources.rule_dirs()]
     groups, seen = [], set()
     fam = [(LIFE, None)]
     seen.add(LIFE.lower())

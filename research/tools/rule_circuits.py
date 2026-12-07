@@ -68,8 +68,8 @@ def soup(r):
 
 
 WHAT = {
-    "Hutton32b.netlist": "compiled from [`Hutton32b.rule`](research/rules/Hutton32b.rule)",
-    "Hutton32.netlist": "compiled from [`Hutton32.table`](research/rules/Hutton32.table)",
+    "Hutton32b.netlist": "compiled from [`Hutton32b.rule`](research/hutton32-computer/doc/Hutton32b.rule)",
+    "Hutton32.netlist": "compiled from [`Hutton32.table`](research/ruletablerepository/downloads/Hutton32.table)",
     "Hutton32b-from367.netlist": "the optimiser started from the 367-gate circuit",
     "circuit.netlist": "the 367-gate circuit of Section IV-C",
 }

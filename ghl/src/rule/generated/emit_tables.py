@@ -11,8 +11,9 @@ in GHL's build without pins, --gate-order TSV (research/logs/2026-12-07/gate-ord
 network's `order` is `after`, the netlist of `<--orders DIR>/after` (research/out/schedule/after: the
 same gates put in an order that keeps fewer values live by `netlist-schedule`, proven equal)
 replaces the batch's; the gates are written in that order, and LLVM schedules them as it will. The rule files are looked up by name
-in the --rules DIRs (default: research/rules, research/rules/golly-3.2 and Golly 5.1's Rules
-folder). A network is a candidate when its rule file's first rule section is a `@TABLE` or a
+in the --rules DIRs (default: `rule_dirs()` of research/tools/sources.py: research/rules, the rules
+it takes out of other repositories into research/out/rules, and the Rules folder of the Golly
+submodule research/golly). A network is a candidate when its rule file's first rule section is a `@TABLE` or a
 `@TREE` (the section Golly runs), the network has gates, and the rule is none of the four canonical
 ones, whose circuits are compiled by `emit.py`.
 
@@ -45,16 +46,18 @@ import csv
 import os
 import re
 import shutil
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "research", "tools"))
+import sources  # noqa: E402  (research/tools/sources.py: where the rule files come from)
 CANONICAL = {"Hutton32", "Hutton32b", "Nobili32", "JvN29"}
 DEFAULT_NETLISTS = os.path.join(ROOT, "research", "logs", "2026-12-01", "circuits", "netlists")
 DEFAULT_ORDERS = os.path.join(ROOT, "research", "out", "schedule")
 DEFAULT_GATE_ORDER = os.path.join(ROOT, "research", "logs", "2026-12-07", "gate-order", "order.tsv")
 DEFAULT_DECISIONS = os.path.join(ROOT, "research", "logs", "2026-12-06", "circuits-vs-lut.tsv")
 DEFAULT_LIFE = os.path.join(ROOT, "research", "out", "life")
-DEFAULT_RULES = [os.path.join(ROOT, "research", "rules"), os.path.join(ROOT, "research", "rules", "golly-3.2"), r"C:\Program Files\golly-5.1-win-64bit\Rules"]
 # the positions of `cpu::leaf` (IC, IN, INE, IE, ISE, IS, ISW, IW, INW)
 POSITIONS = ["c", "n", "ne", "e", "se", "s", "sw", "w", "nw"]
 
@@ -235,9 +238,13 @@ def main():
     ap.add_argument("--netlists", default=DEFAULT_NETLISTS)
     ap.add_argument("--orders", default=DEFAULT_ORDERS)
     ap.add_argument("--gate-order", default=DEFAULT_GATE_ORDER)
-    ap.add_argument("--rules", nargs="*", default=DEFAULT_RULES)
+    ap.add_argument("--rules", nargs="*", default=None, help="default: sources.rule_dirs()")
     ap.add_argument("--life", default=DEFAULT_LIFE)
     args = ap.parse_args()
+    # (the default takes the listed rules out of their repositories first, and stops with the
+    # command to run where a submodule is missing)
+    if args.rules is None:
+        args.rules = sources.rule_dirs()
     decisions, measured = read_decisions(args.decisions)
     orders = gate_orders(args.gate_order)
     outdir = os.path.join(HERE, "tables")

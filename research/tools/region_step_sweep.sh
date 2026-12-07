@@ -10,7 +10,13 @@ R="$1"; shift
 KS=("$@"); [ $# -eq 0 ] && KS=(3 4 5 6 7 8)
 D="$(dirname "$0")"
 P="$D/../patterns"
-CTR="$P/advanced counter v2.rle"; CHA="$P/misc/chaotic.rle"; PPMD="$P/misc/extra/lotr1.PPMd-244K.rle"
+# Hutton32-Computer's patterns: the submodule research/hutton32-computer
+HC="$D/../hutton32-computer"
+# Golly's patterns: its git, the submodule research/golly; a gzipped one unpacked into
+# research/out/unpacked, as ghl/tests/fixtures/vs_golly.py unpacks it
+G="$D/../golly/Patterns"
+unpacked() { local u="$D/../out/unpacked/golly/Patterns/$1"; [ -e "$u" ] || { mkdir -p "$(dirname "$u")"; gunzip -c "$G/$1.gz" > "$u"; }; echo "$u"; }
+CTR="$HC/advanced counter v2.rle"; CHA="$HC/misc/chaotic.rle"; PPMD="$P/misc/extra/lotr1.PPMd-244K.rle"
 CH8="$CHA@64,64;$CHA@576,64~1;$CHA@1088,64~2;$CHA@1600,64~3;$CHA@64,576~4;$CHA@576,576~5;$CHA@1088,576~6;$CHA@1600,576~7"
 SOUP="$D/../out/life/soup512.rle"
 [ -e "$SOUP" ] || "$R" life-soup --side 512 --seed 1 --out "$SOUP" >/dev/null
@@ -31,9 +37,9 @@ for k in "${KS[@]}"; do
     echo "--- Life"
     L=("${LIFE[@]}" --k "$k" --policies "32x32$HIND" --rl "$rl")
     "$R" adapt --pattern "$SOUP" --gens 1024 "${L[@]}"
-    "$R" adapt --pattern "$P/life/Unit-Life-Cell-512x512.rle" --gens 11520 "${L[@]}"
-    "$R" adapt --pattern "$P/life/metapixel-galaxy.mc" --gens 4096 "${L[@]}"
-    "$R" adapt --pattern "$P/life/catacryst.mc" --gens 4096 "${L[@]}"
-    "$R" adapt --pattern "$P/life/gotts-dots.mc" --gens 4096 "${L[@]}"
+    "$R" adapt --pattern "$G/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle" --gens 11520 "${L[@]}"
+    "$R" adapt --pattern "$(unpacked HashLife/Metacell/metapixel-galaxy.mc)" --gens 4096 "${L[@]}"
+    "$R" adapt --pattern "$G/HashLife/Eventful/catacryst.mc" --gens 4096 "${L[@]}"
+    "$R" adapt --pattern "$G/HashLife/Eventful/gotts-dots.mc" --gens 4096 "${L[@]}"
   fi
 done

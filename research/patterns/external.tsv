@@ -1,0 +1,66 @@
+# Patterns of bench-xl from repositories other than Golly's current Patterns folder (research/tools/sources.py names):
+# Hutton32-Computer's, formerly copied to research/patterns, and the patterns of an older Golly's folder (Golly 3.2) that
+# Golly 5.1's lacks, where a public repository holds them.
+hutton32-computer/16x16 movie/16x16 movie.mc
+hutton32-computer/32x32 movie/32x32 movie.mc
+hutton32-computer/advanced counter v2.rle
+hutton32-computer/component-basis.rle
+hutton32-computer/misc/BIN2BCD.rle
+hutton32-computer/misc/Segmented ROM (256k).mc
+hutton32-computer/misc/chaotic.rle
+hutton32-computer/misc/efficient_demultiplexer.mc
+hutton32-computer/misc/parallel display (16x16).mc
+hutton32-computer/misc/serial display (32x32).mc
+hutton32-computer/misc/squares.rle
+hutton32-computer/misc/weird designs/cpu.mc
+golly@1cb44143/Patterns/Life/Oscillators/oscillator-stamp-collection-24Nov2021.rle
+golly@8d113b24/Patterns/HashLife/broken-lines.mc
+golly@8d113b24/Patterns/Life/Miscellaneous/sawtooth6b.rle
+golly@8d113b24/Patterns/Life/Oscillators/DRH-oscillators.rle
+golly@8d113b24/Patterns/Life/Rakes/c3-forward-rake-p333.rle
+golly@8d113b24/Patterns/Self-Rep/Banks/Banks-I-demo.rle
+golly@8d113b24/Patterns/Self-Rep/Banks/Banks-III-demo.rle
+golly@8d113b24/Patterns/Self-Rep/Codd/repeater-emitter-demo.rle
+golly@9da9e252/Patterns/Life/Signal-Circuitry/signal-turn.rle
+golly@b006a5bd/Patterns/Life/Signal-Circuitry/lightspeed-telegraph.rle
+golly@e9987fa9/Patterns/Life/Syntheses/make-lightbulb.rle
+golly@f60fd249/Patterns/Life/Spaceships/short-thin-race.rle
+hutton32-computer/advanced counter v2 (synchronous ver.).rle
+hutton32-computer/misc/Segmented ROM prototype.rle
+hutton32-computer/misc/deprecated stuff.rle
+hutton32-computer/misc/display interface prototype.mc
+hutton32-computer/misc/fractal.rle
+hutton32-computer/misc/ruletable tests.mc
+hutton32-computer/misc/weird designs/4bit.mc
+hutton32-computer/misc/weird designs/9bit.mc
+hutton32-computer/misc/weird designs/bit.mc
+hutton32-computer/misc/weird designs/cpu-2.mc
+hutton32-computer/misc/weird designs/full-adder.mc
+hutton32-computer/misc/weird designs/full-register-adder.mc
+hutton32-computer/misc/weird designs/nand.mc
+hutton32-computer/misc/weird designs/serial-parallel.mc
+hutton32-computer/misc/weird designs/xor.mc
+ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Block Mover.rle
+ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Evade Blocker.rle
+ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Generic Detector.rle
+ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Omniperiodicity.rle
+ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/RudimentaryHeadDetector.rle
+ruletablerepository/downloads/LifeHistoryRules.zip/LifeHistoryRules/Herschel-conduits.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder1.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder2.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder3.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder4.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerGun.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator1.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator2.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator3.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator3v2.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator5.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator6.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator7.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerTranslator.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3builder.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3spacefiller.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3stuff.rle
+ruletablerepository/downloads/WWEJ3.zip/WWEJ3test.rle
+ruletablerepository/downloads/WireWorldMarked.zip/MarkedPrimesComputer.rle

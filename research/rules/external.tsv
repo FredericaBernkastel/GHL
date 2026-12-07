@@ -1,0 +1,15 @@
+# Rule files from other repositories (research/tools/sources.py takes them out into research/out/rules, under the
+# rule's name): the four tables of von Neumann's family that GHL embeds circuits for, and the rules of an older
+# Golly's folder (Golly 3.2) that Golly 5.1's lacks; all formerly copied to research/rules.
+# rule	source
+Hutton32	ruletablerepository/downloads/Hutton32.table
+Hutton32b	hutton32-computer/doc/Hutton32b.rule
+JvN29	ruletablerepository/downloads/JvN29.table
+Nobili32	ruletablerepository/downloads/Nobili32.table
+Blocks_and_Walls	ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Blocks_and_Walls.rule
+MRM	ruletablerepository/downloads/MinskyCA.zip/MinskyCA/MRM.rule
+Particles	ruletablerepository/downloads/particles.zip/particles/Particles.rule
+SimpleParticles	ruletablerepository/downloads/particles.zip/particles/SimpleParticles.rule
+WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3.rule
+WireWorldMarked	ruletablerepository/downloads/WireWorldMarked.zip/WireWorldMarked.rule
+LifeHistory	golly@29af74c3/Rules/LifeHistory.rule

@@ -1,0 +1,10 @@
+[submodule "research/golly"]
+	path = research/golly
+	url = https://git.code.sf.net/p/golly/code
+[submodule "research/ruletablerepository"]
+	path = research/ruletablerepository
+	url = https://github.com/GollyGang/ruletablerepository.git
+	branch = gh-pages
+[submodule "research/hutton32-computer"]
+	path = research/hutton32-computer
+	url = https://github.com/FredericaBernkastel/Hutton32-Computer.git

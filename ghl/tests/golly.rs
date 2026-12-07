@@ -5,7 +5,10 @@
 //! `cargo test --test golly` runs the short runs; `cargo test --release --test golly -- --ignored`
 //! runs all of them (minutes).
 
-use std::{path::PathBuf, time::Instant};
+#[path = "support/sources.rs"]
+mod sources;
+
+use std::time::Instant;
 
 use ghl::{Config, Pattern, Rule, Universe};
 
@@ -44,7 +47,7 @@ fn fixtures() -> Vec<Fixture> {
 }
 
 fn run(f: &Fixture, config: Config) -> f64 {
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns").join(&f.file);
+  let path = sources::pattern(&f.file);
   let loaded = Pattern::load(&path).unwrap();
   let rule = Rule::named(&f.rule).unwrap();
   let mut u = Universe::new(rule, config).unwrap();

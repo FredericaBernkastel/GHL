@@ -12,6 +12,9 @@
 
 use std::{path::PathBuf, time::Instant};
 
+#[path = "../tests/support/sources.rs"]
+mod sources;
+
 use ghl::{
   cpu::{Engine, Flat},
   inspect::Tile,
@@ -483,7 +486,6 @@ fn main() {
   let out: PathBuf = opt("--out").map(Into::into).unwrap_or(research().join("out/overview_ghl.json"));
   let only = opt("--sections");
   let want = |name: &str| only.as_deref().is_none_or(|s| s.split(',').any(|x| x == name));
-  let p = research().join("patterns");
   let t_all = Instant::now();
   let mut t = Instant::now();
   let mut lap = |what: &str| {
@@ -496,14 +498,14 @@ fn main() {
   let mut o = Obj::default();
   o.raw("palette", format!("[{}]", HUTTON32_COLORS.iter().map(|c| list(c.iter())).collect::<Vec<_>>().join(",")));
 
-  const COUNTER: &str = "advanced counter v2.rle";
-  const CHAOTIC: &str = "misc/chaotic.rle";
+  const COUNTER: &str = "hutton32-computer/advanced counter v2.rle";
+  const CHAOTIC: &str = "hutton32-computer/misc/chaotic.rle";
   const ROM: &str = "misc/extra/lotr1.ANSI-1M.rle";
   const ROM_SMALL: &str = "misc/extra/lotr1.PPMd-244K.rle";
-  const ULC: &str = "life/Unit-Life-Cell-512x512.rle";
-  const SQUARES: &str = "misc/squares.rle";
+  const ULC: &str = "golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle";
+  const SQUARES: &str = "hutton32-computer/misc/squares.rle";
   const SOUP: &str = "life-soup";
-  let rd = |f: &str| read_rle(&std::fs::read_to_string(p.join(f)).unwrap()).unwrap().0;
+  let rd = |f: &str| read_rle(&ghl::io::read_text(sources::pattern(f)).unwrap()).unwrap().0;
   let counter = rd(COUNTER);
   let chaotic = rd(CHAOTIC);
   let rom = rd(ROM);

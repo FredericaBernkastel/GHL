@@ -239,6 +239,7 @@ dependencies = [
  "bitflags",
  "bytemuck",
  "ca-rule",
+ "flate2",
  "image",
  "pollster",
  "ruletable2netlist",

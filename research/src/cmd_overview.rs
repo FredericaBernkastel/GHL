@@ -360,7 +360,6 @@ fn waves(g: &Grid, lut: &crate::ca::Rule, file: &str, rule: &str, a: usize, k: u
 
 pub fn run(args: &[String]) {
   let out: std::path::PathBuf = opt(args, "--out").map(Into::into).unwrap_or(crate::out_dir().join("overview.json"));
-  let p = crate::patterns_dir();
   let t_all = Instant::now();
   let mut t = Instant::now();
   let mut lap = |what: &str| {
@@ -375,20 +374,21 @@ pub fn run(args: &[String]) {
   let mut o = Obj::default();
   o.raw("palette", format!("[{}]", HUTTON32_COLORS.iter().map(|c| list(c.iter())).collect::<Vec<_>>().join(",")));
 
-  // ---- the universes of the evaluation, as cells; files relative to patterns/ ----
-  const COUNTER: &str = "advanced counter v2.rle";
-  const CHAOTIC: &str = "misc/chaotic.rle";
+  // ---- the universes of the evaluation, as cells; files named as research/tools/sources.py names
+  // them (`crate::source_path`) ----
+  const COUNTER: &str = "hutton32-computer/advanced counter v2.rle";
+  const CHAOTIC: &str = "hutton32-computer/misc/chaotic.rle";
   const ROM: &str = "misc/extra/lotr1.ANSI-1M.rle";
   const ROM_SMALL: &str = "misc/extra/lotr1.PPMd-244K.rle";
-  const ULC: &str = "life/Unit-Life-Cell-512x512.rle";
-  const SQUARES: &str = "misc/squares.rle";
+  const ULC: &str = "golly/Patterns/Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle";
+  const SQUARES: &str = "hutton32-computer/misc/squares.rle";
   const SOUP: &str = "life-soup"; // not a file: `life-soup --side S --seed 1`
-  let (counter, _) = dense(&p.join(COUNTER));
-  let (chaotic, _) = dense(&p.join(CHAOTIC));
-  let (rom, _) = dense(&p.join(ROM));
-  let (ppmd, _) = dense(&p.join(ROM_SMALL));
-  let (ulc, _) = dense(&p.join(ULC));
-  let (squares, _) = dense(&p.join(SQUARES));
+  let (counter, _) = dense(&crate::source_path(COUNTER));
+  let (chaotic, _) = dense(&crate::source_path(CHAOTIC));
+  let (rom, _) = dense(&crate::source_path(ROM));
+  let (ppmd, _) = dense(&crate::source_path(ROM_SMALL));
+  let (ulc, _) = dense(&crate::source_path(ULC));
+  let (squares, _) = dense(&crate::source_path(SQUARES));
   let h32 = crate::load_lut(&RuleSpec::parse("hutton32").unwrap());
   let cha_gen: u64 = opt_or(args, "--chaotic-gen", 8192);
   let soup_gen: usize = opt_or(args, "--soup-gen", 128);

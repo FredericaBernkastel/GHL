@@ -133,7 +133,8 @@ pub enum Inversion {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
   LifeLike,
-  /// One of the two canonical tables of `research/rules`, built from the transition function.
+  /// One of the two canonical tables (Hutton32's `Hutton32.table` of Golly's rule table repository,
+  /// `Hutton32b.rule` of Hutton32-Computer), built from the transition function.
   Canonical,
   Table,
   Tree,
@@ -835,12 +836,30 @@ fn split_sections(text: &str, ext: &str) -> Vec<(String, String)> {
   out
 }
 
-/// Rules with embedded networks whose files are in the repository (research/rules/golly-3.2), and
-/// Life-like rules whose embedded networks are run on both platforms: samples for the engines'
-/// tests of compiled networks (Moore; three planes, two and one).
+/// The folder of the rule files that research/rules/external.tsv lists, taken out of other
+/// repositories (the Rule Table Repository, Golly's history) by research/tools/sources.py:
+/// research/out/rules. Panics with that command where a listed rule is missing.
+#[cfg(test)]
+pub(crate) fn external_rules_dir() -> std::path::PathBuf {
+  let research = Path::new(env!("CARGO_MANIFEST_DIR")).join("../research");
+  let dir = research.join("out/rules");
+  let listed = std::fs::read_to_string(research.join("rules/external.tsv")).expect("research/rules/external.tsv");
+  for line in listed.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+    let mut fields = line.split('\t');
+    let (rule, source) = (fields.next().unwrap_or(""), fields.next().unwrap_or(""));
+    let ext = Path::new(source).extension().and_then(|e| e.to_str()).unwrap_or("rule");
+    let file = dir.join(format!("{rule}.{ext}"));
+    assert!(file.exists(), "{} is missing; run: python research/tools/sources.py", file.display());
+  }
+  dir
+}
+
+/// Rules with embedded networks whose files come from other repositories (research/out/rules,
+/// [`external_rules_dir`]), and Life-like rules whose embedded networks are run on both platforms:
+/// samples for the engines' tests of compiled networks (Moore; three planes, two and one).
 #[cfg(test)]
 pub(crate) fn embedded_samples() -> Vec<Rule> {
-  let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/rules/golly-3.2");
+  let dir = external_rules_dir();
   ["LifeHistory", "WireWorldMarked", "MRM"]
     .iter()
     .map(|n| {
@@ -932,8 +951,9 @@ mod tests {
     (bad, n)
   }
 
-  /// The embedded networks of other tables and trees: every rule file found (research/rules,
-  /// Golly's Rules folder beside `$BGOLLY` or its default install) gets its network, keyed by its
+  /// The embedded networks of other tables and trees: every rule file (research/rules, the rules
+  /// taken out of other repositories into research/out/rules, Golly's Rules folder in the submodule
+  /// research/golly, as research/tools/sources.py's `rule_dirs` orders them) gets its network, keyed by its
   /// first `@TABLE` or `@TREE` section, on the platforms measured for it; the network equals the rule
   /// on 2^16 random neighbourhoods, and its compiled code on every neighbourhood of valid states
   /// where there are at most 2^26 of them (MarBlocks-7-rep's 4.0e7 among them) and on 2^26 random
@@ -942,11 +962,12 @@ mod tests {
   #[test]
   fn table_circuits() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let golly = std::env::var("BGOLLY").map(|b| Path::new(&b).parent().unwrap().to_path_buf()).unwrap_or_else(|_| Path::new(r"C:\Program Files\golly-5.1-win-64bit").to_path_buf());
-    let dirs = [root.join("research/rules"), root.join("research/rules/golly-3.2"), golly.join("Rules")];
+    let golly = root.join("research/golly");
+    assert!(golly.join("Patterns").is_dir(), "{} is missing; run: git submodule update --init research/golly", golly.join("Patterns").display());
+    let dirs = [root.join("research/rules"), external_rules_dir(), golly.join("Rules")];
     let compiled = &crate::cpu::simd::tables::TABLES;
     assert_eq!(compiled.len(), tables::TABLE_CIRCUITS.len());
-    let mut found = 0;
+    let (mut found, mut missing) = (0, Vec::new());
     for (i, e) in tables::TABLE_CIRCUITS.iter().enumerate() {
       let name = e.name;
       assert_eq!(compiled[i].name, name, "the compiled networks in the index's order");
@@ -966,7 +987,7 @@ mod tests {
         continue;
       }
       let Some(path) = dirs.iter().map(|d| d.join(format!("{name}.rule"))).find(|p| p.exists()) else {
-        eprintln!("{name}: no rule file here, not checked");
+        missing.push(name);
         continue;
       };
       found += 1;
@@ -998,6 +1019,8 @@ mod tests {
     let wire = "@RULE W\n@TABLE\nn_states:4\nneighborhood:Moore\nsymmetries:rotate8\nvar a={0,1,2,3}\n1,a,a,a,a,a,a,a,a,2\n";
     assert!(Rule::from_rule_text(wire, "W", "rule").unwrap().network().is_none());
     eprintln!("{found} of {} embedded table networks checked", tables::TABLE_CIRCUITS.len());
+    // every rule file is in the repository or its submodules
+    assert!(missing.is_empty(), "no rule file for {missing:?} in {dirs:?}");
   }
 
   /// The `.rule` format as Golly reads it: the first of a `@TABLE` and a `@TREE` section, a section
