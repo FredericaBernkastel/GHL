@@ -2,6 +2,8 @@
 
 **Racing HashLife Against Bit-Sliced Plain-Cell Engines for Exact Cellular Automata on the CPU and GPU.**
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24947676.svg)](https://doi.org/10.5281/zenodo.24947676)
+
 ![GHL at a glance: the universe as a quadtree, the race of three exact engines, the memo, plain cells on CPU and GPU, and the rule as a circuit](research/figures/ghl_overview.svg)
 
 ## Repository
@@ -58,20 +60,16 @@ scripts that build it are code.
 
 ## Citation
 
-If you use GHL, please cite the paper:
-
-<!-- Fill in the arXiv identifier (eprint, doi, url) and year once arXiv assigns them;
-     primaryClass must match the category chosen on submission. -->
+If you use GHL, please cite the paper (preprint on Zenodo):
 
 ```bibtex
 @misc{liserotte2026ghl,
-  author        = {{Liserotte W.}},
-  title         = {{GHL}: Racing {HashLife} Against Bit-Sliced Plain-Cell Engines for Exact Cellular Automata on the {CPU} and {GPU}},
-  year          = {2026},
-  eprint        = {XXXX.XXXXX},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.DC},
-  doi           = {10.48550/arXiv.XXXX.XXXXX},
-  url           = {https://arxiv.org/abs/XXXX.XXXXX}
+  author    = {{Liserotte W.}},
+  title     = {{GHL}: Racing {HashLife} Against Bit-Sliced Plain-Cell Engines for Exact Cellular Automata on the {CPU} and {GPU}},
+  year      = {2026},
+  publisher = {Zenodo},
+  version   = {v1},
+  doi       = {10.5281/zenodo.24947676},
+  url       = {https://doi.org/10.5281/zenodo.24947676}
 }
 ```

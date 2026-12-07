@@ -2,6 +2,8 @@
 
 **Liserotte W.** <bernkastel.frederica@protonmail.com> (independent researcher)
 
+**DOI**: [10.5281/zenodo.24947676](https://doi.org/10.5281/zenodo.24947676)
+
 **Abstract**: HashLife, as envisioned by Bill Gosper, advances cellular automata by memoizing the futures of recurring quadtree nodes. On content without recurrence, engines stepping every cell prevail by several orders of magnitude. The faster kind depends on content and run length and may change mid-run. I present GHL, a generalized algorithm portfolio for the radius-1 multistate rules that forgoes predicting the winner: it races a HashLife recursion against plain-cell engines started from the same state, keeping the first to finish. All engines are exact, each shortcut being an instance of a single locality property of the rule, so whichever finishes first holds the answer. A universal compiler transforms rule tables into Boolean gate networks, synthesized GPU kernels, verified on every neighbourhood, evaluated bit-sliced. Plain cells run on sparse CPU tiles that simulate only changed areas; GPU active tiles advance multiple generations per dispatch, skip tiles whose surroundings repeat, and follow precomputed light-cone regions. On one desktop computer GHL outruns Golly 5.1 in its best configuration on all 56 cases of a benchmark suite, by a median factor of 2.3x on the CPU alone, 3.0x with the GPU, at least 10x on 18 cases and by over 1,000x on large dense universes of non-repeating content.
 
 **Index Terms**: Cellular automata, HashLife, memoization, GPU computing, bit slicing, algorithm portfolios, logic synthesis, von Neumann neighbourhood.

@@ -475,7 +475,7 @@ def convert(ref):
             if k not in order:
                 order.append(k)
 
-    title = author = email = affil = abstract = keywords = license_ = None
+    title = author = email = affil = abstract = keywords = license_ = doi = None
     body, appendix, acknowledgment = [], [], []
     held = []  # tables set in place, with the part of the paper each closes
     target = body
@@ -513,6 +513,8 @@ def convert(ref):
             keywords = s.split(":", 1)[1].strip().rstrip(".")
         elif s.startswith("**License**:"):
             license_ = s.split(":", 1)[1].strip()
+        elif s.startswith("**DOI**:"):
+            doi = s.split(":", 1)[1].strip()
         elif s == "---":
             pass
         elif s.startswith("## "):
@@ -621,7 +623,9 @@ def convert(ref):
            # "(e-mail: ...)." kept whole on one line; where it has to go to the next line, the line before it
            # ends ragged instead of being stretched to the margin
            + r"\hfil\penalty50\hfilneg\ \mbox{(e-mail: \href{mailto:" + email + r"}{\nolinkurl{" + email + "}}).}}%\n\\thanks{"
-           + inline(license_) + "}}",
+           + inline(license_) + "}"
+           # the paper's DOI, if it has one, on a line of its own under the author
+           + ("\\\\[2pt]{\\footnotesize DOI: " + inline(doi) + "}" if doi else "") + "}",
            # the abstract and the index terms under the title, across both columns, centred on 75 % of the
            # text width, at the size the class gives them in a 9pt paper; each heading in bold italics and
            # followed by a colon, the text after it in the regular weight
