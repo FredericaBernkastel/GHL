@@ -12,7 +12,8 @@
 
 **Fig. 1.** GHL at a glance. The top strip defines the terms: the universe as a quadtree of tiles; a run as a race of three exact engines, ended by the first finisher; the memo of the HashLife recursion; plain cells on CPU and GPU; the rule as a circuit.
 
-**Code and data**: <https://github.com/FredericaBernkastel/GHL>. Every file this paper names lies in that repository or in one it includes as a submodule, each at a fixed commit: Golly's own repository at the commit of Golly 5.1 [@golly] (`research/golly`), the Rule Table Repository [@ruletables] (`research/ruletablerepository`) and Hutton32-Computer [@hutton32b] (`research/hutton32-computer`), which hold the patterns and rule tables of Golly, of other authors and of the 32-state machines. The online version links each file to its path, and in print a file is found there by its name.
+**Code and data**: <https://github.com/FredericaBernkastel/GHL>. Every file this paper names lies in that repository or in one it includes as a submodule, each at a fixed commit: Golly's own repository at the commit of Golly 5.1 [@golly] (`research/golly`), the Rule Table Repository [@ruletables] (`research/ruletablerepository`) and Hutton32-Computer [@hutton32b] (`research/hutton32-computer`), which hold the patterns and rule tables of Golly, of other authors and of the 32-state machines. The online version links each file to its path, and in print a file is found there by its name.  
+**AI use**: Parts of this paper as well as the reference implementation were written with the help of Claude Fable 5.2 <<noreply@anthropic.com>>.
 
 **License**: © 2026 Liserotte W. This paper is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([`LICENSE`](research/paper2/LICENSE)). The software it describes is licensed separately, under MIT and AGPL-3.0, as stated in its repository.
 

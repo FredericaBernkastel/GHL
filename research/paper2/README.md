@@ -13,6 +13,16 @@ python research/paper2/reflink.py paper.md
 
 `build_paper.py` numbers the tables (`**TABLE {T:key}.**`), resolves the citations (`[@key]`) in the order of their first use and writes the reference list from its `REFS` dictionary, which is the bibliography. `reflink.py` turns inline links into reference-style definitions at the end of the file.
 
+## LaTeX for arXiv
+
+The same source typeset as an IEEE paper (IEEEtran, journal, A4), from the repository's root:
+
+```
+python research/paper2/build_tex.py --compile
+```
+
+`build_tex.py` writes `arxiv/paper.tex` and, through `fig_pdf.py`, the figures as PDF into `arxiv/figures/`: Chrome or Edge prints each SVG at its own size, as vectors with the fonts embedded, and cuts `ghl_overview.svg` into three parts of a page each, at the rules between its panels and once inside panel 4 (the header with panels 1 and 2; panel 3 with panel 4's tiles; panel 4's block diagram with panel 5), as large as the page allows. The folder `arxiv/` is the whole submission and is not kept in git. Citations, table numbers and equation numbers follow `build_paper.py`, whose `REFS` it reads; a link to a file of this repository goes to GitHub at the commit checked out (`--ref` names another, such as a tag), so that commit must be pushed before the links work, and a link into a submodule goes to the pinned commit. Display equations too wide for a column are broken as `EQ_BREAKS` lists. The appendix's table is set after the appendix's text, across both columns (`cuted`'s `strip`; `TABLES_IN_PLACE`), one size larger, closing the appendix's page, since as a float it would land among the references. The acknowledgment and the references begin a new page, and `--compile` balances the columns of the last page: it reads the compiled last page and adds `\IEEEtriggeratref` at the reference where its second half begins. The class runs at 9 points, which Plex's tall lower case makes about as large to the eye as IEEE's usual 10-point Times. The fonts are IBM Plex Sans for the text and IBM Plex Mono for code (`plex`), with sans-serif mathematics: `newtxsf`'s symbols, and letters, digits, Greek and operator names from Plex Sans through `mathastext`; all of them are in the TeX Live that arXiv compiles with. Plex has no small capitals, which IEEEtran asks for: section headings are set in bold and one size larger instead (subsections in bold italics), and table captions upright. Figure captions are in italics, one size below the class's. Citations are superscript numbers in brackets, in Plex Mono, one pair to a group such as [13–16] (`cite` with `superscript`), placed after the punctuation that follows them; the reference list keeps IEEE's bracketed numbers. The pseudocode of Algorithms 1 and 2 is highlighted by the converter itself (`alltt` and `xcolor`; arXiv cannot run `minted`): keywords where they begin a statement, comments and notes in grey italics, line numbers dimmed. `--compile` runs `pdflatex` in `research/out/latex/`, reports overfull lines and LaTeX warnings, and leaves `research/out/paper.pdf`, `research/out/ghl-arxiv.tar.gz` (the upload) and `research/out/arxiv-metadata.txt` (title and abstract in the plain text of arXiv's form).
+
 ## Checks
 
 ```
