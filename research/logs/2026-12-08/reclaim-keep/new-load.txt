@@ -1,0 +1,6 @@
+reclaimbench: 45 s a run after a second of play, a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut on the session's thread
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | reclaims whole / in parts | nodes at the end | step at the end
+Life soup 512x512 | recursion | max | 1.0 | 320 | 1.054e13 | Host | 2.27 / 14.68 / 105.85 | 258 of 14414 | 59 | 105.8, 97.0, 83.6 | 5 / 5 | 2225032 | 1073741824
+Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 376 | 8.671e12 | Host | 2.25 / 11.13 / 18.21 | 122 of 16904 | 0 | 18.2, 18.1, 18.1 | 62 / 62 | 543287 | 1073741824
+Life soup 2560x1440 | recursion | max | 3.4 | 321 | 1.313e13 | Host | 2.29 / 13.86 / 138.46 | 236 of 14433 | 47 | 138.5, 80.3, 79.4 | 5 / 5 | 939477 | 1073741824
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.5 | 373 | 1.080e13 | Host | 2.26 / 11.16 / 18.16 | 127 of 16788 | 0 | 18.2, 18.1, 17.9 | 63 / 63 | 739764 | 1073741824

@@ -1,0 +1,64 @@
+  1307.953 reclaim in parts begins (results kept): 186642736 bytes held, 1603684 nodes
+  1341.376 reclaim in parts done (results kept): 15 turns, 27.667 ms of them in 33.370 ms, nodes 1603684 -> 130756, tiles 643564 -> 82222
+  2342.947 reclaim in parts begins (results kept): 161044760 bytes held, 1677142 nodes
+  2371.859 reclaim in parts done (results kept): 14 turns, 24.856 ms of them in 28.852 ms, nodes 1677142 -> 186115, tiles 556494 -> 87844
+  3327.605 reclaim in parts begins (results kept): 170443180 bytes held, 1783557 nodes
+  3349.276 reclaim in parts done (results kept): 10 turns, 18.384 ms of them in 21.619 ms, nodes 1783557 -> 145094, tiles 531563 -> 68248
+  4053.170 reclaim in parts begins (results kept): 203244248 bytes held, 1339938 nodes
+  4076.300 reclaim in parts done (results kept): 12 turns, 20.863 ms of them in 23.076 ms, nodes 1339938 -> 136041, tiles 378190 -> 60156
+  8852.793 reclaim in parts begins (results kept): 156240020 bytes held, 1485643 nodes
+  8859.701 reclaim in parts done (results kept): 4 turns, 6.030 ms of them in 6.851 ms, nodes 1485643 -> 50188, tiles 151021 -> 29162
+ 12168.862 reclaim in parts begins (results kept): 135819368 bytes held, 1203410 nodes
+ 12174.986 reclaim in parts done (results kept): 4 turns, 5.716 ms of them in 6.072 ms, nodes 1203410 -> 50374, tiles 29162 -> 29162
+ 15224.241 reclaim in parts begins (results kept): 136235048 bytes held, 1355456 nodes
+ 15230.532 reclaim in parts done (results kept): 3 turns, 5.372 ms of them in 6.221 ms, nodes 1355456 -> 50088, tiles 29162 -> 29162
+ 18280.832 reclaim in parts begins (results kept): 139330600 bytes held, 1369541 nodes
+ 18287.135 reclaim in parts done (results kept): 4 turns, 5.583 ms of them in 6.257 ms, nodes 1369541 -> 50668, tiles 29162 -> 29162
+ 20618.549 reclaim in parts begins (results kept): 138410024 bytes held, 1334561 nodes
+ 20624.534 reclaim in parts done (results kept): 4 turns, 5.465 ms of them in 5.943 ms, nodes 1334561 -> 49697, tiles 29162 -> 29162
+ 22577.101 reclaim in parts begins (results kept): 139104840 bytes held, 1170584 nodes
+ 22583.200 reclaim in parts done (results kept): 4 turns, 5.709 ms of them in 6.053 ms, nodes 1170584 -> 49187, tiles 29162 -> 29162
+ 24347.688 reclaim in parts begins (results kept): 139574152 bytes held, 1097064 nodes
+ 24353.298 reclaim in parts done (results kept): 3 turns, 5.231 ms of them in 5.564 ms, nodes 1097064 -> 49637, tiles 29162 -> 29162
+ 26295.726 reclaim in parts begins (results kept): 138330184 bytes held, 1170509 nodes
+ 26301.201 reclaim in parts done (results kept): 3 turns, 5.093 ms of them in 5.432 ms, nodes 1170509 -> 48782, tiles 29162 -> 29162
+ 27973.858 reclaim in parts begins (results kept): 135971848 bytes held, 1049685 nodes
+ 27979.533 reclaim in parts done (results kept): 3 turns, 5.274 ms of them in 5.629 ms, nodes 1049685 -> 49063, tiles 29162 -> 29162
+ 29720.900 reclaim in parts begins (results kept): 147743784 bytes held, 1084422 nodes
+ 29726.690 reclaim in parts done (results kept): 3 turns, 5.384 ms of them in 5.745 ms, nodes 1084422 -> 49019, tiles 29162 -> 29162
+ 31474.938 reclaim in parts begins (results kept): 147603976 bytes held, 1084422 nodes
+ 31481.601 reclaim in parts done (results kept): 4 turns, 5.761 ms of them in 6.595 ms, nodes 1084422 -> 49251, tiles 29162 -> 29162
+ 33228.935 reclaim in parts begins (results kept): 147871784 bytes held, 1084422 nodes
+ 33235.280 reclaim in parts done (results kept): 3 turns, 5.528 ms of them in 6.301 ms, nodes 1084422 -> 49115, tiles 29162 -> 29162
+ 34997.214 reclaim in parts begins (results kept): 134628904 bytes held, 1224162 nodes
+ 35003.502 reclaim in parts done (results kept): 4 turns, 5.825 ms of them in 6.242 ms, nodes 1224162 -> 50445, tiles 29162 -> 29162
+ 36732.121 reclaim in parts begins (results kept): 138916520 bytes held, 1224444 nodes
+ 36738.481 reclaim in parts done (results kept): 4 turns, 5.889 ms of them in 6.318 ms, nodes 1224444 -> 50682, tiles 29162 -> 29162
+ 38468.058 reclaim in parts begins (results kept): 134979624 bytes held, 1224438 nodes
+ 38473.978 reclaim in parts done (results kept): 4 turns, 5.548 ms of them in 5.874 ms, nodes 1224438 -> 50229, tiles 29162 -> 29162
+ 40183.032 reclaim in parts begins (results kept): 138749096 bytes held, 1224444 nodes
+ 40189.780 reclaim in parts done (results kept): 4 turns, 6.215 ms of them in 6.703 ms, nodes 1224444 -> 50602, tiles 29162 -> 29162
+ 41925.219 reclaim in parts begins (results kept): 134740520 bytes held, 1224438 nodes
+ 41931.690 reclaim in parts done (results kept): 3 turns, 5.562 ms of them in 6.423 ms, nodes 1224438 -> 50229, tiles 29162 -> 29162
+ 43685.531 reclaim in parts begins (results kept): 138326568 bytes held, 1224444 nodes
+ 43692.019 reclaim in parts done (results kept): 4 turns, 5.795 ms of them in 6.444 ms, nodes 1224444 -> 50630, tiles 29162 -> 29162
+ 45412.119 reclaim in parts begins (results kept): 140296744 bytes held, 1224708 nodes
+ 45418.677 reclaim in parts done (results kept): 3 turns, 5.610 ms of them in 6.514 ms, nodes 1224708 -> 50911, tiles 29162 -> 29162
+ 47154.703 reclaim in parts begins (results kept): 136624680 bytes held, 1224432 nodes
+ 47160.562 reclaim in parts done (results kept): 4 turns, 5.465 ms of them in 5.815 ms, nodes 1224432 -> 50052, tiles 29162 -> 29162
+ 48912.554 reclaim in parts begins (results kept): 141825128 bytes held, 1224585 nodes
+ 48919.458 reclaim in parts done (results kept): 5 turns, 6.397 ms of them in 6.850 ms, nodes 1224585 -> 51264, tiles 29162 -> 29162
+ 50331.954 reclaim in parts begins (results kept): 134546472 bytes held, 1030578 nodes
+ 50338.343 reclaim in parts done (results kept): 4 turns, 5.798 ms of them in 6.345 ms, nodes 1030578 -> 50951, tiles 29162 -> 29162
+ 52065.441 reclaim in parts begins (results kept): 145340456 bytes held, 1224444 nodes
+ 52072.171 reclaim in parts done (results kept): 4 turns, 5.781 ms of them in 6.687 ms, nodes 1224444 -> 49952, tiles 29162 -> 29162
+ 53805.894 reclaim in parts begins (results kept): 142122600 bytes held, 1224462 nodes
+ 53812.429 reclaim in parts done (results kept): 4 turns, 5.872 ms of them in 6.495 ms, nodes 1224462 -> 50959, tiles 29162 -> 29162
+ 55570.575 reclaim in parts begins (results kept): 145477672 bytes held, 1224444 nodes
+ 55576.494 reclaim in parts done (results kept): 3 turns, 5.535 ms of them in 5.875 ms, nodes 1224444 -> 49908, tiles 29162 -> 29162
+ 57295.397 reclaim in parts begins (results kept): 141864552 bytes held, 1224462 nodes
+ 57302.393 reclaim in parts done (results kept): 5 turns, 6.368 ms of them in 6.952 ms, nodes 1224462 -> 50863, tiles 29162 -> 29162
+ 59047.897 reclaim in parts begins (results kept): 145104936 bytes held, 1224444 nodes
+ 59054.442 reclaim in parts done (results kept): 3 turns, 5.611 ms of them in 6.500 ms, nodes 1224444 -> 50136, tiles 29162 -> 29162
+ 60828.216 reclaim in parts begins (results kept): 142228584 bytes held, 1224462 nodes
+ 60834.910 reclaim in parts done (results kept): 4 turns, 5.892 ms of them in 6.637 ms, nodes 1224462 -> 51011, tiles 29162 -> 29162

@@ -1,0 +1,10 @@
+
+running 1 test
+test a_growing_memo_holds_no_frame_up ... a soup of Life, 512 x 512, the memory limit as it is: 453 frames/s, 1.941e13 generations/s; frame gaps 2.21 / 2.46 / 4.69 ms; the generation still for 2.21 / 2.46 / 9.19 ms, 5 frames repeated it; 0 frames missed; 2 reclaims
+a soup of Life, 512 x 512, a memory limit of 1024 MB: 456 frames/s, 1.342e13 generations/s; frame gaps 2.19 / 2.69 / 4.46 ms; the generation still for 2.19 / 2.94 / 7.24 ms, 28 frames repeated it; 0 frames missed; 26 reclaims
+a soup of Life, 2560 x 1440, the memory limit as it is: 450 frames/s, 2.270e13 generations/s; frame gaps 2.22 / 2.44 / 3.94 ms; the generation still for 2.22 / 2.44 / 16.25 ms, 10 frames repeated it; 0 frames missed; 2 reclaims
+a soup of Life, 2560 x 1440, a memory limit of 1024 MB: 452 frames/s, 1.608e13 generations/s; frame gaps 2.20 / 2.72 / 5.69 ms; the generation still for 2.20 / 2.98 / 11.31 ms, 76 frames repeated it; 0 frames missed; 25 reclaims
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 68.24s
+

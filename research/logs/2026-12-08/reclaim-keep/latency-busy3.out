@@ -1,0 +1,18 @@
+
+running 1 test
+test a_growing_memo_holds_no_frame_up_on_a_busy_machine ... a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads: 325 frames/s, 1.436e13 generations/s; frame gaps 2.29 / 13.20 / 78.77 ms; 1 reclaims
+FAILED
+
+failures:
+
+failures:
+    a_growing_memo_holds_no_frame_up_on_a_busy_machine
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 15.63s
+
+
+--- stderr ---
+
+thread 'a_growing_memo_holds_no_frame_up_on_a_busy_machine' (22896) panicked at ghl\tests\latency.rs:272:7:
+a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads: a frame came 78.77 ms after the one before
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

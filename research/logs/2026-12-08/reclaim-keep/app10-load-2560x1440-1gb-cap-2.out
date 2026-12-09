@@ -1,0 +1,10 @@
+soup 2560×1440, seed 1 (2560x1440 px, 1 pixel a cell)	frames 29989	fps 499.8	median 1.996 ms	p99 3.627 ms	worst 5.497 ms	over 3 ms 1.65 %	generations/s 1.035e13	holder host recursion	frame thread's work median 0.469 ms, p99 0.983 ms	over 20 ms 0	longest still 15.882 ms	stills over 20 ms 0	reclaims 121	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	settled after 1.001 s	warm-up's longest gap 45.802 ms	warm-up's longest still 45.802 ms
+
+--- stderr ---
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+sections (median/p99/longest ms): lock 0.013/0.029/2.068 upload 0.063/0.137/2.164 compute 0.004/0.011/2.025 draw 0.055/0.110/2.134 submit 0.320/0.709/3.289 after 0.002/0.007/0.606 poll 0.002/0.029/2.086 lock's wait 0.000/0.001/0.004 texture's wait 1.438/2.467/4.325; on the GPU (median/p99 ms): gather 0.035/0.036 light 0.193/0.193 egui 0.066/0.067 last 0.055/0.058
+the longest gap, 5.497 ms, 33.064 s into the measured stretch: before its work 0.003, lock 0.015 (its wait 0.000), upload 0.067, compute 0.005, draw 1.107, texture's wait 3.492, submit 0.697, after 0.002, poll 0.002, the rest 0.108
+ghl-ui: the window lost the focus
+ghl-ui: the window has the focus

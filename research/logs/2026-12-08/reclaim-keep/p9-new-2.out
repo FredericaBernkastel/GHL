@@ -1,0 +1,7 @@
+reclaimbench: 20 s a run after a second of play, a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut on the session's thread, the session's thread at priority AboveNormal
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | generation still ms: p99 / longest | over 20 ms | frames repeated / missed | reclaims whole / in parts | nodes at the end | step at the end | priority (GetThreadPriority)
+Life soup 512x512 | recursion | max | 1.0 | 460 | 1.993e13 | Host | 2.19 / 2.41 / 15.29 | 1 of 9197 | 0 | 15.3, 9.1, 8.5 | 2.41 / 213.54 | 3 | 240 / 0 | 3 / 3 | 6213153 | 1073741824 | above (1)
+Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 457 | 1.242e13 | Host | 2.19 / 2.67 / 5.00 | 0 of 9141 | 0 | 5.0, 4.9, 4.7 | 3.00 / 24.80 | 3 | 202 / 0 | 38 / 38 | 505003 | 1073741824 | above (1)
+Life soup 2560x1440 | recursion | max | 3.1 | 451 | 2.407e13 | Host | 2.20 / 2.61 / 40.14 | 1 of 9024 | 1 | 40.1, 10.7, 10.1 | 2.61 / 195.28 | 4 | 254 / 0 | 3 / 3 | 9098456 | 1073741824 | above (1)
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.1 | 454 | 1.582e13 | Host | 2.20 / 2.60 / 5.82 | 0 of 9077 | 0 | 5.8, 4.8, 4.5 | 2.91 / 21.72 | 3 | 234 / 0 | 36 / 36 | 811837 | 1073741824 | above (1)
+logs: C:\git\rust\hutton32-gpu\research\logs\2026-12-08\reclaim-keep\p9-new-2.tsv

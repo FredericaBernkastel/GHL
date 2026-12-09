@@ -1,0 +1,583 @@
+reclaimbench: 45 s a run after a second of play, a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut on the session's thread
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | reclaims whole / in parts | nodes at the end | step at the end
+Life soup 512x512 | recursion | max | 1.0 | 327 | 1.075e13 | Host | 2.28 / 14.06 / 415.59 | 226 of 14709 | 61 | 415.6, 182.2, 176.2 | 4 / 4 | 5598905 | 1073741824
+Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 373 | 8.504e12 | Host | 2.25 / 11.14 / 18.18 | 127 of 16761 | 0 | 18.2, 18.1, 17.6 | 60 / 60 | 611869 | 1073741824
+Life soup 2560x1440 | recursion | max | 3.5 | 319 | 1.282e13 | Host | 2.29 / 14.06 / 87.05 | 235 of 14347 | 50 | 87.1, 85.1, 80.9 | 4 / 4 | 7945384 | 1073741824
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.8 | 364 | 1.040e13 | Host | 2.26 / 11.73 / 44.50 | 153 of 16356 | 1 | 44.5, 18.2, 17.2 | 59 / 59 | 1077335 | 1073741824
+logs: C:\git\rust\hutton32-gpu\research\logs\2026-12-08\reclaim-keep\new-load3-trace.tsv
+
+--- stderr ---
+     0.000 slow: stride 6.87 ms, 562 page faults (2^6: 64 of 64 generations by [Host]) [ghl-session]
+  1400.548 slow: node array made ahead, copied in 60.02 ms, 21 page faults (358999 nodes, 10 MB) [ghl-session]
+  1400.667 slow: grow turn 60.24 ms, 86 page faults (a slice of 0.83 ms, done) [ghl-session]
+  1401.112 slow: late frame 60.68 ms after the one before, generation 23769780680193; ran in it: node array made ahead, copied in 60.02 ms, 21 faults (358999 nodes, 10 MB); grow turn 60.24 ms, 86 faults (a slice of 0.83 ms, done)
+  1787.020 slow: node array made ahead, copied in 60.45 ms, 14 page faults (358541 nodes, 10 MB) [ghl-session]
+  1787.124 slow: grow turn 61.39 ms, 1219 page faults (a slice of 0.84 ms, done) [ghl-session]
+  1787.562 slow: late frame 61.83 ms after the one before, generation 29475644732929; ran in it: node array made ahead, copied in 60.45 ms, 14 faults (358541 nodes, 10 MB); grow turn 61.39 ms, 1219 faults (a slice of 0.84 ms, done)
+  2329.967 slow: node array made ahead, copied in 47.99 ms, 17 page faults (357889 nodes, 10 MB) [ghl-session]
+  2330.072 slow: grow turn 48.40 ms, 452 page faults (a slice of 0.83 ms, done) [ghl-session]
+  2330.527 slow: late frame 48.85 ms after the one before, generation 40058444150273; ran in it: node array made ahead, copied in 47.99 ms, 17 faults (357889 nodes, 10 MB); grow turn 48.40 ms, 452 faults (a slice of 0.83 ms, done)
+  2834.290 slow: node array made ahead, copied in 41.12 ms, 16 page faults (717067 nodes, 21 MB) [ghl-session]
+  2834.395 slow: grow turn 41.73 ms, 712 page faults (a slice of 0.82 ms, done) [ghl-session]
+  2834.832 slow: late frame 42.17 ms after the one before, generation 47493032539649; ran in it: node array made ahead, copied in 41.12 ms, 16 faults (717067 nodes, 21 MB); grow turn 41.73 ms, 712 faults (a slice of 0.82 ms, done)
+  3229.579 slow: node array made ahead, copied in 40.98 ms, 18 page faults (354457 nodes, 10 MB) [ghl-session]
+  3229.772 slow: grow turn 41.48 ms, 453 page faults (a slice of 0.83 ms, more to do) [ghl-session]
+  3230.210 slow: late frame 41.92 ms after the one before, generation 54591539738113; ran in it: node array made ahead, copied in 40.98 ms, 18 faults (354457 nodes, 10 MB); grow turn 41.48 ms, 453 faults (a slice of 0.83 ms, more to do)
+  3595.352 slow: node array made ahead, copied in 30.56 ms, 13 page faults (715977 nodes, 21 MB) [ghl-session]
+  3595.457 slow: grow turn 31.33 ms, 968 page faults (a slice of 0.83 ms, done) [ghl-session]
+  3595.902 slow: late frame 31.78 ms after the one before, generation 58890802001409; ran in it: node array made ahead, copied in 30.56 ms, 13 faults (715977 nodes, 21 MB); grow turn 31.33 ms, 968 faults (a slice of 0.83 ms, done)
+  4291.493 slow: node array made ahead, copied in 47.31 ms, 19 page faults (353278 nodes, 10 MB) [ghl-session]
+  4291.610 slow: grow turn 48.10 ms, 973 page faults (a slice of 0.83 ms, done) [ghl-session]
+  4292.052 slow: late frame 48.54 ms after the one before, generation 74467574642177; ran in it: node array made ahead, copied in 47.31 ms, 19 faults (353278 nodes, 10 MB); grow turn 48.10 ms, 973 faults (a slice of 0.83 ms, done)
+  4721.228 slow: node array made ahead, copied in 39.80 ms, 13 page faults (714981 nodes, 21 MB) [ghl-session]
+  4721.348 slow: grow turn 40.62 ms, 1028 page faults (a slice of 0.83 ms, done) [ghl-session]
+  4721.823 slow: late frame 41.10 ms after the one before, generation 80076801930753; ran in it: node array made ahead, copied in 39.80 ms, 13 faults (714981 nodes, 21 MB); grow turn 40.62 ms, 1028 faults (a slice of 0.83 ms, done)
+  5748.714 slow: node array made ahead, copied in 55.53 ms, 19 page faults (1430739 nodes, 43 MB) [ghl-session]
+  5748.824 slow: grow turn 55.64 ms, 19 page faults (a slice of 0.83 ms, done) [ghl-session]
+  5749.269 slow: late frame 56.09 ms after the one before, generation 94819277174273; ran in it: node array made ahead, copied in 55.53 ms, 19 faults (1430739 nodes, 43 MB); grow turn 55.64 ms, 19 faults (a slice of 0.83 ms, done)
+  6593.923 slow: node array made ahead, copied in 40.44 ms, 19 page faults (706950 nodes, 21 MB) [ghl-session]
+  6594.093 slow: grow turn 41.31 ms, 1099 page faults (a slice of 0.83 ms, more to do) [ghl-session]
+  6594.548 slow: late frame 41.77 ms after the one before, generation 108990521767425; ran in it: node array made ahead, copied in 40.44 ms, 19 faults (706950 nodes, 21 MB); grow turn 41.31 ms, 1099 faults (a slice of 0.83 ms, more to do)
+  6732.459 slow: node array made ahead, copied in 44.54 ms, 14 page faults (359127 nodes, 10 MB) [ghl-session]
+  6732.565 slow: grow turn 45.31 ms, 973 page faults (a slice of 0.82 ms, done) [ghl-session]
+  6733.008 slow: late frame 45.75 ms after the one before, generation 109306201863681; ran in it: node array made ahead, copied in 44.54 ms, 14 faults (359127 nodes, 10 MB); grow turn 45.31 ms, 973 faults (a slice of 0.82 ms, done)
+  7396.468 slow: node array made ahead, copied in 54.92 ms, 14 page faults (1427769 nodes, 43 MB) [ghl-session]
+  7396.651 slow: grow turn 55.93 ms, 1231 page faults (a slice of 0.83 ms, more to do) [ghl-session]
+  7397.133 slow: late frame 56.42 ms after the one before, generation 117555760297473; ran in it: node array made ahead, copied in 54.92 ms, 14 faults (1427769 nodes, 43 MB); grow turn 55.93 ms, 1231 faults (a slice of 0.83 ms, more to do)
+  8930.483 slow: node array made ahead, copied in 61.13 ms, 13 page faults (705670 nodes, 21 MB) [ghl-session]
+  8930.587 slow: grow turn 61.55 ms, 455 page faults (a slice of 0.82 ms, done) [ghl-session]
+  8931.029 slow: late frame 62.00 ms after the one before, generation 148847818274305; ran in it: node array made ahead, copied in 61.13 ms, 13 faults (705670 nodes, 21 MB); grow turn 61.55 ms, 455 faults (a slice of 0.82 ms, done)
+  9902.836 slow: node array made ahead, copied in 46.31 ms, 21 page faults (1426261 nodes, 43 MB) [ghl-session]
+  9902.941 slow: grow turn 47.13 ms, 914 page faults (a slice of 0.81 ms, done) [ghl-session]
+  9903.467 slow: late frame 47.66 ms after the one before, generation 159971783570945; ran in it: node array made ahead, copied in 46.31 ms, 21 faults (1426261 nodes, 43 MB); grow turn 47.13 ms, 914 faults (a slice of 0.81 ms, done)
+ 10822.377 slow: node array made ahead, copied in 64.00 ms, 13 page faults (351953 nodes, 10 MB) [ghl-session]
+ 10822.479 slow: grow turn 64.67 ms, 772 page faults (a slice of 0.82 ms, done) [ghl-session]
+ 10822.917 slow: late frame 65.11 ms after the one before, generation 174909679826433; ran in it: node array made ahead, copied in 64.00 ms, 13 faults (351953 nodes, 10 MB); grow turn 64.67 ms, 772 faults (a slice of 0.82 ms, done)
+ 11484.533 slow: free 57.14 ms, 2788 page faults (on the freeing thread) [ghl-free]
+ 12773.301 slow: node array made ahead, copied in 33.04 ms, 18 page faults (338197 nodes, 10 MB) [ghl-session]
+ 12773.447 slow: grow turn 33.27 ms, 184 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 12773.848 slow: late frame 33.68 ms after the one before, generation 198540589889025; ran in it: node array made ahead, copied in 33.04 ms, 18 faults (338197 nodes, 10 MB); grow turn 33.27 ms, 184 faults (a slice of 0.86 ms, more to do)
+ 12879.849 slow: node array made ahead, copied in 70.99 ms, 14 page faults (346392 nodes, 10 MB) [ghl-session]
+ 12879.947 slow: grow turn 71.61 ms, 716 page faults (a slice of 0.87 ms, done) [ghl-session]
+ 12880.364 slow: late frame 72.03 ms after the one before, generation 198833721406977; ran in it: node array made ahead, copied in 70.99 ms, 14 faults (346392 nodes, 10 MB); grow turn 71.61 ms, 716 faults (a slice of 0.87 ms, done)
+ 13024.154 slow: node array made ahead, copied in 49.09 ms, 16 page faults (357492 nodes, 10 MB) [ghl-session]
+ 13024.303 slow: grow turn 49.73 ms, 834 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 13024.707 slow: late frame 50.14 ms after the one before, generation 199231005881857; ran in it: node array made ahead, copied in 49.09 ms, 16 faults (357492 nodes, 10 MB); grow turn 49.73 ms, 834 faults (a slice of 0.86 ms, more to do)
+ 13993.523 slow: node array made ahead, copied in 64.72 ms, 21 page faults (679237 nodes, 20 MB) [ghl-session]
+ 13993.695 slow: grow turn 65.50 ms, 614 page faults (a slice of 0.87 ms, more to do) [ghl-session]
+ 13994.087 slow: late frame 65.89 ms after the one before, generation 210746886944257; ran in it: node array made ahead, copied in 64.72 ms, 21 faults (679237 nodes, 20 MB); grow turn 65.50 ms, 614 faults (a slice of 0.87 ms, more to do)
+ 14105.334 slow: node array made ahead, copied in 73.73 ms, 14 page faults (500791 nodes, 15 MB) [ghl-session]
+ 14105.434 slow: grow turn 74.41 ms, 549 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 14105.828 slow: late frame 74.80 ms after the one before, generation 210877883446785; ran in it: node array made ahead, copied in 73.73 ms, 14 faults (500791 nodes, 15 MB); grow turn 74.41 ms, 549 faults (a slice of 0.86 ms, done)
+ 14264.403 slow: node array made ahead, copied in 44.45 ms, 14 page faults (696492 nodes, 21 MB) [ghl-session]
+ 14264.502 slow: grow turn 45.32 ms, 455 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 14264.898 slow: late frame 45.71 ms after the one before, generation 211364288493057; ran in it: node array made ahead, copied in 44.45 ms, 14 faults (696492 nodes, 21 MB); grow turn 45.32 ms, 455 faults (a slice of 0.86 ms, done)
+ 15200.600 slow: node array made ahead, copied in 48.93 ms, 17 page faults (284756 nodes, 8 MB) [ghl-session]
+ 15200.701 slow: grow turn 49.84 ms, 848 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 15201.096 slow: late frame 50.24 ms after the one before, generation 220413784585729; ran in it: node array made ahead, copied in 48.93 ms, 17 faults (284756 nodes, 8 MB); grow turn 49.84 ms, 848 faults (a slice of 0.86 ms, done)
+ 16056.357 slow: node array made ahead, copied in 42.83 ms, 21 page faults (990659 nodes, 30 MB) [ghl-session]
+ 16056.459 slow: grow turn 43.35 ms, 401 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 16056.842 slow: late frame 43.73 ms after the one before, generation 232813355169281; ran in it: node array made ahead, copied in 42.83 ms, 21 faults (990659 nodes, 30 MB); grow turn 43.35 ms, 401 faults (a slice of 0.86 ms, done)
+ 16254.445 slow: node array made ahead, copied in 91.87 ms, 14 page faults (488050 nodes, 14 MB) [ghl-session]
+ 16254.548 slow: grow turn 92.26 ms, 257 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 16254.982 slow: late frame 92.70 ms after the one before, generation 234076075554305; ran in it: node array made ahead, copied in 91.87 ms, 14 faults (488050 nodes, 14 MB); grow turn 92.26 ms, 257 faults (a slice of 0.86 ms, done)
+ 16509.769 slow: node array made ahead, copied in 113.21 ms, 14 page faults (1357541 nodes, 41 MB) [ghl-session]
+ 16509.877 slow: grow turn 114.03 ms, 711 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 16510.264 slow: late frame 114.42 ms after the one before, generation 235024189584897; ran in it: node array made ahead, copied in 113.21 ms, 14 faults (1357541 nodes, 41 MB); grow turn 114.03 ms, 711 faults (a slice of 0.85 ms, done)
+ 18025.309 slow: node array made ahead, copied in 122.41 ms, 16 page faults (569903 nodes, 17 MB) [ghl-session]
+ 18025.410 slow: grow turn 123.17 ms, 518 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 18025.843 slow: late frame 123.61 ms after the one before, generation 254433146795521; ran in it: node array made ahead, copied in 122.41 ms, 16 faults (569903 nodes, 17 MB); grow turn 123.17 ms, 518 faults (a slice of 0.85 ms, done)
+ 19504.319 slow: node array made ahead, copied in 86.78 ms, 15 page faults (1983587 nodes, 60 MB) [ghl-session]
+ 19504.425 slow: grow turn 87.32 ms, 386 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 19504.797 slow: late frame 87.70 ms after the one before, generation 277236201911809; ran in it: node array made ahead, copied in 86.78 ms, 15 faults (1983587 nodes, 60 MB); grow turn 87.32 ms, 386 faults (a slice of 0.86 ms, done)
+ 19862.005 slow: node array made ahead, copied in 77.69 ms, 14 page faults (979562 nodes, 29 MB) [ghl-session]
+ 19862.126 slow: grow turn 77.98 ms, 142 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 19862.531 slow: late frame 78.39 ms after the one before, generation 281765244925441; ran in it: node array made ahead, copied in 77.69 ms, 14 faults (979562 nodes, 29 MB); grow turn 77.98 ms, 142 faults (a slice of 0.85 ms, done)
+ 22376.192 slow: free 55.18 ms, 2951 page faults (on the freeing thread) [ghl-free]
+ 24092.873 slow: node array made ahead, copied in 175.29 ms, 19 page faults (313299 nodes, 9 MB) [ghl-session]
+ 24093.046 slow: grow turn 175.77 ms, 378 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 24093.459 slow: late frame 176.19 ms after the one before, generation 326602556012033; ran in it: node array made ahead, copied in 175.29 ms, 19 faults (313299 nodes, 9 MB); grow turn 175.77 ms, 378 faults (a slice of 0.86 ms, more to do)
+ 24272.193 slow: node array made ahead, copied in 86.38 ms, 14 page faults (346302 nodes, 10 MB) [ghl-session]
+ 24272.365 slow: grow turn 87.27 ms, 698 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 24272.799 slow: late frame 87.71 ms after the one before, generation 326982660617729; ran in it: node array made ahead, copied in 86.38 ms, 14 faults (346302 nodes, 10 MB); grow turn 87.27 ms, 698 faults (a slice of 0.86 ms, more to do)
+ 24436.643 slow: node array made ahead, copied in 163.17 ms, 14 page faults (346332 nodes, 10 MB) [ghl-session]
+ 24436.811 slow: grow turn 163.94 ms, 566 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 24437.267 slow: late frame 164.47 ms after the one before, generation 326983734359553; ran in it: node array made ahead, copied in 163.17 ms, 14 faults (346332 nodes, 10 MB); grow turn 163.94 ms, 566 faults (a slice of 0.86 ms, done)
+ 24567.439 slow: node array made ahead, copied in 41.10 ms, 14 page faults (358512 nodes, 10 MB) [ghl-session]
+ 24567.624 slow: grow turn 41.42 ms, 195 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 24568.057 slow: late frame 41.85 ms after the one before, generation 327419673540097; ran in it: node array made ahead, copied in 41.10 ms, 14 faults (358512 nodes, 10 MB); grow turn 41.42 ms, 195 faults (a slice of 0.86 ms, more to do)
+ 25822.279 slow: node array made ahead, copied in 84.69 ms, 19 page faults (626983 nodes, 19 MB) [ghl-session]
+ 25822.453 slow: grow turn 84.99 ms, 174 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+ 25822.856 slow: late frame 85.39 ms after the one before, generation 338631685666305; ran in it: node array made ahead, copied in 84.69 ms, 19 faults (626983 nodes, 19 MB); grow turn 84.99 ms, 174 faults (a slice of 0.85 ms, more to do)
+ 25961.911 slow: node array made ahead, copied in 103.78 ms, 13 page faults (495269 nodes, 15 MB) [ghl-session]
+ 25962.098 slow: grow turn 104.14 ms, 229 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 25962.503 slow: late frame 104.55 ms after the one before, generation 338760534685185; ran in it: node array made ahead, copied in 103.78 ms, 13 faults (495269 nodes, 15 MB); grow turn 104.14 ms, 229 faults (a slice of 0.86 ms, more to do)
+ 26151.285 slow: node array made ahead, copied in 38.48 ms, 13 page faults (693612 nodes, 21 MB) [ghl-session]
+ 26151.461 slow: grow turn 39.15 ms, 551 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 26151.906 slow: late frame 39.59 ms after the one before, generation 339413369714177; ran in it: node array made ahead, copied in 38.48 ms, 13 faults (693612 nodes, 21 MB); grow turn 39.15 ms, 551 faults (a slice of 0.86 ms, more to do)
+ 26219.171 slow: node array made ahead, copied in 53.45 ms, 14 page faults (694422 nodes, 21 MB) [ghl-session]
+ 26219.268 slow: grow turn 53.71 ms, 159 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 26219.679 slow: late frame 54.12 ms after the one before, generation 339442360743425; ran in it: node array made ahead, copied in 53.45 ms, 14 faults (694422 nodes, 21 MB); grow turn 53.71 ms, 159 faults (a slice of 0.86 ms, done)
+ 27238.297 slow: node array made ahead, copied in 48.16 ms, 16 page faults (284747 nodes, 8 MB) [ghl-session]
+ 27238.396 slow: grow turn 48.53 ms, 272 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 27238.805 slow: late frame 48.94 ms after the one before, generation 348564871280129; ran in it: node array made ahead, copied in 48.16 ms, 16 faults (284747 nodes, 8 MB); grow turn 48.53 ms, 272 faults (a slice of 0.86 ms, done)
+ 28458.396 slow: node array made ahead, copied in 50.08 ms, 20 page faults (1255291 nodes, 38 MB) [ghl-session]
+ 28458.499 slow: grow turn 50.39 ms, 209 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 28458.890 slow: late frame 50.78 ms after the one before, generation 362000602723841; ran in it: node array made ahead, copied in 50.08 ms, 20 faults (1255291 nodes, 38 MB); grow turn 50.39 ms, 209 faults (a slice of 0.86 ms, done)
+ 28666.202 slow: node array made ahead, copied in 48.35 ms, 14 page faults (982437 nodes, 29 MB) [ghl-session]
+ 28666.374 slow: grow turn 49.17 ms, 709 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 28666.774 slow: late frame 49.57 ms after the one before, generation 362537473635841; ran in it: node array made ahead, copied in 48.35 ms, 14 faults (982437 nodes, 29 MB); grow turn 49.17 ms, 709 faults (a slice of 0.86 ms, more to do)
+ 28718.721 slow: node array made ahead, copied in 44.66 ms, 14 page faults (491658 nodes, 15 MB) [ghl-session]
+ 28718.821 slow: grow turn 44.92 ms, 134 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 28719.222 slow: late frame 45.32 ms after the one before, generation 362580423308801; ran in it: node array made ahead, copied in 44.66 ms, 14 faults (491658 nodes, 15 MB); grow turn 44.92 ms, 134 faults (a slice of 0.86 ms, done)
+ 29006.546 slow: node array made ahead, copied in 52.13 ms, 13 page faults (1376652 nodes, 42 MB) [ghl-session]
+ 29006.647 slow: grow turn 52.84 ms, 574 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 29007.050 slow: late frame 53.24 ms after the one before, generation 363860323563009; ran in it: node array made ahead, copied in 52.13 ms, 13 faults (1376652 nodes, 42 MB); grow turn 52.84 ms, 574 faults (a slice of 0.85 ms, done)
+ 30844.727 slow: node array made ahead, copied in 69.52 ms, 17 page faults (569624 nodes, 17 MB) [ghl-session]
+ 30844.829 slow: grow turn 70.39 ms, 785 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 30845.247 slow: late frame 70.81 ms after the one before, generation 382552021235201; ran in it: node array made ahead, copied in 69.52 ms, 17 faults (569624 nodes, 17 MB); grow turn 70.39 ms, 785 faults (a slice of 0.86 ms, done)
+ 32651.041 slow: free 49.72 ms, 2082 page faults (on the freeing thread) [ghl-free]
+ 34726.363 slow: node array made ahead, copied in 42.77 ms, 18 page faults (422737 nodes, 12 MB) [ghl-session]
+ 34726.537 slow: grow turn 43.30 ms, 421 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 34726.940 slow: late frame 43.71 ms after the one before, generation 421131564971521; ran in it: node array made ahead, copied in 42.77 ms, 18 faults (422737 nodes, 12 MB); grow turn 43.30 ms, 421 faults (a slice of 0.86 ms, more to do)
+ 34820.730 slow: node array made ahead, copied in 67.84 ms, 15 page faults (311723 nodes, 9 MB) [ghl-session]
+ 34820.833 slow: grow turn 67.96 ms, 15 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 34821.277 slow: late frame 68.40 ms after the one before, generation 421215316833793; ran in it: node array made ahead, copied in 67.84 ms, 15 faults (311723 nodes, 9 MB); grow turn 67.96 ms, 15 faults (a slice of 0.86 ms, done)
+ 34943.988 slow: node array made ahead, copied in 46.67 ms, 15 page faults (435252 nodes, 13 MB) [ghl-session]
+ 34944.089 slow: grow turn 47.20 ms, 463 page faults (a slice of 0.87 ms, done) [ghl-session]
+ 34944.508 slow: late frame 47.62 ms after the one before, generation 421579315312129; ran in it: node array made ahead, copied in 46.67 ms, 15 faults (435252 nodes, 13 MB); grow turn 47.20 ms, 463 faults (a slice of 0.87 ms, done)
+ 35181.456 slow: node array made ahead, copied in 112.76 ms, 15 page faults (462672 nodes, 14 MB) [ghl-session]
+ 35181.566 slow: grow turn 113.09 ms, 207 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 35181.992 slow: late frame 113.51 ms after the one before, generation 422560715339265; ran in it: node array made ahead, copied in 112.76 ms, 15 faults (462672 nodes, 14 MB); grow turn 113.09 ms, 207 faults (a slice of 0.86 ms, done)
+ 35777.518 slow: node array made ahead, copied in 415.06 ms, 15 page faults (492858 nodes, 15 MB) [ghl-session]
+ 35777.626 slow: grow turn 415.18 ms, 15 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 35778.040 slow: late frame 415.59 ms after the one before, generation 423736462636545; ran in it: node array made ahead, copied in 415.06 ms, 15 faults (492858 nodes, 15 MB); grow turn 415.18 ms, 15 faults (a slice of 0.85 ms, done)
+ 37146.996 slow: node array made ahead, copied in 180.96 ms, 22 page faults (618431 nodes, 18 MB) [ghl-session]
+ 37147.096 slow: grow turn 181.80 ms, 718 page faults (a slice of 0.84 ms, done) [ghl-session]
+ 37147.545 slow: late frame 182.25 ms after the one before, generation 435020415464961; ran in it: node array made ahead, copied in 180.96 ms, 22 faults (618431 nodes, 18 MB); grow turn 181.80 ms, 718 faults (a slice of 0.84 ms, done)
+ 37292.228 slow: node array made ahead, copied in 48.49 ms, 15 page faults (306792 nodes, 9 MB) [ghl-session]
+ 37292.329 slow: grow turn 49.31 ms, 711 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 37292.733 slow: late frame 49.71 ms after the one before, generation 435948128400897; ran in it: node array made ahead, copied in 48.49 ms, 15 faults (306792 nodes, 9 MB); grow turn 49.31 ms, 711 faults (a slice of 0.86 ms, done)
+ 37430.266 slow: node array made ahead, copied in 52.32 ms, 14 page faults (845801 nodes, 25 MB) [ghl-session]
+ 37430.394 slow: grow turn 53.10 ms, 650 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 37430.857 slow: late frame 53.56 ms after the one before, generation 436273472173569; ran in it: node array made ahead, copied in 52.32 ms, 14 faults (845801 nodes, 25 MB); grow turn 53.10 ms, 650 faults (a slice of 0.86 ms, done)
+ 37703.636 slow: node array made ahead, copied in 130.25 ms, 15 page faults (870642 nodes, 26 MB) [ghl-session]
+ 37703.760 slow: grow turn 130.89 ms, 463 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 37704.193 slow: late frame 131.32 ms after the one before, generation 437162530403841; ran in it: node array made ahead, copied in 130.25 ms, 15 faults (870642 nodes, 26 MB); grow turn 130.89 ms, 463 faults (a slice of 0.85 ms, done)
+ 38040.789 slow: node array made ahead, copied in 59.01 ms, 15 page faults (926202 nodes, 28 MB) [ghl-session]
+ 38041.005 slow: grow turn 59.31 ms, 75 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+ 38041.456 slow: late frame 59.77 ms after the one before, generation 439151100261889; ran in it: node array made ahead, copied in 59.01 ms, 15 faults (926202 nodes, 28 MB); grow turn 59.31 ms, 75 faults (a slice of 0.85 ms, more to do)
+ 39837.353 slow: node array made ahead, copied in 55.66 ms, 20 page faults (438182 nodes, 13 MB) [ghl-session]
+ 39837.455 slow: grow turn 56.16 ms, 394 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 39837.857 slow: late frame 56.57 ms after the one before, generation 458279810856449; ran in it: node array made ahead, copied in 55.66 ms, 20 faults (438182 nodes, 13 MB); grow turn 56.16 ms, 394 faults (a slice of 0.86 ms, done)
+ 40315.414 slow: node array made ahead, copied in 49.36 ms, 15 page faults (1238471 nodes, 37 MB) [ghl-session]
+ 40315.518 slow: grow turn 49.76 ms, 265 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 40315.918 slow: late frame 50.16 ms after the one before, generation 462760535488001; ran in it: node array made ahead, copied in 49.36 ms, 15 faults (1238471 nodes, 37 MB); grow turn 49.76 ms, 265 faults (a slice of 0.86 ms, done)
+ 40619.948 slow: node array made ahead, copied in 39.65 ms, 15 page faults (613879 nodes, 18 MB) [ghl-session]
+ 40620.051 slow: grow turn 39.76 ms, 15 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 40620.433 slow: late frame 40.14 ms after the one before, generation 465923778901505; ran in it: node array made ahead, copied in 39.65 ms, 15 faults (613879 nodes, 18 MB); grow turn 39.76 ms, 15 faults (a slice of 0.86 ms, done)
+ 40859.080 slow: node array made ahead, copied in 26.24 ms, 15 page faults (1693091 nodes, 51 MB) [ghl-session]
+ 40859.178 slow: grow turn 27.12 ms, 771 page faults (a slice of 0.85 ms, done) [ghl-session]
+ 40859.572 slow: late frame 27.51 ms after the one before, generation 466599162508801; ran in it: node array made ahead, copied in 26.24 ms, 15 faults (1693091 nodes, 51 MB); grow turn 27.12 ms, 771 faults (a slice of 0.85 ms, done)
+ 41005.543 slow: free 55.13 ms, 2104 page faults (on the freeing thread) [ghl-free]
+ 42599.199 slow: node array made ahead, copied in 45.86 ms, 17 page faults (300642 nodes, 9 MB) [ghl-session]
+ 42599.395 slow: grow turn 46.06 ms, 79 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 42599.822 slow: late frame 46.49 ms after the one before, generation 478515549271553; ran in it: node array made ahead, copied in 45.86 ms, 17 faults (300642 nodes, 9 MB); grow turn 46.06 ms, 79 faults (a slice of 0.86 ms, more to do)
+ 42648.766 slow: node array made ahead, copied in 48.87 ms, 15 page faults (300672 nodes, 9 MB) [ghl-session]
+ 42648.946 slow: grow turn 49.05 ms, 79 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 42649.370 slow: late frame 49.55 ms after the one before, generation 478516623013377; ran in it: node array made ahead, copied in 48.87 ms, 15 faults (300672 nodes, 9 MB); grow turn 49.05 ms, 79 faults (a slice of 0.86 ms, more to do)
+ 42720.847 slow: node array made ahead, copied in 44.42 ms, 14 page faults (302441 nodes, 9 MB) [ghl-session]
+ 42721.036 slow: grow turn 45.25 ms, 623 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 42721.440 slow: late frame 45.65 ms after the one before, generation 478579973780993; ran in it: node array made ahead, copied in 44.42 ms, 14 faults (302441 nodes, 9 MB); grow turn 45.25 ms, 623 faults (a slice of 0.86 ms, more to do)
+ 42839.805 slow: node array made ahead, copied in 52.82 ms, 15 page faults (313902 nodes, 9 MB) [ghl-session]
+ 42839.906 slow: grow turn 53.70 ms, 782 page faults (a slice of 0.87 ms, done) [ghl-session]
+ 42840.328 slow: late frame 54.12 ms after the one before, generation 478990143157761; ran in it: node array made ahead, copied in 52.82 ms, 15 faults (313902 nodes, 9 MB); grow turn 53.70 ms, 782 faults (a slice of 0.87 ms, done)
+ 43592.861 slow: node array made ahead, copied in 39.67 ms, 15 page faults (317638 nodes, 9 MB) [ghl-session]
+ 43592.963 slow: grow turn 39.99 ms, 199 page faults (a slice of 0.87 ms, done) [ghl-session]
+ 43593.375 slow: late frame 40.41 ms after the one before, generation 484268657964545; ran in it: node array made ahead, copied in 39.67 ms, 15 faults (317638 nodes, 9 MB); grow turn 39.99 ms, 199 faults (a slice of 0.87 ms, done)
+ 44041.296 slow: node array made ahead, copied in 48.02 ms, 21 page faults (469349 nodes, 14 MB) [ghl-session]
+ 44041.500 slow: grow turn 48.55 ms, 373 page faults (a slice of 0.87 ms, more to do) [ghl-session]
+ 44041.915 slow: late frame 48.97 ms after the one before, generation 488753677563393; ran in it: node array made ahead, copied in 48.02 ms, 21 faults (469349 nodes, 14 MB); grow turn 48.55 ms, 373 faults (a slice of 0.87 ms, more to do)
+ 44269.315 slow: node array made ahead, copied in 33.79 ms, 15 page faults (601122 nodes, 18 MB) [ghl-session]
+ 44269.492 slow: grow turn 34.72 ms, 771 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 44269.926 slow: late frame 35.15 ms after the one before, generation 489270147380737; ran in it: node array made ahead, copied in 33.79 ms, 15 faults (601122 nodes, 18 MB); grow turn 34.72 ms, 771 faults (a slice of 0.86 ms, more to do)
+ 44328.768 slow: node array made ahead, copied in 56.28 ms, 15 page faults (601482 nodes, 18 MB) [ghl-session]
+ 44328.953 slow: grow turn 57.04 ms, 646 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 44329.371 slow: late frame 57.46 ms after the one before, generation 489283032282625; ran in it: node array made ahead, copied in 56.28 ms, 15 faults (601482 nodes, 18 MB); grow turn 57.04 ms, 646 faults (a slice of 0.86 ms, more to do)
+ 44466.853 slow: node array made ahead, copied in 48.93 ms, 15 page faults (605561 nodes, 18 MB) [ghl-session]
+ 44467.042 slow: grow turn 49.73 ms, 615 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 44467.446 slow: late frame 50.13 ms after the one before, generation 489429061170689; ran in it: node array made ahead, copied in 48.93 ms, 15 faults (605561 nodes, 18 MB); grow turn 49.73 ms, 615 faults (a slice of 0.86 ms, more to do)
+ 45756.214 slow: node array made ahead, copied in 52.12 ms, 15 page faults (624568 nodes, 19 MB) [ghl-session]
+ 45756.391 slow: grow turn 53.09 ms, 841 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+ 45756.793 slow: late frame 53.49 ms after the one before, generation 499632829724161; ran in it: node array made ahead, copied in 52.12 ms, 15 faults (624568 nodes, 19 MB); grow turn 53.09 ms, 841 faults (a slice of 0.86 ms, more to do)
+ 45811.019 slow: node array made ahead, copied in 53.37 ms, 15 page faults (267171 nodes, 8 MB) [ghl-session]
+ 45811.116 slow: grow turn 54.26 ms, 716 page faults (a slice of 0.86 ms, done) [ghl-session]
+ 45811.519 slow: late frame 54.73 ms after the one before, generation 499633903465985; ran in it: node array made ahead, copied in 53.37 ms, 15 faults (267171 nodes, 8 MB); grow turn 54.26 ms, 716 faults (a slice of 0.86 ms, done)
+ 46069.860 slow: stride 6.79 ms, 477 page faults (2^6: 64 of 64 generations by [Host]) [ghl-session]
+ 46077.048 slow: stride 6.89 ms, 498 page faults (2^6: 64 of 64 generations by [Host]) [ghl-session]
+ 46992.483 slow: free 6.41 ms, 168 page faults (on the freeing thread) [ghl-free]
+ 47919.373 slow: free 7.11 ms, 278 page faults (on the freeing thread) [ghl-free]
+ 48647.162 slow: free 6.29 ms, 382 page faults (on the freeing thread) [ghl-free]
+ 49350.976 slow: free 6.39 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 50153.666 slow: free 7.37 ms, 417 page faults (on the freeing thread) [ghl-free]
+ 51092.068 slow: free 6.93 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 51939.583 slow: free 6.90 ms, 438 page faults (on the freeing thread) [ghl-free]
+ 52799.851 slow: free 6.99 ms, 190 page faults (on the freeing thread) [ghl-free]
+ 53657.397 slow: free 7.00 ms, 380 page faults (on the freeing thread) [ghl-free]
+ 54368.410 slow: free 6.25 ms, 365 page faults (on the freeing thread) [ghl-free]
+ 55000.021 slow: free 6.21 ms, 194 page faults (on the freeing thread) [ghl-free]
+ 55614.452 slow: free 6.06 ms, 398 page faults (on the freeing thread) [ghl-free]
+ 56208.436 slow: free 5.26 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 57113.950 slow: free 7.06 ms, 466 page faults (on the freeing thread) [ghl-free]
+ 58099.310 slow: free 7.49 ms, 340 page faults (on the freeing thread) [ghl-free]
+ 58946.361 slow: free 7.53 ms, 482 page faults (on the freeing thread) [ghl-free]
+ 59629.327 slow: free 6.43 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 60204.280 slow: free 5.93 ms, 424 page faults (on the freeing thread) [ghl-free]
+ 60906.284 slow: free 6.24 ms, 331 page faults (on the freeing thread) [ghl-free]
+ 61498.007 slow: free 5.66 ms, 316 page faults (on the freeing thread) [ghl-free]
+ 62259.281 slow: free 6.30 ms, 63 page faults (on the freeing thread) [ghl-free]
+ 63127.637 slow: free 6.98 ms, 313 page faults (on the freeing thread) [ghl-free]
+ 63668.635 slow: free 5.58 ms, 220 page faults (on the freeing thread) [ghl-free]
+ 64435.234 slow: free 5.93 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 65238.442 slow: free 6.52 ms, 121 page faults (on the freeing thread) [ghl-free]
+ 65966.167 slow: free 5.99 ms, 178 page faults (on the freeing thread) [ghl-free]
+ 66728.687 slow: free 6.43 ms, 396 page faults (on the freeing thread) [ghl-free]
+ 67461.519 slow: free 5.78 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 67995.363 slow: free 5.31 ms, 295 page faults (on the freeing thread) [ghl-free]
+ 68573.179 slow: free 5.44 ms, 286 page faults (on the freeing thread) [ghl-free]
+ 69292.405 slow: free 6.27 ms, 191 page faults (on the freeing thread) [ghl-free]
+ 70010.832 slow: free 6.17 ms, 401 page faults (on the freeing thread) [ghl-free]
+ 70756.215 slow: free 6.89 ms, 387 page faults (on the freeing thread) [ghl-free]
+ 71440.582 slow: free 6.13 ms, 229 page faults (on the freeing thread) [ghl-free]
+ 72223.776 slow: free 5.87 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 73017.524 slow: free 6.10 ms, 336 page faults (on the freeing thread) [ghl-free]
+ 73786.176 slow: free 6.04 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 74558.099 slow: free 6.26 ms, 390 page faults (on the freeing thread) [ghl-free]
+ 75315.735 slow: free 6.32 ms, 447 page faults (on the freeing thread) [ghl-free]
+ 76090.604 slow: free 6.56 ms, 438 page faults (on the freeing thread) [ghl-free]
+ 76919.813 slow: free 7.01 ms, 371 page faults (on the freeing thread) [ghl-free]
+ 77793.553 slow: free 7.52 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 78612.958 slow: free 6.85 ms, 345 page faults (on the freeing thread) [ghl-free]
+ 79478.348 slow: free 7.87 ms, 319 page faults (on the freeing thread) [ghl-free]
+ 80312.314 slow: free 8.17 ms, 447 page faults (on the freeing thread) [ghl-free]
+ 81576.756 slow: free 6.94 ms, 232 page faults (on the freeing thread) [ghl-free]
+ 82395.434 slow: free 6.79 ms, 289 page faults (on the freeing thread) [ghl-free]
+ 83212.478 slow: free 6.39 ms, 15 page faults (on the freeing thread) [ghl-free]
+ 84046.387 slow: free 6.83 ms, 287 page faults (on the freeing thread) [ghl-free]
+ 84894.648 slow: free 6.38 ms, 17 page faults (on the freeing thread) [ghl-free]
+ 85673.614 slow: free 7.26 ms, 392 page faults (on the freeing thread) [ghl-free]
+ 86951.359 slow: free 7.03 ms, 13 page faults (on the freeing thread) [ghl-free]
+ 87675.203 slow: free 8.26 ms, 426 page faults (on the freeing thread) [ghl-free]
+ 88522.949 slow: free 6.28 ms, 2 page faults (on the freeing thread) [ghl-free]
+ 89140.346 slow: free 5.63 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 89887.786 slow: free 6.24 ms, 18 page faults (on the freeing thread) [ghl-free]
+ 90469.562 slow: free 6.84 ms, 352 page faults (on the freeing thread) [ghl-free]
+ 91728.160 slow: free 6.34 ms, 6 page faults (on the freeing thread) [ghl-free]
+ 92143.455 slow: stride 12.88 ms, 559 page faults (2^0: 1 of 1 generations by [Host]) [ghl-session]
+ 92199.363 slow: stride 55.59 ms, 3626 page faults (2^6: 0 of 64 generations by [], past the deadline) [ghl-session]
+ 92199.686 slow: late frame 55.91 ms after the one before, generation 1; ran in it: tile table grown at once 2.05 ms, 256 faults (to 262144 slots, 1 MB, 98304 tiles placed); stride 55.59 ms, 3626 faults (2^6: 0 of 64 generations by [], past the deadline)
+ 92467.558 slow: table grown at once 7.60 ms, 2053 page faults (524288 to 1048576 slots, 8 MB, 393216 nodes placed) [ghl-session]
+ 92467.917 slow: stride 8.79 ms, 2069 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 92519.346 slow: tile table grown at once 8.67 ms, 1025 page faults (to 1048576 slots, 4 MB, 393216 tiles placed) [ghl-session]
+ 92519.453 slow: stride 10.10 ms, 1075 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 92590.165 slow: node array grown at once 5.89 ms, 4110 page faults (to 1048576 nodes, 32 MB, 524288 copied) [ghl-session]
+ 92590.265 slow: stride 7.03 ms, 4127 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 92692.004 slow: tile arrays grown at once 6.85 ms, 4638 page faults (to 1048576 tiles, 18 MB more) [ghl-session]
+ 92692.107 slow: stride 8.89 ms, 4678 page faults (2^10: 0 of 1024 generations by [], past the deadline) [ghl-session]
+ 92969.257 slow: node array made ahead, copied in 38.38 ms, 20 page faults (818941 nodes, 24 MB) [ghl-session]
+ 92969.524 slow: grow turn 38.64 ms, 20 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+ 92969.902 slow: late frame 39.03 ms after the one before, generation 321; ran in it: node array made ahead, copied in 38.38 ms, 20 faults (818941 nodes, 24 MB); grow turn 38.64 ms, 20 faults (a slice of 0.85 ms, more to do)
+ 93624.493 slow: tile arrays grown at once 13.52 ms, 9254 page faults (to 2097152 tiles, 36 MB more) [ghl-session]
+ 93624.608 slow: stride 13.72 ms, 9258 page faults (2^10: 0 of 1024 generations by [], past the deadline) [ghl-session]
+ 94032.260 slow: node array made ahead, copied in 43.84 ms, 16 page faults (1874222 nodes, 57 MB) [ghl-session]
+ 94032.495 slow: grow turn 44.56 ms, 532 page faults (a slice of 0.84 ms, more to do) [ghl-session]
+ 94032.916 slow: late frame 44.98 ms after the one before, generation 1345; ran in it: node array made ahead, copied in 43.84 ms, 16 faults (1874222 nodes, 57 MB); grow turn 44.56 ms, 532 faults (a slice of 0.84 ms, more to do)
+ 94254.920 slow: node array made ahead, copied in 37.13 ms, 19 page faults (362000 nodes, 11 MB) [ghl-session]
+ 94255.233 slow: grow turn 37.52 ms, 77 page faults (a slice of 0.84 ms, more to do) [ghl-session]
+ 94255.655 slow: late frame 37.94 ms after the one before, generation 1345; ran in it: node array made ahead, copied in 37.13 ms, 19 faults (362000 nodes, 11 MB); grow turn 37.52 ms, 77 faults (a slice of 0.84 ms, more to do)
+ 96001.466 slow: node array made ahead, copied in 57.08 ms, 13 page faults (3241742 nodes, 98 MB) [ghl-session]
+ 96001.569 slow: grow turn 57.46 ms, 269 page faults (a slice of 0.81 ms, done) [ghl-session]
+ 96002.054 slow: late frame 57.95 ms after the one before, generation 1546904064833; ran in it: node array made ahead, copied in 57.08 ms, 13 faults (3241742 nodes, 98 MB); grow turn 57.46 ms, 269 faults (a slice of 0.81 ms, done)
+ 96008.292 slow: free 6.72 ms, 175 page faults (on the freeing thread) [ghl-free]
+ 97212.360 slow: node array made ahead, copied in 42.42 ms, 15 page faults (360317 nodes, 10 MB) [ghl-session]
+ 97212.459 slow: grow turn 43.18 ms, 581 page faults (a slice of 0.81 ms, done) [ghl-session]
+ 97212.935 slow: late frame 43.65 ms after the one before, generation 26266588336961; ran in it: node array made ahead, copied in 42.42 ms, 15 faults (360317 nodes, 10 MB); grow turn 43.18 ms, 581 faults (a slice of 0.81 ms, done)
+ 97569.092 slow: node array made ahead, copied in 34.21 ms, 15 page faults (362502 nodes, 11 MB) [ghl-session]
+ 97569.205 slow: grow turn 34.49 ms, 137 page faults (a slice of 0.80 ms, done) [ghl-session]
+ 97569.680 slow: late frame 34.96 ms after the one before, generation 32437382599489; ran in it: node array made ahead, copied in 34.21 ms, 15 faults (362502 nodes, 11 MB); grow turn 34.49 ms, 137 faults (a slice of 0.80 ms, done)
+ 98348.877 slow: node array made ahead, copied in 63.94 ms, 14 page faults (360950 nodes, 11 MB) [ghl-session]
+ 98348.978 slow: grow turn 64.38 ms, 323 page faults (a slice of 0.81 ms, done) [ghl-session]
+ 98349.471 slow: late frame 64.88 ms after the one before, generation 45683061740353; ran in it: node array made ahead, copied in 63.94 ms, 14 faults (360950 nodes, 11 MB); grow turn 64.38 ms, 323 faults (a slice of 0.81 ms, done)
+ 98854.667 slow: node array made ahead, copied in 54.13 ms, 16 page faults (719678 nodes, 21 MB) [ghl-session]
+ 98854.770 slow: grow turn 54.38 ms, 134 page faults (a slice of 0.81 ms, done) [ghl-session]
+ 98855.244 slow: late frame 54.86 ms after the one before, generation 52477700002625; ran in it: node array made ahead, copied in 54.13 ms, 16 faults (719678 nodes, 21 MB); grow turn 54.38 ms, 134 faults (a slice of 0.81 ms, done)
+ 99554.100 slow: node array made ahead, copied in 36.73 ms, 14 page faults (724018 nodes, 22 MB) [ghl-session]
+ 99554.200 slow: grow turn 37.61 ms, 776 page faults (a slice of 0.80 ms, done) [ghl-session]
+ 99554.698 slow: late frame 38.11 ms after the one before, generation 64820362269505; ran in it: node array made ahead, copied in 36.73 ms, 14 faults (724018 nodes, 22 MB); grow turn 37.61 ms, 776 faults (a slice of 0.80 ms, done)
+ 99981.440 slow: node array made ahead, copied in 47.47 ms, 15 page faults (359350 nodes, 10 MB) [ghl-session]
+ 99981.556 slow: grow turn 48.32 ms, 712 page faults (a slice of 0.81 ms, done) [ghl-session]
+ 99982.045 slow: late frame 48.81 ms after the one before, generation 72827255051073; ran in it: node array made ahead, copied in 47.47 ms, 15 faults (359350 nodes, 10 MB); grow turn 48.32 ms, 712 faults (a slice of 0.81 ms, done)
+101102.297 slow: node array made ahead, copied in 51.26 ms, 15 page faults (719878 nodes, 21 MB) [ghl-session]
+101102.394 slow: grow turn 51.83 ms, 457 page faults (a slice of 0.80 ms, done) [ghl-session]
+101102.862 slow: late frame 52.30 ms after the one before, generation 91261254685505; ran in it: node array made ahead, copied in 51.26 ms, 15 faults (719878 nodes, 21 MB); grow turn 51.83 ms, 457 faults (a slice of 0.80 ms, done)
+101649.691 slow: free 46.25 ms, 1242 page faults (on the freeing thread) [ghl-free]
+101655.001 slow: free 5.22 ms, 8 page faults (on the freeing thread) [ghl-free]
+102668.478 slow: node array made ahead, copied in 28.65 ms, 14 page faults (270058 nodes, 8 MB) [ghl-session]
+102668.575 slow: grow turn 29.32 ms, 560 page faults (a slice of 0.85 ms, done) [ghl-session]
+102668.981 slow: late frame 29.73 ms after the one before, generation 114689227543361; ran in it: node array made ahead, copied in 28.65 ms, 14 faults (270058 nodes, 8 MB); grow turn 29.32 ms, 560 faults (a slice of 0.85 ms, done)
+102771.713 slow: node array made ahead, copied in 57.28 ms, 14 page faults (279541 nodes, 8 MB) [ghl-session]
+102771.811 slow: grow turn 57.47 ms, 85 page faults (a slice of 0.85 ms, done) [ghl-session]
+102772.225 slow: late frame 57.88 ms after the one before, generation 115113355563841; ran in it: node array made ahead, copied in 57.28 ms, 14 faults (279541 nodes, 8 MB); grow turn 57.47 ms, 85 faults (a slice of 0.85 ms, done)
+103536.036 slow: node array made ahead, copied in 62.25 ms, 15 page faults (466958 nodes, 14 MB) [ghl-session]
+103536.134 slow: grow turn 63.15 ms, 778 page faults (a slice of 0.86 ms, done) [ghl-session]
+103536.535 slow: late frame 63.55 ms after the one before, generation 126483207738177; ran in it: node array made ahead, copied in 62.25 ms, 15 faults (466958 nodes, 14 MB); grow turn 63.15 ms, 778 faults (a slice of 0.86 ms, done)
+103684.389 slow: node array made ahead, copied in 69.39 ms, 15 page faults (541450 nodes, 16 MB) [ghl-session]
+103684.485 slow: grow turn 70.32 ms, 803 page faults (a slice of 0.85 ms, done) [ghl-session]
+103684.885 slow: late frame 70.73 ms after the one before, generation 126831100089153; ran in it: node array made ahead, copied in 69.39 ms, 15 faults (541450 nodes, 16 MB); grow turn 70.32 ms, 803 faults (a slice of 0.85 ms, done)
+104264.745 slow: node array made ahead, copied in 51.96 ms, 15 page faults (285494 nodes, 8 MB) [ghl-session]
+104264.840 slow: grow turn 52.21 ms, 138 page faults (a slice of 0.85 ms, done) [ghl-session]
+104265.238 slow: late frame 52.61 ms after the one before, generation 136673017647937; ran in it: node array made ahead, copied in 51.96 ms, 15 faults (285494 nodes, 8 MB); grow turn 52.21 ms, 138 faults (a slice of 0.85 ms, done)
+105036.758 slow: node array made ahead, copied in 50.02 ms, 15 page faults (935279 nodes, 28 MB) [ghl-session]
+105036.854 slow: grow turn 50.43 ms, 325 page faults (a slice of 0.85 ms, done) [ghl-session]
+105037.283 slow: late frame 50.86 ms after the one before, generation 149217543377729; ran in it: node array made ahead, copied in 50.02 ms, 15 faults (935279 nodes, 28 MB); grow turn 50.43 ms, 325 faults (a slice of 0.85 ms, done)
+105331.903 slow: node array made ahead, copied in 46.85 ms, 15 page faults (574291 nodes, 17 MB) [ghl-session]
+105331.996 slow: grow turn 47.45 ms, 456 page faults (a slice of 0.85 ms, done) [ghl-session]
+105332.409 slow: late frame 47.87 ms after the one before, generation 153762692518721; ran in it: node array made ahead, copied in 46.85 ms, 15 faults (574291 nodes, 17 MB); grow turn 47.45 ms, 456 faults (a slice of 0.85 ms, done)
+106088.305 slow: node array made ahead, copied in 55.20 ms, 14 page faults (1074060 nodes, 32 MB) [ghl-session]
+106088.403 slow: grow turn 55.81 ms, 526 page faults (a slice of 0.85 ms, done) [ghl-session]
+106088.803 slow: late frame 56.21 ms after the one before, generation 164795389760321; ran in it: node array made ahead, copied in 55.20 ms, 14 faults (1074060 nodes, 32 MB); grow turn 55.81 ms, 526 faults (a slice of 0.85 ms, done)
+107237.096 slow: node array made ahead, copied in 80.13 ms, 14 page faults (1151497 nodes, 35 MB) [ghl-session]
+107237.189 slow: grow turn 80.40 ms, 73 page faults (a slice of 0.85 ms, done) [ghl-session]
+107237.653 slow: late frame 80.86 ms after the one before, generation 183275560293185; ran in it: node array made ahead, copied in 80.13 ms, 14 faults (1151497 nodes, 35 MB); grow turn 80.40 ms, 73 faults (a slice of 0.85 ms, done)
+107314.786 slow: node array made ahead, copied in 33.79 ms, 15 page faults (395137 nodes, 12 MB) [ghl-session]
+107314.881 slow: grow turn 34.65 ms, 773 page faults (a slice of 0.84 ms, done) [ghl-session]
+107315.268 slow: late frame 35.04 ms after the one before, generation 183644927480641; ran in it: node array made ahead, copied in 33.79 ms, 15 faults (395137 nodes, 12 MB); grow turn 34.65 ms, 773 faults (a slice of 0.84 ms, done)
+108027.032 slow: node array made ahead, copied in 59.34 ms, 15 page faults (1868254 nodes, 57 MB) [ghl-session]
+108027.132 slow: grow turn 59.77 ms, 320 page faults (a slice of 0.84 ms, done) [ghl-session]
+108027.530 slow: late frame 60.17 ms after the one before, generation 195690163262273; ran in it: node array made ahead, copied in 59.34 ms, 15 faults (1868254 nodes, 57 MB); grow turn 59.77 ms, 320 faults (a slice of 0.84 ms, done)
+109771.895 slow: node array made ahead, copied in 39.36 ms, 15 page faults (790507 nodes, 24 MB) [ghl-session]
+109771.994 slow: grow turn 40.12 ms, 577 page faults (a slice of 0.85 ms, done) [ghl-session]
+109772.393 slow: late frame 40.52 ms after the one before, generation 230814405808961; ran in it: node array made ahead, copied in 39.36 ms, 15 faults (790507 nodes, 24 MB); grow turn 40.12 ms, 577 faults (a slice of 0.85 ms, done)
+110497.692 slow: node array made ahead, copied in 44.12 ms, 15 page faults (2299210 nodes, 70 MB) [ghl-session]
+110497.788 slow: grow turn 44.87 ms, 648 page faults (a slice of 0.84 ms, done) [ghl-session]
+110498.201 slow: late frame 45.29 ms after the one before, generation 241958772200257; ran in it: node array made ahead, copied in 44.12 ms, 15 faults (2299210 nodes, 70 MB); grow turn 44.87 ms, 648 faults (a slice of 0.84 ms, done)
+110503.252 slow: free 5.46 ms, 0 page faults (on the freeing thread) [ghl-free]
+112106.398 slow: free 51.48 ms, 1840 page faults (on the freeing thread) [ghl-free]
+113475.105 slow: node array made ahead, copied in 31.99 ms, 15 page faults (263132 nodes, 8 MB) [ghl-session]
+113475.205 slow: grow turn 32.33 ms, 225 page faults (a slice of 0.86 ms, done) [ghl-session]
+113475.630 slow: late frame 32.76 ms after the one before, generation 287361945228097; ran in it: node array made ahead, copied in 31.99 ms, 15 faults (263132 nodes, 8 MB); grow turn 32.33 ms, 225 faults (a slice of 0.86 ms, done)
+113718.288 slow: node array made ahead, copied in 49.02 ms, 15 page faults (329005 nodes, 10 MB) [ghl-session]
+113718.384 slow: grow turn 49.55 ms, 428 page faults (a slice of 0.85 ms, done) [ghl-session]
+113718.812 slow: late frame 49.98 ms after the one before, generation 289467552944961; ran in it: node array made ahead, copied in 49.02 ms, 15 faults (329005 nodes, 10 MB); grow turn 49.55 ms, 428 faults (a slice of 0.85 ms, done)
+113799.586 slow: node array made ahead, copied in 30.79 ms, 13 page faults (338437 nodes, 10 MB) [ghl-session]
+113799.721 slow: grow turn 31.54 ms, 585 page faults (a slice of 0.85 ms, done) [ghl-session]
+113800.158 slow: late frame 31.98 ms after the one before, generation 289889533481793; ran in it: node array made ahead, copied in 30.79 ms, 13 faults (338437 nodes, 10 MB); grow turn 31.54 ms, 585 faults (a slice of 0.85 ms, done)
+113928.894 slow: node array made ahead, copied in 44.27 ms, 14 page faults (349429 nodes, 10 MB) [ghl-session]
+113928.989 slow: grow turn 45.20 ms, 770 page faults (a slice of 0.85 ms, done) [ghl-session]
+113929.412 slow: late frame 45.62 ms after the one before, generation 290381307237185; ran in it: node array made ahead, copied in 44.27 ms, 14 faults (349429 nodes, 10 MB); grow turn 45.20 ms, 770 faults (a slice of 0.85 ms, done)
+114825.175 slow: node array made ahead, copied in 49.38 ms, 14 page faults (526268 nodes, 16 MB) [ghl-session]
+114825.270 slow: grow turn 49.99 ms, 526 page faults (a slice of 0.85 ms, done) [ghl-session]
+114825.680 slow: late frame 50.40 ms after the one before, generation 299134450586433; ran in it: node array made ahead, copied in 49.38 ms, 14 faults (526268 nodes, 16 MB); grow turn 49.99 ms, 526 faults (a slice of 0.85 ms, done)
+114968.982 slow: node array made ahead, copied in 42.38 ms, 15 page faults (418245 nodes, 12 MB) [ghl-session]
+114969.080 slow: grow turn 43.18 ms, 650 page faults (a slice of 0.85 ms, done) [ghl-session]
+114969.494 slow: late frame 43.60 ms after the one before, generation 299978411660097; ran in it: node array made ahead, copied in 42.38 ms, 15 faults (418245 nodes, 12 MB); grow turn 43.18 ms, 650 faults (a slice of 0.85 ms, done)
+115353.115 slow: node array made ahead, copied in 61.61 ms, 15 page faults (658597 nodes, 20 MB) [ghl-session]
+115353.349 slow: grow turn 61.96 ms, 150 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+115353.801 slow: late frame 62.41 ms after the one before, generation 304213249413953; ran in it: node array made ahead, copied in 61.61 ms, 15 faults (658597 nodes, 20 MB); grow turn 61.96 ms, 150 faults (a slice of 0.85 ms, more to do)
+115570.403 slow: node array made ahead, copied in 83.96 ms, 15 page faults (677653 nodes, 20 MB) [ghl-session]
+115570.499 slow: grow turn 84.69 ms, 655 page faults (a slice of 0.85 ms, done) [ghl-session]
+115570.925 slow: late frame 85.12 ms after the one before, generation 305065800422209; ran in it: node array made ahead, copied in 83.96 ms, 15 faults (677653 nodes, 20 MB); grow turn 84.69 ms, 655 faults (a slice of 0.85 ms, done)
+117060.639 slow: node array made ahead, copied in 46.92 ms, 15 page faults (837468 nodes, 25 MB) [ghl-session]
+117060.736 slow: grow turn 47.60 ms, 585 page faults (a slice of 0.85 ms, done) [ghl-session]
+117061.169 slow: late frame 48.03 ms after the one before, generation 321413519692609; ran in it: node array made ahead, copied in 46.92 ms, 15 faults (837468 nodes, 25 MB); grow turn 47.60 ms, 585 faults (a slice of 0.85 ms, done)
+117295.231 slow: node array made ahead, copied in 54.14 ms, 13 page faults (1053548 nodes, 32 MB) [ghl-session]
+117295.465 slow: grow turn 54.90 ms, 591 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+117295.874 slow: late frame 55.31 ms after the one before, generation 322724558459713; ran in it: node array made ahead, copied in 54.14 ms, 13 faults (1053548 nodes, 32 MB); grow turn 54.90 ms, 591 faults (a slice of 0.85 ms, more to do)
+117692.100 slow: node array made ahead, copied in 64.73 ms, 15 page faults (394679 nodes, 12 MB) [ghl-session]
+117692.198 slow: grow turn 65.00 ms, 136 page faults (a slice of 0.85 ms, done) [ghl-session]
+117692.625 slow: late frame 65.44 ms after the one before, generation 327816242189121; ran in it: node array made ahead, copied in 64.73 ms, 15 faults (394679 nodes, 12 MB); grow turn 65.00 ms, 136 faults (a slice of 0.85 ms, done)
+118221.261 slow: node array made ahead, copied in 67.07 ms, 14 page faults (1318501 nodes, 40 MB) [ghl-session]
+118221.358 slow: grow turn 67.26 ms, 74 page faults (a slice of 0.85 ms, done) [ghl-session]
+118221.764 slow: late frame 67.66 ms after the one before, generation 333736854606657; ran in it: node array made ahead, copied in 67.07 ms, 14 faults (1318501 nodes, 40 MB); grow turn 67.26 ms, 74 faults (a slice of 0.85 ms, done)
+120591.435 slow: node array made ahead, copied in 67.38 ms, 15 page faults (1675914 nodes, 51 MB) [ghl-session]
+120591.651 slow: grow turn 67.67 ms, 132 page faults (a slice of 0.83 ms, more to do) [ghl-session]
+120592.050 slow: late frame 68.07 ms after the one before, generation 364283735757633; ran in it: node array made ahead, copied in 67.38 ms, 15 faults (1675914 nodes, 51 MB); grow turn 67.67 ms, 132 faults (a slice of 0.83 ms, more to do)
+121200.854 slow: node array made ahead, copied in 45.70 ms, 14 page faults (2109452 nodes, 64 MB) [ghl-session]
+121200.956 slow: grow turn 46.07 ms, 256 page faults (a slice of 0.85 ms, done) [ghl-session]
+121201.347 slow: late frame 46.46 ms after the one before, generation 369964903748417; ran in it: node array made ahead, copied in 45.70 ms, 14 faults (2109452 nodes, 64 MB); grow turn 46.07 ms, 256 faults (a slice of 0.85 ms, done)
+121205.988 slow: free 5.03 ms, 0 page faults (on the freeing thread) [ghl-free]
+121552.980 slow: node array made ahead, copied in 35.27 ms, 14 page faults (789599 nodes, 24 MB) [ghl-session]
+121553.078 slow: grow turn 35.57 ms, 203 page faults (a slice of 0.85 ms, done) [ghl-session]
+121553.482 slow: late frame 35.98 ms after the one before, generation 374932033426241; ran in it: node array made ahead, copied in 35.27 ms, 14 faults (789599 nodes, 24 MB); grow turn 35.57 ms, 203 faults (a slice of 0.85 ms, done)
+123020.916 slow: free 54.58 ms, 3110 page faults (on the freeing thread) [ghl-free]
+125186.842 slow: node array made ahead, copied in 44.33 ms, 14 page faults (378317 nodes, 11 MB) [ghl-session]
+125186.937 slow: grow turn 45.10 ms, 620 page faults (a slice of 0.85 ms, done) [ghl-session]
+125187.378 slow: late frame 45.54 ms after the one before, generation 420020600099649; ran in it: node array made ahead, copied in 44.33 ms, 14 faults (378317 nodes, 11 MB); grow turn 45.10 ms, 620 faults (a slice of 0.85 ms, done)
+125281.476 slow: node array made ahead, copied in 42.08 ms, 15 page faults (438462 nodes, 13 MB) [ghl-session]
+125281.574 slow: grow turn 42.27 ms, 77 page faults (a slice of 0.85 ms, done) [ghl-session]
+125281.981 slow: late frame 42.68 ms after the one before, generation 420293330522945; ran in it: node array made ahead, copied in 42.08 ms, 15 faults (438462 nodes, 13 MB); grow turn 42.27 ms, 77 faults (a slice of 0.85 ms, done)
+125409.427 slow: node array made ahead, copied in 27.77 ms, 14 page faults (453469 nodes, 13 MB) [ghl-session]
+125409.524 slow: grow turn 28.11 ms, 227 page faults (a slice of 0.85 ms, done) [ghl-session]
+125409.939 slow: late frame 28.53 ms after the one before, generation 420964419162945; ran in it: node array made ahead, copied in 27.77 ms, 14 faults (453469 nodes, 13 MB); grow turn 28.11 ms, 227 faults (a slice of 0.85 ms, done)
+125616.159 slow: node array made ahead, copied in 45.06 ms, 14 page faults (480853 nodes, 14 MB) [ghl-session]
+125616.253 slow: grow turn 45.81 ms, 674 page faults (a slice of 0.85 ms, done) [ghl-session]
+125616.674 slow: late frame 46.23 ms after the one before, generation 422189558584129; ran in it: node array made ahead, copied in 45.06 ms, 14 faults (480853 nodes, 14 MB); grow turn 45.81 ms, 674 faults (a slice of 0.85 ms, done)
+126301.623 slow: node array made ahead, copied in 45.16 ms, 15 page faults (494417 nodes, 15 MB) [ghl-session]
+126301.718 slow: grow turn 45.36 ms, 99 page faults (a slice of 0.85 ms, done) [ghl-session]
+126302.125 slow: late frame 45.77 ms after the one before, generation 431851087516481; ran in it: node array made ahead, copied in 45.16 ms, 15 faults (494417 nodes, 15 MB); grow turn 45.36 ms, 99 faults (a slice of 0.85 ms, done)
+127263.909 slow: node array made ahead, copied in 38.18 ms, 15 page faults (757787 nodes, 23 MB) [ghl-session]
+127264.006 slow: grow turn 38.36 ms, 70 page faults (a slice of 0.85 ms, done) [ghl-session]
+127264.413 slow: late frame 38.77 ms after the one before, generation 439423114859329; ran in it: node array made ahead, copied in 38.18 ms, 15 faults (757787 nodes, 23 MB); grow turn 38.36 ms, 70 faults (a slice of 0.85 ms, done)
+127461.748 slow: node array made ahead, copied in 62.09 ms, 15 page faults (877234 nodes, 26 MB) [ghl-session]
+127461.845 slow: grow turn 62.90 ms, 709 page faults (a slice of 0.85 ms, done) [ghl-session]
+127462.254 slow: late frame 63.31 ms after the one before, generation 439923478549313; ran in it: node array made ahead, copied in 62.09 ms, 15 faults (877234 nodes, 26 MB); grow turn 62.90 ms, 709 faults (a slice of 0.85 ms, done)
+127700.818 slow: node array made ahead, copied in 48.42 ms, 14 page faults (907717 nodes, 27 MB) [ghl-session]
+127700.915 slow: grow turn 48.93 ms, 387 page faults (a slice of 0.84 ms, done) [ghl-session]
+127701.330 slow: late frame 49.35 ms after the one before, generation 441287130665793; ran in it: node array made ahead, copied in 48.42 ms, 14 faults (907717 nodes, 27 MB); grow turn 48.93 ms, 387 faults (a slice of 0.84 ms, done)
+128790.578 slow: node array made ahead, copied in 51.32 ms, 15 page faults (956161 nodes, 29 MB) [ghl-session]
+128790.683 slow: grow turn 51.58 ms, 128 page faults (a slice of 0.85 ms, done) [ghl-session]
+128791.103 slow: late frame 52.01 ms after the one before, generation 458640946025281; ran in it: node array made ahead, copied in 51.32 ms, 15 faults (956161 nodes, 29 MB); grow turn 51.58 ms, 128 faults (a slice of 0.85 ms, done)
+129002.567 slow: node array made ahead, copied in 35.80 ms, 15 page faults (504236 nodes, 15 MB) [ghl-session]
+129002.667 slow: grow turn 36.04 ms, 135 page faults (a slice of 0.85 ms, done) [ghl-session]
+129003.068 slow: late frame 36.44 ms after the one before, generation 460837821797185; ran in it: node array made ahead, copied in 35.80 ms, 15 faults (504236 nodes, 15 MB); grow turn 36.04 ms, 135 faults (a slice of 0.85 ms, done)
+130854.174 slow: node array made ahead, copied in 70.11 ms, 15 page faults (1517315 nodes, 46 MB) [ghl-session]
+130854.273 slow: grow turn 70.52 ms, 269 page faults (a slice of 0.84 ms, done) [ghl-session]
+130854.673 slow: late frame 70.92 ms after the one before, generation 478258209149761; ran in it: node array made ahead, copied in 70.11 ms, 15 faults (1517315 nodes, 46 MB); grow turn 70.52 ms, 269 faults (a slice of 0.84 ms, done)
+131123.620 slow: node array made ahead, copied in 39.85 ms, 13 page faults (1756066 nodes, 53 MB) [ghl-session]
+131123.725 slow: grow turn 40.49 ms, 518 page faults (a slice of 0.84 ms, done) [ghl-session]
+131124.130 slow: late frame 40.90 ms after the one before, generation 479241756660545; ran in it: node array made ahead, copied in 39.85 ms, 13 faults (1756066 nodes, 53 MB); grow turn 40.49 ms, 518 faults (a slice of 0.84 ms, done)
+132416.682 slow: free 50.23 ms, 1928 page faults (on the freeing thread) [ghl-free]
+133993.473 slow: node array made ahead, copied in 33.57 ms, 14 page faults (291566 nodes, 8 MB) [ghl-session]
+133993.569 slow: grow turn 34.07 ms, 397 page faults (a slice of 0.85 ms, done) [ghl-session]
+133993.998 slow: late frame 34.50 ms after the one before, generation 515997013037889; ran in it: node array made ahead, copied in 33.57 ms, 14 faults (291566 nodes, 8 MB); grow turn 34.07 ms, 397 faults (a slice of 0.85 ms, done)
+134118.604 slow: node array made ahead, copied in 48.04 ms, 15 page faults (343978 nodes, 10 MB) [ghl-session]
+134118.699 slow: grow turn 48.89 ms, 775 page faults (a slice of 0.85 ms, done) [ghl-session]
+134119.122 slow: late frame 49.32 ms after the one before, generation 516478049375041; ran in it: node array made ahead, copied in 48.04 ms, 15 faults (343978 nodes, 10 MB); grow turn 48.89 ms, 775 faults (a slice of 0.85 ms, done)
+134199.998 slow: node array made ahead, copied in 42.78 ms, 14 page faults (348349 nodes, 10 MB) [ghl-session]
+134200.093 slow: grow turn 43.00 ms, 106 page faults (a slice of 0.84 ms, done) [ghl-session]
+134200.560 slow: late frame 43.47 ms after the one before, generation 516673470387009; ran in it: node array made ahead, copied in 42.78 ms, 14 faults (348349 nodes, 10 MB); grow turn 43.00 ms, 106 faults (a slice of 0.84 ms, done)
+134426.304 slow: node array made ahead, copied in 65.95 ms, 15 page faults (360925 nodes, 11 MB) [ghl-session]
+134426.537 slow: grow turn 66.88 ms, 754 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+134427.020 slow: late frame 67.36 ms after the one before, generation 517236111102785; ran in it: node array made ahead, copied in 65.95 ms, 15 faults (360925 nodes, 11 MB); grow turn 66.88 ms, 754 faults (a slice of 0.85 ms, more to do)
+134688.448 slow: node array made ahead, copied in 55.46 ms, 15 page faults (381565 nodes, 11 MB) [ghl-session]
+134688.547 slow: grow turn 55.66 ms, 99 page faults (a slice of 0.85 ms, done) [ghl-session]
+134688.967 slow: late frame 56.08 ms after the one before, generation 518159529071425; ran in it: node array made ahead, copied in 55.46 ms, 15 faults (381565 nodes, 11 MB); grow turn 55.66 ms, 99 faults (a slice of 0.85 ms, done)
+135659.809 slow: node array made ahead, copied in 51.69 ms, 15 page faults (583361 nodes, 17 MB) [ghl-session]
+135659.906 slow: grow turn 52.04 ms, 271 page faults (a slice of 0.85 ms, done) [ghl-session]
+135660.322 slow: late frame 52.46 ms after the one before, generation 530916655682369; ran in it: node array made ahead, copied in 51.69 ms, 15 faults (583361 nodes, 17 MB); grow turn 52.04 ms, 271 faults (a slice of 0.85 ms, done)
+135861.516 slow: node array made ahead, copied in 45.26 ms, 15 page faults (689146 nodes, 21 MB) [ghl-session]
+135861.618 slow: grow turn 45.37 ms, 15 page faults (a slice of 0.85 ms, done) [ghl-session]
+135862.038 slow: late frame 45.79 ms after the one before, generation 531920604287809; ran in it: node array made ahead, copied in 45.26 ms, 15 faults (689146 nodes, 21 MB); grow turn 45.37 ms, 15 faults (a slice of 0.85 ms, done)
+136020.330 slow: node array made ahead, copied in 59.38 ms, 15 page faults (696757 nodes, 21 MB) [ghl-session]
+136020.427 slow: grow turn 60.10 ms, 640 page faults (a slice of 0.84 ms, done) [ghl-session]
+136020.836 slow: late frame 60.51 ms after the one before, generation 532260980446017; ran in it: node array made ahead, copied in 59.38 ms, 15 faults (696757 nodes, 21 MB); grow turn 60.10 ms, 640 faults (a slice of 0.84 ms, done)
+136364.494 slow: node array made ahead, copied in 47.42 ms, 14 page faults (719005 nodes, 21 MB) [ghl-session]
+136364.690 slow: grow turn 48.21 ms, 586 page faults (a slice of 0.84 ms, more to do) [ghl-session]
+136365.118 slow: late frame 48.64 ms after the one before, generation 533256339116865; ran in it: node array made ahead, copied in 47.42 ms, 14 faults (719005 nodes, 21 MB); grow turn 48.21 ms, 586 faults (a slice of 0.84 ms, more to do)
+137865.587 slow: node array made ahead, copied in 58.92 ms, 15 page faults (438560 nodes, 13 MB) [ghl-session]
+137865.685 slow: grow turn 59.17 ms, 139 page faults (a slice of 0.85 ms, done) [ghl-session]
+137866.097 slow: late frame 59.58 ms after the one before, generation 553412620636993; ran in it: node array made ahead, copied in 58.92 ms, 15 faults (438560 nodes, 13 MB); grow turn 59.17 ms, 139 faults (a slice of 0.85 ms, done)
+138427.653 slow: node array made ahead, copied in 46.55 ms, 15 page faults (1167308 nodes, 35 MB) [ghl-session]
+138427.755 slow: grow turn 46.72 ms, 64 page faults (a slice of 0.84 ms, done) [ghl-session]
+138428.158 slow: late frame 47.12 ms after the one before, generation 560774194582337; ran in it: node array made ahead, copied in 46.55 ms, 15 faults (1167308 nodes, 35 MB); grow turn 46.72 ms, 64 faults (a slice of 0.84 ms, done)
+138750.130 slow: node array made ahead, copied in 46.13 ms, 14 page faults (1378426 nodes, 42 MB) [ghl-session]
+138750.225 slow: grow turn 47.02 ms, 772 page faults (a slice of 0.84 ms, done) [ghl-session]
+138750.632 slow: late frame 47.43 ms after the one before, generation 562758469473089; ran in it: node array made ahead, copied in 46.13 ms, 14 faults (1378426 nodes, 42 MB); grow turn 47.02 ms, 772 faults (a slice of 0.84 ms, done)
+139034.032 slow: node array made ahead, copied in 86.10 ms, 14 page faults (1392901 nodes, 42 MB) [ghl-session]
+139034.130 slow: grow turn 86.63 ms, 384 page faults (a slice of 0.85 ms, done) [ghl-session]
+139034.547 slow: late frame 87.05 ms after the one before, generation 563405935792961; ran in it: node array made ahead, copied in 86.10 ms, 14 faults (1392901 nodes, 42 MB); grow turn 86.63 ms, 384 faults (a slice of 0.85 ms, done)
+140824.819 slow: stride 12.78 ms, 544 page faults (2^0: 1 of 1 generations by [Host]) [ghl-session]
+141159.022 slow: table grown at once 7.64 ms, 2053 page faults (524288 to 1048576 slots, 8 MB, 393216 nodes placed) [ghl-session]
+141159.376 slow: stride 9.94 ms, 2086 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+141211.168 slow: tile table grown at once 8.98 ms, 1025 page faults (to 1048576 slots, 4 MB, 393216 tiles placed) [ghl-session]
+141211.285 slow: stride 10.28 ms, 1044 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+141282.382 slow: node array grown at once 6.40 ms, 4108 page faults (to 1048576 nodes, 32 MB, 524288 copied) [ghl-session]
+141282.503 slow: stride 7.16 ms, 4131 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+141380.127 slow: tile arrays grown at once 6.75 ms, 4623 page faults (to 1048576 tiles, 18 MB more) [ghl-session]
+141380.231 slow: stride 8.70 ms, 4652 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+141677.938 slow: node array made ahead, copied in 55.10 ms, 20 page faults (820631 nodes, 25 MB) [ghl-session]
+141678.199 slow: grow turn 55.50 ms, 143 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+141678.576 slow: late frame 55.88 ms after the one before, generation 321; ran in it: node array made ahead, copied in 55.10 ms, 20 faults (820631 nodes, 25 MB); grow turn 55.50 ms, 143 faults (a slice of 0.85 ms, more to do)
+141917.322 slow: free 5.56 ms, 0 page faults (on the freeing thread) [ghl-free]
+142108.998 slow: stride 6.43 ms, 2487 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+142159.817 slow: stride 6.31 ms, 2358 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+142188.378 slow: table grown at once 7.49 ms, 2053 page faults (524288 to 1048576 slots, 8 MB, 393216 nodes placed) [ghl-session]
+142188.887 slow: stride 9.84 ms, 2096 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+142334.031 slow: node array made ahead, copied in 48.96 ms, 21 page faults (476790 nodes, 14 MB) [ghl-session]
+142334.231 slow: grow turn 49.64 ms, 530 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+142334.611 slow: late frame 50.02 ms after the one before, generation 833; ran in it: node array made ahead, copied in 48.96 ms, 21 faults (476790 nodes, 14 MB); grow turn 49.64 ms, 530 faults (a slice of 0.85 ms, more to do)
+142762.512 slow: tile arrays grown at once 6.93 ms, 4645 page faults (to 1048576 tiles, 18 MB more) [ghl-session]
+142762.620 slow: stride 7.46 ms, 4648 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+142832.480 slow: node array made ahead, copied in 62.78 ms, 15 page faults (882990 nodes, 26 MB) [ghl-session]
+142832.689 slow: grow turn 63.35 ms, 414 page faults (a slice of 0.85 ms, more to do) [ghl-session]
+142833.097 slow: late frame 63.76 ms after the one before, generation 1089; ran in it: node array made ahead, copied in 62.78 ms, 15 faults (882990 nodes, 26 MB); grow turn 63.35 ms, 414 faults (a slice of 0.85 ms, more to do)
+142932.291 slow: free 7.20 ms, 1304 page faults (on the freeing thread) [ghl-free]
+143215.403 slow: node array made ahead, copied in 35.13 ms, 15 page faults (320477 nodes, 9 MB) [ghl-session]
+143215.650 slow: grow turn 36.22 ms, 854 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+143216.036 slow: late frame 36.61 ms after the one before, generation 1601; ran in it: node array made ahead, copied in 35.13 ms, 15 faults (320477 nodes, 9 MB); grow turn 36.22 ms, 854 faults (a slice of 0.86 ms, more to do)
+143712.713 slow: free 6.25 ms, 515 page faults (on the freeing thread) [ghl-free]
+144032.623 slow: node array made ahead, copied in 54.06 ms, 13 page faults (336433 nodes, 10 MB) [ghl-session]
+144032.869 slow: grow turn 54.67 ms, 423 page faults (a slice of 0.86 ms, more to do) [ghl-session]
+144033.255 slow: late frame 55.06 ms after the one before, generation 3393; ran in it: node array made ahead, copied in 54.06 ms, 13 faults (336433 nodes, 10 MB); grow turn 54.67 ms, 423 faults (a slice of 0.86 ms, more to do)
+145397.712 slow: free 6.15 ms, 10 page faults (on the freeing thread) [ghl-free]
+146296.929 slow: free 7.33 ms, 420 page faults (on the freeing thread) [ghl-free]
+147251.508 slow: node array made ahead, copied in 43.91 ms, 16 page faults (264455 nodes, 8 MB) [ghl-session]
+147251.608 slow: grow turn 44.10 ms, 97 page faults (a slice of 0.86 ms, done) [ghl-session]
+147252.006 slow: late frame 44.50 ms after the one before, generation 53268689811009; ran in it: node array made ahead, copied in 43.91 ms, 16 faults (264455 nodes, 8 MB); grow turn 44.10 ms, 97 faults (a slice of 0.86 ms, done)
+147267.352 slow: free 6.15 ms, 6 page faults (on the freeing thread) [ghl-free]
+148236.838 slow: free 7.80 ms, 289 page faults (on the freeing thread) [ghl-free]
+149118.458 slow: free 6.42 ms, 43 page faults (on the freeing thread) [ghl-free]
+150004.001 slow: free 7.80 ms, 354 page faults (on the freeing thread) [ghl-free]
+150797.555 slow: free 7.40 ms, 349 page faults (on the freeing thread) [ghl-free]
+151667.462 slow: free 6.06 ms, 0 page faults (on the freeing thread) [ghl-free]
+152469.766 slow: free 5.92 ms, 18 page faults (on the freeing thread) [ghl-free]
+153304.770 slow: free 6.22 ms, 24 page faults (on the freeing thread) [ghl-free]
+154078.653 slow: free 6.54 ms, 396 page faults (on the freeing thread) [ghl-free]
+154976.192 slow: free 7.60 ms, 209 page faults (on the freeing thread) [ghl-free]
+155653.524 slow: free 7.33 ms, 405 page faults (on the freeing thread) [ghl-free]
+156484.405 slow: free 6.57 ms, 8 page faults (on the freeing thread) [ghl-free]
+157239.508 slow: free 5.77 ms, 5 page faults (on the freeing thread) [ghl-free]
+157969.294 slow: free 6.74 ms, 243 page faults (on the freeing thread) [ghl-free]
+158719.938 slow: free 5.67 ms, 5 page faults (on the freeing thread) [ghl-free]
+159467.279 slow: free 7.18 ms, 461 page faults (on the freeing thread) [ghl-free]
+160184.398 slow: free 6.86 ms, 0 page faults (on the freeing thread) [ghl-free]
+160929.970 slow: free 7.19 ms, 384 page faults (on the freeing thread) [ghl-free]
+161681.954 slow: free 7.05 ms, 0 page faults (on the freeing thread) [ghl-free]
+162478.560 slow: free 5.54 ms, 7 page faults (on the freeing thread) [ghl-free]
+163120.853 slow: free 5.66 ms, 266 page faults (on the freeing thread) [ghl-free]
+163877.116 slow: free 5.67 ms, 5 page faults (on the freeing thread) [ghl-free]
+164637.878 slow: free 6.69 ms, 0 page faults (on the freeing thread) [ghl-free]
+165408.224 slow: free 5.79 ms, 0 page faults (on the freeing thread) [ghl-free]
+166188.681 slow: free 5.57 ms, 26 page faults (on the freeing thread) [ghl-free]
+166922.266 slow: free 6.72 ms, 350 page faults (on the freeing thread) [ghl-free]
+167700.428 slow: free 5.91 ms, 7 page faults (on the freeing thread) [ghl-free]
+168523.029 slow: free 5.47 ms, 0 page faults (on the freeing thread) [ghl-free]
+169155.967 slow: free 5.42 ms, 5 page faults (on the freeing thread) [ghl-free]
+169975.887 slow: free 7.55 ms, 401 page faults (on the freeing thread) [ghl-free]
+170631.084 slow: free 5.81 ms, 21 page faults (on the freeing thread) [ghl-free]
+171313.948 slow: free 5.51 ms, 0 page faults (on the freeing thread) [ghl-free]
+171957.964 slow: free 6.65 ms, 0 page faults (on the freeing thread) [ghl-free]
+172649.458 slow: free 5.51 ms, 20 page faults (on the freeing thread) [ghl-free]
+173371.105 slow: free 7.38 ms, 415 page faults (on the freeing thread) [ghl-free]
+174015.241 slow: free 5.60 ms, 5 page faults (on the freeing thread) [ghl-free]
+174719.600 slow: free 5.39 ms, 1 page faults (on the freeing thread) [ghl-free]
+175364.415 slow: free 6.82 ms, 0 page faults (on the freeing thread) [ghl-free]
+176097.343 slow: free 5.40 ms, 8 page faults (on the freeing thread) [ghl-free]
+176782.302 slow: free 5.99 ms, 29 page faults (on the freeing thread) [ghl-free]
+177421.982 slow: free 6.68 ms, 0 page faults (on the freeing thread) [ghl-free]
+178156.607 slow: free 5.59 ms, 4 page faults (on the freeing thread) [ghl-free]
+178823.033 slow: free 5.41 ms, 3 page faults (on the freeing thread) [ghl-free]
+179502.694 slow: free 5.83 ms, 0 page faults (on the freeing thread) [ghl-free]
+180198.868 slow: free 5.63 ms, 0 page faults (on the freeing thread) [ghl-free]
+180926.292 slow: free 5.85 ms, 431 page faults (on the freeing thread) [ghl-free]
+181635.188 slow: free 5.34 ms, 17 page faults (on the freeing thread) [ghl-free]
+182295.573 slow: free 5.48 ms, 4 page faults (on the freeing thread) [ghl-free]
+183001.120 slow: free 5.08 ms, 0 page faults (on the freeing thread) [ghl-free]
+183719.130 slow: free 5.34 ms, 24 page faults (on the freeing thread) [ghl-free]
+184447.670 slow: free 6.25 ms, 363 page faults (on the freeing thread) [ghl-free]
+185157.412 slow: free 5.63 ms, 3 page faults (on the freeing thread) [ghl-free]
+185767.551 slow: free 5.41 ms, 0 page faults (on the freeing thread) [ghl-free]
+186467.805 slow: free 7.06 ms, 422 page faults (on the freeing thread) [ghl-free]
+187268.773 slow: free 5.80 ms, 29 page faults (on the freeing thread) [ghl-free]
+188143.256 slow: free 6.66 ms, 488 page faults (on the freeing thread) [ghl-free]
+188875.048 slow: free 5.94 ms, 0 page faults (on the freeing thread) [ghl-free]

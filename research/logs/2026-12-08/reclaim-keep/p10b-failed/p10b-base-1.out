@@ -1,0 +1,3 @@
+reclaimbench: 20 s a run, timed once settled (a second of play and two strides of 2^30 generations), a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut cell by cell on the session's thread, the session's thread at priority Mmcss
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | generation still ms: p99 / longest | over 20 ms | frames repeated / missed | reclaims whole / in parts | nodes at the end | step at the end | priority (GetThreadPriority) | view, frames, timed
+logs: C:\git\rust\hutton32-gpu\research\logs\2026-12-08\reclaim-keep\p10b-base-1.tsv

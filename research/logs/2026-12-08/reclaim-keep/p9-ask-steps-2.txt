@@ -1,0 +1,6 @@
+reclaimbench: 20 s a run after a second of play, a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut on the session's thread, the session's thread at priority AboveNormal
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | generation still ms: p99 / longest | over 20 ms | frames repeated / missed | reclaims whole / in parts | nodes at the end | step at the end | priority (GetThreadPriority)
+Life soup 512x512 | recursion | max | 1.0 | 452 | 1.707e13 | Host | 2.21 / 2.46 / 23.80 | 2 of 9048 | 0 | 23.8, 17.8, 7.9 | 2.46 / 23.80 | 1 | 4 / 0 | 2 / 2 | 8975560 | 1073741824 | above (1)
+Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 454 | 1.216e13 | Host | 2.19 / 2.78 / 5.31 | 0 of 9089 | 0 | 5.3, 4.7, 4.7 | 3.21 / 7.01 | 0 | 44 / 0 | 34 / 34 | 1157434 | 1073741824 | above (1)
+Life soup 2560x1440 | recursion | max | 3.2 | 448 | 1.877e13 | Host | 2.24 / 2.45 / 4.09 | 0 of 8965 | 0 | 4.1, 3.5, 3.3 | 2.45 / 16.64 | 0 | 10 / 0 | 2 / 2 | 7636548 | 1073741824 | above (1)
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.2 | 451 | 1.518e13 | Host | 2.20 / 2.72 / 4.60 | 0 of 9030 | 0 | 4.6, 4.4, 4.4 | 2.91 / 11.70 | 0 | 104 / 0 | 33 / 33 | 897914 | 1073741824 | above (1)

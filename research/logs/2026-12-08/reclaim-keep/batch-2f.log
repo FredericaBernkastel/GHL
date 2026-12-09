@@ -1,0 +1,30 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 02:07:23 latency-busy5
+   test a_growing_memo_holds_no_frame_up_on_a_busy_machine ... a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads: 381 frames/s, 1.627e13 generations/s; frame gaps 2.29 / 10.52 / 15.25 ms; the generation still for 2.29 / 10.52 / 15.25 ms, 3 frames repeated it; 0 frames missed; 1 reclaims
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads: 399 frames/s, 1.148e13 generations/s; frame gaps 2.25 / 9.43 / 17.19 ms; the generation still for 2.25 / 9.43 / 17.19 ms, 25 frames repeated it; 0 frames missed; 22 reclaims
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads: 380 frames/s, 1.789e13 generations/s; frame gaps 2.34 / 10.18 / 34.32 ms; the generation still for 2.34 / 10.18 / 34.32 ms, 6 frames repeated it; 0 frames missed; 1 reclaims
+   test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 49.70s
+   exit 101, 50 s
+== 02:08:16 latency-quiet5
+   test a_growing_memo_holds_no_frame_up ... a soup of Life, 512 x 512, the memory limit as it is: 453 frames/s, 1.941e13 generations/s; frame gaps 2.21 / 2.46 / 4.69 ms; the generation still for 2.21 / 2.46 / 9.19 ms, 5 frames repeated it; 0 frames missed; 2 reclaims
+   a soup of Life, 512 x 512, a memory limit of 1024 MB: 456 frames/s, 1.342e13 generations/s; frame gaps 2.19 / 2.69 / 4.46 ms; the generation still for 2.19 / 2.94 / 7.24 ms, 28 frames repeated it; 0 frames missed; 26 reclaims
+   a soup of Life, 2560 x 1440, the memory limit as it is: 450 frames/s, 2.270e13 generations/s; frame gaps 2.22 / 2.44 / 3.94 ms; the generation still for 2.22 / 2.44 / 16.25 ms, 10 frames repeated it; 0 frames missed; 2 reclaims
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB: 452 frames/s, 1.608e13 generations/s; frame gaps 2.20 / 2.72 / 5.69 ms; the generation still for 2.20 / 2.98 / 11.31 ms, 76 frames repeated it; 0 frames missed; 25 reclaims
+   test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 68.24s
+   exit 0, 68 s
+== 02:09:27 app5-512
+   exit 0, 63 s
+== 02:10:33 app5-512-1gb
+   exit 0, 63 s
+== 02:11:39 app5-2560x1440
+   exit 0, 63 s
+== 02:12:45 app5-2560x1440-1gb
+   exit 0, 63 s
+== 02:13:51 app5-load-512 (loaded)
+   exit 0, 69 s
+== 02:15:03 app5-load-512-1gb (loaded)
+   exit 0, 68 s
+== 02:16:14 app5-load-2560x1440 (loaded)
+   exit 0, 68 s
+== 02:17:25 app5-load-2560x1440-1gb (loaded)
+   exit 0, 75 s

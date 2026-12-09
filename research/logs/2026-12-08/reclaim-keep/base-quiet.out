@@ -1,0 +1,7 @@
+reclaimbench: 45 s a run after a second of play, a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut on the session's thread
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | reclaims whole / in parts | nodes at the end | step at the end
+Life soup 512x512 | recursion | max | 1.0 | 452 | 1.633e13 | Host | 2.19 / 3.02 / 22.20 | 4 of 20318 | 0 | 22.2, 16.4, 15.9 | 8 / 8 | 4450844 | 1073741824
+Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 453 | 1.146e13 | Host | 2.19 / 3.30 / 6.45 | 0 of 20372 | 0 | 6.5, 5.4, 5.3 | 80 / 80 | 679732 | 1073741824
+Life soup 2560x1440 | recursion | max | 2.9 | 449 | 2.007e13 | Host | 2.20 / 2.65 / 11.94 | 0 of 20197 | 0 | 11.9, 10.9, 10.9 | 8 / 8 | 4870601 | 1073741824
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 2.8 | 443 | 1.391e13 | Host | 2.20 / 3.79 / 41.76 | 9 of 19923 | 1 | 41.8, 33.8, 29.4 | 88 / 88 | 51727 | 1073741824
+logs: C:\git\rust\hutton32-gpu\research\logs\2026-12-08\reclaim-keep\base-quiet.tsv

@@ -1,0 +1,25 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 07:40:19 p9e-view-1
+   Life soup 2560x1440 | recursion | max | 3.1 | 481 | 2.679e13 | Host | 2.17 / 2.31 / 18.01 | 1 of 9614 | 0 | 18.0, 5.6, 5.3 | 2.31 / 26.51 | 1 | 18 / 0 | 4 / 4 | 2164827 | 1073741824 | mmcss (9) | 2560x1440, device, settled
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.1 | 470 | 1.688e13 | Host | 2.17 / 3.20 / 6.52 | 0 of 9400 | 0 | 6.5, 6.5, 6.0 | 3.21 / 14.90 | 0 | 127 / 0 | 38 / 38 | 519118 | 1073741824 | mmcss (9) | 2560x1440, device, settled
+   exit 0, 47 s
+== 07:41:09 p9e-warm-1
+   Life soup 2560x1440 | recursion | max | 2.0 | 467 | 2.538e13 | Host | 2.18 / 3.13 / 7.50 | 0 of 9347 | 0 | 7.5, 5.8, 5.8 | 2.35 / 256.12 | 8 | 359 / 0 | 4 / 4 | 697351 | 1073741824 | mmcss (9) | 2560x1440, device, after 2 s
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 2.0 | 462 | 1.622e13 | Host | 2.17 / 3.44 / 6.54 | 0 of 9233 | 0 | 6.5, 6.5, 6.2 | 3.64 / 133.75 | 19 | 456 / 0 | 38 / 38 | 245381 | 1073741824 | mmcss (9) | 2560x1440, device, after 2 s
+   exit 0, 45 s
+== 07:41:57 p9e-small-1
+   Life soup 2560x1440 | recursion | max | 3.3 | 457 | 2.558e13 | Host | 2.19 / 2.40 / 10.99 | 0 of 9135 | 0 | 11.0, 4.4, 4.2 | 2.41 / 13.15 | 0 | 14 / 0 | 3 / 3 | 9303677 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.2 | 452 | 1.618e13 | Host | 2.19 / 2.79 / 5.15 | 0 of 9044 | 0 | 5.1, 4.7, 4.6 | 3.25 / 12.39 | 0 | 118 / 0 | 36 / 36 | 667559 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   exit 0, 47 s
+== 07:42:46 p9e-small-2
+   Life soup 2560x1440 | recursion | max | 3.3 | 456 | 2.533e13 | Host | 2.19 / 2.40 / 12.23 | 1 of 9129 | 0 | 12.2, 9.3, 3.9 | 2.40 / 15.72 | 0 | 18 / 0 | 4 / 4 | 1061132 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.3 | 452 | 1.616e13 | Host | 2.19 / 2.81 / 5.58 | 0 of 9037 | 0 | 5.6, 5.3, 5.2 | 3.26 / 12.35 | 0 | 118 / 0 | 36 / 36 | 447993 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   exit 0, 47 s
+== 07:43:36 p9e-warm-2
+   Life soup 2560x1440 | recursion | max | 2.0 | 463 | 2.536e13 | Host | 2.18 / 3.13 / 7.18 | 0 of 9254 | 0 | 7.2, 6.4, 4.3 | 2.33 / 335.36 | 7 | 338 / 0 | 3 / 3 | 9043664 | 1073741824 | mmcss (9) | 2560x1440, device, after 2 s
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 2.0 | 459 | 1.611e13 | Host | 2.17 / 3.39 / 6.51 | 0 of 9191 | 0 | 6.5, 6.4, 5.8 | 3.42 / 197.57 | 12 | 467 / 0 | 36 / 36 | 985454 | 1073741824 | mmcss (9) | 2560x1440, device, after 2 s
+   exit 0, 45 s
+== 07:44:24 p9e-view-2
+   Life soup 2560x1440 | recursion | max | 3.1 | 481 | 2.652e13 | Host | 2.17 / 2.33 / 7.76 | 0 of 9613 | 0 | 7.8, 7.0, 6.1 | 2.32 / 14.70 | 0 | 16 / 0 | 4 / 4 | 2860497 | 1073741824 | mmcss (9) | 2560x1440, device, settled
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.1 | 469 | 1.679e13 | Host | 2.17 / 3.08 / 6.19 | 0 of 9374 | 0 | 6.2, 5.6, 5.5 | 3.11 / 12.76 | 0 | 119 / 0 | 38 / 38 | 376151 | 1073741824 | mmcss (9) | 2560x1440, device, settled
+   exit 0, 47 s

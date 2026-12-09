@@ -1,0 +1,7 @@
+reclaimbench: 45 s a run after a second of play, a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut on the session's thread
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | reclaims whole / in parts | nodes at the end | step at the end
+Life soup 512x512 | recursion | max | 1.0 | 81 | 4.223e12 | Host | 10.69 / 34.26 / 71.57 | 1592 of 3630 | 17 | 71.6, 64.8, 58.7 | 1 / 1 | 1612638 | 1073741824
+Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 86 | 2.771e12 | Host | 9.84 / 33.25 / 43.98 | 1597 of 3855 | 5 | 44.0, 43.4, 41.6 | 14 / 14 | 724663 | 1073741824
+Life soup 2560x1440 | recursion | max | 4.0 | 82 | 4.847e12 | Host | 10.35 / 33.75 / 71.16 | 1594 of 3673 | 16 | 71.2, 70.5, 68.2 | 1 / 1 | 7088729 | 1073741824
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 4.0 | 85 | 3.459e12 | Host | 9.79 / 32.35 / 37.64 | 1590 of 3803 | 0 | 37.6, 36.7, 35.6 | 12 / 12 | 835397 | 1073741824
+logs: C:\git\rust\hutton32-gpu\research\logs\2026-12-08\reclaim-keep\base-load.tsv

@@ -1,0 +1,25 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 08:28:05 app10-load-2560x1440-1gb-cap-1 (loaded)
+   exit 0, 70 s
+== 08:29:18 app10-load-2560x1440-1gb-nocap-1 (loaded)
+   exit 0, 73 s
+== 08:30:34 app10-load-2560x1440-1gb-above-1 (loaded)
+   exit 0, 70 s
+== 08:31:48 app10-load-2560x1440-1gb-nocap-2 (loaded)
+   exit 0, 67 s
+== 08:32:58 app10-load-2560x1440-1gb-above-2 (loaded)
+   exit 0, 65 s
+== 08:34:06 app10-load-2560x1440-1gb-cap-2 (loaded)
+   exit 0, 68 s
+== 08:35:17 app10-load-2560x1440-1gb-above-3 (loaded)
+   exit 0, 73 s
+== 08:36:33 app10-load-2560x1440-1gb-cap-3 (loaded)
+   exit 0, 68 s
+== 08:37:45 app10-load-2560x1440-1gb-nocap-3 (loaded)
+   exit 0, 70 s
+== 08:38:58 app10-load-2560x1440-1gb-cap-4 (loaded)
+   exit 0, 71 s
+== 08:40:12 app10-load-2560x1440-1gb-nocap-4 (loaded)
+   exit 0, 73 s
+== 08:41:27 app10-load-2560x1440-1gb-above-4 (loaded)
+   exit 0, 67 s

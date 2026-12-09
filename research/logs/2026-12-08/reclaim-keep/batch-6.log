@@ -1,0 +1,72 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 04:06:55 p6-above-1
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 389 frames/s, 1.557e13 generations/s; frame gaps 2.32 / 7.27 / 52.57 ms
+   1131.593 slow: late frame 95.92 ms after the one before, generation 176919724519169; ran in it: cut 93.76 ms, 0 faults (262144 pixels at level 0); the thread ran 0.61 ms of it
+   1410.264 slow: late frame 49.86 ms after the one before, generation 178115872911105; ran in it: stride 1.84 ms, 0 faults (2^30: 1073741824 of 1073741824 generations by [Host], past the deadline); cut 45.31 ms, 0 faults (262144 pixels at level 0); the thread ran 1.20 ms of it
+   exit 101, 16 s
+== 04:07:13 p6-critical-1
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 364 frames/s, 1.689e13 generations/s; frame gaps 2.27 / 12.35 / 16.27 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 386 frames/s, 1.086e13 generations/s; frame gaps 2.25 / 10.76 / 17.00 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 358 frames/s, 1.969e13 generations/s; frame gaps 2.27 / 12.95 / 17.02 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 375 frames/s, 1.293e13 generations/s; frame gaps 2.26 / 11.93 / 17.15 ms
+   exit 0, 68 s
+== 04:08:25 p6-mmcss-1
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 351 frames/s, 1.641e13 generations/s; frame gaps 2.26 / 13.62 / 18.19 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 385 frames/s, 1.095e13 generations/s; frame gaps 2.25 / 11.20 / 17.17 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 352 frames/s, 1.932e13 generations/s; frame gaps 2.27 / 13.21 / 18.16 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 377 frames/s, 1.309e13 generations/s; frame gaps 2.26 / 11.64 / 17.15 ms
+   exit 0, 69 s
+== 04:09:37 p6-above-2
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 356 frames/s, 1.664e13 generations/s; frame gaps 2.26 / 13.17 / 18.20 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 377 frames/s, 1.075e13 generations/s; frame gaps 2.25 / 11.29 / 17.65 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 355 frames/s, 1.948e13 generations/s; frame gaps 2.27 / 12.36 / 17.23 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 370 frames/s, 1.284e13 generations/s; frame gaps 2.26 / 12.25 / 16.74 ms
+   exit 0, 68 s
+== 04:10:49 p6-critical-2
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 363 frames/s, 1.713e13 generations/s; frame gaps 2.26 / 11.62 / 18.14 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 385 frames/s, 1.082e13 generations/s; frame gaps 2.25 / 10.83 / 18.22 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 362 frames/s, 1.966e13 generations/s; frame gaps 2.27 / 13.07 / 18.19 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 371 frames/s, 1.308e13 generations/s; frame gaps 2.26 / 12.01 / 17.21 ms
+   exit 0, 68 s
+== 04:12:00 p6-mmcss-2
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 351 frames/s, 1.634e13 generations/s; frame gaps 2.26 / 13.79 / 17.26 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 379 frames/s, 1.077e13 generations/s; frame gaps 2.25 / 11.98 / 18.17 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 351 frames/s, 1.947e13 generations/s; frame gaps 2.27 / 13.65 / 18.21 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 378 frames/s, 1.308e13 generations/s; frame gaps 2.26 / 11.28 / 17.03 ms
+   exit 0, 69 s
+== 04:13:12 p6-above-3
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 359 frames/s, 1.687e13 generations/s; frame gaps 2.26 / 13.16 / 18.25 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 379 frames/s, 1.065e13 generations/s; frame gaps 2.25 / 11.81 / 17.13 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 354 frames/s, 1.956e13 generations/s; frame gaps 2.27 / 13.20 / 18.22 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 376 frames/s, 1.301e13 generations/s; frame gaps 2.26 / 11.86 / 18.05 ms
+   exit 0, 68 s
+== 04:14:24 p6-critical-3
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 357 frames/s, 1.671e13 generations/s; frame gaps 2.26 / 13.24 / 17.20 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 380 frames/s, 1.080e13 generations/s; frame gaps 2.25 / 12.13 / 17.11 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 366 frames/s, 2.013e13 generations/s; frame gaps 2.26 / 12.82 / 18.15 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 378 frames/s, 1.327e13 generations/s; frame gaps 2.26 / 11.72 / 18.20 ms
+   exit 0, 68 s
+== 04:15:35 p6-mmcss-3
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 351 frames/s, 1.644e13 generations/s; frame gaps 2.26 / 13.22 / 16.87 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 382 frames/s, 1.089e13 generations/s; frame gaps 2.25 / 11.46 / 17.21 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 363 frames/s, 1.997e13 generations/s; frame gaps 2.27 / 12.59 / 18.24 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 377 frames/s, 1.308e13 generations/s; frame gaps 2.26 / 12.19 / 16.29 ms
+   exit 0, 69 s
+== 04:16:47 p6-above-4
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 354 frames/s, 1.642e13 generations/s; frame gaps 2.26 / 13.30 / 18.31 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 384 frames/s, 1.096e13 generations/s; frame gaps 2.25 / 11.18 / 16.19 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 363 frames/s, 1.985e13 generations/s; frame gaps 2.26 / 13.10 / 18.24 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 372 frames/s, 1.303e13 generations/s; frame gaps 2.26 / 12.99 / 17.24 ms
+   exit 0, 68 s
+== 04:17:59 p6-critical-4
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 345 frames/s, 1.616e13 generations/s; frame gaps 2.26 / 14.28 / 17.86 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 383 frames/s, 1.087e13 generations/s; frame gaps 2.25 / 11.35 / 17.55 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 349 frames/s, 1.924e13 generations/s; frame gaps 2.27 / 13.20 / 18.17 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread TimeCritical (GetThreadPriority 15): 374 frames/s, 1.305e13 generations/s; frame gaps 2.26 / 11.52 / 18.21 ms
+   exit 0, 68 s
+== 04:19:10 p6-mmcss-4
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 360 frames/s, 1.684e13 generations/s; frame gaps 2.26 / 13.21 / 17.70 ms
+   a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 384 frames/s, 1.092e13 generations/s; frame gaps 2.25 / 10.91 / 16.45 ms
+   a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 346 frames/s, 1.967e13 generations/s; frame gaps 2.27 / 13.23 / 18.71 ms
+   a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 371 frames/s, 1.318e13 generations/s; frame gaps 2.26 / 12.18 / 17.25 ms
+   exit 0, 69 s

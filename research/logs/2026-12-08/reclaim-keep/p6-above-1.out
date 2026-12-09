@@ -1,0 +1,28 @@
+
+running 1 test
+test a_growing_memo_holds_no_frame_up_on_a_busy_machine ... a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): 389 frames/s, 1.557e13 generations/s; frame gaps 2.32 / 7.27 / 52.57 ms; the generation still for 2.32 / 7.62 / 405.86 ms, 147 frames repeated it; 0 frames missed; 1 reclaims
+FAILED
+
+failures:
+
+failures:
+    a_growing_memo_holds_no_frame_up_on_a_busy_machine
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 15.58s
+
+
+--- stderr ---
+     0.000 slow: free 5.50 ms, 0 page faults (on the freeing thread) [ghl-free]
+   853.983 slow: cut 5.35 ms, 0 page faults (262144 pixels at level 0) [ghl-session]
+  1006.502 slow: cut 14.16 ms, 0 page faults (262144 pixels at level 0) [ghl-session]
+  1131.340 slow: cut 93.76 ms, 0 page faults (262144 pixels at level 0) [ghl-session]
+  1131.593 slow: late frame 95.92 ms after the one before, generation 176919724519169; ran in it: cut 93.76 ms, 0 faults (262144 pixels at level 0); the thread ran 0.61 ms of it
+  1217.725 slow: cut 9.14 ms, 0 page faults (262144 pixels at level 0) [ghl-session]
+  1408.595 slow: cut 45.31 ms, 0 page faults (262144 pixels at level 0) [ghl-session]
+  1410.264 slow: late frame 49.86 ms after the one before, generation 178115872911105; ran in it: stride 1.84 ms, 0 faults (2^30: 1073741824 of 1073741824 generations by [Host], past the deadline); cut 45.31 ms, 0 faults (262144 pixels at level 0); the thread ran 1.20 ms of it
+  2444.492 slow: stride 9.41 ms, 4044 page faults (2^30: 1073741824 of 1073741824 generations by [Host], past the deadline) [ghl-session]
+  2491.171 slow: free 58.74 ms, 5748 page faults (on the freeing thread) [ghl-free]
+
+thread 'a_growing_memo_holds_no_frame_up_on_a_busy_machine' (16556) panicked at ghl\tests\latency.rs:291:7:
+a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread AboveNormal (GetThreadPriority 1): a frame came 52.57 ms after the one before
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

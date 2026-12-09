@@ -1,0 +1,18 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 08:43:44 p10b-base-1
+   Life soup 512x512 | recursion | max | 1.0 | 453 | 1.883e13 | Host | 2.20 / 2.55 / 13.23 | 1 of 9053 | 0 | 13.2, 7.2, 5.9 | 2.55 / 13.23 | 0 | 6 / 1 | 3 / 3 | 1451722 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 458 | 1.271e13 | Host | 2.18 / 2.71 / 7.81 | 0 of 9159 | 0 | 7.8, 5.5, 5.5 | 3.08 / 7.81 | 0 | 48 / 0 | 36 / 36 | 63415 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 512x512 | every engine | max | 1.0 | 467 | 2.018e13 | Host | 2.18 / 2.36 / 10.68 | 0 of 9332 | 0 | 10.7, 4.4, 3.8 | 2.35 / 10.68 | 0 | 6 / 0 | 3 / 3 | 7017698 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | recursion | max | 3.2 | 456 | 2.428e13 | Host | 2.19 / 2.39 / 10.80 | 0 of 9116 | 0 | 10.8, 10.3, 4.9 | 2.39 / 16.40 | 0 | 14 / 0 | 3 / 3 | 7778386 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.1 | 455 | 1.616e13 | Host | 2.19 / 2.60 / 4.58 | 0 of 9094 | 0 | 4.6, 4.5, 4.3 | 2.93 / 11.42 | 0 | 107 / 0 | 35 / 35 | 600385 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | every engine | max | 1.0 | 462 | 2.533e13 | Host | 2.19 / 2.31 / 9.09 | 0 of 9244 | 0 | 9.1, 6.6, 4.9 | 2.31 / 11.64 | 0 | 11 / 0 | 3 / 3 | 2532347 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   exit 0, 131 s
+== 08:45:58 p10b-cap-1
+   Life soup 512x512 | recursion | max | 1.0 | 459 | 2.015e13 | Host | 2.19 / 2.39 / 7.71 | 0 of 9184 | 0 | 7.7, 4.5, 3.5 | 2.38 / 8.12 | 0 | 6 / 0 | 3 / 3 | 3772008 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 512x512 | recursion, memo 1024 MB | max | 1.0 | 454 | 1.263e13 | Host | 2.19 / 2.73 / 6.83 | 0 of 9087 | 0 | 6.8, 6.7, 4.7 | 3.16 / 7.42 | 0 | 46 / 0 | 35 / 35 | 462195 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 512x512 | every engine | max | 1.0 | 459 | 2.025e13 | Host | 2.19 / 2.33 / 9.96 | 0 of 9183 | 0 | 10.0, 9.7, 4.3 | 2.33 / 9.96 | 0 | 6 / 0 | 3 / 3 | 3660392 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | recursion | max | 3.1 | 453 | 2.416e13 | Host | 2.20 / 2.38 / 12.62 | 1 of 9065 | 0 | 12.6, 8.6, 5.1 | 2.38 / 13.44 | 0 | 13 / 0 | 3 / 3 | 8909638 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.1 | 452 | 1.591e13 | Host | 2.20 / 2.62 / 5.19 | 0 of 9050 | 0 | 5.2, 5.0, 5.0 | 2.98 / 11.16 | 0 | 107 / 0 | 35 / 35 | 386496 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   Life soup 2560x1440 | every engine | max | 1.5 | 456 | 2.500e13 | Host | 2.20 / 2.33 / 6.54 | 0 of 9131 | 0 | 6.5, 5.7, 4.6 | 2.33 / 10.91 | 0 | 11 / 0 | 3 / 3 | 2557148 | 1073741824 | mmcss (9) | 512x512, cells, settled
+   exit 0, 131 s
+== 08:48:12 p10b-cap-2

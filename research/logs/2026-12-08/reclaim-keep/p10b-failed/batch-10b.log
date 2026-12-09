@@ -1,0 +1,9 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 08:42:41 p10b-base-1
+   exit 0, 0 s
+== 08:42:44 p10b-cap-1
+   exit 0, 0 s
+== 08:42:47 p10b-cap-2
+   exit 0, 0 s
+== 08:42:50 p10b-base-2
+   exit 0, 0 s

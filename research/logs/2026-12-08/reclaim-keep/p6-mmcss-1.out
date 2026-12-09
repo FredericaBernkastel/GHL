@@ -1,0 +1,59 @@
+
+running 1 test
+test a_growing_memo_holds_no_frame_up_on_a_busy_machine ... a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 351 frames/s, 1.641e13 generations/s; frame gaps 2.26 / 13.62 / 18.19 ms; the generation still for 2.26 / 13.63 / 345.81 ms, 111 frames repeated it; 0 frames missed; 1 reclaims
+a soup of Life, 512 x 512, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 385 frames/s, 1.095e13 generations/s; frame gaps 2.25 / 11.20 / 17.17 ms; the generation still for 2.25 / 13.02 / 72.98 ms, 129 frames repeated it; 0 frames missed; 21 reclaims
+a soup of Life, 2560 x 1440, the memory limit as it is beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 352 frames/s, 1.932e13 generations/s; frame gaps 2.27 / 13.21 / 18.16 ms; the generation still for 2.27 / 13.21 / 343.94 ms, 195 frames repeated it; 0 frames missed; 2 reclaims
+a soup of Life, 2560 x 1440, a memory limit of 1024 MB beside 4 busy threads, the session's thread Mmcss (GetThreadPriority 9): 377 frames/s, 1.309e13 generations/s; frame gaps 2.26 / 11.64 / 17.15 ms; the generation still for 2.26 / 13.15 / 42.68 ms, 153 frames repeated it; 0 frames missed; 20 reclaims
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 69.31s
+
+
+--- stderr ---
+     0.000 slow: stride 6.44 ms, 533 page faults (2^6: 64 of 64 generations by [Host]) [ghl-session]
+ 10029.924 slow: stride 8.82 ms, 3873 page faults (2^30: 1073741824 of 1073741824 generations by [Host], past the deadline) [ghl-session]
+ 10056.126 slow: free 38.21 ms, 5408 page faults (on the freeing thread) [ghl-free]
+ 18144.453 slow: free 5.05 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 20312.193 slow: free 5.87 ms, 559 page faults (on the freeing thread) [ghl-free]
+ 22923.564 slow: free 5.07 ms, 418 page faults (on the freeing thread) [ghl-free]
+ 25536.637 slow: free 5.18 ms, 0 page faults (on the freeing thread) [ghl-free]
+ 26427.748 slow: free 6.29 ms, 599 page faults (on the freeing thread) [ghl-free]
+ 27317.130 slow: free 5.70 ms, 217 page faults (on the freeing thread) [ghl-free]
+ 29941.824 slow: free 5.78 ms, 271 page faults (on the freeing thread) [ghl-free]
+ 31110.844 slow: stride 14.15 ms, 735 page faults (2^0: 1 of 1 generations by [Host]) [ghl-session]
+ 31289.987 slow: stride 5.36 ms, 85 page faults (2^6: 0 of 64 generations by [], past the deadline) [ghl-session]
+ 31351.074 slow: node array grown at once 5.18 ms, 2061 page faults (to 524288 nodes, 16 MB, 262144 copied) [ghl-session]
+ 31351.173 slow: stride 6.17 ms, 2073 page faults (2^6: 0 of 64 generations by [], past the deadline) [ghl-session]
+ 31679.658 slow: stride 5.33 ms, 65 page faults (2^6: 0 of 64 generations by [], past the deadline) [ghl-session]
+ 32991.322 slow: stride 5.33 ms, 49 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 33031.909 slow: stride 5.08 ms, 48 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 33043.601 slow: stride 5.02 ms, 54 page faults (2^8: 256 of 256 generations by [Host], past the deadline) [ghl-session]
+ 34103.559 slow: stride 5.30 ms, 80 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 34861.923 slow: free 5.47 ms, 96 page faults (on the freeing thread) [ghl-free]
+ 34885.965 slow: stride 5.29 ms, 80 page faults (2^10: 0 of 1024 generations by [], past the deadline) [ghl-session]
+ 39717.446 slow: free 31.28 ms, 5625 page faults (on the freeing thread) [ghl-free]
+ 39722.887 slow: free 5.32 ms, 614 page faults (on the freeing thread) [ghl-free]
+ 47485.933 slow: stride 8.20 ms, 3122 page faults (2^30: 1073741824 of 1073741824 generations by [Host], past the deadline) [ghl-session]
+ 47504.828 slow: free 30.40 ms, 7779 page faults (on the freeing thread) [ghl-free]
+ 50218.181 slow: stride 13.43 ms, 578 page faults (2^0: 1 of 1 generations by [Host]) [ghl-session]
+ 50383.795 slow: stride 5.32 ms, 74 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 50474.121 slow: stride 5.15 ms, 71 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 50602.780 slow: table grown at once 9.57 ms, 2053 page faults (524288 to 1048576 slots, 8 MB, 393216 nodes placed) [ghl-session]
+ 50603.131 slow: stride 10.58 ms, 2054 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 50673.617 slow: tile table grown at once 17.64 ms, 1025 page faults (to 1048576 slots, 4 MB, 393216 tiles placed) [ghl-session]
+ 50673.723 slow: stride 18.34 ms, 1026 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 50743.673 slow: node array grown at once 5.95 ms, 4112 page faults (to 1048576 nodes, 32 MB, 524288 copied) [ghl-session]
+ 50743.774 slow: stride 7.45 ms, 4155 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 50850.673 slow: tile arrays grown at once 6.84 ms, 4639 page faults (to 1048576 tiles, 18 MB more) [ghl-session]
+ 50850.782 slow: stride 7.01 ms, 4641 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 51564.506 slow: stride 5.17 ms, 75 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 51690.618 slow: table grown at once 11.26 ms, 2053 page faults (524288 to 1048576 slots, 8 MB, 393216 nodes placed) [ghl-session]
+ 51690.981 slow: stride 14.65 ms, 2103 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 52516.711 slow: stride 5.07 ms, 50 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 52708.038 slow: stride 5.10 ms, 103 page faults (2^8: 0 of 256 generations by [], past the deadline) [ghl-session]
+ 53608.213 slow: stride 5.07 ms, 81 page faults (2^10: 0 of 1024 generations by [], past the deadline) [ghl-session]
+ 53688.629 slow: stride 5.16 ms, 88 page faults (2^10: 0 of 1024 generations by [], past the deadline) [ghl-session]
+ 55702.822 slow: free 5.52 ms, 309 page faults (on the freeing thread) [ghl-free]
+ 58947.432 slow: free 5.19 ms, 522 page faults (on the freeing thread) [ghl-free]
+ 60587.092 slow: free 6.23 ms, 291 page faults (on the freeing thread) [ghl-free]
+ 62656.140 slow: free 5.31 ms, 0 page faults (on the freeing thread) [ghl-free]

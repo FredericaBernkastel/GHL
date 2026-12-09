@@ -1,0 +1,9 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 07:35:29 app9d-load-2560x1440-1gb-1 (loaded)
+   exit 0, 69 s
+== 07:36:41 app9d-load-2560x1440-1gb-slow-1 (loaded)
+   exit 0, 68 s
+== 07:37:52 app9d-load-2560x1440-1gb-2 (loaded)
+   exit 0, 69 s
+== 07:39:04 app9d-load-2560x1440-1gb-slow-2 (loaded)
+   exit 0, 69 s

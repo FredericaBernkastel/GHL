@@ -1,0 +1,26 @@
+
+--- stderr ---
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: wgpu: Validation Error
+
+Caused by:
+  In Surface::configure
+    Failed to wait for GPU to come idle before reconfiguring the Surface
+
+ghl-ui: the window has the focus
+ghl-ui: wgpu: Validation Error
+
+Caused by:
+  In Surface::configure
+    Failed to wait for GPU to come idle before reconfiguring the Surface
+
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+
+thread 'frames' (25232) panicked at C:\Users\bernkastel\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-30.0.2\src\backend\wgpu_core.rs:4036:26:
+Error in Surface::get_current_texture_view: Validation Error
+
+Caused by:
+  Surface is not configured for presentation
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ghl-ui: the window lost the focus

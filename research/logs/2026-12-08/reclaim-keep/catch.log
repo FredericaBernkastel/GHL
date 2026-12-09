@@ -1,0 +1,4 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 02:30:17 run 1
+   a soup of Life, 512 x 512, the memory limit as it is beside 4 busy threads: 361 frames/s, 1.525e13 generations/s; frame gaps 2.29 / 13.09 / 32.67 ms
+   exit 101

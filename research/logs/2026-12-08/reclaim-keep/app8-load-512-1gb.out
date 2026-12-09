@@ -1,0 +1,9 @@
+soup 512×512, seed 1 (2560x1440 px, 1 pixel a cell)	frames 29980	fps 499.7	median 1.995 ms	p99 2.551 ms	worst 7.298 ms	over 3 ms 0.15 %	generations/s 1.025e13	holder host recursion	frame thread's work median 0.511 ms, p99 0.955 ms	over 20 ms 0	longest still 22.112 ms	stills over 20 ms 1	reclaims 120	holder switches 0	session thread Mmcss	frames thread highest
+
+--- stderr ---
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+sections (median/p99 ms): lock 0.014/0.039 upload 0.064/0.183 compute 0.004/0.013 draw 0.060/0.132 submit 0.353/0.727 after 0.002/0.008 poll 0.002/0.030; on the GPU (median/p99 ms): gather 0.026/0.028 light 0.188/0.189 egui 0.067/0.067 last 0.055/0.076
+ghl-ui: the window lost the focus
+ghl-ui: the window has the focus
