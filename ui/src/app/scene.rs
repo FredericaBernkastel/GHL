@@ -226,8 +226,8 @@ impl App {
       self.view.scale.describe()
     );
     let mut run = vec![format!("held by the {} since {:.1} s", engine_name(self.holder.0), (self.holder.1 - self.started).max(0.0)), format!("asked: {}", self.asked_words())];
-    if let Some((side, seed)) = d.soup {
-      run.push(format!("soup of {side} cells a side, seed {seed}"));
+    if let Some(((w, h), seed)) = d.soup {
+      run.push(if w == h { format!("soup of {w} cells a side, seed {seed}") } else { format!("soup of {w}×{h} cells, seed {seed}") });
     }
     ReadoutWords { state, extras, ticks: d.tick.is_some() && self.settings.readout.ticks, pattern, population: self.settings.readout.population, run, forms: self.forms.clone() }
   }

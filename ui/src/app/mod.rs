@@ -26,7 +26,7 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
 use egui::{pos2, vec2, Pos2, Vec2};
 use ghl::{
-  live::{Frame, Overlay, Session, SessionConfig, Speed, Status},
+  live::{Frame, Overlay, RaisedCap, Session, SessionConfig, Speed, Status},
   Config, EngineKind, Pattern, Rule, Universe,
 };
 
@@ -285,8 +285,8 @@ pub struct Doc {
   /// the box of its cells as opened
   pub size: (u64, u64),
   pub tick: Option<u64>,
-  /// the soup's side and seed, where it is one
-  pub soup: Option<(u32, u64)>,
+  /// the soup's size (width, height) and seed, where it is one
+  pub soup: Option<((u32, u32), u64)>,
 }
 
 /// The speed asked for.
@@ -442,6 +442,9 @@ pub struct App {
   /// the draws the renderer takes to send one frame (`set_frame_parts`)
   frame_parts: u32,
   engines: Config,
+  /// the cap on its raised threads the session open now was made with (`run.leave-one`: the
+  /// setting is read when a session is made)
+  pub raised_cap: RaisedCap,
   seed: u64,
   opened_count: u64,
   /// the run so far, for the readout's last step: (seconds, generation, rate, holder)
@@ -643,7 +646,8 @@ impl App {
     let doc =
       Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()) };
     let forms = scene::forms_words(&u.rule());
-    let session = Arc::new(Session::new(u, SessionConfig { speed: START.speed(), frame_interval: cfg.frame_interval, ..Default::default() }));
+    let raised_cap = settings.engines.raised_cap();
+    let session = Arc::new(Session::new(u, SessionConfig { speed: START.speed(), frame_interval: cfg.frame_interval, raised_cap, ..Default::default() }));
     let mut app = App {
       forms,
       keymap,
@@ -691,6 +695,7 @@ impl App {
       frame_interval: cfg.frame_interval,
       frame_parts: 1,
       engines: cfg.engines,
+      raised_cap,
       seed: cfg.seed,
       opened_count: 0,
       history: Vec::new(),
@@ -741,7 +746,12 @@ impl App {
   /// joins), the new one starts paused.
   fn replace(&mut self, u: Universe, doc: Doc) {
     self.forms = scene::forms_words(&u.rule());
-    let session = Arc::new(Session::new(u, SessionConfig { speed: self.asked.speed(), frame_interval: self.frame_interval * self.frame_parts, ..Default::default() }));
+    // (the cap as it is set now: a session reads it once, when it is made)
+    self.raised_cap = self.settings.engines.raised_cap();
+    let session = Arc::new(Session::new(
+      u,
+      SessionConfig { speed: self.asked.speed(), frame_interval: self.frame_interval * self.frame_parts, raised_cap: self.raised_cap, ..Default::default() },
+    ));
     let old = std::mem::replace(&mut self.session, session);
     drop(old);
     self.doc = doc;
@@ -1062,7 +1072,7 @@ impl App {
       }
       "file.rule" => self.change_rule(text),
       "file.soup" => match values::soup(text) {
-        Ok((side, rule, seed)) => self.make_soup(side, rule.as_deref(), seed),
+        Ok((size, rule, seed)) => self.make_soup(size, rule.as_deref(), seed),
         Err(w) => {
           self.refuse(bad(w));
           false

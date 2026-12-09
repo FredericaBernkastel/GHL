@@ -8,7 +8,11 @@
 //! The timing runs cover the display (borderless fullscreen): the 3 ms rule holds there and not
 //! in a window (ui/docs/phase0.md, present-500). The program wakes the display before it measures.
 
-use std::{path::PathBuf, process::Command};
+use std::{
+  path::PathBuf,
+  process::{Command, Stdio},
+  time::{Duration, Instant},
+};
 
 /// The release build where there is one: the test profile keeps debug assertions, which a
 /// timing run must not have.
@@ -29,6 +33,26 @@ fn run(args: &[&str]) -> (String, String) {
   let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
   let line = std::fs::read_to_string(&log).unwrap_or_default();
   (line, said)
+}
+
+/// The program's exit code, everything it said and how long it ran; killed, with no code, if it
+/// is still running after `limit`.
+fn exit_of(args: &[&str], limit: Duration) -> (Option<i32>, String, Duration) {
+  let t = Instant::now();
+  let mut child = Command::new(exe()).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program runs");
+  let code = loop {
+    if let Some(status) = child.try_wait().expect("the program's state") {
+      break status.code();
+    }
+    if t.elapsed() > limit {
+      let _ = child.kill();
+      break None;
+    }
+    std::thread::sleep(Duration::from_millis(50));
+  };
+  let took = t.elapsed();
+  let out = child.wait_with_output().expect("what the program said");
+  (code, format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)), took)
 }
 
 /// A number after `key` in a summary line.
@@ -72,6 +96,28 @@ fn after_a_driver_reset_the_window_draws_again_within_a_second() {
   assert!(field(&line, "frames") > 1000.0, "frames went on after the loss: {line}");
 }
 
+/// spec: frame.stopped
+#[test]
+#[ignore = "opens a window on the display"]
+fn a_window_whose_frames_stop_ends_the_program_and_says_why() {
+  // the frame's thread panics two seconds in, in a timing run and outside one
+  for measure in [true, false] {
+    let mut a = vec!["--size", "1600x900", "--frames-fault", "panic", "2"];
+    if measure {
+      a.extend(["--measure", "30"]);
+    }
+    let (code, said, took) = exit_of(&a, Duration::from_secs(30));
+    assert_eq!(code, Some(3), "the program ends with exit code 3 (a timing run: {measure}): {said}");
+    assert!(said.contains("the frame's thread panicked; the program ends"), "and says why: {said}");
+    assert!(took < Duration::from_secs(10), "within seconds of the panic: {took:?}");
+  }
+  // the frame's thread stops drawing two seconds into a timing run and never returns
+  let (code, said, took) = exit_of(&["--size", "1600x900", "--frames-fault", "stall", "2", "--measure", "60"], Duration::from_secs(60));
+  assert_eq!(code, Some(4), "the timing run ends with exit code 4: {said}");
+  assert!(said.contains("no frame for 10 s in the timing run"), "and says why: {said}");
+  assert!(took < Duration::from_secs(20), "some ten seconds after its last frame: {took:?}");
+}
+
 /// spec: frame.panel-undock
 #[test]
 #[ignore = "opens a window on the display"]
@@ -88,7 +134,8 @@ fn the_display_rate_on_four_universes_with_a_view_of_the_displays_size() {
   let galaxy = golly("HashLife/Metacell/metapixel-galaxy.mc.gz");
   let squares = hutton32("misc/squares.rle");
   for args in [vec![counter.as_str(), "--one"], vec![galaxy.as_str(), "--one"], vec![squares.as_str(), "--one"], vec!["--soup", "1440", "--one"]] {
-    let mut a = vec!["--fullscreen", "--measure", "20"];
+    // squares.rle on the GPU does not reach generation 2^31 in a minute: two seconds of warm-up
+    let mut a = vec!["--fullscreen", "--measure", "20", "--settle-at-most", "2"];
     a.extend(args.iter().copied());
     let (line, _) = run(&a);
     println!("{line}");
@@ -106,12 +153,34 @@ fn a_settled_universe_on_the_recursion_keeps_its_frames_at_two_to_the_thirty_a_s
   assert!(field(&line, "p99") <= 12.0, "one frame in a hundred within 12 ms of the one before: {line}");
 }
 
+/// spec: run.max-memo
+#[test]
+#[ignore = "covers the display for some five minutes"]
+fn a_memo_that_grows_and_is_reclaimed_holds_no_frame_and_no_generation_up() {
+  // a soup of Life on the recursion as fast as the frames allow, a minute from settled, at the
+  // default memory limit and at one of 1 GB: its memo grows by millions of nodes a second and is
+  // reclaimed every few seconds
+  for (soup, memory) in [("512", None), ("512", Some("1024")), ("2560x1440", None), ("2560x1440", Some("1024"))] {
+    let mut a = vec!["--fullscreen", "--one", "--soup", soup, "--recursion", "--measure", "60"];
+    if let Some(mb) = memory {
+      a.extend(["--memory", mb]);
+    }
+    let (line, said) = run(&a);
+    println!("{line}");
+    assert!(line.contains("settled after"), "the soup settled before its minute: {line} {said}");
+    assert!(field(&line, "reclaims") >= 1.0, "its memo was reclaimed in the minute: {line}");
+    assert!(field(&line, "worst") <= 20.0, "no frame more than 20 ms after the one before: {line}");
+    assert!(field(&line, "longest still") <= 20.0, "the generation stood still no longer than 20 ms: {line}");
+  }
+}
+
 /// spec: full.saver
 #[test]
 #[ignore = "covers the display for an hour"]
 fn the_screensaver_plays_its_list_for_an_hour_within_the_frame_bounds() {
   // the playlist as shipped, each entry for its minutes or until it settles, over and over
-  let (line, said) = run(&["--fullscreen", "--saver", "--measure", "3600"]);
+  // the list's entries play at their own speeds, most never at generation 2^31
+  let (line, said) = run(&["--fullscreen", "--saver", "--measure", "3600", "--settle-at-most", "2"]);
   println!("{line}");
   assert!(!line.is_empty(), "the run reached its end and wrote its summary: {said}");
   let entries = field(&line, "entries");

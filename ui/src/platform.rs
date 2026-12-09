@@ -55,15 +55,35 @@ pub struct Args {
   pub fullscreen: bool,
   pub size: Option<(u32, u32)>,
   pub measure: Option<f64>,
+  /// the timing run's longest warm-up, in seconds, in place of [`SETTLE_AT_MOST`]
+  /// (`--settle-at-most`): for a universe that does not reach generation 2^31 in a minute
+  pub settle_at_most: Option<f64>,
   pub log: Option<PathBuf>,
   /// destroy the device this many seconds in, as a driver reset would (`frame.lost`)
   pub lose_after: Option<f64>,
+  /// the frame's thread panics (`panic`) or stops drawing for good (`stall`) this many seconds
+  /// in, as the test of `frame.stopped` makes it: `--frames-fault KIND SECONDS`
+  pub frames_fault: Option<(FramesFault, f64)>,
   /// the drawer undocked into a window of its own from the start
   pub undock: bool,
   /// the timing run at one cell a pixel
   pub one: bool,
-  /// the timing run on a soup of Life this many cells a side
-  pub soup: Option<u32>,
+  /// the timing run on a soup of Life: `N` cells a side, or `WxH`
+  pub soup: Option<String>,
+  /// the engines' memory limit, in MB, in place of the library's default
+  pub memory: Option<u64>,
+  /// the host's recursion alone, in place of the engine the library chooses
+  pub recursion: bool,
+  /// a timing run with one processor left for drawing (`--leave-one`): the setting of that name,
+  /// which a timing run otherwise has as shipped, off
+  pub leave_one: bool,
+  /// the frames' thread at the highest priority alone (`--frames-highest`), not in the
+  /// multimedia class scheduler's task "Games" as well: the comparison for its timing runs
+  /// (`--frames-mmcss` asks for the default)
+  pub frames_highest: bool,
+  /// the frames' thread's priority within MMCSS's task, where not the task's own
+  /// (`--frames-mmcss-priority low|normal|high|critical`, `AvSetMmThreadPriority`)
+  pub frames_mmcss_priority: Option<(i32, &'static str)>,
   /// the timing run at 2^k generations a frame, in place of as fast as the frames allow
   pub stride: Option<u32>,
   /// the screensaver from the start (`--saver`), or as Windows starts one (`/s`): any input
@@ -99,6 +119,10 @@ impl Args {
           i += 1;
           a.measure = v.get(i).and_then(|s| s.parse().ok());
         }
+        "--settle-at-most" => {
+          i += 1;
+          a.settle_at_most = v.get(i).and_then(|s| s.parse().ok()).filter(|&t: &f64| t >= 0.0);
+        }
         "--log" => {
           i += 1;
           a.log = v.get(i).map(PathBuf::from);
@@ -107,7 +131,22 @@ impl Args {
         "--one" => a.one = true,
         "--soup" => {
           i += 1;
-          a.soup = v.get(i).and_then(|s| s.parse().ok());
+          a.soup = v.get(i).cloned();
+        }
+        "--memory" => {
+          i += 1;
+          a.memory = v.get(i).and_then(|s| s.parse().ok());
+        }
+        "--recursion" => a.recursion = true,
+        "--leave-one" => a.leave_one = true,
+        "--frames-highest" => a.frames_highest = true,
+        "--frames-mmcss" => a.frames_highest = false,
+        "--frames-mmcss-priority" => {
+          i += 1;
+          a.frames_mmcss_priority = v.get(i).and_then(|s| mmcss_priority(s));
+          if a.frames_mmcss_priority.is_none() {
+            eprintln!("ghl-ui: --frames-mmcss-priority takes low, normal, high or critical; the task's own is kept");
+          }
         }
         "--stride" => {
           i += 1;
@@ -116,6 +155,16 @@ impl Args {
         "--lose-after" => {
           i += 1;
           a.lose_after = v.get(i).and_then(|s| s.parse().ok());
+        }
+        "--frames-fault" => {
+          let kind = match v.get(i + 1).map(String::as_str) {
+            Some("panic") => Some(FramesFault::Panic),
+            Some("stall") => Some(FramesFault::Stall),
+            _ => None,
+          };
+          let at = v.get(i + 2).and_then(|s| s.parse().ok());
+          i += 2;
+          a.frames_fault = kind.zip(at);
         }
         "--saver" => a.saver = true,
         "--no-hdr" => a.no_hdr = true,
@@ -166,6 +215,8 @@ enum Wake {
   Lost(String),
   /// the timing run is over
   Done,
+  /// the frame's thread ended (panicked, or returned) while the program was not leaving
+  FramesGone(String),
 }
 
 /// What a build of egui says to the event loop: what to tell the window, what a person did, the
@@ -241,8 +292,10 @@ struct Shared {
   /// the window's size changed: (pixels, pixels a point)
   resized: Mutex<Option<(PhysicalSize<u32>, f32)>>,
   quit: AtomicBool,
-  /// the frames presented, for the timing run, and the frame thread's own work in each (ms)
+  /// the frames presented, for the timing run, the generation each showed, and the frame
+  /// thread's own work in each (ms)
   presents: Mutex<Vec<Instant>>,
+  shown: Mutex<Vec<u64>>,
   work: Mutex<Vec<f64>>,
   egui_busy: AtomicBool,
   /// the device the engines share, for the hook (made anew after a loss)
@@ -262,6 +315,22 @@ struct Shared {
   monitors: Mutex<(String, Vec<String>)>,
   /// a picture of the screen asked for, and where it goes
   shot: Mutex<Option<PathBuf>>,
+  /// the timing run: the engines' reclaims when its measured stretch began, and how often the
+  /// engine holding the universe changed in it
+  reclaims_from: Mutex<Option<u64>>,
+  holder_switches: AtomicU64,
+  /// the frames' thread's place among the machine's threads, as the timing run's log says it
+  frames_class: Mutex<String>,
+  /// the timing run's longest gap between two frames and where its time went
+  worst_frame: Mutex<Option<WorstFrame>>,
+  /// the timing run's warm-up, before it settled ([`SETTLE_AT_MOST`]): each present's time and
+  /// generation, the frame that settled it the last
+  warm_presents: Mutex<Vec<Instant>>,
+  warm_shown: Mutex<Vec<u64>>,
+  /// the seconds the warm-up took, and whether the run settled in them (or ran out of time)
+  settled: Mutex<Option<(f64, bool)>>,
+  /// the longest the warm-up may take, in seconds ([`SETTLE_AT_MOST`], `--settle-at-most`)
+  settle_at_most: f64,
 }
 
 impl Shared {
@@ -275,6 +344,9 @@ impl Shared {
 }
 
 pub fn run(args: Args) {
+  // the event loop's thread takes the app's lock the frame's thread takes every frame: below the
+  // engines' threads it could be put off while it holds it, and the frame with it
+  above_normal();
   // a timing run starts from the board as shipped and leaves a person's settings alone
   let settings = if args.measure.is_some() {
     let mut s = Settings::default();
@@ -282,6 +354,7 @@ pub fn run(args: Args) {
     if args.no_glow {
       s.light.glow = 0.0;
     }
+    s.engines.leave_one = args.leave_one;
     if let Some(m) = args.minutes {
       s.screen.playlist = s.screen.entries().into_iter().map(|e| Entry { minutes: m, ..e }).collect();
     }
@@ -372,14 +445,16 @@ fn device(window: Arc<Window>) -> (wgpu::Instance, wgpu::Surface<'static>, wgpu:
   panic!("no GPU device on Vulkan or DX12");
 }
 
-/// The frame thread's sections, a frame at a time, in a timing run (ms): the app's lock, upload,
-/// the compute pass recorded, egui and the last pass recorded, submit, after submit, poll.
-static PROF: Mutex<Vec<[f32; 7]>> = Mutex::new(Vec::new());
+/// The frame thread's sections, a frame at a time, in a timing run's measured stretch (ms): the
+/// app's lock (the wait for it and the work under it), upload, the compute pass recorded, egui and
+/// the last pass recorded, submit, after submit, poll; then the wait for the app's lock alone, and
+/// the wait for the swapchain's next texture.
+static PROF: Mutex<Vec<[f32; 9]>> = Mutex::new(Vec::new());
 
 /// The passes' times on the GPU in a timing run, ms: the gather, the light, egui's pass, the last.
 static GPU_TIMES: Mutex<Vec<[f32; 4]>> = Mutex::new(Vec::new());
 
-/// The sections' medians and 99th percentiles.
+/// The sections' medians, 99th percentiles and longest.
 fn prof_line() -> String {
   let v = PROF.lock().expect("lock poisoned").clone();
   if v.is_empty() {
@@ -395,12 +470,12 @@ fn prof_line() -> String {
       gpu.push_str(&format!(" {name} {:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100]));
     }
   }
-  let names = ["lock", "upload", "compute", "draw", "submit", "after", "poll"];
-  let mut out = String::from("sections (median/p99 ms):");
+  let names = ["lock", "upload", "compute", "draw", "submit", "after", "poll", "lock's wait", "texture's wait"];
+  let mut out = String::from("sections (median/p99/longest ms):");
   for (k, name) in names.iter().enumerate() {
     let mut c: Vec<f32> = v.iter().map(|x| x[k]).collect();
     c.sort_by(f32::total_cmp);
-    out.push_str(&format!(" {name} {:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100]));
+    out.push_str(&format!(" {name} {:.3}/{:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100], c[c.len() - 1]));
   }
   out + &gpu
 }
@@ -791,6 +866,9 @@ impl Platform {
 
 /// egui's thread: a job in, a build out, for the main window or an undocked panel's.
 fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, proxy: EventLoopProxy<Wake>, mono: Option<Vec<u8>>) {
+  // it holds the lock of the meshes the frame's thread takes, if only for a moment, and the
+  // panels it builds should keep up with the frames
+  above_normal();
   let mut chromes: HashMap<Option<PanelId>, Chrome> = HashMap::new();
   for job in rx {
     if job.reset {
@@ -863,7 +941,13 @@ struct Gpu {
   prims: Vec<egui::ClippedPrimitive>,
   ppp: f32,
   to_free: Vec<egui::TextureId>,
+  /// the surface took `config`: no frame is asked of it until it has ([`Gpu::apply`])
+  configured: bool,
 }
+
+/// How often a refused configuration of the surface is tried again in one go, a millisecond
+/// apart, before the frame's loop takes it up again on its next turn.
+const CONFIGURE_TRIES: u32 = 50;
 
 impl Gpu {
   fn new(surface: wgpu::Surface<'static>, adapter: &wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue, size: PhysicalSize<u32>) -> Gpu {
@@ -904,6 +988,7 @@ impl Gpu {
       prims: Vec::new(),
       ppp: 1.0,
       to_free: Vec::new(),
+      configured: false,
     };
     g.configure(false);
     g
@@ -922,14 +1007,47 @@ impl Gpu {
     self.config.color_space = space;
     self.float = format == post::SCENE;
     self.hdr = space != wgpu::SurfaceColorSpace::Srgb;
-    self.surface.configure(&self.device, &self.config);
+    self.apply();
   }
 
   fn resize(&mut self, size: PhysicalSize<u32>) {
     self.config.width = size.width.max(1);
     self.config.height = size.height.max(1);
-    self.surface.configure(&self.device, &self.config);
+    self.apply();
     self.post.resize(&self.device, [self.config.width, self.config.height]);
+  }
+
+  /// Configure the surface with `config`, trying again where wgpu refuses: it waits for the
+  /// device to be idle first and refuses ("Failed to wait for GPU to come idle") if another
+  /// thread submitted meanwhile, as the session's does when it makes the frames on this device.
+  /// A surface never configured makes wgpu panic when a frame is asked of it (batch 8,
+  /// research/logs/2026-12-08/reclaim-keep), so `configured` says whether it took this one.
+  fn apply(&mut self) -> bool {
+    let mut why = None;
+    for attempt in 0..CONFIGURE_TRIES {
+      let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+      self.surface.configure(&self.device, &self.config);
+      match pollster::block_on(scope.pop()) {
+        None => {
+          if attempt > 0 {
+            eprintln!(
+              "ghl-ui: the surface took its configuration at try {} ({})",
+              attempt + 1,
+              why.map_or_else(String::new, |e: wgpu::Error| e.to_string().lines().last().unwrap_or("").trim().to_string())
+            );
+          }
+          self.configured = true;
+          return true;
+        }
+        Some(e) => {
+          why = Some(e);
+          std::thread::sleep(Duration::from_millis(1));
+        }
+      }
+    }
+    eprintln!("ghl-ui: the surface refused its configuration {CONFIGURE_TRIES} times: {}", why.map_or_else(String::new, |e| e.to_string()));
+    self.configured = false;
+    false
   }
 
   /// egui's new build: its textures, its meshes uploaded once.
@@ -1123,8 +1241,191 @@ fn frames_let_go() -> &'static mpsc::Sender<Arc<ghl::live::Frame>> {
   })
 }
 
+/// The calling thread above normal priority: over the engines' threads and other programs' of
+/// normal priority, under the frame's thread (`THREAD_PRIORITY_HIGHEST`).
+fn above_normal() {
+  use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
+  // SAFETY: the calling thread's pseudo-handle and a priority; a failure leaves it as it was
+  unsafe {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+  }
+}
+
+/// The faults a test asks of the frame's thread, from the command line.
+#[derive(Clone, Copy, Debug, Default)]
+struct Faults {
+  /// the device destroyed this many seconds in (`--lose-after`)
+  lose_after: Option<f64>,
+  /// the thread failing this many seconds in (`--frames-fault`)
+  frames: Option<(FramesFault, f64)>,
+}
+
+/// How the frame's thread fails when a test asks it to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FramesFault {
+  /// it panics
+  Panic,
+  /// it stops drawing and never returns
+  Stall,
+}
+
+/// The exit code of a program whose frame's thread ended while it was not leaving.
+const EXIT_FRAMES_GONE: i32 = 3;
+/// The exit code of a timing run in which no frame came for [`NO_FRAME_FOR`].
+const EXIT_NO_FRAMES: i32 = 4;
+/// A timing run's warm-up ends once it has played a second and shows generation 2^31 or more
+/// (two of the recursion's strides of 2^30), as the library's bench has it
+/// (ghl/examples/reclaimbench.rs), or after this many seconds whatever it shows (unless
+/// `--settle-at-most` says otherwise).
+const SETTLE_AT_MOST: f64 = 60.0;
+
+/// A timing run with no frame presented for this long ends ([`watch_frames`]).
+const NO_FRAME_FOR: Duration = Duration::from_secs(10);
+
+/// On the frame's thread, dropped however it ends: if the program is not leaving, the event
+/// loop is told, and ends the program with [`EXIT_FRAMES_GONE`].
+struct FramesGone {
+  sh: Arc<Shared>,
+  proxy: EventLoopProxy<Wake>,
+}
+
+impl Drop for FramesGone {
+  fn drop(&mut self) {
+    if !self.sh.quit.load(Ordering::SeqCst) {
+      let how = if std::thread::panicking() { "panicked" } else { "returned" };
+      let _ = self.proxy.send_event(Wake::FramesGone(how.to_string()));
+    }
+  }
+}
+
+/// A timing run ends the program with [`EXIT_NO_FRAMES`] if no frame is presented for
+/// [`NO_FRAME_FOR`], in its warm-up as in its measured stretch: from a thread of its own, since
+/// the frame's thread may be the one that is stuck, and the event loop would wait for it to leave.
+fn watch_frames(sh: Arc<Shared>) {
+  let _ = std::thread::Builder::new().name("frames' watch".into()).spawn(move || {
+    let mut seen = (sh.frames.load(Ordering::Relaxed), Instant::now());
+    // until the program leaves: the warm-up's length is not known beforehand
+    while !sh.quit.load(Ordering::SeqCst) {
+      std::thread::sleep(Duration::from_millis(250));
+      let n = sh.frames.load(Ordering::Relaxed);
+      if n != seen.0 {
+        seen = (n, Instant::now());
+      } else if seen.1.elapsed() >= NO_FRAME_FOR && !sh.quit.load(Ordering::SeqCst) {
+        eprintln!("ghl-ui: no frame for {} s in the timing run, after {n} frames; leaving", NO_FRAME_FOR.as_secs());
+        std::process::exit(EXIT_NO_FRAMES);
+      }
+    }
+  });
+}
+
+/// A timing run's longest gap between two frames, and where its time went (ms).
+#[derive(Clone, Copy, Debug)]
+struct WorstFrame {
+  gap: f32,
+  /// from the frame before to the start of this one's work: the top of the loop
+  before: f32,
+  /// this frame's sections (`PROF`)
+  sections: [f32; 9],
+  /// the seconds into the measured stretch it ended at
+  at: f32,
+}
+
+/// Where the frames' thread asks to stand among the machine's threads.
+#[derive(Clone, Copy, Debug)]
+struct FramesPlace {
+  /// in MMCSS's task "Games" as well as at the highest priority
+  mmcss: bool,
+  /// its priority within the task, where not the task's own: `AVRT_PRIORITY`, and its name
+  priority: Option<(i32, &'static str)>,
+}
+
+/// A priority within an MMCSS task by its name (`AVRT_PRIORITY`).
+fn mmcss_priority(name: &str) -> Option<(i32, &'static str)> {
+  use windows_sys::Win32::System::Threading::{AVRT_PRIORITY_CRITICAL, AVRT_PRIORITY_HIGH, AVRT_PRIORITY_LOW, AVRT_PRIORITY_NORMAL};
+  match name {
+    "low" => Some((AVRT_PRIORITY_LOW, "low")),
+    "normal" => Some((AVRT_PRIORITY_NORMAL, "normal")),
+    "high" => Some((AVRT_PRIORITY_HIGH, "high")),
+    "critical" => Some((AVRT_PRIORITY_CRITICAL, "critical")),
+    _ => None,
+  }
+}
+
+/// The calling thread in the multimedia class scheduler's task "Games" while this lives
+/// (`AvSetMmThreadCharacteristicsW`; no rights needed): the scheduler runs it in the realtime
+/// range for most of each of its periods, the rest left to the other threads. Left when dropped,
+/// on the thread that joined.
+struct Games {
+  handle: windows_sys::Win32::Foundation::HANDLE,
+}
+
+impl Games {
+  /// Join; `None` where the scheduler refuses, its reason written to standard error.
+  fn join() -> Option<Games> {
+    use windows_sys::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
+    let task: Vec<u16> = "Games\0".encode_utf16().collect();
+    let mut index = 0u32;
+    // SAFETY: a NUL-terminated UTF-16 task name, and a u32 the call writes the task's index to
+    let handle = unsafe { AvSetMmThreadCharacteristicsW(task.as_ptr(), &mut index) };
+    if handle.is_null() {
+      eprintln!("ghl-ui: the frames' thread could not join MMCSS's task \"Games\" ({}); it stays at the highest priority alone", std::io::Error::last_os_error());
+      return None;
+    }
+    Some(Games { handle })
+  }
+
+  /// The thread's priority within the task (`AvSetMmThreadPriority`); the task's own until set.
+  fn set_priority(&self, priority: i32) -> std::io::Result<()> {
+    use windows_sys::Win32::System::Threading::AvSetMmThreadPriority;
+    // SAFETY: the handle this thread's join was given, and one of AVRT_PRIORITY's values
+    if unsafe { AvSetMmThreadPriority(self.handle, priority) } == 0 {
+      Err(std::io::Error::last_os_error())
+    } else {
+      Ok(())
+    }
+  }
+}
+
+impl Drop for Games {
+  fn drop(&mut self) {
+    use windows_sys::Win32::System::Threading::AvRevertMmThreadCharacteristics;
+    // SAFETY: the handle AvSetMmThreadCharacteristicsW gave this thread, given back once
+    unsafe {
+      AvRevertMmThreadCharacteristics(self.handle);
+    }
+  }
+}
+
+/// How long the generation stood still in a timing run: the longest time in ms from a present
+/// that shows a generation to the first present after it that shows another, and how many such
+/// times were over 20 ms. `at` and `shown` are each present's time and generation.
+fn stills(at: &[Instant], shown: &[u64]) -> (f64, usize) {
+  let mut longest = 0.0f64;
+  let mut over_20 = 0;
+  let mut since: Option<(Instant, u64)> = None;
+  for (&t, &g) in at.iter().zip(shown) {
+    match since {
+      Some((_, g0)) if g0 == g => {}
+      Some((t0, _)) => {
+        let ms = (t - t0).as_secs_f64() * 1e3;
+        longest = longest.max(ms);
+        over_20 += usize::from(ms > 20.0);
+        since = Some((t, g));
+      }
+      None => since = Some((t, g)),
+    }
+  }
+  (longest, over_20)
+}
+
 /// The frame's thread.
-fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: EventLoopProxy<Wake>, measure: Option<f64>, lose_after: Option<f64>) {
+fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: EventLoopProxy<Wake>, measure: Option<f64>, faults: Faults, place: FramesPlace) {
+  // told to the event loop however the thread ends, a panic included, unless the program is
+  // leaving: a window without frames over a session at full speed is the worst way to fail
+  let _gone = FramesGone { sh: sh.clone(), proxy: proxy.clone() };
+  if measure.is_some() {
+    watch_frames(sh.clone());
+  }
   // above the engines' threads: a stride at full speed keeps every core busy, and a frame that
   // waits for a core is late
   {
@@ -1134,13 +1435,41 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     }
   }
+  // in the multimedia class scheduler as well, unless asked not to, for as long as the thread
+  // runs: where every core is busy, at the highest priority alone frames came 21 and 30 ms late,
+  // in it none over 5.7 ms (batch 8, research/logs/2026-12-08/reclaim-keep)
+  let _games = if place.mmcss {
+    let joined = Games::join();
+    let mut class = if joined.is_some() { "highest, in MMCSS Games".to_string() } else { "highest, MMCSS refused".to_string() };
+    // and above the task's other threads, if asked: the engine's are in it too
+    if let (Some(g), Some((priority, name))) = (&joined, place.priority) {
+      match g.set_priority(priority) {
+        Ok(()) => class.push_str(&format!(", {name}")),
+        Err(e) => {
+          eprintln!("ghl-ui: the frames' thread could not take the priority {name} in MMCSS's task ({e}); it keeps the task's own");
+          class.push_str(&format!(", {name} refused"));
+        }
+      }
+    }
+    *sh.frames_class.lock().expect("lock poisoned") = class;
+    joined
+  } else {
+    None
+  };
   let mut shown_seq = u64::MAX;
-  let mut lose_after = lose_after;
+  let mut lose_after = faults.lose_after;
   let mut failures = 0u32;
   let mut palette: (String, Arc<Vec<[u8; 4]>>) = (String::new(), Arc::new(Vec::new()));
   let mut icons: (Option<String>, Option<Arc<app::light::IconUpload>>) = (None, None);
   let mut display = false;
   let mut measure_from: Option<Instant> = None;
+  let mut measured_holder: Option<ghl::EngineKind> = None;
+  // the timing run: when it settled, and whether it is over
+  let mut settled_at: Option<Instant> = None;
+  let mut measure_done = false;
+  // the timing run's frame presented last, and its longest gap so far
+  let mut last_present: Option<Instant> = None;
+  let mut worst_gap = 0f32;
   let mut display_check = true;
   loop {
     if sh.quit.load(Ordering::SeqCst) {
@@ -1159,6 +1488,17 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let names = sh.monitors.lock().expect("lock poisoned").clone();
       let d = display_of(&gpu.surface, &sh.device.lock().expect("lock poisoned").as_ref().expect("a device").adapter, &names);
       sh.app.lock().expect("lock poisoned").apply(Command::Display(d));
+    }
+    // the frame's thread failing, as the test of `frame.stopped` makes it
+    if let Some((kind, at)) = faults.frames {
+      if sh.now() >= at {
+        match kind {
+          FramesFault::Panic => panic!("the frame's thread panics, as --frames-fault asked"),
+          FramesFault::Stall => loop {
+            std::thread::sleep(Duration::from_secs(1));
+          },
+        }
+      }
     }
     // a driver reset, as the test of `frame.lost` makes one
     if lose_after.is_some_and(|t| sh.now() >= t) {
@@ -1200,7 +1540,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let _ = proxy.send_event(Wake::Lost(format!("{why}; drawing again after {:.0} ms", t.elapsed().as_secs_f64() * 1e3)));
     }
     let t_work = Instant::now();
-    let mut prof = [0f32; 7];
+    let mut prof = [0f32; 9];
     let have_meshes = sh.meshes.lock().expect("lock poisoned").is_some();
     // what the renderer measured of the frame before, for the guard against flashing
     let (stats, densest, parts) = {
@@ -1212,8 +1552,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       (s, d, n)
     };
     // what this frame draws, taken from the app under its lock
-    let (live, wants, dirty, running, post, shot) = {
+    let (live, wants, dirty, running, post, shot, holder) = {
+      let t_lock = Instant::now();
       let mut a = sh.app.lock().expect("lock poisoned");
+      prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
       a.tick(sh.now());
       if let Some(s) = stats {
         a.apply(Command::Stats(s));
@@ -1243,7 +1585,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       }
       let live = Live { frame: frame.clone(), placed, palette: palette.1.clone(), light, icons: icons.1.clone(), dynamic: a.dynamic(&frame, &st) };
       let shot = sh.shot.lock().expect("lock poisoned").take();
-      (live, wants || shot.is_some(), a.chrome_dirty, st.running, post, shot.map(|p| (p, hdr_on)))
+      (live, wants || shot.is_some(), a.chrome_dirty, st.running, post, shot.map(|p| (p, hdr_on)), st.holder)
     };
     prof[0] = t_work.elapsed().as_secs_f32() * 1e3;
     if dirty {
@@ -1287,6 +1629,18 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       gpu.renderer.callback_resources.insert(res);
     }
     let work_before = t_work.elapsed();
+    if !gpu.configured && !gpu.apply() {
+      // a surface that cannot be configured is a device that is gone
+      failures += 1;
+      if failures >= 3 {
+        failures = 0;
+        let mut l = sh.lost.lock().expect("lock poisoned");
+        if l.is_none() {
+          *l = Some("the surface refused its configuration".to_string());
+        }
+      }
+      continue;
+    }
     let t_wait = Instant::now();
     let frame = match gpu.surface.get_current_texture() {
       wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -1311,6 +1665,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     };
     failures = 0;
     let waited = t_wait.elapsed();
+    prof[8] = waited.as_secs_f32() * 1e3;
     let t_draw = Instant::now();
     let view = frame.texture.create_view(&Default::default());
     gpu.draw(&mut enc, &view, &post);
@@ -1344,10 +1699,6 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     let t = Instant::now();
     let _ = gpu.device.poll(wgpu::PollType::Poll);
     prof[6] = t.elapsed().as_secs_f32() * 1e3;
-    if measure.is_some() {
-      PROF.lock().expect("lock poisoned").push(prof);
-    }
-    let _ = waited;
     if let Some((path, hdr)) = shot {
       let said = match gpu.shot(&post, &path, hdr) {
         Ok(()) => format!("Saved as {}{}.", path.display(), if hdr { ", with the display's range beside it as a Radiance HDR file" } else { "" }),
@@ -1361,27 +1712,70 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       gpu.renderer.free_texture(&id);
     }
     shown_seq = live.frame.seq;
+    let shown_generation = live.frame.generation;
     ghl_ui::compose::gpu::let_go(live.frame, Some(frames_let_go()));
     sh.frames.fetch_add(1, Ordering::Relaxed);
-    if let Some(secs) = measure {
+    if let (Some(secs), false) = (measure, measure_done) {
       let t0 = *measure_from.get_or_insert_with(|| {
         // room for every frame of the run at up to 600 a second: a vector of a million entries
         // that grows copies itself, on this thread
         let n = (secs * 600.0) as usize + 1024;
         sh.presents.lock().expect("lock poisoned").reserve(n);
+        sh.shown.lock().expect("lock poisoned").reserve(n);
         sh.work.lock().expect("lock poisoned").reserve(n);
         PROF.lock().expect("lock poisoned").reserve(n);
+        let w = (sh.settle_at_most.min(SETTLE_AT_MOST) * 600.0) as usize + 1024;
+        sh.warm_presents.lock().expect("lock poisoned").reserve(w);
+        sh.warm_shown.lock().expect("lock poisoned").reserve(w);
         Instant::now()
       });
-      // two seconds of warm-up, then every present kept
-      let el = t0.elapsed().as_secs_f64();
-      if el > 2.0 {
-        sh.presents.lock().expect("lock poisoned").push(Instant::now());
-        sh.work.lock().expect("lock poisoned").push(work.as_secs_f64() * 1e3);
+      let now = Instant::now();
+      let el = (now - t0).as_secs_f64();
+      // the warm-up, kept apart, until the run has settled (`SETTLE_AT_MOST`, `--settle-at-most`);
+      // the measured stretch starts with the frame that settled it, and its gap to the frame
+      // before is the warm-up's
+      if settled_at.is_none() {
+        sh.warm_presents.lock().expect("lock poisoned").push(now);
+        sh.warm_shown.lock().expect("lock poisoned").push(shown_generation);
+        let settled = el >= 1.0 && shown_generation >= 1 << 31;
+        if settled || el >= sh.settle_at_most {
+          settled_at = Some(now);
+          *sh.settled.lock().expect("lock poisoned") = Some((el, settled));
+        }
       }
-      if el > secs + 2.0 {
-        let _ = proxy.send_event(Wake::Done);
-        measure_from = Some(Instant::now() + Duration::from_secs(3600));
+      if let Some(s0) = settled_at {
+        let into = (now - s0).as_secs_f64();
+        if measured_holder.is_none() {
+          // the reclaims so far, asked of the session on a thread of its own: it answers between
+          // two strides, and the frame does not wait for that
+          let s = sh.app.lock().expect("lock poisoned").session.clone();
+          let sh2 = sh.clone();
+          std::thread::spawn(move || {
+            let r = s.with(|u| u.stats().reclaims);
+            *sh2.reclaims_from.lock().expect("lock poisoned") = Some(r);
+          });
+        }
+        if measured_holder.is_some_and(|h| h != holder) {
+          sh.holder_switches.fetch_add(1, Ordering::Relaxed);
+        }
+        measured_holder = Some(holder);
+        if let Some(prev) = last_present {
+          let gap = (now - prev).as_secs_f32() * 1e3;
+          if gap > worst_gap {
+            worst_gap = gap;
+            let before = t_work.saturating_duration_since(prev).as_secs_f32() * 1e3;
+            *sh.worst_frame.lock().expect("lock poisoned") = Some(WorstFrame { gap, before, sections: prof, at: into as f32 });
+          }
+        }
+        last_present = Some(now);
+        sh.presents.lock().expect("lock poisoned").push(now);
+        PROF.lock().expect("lock poisoned").push(prof);
+        sh.shown.lock().expect("lock poisoned").push(shown_generation);
+        sh.work.lock().expect("lock poisoned").push(work.as_secs_f64() * 1e3);
+        if into > secs {
+          let _ = proxy.send_event(Wake::Done);
+          measure_done = true;
+        }
       }
     }
   }
@@ -1448,6 +1842,10 @@ fn panel_thread(
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
       res.upload(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp);
       gpu.renderer.callback_resources.insert(res);
+    }
+    if !gpu.configured && !gpu.apply() {
+      std::thread::sleep(Duration::from_millis(5));
+      continue;
     }
     let frame = match gpu.surface.get_current_texture() {
       wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -1535,7 +1933,16 @@ impl ApplicationHandler<Wake> for Platform {
       hooks,
       now: 0.0,
       seed: started.elapsed().as_nanos() as u64 ^ 0x5EED,
-      engines: ghl::Config::default(),
+      engines: {
+        let mut c = ghl::Config::default();
+        if let Some(mb) = self.args.memory {
+          c.host_memory_limit = mb << 20;
+        }
+        if self.args.recursion {
+          c.regime = Some(ghl::Regime::HostRecursion);
+        }
+        c
+      },
     });
     let shared = Arc::new(Shared {
       app: Mutex::new(app),
@@ -1545,6 +1952,7 @@ impl ApplicationHandler<Wake> for Platform {
       resized: Mutex::new(None),
       quit: AtomicBool::new(false),
       presents: Mutex::new(Vec::new()),
+      shown: Mutex::new(Vec::new()),
       work: Mutex::new(Vec::new()),
       egui_busy: AtomicBool::new(false),
       gpu: gpu_slot,
@@ -1557,12 +1965,20 @@ impl ApplicationHandler<Wake> for Platform {
       display_moved: AtomicBool::new(false),
       monitors: Mutex::new(monitors_of(&window)),
       shot: Mutex::new(None),
+      reclaims_from: Mutex::new(None),
+      holder_switches: AtomicU64::new(0),
+      frames_class: Mutex::new("highest".to_string()),
+      worst_frame: Mutex::new(None),
+      warm_presents: Mutex::new(Vec::new()),
+      warm_shown: Mutex::new(Vec::new()),
+      settled: Mutex::new(None),
+      settle_at_most: self.args.settle_at_most.unwrap_or(SETTLE_AT_MOST),
     });
     watch_loss(&shared, &device);
     if self.args.measure.is_some() {
       let mut a = shared.app.lock().expect("lock poisoned");
-      if let Some(side) = self.args.soup {
-        a.apply(Command::value("file.soup", &format!("{side} B3/S23 1")));
+      if let Some(size) = &self.args.soup {
+        a.apply(Command::value("file.soup", &format!("{size} B3/S23 1")));
       }
       if self.args.one {
         a.apply(Command::act("view.one"));
@@ -1600,8 +2016,10 @@ impl ApplicationHandler<Wake> for Platform {
     }
     let gpu = Gpu::new(surface, &adapter, device, queue, size);
     {
-      let (sh, w, p, m, l) = (shared.clone(), window.clone(), self.proxy.clone(), self.args.measure, self.args.lose_after);
-      self.frame_thread = Some(std::thread::Builder::new().name("frames".into()).spawn(move || frame_thread(sh, gpu, w, p, m, l)).expect("the frame's thread"));
+      let (sh, w, p, m) = (shared.clone(), window.clone(), self.proxy.clone(), self.args.measure);
+      let g = FramesPlace { mmcss: !self.args.frames_highest, priority: self.args.frames_mmcss_priority };
+      let l = Faults { lose_after: self.args.lose_after, frames: self.args.frames_fault };
+      self.frame_thread = Some(std::thread::Builder::new().name("frames".into()).spawn(move || frame_thread(sh, gpu, w, p, m, l, g)).expect("the frame's thread"));
     }
     window.set_visible(true);
     self.window = Some(window);
@@ -1661,6 +2079,14 @@ impl ApplicationHandler<Wake> for Platform {
         self.report();
         self.quit(el);
         return;
+      }
+      Wake::FramesGone(how) => {
+        // not by `quit`: a thread that panicked holding the app's lock left it poisoned
+        eprintln!("ghl-ui: the frame's thread {how}; the program ends");
+        self.shared().quit.store(true, Ordering::SeqCst);
+        keep_display(false);
+        hold_timer(false);
+        std::process::exit(EXIT_FRAMES_GONE);
       }
     }
     self.requests(el);
@@ -1820,7 +2246,8 @@ impl Platform {
     }
   }
 
-  /// The timing run's summary: frames a second, the time between frames, the late ones.
+  /// The timing run's summary: frames a second, the time between frames, the late ones, how
+  /// long the generation stood still; and its warm-up, apart.
   fn report(&self) {
     let sh = self.shared();
     let p = sh.presents.lock().expect("lock poisoned").clone();
@@ -1831,6 +2258,28 @@ impl Platform {
     let secs = (p[p.len() - 1] - p[0]).as_secs_f64();
     let fps = (p.len() - 1) as f64 / secs;
     let over = d.iter().filter(|&&x| x > 3.0).count() as f64 / d.len() as f64 * 100.0;
+    let over_20 = d.iter().filter(|&&x| x > 20.0).count();
+    // the stills: from the first frame that shows a generation to the first that shows another,
+    // the frames between held
+    let (still, stills_over_20) = stills(&p, &sh.shown.lock().expect("lock poisoned"));
+    // the warm-up, apart: its frames count for the bound on gaps too
+    let warm = {
+      let at = sh.warm_presents.lock().expect("lock poisoned").clone();
+      let gap = at.windows(2).map(|w| (w[1] - w[0]).as_secs_f64() * 1e3).fold(0.0, f64::max);
+      let (still, _) = stills(&at, &sh.warm_shown.lock().expect("lock poisoned"));
+      let settled = match *sh.settled.lock().expect("lock poisoned") {
+        Some((t, true)) => format!("settled after {t:.3} s"),
+        Some((t, false)) => format!("not settled in {t:.1} s"),
+        None => "not settled".to_string(),
+      };
+      format!("{settled}\twarm-up's longest gap {gap:.3} ms\twarm-up's longest still {still:.3} ms")
+    };
+    // the reclaims in the measured stretch: the session answers when its stride ends
+    let reclaims = {
+      let s = sh.app.lock().expect("lock poisoned").session.clone();
+      let end = s.with(|u| u.stats().reclaims);
+      sh.reclaims_from.lock().expect("lock poisoned").map_or_else(|| "unknown".to_string(), |from| end.saturating_sub(from).to_string())
+    };
     d.sort_by(f64::total_cmp);
     let at = |q: f64| d[((d.len() - 1) as f64 * q).round() as usize];
     let (a, st, saver) = {
@@ -1841,9 +2290,22 @@ impl Platform {
     };
     let mut work = sh.work.lock().expect("lock poisoned").clone();
     work.sort_by(f64::total_cmp);
+    // the cap the session was made with, as the window asked for it; `GHL_RAISED_CAP`, where it is
+    // set, stands in for it in the library, and is named beside it
+    let cap = {
+      let asked = match sh.app.lock().expect("lock poisoned").raised_cap {
+        ghl::live::RaisedCap::Off => "off".to_string(),
+        ghl::live::RaisedCap::LeaveOne => "leave one".to_string(),
+        ghl::live::RaisedCap::Places(n) => format!("{n} places"),
+      };
+      match std::env::var("GHL_RAISED_CAP") {
+        Ok(v) if !v.trim().is_empty() => format!("{asked} (GHL_RAISED_CAP={} in its place)", v.trim()),
+        _ => asked,
+      }
+    };
     let wk = |q: f64| work.get(((work.len().max(1) - 1) as f64 * q).round() as usize).copied().unwrap_or(0.0);
     let line = format!(
-      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\n",
+      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\t{warm}\n",
       d.len(),
       at(0.5),
       at(0.99),
@@ -1851,7 +2313,10 @@ impl Platform {
       st.rate,
       st.holder.name(),
       wk(0.5),
-      wk(0.99)
+      wk(0.99),
+      sh.holder_switches.load(Ordering::Relaxed),
+      ghl::live::SessionConfig::default().priority,
+      sh.frames_class.lock().expect("lock poisoned")
     );
     let line = if self.args.undock { format!("{}\tundocked window's frames {}\n", line.trim_end(), sh.panel_frames.load(Ordering::Relaxed)) } else { line };
     let line = match saver {
@@ -1860,9 +2325,68 @@ impl Platform {
     };
     print!("{line}");
     eprintln!("{}", prof_line());
+    if let Some(WorstFrame { gap, before, sections: p, at }) = *sh.worst_frame.lock().expect("lock poisoned") {
+      // where the longest gap's time went: what the sections do not hold, the thread did not run
+      // or waited elsewhere (the top of its loop, a frame it did not draw)
+      let held: f32 = before + p[0] + p[1] + p[2] + p[3] + p[4] + p[5] + p[6] + p[8];
+      eprintln!(
+        "the longest gap, {gap:.3} ms, {at:.3} s into the measured stretch: before its work {before:.3}, lock {:.3} (its wait {:.3}), upload {:.3}, compute {:.3}, draw {:.3}, texture's wait {:.3}, submit {:.3}, after {:.3}, poll {:.3}, the rest {:.3}",
+        p[0],
+        p[7],
+        p[1],
+        p[2],
+        p[3],
+        p[8],
+        p[4],
+        p[5],
+        p[6],
+        (gap - held).max(0.0)
+      );
+    }
     let path = self.args.log.clone().unwrap_or_else(|| files::repo().join("research").join("logs").join(date()).join("ui").join("measure.tsv"));
     if let Err(e) = files::append(&path, line.as_bytes()) {
       eprintln!("ghl-ui: the log {}: {e}", path.display());
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::stills;
+  use std::time::{Duration, Instant};
+
+  #[test]
+  fn a_still_runs_from_a_generation_shown_to_the_next_one_shown() {
+    let t0 = Instant::now();
+    let ms = |m: u64| t0 + Duration::from_millis(m);
+    // generation 1 at 0 ms, held at 2 and 4, generation 2 at 25 (a still of 25 ms), then 3 at 27
+    // and 4 at 29, the last held at 31 with no change after it
+    let at = [ms(0), ms(2), ms(4), ms(25), ms(27), ms(29), ms(31)];
+    let shown = [1, 1, 1, 2, 3, 4, 4];
+    let (longest, over_20) = stills(&at, &shown);
+    assert!((longest - 25.0).abs() < 1e-9, "{longest}");
+    assert_eq!(over_20, 1);
+    assert_eq!(stills(&at[..1], &shown[..1]), (0.0, 0));
+  }
+
+  #[test]
+  fn a_thread_joins_mmcss_games_and_leaves_it() {
+    // the scheduler needs no rights; it refuses only where its service is not running
+    let joined = super::Games::join();
+    assert!(joined.is_some(), "MMCSS refused the thread");
+    drop(joined);
+    let again = super::Games::join();
+    assert!(again.is_some(), "the thread could not join again after leaving");
+  }
+
+  #[test]
+  fn a_thread_in_mmcss_games_takes_each_priority_within_it() {
+    let g = super::Games::join().expect("MMCSS took the thread");
+    for name in ["high", "critical", "low", "normal"] {
+      let (priority, said) = super::mmcss_priority(name).expect("a priority by its name");
+      assert_eq!(said, name);
+      g.set_priority(priority).unwrap_or_else(|e| panic!("the priority {name}: {e}"));
+    }
+    assert!(super::mmcss_priority("realtime").is_none(), "only AVRT_PRIORITY's names");
   }
 }

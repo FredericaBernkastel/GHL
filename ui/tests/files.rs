@@ -178,3 +178,18 @@ fn a_soup_of_the_side_asked_with_a_seed_that_gives_it_again() {
   app.apply(Command::value("file.soup", "256 B3/S23 7"));
   assert_eq!(app.session.with(|u| u.population()), p1, "the same seed, the same soup");
 }
+
+/// spec: file.soup
+#[test]
+fn a_soup_of_the_width_and_height_asked() {
+  let mut app = app();
+  app.apply(Command::value("file.soup", "320x180 B3/S23 7"));
+  let b = app.session.with(|u| u.bounding_box()).expect("cells");
+  assert!(b.w <= 320 && b.h <= 180 && b.w > 300 && b.h > 160, "a soup of 320 by 180 cells: {b:?}");
+  assert!(app.doc.name.contains("320×180"), "its size is shown: {}", app.doc.name);
+  // a square soup is the one it always was: the same cells for the same side and seed
+  app.apply(Command::value("file.soup", "256x256 B3/S23 7"));
+  let p = app.session.with(|u| u.population());
+  app.apply(Command::value("file.soup", "256 B3/S23 7"));
+  assert_eq!(app.session.with(|u| u.population()), p, "256x256 is 256");
+}

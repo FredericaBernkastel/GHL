@@ -193,8 +193,65 @@ fn a_run_to_a_generation_stops_there_exactly() {
   assert!(matches!(app.message, Some(Message::Refusal(Refusal::BeforeOrigin { .. }))));
 }
 
+/// spec: run.leave-one
+#[test]
+fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_on() {
+  use egui_kittest::kittest::Queryable;
+  use ghl::live::RaisedCap;
+  use ghl_ui::{
+    app::{
+      pages::{Field, Section, Value, LEAVE_ONE},
+      App, AppConfig, SettingCmd,
+    },
+    settings::Settings,
+  };
+  // as shipped it is off, and the session's engines have every processor
+  let (mut h, rs) = common::e2e::harness(app());
+  assert!(!h.state().app.settings.engines.leave_one, "off as shipped");
+  assert_eq!(h.state().app.raised_cap, RaisedCap::Off, "no cap on the session as shipped");
+  // the settings window has it under Engines, with what it costs said in place
+  h.state_mut().app.settings_at(Section::Light);
+  h.run_steps(3);
+  common::e2e::click_button(&mut h, "Settings: engines");
+  common::e2e::snapshot(&mut h, &rs, "settings_engines");
+  let page = h.state().app.page(Section::Engines);
+  assert_eq!((page.len(), page[0].name.as_str(), &page[0].field), (1, LEAVE_ONE, &Field::Switch(false)));
+  for said in ["up to a quarter slower on 4 processors", "a sixteenth on 16", "the recursion alone loses nothing", "when a pattern is opened or read again"] {
+    assert!(page[0].about.contains(said), "said in place: {said}: {}", page[0].about);
+  }
+  assert!(!page[0].about.contains("The one open now"), "nothing waits while the setting is what the session has");
+  // a click turns it on: kept, and the pattern open goes on as it was made
+  h.get_by_role_and_label(egui::Role::CheckBox, LEAVE_ONE).click();
+  h.run_steps(3);
+  let app = &mut h.state_mut().app;
+  assert!(app.settings.engines.leave_one, "the click turned it on");
+  assert_eq!(app.raised_cap, RaisedCap::Off, "the session open now was made without it");
+  assert!(app.page(Section::Engines)[0].about.ends_with("The one open now plays without it."), "and the setting says so");
+  // the next pattern opened plays with one processor left, and plays
+  app.apply(Command::value("file.soup", "64 B3/S23 7"));
+  assert_eq!(app.raised_cap, RaisedCap::LeaveOne, "a session made with the setting on leaves one");
+  assert!(!app.page(Section::Engines)[0].about.contains("The one open now"));
+  ch(app, '.');
+  assert_eq!(settle(app).generation, 1, "the session with the cap steps");
+  // it is kept with the other settings, and a file from before it has it off
+  let kept = Settings::from_json(&app.settings.to_json());
+  assert!(kept.engines.leave_one, "kept in the settings' file");
+  let mut old: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).expect("the settings as JSON");
+  assert!(old.as_object_mut().expect("an object").remove("engines").is_some());
+  assert_eq!(Settings::from_json(&old.to_string()).engines, Default::default(), "a file without it: off");
+  // turned off again: the pattern open keeps its cap until one is opened
+  app.apply(Command::Setting(SettingCmd::Set(Section::Engines, 0, Value::Bool(false))));
+  assert_eq!(app.raised_cap, RaisedCap::LeaveOne);
+  assert!(app.page(Section::Engines)[0].about.ends_with("The one open now still plays with it."));
+  app.apply(Command::value("file.soup", "64 B3/S23 8"));
+  assert_eq!(app.raised_cap, RaisedCap::Off, "and the next has every processor again");
+  // a program started with it on has it from its first session
+  let started = App::new(AppConfig { size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
+  assert_eq!(started.raised_cap, RaisedCap::LeaveOne, "from the first session of a program started with it on");
+}
+
 /// A soup of Life as RLE, `side` cells a side.
 pub fn soup_rle(side: usize) -> String {
-  let g = ghl_ui::patterns::soup(side as u32, 2, 0x5EED);
+  let g = ghl_ui::patterns::soup((side as u32, side as u32), 2, 0x5EED);
   ghl::io::write_rle(&g, "B3/S23", true)
 }

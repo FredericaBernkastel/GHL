@@ -111,6 +111,26 @@ impl Default for ScaleSettings {
   }
 }
 
+/// The engines' threads beside the frames' (ui/spec.html, Transport).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EngineSettings {
+  /// one processor left for drawing: the engines' raised threads are one fewer than the
+  /// machine's logical processors ([`ghl::live::RaisedCap::LeaveOne`]); off, no cap
+  pub leave_one: bool,
+}
+
+impl EngineSettings {
+  /// The cap a session made under these settings is given ([`ghl::live::SessionConfig::raised_cap`]).
+  pub fn raised_cap(&self) -> ghl::live::RaisedCap {
+    if self.leave_one {
+      ghl::live::RaisedCap::LeaveOne
+    } else {
+      ghl::live::RaisedCap::Off
+    }
+  }
+}
+
 /// How an entry of the playlist shows its universe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EntryView {
@@ -223,6 +243,7 @@ pub struct Settings {
   pub light: LightSettings,
   pub scale: ScaleSettings,
   pub screen: ScreenSettings,
+  pub engines: EngineSettings,
 }
 
 impl Default for Settings {
@@ -243,6 +264,7 @@ impl Default for Settings {
       light: LightSettings::default(),
       scale: ScaleSettings::default(),
       screen: ScreenSettings::default(),
+      engines: EngineSettings::default(),
     }
   }
 }
