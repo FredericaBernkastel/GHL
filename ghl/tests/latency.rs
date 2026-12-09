@@ -7,8 +7,9 @@
 //! The bounds are a few times what the evaluation machine (four cores, RTX 5060 Ti) measures, so
 //! that they catch a slowdown of a kind (a state carried between engines every frame, a memo
 //! thrown away, a wait on a timer tick) and not the machine's noise. `GHL_LATENCY_SLACK=3` widens
-//! every bound threefold for a slower or busier machine. `examples/uibench.rs` prints the same
-//! measures for any pattern.
+//! every bound threefold for a slower or busier machine. `GHL_PRIORITY=above|normal|critical|mmcss`
+//! sets the priority of the sessions' threads (`ghl::live::Priority`; its default, `mmcss`, when it
+//! is not set). `examples/uibench.rs` prints the same measures for any pattern.
 
 #[path = "support/drive.rs"]
 mod drive;
@@ -62,7 +63,7 @@ fn session(rule: &Rule, g: &Grid, config: Config, interval: Duration) -> Session
   let mut u = Universe::new(rule.clone(), config).unwrap();
   u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
   let view = View::cells((g.w as i64 - 512) / 2, (g.h as i64 - 512) / 2, 512, 512);
-  let s = Session::new(u, SessionConfig { view, frame_interval: interval, ..Default::default() });
+  let s = Session::new(u, SessionConfig { view, frame_interval: interval, priority: drive::priority_from_env(), ..Default::default() });
   s.settle();
   s
 }
@@ -153,7 +154,16 @@ fn a_reclaimed_memo_holds_no_frame_up() {
   let before = s.with(|u| u.stats().reclaims_in_parts);
   let p = drive::play(&s, Speed::Max, Duration::from_millis(2), 5.0);
   let parts = s.with(|u| u.stats().reclaims_in_parts) - before;
-  println!("a soup of Life, 512 x 512, memo limit 64 MB: {:.0} frames/s, {:.3e} generations/s by {:?}; frame gaps {} ms; {parts} reclaims in parts", p.fps(), p.rate(), p.engine, p.gaps.ms());
+  println!(
+    "a soup of Life, 512 x 512, memo limit 64 MB: {:.0} frames/s, {:.3e} generations/s by {:?}; frame gaps {} ms; the generation still for {} ms, {} frames repeated it; {} frames missed; {parts} reclaims in parts",
+    p.fps(),
+    p.rate(),
+    p.engine,
+    p.gaps.ms(),
+    p.stills.ms(),
+    p.held,
+    p.missed
+  );
   let (frames, p99, max) = bounds();
   assert!(parts >= 3, "{parts} reclaims in parts in five seconds");
   assert!(p.fps() > frames / ms(1000.0), "{:.0} frames a second", p.fps());
@@ -214,12 +224,46 @@ fn a_reclaim_in_parts_keeps_to_its_slice() {
 /// A soup of Life played by the recursion at full speed, its memo growing by millions of nodes a
 /// second and reclaimed when it is full, at the memory limit as it is and at 1 GB: no frame comes
 /// more than 20 ms after the one before (the UI's `run.max-memo`). The memo's tables are doubled
-/// ahead of need in parts between strides, and a reclaim keeps what the last stride made, which
-/// the next asks for again.
+/// ahead of need in parts between strides (and run fuller while a doubling is made), a reclaim
+/// keeps what the last steps asked for, which the next ask for again, and a call whose time went to
+/// the memo (a reclaim's turn, a stride given up at its deadline) still ends its frame.
 #[test]
 #[ignore]
 fn a_growing_memo_holds_no_frame_up() {
+  growing_memo(None);
+}
+
+/// [`a_growing_memo_holds_no_frame_up`] on a busy machine: a thread of normal priority on every
+/// core, spinning, beside the session (a build or another program beside the display). The
+/// session's thread runs above normal priority, and the threads its strides wait for with it, so
+/// that its frames do not wait a scheduler's quantum (some 30 ms) for a core.
+#[test]
+#[ignore]
+fn a_growing_memo_holds_no_frame_up_on_a_busy_machine() {
+  let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+  growing_memo(Some(cores));
+}
+
+/// The run of [`a_growing_memo_holds_no_frame_up`], with `load` threads spinning beside it.
+fn growing_memo(load: Option<usize>) {
+  use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+  let stop = std::sync::Arc::new(AtomicBool::new(false));
+  let busy: Vec<_> = (0..load.unwrap_or(0))
+    .map(|_| {
+      let stop = stop.clone();
+      std::thread::spawn(move || {
+        let mut x = 0u64;
+        while !stop.load(Relaxed) {
+          for _ in 0..10_000 {
+            x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+          }
+        }
+        x
+      })
+    })
+    .collect();
   let rule = Rule::named("B3/S23").unwrap();
+  let on = load.map_or(String::new(), |n| format!(" beside {n} busy threads"));
   for (name, g) in [("a soup of Life, 512 x 512", soup(512, 512, 2, 1)), ("a soup of Life, 2560 x 1440", soup(2560, 1440, 2, 0x5EED))] {
     for limit in [None, Some(1u64 << 30)] {
       let config = Config { regime: Some(Regime::HostRecursion), host_memory_limit: limit.unwrap_or(Config::default().host_memory_limit), ..Config::default() };
@@ -232,14 +276,27 @@ fn a_growing_memo_holds_no_frame_up() {
       let before = s.with(|u| u.stats().reclaims);
       let p = drive::play(&s, Speed::Max, Duration::from_millis(2), 15.0);
       let reclaims = s.with(|u| u.stats().reclaims) - before;
-      let what = format!("{name}, {}", limit.map_or("the memory limit as it is".to_string(), |l| format!("a memory limit of {} MB", l >> 20)));
-      println!("{what}: {:.0} frames/s, {:.3e} generations/s; frame gaps {} ms; {reclaims} reclaims", p.fps(), p.rate(), p.gaps.ms());
+      let priority = format!("the session's thread {:?} (GetThreadPriority {})", drive::priority_from_env(), s.with(|_| drive::thread_priority()));
+      let what = format!("{name}, {}{on}, {priority}", limit.map_or("the memory limit as it is".to_string(), |l| format!("a memory limit of {} MB", l >> 20)));
+      println!(
+        "{what}: {:.0} frames/s, {:.3e} generations/s; frame gaps {} ms; the generation still for {} ms, {} frames repeated it; {} frames missed; {reclaims} reclaims",
+        p.fps(),
+        p.rate(),
+        p.gaps.ms(),
+        p.stills.ms(),
+        p.held,
+        p.missed
+      );
       assert!(p.fps() > 300.0 / ms(1000.0), "{what}: {:.0} frames a second", p.fps());
       assert!(p.gaps.max < ms(20.0), "{what}: a frame came {:.2} ms after the one before", p.gaps.max * 1e3);
       if limit.is_some() {
         assert!(reclaims >= 3, "{what}: {reclaims} reclaims in fifteen seconds");
       }
     }
+  }
+  stop.store(true, Relaxed);
+  for b in busy {
+    let _ = b.join();
   }
 }
 

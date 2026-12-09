@@ -254,6 +254,95 @@ pub struct SessionConfig {
   /// ([`crate::GpuContext::from_device`]), so that the frames of its state are copies made on it
   #[cfg(feature = "gpu")]
   pub frame_device: Option<crate::GpuContext>,
+  /// the priority of the session's thread, and of the threads its strides wait for
+  pub priority: Priority,
+  /// how many of the session's threads may run raised at once, its own included ([`RaisedCap`]:
+  /// no cap unless asked for)
+  pub raised_cap: RaisedCap,
+}
+
+/// The priority of a session's thread among the machine's threads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Priority {
+  /// above the threads of normal priority (Windows' `THREAD_PRIORITY_ABOVE_NORMAL`), so that where
+  /// every core is busy the frames do not wait a scheduler's quantum (some 30 ms) for a core; the
+  /// threads a stride waits for get the same, the challengers of a race run below normal. Where
+  /// every core is busy a thread of another program that waited some seconds for a core is lifted
+  /// to 15 for a quantum, and takes the core of one at this priority: a frame now and then comes
+  /// two clock ticks late. (On Linux an unprivileged thread cannot be raised, and this is `Normal`.)
+  AboveNormal,
+  /// the priority the thread is made with
+  Normal,
+  /// the highest of the process's class (Windows' `THREAD_PRIORITY_TIME_CRITICAL`, 15): where
+  /// every core is busy, the scheduler lifts a thread that waited some seconds for a core to 15 for
+  /// a quantum, and one of equal priority does not take the core from the session's thread. The
+  /// threads a stride waits for get the same, and hold each core they run on at 15 as long as they
+  /// compute.
+  TimeCritical,
+  /// above normal, and in the multimedia class scheduler's task "Games" (Windows' own way for the
+  /// threads of games and players: the realtime range for most of each of its periods, the rest,
+  /// a fifth by default, left to the others); the threads a stride waits for join it as well.
+  /// Where the scheduler refuses (it says so once on standard error), as
+  /// [`Priority::AboveNormal`]. The default: on a machine whose every core was busy it kept every
+  /// frame within 18.7 ms where above normal lost one of 52.6 ms to another program's lifted
+  /// thread (as [`Priority::TimeCritical`] did, which leaves the rest of the machine nothing).
+  #[default]
+  Mmcss,
+}
+
+impl Priority {
+  /// The priority named `above`, `normal`, `critical` or `mmcss`: what `GHL_PRIORITY` may name for
+  /// [`SessionConfig::default`].
+  pub fn named(name: &str) -> Option<Priority> {
+    match name {
+      "above" => Some(Priority::AboveNormal),
+      "normal" => Some(Priority::Normal),
+      "critical" => Some(Priority::TimeCritical),
+      "mmcss" => Some(Priority::Mmcss),
+      _ => None,
+    }
+  }
+  /// The thread priority the session's thread is set to, if any.
+  fn level(self) -> Option<crate::prio::Level> {
+    match self {
+      Priority::AboveNormal | Priority::Mmcss => Some(crate::prio::ABOVE_NORMAL),
+      Priority::TimeCritical => Some(crate::prio::TIME_CRITICAL),
+      Priority::Normal => None,
+    }
+  }
+}
+
+/// How many of a session's threads may run raised at once (above normal priority, or in the
+/// multimedia class scheduler: [`Priority`]), the session's own included
+/// ([`SessionConfig::raised_cap`]). With a cap, the pools of its strides (the recursion's workers
+/// where [`crate::Config::threads`] asks for them, plain cells' tiles, the brute force's bands) are
+/// as large as the places left, and a thread made past them runs at normal priority. Off by default
+/// (the user's choice of 2026-12-09): under four busy programs on four logical processors the
+/// frames came as well without it as with it (research/logs/2026-12-08/reclaim-keep, batch 10), and
+/// it costs plain cells and the brute force a thread of the four there, up to a quarter. A front end
+/// offers it as a setting. `GHL_RAISED_CAP` (`none`, `leave-one` or a number), where it is set,
+/// stands in for every session's, for runs that compare them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RaisedCap {
+  /// no cap: every pool as large as the machine
+  #[default]
+  Off,
+  /// one fewer than the machine's logical processors (one at the least), so that where every core
+  /// is busy one is left to the front end's frames thread
+  LeaveOne,
+  /// this many at the most (one at the least)
+  Places(usize),
+}
+
+impl RaisedCap {
+  /// The places the session has, `None` for no cap (`GHL_RAISED_CAP` in its place where it is set).
+  pub(crate) fn places(self) -> Option<usize> {
+    match crate::prio::cap_override().unwrap_or(self) {
+      RaisedCap::Off => None,
+      RaisedCap::LeaveOne => Some(crate::prio::leave_one()),
+      RaisedCap::Places(n) => Some(n.max(1)),
+    }
+  }
 }
 
 impl Default for SessionConfig {
@@ -269,6 +358,9 @@ impl Default for SessionConfig {
       race_pause: None,
       #[cfg(feature = "gpu")]
       frame_device: None,
+      // (`GHL_PRIORITY`, where it is set, for runs that compare the priorities: [`Priority::named`])
+      priority: std::env::var("GHL_PRIORITY").ok().and_then(|p| Priority::named(p.trim())).unwrap_or_default(),
+      raised_cap: RaisedCap::Off,
     }
   }
 }
@@ -378,7 +470,26 @@ impl Session {
       patience: config.view_patience,
     });
     let sh = shared.clone();
-    let thread = std::thread::Builder::new().name("ghl-session".into()).spawn(move || Sim::new(universe, sh, config).run()).expect("the session's thread");
+    let priority = config.priority;
+    let thread = std::thread::Builder::new()
+      .name("ghl-session".into())
+      .spawn(move || {
+        if let Some(level) = priority.level() {
+          crate::prio::set_current(level);
+        }
+        let _mmcss = if priority == Priority::Mmcss { crate::prio::Mmcss::join() } else { None };
+        let raised = config.raised_cap.places();
+        // (where the session caps its raised threads: the first of their places, and the pools
+        // of its strides as large as the places left, `prio::Places`)
+        let _place = raised.filter(|_| priority.level().is_some()).map(crate::prio::Raised::hold);
+        Sim::new(universe, sh, config).run()
+      })
+      .expect("the session's thread");
+    // (and from here, by its handle, before it first runs: on a busy machine a thread of normal
+    // priority waits a quantum or more for its first run)
+    if let Some(level) = priority.level() {
+      crate::prio::set_thread(&thread, level);
+    }
     Session { shared, thread: Some(thread) }
   }
 
@@ -596,6 +707,8 @@ struct Sim {
   /// the clock of a pace in generations a second: when it was set, and the generation then
   clock: (Instant, u64),
   last_frame: Instant,
+  /// the last frame was shown while playing (a gap is a late frame only between two such)
+  last_frame_playing: bool,
   seq: u64,
   quit: bool,
   /// buffers of frames nobody holds any more
@@ -645,6 +758,7 @@ impl Sim {
       due: now,
       clock: (now, 0),
       last_frame: now - Duration::from_secs(1),
+      last_frame_playing: false,
       seq: 0,
       quit: false,
       spare: Vec::new(),
@@ -945,6 +1059,12 @@ impl Sim {
       self.win_gens += rep.generations;
       self.last_report = (rep.generations, rep.wall, rep.by_engine.iter().max_by_key(|e| e.1.generations).map(|e| e.0));
     }
+    if rep.held && self.running {
+      // the stride's time went to the memo (a reclaim's turn, a stride given up at its deadline
+      // and taken up again by the next): the frame comes at the display's pace all the same, of
+      // the universe as it stands, so that no frame waits for the memo
+      self.dirty = true;
+    }
     if rep.interrupted {
       self.interrupts += 1;
     }
@@ -1096,6 +1216,7 @@ impl Sim {
   /// Cut a frame of the view and hand it out.
   fn publish(&mut self) {
     let t = Instant::now();
+    let span = crate::trace::begin("cut");
     let view = self.view;
     let n = view.pixels().min(1 << 26);
     // on the front end's device, where it gave one: nothing is cut cell by cell
@@ -1173,7 +1294,13 @@ impl Sim {
       }
     }
     self.view_shown();
-    self.last_frame = Instant::now();
+    span.end(|| format!("{} pixels at level {}", view.pixels(), view.level));
+    let now = Instant::now();
+    // (with `GHL_SLOW`: a frame more than 20 ms after the one before, with what ran in it)
+    let gap = if self.running && self.last_frame_playing { now.duration_since(self.last_frame) } else { Duration::ZERO };
+    crate::trace::late_frame(gap, self.u.generation());
+    self.last_frame = now;
+    self.last_frame_playing = self.running;
     self.win_frames += 1;
     self.dirty = false;
   }
@@ -1291,5 +1418,31 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
       Layer { name: "gpu tiles".into(), marks: Vec::new(), text: vec!["the GPU does not hold the state".into()] }
     }
     Overlay::Custom(f) => f(u, view),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// The pools of a session's strides: as large as the machine without a cap (the default), one
+  /// fewer than the processors where the session leaves one, as many as given with a number of
+  /// places, and as large as the machine again where the session's thread is not raised.
+  #[test]
+  fn a_sessions_pools_follow_its_cap() {
+    if crate::prio::cap_override().is_some() {
+      eprintln!("GHL_RAISED_CAP is set: every session's cap is that, skipping");
+      return;
+    }
+    let pool = |raised_cap: RaisedCap, priority: Priority| {
+      let u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config::cpu()).unwrap();
+      let s = Session::new(u, SessionConfig { raised_cap, priority, ..Default::default() });
+      s.with(|_| crate::prio::pool(64))
+    };
+    assert_eq!(SessionConfig::default().raised_cap, RaisedCap::Off);
+    assert_eq!(pool(RaisedCap::Off, Priority::default()), 64, "no cap");
+    assert_eq!(pool(RaisedCap::LeaveOne, Priority::default()), crate::prio::leave_one(), "one processor left");
+    assert_eq!(pool(RaisedCap::Places(2), Priority::AboveNormal), 2, "two places");
+    assert_eq!(pool(RaisedCap::LeaveOne, Priority::Normal), 64, "a session's thread at normal priority takes no place");
   }
 }

@@ -195,11 +195,15 @@ pub struct Level {
   /// ([`super::ahead`])
   pub(super) table_ahead: Option<Box<super::ahead::TableAhead>>,
   pub(super) nodes_ahead: Option<Box<super::ahead::NodesAhead>>,
+  /// the nodes below it are copied into the node array in the making (0 when none is): a result
+  /// memoized for one of them is noted in `rewritten` and copied again before the arrays swap
+  pub(super) ahead_mark: usize,
+  pub(super) rewritten: Vec<u32>,
 }
 
 impl Default for Level {
   fn default() -> Level {
-    Level { nodes: Vec::new(), slots: Vec::new(), shift: 0, stats: LevelStats::default(), allow: u64::MAX, short: false, grew: false, table_ahead: None, nodes_ahead: None }
+    Level { nodes: Vec::new(), slots: Vec::new(), shift: 0, stats: LevelStats::default(), allow: u64::MAX, short: false, grew: false, table_ahead: None, nodes_ahead: None, ahead_mark: 0, rewritten: Vec::new() }
   }
 }
 
@@ -209,6 +213,106 @@ pub(super) const NODE_BYTES: u64 = std::mem::size_of::<Node>() as u64;
 const SMALL_GROWTH: u64 = 1 << 16;
 
 pub(super) const EMPTY_SLOT: u64 = u64::MAX;
+
+/// Steps over which the marks of what the recursion asked for take turns ([`Engine::asked`]): the
+/// steps of [`Engine::last_steps`].
+const ASKED_STEPS: u32 = 8;
+
+/// The marks of what the recursion's computations asked the results of ([`Engine::asked`]): a bit
+/// a node of each level, in two halves that take turns every [`ASKED_STEPS`] steps (`halves[0]` the
+/// newer). A turn clears the words the half set, which it lists, and no others: at strides of 2^30
+/// generations a soup takes some 15,000 steps a second, and a memset of every word of a memo of
+/// millions of nodes every eighth step cost it 10 to 13 % of its generations. (Turning over only
+/// after as many misses as a quarter of the words, instead, let the marks span hundreds of steps,
+/// whose nodes a reclaim keeps with their results: 100 to 600 ms of a reclaim where 8 steps' took
+/// 16 at most.)
+#[derive(Default)]
+pub(crate) struct Asked {
+  halves: [AskedHalf; 2],
+  steps: u32,
+}
+
+#[derive(Default)]
+struct AskedHalf {
+  /// per level, a bit a node
+  bits: Vec<Vec<u64>>,
+  /// the words of `bits` that are not zero, each once: level and index
+  set: Vec<(u32, u32)>,
+}
+
+impl AskedHalf {
+  fn clear(&mut self) {
+    for &(l, w) in &self.set {
+      self.bits[l as usize][w as usize] = 0;
+    }
+    self.set.clear();
+  }
+  fn word(&self, l: u32, w: u32) -> u64 {
+    self.bits.get(l as usize).and_then(|b| b.get(w as usize)).copied().unwrap_or(0)
+  }
+}
+
+impl Asked {
+  /// A step began: every [`ASKED_STEPS`] steps the older half is cleared and becomes the newer.
+  pub(crate) fn stepped(&mut self) {
+    self.steps += 1;
+    if self.steps >= ASKED_STEPS {
+      self.steps = 0;
+      self.halves.swap(0, 1);
+      self.halves[0].clear();
+    }
+  }
+  /// Mark node `(l, id)`.
+  #[inline]
+  pub(crate) fn mark(&mut self, l: usize, id: u32) {
+    let h = &mut self.halves[0];
+    if h.bits.len() <= l {
+      h.bits.resize_with(l + 1, Vec::new);
+    }
+    let bits = &mut h.bits[l];
+    let w = (id >> 6) as usize;
+    if bits.len() <= w {
+      bits.resize((w + 1).max(2 * bits.len()), 0);
+    }
+    let word = &mut bits[w];
+    if *word == 0 {
+      h.set.push((l as u32, w as u32));
+    }
+    *word |= 1 << (id & 63);
+  }
+  /// Every node marked in either half, each once: `f(level, id)`.
+  pub(crate) fn for_each(&self, mut f: impl FnMut(usize, u32)) {
+    let [new, old] = &self.halves;
+    let mut each = |l: u32, w: u32, mut word: u64| {
+      while word != 0 {
+        let bit = word.trailing_zeros();
+        word &= word - 1;
+        f(l as usize, w << 6 | bit);
+      }
+    };
+    for &(l, w) in &new.set {
+      each(l, w, new.word(l, w) | old.word(l, w));
+    }
+    // (a word the newer half set as well was visited with it)
+    for &(l, w) in &old.set {
+      if new.word(l, w) == 0 {
+        each(l, w, old.word(l, w));
+      }
+    }
+  }
+  /// Forget every mark (their IDs were renumbered); the words stay allocated.
+  pub(crate) fn clear(&mut self) {
+    for h in &mut self.halves {
+      h.clear();
+    }
+    self.steps = 0;
+  }
+  /// How many words the halves list as set: the work of the next turns and of [`Asked::for_each`].
+  #[cfg(test)]
+  fn words_set(&self) -> usize {
+    self.halves.iter().map(|h| h.set.len()).sum()
+  }
+}
 
 #[inline(always)]
 pub(super) fn slot_tag(hash: u64) -> u64 {
@@ -234,6 +338,8 @@ impl Level {
   }
   /// Drop the results of both kinds.
   pub fn clear_results(&mut self) {
+    // (the node array in the making holds copies of them)
+    self.drop_nodes_ahead();
     for n in self.nodes.iter_mut() {
       n.res = NONE;
       n.slow = NONE;
@@ -342,6 +448,13 @@ impl Level {
   /// stays at most half full with them. `false` when the limit or the allocator refuses it (the
   /// level is then `short`).
   pub(super) fn reserve(&mut self, extra: usize) -> bool {
+    let span = crate::trace::begin("Level::reserve");
+    let ok = self.reserve_untraced(extra);
+    span.end(|| format!("{} nodes and {extra} more: {} slots, {} MB in all", self.nodes.len(), self.slots.len(), self.memory_bytes() >> 20));
+    ok
+  }
+
+  fn reserve_untraced(&mut self, extra: usize) -> bool {
     let (len, cap) = (self.nodes.len(), self.nodes.capacity());
     let want = len + extra;
     if want > cap {
@@ -351,12 +464,13 @@ impl Level {
         return false;
       }
       self.grew = true;
+      self.nodes_grew_at_once();
     }
-    while self.slots.len() < 2 * want {
-      if !self.try_grow() {
-        self.short = true;
-        return false;
-      }
+    // (at its size at once: the doublings on the way would each lay out a table and place every
+    // node, a reclaim's levels built anew in a turn among them)
+    if self.slots.len() < 2 * want && !self.try_grow_to((2 * want).next_power_of_two().max(64)) {
+      self.short = true;
+      return false;
     }
     true
   }
@@ -368,7 +482,8 @@ impl Level {
 
   /// Append a node that is known to be new.
   pub(crate) fn push(&mut self, ch: [u32; 4]) -> u32 {
-    if (self.nodes.len() + 1) * 2 > self.slots.len() && !self.try_grow() {
+    // (a large table runs fuller while its doubling is made ahead, between strides)
+    if (self.nodes.len() + 1) * 2 > self.slots.len() && !self.grow_later() && !self.try_grow() {
       // no room to grow: the table runs fuller than half (linear probing still finds every node)
       // for the few nodes the recursion makes before it sees `short`, gives up and reclaims
       self.short = true;
@@ -400,22 +515,30 @@ impl Level {
   fn try_grow(&mut self) -> bool {
     // four times while small: the first levels of a pattern fill fast
     let n = if self.slots.is_empty() { 64 } else if self.slots.len() < 1 << 16 { self.slots.len() * 4 } else { self.slots.len() * 2 };
+    self.try_grow_to(n)
+  }
+
+  /// [`Level::try_grow`] to a table of `n` slots (a power of two, larger than the table).
+  fn try_grow_to(&mut self, n: usize) -> bool {
+    debug_assert!(n.is_power_of_two() && n > self.slots.len());
     if !self.may(n as u64 * 8) {
       return false;
     }
     // (what was made ahead for this doubling, in parts, was not ready in time)
     self.drop_table_ahead();
+    let span = crate::trace::begin("table grown at once");
     let mut slots = Vec::new();
     if slots.try_reserve_exact(n).is_err() {
       return false;
     }
     slots.resize(n, EMPTY_SLOT);
-    self.slots = slots;
+    let old = std::mem::replace(&mut self.slots, slots);
     self.shift = 64 - n.trailing_zeros();
     for id in 0..self.nodes.len() as u32 {
       self.place(id);
     }
     self.grew = true;
+    span.end(|| format!("{} to {n} slots, {} MB, {} nodes placed", old.len(), (n * 8) >> 20, self.nodes.len()));
     true
   }
 
@@ -424,8 +547,11 @@ impl Level {
   #[cold]
   fn more_nodes(&mut self) {
     let more = self.nodes.capacity().max(64);
+    let span = crate::trace::begin("node array grown at once");
     if self.may(more as u64 * NODE_BYTES) && self.nodes.try_reserve_exact(more).is_ok() {
       self.grew = true;
+      self.nodes_grew_at_once();
+      span.end(|| format!("to {} nodes, {} MB, {} copied", self.nodes.capacity(), (self.nodes.capacity() as u64 * NODE_BYTES) >> 20, self.nodes.len()));
       return;
     }
     self.short = true;
@@ -554,6 +680,10 @@ pub struct Engine {
   /// reclaim that keeps results keeps what those steps made as well ([`super::reclaim::Job`]),
   /// which the next steps mostly ask for again
   pub(crate) last_steps: Vec<(usize, u32)>,
+  /// the nodes the recursion's computations asked the results of, in the last [`ASKED_STEPS`] to
+  /// twice as many steps ([`Asked`]). A reclaim that keeps results keeps these as well
+  /// ([`super::reclaim::Job`]): what a reclaim dropped of them, the strides after it would make again
+  pub(crate) asked: Asked,
   empty: Vec<u32>,
   pub stats: EngineStats,
   /// brute-forced windows per level, and their cell-updates (whole windows every generation)
@@ -626,6 +756,7 @@ impl Engine {
       tile_arrays_ahead: None,
       levels: Vec::new(),
       last_steps: Vec::new(),
+      asked: Asked::default(),
       empty: Vec::new(),
       stats: EngineStats::default(),
       brute_win: Vec::new(),
@@ -674,6 +805,7 @@ impl Engine {
     self.colour_memo = ColourMemo::default();
     // (their IDs were of before the reclaim)
     self.last_steps.clear();
+    self.asked.clear();
     // (the tiles were renumbered: what was made ahead for the old store is of no use)
     self.drop_tiles_ahead(true, true);
   }
@@ -777,7 +909,7 @@ impl Engine {
     self.tile_pop.push(pop);
     self.tile_slots[h] = id;
     self.stats.tile_inserts += 1;
-    if self.num_tiles() * 2 > self.tile_slots.len() && !self.rehash_tiles(self.tile_slots.len() * 2) {
+    if self.num_tiles() * 2 > self.tile_slots.len() && !self.tiles_grow_later() && !self.rehash_tiles(self.tile_slots.len() * 2) {
       // as a level's table: fuller than half until the recursion stops and reclaims
       self.short = true;
       assert!((self.num_tiles() + 1) * 8 <= self.tile_slots.len() * 7, "out of memory: the tile store of the memo engine cannot grow");
@@ -791,10 +923,12 @@ impl Engine {
     let w = self.geom.words();
     let more = (self.tile_pop.capacity()).max(1024);
     let bytes = (more * (w + 1) * 4) as u64;
+    let span = crate::trace::begin("tile arrays grown at once");
     if (bytes <= self.mem_limit.saturating_sub(self.memory_bytes()) || bytes <= SMALL_GROWTH)
       && self.tiles.try_reserve_exact(more * w).is_ok()
       && self.tile_pop.try_reserve_exact(more).is_ok()
     {
+      span.end(|| format!("to {} tiles, {} MB more", self.tile_pop.capacity(), bytes >> 20));
       return;
     }
     self.short = true;
@@ -816,6 +950,7 @@ impl Engine {
       return false;
     }
     self.drop_tiles_ahead(true, false);
+    let span = crate::trace::begin("tile table grown at once");
     table.resize(slots, NONE);
     self.tile_slots = table;
     let mask = slots - 1;
@@ -826,6 +961,7 @@ impl Engine {
       }
       self.tile_slots[h] = id as u32;
     }
+    span.end(|| format!("to {slots} slots, {} MB, {} tiles placed", (slots * 4) >> 20, self.num_tiles()));
     true
   }
 
@@ -942,9 +1078,11 @@ impl Engine {
   }
   /// Memoize `r` as the RESULT of node `(l, id)` for the step.
   #[inline(always)]
-  fn memoize(&mut self, l: usize, id: u32, r: u32) {
+  pub(super) fn memoize(&mut self, l: usize, id: u32, r: u32) {
     let (full, k) = (l - 2 <= self.step_log2, self.step_log2);
-    let n = &mut self.levels[l].nodes[id as usize];
+    let lv = &mut self.levels[l];
+    lv.note_result(id);
+    let n = &mut lv.nodes[id as usize];
     if full {
       n.res = r;
     } else {
@@ -1801,6 +1939,18 @@ impl Engine {
       self.last_steps.remove(0);
     }
     self.last_steps.push((level, id));
+    self.asked.stepped();
+  }
+
+  /// Mark node `(l, id)` as asked for by a computation of the recursion ([`Engine::asked`]).
+  #[inline]
+  fn ask(&mut self, l: usize, id: u32) {
+    self.asked.mark(l, id);
+  }
+
+  /// The nodes asked for in the last steps ([`Engine::asked`]), each once: `f(level, id)`.
+  pub(crate) fn for_each_asked(&self, f: impl FnMut(usize, u32)) {
+    self.asked.for_each(f);
   }
   /// The bytes the engine may hold ([`Engine::set_memory_limit`]).
   pub fn memory_limit(&self) -> u64 {
@@ -1902,6 +2052,8 @@ impl Engine {
       let nine = self.nine(l, id);
       let mut r = [0u32; 9];
       for i in 0..9 {
+        // (what a computation asks for, a reclaim keeps: the strides after it ask for it again)
+        self.ask(l - 1, nine[i]);
         r[i] = self.result_of(l - 1, nine[i]);
         if r[i] == NONE {
           return NONE;
@@ -1913,6 +2065,7 @@ impl Engine {
       let mut s = [0u32; 4];
       for i in 0..4 {
         let node = self.intern_hashed(l - 1, keys[i], h[i]);
+        self.ask(l - 1, node);
         s[i] = self.result_of(l - 1, node);
         if s[i] == NONE {
           return NONE;
@@ -1923,6 +2076,7 @@ impl Engine {
       let f = self.four_centres(l, id);
       let mut s = [0u32; 4];
       for i in 0..4 {
+        self.ask(l - 1, f[i]);
         s[i] = self.result_of(l - 1, f[i]);
         if s[i] == NONE {
           return NONE;
@@ -1933,6 +2087,7 @@ impl Engine {
     let (full, k) = (l - 2 <= self.step_log2, self.step_log2);
     let lv = Self::level_fast(&mut self.levels, l);
     lv.stats.misses += 1;
+    lv.note_result(id);
     let n = &mut lv.nodes[id as usize];
     if full {
       n.res = res;
@@ -2680,6 +2835,49 @@ impl Engine {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// The asked marks hold the nodes of the last 8 to 16 steps, each visited once whichever halves
+  /// marked it; a turn clears the half it reuses by its list of words, and `clear` forgets all.
+  #[test]
+  fn asked_marks_hold_the_last_steps_and_clear_what_they_set() {
+    let mut a = Asked::default();
+    let seen = |a: &Asked| {
+      let mut v = Vec::new();
+      a.for_each(|l, id| v.push((l, id)));
+      v.sort_unstable();
+      v
+    };
+    // step 0 marks (3, 5), (3, 6) (one word), (7, 1000) and (3, 200); the next marks some again
+    for &(l, id) in &[(3, 5), (3, 6), (7, 1000), (3, 200), (3, 5)] {
+      a.mark(l, id);
+    }
+    assert_eq!(seen(&a), vec![(3, 5), (3, 6), (3, 200), (7, 1000)]);
+    assert_eq!(a.words_set(), 3);
+    for _ in 0..ASKED_STEPS {
+      a.stepped();
+    }
+    // the marks of the first 8 steps are in the older half; marked again, a node is visited once
+    a.mark(3, 6);
+    a.mark(9, 64);
+    assert_eq!(seen(&a), vec![(3, 5), (3, 6), (3, 200), (7, 1000), (9, 64)]);
+    for _ in 0..ASKED_STEPS {
+      a.stepped();
+    }
+    // 16 steps on, what only the first half marked is gone, and its words were cleared
+    assert_eq!(seen(&a), vec![(3, 6), (9, 64)]);
+    assert_eq!(a.words_set(), 2);
+    assert!(a.halves[0].bits.iter().flatten().all(|&w| w == 0), "the half taken up again was cleared");
+    for _ in 0..ASKED_STEPS {
+      a.stepped();
+    }
+    assert_eq!(seen(&a), vec![]);
+    a.mark(3, 5);
+    a.mark(30, 4000);
+    a.clear();
+    assert_eq!(seen(&a), vec![]);
+    assert_eq!(a.words_set(), 0);
+    assert!(a.halves.iter().all(|h| h.bits.iter().flatten().all(|&w| w == 0)));
+  }
 
   /// A slow result is read back for its own step and for no other, whatever the step.
   #[test]
