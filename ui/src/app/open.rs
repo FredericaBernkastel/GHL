@@ -172,9 +172,9 @@ impl App {
     }
   }
 
-  /// A random soup: the side asked, the rule asked (else this one), the seed asked (else the
+  /// A random soup: the size asked, the rule asked (else this one), the seed asked (else the
   /// next of the app's own), the seed shown.
-  pub(super) fn make_soup(&mut self, side: u32, rule: Option<&str>, seed: Option<u64>) -> bool {
+  pub(super) fn make_soup(&mut self, size: (u32, u32), rule: Option<&str>, seed: Option<u64>) -> bool {
     let rule = match rule {
       Some(r) => match patterns::find_rule(r, None, &self.settings.rule_folders) {
         Ok(r) => r,
@@ -189,13 +189,13 @@ impl App {
       self.seed = self.seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
       self.seed >> 16
     });
-    let grid = patterns::soup(side, rule.states(), seed);
-    let name = format!("soup {side}×{side}, seed {seed}");
+    let grid = patterns::soup(size, rule.states(), seed);
+    let name = format!("soup {}×{}, seed {seed}", size.0, size.1);
     let opened = Opened { path: PathBuf::from(&name), pattern: Pattern::Cells(grid), rule: rule.clone() };
     match universe(&opened, &self.engines) {
       Ok(u) => {
         let bb = u.bounding_box();
-        let doc = Doc { path: None, name, rule, size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: Some((side, seed)) };
+        let doc = Doc { path: None, name, rule, size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: Some((size, seed)) };
         self.replace(u, doc);
         self.bbox = Some((bb, self.now));
         self.cursor = None;

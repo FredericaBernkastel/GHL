@@ -329,10 +329,10 @@ fn located(file: &str, text: &str, msg: &str) -> Refusal {
   }
 }
 
-/// A square soup: `side` cells a side, each live with probability one half in a random live
-/// state of the rule's; the same seed gives the same soup.
-pub fn soup(side: u32, states: u32, seed: u64) -> Grid {
-  let mut g = Grid::new(side as usize, side as usize);
+/// A soup of `w` by `h` cells, each live with probability one half in a random live state of the
+/// rule's; the same seed gives the same soup (and a square one the soup it always gave).
+pub fn soup((w, h): (u32, u32), states: u32, seed: u64) -> Grid {
+  let mut g = Grid::new(w as usize, h as usize);
   let mut x = seed ^ 0x9E37_79B9_7F4A_7C15;
   let mut next = || {
     // splitmix64

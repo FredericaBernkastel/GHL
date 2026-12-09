@@ -22,7 +22,7 @@ type Seen = (u64, Option<(i64, i64, u64, u64)>);
 #[derive(Clone, Debug)]
 pub struct Before {
   pub path: Option<PathBuf>,
-  pub soup: Option<(u32, u64, String)>,
+  pub soup: Option<((u32, u32), u64, String)>,
   pub view: ViewState,
   pub asked: Asked,
   pub playing: bool,
@@ -153,8 +153,8 @@ impl App {
     }
     let b = s.before;
     match (b.soup, b.path) {
-      (Some((side, seed, rule)), _) => {
-        self.make_soup(side, Some(&rule), Some(seed));
+      (Some((size, seed, rule)), _) => {
+        self.make_soup(size, Some(&rule), Some(seed));
       }
       (None, Some(p)) if self.doc.path.as_ref() != Some(&p) => self.open_path(p),
       _ => {}
@@ -193,8 +193,8 @@ impl App {
       self.open_path(patterns::preset());
     } else if p.to_lowercase().starts_with("soup") {
       match values::soup(p[4..].trim()) {
-        Ok((side, rule, seed)) => {
-          self.make_soup(side, rule.as_deref(), seed);
+        Ok((size, rule, seed)) => {
+          self.make_soup(size, rule.as_deref(), seed);
         }
         Err(_) => self.open_path(patterns::preset()),
       }

@@ -11,16 +11,18 @@ pub enum Section {
   Light,
   Scale,
   Screen,
+  Engines,
   Panel(PanelId),
 }
 
 impl Section {
-  pub const ALL: [Section; 5] = [Section::Light, Section::Scale, Section::Screen, Section::Panel(PanelId::Readout), Section::Panel(PanelId::Drawer)];
+  pub const ALL: [Section; 6] = [Section::Light, Section::Scale, Section::Screen, Section::Engines, Section::Panel(PanelId::Readout), Section::Panel(PanelId::Drawer)];
   pub fn name(self) -> &'static str {
     match self {
       Section::Light => "Light",
       Section::Scale => "Scale",
       Section::Screen => "Fullscreen and screensaver",
+      Section::Engines => "Engines",
       Section::Panel(p) => p.name(),
     }
   }
@@ -95,6 +97,12 @@ pub enum Value {
   /// a button pressed
   Press,
 }
+
+/// The engines' one setting (`run.leave-one`): its name, and what it does and costs. The cost is the
+/// engine's bound from the thread counts (3 threads for 4, 15 for 16; implementation.md, "Raised threads"),
+/// not a measurement: hence "up to" (`ghl::live::RaisedCap`).
+pub const LEAVE_ONE: &str = "Leave one processor free for drawing";
+pub const LEAVE_ONE_ABOUT: &str = "The engines' raised threads are one fewer than the machine's logical processors, so that where every processor is busy a frame does not wait for one. Plain cells and the brute force lose a thread: up to a quarter slower on 4 processors, about a sixteenth on 16; the recursion alone loses nothing. It takes effect when a pattern is opened or read again.";
 
 /// The fields an entry of the playlist has, and the first of the entries.
 const ENTRY_FIELDS: usize = 5;
@@ -189,6 +197,16 @@ impl App {
         }
         v.push(Setting::new("Add the open pattern", "A new entry: the pattern on screen, at its speed, fitted, for ten minutes", Field::Button));
         v
+      }
+      Section::Engines => {
+        let on = self.settings.engines.leave_one;
+        // a session reads its cap once, when it is made: until then the one open keeps its own
+        let open_now = match (self.settings.engines.raised_cap() == self.raised_cap, on) {
+          (true, _) => "",
+          (false, true) => " The one open now plays without it.",
+          (false, false) => " The one open now still plays with it.",
+        };
+        vec![Setting::new(LEAVE_ONE, format!("{LEAVE_ONE_ABOUT}{open_now}"), Field::Switch(on))]
       }
       Section::Panel(PanelId::Readout) => vec![
         Setting::new("The tick count beside the generation", "", Field::Switch(self.settings.readout.ticks)),
@@ -288,6 +306,11 @@ impl App {
         _ => {}
       },
       Section::Screen => self.set_screen(i, v),
+      Section::Engines => {
+        if let (0, Some(b)) = (i, on(&v)) {
+          self.settings.engines.leave_one = b;
+        }
+      }
       Section::Panel(p) => {
         let Some(b) = on(&v) else { return };
         match (p, i) {
@@ -321,7 +344,7 @@ impl App {
         sc.playlist = sc.entries();
       }
       let pattern = match (&self.doc.soup, &self.doc.path) {
-        (Some((side, seed)), _) => format!("soup {side} {} {seed}", self.doc.rule.name()),
+        (Some((size, seed)), _) => format!("soup {} {} {seed}", values::soup_size(*size), self.doc.rule.name()),
         (None, Some(p)) => p.display().to_string(),
         _ => String::new(),
       };

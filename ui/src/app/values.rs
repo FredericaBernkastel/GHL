@@ -110,20 +110,39 @@ pub fn power_of_two(text: &str) -> Result<u32, Why> {
   Ok(n.trailing_zeros())
 }
 
-/// A soup's side, rule and seed: `512`, `512 B3/S23`, `512 B3/S23 7`.
-pub fn soup(text: &str) -> Result<(u32, Option<String>, Option<u64>), Why> {
+/// What a soup is asked as: its size (width, height), its rule and its seed, where given.
+pub type SoupAsked = ((u32, u32), Option<String>, Option<u64>);
+
+/// A soup's size, rule and seed: `512` (a square), `2560x1440`, `512 B3/S23`, `512 B3/S23 7`.
+pub fn soup(text: &str) -> Result<SoupAsked, Why> {
   let mut words = text.split_whitespace();
-  let side = words.next().ok_or_else(|| "no side was given".to_string())?;
-  let side = count(side, None)?;
-  if !(1..=65536).contains(&side) {
-    return Err(format!("a side of {side} cells; a soup is 1 to 65,536 cells a side"));
-  }
+  let size = words.next().ok_or_else(|| "no side was given".to_string())?;
+  let side = |s: &str| -> Result<u32, Why> {
+    let n = count(s, None)?;
+    if !(1..=65536).contains(&n) {
+      return Err(format!("a side of {n} cells; a soup is 1 to 65,536 cells a side"));
+    }
+    Ok(n as u32)
+  };
+  let size = match size.split_once(['x', 'X', '×']) {
+    Some((w, h)) => (side(w)?, side(h)?),
+    None => (side(size)?, side(size)?),
+  };
   let rule = words.next().map(str::to_string);
   let seed = match words.next() {
     Some(s) => Some(count(s.trim_start_matches("seed"), None)?),
     None => None,
   };
-  Ok((side as u32, rule, seed))
+  Ok((size, rule, seed))
+}
+
+/// A soup's size as `soup` reads it: one side for a square.
+pub fn soup_size((w, h): (u32, u32)) -> String {
+  if w == h {
+    w.to_string()
+  } else {
+    format!("{w}x{h}")
+  }
 }
 
 /// A number with at most `places` decimals, trailing zeros dropped: 1.5, 2.828.
