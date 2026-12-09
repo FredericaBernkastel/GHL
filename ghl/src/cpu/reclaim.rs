@@ -11,14 +11,18 @@
 //! engine and builds the new tables beside the old ones, which stay in use until the last part
 //! swaps them in, so that the engine can be looked at between two parts (not changed: a job that
 //! finds the engine changed gives itself up, [`Job::stale`]). Nothing steps the universe between
-//! two parts, so the job's whole length is a wait for the next frame: its work is that of what it
+//! two parts, so the job's whole length is a pause of the universe (a session shows its frames
+//! meanwhile, of the universe as it stands: `StepReport::held`): its work is that of what it
 //! keeps, which it marks from the roots down, and a bit per node it drops ([`Kept`]), not a pass
 //! over every node (80 ms for a memo of ten million nodes of which seven thousand were kept).
 //!
 //! With `keep_results`, what the last steps made is kept as well: the windows through which a
 //! slow result was made (`four_windows`), from the nodes those steps took the results of
-//! (`Engine::last_steps`). The next step asks for most of them again, and made them anew
-//! after every reclaim (40 to 50 ms on a soup of 2560×1440 cells).
+//! (`Engine::last_steps`), and every node the recursion's computations of the last steps asked the
+//! result of (`Engine::asked`: the nine windows and four centres of a full result, the four centres
+//! of a slow one), with its result. Those lie between the quadtree's own nodes, where nothing else
+//! reaches them; the next steps ask for most of them again, and made them anew after every reclaim
+//! (40 to 50 ms on a soup of 2560×1440 cells before the windows were kept, 10 to 34 ms after).
 
 use std::time::Instant;
 
@@ -54,14 +58,42 @@ pub struct ReclaimStats {
   pub nodes_after: u64,
 }
 
-/// Drop `garbage` of `bytes` bytes on a thread of its own when that is much: giving gigabytes back
-/// takes the allocator milliseconds, and a front end waits for a frame.
+/// Drop `garbage` of `bytes` bytes on the freeing thread when that is much: giving gigabytes back
+/// takes the allocator milliseconds, and a front end waits for a frame. The thread frees what it is
+/// given one after another, each at the priority of the thread that gave it (`prio::current`):
+/// freeing holds the heap's lock and the process's address space for a while, which the session's
+/// thread takes as well when it allocates or touches a page, and on a busy machine a free at normal
+/// priority held it behind every other program's threads.
 pub(crate) fn drop_later<T: Send + 'static>(garbage: T, bytes: u64) {
-  if bytes >= 1 << 20 {
-    let _ = std::thread::Builder::new().name("ghl-free".into()).spawn(move || drop(garbage));
-  } else {
+  if bytes < 1 << 20 {
     drop(garbage);
+    return;
   }
+  type Job = (Box<dyn Send>, crate::prio::Level);
+  static FREER: std::sync::OnceLock<Option<std::sync::Mutex<std::sync::mpsc::Sender<Job>>>> = std::sync::OnceLock::new();
+  let freer = FREER.get_or_init(|| {
+    let (tx, rx) = std::sync::mpsc::channel::<Job>();
+    let spawned = std::thread::Builder::new().name("ghl-free".into()).spawn(move || {
+      while let Ok((garbage, level)) = rx.recv() {
+        crate::prio::set_current(level);
+        let span = crate::trace::begin("free");
+        drop(garbage);
+        span.end(|| "on the freeing thread".to_string());
+      }
+    });
+    spawned.ok().map(|_| std::sync::Mutex::new(tx))
+  });
+  let span = crate::trace::begin("drop handoff");
+  let job: Job = (Box::new(garbage), crate::prio::current());
+  match freer {
+    Some(tx) => {
+      if let Err(std::sync::mpsc::SendError(job)) = tx.lock().expect("the freeing thread's queue").send(job) {
+        drop(job);
+      }
+    }
+    None => drop(job),
+  }
+  span.end(|| format!("{} MB to the freeing thread", bytes >> 20));
 }
 
 /// Keep only the nodes reachable from `roots` (pairs of level and ID), and the empty nodes.
@@ -275,6 +307,9 @@ impl Job {
       for &(l, id) in &e.last_steps {
         job.mark(l, id);
       }
+      // and what the last steps' computations asked the results of, with those results: the
+      // windows and centres between the quadtree's own nodes, which nothing else reaches
+      e.for_each_asked(|l, id| job.mark(l, id));
     }
     job
   }
@@ -443,5 +478,63 @@ impl Engine {
     let n: usize = self.levels.iter().map(|l| l.len()).sum();
     self.set_node_count(n as u64);
     self.clear_short();
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::{io::Grid, rule::Rule};
+
+  /// A reclaim that keeps results keeps the nodes the last steps' computations asked the results of
+  /// (`Engine::asked`: the windows and centres between the quadtree's nodes), with their results;
+  /// the marks start again after it, and the universe steps on as the one that never reclaimed.
+  #[test]
+  fn a_reclaim_keeps_what_the_last_steps_asked_for() {
+    let rule = Rule::named("B3/S23").unwrap();
+    let mut g = Grid::new(192, 160);
+    let mut s = 0x2545_F491u32;
+    for c in g.cells.iter_mut() {
+      s ^= s << 13;
+      s ^= s >> 17;
+      s ^= s << 5;
+      *c = s.is_multiple_of(3) as u8;
+    }
+    let mut e = Engine::new(&rule, 4, 6);
+    let mut twin = Engine::new(&rule, 4, 6);
+    let (mut root, mut level) = e.from_grid(&g);
+    let (mut troot, mut tlevel) = twin.from_grid(&g);
+    let (mut x, mut y, mut tx, mut ty) = (0i64, 0i64, 0i64, 0i64);
+    for _ in 0..3 {
+      (root, level, x, y) = e.step_root_fast(root, level, x, y, 0).expect("a step");
+      (troot, tlevel, tx, ty) = twin.step_root_fast(troot, tlevel, tx, ty, 0).expect("a step");
+    }
+    let mut asked = Vec::new();
+    e.for_each_asked(|l, id| asked.push((l, id, e.levels[l].nodes[id as usize].res)));
+    assert!(asked.len() > 100, "{} nodes asked for", asked.len());
+    let before = e.total_nodes();
+    let (map, stats) = reclaim(&mut e, &[(level, root)], true);
+    assert!(stats.nodes_after < before as u64, "the reclaim dropped nothing: {} -> {}", before, stats.nodes_after);
+    for &(l, id, res) in &asked {
+      let new = map.get(l, id).unwrap_or_else(|| panic!("node ({l}, {id}), asked for, was dropped"));
+      if res != NONE {
+        assert_ne!(e.levels[l].nodes[new as usize].res, NONE, "the result of node ({l}, {id}) was dropped");
+      }
+    }
+    let mut after = 0;
+    e.for_each_asked(|_, _| after += 1);
+    assert_eq!(after, 0, "the marks of before the reclaim are of other IDs");
+    // and on: the same state as the engine that kept everything
+    root = map.node(level, root);
+    for _ in 0..3 {
+      (root, level, x, y) = e.step_root_fast(root, level, x, y, 0).expect("a step");
+      (troot, tlevel, tx, ty) = twin.step_root_fast(troot, tlevel, tx, ty, 0).expect("a step");
+    }
+    let (w, h) = (1usize << 9, 1usize << 9);
+    let (mut a, mut b) = (vec![0u8; w * h], vec![0u8; w * h]);
+    e.read_rect(root, level, x, y, -160, -160, w, h, &mut a);
+    twin.read_rect(troot, tlevel, tx, ty, -160, -160, w, h, &mut b);
+    assert_eq!(a, b, "the universe after the reclaim");
+    assert!(a.iter().any(|&c| c != 0));
   }
 }

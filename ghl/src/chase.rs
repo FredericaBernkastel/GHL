@@ -326,8 +326,8 @@ impl Side {
   /// Wait for that.
   fn wait(&self) {
     if !self.done() {
-      // (the universe waits for it: no lower priority than the universe's thread meanwhile)
-      self.worker.priority(0);
+      // (the universe waits for it: the priority of the universe's thread meanwhile)
+      self.worker.priority(crate::prio::current());
     }
     while !self.done() {
       self.worker.thread.unpark();
@@ -454,17 +454,18 @@ struct Worker {
 }
 
 impl Worker {
-  /// Set the thread's priority (Windows' scale: 0 normal, -1 below).
-  fn priority(&self, p: i32) {
+  /// Set the thread's priority (Windows; see [`crate::prio`]).
+  fn priority(&self, level: crate::prio::Level) {
     #[cfg(windows)]
     {
       use std::os::windows::io::AsRawHandle;
       if let Some(h) = self.handle.as_ref() {
         // (the handle of a thread this pool owns and has not joined)
-        os::SetThreadPriority(h.as_raw_handle() as isize, p);
+        crate::prio::set_handle(h.as_raw_handle() as isize, level);
       }
     }
-    let _ = p;
+    #[cfg(not(windows))]
+    let _ = level;
   }
 }
 
@@ -489,7 +490,7 @@ impl Pool {
       .spawn(move || {
         while let Ok(job) = rx.recv() {
           // (each job at the challengers' priority: one the universe waited for was raised)
-          below_normal();
+          crate::prio::set_current(crate::prio::BELOW_NORMAL);
           job();
         }
       })
@@ -581,43 +582,6 @@ fn copy_rows(out: &mut [u64], parts: &[(usize, usize)], src: &[u64], bw: usize) 
   // in 1.0 to 1.3 ms on 4 cores of 2015, where threads of their own made it 1.4 to 2.2)
   for (s, &(at, n)) in parts.iter().enumerate() {
     out[s * bw..s * bw + n].copy_from_slice(&src[at..at + n]);
-  }
-}
-
-/// The calling thread at a priority below the others': where every core is busy, a challenger
-/// waits, not the universe's thread or the engine stayed with.
-fn below_normal() {
-  #[cfg(windows)]
-  {
-    // THREAD_PRIORITY_BELOW_NORMAL, of the calling thread (its pseudo-handle)
-    os::SetThreadPriority(os::GetCurrentThread(), -1);
-  }
-  #[cfg(all(unix, not(target_os = "macos")))]
-  {
-    // (on Linux a thread's own niceness, which only grows: once per thread of the pool)
-    thread_local!(static NICE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
-    if !NICE.with(|n| n.replace(true)) {
-      os::nice(5);
-    }
-  }
-}
-
-/// The system's calls for a thread's priority. They are declared safe: none of them reads or
-/// writes memory through an argument, a handle that is no thread's is refused with an error, and
-/// a failure leaves the priority as it was.
-#[cfg(windows)]
-mod os {
-  // SAFETY: the signatures are kernel32's (`HANDLE` is pointer-sized, `int` and `BOOL` 32 bits)
-  unsafe extern "system" {
-    pub safe fn GetCurrentThread() -> isize;
-    pub safe fn SetThreadPriority(thread: isize, priority: i32) -> i32;
-  }
-}
-#[cfg(all(unix, not(target_os = "macos")))]
-mod os {
-  // SAFETY: the signature is libc's
-  unsafe extern "C" {
-    pub safe fn nice(inc: i32) -> i32;
   }
 }
 

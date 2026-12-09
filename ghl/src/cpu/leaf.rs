@@ -655,7 +655,9 @@ impl Leaf {
     let zero = vec![0u64; g.ww];
     let slots_of = |k: &Kernel| if let Kernel::Network(_, Some(p)) = k { p.slots() } else { 0 };
     let n_slots = slots_of(&self.even).max(self.odd.as_ref().map_or(0, slots_of));
-    let threads = if g.h * g.ww >= 1 << 13 { threads().min(g.h / 8).max(1) } else { 1 };
+    // (the threads wait for one another between generations: a raised caller's pool is no larger
+    // than the places left among the raised threads, `prio::pool`)
+    let threads = if g.h * g.ww >= 1 << 13 { crate::prio::pool(threads().min(g.h / 8).max(1)) } else { 1 };
     let band = g.h.div_ceil(threads);
     let bufs = [SendPtr(g.data.as_mut_ptr()), SendPtr(tmp.data.as_mut_ptr())];
     let barrier = SpinBarrier::new(threads);
@@ -679,10 +681,12 @@ impl Leaf {
     if threads == 1 {
       work(0);
     } else {
-      std::thread::scope(|sc| {
+      crate::prio::scope(|sc| {
         for t in 1..threads {
           let work = &work;
-          sc.spawn(move || work(t));
+          sc.spawn(move || {
+            work(t)
+          });
         }
         work(0);
       });

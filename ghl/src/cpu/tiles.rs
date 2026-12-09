@@ -875,6 +875,8 @@ impl Tiles {
   /// [`Tiles::run`] that also ends when `pause` is set, between two generations: the tiles then
   /// hold the state of the generation reached.
   pub fn run_until(&mut self, gens: u64, generation: u64, threads: usize, cancel: Option<&AtomicBool>, pause: Option<&AtomicBool>) -> u64 {
+    // (a raised caller's pool, as many as the places left among the raised threads)
+    let threads = crate::prio::pool(threads);
     let stop = |c: Option<&AtomicBool>| c.is_some_and(|c| c.load(Ordering::Relaxed));
     let mut done = 0u64;
     while done < gens {
@@ -996,7 +998,7 @@ impl Tiles {
     let job = std::sync::Mutex::new((0usize, null));
     let (round, next, busy, quit) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicBool::new(false));
     let mut done = 0u64;
-    std::thread::scope(|sc| {
+    crate::prio::scope(|sc| {
       for _ in 1..threads {
         let (job, round, next, busy, quit) = (&job, &round, &next, &busy, &quit);
         sc.spawn(move || {

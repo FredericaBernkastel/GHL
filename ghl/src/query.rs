@@ -152,6 +152,11 @@ pub struct StepReport {
   pub by_engine: Vec<(EngineKind, EngineTime)>,
   /// the call ended before it had run what it was asked for, on an [`crate::Interrupt`]
   pub interrupted: bool,
+  /// the call's time went to the memo, and what it ran (nothing, mostly) is all it could: a turn of
+  /// a reclaim in parts, or a stride given up at its deadline, which the next call takes up again
+  /// from what it memoized. A session shows a frame all the same ([`crate::live::Session`]): the
+  /// frames keep the display's pace while the universe stands
+  pub held: bool,
 }
 
 impl StepReport {

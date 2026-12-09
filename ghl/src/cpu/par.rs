@@ -38,6 +38,8 @@ struct PLevel {
   slots: *const AtomicU64,
   mask: usize,
   shift: u32,
+  /// the level's [`super::hl::Level::ahead_mark`]: a result memoized below it is noted
+  mark: usize,
 }
 
 /// The tile store as the threads of a step see it.
@@ -110,6 +112,8 @@ struct Worker<'s, 'a> {
   out: Vec<u32>,
   misses: Vec<u64>,
   brute: u64,
+  /// results memoized for nodes copied into a node array in the making, `(level, id)`
+  rewritten: Vec<(usize, u32)>,
 }
 
 // SAFETY: a worker is used by one thread; it holds a reference to the shared state and its own data
@@ -271,6 +275,9 @@ impl Worker<'_, '_> {
     self.res_slot(l, id).store(word, Ordering::Release);
     if out != NONE {
       self.misses[l] += 1;
+      if (id as usize) < self.sh.levels.get_unchecked(l).mark {
+        self.rewritten.push((l, id));
+      }
     }
     out
   }
@@ -600,7 +607,7 @@ impl Engine {
       .iter_mut()
       .map(|lv| {
         let cap = lv.nodes.capacity().min(lv.slots.len() / 2);
-        PLevel { nodes: lv.nodes.as_mut_ptr(), cap, len: AtomicUsize::new(lv.nodes.len()), slots: lv.slots.as_ptr() as *const AtomicU64, mask: lv.slots.len().wrapping_sub(1), shift: lv.shift }
+        PLevel { nodes: lv.nodes.as_mut_ptr(), cap, len: AtomicUsize::new(lv.nodes.len()), slots: lv.slots.as_ptr() as *const AtomicU64, mask: lv.slots.len().wrapping_sub(1), shift: lv.shift, mark: lv.ahead_mark }
       })
       .collect();
     let before: Vec<usize> = self.levels.iter().map(|lv| lv.nodes.len()).collect();
@@ -648,12 +655,15 @@ impl Engine {
         out: vec![0; w],
         misses: vec![0; n_levels],
         brute: 0,
+        rewritten: Vec::new(),
       })
       .collect();
-    let res = std::thread::scope(|sc| {
+    let res = crate::prio::scope(|sc| {
       let (first, rest) = workers.split_first_mut().expect("at least one thread");
       for wk in rest.iter_mut() {
-        sc.spawn(move || wk.serve());
+        sc.spawn(move || {
+          wk.serve()
+        });
       }
       // SAFETY: the root is a node of `level`; the tables are reserved and shared as `Shared` says
       let r = unsafe { first.result(level, root) };
@@ -682,6 +692,9 @@ impl Engine {
     }
     self.stats.tile_inserts += (n_tiles - tiles_before) as u64;
     self.stats.brute_calls += workers.iter().map(|wk| wk.brute).sum::<u64>();
+    for &(l, id) in workers.iter().flat_map(|wk| &wk.rewritten) {
+      self.levels[l].note_result(id);
+    }
     self.add_node_count(created);
     (res, full, sh.paused.load(Ordering::Relaxed))
   }

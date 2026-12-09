@@ -229,31 +229,40 @@ impl Watch {
     use std::sync::atomic::Ordering::SeqCst;
     let w = Arc::new(Watch { state: std::sync::Mutex::new((None, false)), quit: std::sync::atomic::AtomicBool::new(false), thread: std::sync::Mutex::new(None) });
     let me = w.clone();
-    let handle = std::thread::Builder::new().name("ghl-watch".into()).spawn(move || loop {
-      if me.quit.load(SeqCst) {
-        return;
-      }
-      let wait = {
-        let mut st = me.state.lock().unwrap();
-        match st.0 {
-          None => None,
-          Some(d) => {
-            let now = Instant::now();
-            if now >= d {
-              flag.store(true, SeqCst);
-              *st = (None, true);
-              None
-            } else {
-              Some((d - now).min(Duration::from_millis(1)))
+    let inherit = crate::prio::Inherit::here();
+    let handle = std::thread::Builder::new().name("ghl-watch".into()).spawn(move || {
+      let _mmcss = inherit.take_up();
+      loop {
+        if me.quit.load(SeqCst) {
+          return;
+        }
+        let wait = {
+          let mut st = me.state.lock().unwrap();
+          match st.0 {
+            None => None,
+            Some(d) => {
+              let now = Instant::now();
+              if now >= d {
+                flag.store(true, SeqCst);
+                *st = (None, true);
+                None
+              } else {
+                Some((d - now).min(Duration::from_millis(1)))
+              }
             }
           }
+        };
+        match wait {
+          Some(d) => std::thread::sleep(d),
+          None => std::thread::park(),
         }
-      };
-      match wait {
-        Some(d) => std::thread::sleep(d),
-        None => std::thread::park(),
       }
     });
+    // (at the priority of the thread whose strides it ends, given by its handle before it first
+    // runs: a late deadline is a late frame)
+    if let Ok(h) = &handle {
+      inherit.give(h);
+    }
     *w.thread.lock().unwrap() = handle.ok();
     w
   }
@@ -3076,6 +3085,8 @@ fn host_run(e: &mut Engine, start: &mut Root, mut left: u64, min_level: usize, c
       // nodes as the memory limit holds, or once a table may not or cannot grow, and taken in
       // shorter steps after a reclaim
       let room = ((memory_limit as f64 * mem.node_share) as u64).saturating_sub(e.nodes_created());
+      // (a raised caller's workers, as many as the places left among the raised threads)
+      let threads = crate::prio::pool(threads);
       let on_threads = threads >= 2 && e.can_step_on_threads() && room > 4 * mem.threads_after && !busy.is_some_and(|b| b.load(Relaxed)) && e.spread(root.id, root.level, e.fork_level(), mem.threads_spread) >= mem.threads_spread;
       e.set_node_budget(if on_threads { mem.threads_after } else if k <= mem.unbudgeted_k as usize { u64::MAX } else { room.max(1 << 20) });
       if let Some((id, level, x, y)) = e.step_root_fast(root.id, root.level, root.x, root.y, min_level) {
@@ -3133,7 +3144,7 @@ fn host_lead(e: &mut Engine, start: &mut Root, gens: u64, min_level: usize, cap:
   let done = AtomicBool::new(false);
   e.set_cancel(Some(cancel.clone()));
   let t0 = Instant::now();
-  let out = std::thread::scope(|sc| {
+  let out = crate::prio::scope(|sc| {
     let (flag, finished) = (&cancel, &done);
     sc.spawn(move || {
       while !finished.load(Relaxed) {
@@ -3724,7 +3735,7 @@ impl Core {
         };
         let par = self.race_par;
         let stayed_done = AtomicBool::new(false);
-        let out = std::thread::scope(|sc| {
+        let out = crate::prio::scope(|sc| {
           let (flag, busy, win, gerr, beside, over, gran, stayed_done) = (&*cancel, &tiles_busy, &winner, &gpu_error, &cells_beside, &over, &gpu_ran, &stayed_done);
           let finish = move |who: usize| {
             if stayed != 0 && stayed != who && !stayed_done.load(SeqCst) {
@@ -3766,10 +3777,12 @@ impl Core {
           });
           #[cfg(feature = "gpu")]
           let device = gpu.take().map(|g| {
-            sc.spawn(move || match g.dense_side(gens, generation, flag, gran) {
-              Ok(true) => finish(3),
-              Ok(false) => {}
-              Err(err) => *gerr.lock().unwrap() = Some(err.to_string()),
+            sc.spawn(move || {
+              match g.dense_side(gens, generation, flag, gran) {
+                Ok(true) => finish(3),
+                Ok(false) => {}
+                Err(err) => *gerr.lock().unwrap() = Some(err.to_string()),
+              }
             })
           });
           let out = host.then(|| host_run(e, &mut start, gens, min_level, &mut cap, limit, mem, host_threads, Some(busy), Some(flag), marks));
@@ -4753,14 +4766,27 @@ impl Core {
     while left > 0 && self.generation < 1 << 62 {
       if self.grow_due && !grown && self.reclaim_job.is_none() && !self.host_out() {
         grown = true;
-        let slice = (budget.saturating_sub(t0.elapsed()) / 2).max(Duration::from_micros(300));
+        // (three quarters of what is left once a table in the making has gone more than half of
+        // its way to doubling at once, inside a stride where no interrupt reaches it: 26 ms for a
+        // million nodes, research/logs/2026-12-08/reclaim-keep, batch 9d)
+        let urgency = self.host.growth_urgency();
+        let left = budget.saturating_sub(t0.elapsed());
+        let slice = (if urgency > 0.5 { left * 3 / 4 } else { left / 2 }).max(Duration::from_micros(300));
+        let span = crate::trace::begin("grow turn");
         self.grow_due = !self.host.grow_turn(Instant::now() + slice);
+        span.end(|| format!("a slice of {:.2} ms, {:.0} % of the way to doubling at once, {}", slice.as_secs_f64() * 1e3, urgency * 100.0, if self.grow_due { "more to do" } else { "done" }));
       }
       // a reclaim of the memo in parts takes what is left of the frame (a little at the least),
       // and nothing runs meanwhile: the frame is cut, and the next call takes the next turn
       if self.reclaim_job.is_some() {
         let slice = budget.saturating_sub(t0.elapsed()).max(Duration::from_micros(400));
-        if self.reclaim_turn(slice) {
+        let span = crate::trace::begin("reclaim turn");
+        let turned = self.reclaim_turn(slice);
+        span.end(|| format!("a slice of {:.2} ms, {}", slice.as_secs_f64() * 1e3, if self.reclaim_job.is_some() { "more to do" } else { "done" }));
+        if turned {
+          // (the frame is shown all the same: the job keeps the old tables until its last turn,
+          // and the engine can be looked at between two turns)
+          rep.held = true;
           break;
         }
       }
@@ -4845,6 +4871,7 @@ impl Core {
         _ => 1u64 << k,
       };
       let pinned = self.pin.map(|p| p.engine);
+      let stride_span = crate::trace::begin("stride");
       let r = self.stride(gens, hub);
       // (a challenger that took over in the stride set the strides of its own: [`Core::chase_switch`])
       let switched = self.pin.map(|p| p.engine) != pinned;
@@ -4861,6 +4888,7 @@ impl Core {
       }
       let dt = t.elapsed();
       let late = watch.disarm();
+      stride_span.end(|| format!("2^{k}: {} of {gens} generations by {:?}{}", r.generations, r.by_engine.iter().map(|e| e.0).collect::<Vec<_>>(), if late { ", past the deadline" } else { "" }));
       if tracing() {
         eprintln!("{:10.3} run_for: stride 2^{k}{}: {} generations in {:.3} ms by {:?}{}{}", trace_ms(), if look { " (a look)" } else if long { " (a long race)" } else if duel { " (a duel)" } else if fill.is_some() { " (filling)" } else { "" }, r.generations, dt.as_secs_f64() * 1e3, r.by_engine.iter().map(|e| e.0).collect::<Vec<_>>(), if late { ", past the deadline" } else { "" }, if r.interrupted { ", interrupted" } else { "" });
       }
@@ -4891,6 +4919,9 @@ impl Core {
       if late {
         // the stride was too long for the budget: shorter ones from here on
         self.interrupt.store(false, SeqCst);
+        // a stride given up at its deadline is taken up again by the next call; this call's frame
+        // is shown meanwhile, whatever it ran
+        rep.held |= r.generations == 0;
         if on_host && !look && !long && r.generations == 0 && self.look_base > 0.0 && { self.look_strikes += 1; self.look_strikes >= tb.look_strikes.0 } {
           // the recursion was found by a look, at the strides of plain cells, and gives up the
           // longer ones it gets since: what it was found by tells nothing about those, and plain
@@ -4900,8 +4931,8 @@ impl Core {
           self.look_failed(dt);
         } else if on_host && !look && !long && r.generations == 0 {
           // the recursion gave its step up at the deadline. What it memoized of it stays, so the
-          // same stride is taken up again in the next call and gets further each time (no frame
-          // comes meanwhile: nothing changed, and the session cuts none); a stride that has not
+          // same stride is taken up again in the next call and gets further each time (a session
+          // shows a frame of the universe as it stands meanwhile: `held`); a stride that has not
           // been finished for a second is made half as long, and gets a second in its turn
           match self.host_stalled {
             Some(t) if t.elapsed() >= tb.stall => {

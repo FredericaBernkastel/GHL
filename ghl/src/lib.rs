@@ -39,6 +39,8 @@ pub mod sched;
 pub mod tile;
 
 mod error;
+mod prio;
+mod trace;
 pub mod tuning;
 mod universe;
 

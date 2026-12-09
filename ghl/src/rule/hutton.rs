@@ -512,9 +512,9 @@ pub fn transition(v: Variant, c: u32, n: u32, s: u32, e: u32, w: u32) -> u32 {
 pub fn build_table(v: Variant) -> Vec<u8> {
   let mut lut = vec![0u8; 1 << 25];
   // rows of 32 entries share (c, n, s, e): split the work over the available threads
-  let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(16);
+  let threads = crate::prio::pool(std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(16));
   let chunk = lut.len() / threads;
-  std::thread::scope(|sc| {
+  crate::prio::scope(|sc| {
     for (t, part) in lut.chunks_mut(chunk).enumerate() {
       sc.spawn(move || {
         let base = t * chunk;
