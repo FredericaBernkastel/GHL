@@ -30,7 +30,7 @@ in a transition) and variables as the new state; the symmetries `none`, `rotate2
 without `reflect`, `reflect_horizontal`, `reflect` and `permute`; the comma-less form. Rule trees
 (`@TREE`) are not read.
 
-## How
+## How in the hell?
 
 1. **Transitions.** Each line under each symmetry becomes a set of states per cell, the groups of
    cells bound to one variable, and the result (a state, or a copy of a cell). The first that
@@ -92,7 +92,7 @@ without `reflect`, `reflect_horizontal`, `reflect` and `permute`; the comma-less
 `--style fold|factor|chain|bits|flat|cover` builds in one way only; by default the three smallest
 networks as built are optimised for a while and the best of them for the rest of the time.
 
-## Limits
+## Limitations
 
 A rule whose decision diagrams outgrow `--bdd-nodes` (2^24 by default; of the 45 rules tried, the
 largest, WWEJ3 with 18 states on the Moore neighbourhood, needs 2^24) and that has more than 2^30
