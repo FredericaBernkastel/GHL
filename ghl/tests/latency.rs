@@ -301,7 +301,7 @@ fn growing_memo(load: Option<usize>) {
 }
 
 /// While it plays, the engine stayed with is raced again, the GPU from its own grid, in the
-/// background: a race's own work holds a stride up for its slice ([`ghl::CHASE_SLICE`], a
+/// background: a race's own work holds a stride up for its slice ([`ghl::RACE_SLICE`], a
 /// millisecond) and what cannot be cut in slices, twice the slice at most, and the frames come as
 /// they come without races.
 #[test]
@@ -332,7 +332,7 @@ fn races_hold_no_frame_up() {
       let races = s.status().races;
       println!("{name}{}: {:.0} frames/s, {:.3e} generations/s by {:?}; frame gaps {} ms; {races:?}", if gpu { ", with the GPU" } else { "" }, p.fps(), p.rate(), p.engine, p.gaps.ms());
       assert!(races.held + races.not_held >= 1 || p.engine == Some(ghl::EngineKind::Host), "{name}: no engine was raced again in seven seconds: {races:?}");
-      assert!(races.longest_hold.as_secs_f64() < ms(2.0 * ghl::CHASE_SLICE.as_secs_f64() * 1e3), "{name}: a race held a stride up for {:?}", races.longest_hold);
+      assert!(races.longest_hold.as_secs_f64() < ms(2.0 * ghl::RACE_SLICE.as_secs_f64() * 1e3), "{name}: a race held a stride up for {:?}", races.longest_hold);
       let (_, p99, max) = bounds();
       assert!(p.gaps.p99 < ms(p99) && p.gaps.max < ms(max), "{name}: frames came {} ms after the one before (median / p99 / max); {races:?}", p.gaps.ms());
     }

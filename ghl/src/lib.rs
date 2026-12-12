@@ -47,15 +47,15 @@ mod universe;
 pub use error::{Error, Result};
 pub use inspect::{Observer, Pending, Sample, StepTrace, Taps};
 pub use io::{Format, Grid, Loaded, Macrocell, Pattern};
-pub use query::{EngineKind, Fingerprint, Memory, Races, Rect, Stats, StepReport, TileSummary};
+pub use query::{Activity, EngineKind, EngineTime, Fingerprint, Flight, Gauges, Memory, Races, Rect, Stats, StepReport, TileSummary};
 pub use rule::{Neighbourhood, Network, Pos, Rule};
 pub use sched::{Controller, Regime};
 pub use tile::{TileId, NONE};
 pub use tuning::{PlainCells, Racers, Tuning};
-pub use universe::{Config, Core, Engines, Interrupt, Root, Snapshot, Universe, CHASE_SLICE};
+pub use universe::{Config, Core, Engines, Interrupt, Root, Snapshot, Universe, RACE_SLICE};
 
 #[cfg(feature = "gpu")]
 pub use gpu::{
-  frames::{frame_wgsl, FrameLayout, FrameStore, GpuFrame},
+  frames::{frame_wgsl, Blocks, FrameLayout, FrameStore, GpuFrame, MAX_BLOCK_LEVEL},
   GpuContext, GpuCore, GpuView, KernelCache,
 };

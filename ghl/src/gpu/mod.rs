@@ -119,6 +119,12 @@ pub enum GpuView {
   Ids { ids: wgpu::Buffer, nx: u32, ny: u32, lt: u32, x0: i64, y0: i64, nodes: Vec<wgpu::Buffer>, shard_log2: u32, tile_slots: wgpu::Buffer, tile_store: wgpu::Buffer, base_tile: u32, tile_words: u32 },
 }
 
+/// The words of the least dense grid for live cells that span `(bw, bh)` cells: groups of 32
+/// cells with 64 cells of room on either side, a row of room above and below.
+pub(crate) fn dense_words(bw: u64, bh: u64, planes: u64) -> u64 {
+  ((bw + 128).div_ceil(32) + 2) * (bh + 130) * planes
+}
+
 /// Free cells to leave around a universe of `bw × bh` cells in a dense grid: room for the rest of a
 /// short run or for a few epochs of `gens` generations, within 256 MiB a buffer (and one
 /// binding), and 64 cells at the least. A tile that nothing reaches is never dispatched, so room
@@ -314,6 +320,11 @@ impl GpuCore {
       State::Dense(d) => self.horizon > 0 && d.ww as u64 * d.h as u64 * d.b as u64 > STRIDE_WORDS,
       _ => false,
     }
+  }
+  /// The most words ([`dense_words`]) of a grid that a run of strides takes from rows
+  /// ([`GpuCore::load_rows`]): one binding, and what such a run keeps on the GPU.
+  pub(crate) fn stride_words_most(&self) -> u64 {
+    (self.ctx.max_binding().min(256 << 20) / 4).min(STRIDE_WORDS)
   }
   /// Whether the GPU holds the universe as one dense grid (what the winner of a duel leaves).
   pub fn holds_dense(&self) -> bool {
@@ -711,7 +722,7 @@ impl GpuCore {
     let (x0, y0, x1, y1) = bbox;
     let planes = self.rule.planes() as usize;
     let (bw, bh) = ((x1 - x0) as u64, (y1 - y0) as u64);
-    let least = ((bw + 128).div_ceil(32) + 2) * (bh + 130) * planes as u64;
+    let least = dense_words(bw, bh, planes as u64);
     if least * 4 > self.ctx.max_binding().min(256 << 20) {
       return Ok(false);
     }

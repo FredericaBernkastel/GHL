@@ -46,7 +46,28 @@ pub enum FrameLayout {
   /// its ID) to a base tile, whose plane `k` holds the cell at bit `b = (y % side) * side + x % side`
   /// in word `slot * tile_words + k * plane_words + b / 32`; `0xFFFFFFFF` is an empty node
   Ids,
+  /// a zoomed-out view's blocks ([`Blocks`]), reduced from the GPU's dense grid on the device: the
+  /// grid (binding 1) holds the live cells of each block, `nx × ny` words row-major; with `colours`,
+  /// the store (binding 2) holds the mean of their colours in linear light, RGB9E5 (a block without
+  /// live cells has none to read), as `Pixels::Counts` and `Pixels::Colours` hold them on the host.
+  /// No cell is read through [`frame_wgsl`] from such a frame.
+  Blocks { colours: bool },
 }
+
+/// A zoomed-out view: `nx × ny` blocks of `2^level` cells a side, block `(i, j)` from cell
+/// `((bx0 + i) << level, (by0 + j) << level)` ([`FrameStore::engine_blocks`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Blocks {
+  pub bx0: i64,
+  pub by0: i64,
+  pub level: u32,
+  pub nx: u32,
+  pub ny: u32,
+}
+
+/// The largest level of the blocks a frame is reduced to on the device: a block's live cells keep
+/// to 32 bits (`4^15` cells).
+pub const MAX_BLOCK_LEVEL: u32 = 15;
 
 /// The cells of a view at one generation, on the device ([`FrameStore`]).
 ///
@@ -63,10 +84,10 @@ pub struct GpuFrame {
   /// what held the state the frame was made from
   pub holder: EngineKind,
   pub buffers: [wgpu::Buffer; 7],
-  /// what `buffers[0]` holds: 0 the layout (0 cells, 1 tiles), 1 the bit-planes, 2 and 3 the
-  /// frame coordinates of the view's corner (`i32`); for cells, 4 `ww`, 5 `rows`; for tiles, 4
+  /// what `buffers[0]` holds: 0 the layout (0 cells, 1 tiles, 2 blocks), 1 the bit-planes, 2 and 3
+  /// the frame coordinates of the view's corner (`i32`); for cells, 4 `ww`, 5 `rows`; for tiles, 4
   /// `nx`, 5 `ny`, 6 `lt`, 7 the base tile's level, 8 `tile_words`, 9 `plane_words`, 10
-  /// `shard_log2`, 11 the shards
+  /// `shard_log2`, 11 the shards; for blocks, 1 the level, 2 `nx`, 3 `ny`, 4 whether colours
   pub params: [u32; 16],
   /// the cell at frame coordinates `(0, 0)`
   pub origin: (i64, i64),
@@ -161,6 +182,8 @@ fn ghl_ids(x: i32, y: i32) -> u32 {
 
 // the state of the cell at pixel (i, j) of the frame's view
 fn ghl_state(i: i32, j: i32) -> u32 {
+  // (a zoomed-out frame of blocks holds no cell)
+  if (ghl_frame.kind == 2u) { return 0u; }
   let x = i + ghl_frame.ox;
   let y = j + ghl_frame.oy;
   if (ghl_frame.kind == 0u) { return ghl_cells(x, y); }
@@ -179,6 +202,117 @@ const SCATTER_WGSL: &str = r#"
   if (i >= q.x * q.y) { return; }
   let t = i / q.y;
   store[upload[t] * q.y + i % q.y] = upload[q.w + i];
+}
+"#;
+
+/// A zoomed-out frame from the GPU's dense grid: per block of `2^level` cells a side, its live cells
+/// and, with colours, the mean of their colours in linear light as RGB9E5 (`blocks::rgb9e5`, the
+/// same rounding). Over the blocks that meet the grid only (`ni × nj` of them from block `(i0, j0)`,
+/// whose first cell is `(rx, ry)` from the grid's first interior cell); the caller clears the rest.
+/// `small`: a thread per block, up to level 6; `large`: a workgroup per block, its threads taking
+/// the block's rows in turn and summing in workgroup memory.
+const BLOCKS_WGSL: &str = r#"
+struct B {
+  planes: u32, ww: u32, rows: u32, level: u32,
+  nx: u32, ni: u32, nj: u32, colours: u32,
+  i0: u32, j0: u32, rx: i32, ry: i32,
+  p12: u32, p13: u32, p14: u32, p15: u32,
+}
+@group(0) @binding(0) var<uniform> b: B;
+@group(0) @binding(1) var<storage, read> grid: array<u32>;
+@group(0) @binding(2) var<storage, read> palette: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read_write> live: array<u32>;
+@group(0) @binding(4) var<storage, read_write> mean: array<u32>;
+
+// the live cells of interior row y from cell x0 to before x1, their colours added to acc
+fn row_into(y: u32, x0: u32, x1: u32, acc: ptr<function, vec3<f32>>) -> u32 {
+  var n = 0u;
+  var x = x0;
+  loop {
+    if (x >= x1) { break; }
+    let g = x / 32u;
+    let hi = min(x1 - g * 32u, 32u);
+    var mask = 0xFFFFFFFFu << (x % 32u);
+    if (hi < 32u) { mask &= (1u << hi) - 1u; }
+    let base = ((y + 1u) * b.ww + g + 1u) * b.planes;
+    var any = 0u;
+    for (var k = 0u; k < b.planes; k++) { any |= grid[base + k]; }
+    var m = any & mask;
+    n += countOneBits(m);
+    if (b.colours != 0u) {
+      loop {
+        if (m == 0u) { break; }
+        let bit = firstTrailingBit(m);
+        m &= m - 1u;
+        var s = 0u;
+        for (var k = 0u; k < b.planes; k++) { s |= ((grid[base + k] >> bit) & 1u) << k; }
+        *acc += palette[s].xyz;
+      }
+    }
+    x = (g + 1u) * 32u;
+  }
+  return n;
+}
+
+// block (bi, bj) of the range: its rows from `first`, every `step`th
+fn block_rows(bi: u32, bj: u32, first: u32, step: u32, acc: ptr<function, vec3<f32>>) -> u32 {
+  let side = 1i << b.level;
+  let width = i32((b.ww - 2u) * 32u);
+  let cx0 = b.rx + i32(bi) * side;
+  let cy0 = b.ry + i32(bj) * side;
+  let x0 = u32(clamp(cx0, 0, width));
+  let x1 = u32(clamp(cx0 + side, 0, width));
+  let y0 = u32(clamp(cy0, 0, i32(b.rows)));
+  let y1 = u32(clamp(cy0 + side, 0, i32(b.rows)));
+  var n = 0u;
+  if (x1 <= x0) { return 0u; }
+  for (var y = y0 + first; y < y1; y += step) { n += row_into(y, x0, x1, acc); }
+  return n;
+}
+
+// RGB9E5 of c, rounded to nearest (blocks::rgb9e5)
+fn pack9e5(c: vec3<f32>) -> u32 {
+  let v = clamp(c, vec3<f32>(0.0), vec3<f32>(511.0 / 512.0 * 65536.0));
+  let m = max(v.x, max(v.y, v.z));
+  var e = max(i32(bitcast<u32>(m) >> 23u) - 127, -16) + 16;
+  var d = exp2(f32(e - 24));
+  if (m / d + 0.5 >= 512.0) { e += 1; d *= 2.0; }
+  let q = min(vec3<u32>(v / d + 0.5), vec3<u32>(511u));
+  return q.x | (q.y << 9u) | (q.z << 18u) | (u32(e) << 27u);
+}
+
+fn put(bi: u32, bj: u32, n: u32, acc: vec3<f32>) {
+  let o = (b.j0 + bj) * b.nx + b.i0 + bi;
+  live[o] = n;
+  if (b.colours != 0u) {
+    if (n > 0u) { mean[o] = pack9e5(acc / f32(n)); } else { mean[o] = 0u; }
+  }
+}
+
+@compute @workgroup_size(64) fn small(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x + gid.y * FOLD_AT;
+  if (i >= b.ni * b.nj) { return; }
+  var acc = vec3<f32>(0.0);
+  let n = block_rows(i % b.ni, i / b.ni, 0u, 1u, &acc);
+  put(i % b.ni, i / b.ni, n, acc);
+}
+
+var<workgroup> wn: array<u32, 64>;
+var<workgroup> wc: array<vec3<f32>, 64>;
+
+@compute @workgroup_size(64) fn large(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32) {
+  var acc = vec3<f32>(0.0);
+  wn[t] = block_rows(wg.x, wg.y, t, 64u, &acc);
+  wc[t] = acc;
+  workgroupBarrier();
+  for (var s = 32u; s > 0u; s >>= 1u) {
+    if (t < s) {
+      wn[t] += wn[t + s];
+      wc[t] += wc[t + s];
+    }
+    workgroupBarrier();
+  }
+  if (t == 0u) { put(wg.x, wg.y, wn[0], wc[0]); }
 }
 "#;
 
@@ -208,6 +342,8 @@ pub(crate) enum TileKey {
 struct Slot {
   lease: Arc<Lease>,
   grid: wgpu::Buffer,
+  /// a zoomed-out frame's colours ([`FrameLayout::Blocks`])
+  aux: wgpu::Buffer,
   uniform: wgpu::Buffer,
   /// the slots of the tile store the frame uses, and which store (they count while the frame is
   /// held, in that store only)
@@ -243,6 +379,11 @@ pub struct FrameStore {
   seq: u64,
   rows: Vec<u64>,
   decode: Option<wgpu::ComputePipeline>,
+  /// the zoomed-out frames' kernels (`small`, `large`), their parameters, and the palette they
+  /// were last given ([`FrameStore::engine_blocks`])
+  blocks: Option<(wgpu::ComputePipeline, wgpu::ComputePipeline)>,
+  blocks_uniform: wgpu::Buffer,
+  palette: Option<(Vec<[f32; 3]>, wgpu::Buffer)>,
 }
 
 impl FrameStore {
@@ -255,7 +396,8 @@ impl FrameStore {
     let scatter_uniform = ctx.uniform("frame tiles", &[0, 0, 0, 0]);
     let upload = ctx.storage("frame: tiles sent", 16);
     let store = ctx.storage("frame: tile store", 16);
-    Ok(FrameStore { ctx, dummy, scatter, scatter_uniform, upload, planes: 0, store, cap: 0, next: 0, map: FxHashMap::default(), keys: Vec::new(), used: Vec::new(), free: Vec::new(), stores: 0, node_epoch: u64::MAX, slots: Vec::new(), seq: 0, rows: Vec::new(), decode: None })
+    let blocks_uniform = ctx.uniform("frame blocks", &[0; 16]);
+    Ok(FrameStore { ctx, dummy, scatter, scatter_uniform, upload, planes: 0, store, cap: 0, next: 0, map: FxHashMap::default(), keys: Vec::new(), used: Vec::new(), free: Vec::new(), stores: 0, node_epoch: u64::MAX, slots: Vec::new(), seq: 0, rows: Vec::new(), decode: None, blocks: None, blocks_uniform, palette: None })
   }
 
   pub fn ctx(&self) -> &GpuContext {
@@ -273,7 +415,7 @@ impl FrameStore {
     let i = match self.slots.iter().position(|s| Arc::strong_count(&s.lease) == 1) {
       Some(i) => i,
       None => {
-        self.slots.push(Slot { lease: Arc::new(Lease), grid: self.ctx.storage("frame: grid", 16), uniform: self.ctx.uniform("frame", &[0; 16]), uses: Vec::new(), store: 0 });
+        self.slots.push(Slot { lease: Arc::new(Lease), grid: self.ctx.storage("frame: grid", 16), aux: self.ctx.storage("frame: blocks' colours", 16), uniform: self.ctx.uniform("frame", &[0; 16]), uses: Vec::new(), store: 0 });
         self.slots.len() - 1
       }
     };
@@ -367,6 +509,108 @@ impl FrameStore {
         Ok(self.finish(i, generation, rect, FrameLayout::Ids, holder, p, origin, tile_store.clone(), shards, 0, bytes, (0, 0)))
       }
     }
+  }
+
+  /// A zoomed-out frame of the GPU's state: the live cells of each of `blocks`, and with a palette
+  /// (a colour per state in linear light) the mean of their colours, reduced on the device from its
+  /// dense grid ([`FrameLayout::Blocks`]): nothing read back, nothing of the state carried to the
+  /// host. Only the blocks that meet the grid are read; the others hold nothing.
+  pub(crate) fn engine_blocks(&mut self, generation: u64, holder: EngineKind, blocks: Blocks, view: &GpuView, palette: Option<&[[f32; 3]]>) -> Result<GpuFrame> {
+    self.ctx.check()?;
+    let w = self.ctx.watch();
+    let out = self.engine_blocks_in(generation, holder, blocks, view, palette);
+    w.end().and(out)
+  }
+
+  fn engine_blocks_in(&mut self, generation: u64, holder: EngineKind, blocks: Blocks, view: &GpuView, palette: Option<&[[f32; 3]]>) -> Result<GpuFrame> {
+    let GpuView::Cells { buffer, ww, h, planes, x0, y0 } = view else {
+      return Err(Error::Gpu("a zoomed-out frame is reduced on the device from a dense grid only".into()));
+    };
+    let level = blocks.level;
+    if level == 0 || level > MAX_BLOCK_LEVEL {
+      return Err(Error::Gpu(format!("blocks of level {level}: from 1 to {MAX_BLOCK_LEVEL}")));
+    }
+    if self.blocks.is_none() {
+      let small = self.ctx.pipeline("frame blocks", BLOCKS_WGSL, "small", false)?;
+      let large = self.ctx.pipeline("frame blocks", BLOCKS_WGSL, "large", false)?;
+      self.blocks = Some((small, large));
+    }
+    let colours = palette.is_some();
+    if let Some(p) = palette {
+      if self.palette.as_ref().is_none_or(|(q, _)| q.as_slice() != p) {
+        let mut words = vec![0u32; 256 * 4];
+        for (k, c) in p.iter().take(256).enumerate() {
+          for (ch, v) in c.iter().enumerate() {
+            words[k * 4 + ch] = v.to_bits();
+          }
+        }
+        self.palette = Some((p.to_vec(), self.ctx.storage_init("frame: palette", &words)));
+      }
+    }
+    let (nx, ny) = (blocks.nx as i64, blocks.ny as i64);
+    let n = (nx * ny) as u64;
+    let i = self.slot(n * 4);
+    if colours && self.slots[i].aux.size() < n * 4 {
+      self.slots[i].aux = self.ctx.storage("frame: blocks' colours", (n * 4).next_power_of_two().min(self.ctx.max_binding()));
+    }
+    // the blocks that meet the grid's interior: `width` cells across, `rows` down from (x0, y0)
+    let s = 1i64 << level;
+    let (width, rows) = ((*ww as i64 - 2).max(0) * 32, (*h as i64 - 2).max(0));
+    let range = |b0: i64, c0: i64, extent: i64, nb: i64| -> (i64, i64) {
+      if extent == 0 {
+        return (0, 0);
+      }
+      let lo = (c0.div_euclid(s) - b0).clamp(0, nb);
+      let hi = ((c0 + extent - 1).div_euclid(s) - b0 + 1).clamp(lo, nb);
+      (lo, hi)
+    };
+    let (i_lo, i_hi) = range(blocks.bx0, *x0, width, nx);
+    let (j_lo, j_hi) = range(blocks.by0, *y0, rows, ny);
+    let (ni, nj) = ((i_hi - i_lo) as u32, (j_hi - j_lo) as u32);
+    let rx = (blocks.bx0 + i_lo) * s - x0;
+    let ry = (blocks.by0 + j_lo) * s - y0;
+    let q: [u32; 16] = [*planes, *ww, rows as u32, level, blocks.nx, ni, nj, colours as u32, i_lo as u32, j_lo as u32, rx as i32 as u32, ry as i32 as u32, 0, 0, 0, 0];
+    self.ctx.queue.write_buffer(&self.blocks_uniform, 0, bytemuck::cast_slice(&q));
+    let mut enc = self.ctx.device.create_command_encoder(&Default::default());
+    enc.clear_buffer(&self.slots[i].grid, 0, Some(n.max(1) * 4));
+    if colours {
+      enc.clear_buffer(&self.slots[i].aux, 0, Some(n.max(1) * 4));
+    }
+    if ni > 0 && nj > 0 {
+      let (small, large) = self.blocks.as_ref().expect("the kernels");
+      let pal = self.palette.as_ref().filter(|_| colours).map_or(&self.dummy, |(_, b)| b);
+      let pipe = if level <= 6 { small } else { large };
+      let bg = self.ctx.bind(pipe, &[&self.blocks_uniform, buffer, pal, &self.slots[i].grid, &self.slots[i].aux]);
+      let mut pass = enc.begin_compute_pass(&Default::default());
+      pass.set_pipeline(pipe);
+      pass.set_bind_group(0, &bg, &[]);
+      if level <= 6 {
+        let (gx, gy) = self.ctx.grid64(ni as u64 * nj as u64);
+        pass.dispatch_workgroups(gx, gy, 1);
+      } else {
+        pass.dispatch_workgroups(ni, nj, 1);
+      }
+    }
+    self.ctx.queue.submit(Some(enc.finish()));
+    let mut p = [0u32; 16];
+    p[0] = 2;
+    p[1] = level;
+    p[2] = blocks.nx;
+    p[3] = blocks.ny;
+    p[4] = colours as u32;
+    let rect = Rect::new(blocks.bx0 << level, blocks.by0 << level, (blocks.nx as u64) << level, (blocks.ny as u64) << level);
+    let (aux, d) = (self.slots[i].aux.clone(), self.dummy.clone());
+    Ok(self.finish(i, generation, rect, FrameLayout::Blocks { colours }, holder, p, (blocks.bx0, blocks.by0), aux, [d.clone(), d.clone(), d.clone(), d], 64, 0, (0, 0)))
+  }
+
+  /// A zoomed-out frame's live cells per block and, with colours, their mean colours (RGB9E5), read
+  /// back (for tests and checks).
+  pub fn decode_blocks(&self, frame: &GpuFrame) -> Result<(Vec<u32>, Vec<u32>)> {
+    let FrameLayout::Blocks { colours } = frame.layout else {
+      return Err(Error::Gpu("not a frame of blocks".into()));
+    };
+    let n = frame.params[2] as u64 * frame.params[3] as u64;
+    self.ctx.watched(|| Ok((self.ctx.read_u32(&frame.buffers[1], 0, n), if colours { self.ctx.read_u32(&frame.buffers[2], 0, n) } else { Vec::new() })))
   }
 
   /// The quadtree's node IDs key the store's tiles for reclaim epoch `epoch` only.

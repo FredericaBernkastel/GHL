@@ -2100,6 +2100,11 @@ impl Engine {
   /// Like [`Engine::step_root_abs`], through the depth-first recursion. `None` when the node
   /// budget ran out before the step was done.
   pub fn step_root_fast(&mut self, mut root: u32, mut level: usize, mut ox: i64, mut oy: i64, min_level: usize) -> Option<(u32, usize, i64, i64)> {
+    if self.short {
+      // (no room since the last reclaim: the step would give up at its first node, and the
+      // root's padding would fill tables that cannot grow)
+      return None;
+    }
     let mut pads = 0;
     while pads < 2 || level < self.step_log2 + 3 || level < self.a + 3 || level < min_level + 1 {
       let sh = 1i64 << (level - 1);

@@ -92,6 +92,8 @@ ghl/
   examples/overview.rs  writes research/out/overview.json through the public API alone (Section 8.4)
 ```
 
+Which engine advances a universe that is driven in strides, when another is tried, how long the recursion's steps are, and when its memo gives memory back and what it keeps, are defined apart in [`scheduling.md`](scheduling.md); the code of those definitions is `ghl/src/race.rs` (with `cpu/reclaim.rs`), measured by `research/tools/bench_ui.py`.
+
 Feature flags: `gpu` (default) and `png`. Without `gpu` the library runs the host recursion only, which runs at 0.26–0.97× Golly's speed (Table XXII (§10)); for idle universes and long runs of small ones that is the engine to use, so closing the gap to Golly is part of Stage 0.
 
 **Kernels are WGSL.** Every kernel is WGSL source, generated or templated by Rust code and compiled by wgpu, as in the harness. What depends on the rule (the B and S sets, the circuit, the tile shape, $k$) is substituted before compilation, so changing the rule at run time is a new shader module, not a rebuild. Kernels that have passed their cell-exact tests may be compiled as trusted modules, without naga's index clamping and loop bounding: that is worth 18 % on the Life shared-tile kernel at $1024^{2}$ (714,984 to 841,863 gens/s) and nothing on the other kernels measured.

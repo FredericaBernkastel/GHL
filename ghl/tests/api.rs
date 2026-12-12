@@ -14,13 +14,21 @@ fn load(rel: &str) -> (ghl::Grid, Rule) {
   (g, Rule::named(if rule.is_empty() { "Hutton32b" } else { &rule }).unwrap())
 }
 
-/// `step_for` runs whole epochs within the budget and ends where `step` of as many generations does.
+/// `step_for` runs whole steps within the budget and ends where `step` of as many generations
+/// does. (A call during which the recursion's step did not land returns nothing run, the step
+/// going on: the calls go on until one returns what was landed.)
 #[test]
 fn step_for_equals_step() {
   let (g, rule) = load("hutton32-computer/misc/chaotic.rle");
   let mut u = Universe::new(rule.clone(), Config::cpu()).unwrap();
   u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
-  let r = u.step_for(Duration::from_millis(30));
+  let mut r = u.step_for(Duration::from_millis(30));
+  for _ in 0..1000 {
+    if r.generations > 0 {
+      break;
+    }
+    r = u.step_for(Duration::from_millis(30));
+  }
   assert!(r.generations > 0);
   assert_eq!(u.generation(), r.generations);
   let mut v = Universe::new(rule, Config::cpu()).unwrap();

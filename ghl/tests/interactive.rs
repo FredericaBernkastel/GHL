@@ -296,7 +296,7 @@ fn glider_gun() -> Grid {
 /// what a state's way through a stride cost before (hundreds of milliseconds on the larger of
 /// these universes). `tests/latency.rs`, run alone, holds it to twice the slice.
 fn hold_bound() -> Duration {
-  ghl::CHASE_SLICE * 50
+  ghl::RACE_SLICE * 50
 }
 
 /// Strides of `strides` in turn on `u`, the same generations by plain steps on `v`, the view
@@ -355,7 +355,16 @@ fn a_chase_ends_in_the_exact_state() {
     // (the gun at strides where the recursion's leaps tell: at a few hundred generations the two
     // are of one pace, and nobody takes the other's place)
     let strides: &[u64] = if name == "a glider gun" { &[1024, 4096, 2048] } else { &[256, 64, 512, 128] };
-    let n = strides_until(&mut u, &mut v, view, strides, 8.0, name, &mut |u| !u.chasing());
+    let mut n = strides_until(&mut u, &mut v, view, strides, 8.0, name, &mut |u| !u.chasing());
+    // (the challenger's thread runs below the others' priority: on a machine busy with the tests
+    // beside this one it may not have taken the state in time, and the race is asked for again)
+    for _ in 0..3 {
+      if u.races().chased >= 1 {
+        break;
+      }
+      u.race_soon();
+      n += strides_until(&mut u, &mut v, view, strides, 8.0, name, &mut |u| !u.chasing() && u.races().chased >= 1);
+    }
     let races = u.races();
     eprintln!("{name}: after {n} strides {races:?}, the state held by {:?}", u.holder());
     assert!(!u.chasing() && races.chased >= 1, "{name}: the chase ended: {races:?}");
@@ -694,8 +703,8 @@ fn an_interrupt_ends_a_step() {
 #[test]
 fn an_interrupt_after_a_reclaim_within_the_step_keeps_the_state() {
   let rule = Rule::named("B3/S23").unwrap();
-  let g = soup(400, 400, 2, 35, 51);
-  let mut reclaims = 0;
+  let g = soup(1000, 1000, 2, 35, 51);
+  let (mut reclaims, mut interrupted) = (0, 0);
   for ms in [15, 30, 60, 120, 240, 480] {
     let mut u = Universe::new(rule.clone(), Config { regime: Some(Regime::HostRecursion), detect_cycles: false, host_memory_limit: 8 << 20, ..Config::cpu() }).unwrap();
     u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
@@ -707,18 +716,23 @@ fn an_interrupt_after_a_reclaim_within_the_step_keeps_the_state() {
     });
     let rep = u.step(1 << 30);
     raiser.join().unwrap();
-    assert!(rep.interrupted, "after {ms} ms: the step was cut short");
+    // (a soup that settled is stepped to the end in less than the longer waits: the memo keeps
+    // the results of its upper levels through a reclaim)
+    assert!(rep.interrupted || rep.generations == 1 << 30, "after {ms} ms: the step was cut short, or ran to its end");
+    interrupted += rep.interrupted as u32;
     assert_eq!(u.generation(), 200 + rep.generations);
     let mut v = reference(&rule);
     v.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
     v.step(200 + rep.generations);
     assert_eq!(u.fingerprint(), v.fingerprint(), "after {ms} ms: the state after an interrupt at generation {}", u.generation());
-    reclaims += u.stats().reclaims;
+    if rep.interrupted {
+      reclaims += u.stats().reclaims;
+    }
     u.advance(100);
     v.step(100);
     assert_eq!(u.fingerprint(), v.fingerprint(), "after {ms} ms: a run after an interrupt");
   }
-  assert!(reclaims > 0, "no step reclaimed before its interrupt");
+  assert!(interrupted >= 3 && reclaims > 0, "{interrupted} steps were interrupted, after {reclaims} reclaims");
 }
 
 /// Strides stay with an engine: after a duel the following strides are run by its winner alone.

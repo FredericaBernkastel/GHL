@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use ghl::{io::read_rle, Config, EngineKind, FrameStore, GpuContext, Grid, Pattern, Rect, Regime, Rule, Universe};
+use ghl::{io::read_rle, Blocks, Config, EngineKind, FrameStore, GpuContext, Grid, Pattern, Rect, Regime, Rule, Universe};
 
 fn soup(w: usize, h: usize, states: u32, density: u32, seed: u32) -> Grid {
   let mut g = Grid::new(w, h);
@@ -172,6 +172,107 @@ fn frames_of_the_gpu() {
   u.step(64);
   assert!(u.holder().on_gpu());
   assert!(u.device_frame(view(&g), &mut store).is_none(), "a frame of a GPU on another device");
+}
+
+/// Zoomed-out frames reduced on the device from the GPU's dense grid: the live cells of every
+/// block, and with a palette the mean of their colours, as the host cuts them from the same state
+/// (`Universe::coverage`, `Universe::colours`), at levels for both kernels, the view across the
+/// grid's edges.
+#[test]
+fn zoomed_out_frames_of_the_gpu_on_the_device() {
+  let Some(ctx) = shared() else {
+    eprintln!("no GPU, skipping");
+    return;
+  };
+  let mut store = FrameStore::new(ctx.clone()).unwrap();
+  let (counter, hutton) = load("presets/hutton32b_8bit_counter.rle");
+  let life = Rule::named("B3/S23").unwrap();
+  for (rule, g, what) in [(life, soup(900, 700, 2, 35, 5), "a Life soup"), (hutton, counter, "the counter")] {
+    let mut u = Universe::with_gpu(rule.clone(), gpu_config(Regime::PlainCells), ctx.clone()).unwrap();
+    u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+    u.step(512);
+    assert!(u.holder().on_gpu(), "{what}: held by {:?}", u.holder());
+    let palette: Vec<[f32; 3]> = (0..rule.states()).map(|s| [s as f32 / 7.0, (s % 3) as f32 * 0.25, 1.0 - s as f32 / 64.0]).collect();
+    let r = view(&g);
+    let cases: Vec<(Blocks, bool)> = [1u32, 3, 7]
+      .into_iter()
+      .flat_map(|level| [false, true].map(|colours| (Blocks { bx0: r.x >> level, by0: r.y >> level, level, nx: (r.w >> level) as u32 + 2, ny: (r.h >> level) as u32 + 2 }, colours)))
+      .collect();
+    // every frame on the device first: a cut on the host carries the state to the host's quadtree
+    let made: Vec<(Vec<u32>, Vec<u32>)> = cases
+      .iter()
+      .map(|&(blocks, colours)| {
+        let f = u.device_blocks(blocks, &mut store, colours.then_some(&palette[..])).unwrap_or_else(|| panic!("{what}, level {}: no frame of blocks", blocks.level));
+        store.decode_blocks(&f).unwrap()
+      })
+      .collect();
+    assert!(u.holder().on_gpu(), "{what}: the frames on the device left the state on the GPU");
+    for (&(blocks, colours), (live, mean)) in cases.iter().zip(&made) {
+      let (level, n) = (blocks.level, (blocks.nx * blocks.ny) as usize);
+      let (mut want, mut want_mean) = (vec![0u32; n], vec![0u32; n]);
+      if colours {
+        u.colours(blocks.bx0, blocks.by0, level, blocks.nx as usize, blocks.ny as usize, &palette, &mut want, &mut want_mean);
+      } else {
+        u.coverage(blocks.bx0, blocks.by0, level, blocks.nx as usize, blocks.ny as usize, &mut want);
+      }
+      assert!(want.iter().any(|&c| c > 0), "{what}, level {level}: nothing live in view");
+      assert_eq!(live, &want, "{what}, level {level}, {}: the live cells per block", if colours { "colours" } else { "counts" });
+      if colours {
+        for (k, (&a, &b)) in mean.iter().zip(&want_mean).enumerate() {
+          if live[k] == 0 {
+            continue;
+          }
+          let (a, b) = (ghl::blocks::rgb9e5_to_rgb(a), ghl::blocks::rgb9e5_to_rgb(b));
+          // two steps of the largest channel's mantissa: the sums are added in another order
+          let step = 2.0 * b[0].max(b[1]).max(b[2]).max(2f32.powi(-16)) / 512.0;
+          assert!((0..3).all(|c| (a[c] - b[c]).abs() <= step), "{what}, level {level}, block {k}: {a:?} against the host's {b:?}");
+        }
+      }
+    }
+  }
+}
+
+/// A session asked for zoomed-out frames on the device: while the GPU holds the state, its frames
+/// of a zoomed-out view are blocks reduced on the device (no pixels cut on its thread), and the
+/// GPU keeps the state as it plays on.
+#[test]
+fn a_session_makes_its_zoomed_out_frames_on_the_device() {
+  use ghl::live::{Pixels, Session, SessionConfig, Speed, View};
+  use std::time::{Duration, Instant};
+  let Some(ctx) = shared() else {
+    eprintln!("no GPU, skipping");
+    return;
+  };
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(600, 500, 2, 35, 23);
+  let mut u = Universe::with_gpu(rule, gpu_config(Regime::PlainCells), ctx.clone()).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.step(64);
+  assert!(u.holder().on_gpu());
+  let view = View { x: -8, y: -8, w: 170, h: 140, level: 2 };
+  let s = Session::new(u, SessionConfig { view, speed: Speed::Max, frame_interval: Duration::from_millis(2), frame_device: Some(ctx.clone()), blocks_on_device: true, ..Default::default() });
+  s.play();
+  let (mut seq, t, mut blocks) = (0, Instant::now(), 0);
+  let mut holders: Vec<(EngineKind, u32)> = Vec::new();
+  // (two seconds: the other tests of this file share the device)
+  while t.elapsed() < Duration::from_millis(2000) {
+    let Some(f) = s.frame_after(seq, Duration::from_millis(100)) else { continue };
+    seq = f.seq;
+    match holders.iter_mut().find(|h| h.0 == f.holder) {
+      Some(h) => h.1 += 1,
+      None => holders.push((f.holder, 1)),
+    }
+    if f.holder.on_gpu() {
+      let gf = f.gpu.as_ref().unwrap_or_else(|| panic!("frame {} of the GPU's state not on the device", f.seq));
+      assert_eq!(gf.layout, ghl::FrameLayout::Blocks { colours: false }, "frame {}", f.seq);
+      assert!(matches!(&f.pixels, Pixels::Counts(c) if c.is_empty()), "frame {}: pixels cut on the session's thread", f.seq);
+      blocks += 1;
+    }
+  }
+  s.pause();
+  // (the GPU's strides of plain cells on this soup take some 9 ms: a frame each)
+  assert!(blocks >= 5, "{blocks} frames of blocks in two seconds; the frames' holders {holders:?}");
+  assert!(s.status().holder.on_gpu(), "the GPU kept the state: {:?}", s.status().holder);
 }
 
 /// A session given the front end's device: its frames of single cells come on the device, none
