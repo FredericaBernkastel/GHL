@@ -229,7 +229,12 @@ impl App {
         return Asked::Stride(k);
       }
     }
-    let per_second = |g: f64| Asked::PerSecond(g.max(1.0).log2().round().clamp(0.0, 30.0) as u32);
+    // down to the ladder's slowest rung, as the brackets go (`run.slow`)
+    let slowest = super::SLOWEST as f64;
+    let per_second = |g: f64| Asked::PerSecond(g.max(slowest.exp2()).log2().round().clamp(slowest, 30.0) as i32);
+    if let Some(g) = values::fraction(&t) {
+      return per_second(g);
+    }
     match values::count(&t, self.doc.tick) {
       Ok(n) if !t.is_empty() => per_second(n as f64),
       _ => match self.doc.tick {
@@ -250,7 +255,7 @@ impl App {
       let e = s.entry().clone();
       self.asked = self.entry_speed(&e);
       self.session.set_speed(self.asked.speed());
-      let b = self.session.with(|u| u.bounding_box());
+      let b = self.session.read(|u| u.bounding_box());
       self.bbox = Some((b, self.now));
       match e.view {
         EntryView::Fitted => self.fit_now(b),

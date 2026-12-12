@@ -19,6 +19,8 @@ pub struct Offscreen {
   pub format: wgpu::TextureFormat,
   target: wgpu::Texture,
   pub size: [u32; 2],
+  /// the device's adapter, for a `ghl::GpuContext` of the engines on the same device
+  pub info: wgpu::AdapterInfo,
 }
 
 /// A frame read back: linear values for a float target, 0 to 255 for an 8-bit one.
@@ -73,7 +75,7 @@ impl Offscreen {
       view_formats: &[],
     });
     let res = Resources::new(&rs.device, format, 1.0);
-    Offscreen { device: rs.device.clone(), queue: rs.queue.clone(), res, format, target, size }
+    Offscreen { device: rs.device.clone(), queue: rs.queue.clone(), res, format, target, size, info: rs.adapter.get_info() }
   }
 
   /// The app's newest frame drawn at the app's time, read back.

@@ -761,6 +761,10 @@ pub struct Resources {
   /// the bytes of `host_back` to copy into `host` before this draw's passes: the staged frame
   /// is all there
   copy_back: Option<u64>,
+  /// a zoomed-out frame reduced on the device (`FrameLayout::Blocks`), to be copied into the
+  /// cells' buffer before the passes read it: the frame, its count words' bytes, and whether its
+  /// mean colours follow them
+  blocks_due: Option<(Arc<Frame>, u64, bool)>,
   /// paint the sparks
   sparks_on: bool,
   /// in a timing run: the passes' times on the GPU
@@ -1020,6 +1024,7 @@ impl Resources {
       belt: wgpu::util::StagingBelt::new(device.clone(), PART),
       densest: None,
       copy_back: None,
+      blocks_due: None,
       sparks_on: false,
       timing: None,
       text,
@@ -1101,6 +1106,20 @@ impl Resources {
     let v = f.view;
     let lt = &live.light;
     let (mode, w, h) = match (&f.gpu, &f.pixels) {
+      (Some(g), _) if matches!(g.layout, ghl::FrameLayout::Blocks { .. }) => {
+        // a zoomed-out view's blocks, reduced on the device from the GPU's grid: their live cells
+        // and mean colours, laid out as the host cuts them, copied into the cells' buffer on the
+        // device (`encode`), where the host would have sent them
+        self.frame0 = None;
+        let colours = matches!(g.layout, ghl::FrameLayout::Blocks { colours: true });
+        let (nx, ny) = (g.params[2], g.params[3]);
+        let n = nx as u64 * ny as u64 * 4;
+        if fresh {
+          self.grow_host(device, if colours { 2 * n } else { n }.max(4));
+          self.blocks_due = Some((f.clone(), n, colours));
+        }
+        (if colours { 3 } else { 2 }, nx, ny)
+      }
       (Some(g), _) => {
         self.frame0 = Some(g.bind_group(device, &self.frame_layout));
         let (w, h) = ((g.rect.w as u32).min(v.w), (g.rect.h as u32).min(v.h));
@@ -1408,6 +1427,16 @@ impl Resources {
     // a frame sent a part a draw, all there: into the cells' buffer before the passes read it
     if let Some(n) = self.copy_back.take() {
       enc.copy_buffer_to_buffer(&self.host_back, 0, &self.host, 0, n);
+    }
+    // a frame of blocks on the device: its counts, and its mean colours after them (the frame is
+    // held until the next one is drawn, after this is submitted, so its buffers stay as they are)
+    if let Some((f, n, colours)) = self.blocks_due.take() {
+      if let (Some(g), true) = (&f.gpu, n > 0) {
+        enc.copy_buffer_to_buffer(&g.buffers[1], 0, &self.host, 0, n);
+        if colours {
+          enc.copy_buffer_to_buffer(&g.buffers[2], 0, &self.host, n, n);
+        }
+      }
     }
     let Some((gx, gy, words)) = self.pending.take() else { return };
     let h8 = (gy * 16).div_ceil(8);

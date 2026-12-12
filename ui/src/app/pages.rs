@@ -102,6 +102,13 @@ pub enum Value {
 /// engine's bound from the thread counts (3 threads for 4, 15 for 16; implementation.md, "Raised threads"),
 /// not a measurement: hence "up to" (`ghl::live::RaisedCap`).
 pub const LEAVE_ONE: &str = "Leave one processor free for drawing";
+/// The memo's limit (`run.memory`): its name, and what it does and costs.
+pub const HOST_MEMORY: &str = "Memory for the engines' results";
+pub const HOST_MEMORY_ABOUT: &str = "The most the recursion's memo of results takes of this computer's memory. Above it the results \
+least likely to be asked for again are dropped, and made again if they are (a reclaim, while the generation stands still): \
+less memory plays a large or long-lived universe more slowly, more leaves less for other programs. Plain cells hold the \
+state only while their tiles fit a share of it. The graphics card's memory has no setting: it takes what it needs and gives \
+the state to the processor where the card has no more. A change is in force from the next step.";
 pub const LEAVE_ONE_ABOUT: &str = "The engines' raised threads are one fewer than the machine's logical processors, so that where every processor is busy a frame does not wait for one. Plain cells and the brute force lose a thread: up to a quarter slower on 4 processors, about a sixteenth on 16; the recursion alone loses nothing. It takes effect when a pattern is opened or read again.";
 
 /// The fields an entry of the playlist has, and the first of the entries.
@@ -206,7 +213,21 @@ impl App {
           (false, true) => " The one open now plays without it.",
           (false, false) => " The one open now still plays with it.",
         };
-        vec![Setting::new(LEAVE_ONE, format!("{LEAVE_ONE_ABOUT}{open_now}"), Field::Switch(on))]
+        let shipped = ghl::Config::default().host_memory_limit >> 20;
+        let options: Vec<String> = crate::settings::HOST_MEMORY_MB
+          .iter()
+          .map(|&mb| {
+            let size = if mb >= 1024 { format!("{} GB", mb / 1024) } else { format!("{mb} MB") };
+            match (mb == shipped, mb == 512) {
+              (true, _) => format!("{size}, as shipped"),
+              (_, true) => format!("{size}, as Golly has it"),
+              _ => size,
+            }
+          })
+          .collect();
+        let mb = self.settings.engines.host_memory_mb.unwrap_or(shipped);
+        let index = crate::settings::HOST_MEMORY_MB.iter().position(|&m| m >= mb).unwrap_or(crate::settings::HOST_MEMORY_MB.len() - 1);
+        vec![Setting::new(LEAVE_ONE, format!("{LEAVE_ONE_ABOUT}{open_now}"), Field::Switch(on)), Setting::new(HOST_MEMORY, HOST_MEMORY_ABOUT, Field::Choice { index, options })]
       }
       Section::Panel(PanelId::Readout) => vec![
         Setting::new("The tick count beside the generation", "", Field::Switch(self.settings.readout.ticks)),
@@ -307,8 +328,21 @@ impl App {
       },
       Section::Screen => self.set_screen(i, v),
       Section::Engines => {
-        if let (0, Some(b)) = (i, on(&v)) {
-          self.settings.engines.leave_one = b;
+        match (i, &v) {
+          (0, _) => {
+            if let Some(b) = on(&v) {
+              self.settings.engines.leave_one = b;
+            }
+          }
+          (1, Value::Index(k)) => {
+            // in force in the session open now from its next step, and in every universe made
+            // after
+            let mb = crate::settings::HOST_MEMORY_MB[(*k).min(crate::settings::HOST_MEMORY_MB.len() - 1)];
+            self.settings.engines.host_memory_mb = Some(mb);
+            self.session.set_host_memory_limit(mb << 20);
+            self.engines.host_memory_limit = mb << 20;
+          }
+          _ => {}
         }
       }
       Section::Panel(p) => {
@@ -349,7 +383,8 @@ impl App {
         _ => String::new(),
       };
       let speed = match self.asked {
-        Asked::PerSecond(e) => values::group(1u64 << e),
+        Asked::PerSecond(e) if e >= 0 => values::group(1u64 << e),
+        Asked::PerSecond(e) => format!("1/{}", 1u64 << (-e).min(62)),
         Asked::Stride(k) => format!("2^{k} a frame"),
         Asked::Max => "max".into(),
       };

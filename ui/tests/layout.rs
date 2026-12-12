@@ -4,7 +4,7 @@
 use egui::{vec2, Rect};
 use ghl_ui::{
   keys::Keymap,
-  layout::{layout, menus_width, Board, Shown, FIELD_W, FILE_W, MENU_BUTTON_W, MIN_H, NAME_W, STRIP, TOOL_GAP, TOOL_KINDS, TOOL_W, WINDOW_BUTTONS_W},
+  layout::{layout, menus_width, Board, Shown, BACKGROUND_W, FIELD_W, FILE_W, MENU_BUTTON_W, MIN_H, NAME_W, STRIP, TOOL_GAP, TOOL_KINDS, TOOL_W, WINDOW_BUTTONS_W},
 };
 
 #[test]
@@ -32,7 +32,7 @@ fn no_two_regions_overlap_none_is_cut_and_the_viewport_is_centred() {
         // the strip holds what it shows
         let tools: f32 = TOOL_KINDS[..l.strip.tool_kinds].iter().map(|t| t.1.len() as f32 * TOOL_W + TOOL_GAP).sum();
         let menus = if l.strip.menu_button { MENU_BUTTON_W } else { menus_width(&names) };
-        let need = NAME_W + menus + tools + FIELD_W + WINDOW_BUTTONS_W + if l.strip.file_name { FILE_W } else { 0.0 };
+        let need = NAME_W + menus + tools + FIELD_W + WINDOW_BUTTONS_W + if l.strip.file_name { FILE_W } else { 0.0 } + if l.strip.background { BACKGROUND_W } else { 0.0 };
         assert!(need <= w as f32 + 0.5, "the strip's parts fit at {w}: {need}");
         assert!(l.free.width() > 0.0 && l.free.height() > 0.0);
       }

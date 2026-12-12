@@ -170,6 +170,8 @@ pub fn install(ctx: &egui::Context, cascadia: Option<Vec<u8>>) {
     fonts.families.entry(FontFamily::Monospace).or_default().insert(0, "cascadia".into());
     // the arrows of the keys and the signs the faces lack, last in the words' family
     fonts.families.entry(FontFamily::Proportional).or_default().push("cascadia".into());
+    // and the numbers' signs neither of their faces has: the background line's spinner
+    fonts.families.entry(numbers()).or_default().push("cascadia".into());
   }
   ctx.set_fonts(fonts);
   let mut style = (*ctx.global_style()).clone();

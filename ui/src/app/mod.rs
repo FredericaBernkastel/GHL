@@ -81,6 +81,9 @@ pub struct AppConfig {
   pub seed: u64,
   /// the engines a universe is made with (tests choose the host's)
   pub engines: Config,
+  /// zoomed-out frames reduced on the window's device where the GPU holds the state
+  /// (`SessionConfig::blocks_on_device`), not cut on the host from the state read back
+  pub blocks_on_device: bool,
 }
 
 impl Default for AppConfig {
@@ -95,6 +98,7 @@ impl Default for AppConfig {
       now: 0.0,
       seed: 1,
       engines: Config::default(),
+      blocks_on_device: true,
     }
   }
 }
@@ -292,8 +296,8 @@ pub struct Doc {
 /// The speed asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked {
-  /// 2^e generations a second
-  PerSecond(u32),
+  /// 2^e generations a second; below 0, a generation every 2^-e seconds, down to [`SLOWEST`]
+  PerSecond(i32),
   Max,
   /// 2^k generations a frame
   Stride(u32),
@@ -302,7 +306,7 @@ pub enum Asked {
 impl Asked {
   pub fn speed(self) -> Speed {
     match self {
-      Asked::PerSecond(e) => Speed::PerSecond((2f64).powi(e as i32)),
+      Asked::PerSecond(e) => Speed::PerSecond((2f64).powi(e)),
       Asked::Max => Speed::Max,
       Asked::Stride(k) => Speed::Stride(k),
     }
@@ -445,6 +449,12 @@ pub struct App {
   /// the cap on its raised threads the session open now was made with (`run.leave-one`: the
   /// setting is read when a session is made)
   pub raised_cap: RaisedCap,
+  /// zoomed-out frames reduced on the device ([`AppConfig::blocks_on_device`])
+  pub blocks_on_device: bool,
+  /// the kinds of work in the background as last noted, each with the app's time it was first
+  /// seen, and that time (`frame.background`, [`App::note_background`])
+  background: Vec<(std::mem::Discriminant<ghl::Activity>, f64)>,
+  background_now: f64,
   seed: u64,
   opened_count: u64,
   /// the run so far, for the readout's last step: (seconds, generation, rate, holder)
@@ -597,6 +607,10 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
 
 /// The default preset's starting speed: 64 generations a second.
 pub const START: Asked = Asked::PerSecond(6);
+/// The slowest rung of the speeds a second (`run.slow`): a generation every 16 s. The library
+/// paces slower still; below this a person steps by hand, and a window in which nothing moves
+/// for longer reads as stopped.
+pub const SLOWEST: i32 = -4;
 
 /// The colour of each state, in sRGB: the rule's palette, state 0 the dark of the universe.
 pub fn palette_of(rule: &Rule) -> Vec<[u8; 4]> {
@@ -621,7 +635,7 @@ fn universe(opened: &Opened, engines: &Config) -> Result<Universe, Refusal> {
 impl App {
   /// The interface at its start: the pattern named, or the default preset, at generation 0,
   /// paused, fitted. Nothing waits for the GPU: the hook attaches it on a thread of its own.
-  pub fn new(cfg: AppConfig) -> App {
+  pub fn new(mut cfg: AppConfig) -> App {
     let keymap = Keymap::default();
     let settings = cfg.settings;
     let path = cfg.open.clone().unwrap_or_else(patterns::preset);
@@ -639,6 +653,8 @@ impl App {
         (fallback, Some(r))
       }
     };
+    // the memo's limit as the settings have it (`run.memory`), else as the engines were given it
+    cfg.engines.host_memory_limit = settings.engines.host_memory(cfg.engines.host_memory_limit);
     let u = universe(&opened, &cfg.engines).unwrap_or_else(|_| Universe::new(Rule::named("B3/S23").unwrap(), Config::cpu()).unwrap());
     let menu_names: Vec<&str> = keymap.menus().iter().map(|m| m.0).collect();
     let layout = layout::layout(cfg.size, cfg.scale, &settings.board, &menu_names);
@@ -647,7 +663,10 @@ impl App {
       Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()) };
     let forms = scene::forms_words(&u.rule());
     let raised_cap = settings.engines.raised_cap();
-    let session = Arc::new(Session::new(u, SessionConfig { speed: START.speed(), frame_interval: cfg.frame_interval, raised_cap, ..Default::default() }));
+    let session = Arc::new(Session::new(
+      u,
+      SessionConfig { speed: START.speed(), frame_interval: cfg.frame_interval, raised_cap, blocks_on_device: cfg.blocks_on_device, ..Default::default() },
+    ));
     let mut app = App {
       forms,
       keymap,
@@ -696,6 +715,9 @@ impl App {
       frame_parts: 1,
       engines: cfg.engines,
       raised_cap,
+      blocks_on_device: cfg.blocks_on_device,
+      background: Vec::new(),
+      background_now: 0.0,
       seed: cfg.seed,
       opened_count: 0,
       history: Vec::new(),
@@ -750,7 +772,13 @@ impl App {
     self.raised_cap = self.settings.engines.raised_cap();
     let session = Arc::new(Session::new(
       u,
-      SessionConfig { speed: self.asked.speed(), frame_interval: self.frame_interval * self.frame_parts, raised_cap: self.raised_cap, ..Default::default() },
+      SessionConfig {
+        speed: self.asked.speed(),
+        frame_interval: self.frame_interval * self.frame_parts,
+        raised_cap: self.raised_cap,
+        blocks_on_device: self.blocks_on_device,
+        ..Default::default()
+      },
     ));
     let old = std::mem::replace(&mut self.session, session);
     drop(old);
@@ -1132,6 +1160,7 @@ impl App {
       self.follow_step();
     }
     let st = self.session.status();
+    self.note_background(&st, now);
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);
     }

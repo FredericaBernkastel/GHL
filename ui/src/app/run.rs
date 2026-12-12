@@ -12,7 +12,7 @@ const CURSOR_CELLS_PER_S: f64 = 30.0;
 /// How often the box of the live cells is asked for while the universe plays.
 const BBOX_EVERY: f64 = 0.25;
 /// The highest rung of the ladder: 2^62 generations a second.
-const TOP_RUNG: u32 = 62;
+const TOP_RUNG: i32 = 62;
 
 impl App {
   pub(super) fn run_action(&mut self, a: &str, arg: Arg) -> bool {
@@ -56,9 +56,10 @@ impl App {
         let e = match self.asked {
           Asked::PerSecond(e) => e,
           // off the ladder: back onto it at the rung nearest the speed had
-          _ => self.session.status().rate.max(1.0).log2().round().clamp(0.0, TOP_RUNG as f64) as u32,
+          _ => self.session.status().rate.max(1.0).log2().round().clamp(0.0, TOP_RUNG as f64) as i32,
         };
-        let e = if a == "run.faster" { (e + 1).min(TOP_RUNG) } else { e.saturating_sub(1) };
+        // below one a second the rungs go on to a generation every 2, 4, 8 and 16 s
+        let e = if a == "run.faster" { (e + 1).min(TOP_RUNG) } else { (e - 1).max(super::SLOWEST) };
         self.asked = Asked::PerSecond(e);
         self.session.set_speed(self.asked.speed());
         true
@@ -204,7 +205,7 @@ impl App {
       }
       "view.fit" => {
         let session = self.session.clone();
-        let b = session.with(|u| u.bounding_box());
+        let b = session.read(|u| u.bounding_box());
         self.bbox = Some((b, self.now));
         if b.is_none() {
           self.refuse(Refusal::Empty { asked: "Not fitted".into() });
@@ -412,7 +413,10 @@ impl App {
       let s = self.session.clone();
       let cursor = self.cursor;
       self.bbox_job = Some(Job::spawn("the box of the live cells", move |_| {
-        s.with(move |u| {
+        // a read, not an edit: the stride goes on and a slow pace keeps its clock (`run.slow`);
+        // and one that waits for a recursion in flight to land: asked every quarter of a second,
+        // it would else cost every step longer than that
+        s.read_when_home(move |u| {
           // and the state of the cell under the cursor, where there is one
           let under = cursor.map(|(x, y)| {
             let mut out = [0u8; 1];

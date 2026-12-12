@@ -146,6 +146,8 @@ pub enum Slot {
   RunTime,
   /// the state of the cell under the cursor
   Cursor,
+  /// what the engines do in the background, with a spinner (`frame.background`)
+  Background,
 }
 
 /// What the renderer writes at every frame: the slots' texts, and where an empty view's
@@ -172,9 +174,77 @@ impl App {
   /// The speed asked, as the state line says it.
   pub fn asked_words(&self) -> String {
     match self.asked {
-      Asked::PerSecond(e) => format!("{} gen/s asked", values::group(1u64 << e)),
+      Asked::PerSecond(e) => format!("{} asked", values::per_second(e)),
       Asked::Max => "max".into(),
       Asked::Stride(k) => format!("2^{k} a frame"),
+    }
+  }
+
+  /// Note what runs in the background at the app's time `now` (seconds since the start), each
+  /// kind of work with the time it was first seen: the app asks no clock, and how long a work
+  /// has run is the app's time since then ([`App::background_words`]).
+  pub fn note_background(&mut self, st: &Status, now: f64) {
+    let kinds: Vec<_> = st.background.iter().map(std::mem::discriminant).collect();
+    self.background.retain(|(k, _)| kinds.contains(k));
+    for k in kinds {
+      if !self.background.iter().any(|(seen, _)| *seen == k) {
+        self.background.push((k, now));
+      }
+    }
+    self.background_now = now;
+  }
+
+  /// What the engines do in the background, as the strip's line says it (`frame.background`):
+  /// the work that holds the GPU or the generation back longest, with a spinner and how long it
+  /// has run since it was noted ([`App::note_background`]); `None` while nothing runs. The memo's
+  /// tables grown ahead of need are left out until one is half way to doubling inside a step:
+  /// they are grown all the time a universe grows, and a line always turning would say nothing.
+  pub fn background_words(&self, st: &Status) -> Option<String> {
+    use ghl::Activity;
+    let rank = |a: &Activity| match a {
+      Activity::CompilingKernels { .. } => 0,
+      Activity::CatchingUp { .. } => 1,
+      Activity::Reclaiming { .. } => 2,
+      Activity::Racing { .. } => 3,
+      Activity::Growing { .. } => 4,
+      _ => 5,
+    };
+    let a = st.background.iter().filter(|a| !matches!(a, Activity::Growing { urgency } if *urgency < 0.5)).min_by_key(|a| rank(a))?;
+    let seen = self.background.iter().find(|(k, _)| *k == std::mem::discriminant(a)).map_or(self.background_now, |s| s.1);
+    let secs = (self.background_now - seen).max(0.0);
+    let text = match a {
+      Activity::CompilingKernels { .. } => format!("compiling GPU kernels · {secs:.0} s"),
+      Activity::CatchingUp { .. } => format!("catching up on new content · {secs:.1} s"),
+      Activity::Reclaiming { turns, .. } => format!("reclaiming memory · part {turns} · {secs:.1} s"),
+      Activity::Racing { challengers, .. } => match challengers.as_slice() {
+        [one] => format!("racing {} · {secs:.0} s", one.name()),
+        many => format!("racing {} engines · {secs:.0} s", many.len()),
+      },
+      Activity::Growing { urgency } => format!("growing the memo's tables · {:.0} %", urgency * 100.0),
+      _ => "busy in the background".to_string(),
+    };
+    // a quarter turn an eighth of a second
+    let spin = ['◜', '◝', '◞', '◟'][(self.background_now.max(0.0) * 8.0) as usize % 4];
+    Some(format!("{spin} {text}"))
+  }
+
+  /// Where the GPU's engines stand, as the readout's state line says it: compiling (with the
+  /// gates of the rule's network, where it has one), ready in the first ten seconds, or failed and
+  /// why; `None` otherwise.
+  pub fn gpu_words(&self, st: &Status) -> Option<String> {
+    match &st.gpu {
+      ghl::live::GpuState::Compiling => Some(
+        match st.background.iter().find_map(|a| match a {
+          ghl::Activity::CompilingKernels { gates: Some(g), .. } => Some(*g),
+          _ => None,
+        }) {
+          Some(g) => format!("GPU kernels compiling ({} gates)", values::group(g as u64)),
+          None => "GPU kernels compiling".to_string(),
+        },
+      ),
+      ghl::live::GpuState::Ready { seconds } if self.now - self.started < 10.0 => Some(format!("GPU ready in {seconds:.2} s")),
+      ghl::live::GpuState::Failed(why) => Some(format!("no GPU: {why}")),
+      _ => None,
     }
   }
 
@@ -196,11 +266,8 @@ impl App {
       state.push_str(" ·");
     }
     let mut extras = Vec::new();
-    match &st.gpu {
-      ghl::live::GpuState::Compiling => extras.push("GPU kernels compiling".to_string()),
-      ghl::live::GpuState::Ready { seconds } if self.now - self.started < 10.0 => extras.push(format!("GPU ready in {seconds:.2} s")),
-      ghl::live::GpuState::Failed(why) => extras.push(format!("no GPU: {why}")),
-      _ => {}
+    if let Some(g) = self.gpu_words(&st) {
+      extras.push(g);
     }
     if self.follow.is_some() {
       extras.push("following".into());
@@ -226,6 +293,12 @@ impl App {
       self.view.scale.describe()
     );
     let mut run = vec![format!("held by the {} since {:.1} s", engine_name(self.holder.0), (self.holder.1 - self.started).max(0.0)), format!("asked: {}", self.asked_words())];
+    // a speed below one a second, said as the wait between two generations
+    if let Asked::PerSecond(e) = self.asked {
+      if let Some(w) = values::every(e) {
+        run[1].push_str(&format!(", {w}"));
+      }
+    }
     if let Some(((w, h), seed)) = d.soup {
       run.push(if w == h { format!("soup of {w} cells a side, seed {seed}") } else { format!("soup of {w}×{h} cells, seed {seed}") });
     }
@@ -423,6 +496,12 @@ impl App {
     slots.push((Slot::Population, format!("population {}", values::group(st.population))));
     slots.push((Slot::Engine, st.engine.map_or(String::new(), |e| e.name().to_string())));
     slots.push((Slot::RunTime, format!("{:.1} s since the start", (self.now - self.started).max(0.0))));
+    match self.background_words(st) {
+      Some(b) => slots.push((Slot::Background, b)),
+      // where the line has the file's name's place, it shows the name while nothing runs
+      None if self.layout.strip.background && !self.layout.strip.file_name => slots.push((Slot::Background, self.doc.name.clone())),
+      None => {}
+    }
     if let (Some(c), Some((at, s))) = (self.cursor, self.under_cursor) {
       if c == at {
         slots.push((Slot::Cursor, format!("state {s}")));

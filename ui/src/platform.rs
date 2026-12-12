@@ -58,6 +58,18 @@ pub struct Args {
   /// the timing run's longest warm-up, in seconds, in place of [`SETTLE_AT_MOST`]
   /// (`--settle-at-most`): for a universe that does not reach generation 2^31 in a minute
   pub settle_at_most: Option<f64>,
+  /// the timing run's zoom plan (`--zoom-plan 0:0,10:1,20:0`): at each step's seconds into the
+  /// measured stretch, the scale of `2^k` cells a pixel (`k` below 0: `2^-k` pixels a cell); a
+  /// run with a plan also writes a line a second
+  pub zoom_plan: Vec<(f64, i32)>,
+  /// `--bench SECONDS`: a timing run without a warm-up, its seconds counted from the moment of
+  /// play, which is the first frame presented half a second after the window's first one
+  /// (`BENCH_LEAD`), for research/tools/bench_ui.py: a line
+  /// a second to standard error (the generation
+  /// shown, the frames, their longest gap and the longest still, who holds the universe), one
+  /// a second of the session's and the engines' figures, and one for every power of two the
+  /// generations run reach
+  pub bench: bool,
   pub log: Option<PathBuf>,
   /// destroy the device this many seconds in, as a driver reset would (`frame.lost`)
   pub lose_after: Option<f64>,
@@ -74,6 +86,9 @@ pub struct Args {
   pub memory: Option<u64>,
   /// the host's recursion alone, in place of the engine the library chooses
   pub recursion: bool,
+  /// zoomed-out frames cut on the host as before, not reduced on the device
+  /// (`--blocks-on-host`): the comparison for the timing runs of `scale.device`
+  pub blocks_on_host: bool,
   /// a timing run with one processor left for drawing (`--leave-one`): the setting of that name,
   /// which a timing run otherwise has as shipped, off
   pub leave_one: bool,
@@ -119,6 +134,19 @@ impl Args {
           i += 1;
           a.measure = v.get(i).and_then(|s| s.parse().ok());
         }
+        "--zoom-plan" => {
+          i += 1;
+          match v.get(i).map(|s| zoom_plan(s)) {
+            Some(Some(plan)) => a.zoom_plan = plan,
+            _ => eprintln!("ghl-ui: --zoom-plan takes steps of SECONDS:K with commas between, K the log2 of the cells a pixel (below 0, of the pixels a cell): 0:0,10:1,20:0"),
+          }
+        }
+        "--bench" => {
+          i += 1;
+          a.measure = v.get(i).and_then(|s| s.parse().ok());
+          a.settle_at_most = Some(0.0);
+          a.bench = true;
+        }
         "--settle-at-most" => {
           i += 1;
           a.settle_at_most = v.get(i).and_then(|s| s.parse().ok()).filter(|&t: &f64| t >= 0.0);
@@ -139,6 +167,7 @@ impl Args {
         }
         "--recursion" => a.recursion = true,
         "--leave-one" => a.leave_one = true,
+        "--blocks-on-host" => a.blocks_on_host = true,
         "--frames-highest" => a.frames_highest = true,
         "--frames-mmcss" => a.frames_highest = false,
         "--frames-mmcss-priority" => {
@@ -213,6 +242,8 @@ enum Wake {
   Dialog(Option<PathBuf>),
   /// the device was lost: the frame's thread made another
   Lost(String),
+  /// the frame's thread took the spare surface after a loss, or found none: another is made
+  Surface,
   /// the timing run is over
   Done,
   /// the frame's thread ended (panicked, or returned) while the program was not leaving
@@ -303,6 +334,10 @@ struct Shared {
   device: Mutex<Option<Device>>,
   /// a loss of the device to come back from, and why
   lost: Mutex<Option<String>>,
+  /// a second surface of the main window, never configured, for the device made after a loss:
+  /// winit gives the window's handle only on the event loop's thread, and the surface the lost
+  /// device configured cannot be given to another
+  spare: Mutex<Option<wgpu::Surface<'static>>>,
   /// which device is the current one: a lost one's callback that comes late counts for nothing
   epoch: AtomicU64,
   /// frames presented in undocked panels' windows
@@ -331,6 +366,12 @@ struct Shared {
   settled: Mutex<Option<(f64, bool)>>,
   /// the longest the warm-up may take, in seconds ([`SETTLE_AT_MOST`], `--settle-at-most`)
   settle_at_most: f64,
+  /// the timing run's zoom plan ([`Args::zoom_plan`])
+  zoom_plan: Vec<(f64, i32)>,
+  /// `--bench`: when play was asked for and the generation then ([`Args::bench`]); before that,
+  /// play is due at the first frame presented
+  bench: Mutex<Option<(Instant, u64)>>,
+  bench_due: AtomicBool,
 }
 
 impl Shared {
@@ -1339,6 +1380,19 @@ struct FramesPlace {
   priority: Option<(i32, &'static str)>,
 }
 
+/// A zoom plan from its text, `SECONDS:K` steps with commas between, in the order of their seconds.
+fn zoom_plan(text: &str) -> Option<Vec<(f64, i32)>> {
+  let mut plan = Vec::new();
+  for step in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+    let (t, k) = step.split_once(':')?;
+    let t: f64 = t.trim().parse().ok().filter(|t: &f64| *t >= 0.0)?;
+    let k: i32 = k.trim().parse().ok().filter(|k: &i32| (-6..=62).contains(k))?;
+    plan.push((t, k));
+  }
+  plan.sort_by(|a, b| a.0.total_cmp(&b.0));
+  (!plan.is_empty()).then_some(plan)
+}
+
 /// A priority within an MMCSS task by its name (`AVRT_PRIORITY`).
 fn mmcss_priority(name: &str) -> Option<(i32, &'static str)> {
   use windows_sys::Win32::System::Threading::{AVRT_PRIORITY_CRITICAL, AVRT_PRIORITY_HIGH, AVRT_PRIORITY_LOW, AVRT_PRIORITY_NORMAL};
@@ -1466,7 +1520,18 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut measured_holder: Option<ghl::EngineKind> = None;
   // the timing run: when it settled, and whether it is over
   let mut settled_at: Option<Instant> = None;
+  // the zoom plan's next step, and the second being counted for its line: which second of the
+  // measured stretch, its frames, and the generation shown at its first
+  let mut plan_at = 0usize;
+  let mut this_second: Option<(u64, u32, u64)> = None;
   let mut measure_done = false;
+  // `--bench`: the second being counted (which, its frames, its longest gap in ms), the frame
+  // before, since when the generation shown stands and the longest it stood in this second, and
+  // the next power of two the generations run have to reach
+  let mut bench_second: Option<(u64, u32, f64)> = None;
+  let mut bench_prev: Option<Instant> = None;
+  let mut bench_still: Option<(Instant, u64, f64)> = None;
+  let mut bench_pow = 0u32;
   // the timing run's frame presented last, and its longest gap so far
   let mut last_present: Option<Instant> = None;
   let mut worst_gap = 0f32;
@@ -1516,8 +1581,22 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         m.textures.clear();
       }
       let Some(old) = sh.device.lock().expect("lock poisoned").clone() else { return };
+      // a surface of its own for the new device, the spare the event loop made (only its thread
+      // has the window's handle): the old one still holds the swapchain the lost device made, and
+      // wgpu 30, configuring it for another device, frees that swapchain's fence and semaphores
+      // through the new device and hands it to the new one as the swapchain to replace; after a
+      // real loss that was an access violation (research/logs/2026-12-12/bench-ui/v4-8g/cases/c015.err)
+      let spare = sh.spare.lock().expect("lock poisoned").take();
+      // another spare for the loss after this one, or the first if there was none
+      let _ = proxy.send_event(Wake::Surface);
+      let Some(surface) = spare else {
+        std::thread::sleep(Duration::from_millis(100));
+        *sh.lost.lock().expect("lock poisoned") = Some(why);
+        continue;
+      };
       let Some((device, queue)) = request(&old.adapter) else {
         eprintln!("ghl-ui: no new device after the loss ({why})");
+        *sh.spare.lock().expect("lock poisoned") = Some(surface);
         std::thread::sleep(Duration::from_millis(500));
         *sh.lost.lock().expect("lock poisoned") = Some(why);
         continue;
@@ -1525,7 +1604,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       watch_loss(&sh, &device);
       *sh.gpu.lock().expect("lock poisoned") = Some(GpuContext::from_device(device.clone(), queue.clone(), old.adapter.get_info()));
       *sh.device.lock().expect("lock poisoned") = Some(Device { instance: old.instance, adapter: old.adapter.clone(), device: device.clone(), queue: queue.clone() });
-      let surface = gpu.surface;
+      // the old surface goes first: its drop unconfigures it with the device that configured it,
+      // which a lost device still allows, and leaves the window no swapchain for the new one's to
+      // replace
+      drop(gpu);
       gpu = Gpu::new(surface, &old.adapter, device, queue, size);
       shown_seq = u64::MAX;
       {
@@ -1552,7 +1634,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       (s, d, n)
     };
     // what this frame draws, taken from the app under its lock
-    let (live, wants, dirty, running, post, shot, holder) = {
+    let (live, wants, dirty, running, post, shot, holder, scale) = {
       let t_lock = Instant::now();
       let mut a = sh.app.lock().expect("lock poisoned");
       prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
@@ -1585,7 +1667,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       }
       let live = Live { frame: frame.clone(), placed, palette: palette.1.clone(), light, icons: icons.1.clone(), dynamic: a.dynamic(&frame, &st) };
       let shot = sh.shot.lock().expect("lock poisoned").take();
-      (live, wants || shot.is_some(), a.chrome_dirty, st.running, post, shot.map(|p| (p, hdr_on)), st.holder)
+      (live, wants || shot.is_some(), a.chrome_dirty, st.running, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale)
     };
     prof[0] = t_work.elapsed().as_secs_f32() * 1e3;
     if dirty {
@@ -1751,7 +1833,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
           let s = sh.app.lock().expect("lock poisoned").session.clone();
           let sh2 = sh.clone();
           std::thread::spawn(move || {
-            let r = s.with(|u| u.stats().reclaims);
+            let r = s.read(|u| u.stats().reclaims);
             *sh2.reclaims_from.lock().expect("lock poisoned") = Some(r);
           });
         }
@@ -1770,14 +1852,184 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         last_present = Some(now);
         sh.presents.lock().expect("lock poisoned").push(now);
         PROF.lock().expect("lock poisoned").push(prof);
+        // a line for each second gone by, where the run has a zoom plan: the scale shown, the
+        // frames presented in it, the generations a second between the first frames of it and of
+        // the next, and who held the universe
+        if !sh.zoom_plan.is_empty() {
+          let second = into as u64;
+          match this_second.as_mut() {
+            Some((at, frames, _)) if *at == second => *frames += 1,
+            _ => {
+              if let Some((at, frames, from)) = this_second.take() {
+                let rate = shown_generation.saturating_sub(from) as f64 / (second - at) as f64;
+                let background = live.dynamic.get(ghl_ui::app::scene::Slot::Background).unwrap_or("-");
+                eprintln!("ghl-ui: second\t{at}\tscale {}\tframes {frames}\tgenerations/s {rate:.3e}\tholder {}\tbackground {background}", scale.describe(), holder.name());
+              }
+              this_second = Some((second, 1, shown_generation));
+            }
+          }
+        }
+        // the zoom plan's steps whose seconds have come: each one's scale, as the palette sets it
+        while let Some(&(t, k)) = sh.zoom_plan.get(plan_at) {
+          if into < t {
+            break;
+          }
+          plan_at += 1;
+          let text = if k >= 0 { format!("2^{k}") } else { format!("{} px", 1u32 << (-k).min(6)) };
+          let mut a = sh.app.lock().expect("lock poisoned");
+          a.apply(Command::value("view.scale", &text));
+          eprintln!("ghl-ui: {into:.3} s into the measured stretch, the zoom plan's step to {}", a.view.scale.describe());
+        }
         sh.shown.lock().expect("lock poisoned").push(shown_generation);
         sh.work.lock().expect("lock poisoned").push(work.as_secs_f64() * 1e3);
-        if into > secs {
+        // `--bench`: play begins with the first frame presented `BENCH_LEAD` after the window's
+        // first one, and the run's clock with it. A window's first tenths of a second are its
+        // own: the surface's configuration, the kernels' compilation and the window's activation
+        // took 0.1 to 0.4 s of runs whose engine needs 10 ms, and bgolly's clock starts after its
+        // load as well (research/logs/2026-12-12/bench-ui/v4-8g, v5-8g-check, v5-8g-trace).
+        if into >= BENCH_LEAD && sh.bench_due.swap(false, Ordering::SeqCst) {
+          let mut a = sh.app.lock().expect("lock poisoned");
+          a.apply(Command::act("run.play"));
+          let g0 = a.session.status().generation;
+          *sh.bench.lock().expect("lock poisoned") = Some((now, g0));
+          let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+          let (w, h) = a.viewport_px();
+          eprintln!("ghl-ui: bench-start\t{unix:.6}\t{g0}\t{}\t{}\t{w}x{h}\t{}\t{}x{}", a.doc.name, a.doc.rule.name(), a.view.scale.describe(), a.doc.size.0, a.doc.size.1);
+          bench_monitor(a.session.clone(), sh.clone(), now);
+        }
+        let bench = *sh.bench.lock().expect("lock poisoned");
+        let into = match bench {
+          Some((from, _)) => (now - from).as_secs_f64(),
+          None => into,
+        };
+        if let Some((_, g0)) = bench {
+          let ran = shown_generation.saturating_sub(g0);
+          while bench_pow < 64 && ran >= 1u64 << bench_pow {
+            eprintln!("ghl-ui: bench-milestone\t{bench_pow}\t{into:.4}");
+            bench_pow += 1;
+          }
+          let gap = bench_prev.map_or(0.0, |p| (now - p).as_secs_f64() * 1e3);
+          bench_prev = Some(now);
+          let still = match bench_still.as_mut() {
+            Some((since, g, longest)) => {
+              let ms = (now - *since).as_secs_f64() * 1e3;
+              *longest = longest.max(ms);
+              if *g != shown_generation {
+                *since = now;
+                *g = shown_generation;
+              }
+              *longest
+            }
+            None => {
+              bench_still = Some((now, shown_generation, 0.0));
+              0.0
+            }
+          };
+          let second = into as u64;
+          match bench_second.as_mut() {
+            Some((at, frames, worst)) if *at == second => {
+              *frames += 1;
+              *worst = worst.max(gap);
+            }
+            _ => {
+              if let Some((_, frames, worst)) = bench_second.take() {
+                let worst = worst.max(gap);
+                let background = live.dynamic.get(ghl_ui::app::scene::Slot::Background).unwrap_or("-");
+                eprintln!("ghl-ui: bench-second\t{into:.4}\t{shown_generation}\t{frames}\t{worst:.3}\t{still:.3}\t{}\t{}\t{background}", holder.name(), scale.describe());
+              }
+              bench_second = Some((second, 1, 0.0));
+              if let Some(s) = bench_still.as_mut() {
+                s.2 = 0.0;
+              }
+            }
+          }
+          if into > secs || ran >= 1u64 << 62 {
+            eprintln!("ghl-ui: bench-end\t{into:.4}\t{shown_generation}\t{}", if into > secs { "time" } else { "generations" });
+            let _ = proxy.send_event(Wake::Done);
+            measure_done = true;
+          }
+        }
+        if bench.is_none() && into > secs {
           let _ = proxy.send_event(Wake::Done);
           measure_done = true;
         }
       }
     }
+  }
+}
+
+/// `--bench`: the seconds a window shows its pattern before play begins.
+const BENCH_LEAD: f64 = 0.5;
+
+/// `--bench`: a line a second of what the session and its engines say of themselves, from a
+/// thread of its own (the engines' figures are asked of the session, which answers between two
+/// strides): the seconds since play, then the session's generation, its rate, the engine of the
+/// last stride and who holds the universe, the last stride's generations and ms, the races
+/// (held, chased, from the GPU, changed, leapt, not held), the GPU's state, the population, the
+/// bytes of the host's memo, of its plain cells, of the GPU's grids, tables, tile store and
+/// atlas, the host's nodes and tiles, the GPU's entries, the reclaims and those in parts, the
+/// interrupts, the frames published, what goes on in the background, per engine its
+/// generations and seconds since the universe was made, and the recursion in flight (king or
+/// challenger, the generation of its last landing, log2 of its step in progress and that step's
+/// ms so far; `-`: it is home).
+fn bench_monitor(session: Arc<ghl::live::Session>, sh: Arc<Shared>, from: Instant) {
+  let spawned = std::thread::Builder::new().name("bench".into()).spawn(move || {
+    let mut next = from + Duration::from_secs(1);
+    while !sh.quit.load(Ordering::SeqCst) {
+      std::thread::sleep(next.saturating_duration_since(Instant::now()));
+      next += Duration::from_secs(1);
+      let st = session.status();
+      let g = session.read(|u| u.gauges());
+      let t = from.elapsed().as_secs_f64();
+      let gpu = match &st.gpu {
+        ghl::live::GpuState::None => "none".to_string(),
+        ghl::live::GpuState::Compiling => "compiling".to_string(),
+        ghl::live::GpuState::Ready { seconds } => format!("ready {seconds:.3}"),
+        ghl::live::GpuState::Failed(why) => format!("failed {}", why.replace(['\t', '\n'], " ")),
+      };
+      let background = if st.background.is_empty() { "-".to_string() } else { st.background.iter().map(|a| format!("{a:?}")).collect::<Vec<_>>().join("; ") };
+      let engines = g.engines.iter().map(|(k, e)| format!("{}:{}:{:.4}", k.name(), e.generations, e.wall.as_secs_f64())).collect::<Vec<_>>().join(",");
+      let flight = g.flight.map_or("-".to_string(), |f| {
+        let step = match (f.step_log2, f.step_for) {
+          (Some(k), Some(d)) => format!("{k}:{:.3}", d.as_secs_f64() * 1e3),
+          _ => "-:-".to_string(),
+        };
+        format!("{}:{}:{step}", if f.king { "king" } else { "challenger" }, f.generation)
+      });
+      let (m, r) = (g.memory, st.races);
+      eprintln!(
+        "ghl-ui: bench-gauges\t{t:.4}\t{}\t{:.4e}\t{}\t{}\t{}\t{:.3}\t{},{},{},{},{},{}\t{gpu}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{background}\t{engines}\t{flight}",
+        st.generation,
+        st.rate,
+        st.engine.map_or("-", |e| e.name()),
+        st.holder.name(),
+        st.stride.0,
+        st.stride.1.as_secs_f64() * 1e3,
+        r.held,
+        r.chased,
+        r.from_gpu,
+        r.changed,
+        r.leapt,
+        r.not_held,
+        st.population,
+        m.host,
+        g.cells_bytes,
+        m.grids,
+        m.tables,
+        m.tile_store,
+        m.atlas,
+        g.host_nodes,
+        g.host_tiles,
+        g.gpu_entries,
+        g.reclaims,
+        g.reclaims_in_parts,
+        st.interrupts,
+        st.frames
+      );
+    }
+  });
+  if let Err(e) = spawned {
+    eprintln!("ghl-ui: the bench's monitor did not start: {e}");
   }
 }
 
@@ -1901,6 +2153,7 @@ impl ApplicationHandler<Wake> for Platform {
     }
     let window = Arc::new(el.create_window(attrs).expect("a window"));
     let (instance, surface, adapter, device, queue) = device(window.clone());
+    let spare = instance.create_surface(window.clone()).map_err(|e| eprintln!("ghl-ui: no spare surface for a loss of the device: {e}")).ok();
     let info = adapter.get_info();
     let size = window.inner_size();
     let scale = window.scale_factor() as f32;
@@ -1933,6 +2186,7 @@ impl ApplicationHandler<Wake> for Platform {
       hooks,
       now: 0.0,
       seed: started.elapsed().as_nanos() as u64 ^ 0x5EED,
+      blocks_on_device: !self.args.blocks_on_host,
       engines: {
         let mut c = ghl::Config::default();
         if let Some(mb) = self.args.memory {
@@ -1958,6 +2212,7 @@ impl ApplicationHandler<Wake> for Platform {
       gpu: gpu_slot,
       device: Mutex::new(Some(Device { instance, adapter: adapter.clone(), device: device.clone(), queue: queue.clone() })),
       lost: Mutex::new(None),
+      spare: Mutex::new(spare),
       epoch: AtomicU64::new(0),
       panel_frames: AtomicU64::new(0),
       started,
@@ -1973,6 +2228,9 @@ impl ApplicationHandler<Wake> for Platform {
       warm_shown: Mutex::new(Vec::new()),
       settled: Mutex::new(None),
       settle_at_most: self.args.settle_at_most.unwrap_or(SETTLE_AT_MOST),
+      zoom_plan: self.args.zoom_plan.clone(),
+      bench: Mutex::new(None),
+      bench_due: AtomicBool::new(false),
     });
     watch_loss(&shared, &device);
     if self.args.measure.is_some() {
@@ -1987,7 +2245,12 @@ impl ApplicationHandler<Wake> for Platform {
         Some(k) => a.apply(Command::value("run.stride", &format!("2^{k}"))),
         None => a.apply(Command::act("run.max")),
       }
-      a.apply(Command::act("run.play"));
+      if self.args.bench {
+        // (play, and the run's clock, begin with the first frame the window presents)
+        shared.bench_due.store(true, Ordering::SeqCst);
+      } else {
+        a.apply(Command::act("run.play"));
+      }
     }
     {
       let mut a = shared.app.lock().expect("lock poisoned");
@@ -2074,6 +2337,18 @@ impl ApplicationHandler<Wake> for Platform {
         self.dirty = true;
         eprintln!("ghl-ui: the device was lost: {why}");
         self.sync_undocked(el);
+      }
+      Wake::Surface => {
+        if let (Some(w), Some(sh)) = (self.window.clone(), self.shared.clone()) {
+          let dev = sh.device.lock().expect("lock poisoned").clone();
+          let mut spare = sh.spare.lock().expect("lock poisoned");
+          if let (None, Some(dev)) = (spare.as_ref(), dev) {
+            match dev.instance.create_surface(w) {
+              Ok(s) => *spare = Some(s),
+              Err(e) => eprintln!("ghl-ui: no spare surface for a loss of the device: {e}"),
+            }
+          }
+        }
       }
       Wake::Done => {
         self.report();
@@ -2277,7 +2552,7 @@ impl Platform {
     // the reclaims in the measured stretch: the session answers when its stride ends
     let reclaims = {
       let s = sh.app.lock().expect("lock poisoned").session.clone();
-      let end = s.with(|u| u.stats().reclaims);
+      let end = s.read(|u| u.stats().reclaims);
       sh.reclaims_from.lock().expect("lock poisoned").map_or_else(|| "unknown".to_string(), |from| end.saturating_sub(from).to_string())
     };
     d.sort_by(f64::total_cmp);
@@ -2292,8 +2567,11 @@ impl Platform {
     work.sort_by(f64::total_cmp);
     // the cap the session was made with, as the window asked for it; `GHL_RAISED_CAP`, where it is
     // set, stands in for it in the library, and is named beside it
+    let blocks;
     let cap = {
-      let asked = match sh.app.lock().expect("lock poisoned").raised_cap {
+      let a = sh.app.lock().expect("lock poisoned");
+      blocks = if a.blocks_on_device { "on the device" } else { "cut on the host" };
+      let asked = match a.raised_cap {
         ghl::live::RaisedCap::Off => "off".to_string(),
         ghl::live::RaisedCap::LeaveOne => "leave one".to_string(),
         ghl::live::RaisedCap::Places(n) => format!("{n} places"),
@@ -2305,7 +2583,7 @@ impl Platform {
     };
     let wk = |q: f64| work.get(((work.len().max(1) - 1) as f64 * q).round() as usize).copied().unwrap_or(0.0);
     let line = format!(
-      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\t{warm}\n",
+      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\tzoomed-out frames {blocks}\t{warm}\n",
       d.len(),
       at(0.5),
       at(0.99),
@@ -2367,6 +2645,15 @@ mod tests {
     assert!((longest - 25.0).abs() < 1e-9, "{longest}");
     assert_eq!(over_20, 1);
     assert_eq!(stills(&at[..1], &shown[..1]), (0.0, 0));
+  }
+
+  #[test]
+  fn a_zoom_plan_is_read_in_the_order_of_its_seconds() {
+    assert_eq!(super::zoom_plan("0:0, 20:0,10:1"), Some(vec![(0.0, 0), (10.0, 1), (20.0, 0)]));
+    assert_eq!(super::zoom_plan("5:-2"), Some(vec![(5.0, -2)]), "four pixels a cell");
+    for bad in ["", "10", "a:1", "1:x", "-1:0", "0:63", "0:-7"] {
+      assert_eq!(super::zoom_plan(bad), None, "{bad:?} is no plan");
+    }
   }
 
   #[test]

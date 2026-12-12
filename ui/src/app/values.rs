@@ -51,6 +51,33 @@ fn factor(s: &str) -> Result<u128, Why> {
 
 /// A count of generations: `65536`, `2^16`, `1e6`, `272*16`, `16 ticks` (with the pattern's
 /// tick). A fraction, a negative, anything over 2^62 is refused.
+/// A speed of `2^e` generations a second as the readout says it: `64 gen/s`, and below one a
+/// second its fraction, `1/4 gen/s`, never a rate rounded to 0.
+pub fn per_second(e: i32) -> String {
+  if e >= 0 {
+    format!("{} gen/s", group(1u64 << e.min(62)))
+  } else {
+    format!("1/{} gen/s", 1u64 << (-e).min(62))
+  }
+}
+
+/// Below one generation a second, the wait between two: `a generation every 4 s`.
+pub fn every(e: i32) -> Option<String> {
+  (e < 0).then(|| format!("a generation every {} s", 1u64 << (-e).min(62)))
+}
+
+/// A number of generations a second below one, as a person writes it: a fraction, `1/4`, or a
+/// decimal, `0.25`; `None` for anything else (a count is read by [`count`]).
+pub fn fraction(text: &str) -> Option<f64> {
+  let t = text.trim();
+  let g = match t.split_once('/') {
+    Some((a, b)) => a.trim().parse::<f64>().ok()? / b.trim().parse::<f64>().ok().filter(|b| *b > 0.0)?,
+    None if t.contains('.') && !t.contains(',') => t.parse::<f64>().ok()?,
+    None => return None,
+  };
+  (g > 0.0 && g.is_finite()).then_some(g)
+}
+
 pub fn count(text: &str, tick: Option<u64>) -> Result<u64, Why> {
   let mut t = text.trim().to_ascii_lowercase();
   let mut ticks = false;
@@ -206,6 +233,11 @@ pub fn rate(r: f64) -> String {
   if !r.is_finite() || r <= 0.0 {
     return "0".into();
   }
+  // below one a second, two decimals at most: never a rate rounded to 0
+  if r < 1.0 {
+    let t = format!("{r:.2}");
+    return t.trim_end_matches('0').trim_end_matches('.').to_string();
+  }
   if r < 1e6 {
     return group(r.round() as u64);
   }
@@ -216,6 +248,20 @@ pub fn rate(r: f64) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn speeds_below_one_a_second_are_fractions_never_zero() {
+    assert_eq!(per_second(6), "64 gen/s");
+    assert_eq!(per_second(0), "1 gen/s");
+    assert_eq!(per_second(-1), "1/2 gen/s");
+    assert_eq!(per_second(-4), "1/16 gen/s");
+    assert_eq!((every(0), every(-2).as_deref()), (None, Some("a generation every 4 s")));
+    assert_eq!((fraction("1/4"), fraction(" 0.5 "), fraction("1 / 16")), (Some(0.25), Some(0.5), Some(0.0625)));
+    for not in ["4,096", "64", "2^10", "1/0", "-1/2", "max", ""] {
+      assert_eq!(fraction(not), None, "{not:?} is no fraction");
+    }
+    assert_eq!((rate(0.25), rate(0.5), rate(0.0625), rate(0.0)), ("0.25".to_string(), "0.5".to_string(), "0.06".to_string(), "0".to_string()));
+  }
 
   #[test]
   fn counts() {

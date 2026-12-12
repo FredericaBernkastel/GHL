@@ -140,7 +140,7 @@ impl App {
         return false;
       }
     };
-    let saved = self.session.with(|u| {
+    let saved = self.session.read(|u| {
       let mut out = Vec::new();
       u.save(ghl::Format::Macrocell, &mut out).map(|_| out)
     });

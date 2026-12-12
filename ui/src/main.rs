@@ -1,9 +1,17 @@
 //! The program: the window and its threads (the platform), around the interface (`ghl_ui`).
 //!
 //!     ghl-ui [PATTERN] [--fullscreen] [--size WxH] [--measure SECONDS --log PATH]
-//!            [--settle-at-most SECONDS]
+//!            [--settle-at-most SECONDS] [--zoom-plan SECONDS:K,...] [--bench SECONDS]
 //!            [--soup N|WxH] [--one] [--memory MB] [--recursion] [--leave-one] [--frames-highest]
 //!            [--frames-mmcss-priority low|normal|high|critical]
+//!
+//! `--bench SECONDS` is the run research/tools/bench_ui.py makes of every pattern of its suite: a
+//! timing run without a warm-up, its seconds counted from the moment of play, that ends after
+//! them or at 2^62 generations, and writes to standard error a line a second of the frames (the
+//! generation shown, the frames, their longest gap, the longest still, who holds the universe),
+//! a line a second of the session's and the engines' figures (rate, strides, races, memory,
+//! reclaims, the work in the background, the generations and time of each engine), and the time
+//! every power of two of generations was first shown.
 //!
 //! A pattern named opens in place of the default preset. `--measure` is the timing run of the
 //! specification (How it is built and held: the instruments): the universe plays as fast as the
@@ -15,7 +23,10 @@
 //! universe changed, the priorities of the session's thread and of the frames' thread, the cap on
 //! the engines' raised threads the session was made with (`raised cap off` or `leave one`, and
 //! `GHL_RAISED_CAP`'s value where the environment puts that in its place), and the warm-up apart:
-//! when it settled, its longest gap and its longest still. `--soup` plays a soup of
+//! when it settled, its longest gap and its longest still. `--zoom-plan 0:0,10:1,20:0` changes the
+//! scale at those seconds into the measured stretch, to 2^K cells a pixel (K below 0: 2^-K pixels a
+//! cell), and writes a line a second to standard error: the scale, the frames, the generations a
+//! second and who held the universe. `--soup` plays a soup of
 //! Life in place of the pattern, `--one` at one cell a pixel; `--memory` sets the engines' memory
 //! limit, `--recursion` keeps the universe on the host's recursion, `--leave-one` turns on the
 //! setting "Leave one processor free for drawing" (a timing run has every setting as shipped, and
