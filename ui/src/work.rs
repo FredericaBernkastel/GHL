@@ -66,3 +66,11 @@ impl<T: Send + 'static> Job<T> {
     self.result.take().or_else(|| self.rx.recv().ok())
   }
 }
+
+/// `f` run, and the seconds it took: for a cost the interface reports (`overlay.cost`), measured on
+/// whatever thread runs it.
+pub fn timed<T>(f: impl FnOnce() -> T) -> (T, f64) {
+  let t = std::time::Instant::now();
+  let v = f();
+  (v, t.elapsed().as_secs_f64())
+}

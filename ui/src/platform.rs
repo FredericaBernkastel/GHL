@@ -79,6 +79,12 @@ pub struct Args {
   pub frames_fault: Option<(FramesFault, f64)>,
   /// the drawer undocked into a window of its own from the start
   pub undock: bool,
+  /// `--overlays LETTERS`: a timing run with these overlays on, by their second keys (b t e n g h
+  /// d), so that a run measures what they cost
+  pub overlays: String,
+  /// `--panels NAMES`: a timing run with these panels open as well (frames, engines, probe, log,
+  /// console), or `none`: every panel but the readout closed
+  pub panels: String,
   /// the timing run at one cell a pixel
   pub one: bool,
   /// the timing run on a soup of Life: `N` cells a side, or `WxH`
@@ -157,6 +163,14 @@ impl Args {
           a.log = v.get(i).map(PathBuf::from);
         }
         "--undock" => a.undock = true,
+        "--overlays" => {
+          i += 1;
+          a.overlays = v.get(i).cloned().unwrap_or_default();
+        }
+        "--panels" => {
+          i += 1;
+          a.panels = v.get(i).cloned().unwrap_or_default();
+        }
         "--one" => a.one = true,
         "--soup" => {
           i += 1;
@@ -1554,6 +1568,13 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut prev_present: Option<Instant> = None;
   let mut woke: Option<Instant> = None;
   let mut idle = Duration::ZERO;
+  // the waits for the app's lock since the frame presented last, outside a frame's work: part of
+  // the next frame's lateness where that runs from the frame before (`probe.cause`)
+  let mut held = Duration::ZERO;
+  // what this thread measured, for the app at the next frame: each frame presented
+  // (`probe.frames`), what each overlay took to draw (`overlay.cost`), the kernels' cache
+  let mut reports: Vec<Command> = Vec::new();
+  let mut kernels_told = false;
   loop {
     if sh.quit.load(Ordering::SeqCst) {
       if let Some(mut m) = sh.meshes.lock().expect("lock poisoned").take() {
@@ -1685,7 +1706,11 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       if key != icons.0 {
         icons = (key, a.icons_for(placed.cell_px).map(Arc::new));
       }
-      let live = Live { frame: frame.clone(), placed, palette: palette.1.clone(), light, icons: icons.1.clone(), dynamic: a.dynamic(&frame, &st) };
+      // what the frames before measured: each frame presented, each overlay's drawing, the kernels
+      for c in reports.drain(..) {
+        a.apply(c);
+      }
+      let live = Live { frame: frame.clone(), placed, palette: palette.1.clone(), light, icons: icons.1.clone(), dynamic: a.dynamic(&frame, &st), overlays: a.overlay_draws() };
       let shot = sh.shot.lock().expect("lock poisoned").take();
       (live, wants || shot.is_some(), a.chrome_dirty, st.running, st.running || st.pending_steps > 0, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale)
     };
@@ -1703,8 +1728,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     };
     // drawn as well: a playing universe's readouts that changed, the moment the timing run has
     // come to, and every frame of `--bench`'s lead (its play begins at one of them)
-    let wants =
-      wants || (moving && said.as_ref() != Some(&live.dynamic)) || deadline.is_some_and(|d| Instant::now() >= d) || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst));
+    let wants = wants
+      || (moving && said.as_ref().is_none_or(|s| s.differs(&live.dynamic)))
+      || deadline.is_some_and(|d| Instant::now() >= d)
+      || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst));
     if dirty {
       let _ = proxy.send_event(Wake::Scene);
     }
@@ -1749,6 +1776,12 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
       let t = Instant::now();
       res.upload(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp);
+      // the overlays' marks, each one's time to make them reported to the app (`overlay.cost`)
+      let clock = || t_work.elapsed().as_secs_f64();
+      let drawn = res.overlays(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp, &clock);
+      if !drawn.is_empty() {
+        reports.push(Command::OverlayDrawn(drawn.into_iter().map(|(o, s)| (o, s * 1e3)).collect()));
+      }
       prof[1] = t.elapsed().as_secs_f32() * 1e3;
       let t = Instant::now();
       res.encode(&mut enc);
@@ -1822,7 +1855,9 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     }
     prof[5] = t.elapsed().as_secs_f32() * 1e3;
     let work = work_before + t_draw.elapsed();
+    let t_present = Instant::now();
     gpu.queue.present(frame);
+    let presenting = t_present.elapsed();
     let t = Instant::now();
     let _ = gpu.device.poll(wgpu::PollType::Poll);
     prof[6] = t.elapsed().as_secs_f32() * 1e3;
@@ -1843,10 +1878,48 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     ghl_ui::compose::gpu::let_go(live.frame, Some(frames_let_go()));
     sh.frames.fetch_add(1, Ordering::Relaxed);
     let presented = Instant::now();
+    // its lateness runs from the frame before unless the thread woke later, with nothing to draw
+    // till then; the waits for the app since the frame before are part of it only in the first case
+    let from_before = woke.is_none();
     let late = prev_present.map(|p| (presented - woke.map_or(p, |w| w.max(p))).as_secs_f64() * 1e3);
+    let held_before = std::mem::take(&mut held);
     let idled = std::mem::take(&mut idle);
     prev_present = Some(presented);
     woke = None;
+    // for the frame strip: its lateness and the frames' thread's own work in it; a late one with
+    // the session's long strides that ended in its gap, which say what held it (`probe.cause`),
+    // or else with the largest part of the frames' thread's own (`App::frames_own_cause`)
+    let late_ms = late.unwrap_or(0.0) as f32;
+    let t_lock = Instant::now();
+    let st = {
+      let a = sh.app.lock().expect("lock poisoned");
+      (late_ms > a.late_ms()).then(|| a.session.status())
+    };
+    held += t_lock.elapsed();
+    let cause = st.and_then(|st| {
+      let from = presented.checked_sub(Duration::from_secs_f64(late_ms as f64 / 1e3 + 1e-3)).unwrap_or(presented);
+      let strides: Vec<&ghl::live::LongStride> = st.long_strides.iter().filter(|s| s.at >= from && s.at <= presented).collect();
+      App::cause_of(&strides)
+    });
+    let ms = |d: Duration| d.as_secs_f32() * 1e3;
+    reports.push(Command::Presented(ghl_ui::app::probe::Presented {
+      at: sh.now(),
+      late_ms,
+      work_ms: ms(work),
+      held_ms: if from_before { ms(held_before) } else { 0.0 },
+      display_ms: ms(waited + presenting),
+      generation: shown_generation,
+      cause,
+    }));
+    // where the GPU's kernels came from, once they are ready
+    if !kernels_told {
+      if let Some(k) = sh.gpu.lock().expect("lock poisoned").as_ref().and_then(|c| c.kernel_cache()) {
+        if k.pipelines > 0 {
+          kernels_told = true;
+          reports.push(Command::Kernels(Some(ghl_ui::app::probe::Kernels { path: k.path.display().to_string(), loaded: k.loaded, pipelines: k.pipelines, seconds: k.seconds })));
+        }
+      }
+    }
     if let (Some(secs), false) = (measure, measure_done) {
       let t0 = *measure_from.get_or_insert_with(|| {
         // room for every frame of the run at up to 600 a second: a vector of a million entries
@@ -1897,7 +1970,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         }
         measured_holder = Some(holder);
         if let Some(prev) = last_present {
-          let gap = late.map_or((now - prev).as_secs_f64() * 1e3, |l| l);
+          let gap = late.unwrap_or((now - prev).as_secs_f64() * 1e3);
           sh.late.lock().expect("lock poisoned").push(gap);
           sh.idle_us.fetch_add(idled.as_micros() as u64, Ordering::Relaxed);
           let gap = gap as f32;
@@ -2027,6 +2100,20 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
 /// `--bench`: the seconds a window shows its pattern before play begins.
 const BENCH_LEAD: f64 = 0.5;
 
+/// An overlay's second key, as its action names it.
+fn overlay_word(c: char) -> &'static str {
+  match c {
+    'b' => "bbox",
+    't' => "tiles",
+    'e' => "events",
+    'n' => "nodes",
+    'g' => "gpu",
+    'h' => "outcomes",
+    'd' => "changed",
+    _ => "?",
+  }
+}
+
 /// With nothing new to draw, the frames' thread looks at the readouts again this often (a wake
 /// comes at once for anything else). While a universe plays, the readouts' text changes some ten
 /// times a second.
@@ -2155,7 +2242,7 @@ fn panel_thread(
       let light = a.lighting(1.0);
       let paper = light.levels.sdr_value;
       let post = PostParams { hdr: false, paper, peak: paper, glow: light.levels.glow, chrome: vec![[0.0, 0.0, gpu.config.width as f32, gpu.config.height as f32]], refresh: true };
-      (Live { frame: frame.clone(), placed: a.view.placed(1.0, 1.0), palette: palette.clone(), light, icons: None, dynamic: a.dynamic(&frame, &st) }, post)
+      (Live { frame: frame.clone(), placed: a.view.placed(1.0, 1.0), palette: palette.clone(), light, icons: None, dynamic: a.dynamic(&frame, &st), overlays: Vec::new() }, post)
     };
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     let mut cmds = Vec::new();
@@ -2273,6 +2360,7 @@ impl ApplicationHandler<Wake> for Platform {
       hooks,
       now: 0.0,
       seed: started.elapsed().as_nanos() as u64 ^ 0x5EED,
+      own_overlays: crate::own::overlays(),
       blocks_on_device: !self.args.blocks_on_host,
       engines: {
         let mut c = ghl::Config::default();
@@ -2351,6 +2439,32 @@ impl ApplicationHandler<Wake> for Platform {
       }
       if self.args.configure {
         a.settings_at(Section::Screen);
+      }
+    }
+    // the overlays and the panels a timing run measures the cost of
+    if !self.args.overlays.is_empty() || !self.args.panels.is_empty() {
+      let mut a = shared.app.lock().expect("lock poisoned");
+      for c in self.args.overlays.chars() {
+        let ov = ghl_ui::app::overlays::Ov::BUILT_IN.into_iter().find(|o| o.action().is_some_and(|act| act.ends_with(&format!(".{}", overlay_word(c)))));
+        match ov {
+          // on as it is: what it costs is what the run measures
+          Some(ov) => a.overlay_on(ov),
+          None => eprintln!("ghl-ui: --overlays takes the overlays' second keys: b t e n g h d; '{c}' is none"),
+        }
+      }
+      for name in self.args.panels.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        if name == "none" {
+          for id in PanelId::ALL.into_iter().filter(|&p| p != PanelId::Readout) {
+            if a.settings.board.panel(id).shown != Shown::Closed {
+              a.apply(Command::Panel(PanelCmd::Button(id, "close")));
+            }
+          }
+          continue;
+        }
+        match PanelId::ALL.into_iter().find(|p| p.name().eq_ignore_ascii_case(name) || (name == "console" && *p == PanelId::Console)) {
+          Some(id) => a.apply(Command::Panel(PanelCmd::Open(id))),
+          None => eprintln!("ghl-ui: --panels takes frames, engines, probe, log, console or none; '{name}' is none"),
+        }
       }
     }
     if self.args.undock {
@@ -2693,6 +2807,34 @@ impl Platform {
       sh.frames_class.lock().expect("lock poisoned")
     );
     let line = if self.args.undock { format!("{}\tundocked window's frames {}\n", line.trim_end(), sh.panel_frames.load(Ordering::Relaxed)) } else { line };
+    // what each overlay shown cost, its means over the run: on the session's thread, to draw
+    let line = {
+      let a = sh.app.lock().expect("lock poisoned");
+      let costs: Vec<String> = a
+        .overlays
+        .list
+        .iter()
+        .filter_map(|o| a.overlays.cost(o.ov).map(|c| (o.ov, c)))
+        .map(|(ov, c)| {
+          let (s, d) = c.means();
+          format!("{} {s:.3}/{d:.3}", ov.word().to_lowercase())
+        })
+        .collect();
+      let panels: Vec<&str> = a.layout.panels.iter().filter(|p| matches!(p.shown, Shown::Open | Shown::Max)).map(|p| p.id.name()).collect();
+      // the late frames of the whole run and how many of them carried a cause (phase 3 ends when all
+      // do), and the causes
+      let log = &a.probe.log;
+      let with: u64 = log.causes.iter().map(|c| c.1).sum();
+      let causes: Vec<String> = log.causes.iter().map(|(c, n)| format!("{n} {}", c.words())).collect();
+      format!(
+        "{}\toverlays (session/draw ms) {}\tpanels {}\tlate frames {}, with a cause {with}{}\n",
+        line.trim_end(),
+        if costs.is_empty() { "none".to_string() } else { costs.join(", ") },
+        panels.join(", "),
+        log.late_total,
+        if causes.is_empty() { String::new() } else { format!(" ({})", causes.join(", ")) }
+      )
+    };
     let line = match saver {
       Some(s) => format!("{}\t{s}\n", line.trim_end()),
       None => line,

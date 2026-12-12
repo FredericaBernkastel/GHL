@@ -255,6 +255,10 @@ pub struct Settings {
   pub scale: ScaleSettings,
   pub screen: ScreenSettings,
   pub engines: EngineSettings,
+  /// the overlays' styles, the sets kept under a digit, one's own (ui/spec.html, Overlays)
+  pub overlays: crate::app::overlays::OverlaySettings,
+  /// the instruments' settings (ui/spec.html, Probe and instruments)
+  pub probe: crate::app::probe::ProbeSettings,
 }
 
 impl Default for Settings {
@@ -276,6 +280,8 @@ impl Default for Settings {
       scale: ScaleSettings::default(),
       screen: ScreenSettings::default(),
       engines: EngineSettings::default(),
+      overlays: Default::default(),
+      probe: Default::default(),
     }
   }
 }

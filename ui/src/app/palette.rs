@@ -35,6 +35,8 @@ pub enum Ask {
   States,
   /// a scale
   Scale,
+  /// an engine to hold the run on, or none
+  Engine,
 }
 
 impl Ask {
@@ -50,6 +52,7 @@ impl Ask {
       Ask::Nits => "nits: 600, 1000",
       Ask::Glow => "none, 1.5, 3.4 (the reference's)",
       Ask::States => "the states that glow: all, none, 1 3 5-7",
+      Ask::Engine => "an engine to hold the run on, or release it to race again",
       Ask::Scale => "3 pixels a cell, 1.5 cells a pixel, 2^10.5",
     }
   }

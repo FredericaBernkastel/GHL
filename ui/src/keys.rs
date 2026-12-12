@@ -352,6 +352,7 @@ impl Keymap {
       "anywhere" => true,
       "anywhere but a text field" => place != Place::Text,
       "viewport" => place == Place::Viewport,
+      "a panel" => place == Place::Panel,
       "the settings window" => place == Place::Settings,
       _ => false,
     }

@@ -72,6 +72,18 @@ fn a_number_of_generations_then_paused_again_and_a_pause_stops_a_long_step() {
   let f = wait(&mut app, Duration::from_secs(10), |a, f| a.long.is_none() && f.generation == 4352).expect("the step ends");
   assert_eq!(f.generation, 4352);
   assert!(!app.session.status().running, "paused again");
+  // single steps asked after a long step, before its own frame was looked at: the step still
+  // ends, and its note goes
+  let mut sq = app_with(hutton32("misc/squares.rle"));
+  sq.apply(Command::value("run.step-n", "64"));
+  settle(&mut sq);
+  for _ in 0..3 {
+    ch(&mut sq, '.');
+    settle(&mut sq);
+  }
+  let f = wait(&mut sq, Duration::from_secs(10), |a, f| a.long.is_none() && f.generation == 67).expect("the step ends past its generation");
+  assert_eq!(f.generation, 67);
+  assert!(!matches!(sq.message, Some(Message::Work { .. })), "no note of a step in flight: {:?}", sq.message.as_ref().map(|m| m.text()));
 
   // a long step: how far it is in the message row, and the pause stops it where it is
   let mut soup = app_with(scratch("soup.rle", soup_rle(512).as_bytes()));

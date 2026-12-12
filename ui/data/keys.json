@@ -687,6 +687,15 @@
   "icon": "logs"
  },
  {
+  "action": "probe.copy",
+  "label": "Copy the reading",
+  "key": "Ctrl+C",
+  "where": "a panel",
+  "group": "Instruments",
+  "item": "probe.copy",
+  "icon": "copy"
+ },
+ {
   "action": "edit.draw",
   "label": "Draw",
   "key": "D",
