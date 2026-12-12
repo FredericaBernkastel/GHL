@@ -15,12 +15,14 @@ GitHub runs MathJax 4 and lets the browser draw the MathML natively, which shape
     Unicode mathematical bold and \mathcal U is the script letter itself;
   - MathJax refuses a block over 5 KB (maxBuffer), so each section is a block of its own, and
     Optimisation two; every block carries a zero-height row of the same width, so that, centred
-    by GitHub, they share one left edge.
+    by GitHub, they share one left edge;
+  - any length over 2 em is cut to 2 em (\rule{50em}{0pt} draws 2 em wide), so that row is made
+    of \qquad (a fixed 2 em space, not a length), and no strut is taller than 2 em.
 
 To check a change before pushing: run each block's text through a div's innerHTML (GitHub's
 step that eats '<' + letter), then MathJax 4's tex2mmlPromise, insert the MathML in a 1012 px
-column (GitHub's README width at a 1920 px window) and copy each mtable's columnalign into its
-cells' text-align, as GitHub does.
+column (GitHub's README width at a 1920 px window), copy each mtable's columnalign into its
+cells' text-align and cut every mspace width or height over 2 em to 2 em, as GitHub does.
 """
 import argparse
 import re
@@ -34,7 +36,7 @@ SOURCE = HERE / 'source.md'
 SECTION_START, SECTION_END = '## How in the hell?\n', '## Limitations\n'
 
 ROW = r'\rule{0pt}{1.3em}'  # a row after a small gap (was \\[4pt] / \\[6pt])
-SECTION_STRUT = '2.1em'     # gap above a section name, within a block
+SECTION_STRUT = '2em'       # gap above a section name, within a block (GitHub's most)
 FIRST_STRUT = '1.65em'      # the same gap above a block's first name (the width row adds ~7 px)
 
 
@@ -145,7 +147,9 @@ def build(source, width):
     styles, check = indent_array(styles), indent_array(check)
     transitions = '\\begin{aligned}\n&' + transitions + '\n\\end{aligned}'
 
-    width_row = r'\rule{' + width + r'em}{0pt}'  # a zero-height row: every block is exactly as wide
+    # a zero-height row: every block is exactly as wide; \qquad, as GitHub cuts lengths to 2 em
+    assert width % 2 == 0, width
+    width_row = r'\qquad' * (width // 2)
 
     def first(heading):
         return width_row + r'\cr' + '\n' + heading
@@ -191,7 +195,7 @@ def build(source, width):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--width', default='50', help='common block width in em (default 50)')
+    ap.add_argument('--width', type=int, default=50, help='common block width in em, even (default 50)')
     args = ap.parse_args()
     section_tex = build(SOURCE.read_text(encoding='utf-8'), args.width)
     cur = README.read_text(encoding='utf-8')

@@ -34,7 +34,7 @@ without `reflect`, `reflect_horizontal`, `reflect` and `permute`; the comma-less
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 {\Large\text{𝐍𝐨𝐭𝐚𝐭𝐢𝐨𝐧}}\cr
 \begin{aligned}
 &Q{\color{#1f74ed}=}\{{\color{#bc600f}0},\dots,n{\color{#1f74ed}-}{\color{#bc600f}1}\},\quad B{\color{#1f74ed}=}\lceil\mathop{\color{#9358e7}\log}\nolimits_2 n\rceil,\quad x{\color{#1f74ed}=}(x_0,\dots,x_{k-1}){\color{#1f74ed}\in} Q^k\ \ {\color{#717985}(x_0\text{: centre})},\quad N{\color{#1f74ed}=}n^k\cr
@@ -45,7 +45,7 @@ without `reflect`, `reflect_horizontal`, `reflect` and `permute`; the comma-less
 &({\color{#dd3c49}\tau} x)_c{\color{#1f74ed}=}{\color{#dd3c49}\tau}(x_c),\qquad({\color{#dd3c49}\pi} x)_{\pi(i)}{\color{#1f74ed}=}x_i\cr
 &{\textstyle\mathop{\color{#1f74ed}\sum}},{\color{#1f74ed}+}{\color{#1f74ed}=}\text{OR}\qquad{\textstyle\mathop{\color{#1f74ed}\prod}},{\color{#1f74ed}\cdot}{\color{#1f74ed}=}\text{AND}\qquad{\color{#1f74ed}\oplus}{\color{#1f74ed}=}\text{XOR}\qquad{\color{#1f74ed}\lnot}{\color{#1f74ed}=}\text{NOT}\qquad a\,{\color{#1f74ed}?}\,b:c{\color{#1f74ed}=}\text{select}\qquad{\color{#9358e7}\mathrm{secs}}{\color{#1f74ed}=}\text{run time}
 \end{aligned}\cr
-\rule{0pt}{2.1em}{\Large\text{𝟏. 𝐓𝐫𝐚𝐧𝐬𝐢𝐭𝐢𝐨𝐧𝐬}}\cr
+\rule{0pt}{2em}{\Large\text{𝟏. 𝐓𝐫𝐚𝐧𝐬𝐢𝐭𝐢𝐨𝐧𝐬}}\cr
 \begin{aligned}
 &T_1,\dots,T_m{\color{#1f74ed}=}\text{table lines}{\color{#1f74ed}\times}\text{their symmetry images, in table order}
 \end{aligned}
@@ -54,7 +54,7 @@ without `reflect`, `reflect_horizontal`, `reflect` and `permute`; the comma-less
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}{\Large\text{𝟐. 𝐒𝐲𝐦𝐦𝐞𝐭𝐫𝐲}}\cr
 \text{if }N{\color{#1f74ed}\le}{\color{#bc600f}2}^{{\color{#bc600f}25}}\text{ and }n{\color{#1f74ed}\le}{\color{#bc600f}64};\ \ {\color{#238b45}\texttt{--symmetry}}\text{ prints it, }{\color{#238b45}\texttt{--no-symmetry}}\text{ skips it}\cr
 \begin{aligned}
@@ -71,7 +71,7 @@ O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}{\Large\text{𝟑. 𝐒𝐢𝐦𝐩𝐥𝐢𝐟𝐢𝐜𝐚𝐭𝐢𝐨𝐧}}\cr
 \text{each list }\ell\text{ with its target }g\text{ and centres }D;\ \ {\color{#238b45}\texttt{--no-simplify}},\ {\color{#238b45}\texttt{--no-unify}}\cr
 \begin{aligned}
@@ -89,7 +89,7 @@ O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}{\Large\text{𝟒. 𝐍𝐞𝐭𝐰𝐨𝐫𝐤}}\cr
 \text{XAG: two-input AND and XOR nodes, complemented edges, structural hashing, constant folding}\cr
 \begin{aligned}
@@ -114,7 +114,7 @@ O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}\text{𝐒𝐭𝐲𝐥𝐞𝐬}\cr
 {\color{#238b45}\texttt{--style}}\text{ picks one}\cr
 \begin{array}{rll}
@@ -137,7 +137,7 @@ O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}\text{𝐒𝐭𝐲𝐥𝐞 𝐟𝐨𝐥𝐝}\cr
 \begin{aligned}
 &o_t{\color{#1f74ed}=}P_{0,O_t}\qquad{\color{#717985}(\text{free on }R)}\cr
@@ -161,7 +161,7 @@ O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}{\Large\text{𝟓. 𝐂𝐡𝐞𝐜𝐤}}\cr
 {\color{#238b45}\texttt{--bdd-nodes}}\text{ sets the store}\cr
 \begin{array}{rll}
@@ -179,7 +179,7 @@ O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}{\Large\text{𝟔. 𝐎𝐩𝐭𝐢𝐦𝐢𝐬𝐚𝐭𝐢𝐨𝐧}}\cr
 \text{only where step 5 covers }Q^k;\ \ {\color{#238b45}\texttt{--seconds}},\ {\color{#238b45}\texttt{--restructure}},\ {\color{#238b45}\texttt{--from}}\cr
 \begin{aligned}
@@ -201,7 +201,7 @@ abc,\ a(b{\color{#1f74ed}+}c),\ a(b{\color{#1f74ed}\oplus} c),\ a{\color{#1f74ed
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \begin{aligned}
 {\color{#9358e7}\mathrm{sweep}}&:\ \text{every }t\text{ once, topological order, every other sweep reversed}\cr
 &\qquad\text{batches of }{\color{#bc600f}1},{\color{#bc600f}2},{\color{#bc600f}4},\dots,{\color{#bc600f}64}:\ \text{check on }{\color{#bc600f}2}^{{\color{#bc600f}18}}{\color{#1f74ed}\subset} W\text{, then }W\text{, then }{\color{#dd3c49}\Pi}\ \ {\color{#717985}(\Pi\le\tfrac{1}{4}\text{ of the time})}\cr
@@ -225,7 +225,7 @@ abc,\ a(b{\color{#1f74ed}+}c),\ a(b{\color{#1f74ed}\oplus} c),\ a{\color{#1f74ed
 
 ```math
 \begin{array}{l}
-\rule{50em}{0pt}\cr
+\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\qquad\cr
 \rule{0pt}{1.65em}{\Large\text{𝟕. 𝐆𝐚𝐭𝐞𝐬}}\cr
 \begin{aligned}
 \text{AND node }u&:\ \ {\color{#9358e7}\mathrm{AND}}(a,b){\color{#1f74ed}\to} u\quad\text{or}\quad{\color{#9358e7}\mathrm{OR}}({\color{#1f74ed}\lnot} a,{\color{#1f74ed}\lnot} b){\color{#1f74ed}\to}{\color{#1f74ed}\lnot} u\cr
