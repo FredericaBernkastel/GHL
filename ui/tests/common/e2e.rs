@@ -1,9 +1,12 @@
 //! End to end through the chrome: the app's scene built by egui in a kittest harness, controls
 //! found by their names and clicked, what was done applied to the app, and the window rendered
-//! with the program's own cells and numbers to a picture (`tests/snapshots`).
+//! with the program's own cells and numbers to a picture (`tests/snapshots`, lossless WebP).
 #![allow(dead_code, reason = "each test file uses a part of these helpers")]
 
-use std::sync::Arc;
+use std::{
+  path::{Path, PathBuf},
+  sync::Arc,
+};
 
 use egui_kittest::{kittest::Queryable, Harness};
 use ghl_ui::{
@@ -87,7 +90,45 @@ pub fn snapshot(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, na
   }
   h.run_steps(4);
   prepare(h, rs);
-  h.snapshot(name);
+  let image = h.render().expect("the window rendered");
+  webp_snapshot(&image, name);
+}
+
+/// `image` held to `tests/snapshots/{name}.webp`, a lossless WebP. The kept picture is decoded to
+/// a PNG under the target directory, where kittest compares it with `image` as it compares any
+/// snapshot, and leaves its `.new.png` and `.diff.png` when they differ; with `UPDATE_SNAPSHOTS`
+/// set, the picture kittest keeps is encoded again into the WebP.
+pub fn webp_snapshot(image: &image::RgbaImage, name: &str) {
+  let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("snapshots").join(format!("{name}.webp"));
+  let work: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("snapshots");
+  std::fs::create_dir_all(&work).expect("the snapshots' working folder");
+  let png = work.join(format!("{name}.png"));
+  let _ = std::fs::remove_file(&png);
+  if let Ok(bytes) = std::fs::read(&kept) {
+    let (rgba, w, h) = zenwebp::oneshot::decode_rgba(&bytes).unwrap_or_else(|e| panic!("{} is no WebP: {e:?}", kept.display()));
+    image::RgbaImage::from_raw(w, h, rgba).expect("whole rows").save(&png).expect("the kept picture as a PNG");
+  }
+  let result = egui_kittest::try_image_snapshot_options(image, name, &egui_kittest::SnapshotOptions::new().output_path(&work));
+  // kittest kept a new picture: where the old one was moved aside, or there was none
+  let updated = result.is_ok() && updating() && (work.join(format!("{name}.old.png")).exists() || !kept.exists());
+  if updated {
+    let cfg = zenwebp::LosslessConfig::new().with_quality(100.0).with_method(6).with_exact(true);
+    let webp = zenwebp::EncodeRequest::lossless(&cfg, image.as_raw(), zenwebp::PixelLayout::Rgba8, image.width(), image.height())
+      .encode()
+      .unwrap_or_else(|e| panic!("{name} not encoded: {e:?}"));
+    let (back, ..) = zenwebp::oneshot::decode_rgba(&webp).expect("the picture just encoded");
+    assert!(back == **image, "{name}: the WebP decodes to the picture it was made of");
+    std::fs::write(&kept, webp).expect("the snapshot kept");
+    println!("Updated snapshot: {}", kept.display());
+  }
+  if let Err(e) = result {
+    panic!("{e}");
+  }
+}
+
+/// Whether the run keeps new pictures (`UPDATE_SNAPSHOTS`, as kittest reads it).
+fn updating() -> bool {
+  std::env::var("UPDATE_SNAPSHOTS").is_ok_and(|v| matches!(v.as_str(), "true" | "1" | "yes" | "on" | "force"))
 }
 
 /// Click the control named `label` and let the app take what it did.
