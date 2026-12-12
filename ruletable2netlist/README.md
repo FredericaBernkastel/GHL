@@ -33,175 +33,207 @@ without `reflect`, `reflect_horizontal`, `reflect` and `permute`; the comma-less
 ## How in the hell?
 
 ```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+{\Large\text{𝐍𝐨𝐭𝐚𝐭𝐢𝐨𝐧}}\cr
 \begin{aligned}
-&Q=\{0,\dots,n-1\},\quad B=\lceil\log_2 n\rceil,\quad x=(x_0,\dots,x_{k-1})\in Q^k\ \ (x_0\text{: centre}),\quad N=n^k\\
-&x_{c,\beta}\text{: bit }\beta\text{ of }x_c;\ \text{codes }n,\dots,2^B-1\text{ are don't-cares}\\
-&T=(S_0,\dots,S_{k-1},E,r),\quad S_c\subseteq Q,\quad E\text{: groups of cells bound to one variable},\quad r\in Q\cup\{x_j\}\\
-&\mathrm{match}_T(x)=\prod_c[x_c\in S_c]\cdot\prod_{g\in E}[x\text{ constant on }g]\\
-&f(x)=r_{T^*}(x),\ \ T^*=\text{first }T\text{ with }\mathrm{match}_T(x);\ \ \text{none: }f(x)=x_0;\qquad f_b=\text{bit }b\text{ of }f\\
-&(\tau x)_c=\tau(x_c),\qquad(\pi x)_{\pi(i)}=x_i\\
-&{\textstyle\sum},+=\text{OR}\qquad{\textstyle\prod},\cdot=\text{AND}\qquad\oplus=\text{XOR}\qquad\lnot=\text{NOT}\qquad a\,?\,b:c=\text{select}\qquad\mathrm{secs}=\text{run time}
+&Q{\color{#1f74ed}=}\{{\color{#bc600f}0},\dots,n{\color{#1f74ed}-}{\color{#bc600f}1}\},\quad B{\color{#1f74ed}=}\lceil\mathop{\color{#9358e7}\log}\nolimits_2 n\rceil,\quad x{\color{#1f74ed}=}(x_0,\dots,x_{k-1}){\color{#1f74ed}\in} Q^k\ \ {\color{#717985}(x_0\text{: centre})},\quad N{\color{#1f74ed}=}n^k\cr
+&x_{c,\beta}\text{: bit }{\color{#dd3c49}\beta}\text{ of }x_c;\ \text{codes }n,\dots,{\color{#bc600f}2}^B{\color{#1f74ed}-}{\color{#bc600f}1}\text{ are don't-cares}\cr
+&T{\color{#1f74ed}=}(S_0,\dots,S_{k-1},E,r),\quad S_c{\color{#1f74ed}\subseteq} Q,\quad E\text{: groups of cells bound to one variable},\quad r{\color{#1f74ed}\in} Q{\color{#1f74ed}\cup}\{x_j\}\cr
+&{\color{#9358e7}\mathrm{match}}_T(x){\color{#1f74ed}=}\mathop{\color{#1f74ed}\prod}_c[x_c{\color{#1f74ed}\in} S_c]{\color{#1f74ed}\cdot}\mathop{\color{#1f74ed}\prod}_{g\in E}[x\text{ constant on }g]\cr
+&f(x){\color{#1f74ed}=}r_{T^*}(x),\ \ T^*{\color{#1f74ed}=}\text{first }T\text{ with }{\color{#9358e7}\mathrm{match}}_T(x);\ \ \text{none: }f(x){\color{#1f74ed}=}x_0;\qquad f_b{\color{#1f74ed}=}\text{bit }b\text{ of }f\cr
+&({\color{#dd3c49}\tau} x)_c{\color{#1f74ed}=}{\color{#dd3c49}\tau}(x_c),\qquad({\color{#dd3c49}\pi} x)_{\pi(i)}{\color{#1f74ed}=}x_i\cr
+&{\textstyle\mathop{\color{#1f74ed}\sum}},{\color{#1f74ed}+}{\color{#1f74ed}=}\text{OR}\qquad{\textstyle\mathop{\color{#1f74ed}\prod}},{\color{#1f74ed}\cdot}{\color{#1f74ed}=}\text{AND}\qquad{\color{#1f74ed}\oplus}{\color{#1f74ed}=}\text{XOR}\qquad{\color{#1f74ed}\lnot}{\color{#1f74ed}=}\text{NOT}\qquad a\,{\color{#1f74ed}?}\,b:c{\color{#1f74ed}=}\text{select}\qquad{\color{#9358e7}\mathrm{secs}}{\color{#1f74ed}=}\text{run time}
+\end{aligned}\cr
+\rule{0pt}{2.1em}{\Large\text{𝟏. 𝐓𝐫𝐚𝐧𝐬𝐢𝐭𝐢𝐨𝐧𝐬}}\cr
+\begin{aligned}
+&T_1,\dots,T_m{\color{#1f74ed}=}\text{table lines}{\color{#1f74ed}\times}\text{their symmetry images, in table order}
 \end{aligned}
+\end{array}
 ```
 
-**1. Transitions**
-
 ```math
-T_1,\dots,T_m=\text{table lines}\times\text{their symmetry images, in table order}
-```
-
-**2. Symmetry** (if $`N\le2^{25}`$, $`n\le64`$; `--symmetry` prints it, `--no-symmetry` skips it)
-
-```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}{\Large\text{𝟐. 𝐒𝐲𝐦𝐦𝐞𝐭𝐫𝐲}}\cr
+\text{if }N{\color{#1f74ed}\le}{\color{#bc600f}2}^{{\color{#bc600f}25}}\text{ and }n{\color{#1f74ed}\le}{\color{#bc600f}64};\ \ {\color{#238b45}\texttt{--symmetry}}\text{ prints it, }{\color{#238b45}\texttt{--no-symmetry}}\text{ skips it}\cr
 \begin{aligned}
-\pi&:\ \text{shift of the }k-1\text{ neighbours by }\pm\tfrac{k-1}{p},\ \ p\mid k-1,\ \ \pi(0)=0\\
-\tau&\in\mathrm{Sym}(Q),\ \tau(0)=0:\ \text{greedy pairing, then swaps, maximising }\#\{x:\le1\text{ neighbour}\ne0,\ f(\pi\tau x)=\tau f(x)\}\\
-C&=\{c:\forall x,\ x_0=c\Rightarrow f(\pi\tau x)=\tau f(x)\}\qquad\text{(enumerated)}\\
-O&=\bigcup\{\tau\text{-orbits}\subseteq C\text{ of length }p\},\quad O_t=\tau^tO_0,\quad\mathrm{ori}(c)=t\iff c\in O_t,\quad R=Q\setminus O\\
-&\text{first }p\in(4,6,2)\text{ and sign with }O\ne\varnothing;\ \text{of its }\tau\text{, the greatest }(|O|,|C|)\\[6pt]
-\text{lists}&:\ \ L\ \text{for}\ f,\qquad L_b\ \text{for}\ f_b\ \ (b\lt B)\\
-\text{with }\tau&:\ \ L_O\ \text{for}\ f\ \text{on}\ x_0\in O_0,\qquad L_{R,b}\ \text{for}\ f_b\ \text{on}\ x_0\in R,\qquad L_R\ \text{for}\ f\ \text{on}\ x_0\in R
+{\color{#dd3c49}\pi}&:\ \text{shift of the }k{\color{#1f74ed}-}{\color{#bc600f}1}\text{ neighbours by }\pm\tfrac{k{\color{#1f74ed}-}{\color{#bc600f}1}}{p},\ \ p{\color{#1f74ed}\mid} k{\color{#1f74ed}-}{\color{#bc600f}1},\ \ {\color{#dd3c49}\pi}({\color{#bc600f}0}){\color{#1f74ed}=}{\color{#bc600f}0}\cr
+{\color{#dd3c49}\tau}&{\color{#1f74ed}\in}{\color{#9358e7}\mathrm{Sym}}(Q),\ {\color{#dd3c49}\tau}({\color{#bc600f}0}){\color{#1f74ed}=}{\color{#bc600f}0}:\ \text{greedy pairing, then swaps, maximising }{\color{#1f74ed}\#}\{x:{\color{#1f74ed}\le}{\color{#bc600f}1}\text{ neighbour}{\color{#1f74ed}\ne}{\color{#bc600f}0},\ f({\color{#dd3c49}\pi}{\color{#dd3c49}\tau} x){\color{#1f74ed}=}{\color{#dd3c49}\tau} f(x)\}\cr
+C&{\color{#1f74ed}=}\{c:{\color{#1f74ed}\forall} x,\ x_0{\color{#1f74ed}=}c{\color{#1f74ed}\Rightarrow} f({\color{#dd3c49}\pi}{\color{#dd3c49}\tau} x){\color{#1f74ed}=}{\color{#dd3c49}\tau} f(x)\}\qquad{\color{#717985}\text{(enumerated)}}\cr
+O&{\color{#1f74ed}=}\mathop{\color{#1f74ed}\bigcup}\{{\color{#dd3c49}\tau}\text{-orbits}{\color{#1f74ed}\subseteq} C\text{ of length }p\},\quad O_t{\color{#1f74ed}=}{\color{#dd3c49}\tau}^tO_0,\quad{\color{#9358e7}\mathrm{ori}}(c){\color{#1f74ed}=}t{\color{#1f74ed}\iff} c{\color{#1f74ed}\in} O_t,\quad R{\color{#1f74ed}=}Q{\color{#1f74ed}\setminus} O\cr
+&\text{first }p{\color{#1f74ed}\in}({\color{#bc600f}4},{\color{#bc600f}6},{\color{#bc600f}2})\text{ and sign with }O{\color{#1f74ed}\ne}{\color{#dd3c49}\varnothing};\ \text{of its }{\color{#dd3c49}\tau}\text{, the greatest }(|O|,|C|)\cr
+\rule{0pt}{1.3em}\text{lists}&:\ \ L\ \text{for}\ f,\qquad L_b\ \text{for}\ f_b\ \ (b{\color{#1f74ed}\lt} B)\cr
+\text{with }{\color{#dd3c49}\tau}&:\ \ L_O\ \text{for}\ f\ \text{on}\ x_0{\color{#1f74ed}\in} O_0,\qquad L_{R,b}\ \text{for}\ f_b\ \text{on}\ x_0{\color{#1f74ed}\in} R,\qquad L_R\ \text{for}\ f\ \text{on}\ x_0{\color{#1f74ed}\in} R
 \end{aligned}
+\end{array}
 ```
 
-**3. Simplification** (each list $`\ell`$ with its target $`g`$ and centres $`D`$; `--no-simplify`, `--no-unify`)
-
 ```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}{\Large\text{𝟑. 𝐒𝐢𝐦𝐩𝐥𝐢𝐟𝐢𝐜𝐚𝐭𝐢𝐨𝐧}}\cr
+\text{each list }\ell\text{ with its target }g\text{ and centres }D;\ \ {\color{#238b45}\texttt{--no-simplify}},\ {\color{#238b45}\texttt{--no-unify}}\cr
 \begin{aligned}
-&\mathrm{first}_{>i}(x)=\min\{j>i:\mathrm{match}_j(x)\}\\
-&\text{remove }T_i\ \text{ if }\ \forall x,\ x_0\in D,\ \mathrm{first}(x)=i:\ \ g(r_i(x))=g\big(r_{\mathrm{first}_{>i}(x)}(x)\big)\\
-&\text{widen }S_{i,c}\to S'\supsetneq S_{i,c},\quad S'\in\{Q\}\cup\{S_{j,c}:T_j\in\ell\}\cup\{{\textstyle\bigcup_t}\tau^tS_{i,c}\ \text{ if }\ell=L_O\}\\
-&\qquad\text{if }\forall x\text{ newly matched}:\ \mathrm{first}(x)\ne i\ \lor\ g(r_i(x))=g(x)\\
-&\text{each step enumerates only the }x\text{ it touches;}\ \text{budget }0.2\,\mathrm{secs}\in[2,120]\text{ s}\\[6pt]
-&\text{unify: }V=\{(c,S)\}\text{ tested by the lists built together;}\ \text{with }\tau\text{: }(c,S)\equiv(\pi^tc,\tau^tS)\\
-&\qquad\text{drop }(c,S)\in V\text{, rarest first, if every use takes some }(c,S')\in V\text{ or }Q\text{ with every }g\text{ unchanged}\\
-&\qquad\text{budget }0.2\,\mathrm{secs}\in[2,240]\text{ s; then simplify again}
+&{\color{#9358e7}\mathrm{first}}_{>i}(x){\color{#1f74ed}=}\mathop{\color{#9358e7}\min}\{j{\color{#1f74ed}>}i:{\color{#9358e7}\mathrm{match}}_j(x)\}\cr
+&\text{remove }T_i\ \text{ if }\ {\color{#1f74ed}\forall} x,\ x_0{\color{#1f74ed}\in} D,\ {\color{#9358e7}\mathrm{first}}(x){\color{#1f74ed}=}i:\ \ g(r_i(x)){\color{#1f74ed}=}g\big(r_{\mathrm{first}_{>i}(x)}(x)\big)\cr
+&\text{widen }S_{i,c}{\color{#1f74ed}\to} S'{\color{#1f74ed}\supsetneq} S_{i,c},\quad S'{\color{#1f74ed}\in}\{Q\}{\color{#1f74ed}\cup}\{S_{j,c}:T_j{\color{#1f74ed}\in}\ell\}{\color{#1f74ed}\cup}\{{\textstyle\mathop{\color{#1f74ed}\bigcup}_t}{\color{#dd3c49}\tau}^tS_{i,c}\ \text{ if }\ell{\color{#1f74ed}=}L_O\}\cr
+&\qquad\text{if }{\color{#1f74ed}\forall} x\text{ newly matched}:\ {\color{#9358e7}\mathrm{first}}(x){\color{#1f74ed}\ne} i\ {\color{#1f74ed}\lor}\ g(r_i(x)){\color{#1f74ed}=}g(x)\cr
+&\text{each step enumerates only the }x\text{ it touches;}\ \text{budget }{\color{#bc600f}0.2}\,{\color{#9358e7}\mathrm{secs}}{\color{#1f74ed}\in}[{\color{#bc600f}2},{\color{#bc600f}120}]\text{ s}\cr
+\rule{0pt}{1.3em}&\text{unify: }V{\color{#1f74ed}=}\{(c,S)\}\text{ tested by the lists built together;}\ \text{with }{\color{#dd3c49}\tau}\text{: }(c,S){\color{#1f74ed}\equiv}({\color{#dd3c49}\pi}^tc,{\color{#dd3c49}\tau}^tS)\cr
+&\qquad\text{drop }(c,S){\color{#1f74ed}\in} V\text{, rarest first, if every use takes some }(c,S'){\color{#1f74ed}\in} V\text{ or }Q\text{ with every }g\text{ unchanged}\cr
+&\qquad\text{budget }{\color{#bc600f}0.2}\,{\color{#9358e7}\mathrm{secs}}{\color{#1f74ed}\in}[{\color{#bc600f}2},{\color{#bc600f}240}]\text{ s; then simplify again}
 \end{aligned}
+\end{array}
 ```
 
-**4. Network** (XAG: two-input AND and XOR nodes, complemented edges, structural hashing, constant folding)
-
 ```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}{\Large\text{𝟒. 𝐍𝐞𝐭𝐰𝐨𝐫𝐤}}\cr
+\text{XAG: two-input AND and XOR nodes, complemented edges, structural hashing, constant folding}\cr
 \begin{aligned}
-&P_{c,S}=[x_c\in S]:\ \text{Shannon expansion over the bit order with fewest gates for all }S;\\
-&\quad P(\mathit{on},\mathit{care})\text{ at bit }\beta,\ \text{halves }\mathit{on}_h,\mathit{care}_h,\ \mathit{off}_h=\mathit{care}_h\setminus\mathit{on}_h:\\
+&P_{c,S}{\color{#1f74ed}=}[x_c{\color{#1f74ed}\in} S]:\ \text{Shannon expansion over the bit order with fewest gates for all }S;\cr
+&\quad P(\mathit{on},\mathit{care})\text{ at bit }{\color{#dd3c49}\beta},\ \text{halves }\mathit{on}_h,\mathit{care}_h,\ \mathit{off}_h{\color{#1f74ed}=}\mathit{care}_h{\color{#1f74ed}\setminus}\mathit{on}_h:\cr
 &\qquad\begin{array}{ll}
-\mathit{care}_1=\varnothing & P(\mathit{on}_0)\\
-\mathit{care}_0=\varnothing & P(\mathit{on}_1)\\
-\mathit{on}_0\cap\mathit{off}_1=\mathit{on}_1\cap\mathit{off}_0=\varnothing & P(\mathit{on}_0\cup\mathit{on}_1)\qquad\text{bit free}\\
-\mathit{on}_0\cap\mathit{on}_1=\mathit{off}_0\cap\mathit{off}_1=\varnothing & x_\beta\oplus P(\mathit{on}_0\cup\mathit{off}_1)\qquad\text{halves complementary}\\
-\text{else} & x_\beta\,?\,P(\mathit{on}_1):P(\mathit{on}_0)
-\end{array}\\
-&P_{c,S}\equiv\lnot P_{c,Q\setminus S},\qquad\mathrm{Eq}_{i,j}=\prod_\beta\lnot(x_{i,\beta}\oplus x_{j,\beta})\\
-&\mathrm{cube}_T=\mathrm{ISOP}_{x_0}(S_0)\cdot\prod_{c\ge1}P_{c,S_c}\cdot\prod\mathrm{Eq}\qquad(\text{ISOP of Minato and Morreale; more than 2 cubes: }P_{0,S_0})\\[6pt]
-&e_T\in\{\mathrm{keep},\ v,\ \mathrm{copy}\ j\}\qquad(\text{of bit }b\text{ in }L_b)\\
-&\mathrm{group}(T_i)=\text{first }G\text{ with }e_G=e_i,\\
-&\qquad G\ge1+\max\{\mathrm{group}(T_j):j\lt i,\ e_j\ne e_i,\ T_i,T_j\text{ overlap and may differ}\}\qquad(\max\varnothing=-1)\\
-&m_G=\sum_{T\in G}\mathrm{cube}_T,\qquad\mathrm{chain}(G_1,\dots,G_q;z)=m_{G_1}\,?\,r_{G_1}:\big(m_{G_2}\,?\,r_{G_2}:\cdots z\big)
+\mathit{care}_1{\color{#1f74ed}=}{\color{#dd3c49}\varnothing} & P(\mathit{on}_0)\cr
+\mathit{care}_0{\color{#1f74ed}=}{\color{#dd3c49}\varnothing} & P(\mathit{on}_1)\cr
+\mathit{on}_0{\color{#1f74ed}\cap}\mathit{off}_1{\color{#1f74ed}=}\mathit{on}_1{\color{#1f74ed}\cap}\mathit{off}_0{\color{#1f74ed}=}{\color{#dd3c49}\varnothing} & P(\mathit{on}_0{\color{#1f74ed}\cup}\mathit{on}_1)\qquad{\color{#717985}\text{bit free}}\cr
+\mathit{on}_0{\color{#1f74ed}\cap}\mathit{on}_1{\color{#1f74ed}=}\mathit{off}_0{\color{#1f74ed}\cap}\mathit{off}_1{\color{#1f74ed}=}{\color{#dd3c49}\varnothing} & x_\beta{\color{#1f74ed}\oplus} P(\mathit{on}_0{\color{#1f74ed}\cup}\mathit{off}_1)\qquad{\color{#717985}\text{halves complementary}}\cr
+\text{else} & x_\beta\,{\color{#1f74ed}?}\,P(\mathit{on}_1):P(\mathit{on}_0)
+\end{array}\cr
+&P_{c,S}{\color{#1f74ed}\equiv}{\color{#1f74ed}\lnot} P_{c,Q\setminus S},\qquad{\color{#9358e7}\mathrm{Eq}}_{i,j}{\color{#1f74ed}=}\mathop{\color{#1f74ed}\prod}_\beta{\color{#1f74ed}\lnot}(x_{i,\beta}{\color{#1f74ed}\oplus} x_{j,\beta})\cr
+&{\color{#9358e7}\mathrm{cube}}_T{\color{#1f74ed}=}{\color{#9358e7}\mathrm{ISOP}}_{x_0}(S_0){\color{#1f74ed}\cdot}\mathop{\color{#1f74ed}\prod}_{c\ge1}P_{c,S_c}{\color{#1f74ed}\cdot}\mathop{\color{#1f74ed}\prod}{\color{#9358e7}\mathrm{Eq}}\qquad{\color{#717985}(\text{ISOP of Minato and Morreale; more than 2 cubes: }P_{0,S_0})}\cr
+\rule{0pt}{1.3em}&e_T{\color{#1f74ed}\in}\{{\color{#9358e7}\mathrm{keep}},\ v,\ {\color{#9358e7}\mathrm{copy}}\ j\}\qquad{\color{#717985}(\text{of bit }b\text{ in }L_b)}\cr
+&{\color{#9358e7}\mathrm{group}}(T_i){\color{#1f74ed}=}\text{first }G\text{ with }e_G{\color{#1f74ed}=}e_i,\cr
+&\qquad G{\color{#1f74ed}\ge}{\color{#bc600f}1}{\color{#1f74ed}+}\mathop{\color{#9358e7}\max}\{{\color{#9358e7}\mathrm{group}}(T_j):j{\color{#1f74ed}\lt} i,\ e_j{\color{#1f74ed}\ne} e_i,\ T_i,T_j\text{ overlap and may differ}\}\qquad{\color{#717985}(\max\varnothing=-1)}\cr
+&m_G{\color{#1f74ed}=}\mathop{\color{#1f74ed}\sum}_{T\in G}{\color{#9358e7}\mathrm{cube}}_T,\qquad{\color{#9358e7}\mathrm{chain}}(G_1,\dots,G_q;z){\color{#1f74ed}=}m_{G_1}\,{\color{#1f74ed}?}\,r_{G_1}:\big(m_{G_2}\,{\color{#1f74ed}?}\,r_{G_2}:\cdots z\big)
 \end{aligned}
-```
-
-Styles (`--style` picks one):
-
-```math
-\begin{array}{ll}
-\mathtt{flat} & \mathrm{fire}_i=\mathrm{match}_i\cdot\lnot\sum\{\mathrm{match}_j:j\lt i,\text{ overlap, may differ}\}\\
-& \mathrm{out}_b=x_{0,b}\oplus\sum_i\mathrm{fire}_i\cdot(r_{i,b}\oplus x_{0,b})\\[4pt]
-\mathtt{chain} & \mathrm{out}=\mathrm{chain}(\text{groups of }L;\ x_0)\\[4pt]
-\mathtt{bits} & \mathrm{out}_b=\mathrm{chain}(\text{groups of }L_b;\ x_{0,b})\\[4pt]
-\mathtt{factor} & \mathtt{bits}\text{, the }m_G\text{ factored together (fast extract), most gain first:}\\
-& ab\text{ in}\ge2\text{ cubes}\ \to\ v=ab\\
-& bd_1+bd_2\ \to\ bv,\ \ v=d_1+d_2\qquad\text{("from the west, or from the south, ...": once)}\\
-& \text{node}=\textstyle\sum\text{cubes},\ \text{cube}=\prod\text{literals, shared pairs first}\\[4pt]
-\mathtt{fold} & \tau\text{ found; below}\\[4pt]
-\mathtt{cover} & \mathtt{fold}\text{ over lists made from }f\text{, not from the table's text (only when chosen):}\\
-& \text{states of a cell in one class if no context tells them apart;}\ f\text{ over }(x_0,\text{classes})\\
-& \text{cubes grown from uncovered points: whole cells (no gate), then more centres, then single classes}\\
-& \pi\text{-images added; no overlap with other results, so no priority}
 \end{array}
 ```
 
-$`\mathtt{fold}`$:
-
 ```math
-\begin{aligned}
-&o_t=P_{0,O_t}\qquad(\text{free on }R)\\
-&\text{select cell }i\text{ if}\ge h\ \tau\text{-invariant sets }(\tau S=S)\text{ are tested at }i\text{ in }L_O,\ \ h\in\{3,\infty\}:\\
-&\qquad y_{i,\beta}=\sum_to_t\,x_{\pi^ti,\beta}\qquad\text{("the cell I point at")}\\[6pt]
-&T\in L_O:\quad D_T={\textstyle\bigcup_t}\,\tau^t(S_0\cap O_0)\\
-&\qquad F_T=\prod_{i\text{ selected},\ \tau S_i=S_i}P_{y_i,S_i}\qquad M_T=\{(i,S_i):\text{the other }S_i\ne Q\}\\
-&\qquad m_T=\mathrm{ISOP}(D_T)\cdot F_T\cdot\sum_to_t\prod_{(i,S)\in M_T}P_{\pi^ti,\,\tau^tS}\cdot\prod\mathrm{Eq}\circ\pi^t\\[6pt]
-&\text{cycle }Z=\{\pi^tz\},\ \text{"any side (but the one at place }u\text{)"}:\\
-&\qquad A(z,K,u)=\sum_tP_{\pi^tz,\,\tau^tK}\cdot\lnot o_{t'},\ \ \pi^{t'}u=\pi^tz\qquad(\text{no }u\text{: no }\lnot o\text{ factor})\\
-&\qquad\prod_{z'\in Z\setminus\{u\}}\lnot P_{z',\,K\text{ as seen at }z'}\ \to\ \lnot A(z,K,u)\\
-&\qquad T_1,\dots,T_q\text{ equal but for }P_{z_j,K},\ \{z_j\}=Z\setminus\{u\}\ \to\ \text{one }T\text{ with }A(z,K,u)\\[6pt]
-&\text{result first, groups }G_1,\dots,G_q\text{ of }L_O:\\
-&\qquad\mathrm{before}_g=\sum_{g'\lt g}m_{g'},\qquad w_r=\sum_{g:\,e_g=r}m_g\cdot\lnot\mathrm{before}_g\\
-&\qquad r_b:\ \ v\mapsto\big[\tau^{\mathrm{ori}(x_0)}v\big]_b\ (\text{a }P\text{ over }O),\quad\mathrm{copy}\ j\mapsto y_{j,b},\quad\mathrm{keep}\mapsto x_{0,b}\\
-&\qquad\mathrm{out}_b=\lnot\mathrm{before}_{q+1}\cdot\mathrm{chain}(\text{groups of }L_{R,b};\ x_{0,b})+\sum_{v\in\{r_b\}}v\cdot\sum_{r:\,r_b=v}w_r\\[6pt]
-&\text{offered, not outputs: }A(z,K)\text{ and }A(z,K,i)\ (i\text{ selected})\text{ for every tested }(z,K);\ \text{dropped if unused}
-\end{aligned}
-```
-
-**5. Check** (`--bdd-nodes` sets the store)
-
-```math
-\begin{array}{ll}
-N\le2^{25} & W=Q^k\text{, enumerated, }f\text{ cached}\\[4pt]
-N>2^{25} & W=2^{22}\text{ random }x\ \cup\ X\ \ \text{(step 6)}\\
-& \Pi=\mathrm{ROBDD}(f_b)\ \forall b:\ \text{complemented edges, levels = input bits, centre on top or at the bottom,}\\
-& \qquad\text{codes}\ge n\text{ free},\ \le2^{24}\text{ nodes}\\
-& g\equiv f\iff\Pi(g_b)=\Pi(f_b)\ \forall b;\ \ \text{else counterexamples}\sim\mathcal U\big(\Pi(g_b\oplus f_b)\big)\\[4pt]
-N>2^{30},\ \text{no }\Pi & \text{not optimised; }g\text{ as built, tested on }W\\[4pt]
-\text{final} & g\text{ on }W;\ \ \Pi(g)=\Pi(f);\ \ N\le2^{30}\text{: }g\text{ on }Q^k\text{ too}\\
-& (\text{no }\Pi\text{ and a difference: }x_{\mathrm{bad}}\to W\text{, rebuild, optimise again, at most twice})
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}\text{𝐒𝐭𝐲𝐥𝐞𝐬}\cr
+{\color{#238b45}\texttt{--style}}\text{ picks one}\cr
+\begin{array}{rll}
+&{\color{#238b45}\mathtt{flat}} & {\color{#9358e7}\mathrm{fire}}_i{\color{#1f74ed}=}{\color{#9358e7}\mathrm{match}}_i{\color{#1f74ed}\cdot}{\color{#1f74ed}\lnot}\mathop{\color{#1f74ed}\sum}\{{\color{#9358e7}\mathrm{match}}_j:j{\color{#1f74ed}\lt} i,\text{ overlap, may differ}\}\cr
+&& {\color{#9358e7}\mathrm{out}}_b{\color{#1f74ed}=}x_{0,b}{\color{#1f74ed}\oplus}\mathop{\color{#1f74ed}\sum}_i{\color{#9358e7}\mathrm{fire}}_i{\color{#1f74ed}\cdot}(r_{i,b}{\color{#1f74ed}\oplus} x_{0,b})\cr
+&\rule{0pt}{1.3em}{\color{#238b45}\mathtt{chain}} & {\color{#9358e7}\mathrm{out}}{\color{#1f74ed}=}{\color{#9358e7}\mathrm{chain}}(\text{groups of }L;\ x_0)\cr
+&\rule{0pt}{1.3em}{\color{#238b45}\mathtt{bits}} & {\color{#9358e7}\mathrm{out}}_b{\color{#1f74ed}=}{\color{#9358e7}\mathrm{chain}}(\text{groups of }L_b;\ x_{0,b})\cr
+&\rule{0pt}{1.3em}{\color{#238b45}\mathtt{factor}} & {\color{#238b45}\mathtt{bits}}\text{, the }m_G\text{ factored together (fast extract), most gain first:}\cr
+&& ab\text{ in}{\color{#1f74ed}\ge}{\color{#bc600f}2}\text{ cubes}\ {\color{#1f74ed}\to}\ v{\color{#1f74ed}=}ab\cr
+&& bd_1{\color{#1f74ed}+}bd_2\ {\color{#1f74ed}\to}\ bv,\ \ v{\color{#1f74ed}=}d_1{\color{#1f74ed}+}d_2\qquad{\color{#717985}\text{("from the west, or from the south, ...": once)}}\cr
+&& \text{node}{\color{#1f74ed}=}\textstyle\mathop{\color{#1f74ed}\sum}\text{cubes},\ \text{cube}{\color{#1f74ed}=}\mathop{\color{#1f74ed}\prod}\text{literals, shared pairs first}\cr
+&\rule{0pt}{1.3em}{\color{#238b45}\mathtt{fold}} & {\color{#dd3c49}\tau}\text{ found; below}\cr
+&\rule{0pt}{1.3em}{\color{#238b45}\mathtt{cover}} & {\color{#238b45}\mathtt{fold}}\text{ over lists made from }f\text{, not from the table's text (only when chosen):}\cr
+&& \text{states of a cell in one class if no context tells them apart;}\ f\text{ over }(x_0,\text{classes})\cr
+&& \text{cubes grown from uncovered points: whole cells (no gate), then more centres, then single classes}\cr
+&& {\color{#dd3c49}\pi}\text{-images added; no overlap with other results, so no priority}
+\end{array}
 \end{array}
 ```
 
-**6. Optimisation** (only where step 5 covers $`Q^k`$; `--seconds`, `--restructure`, `--from`)
+```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}\text{𝐒𝐭𝐲𝐥𝐞 𝐟𝐨𝐥𝐝}\cr
+\begin{aligned}
+&o_t{\color{#1f74ed}=}P_{0,O_t}\qquad{\color{#717985}(\text{free on }R)}\cr
+&\text{select cell }i\text{ if}{\color{#1f74ed}\ge} h\ {\color{#dd3c49}\tau}\text{-invariant sets }({\color{#dd3c49}\tau} S{\color{#1f74ed}=}S)\text{ are tested at }i\text{ in }L_O,\ \ h{\color{#1f74ed}\in}\{{\color{#bc600f}3},{\color{#dd3c49}\infty}\}:\cr
+&\qquad y_{i,\beta}{\color{#1f74ed}=}\mathop{\color{#1f74ed}\sum}_to_t\,x_{\pi^ti,\beta}\qquad{\color{#717985}\text{("the cell I point at")}}\cr
+\rule{0pt}{1.3em}&T{\color{#1f74ed}\in} L_O:\quad D_T{\color{#1f74ed}=}{\textstyle\mathop{\color{#1f74ed}\bigcup}_t}\,{\color{#dd3c49}\tau}^t(S_0{\color{#1f74ed}\cap} O_0)\cr
+&\qquad F_T{\color{#1f74ed}=}\mathop{\color{#1f74ed}\prod}_{i\text{ selected},\ \tau S_i=S_i}P_{y_i,S_i}\qquad M_T{\color{#1f74ed}=}\{(i,S_i):\text{the other }S_i{\color{#1f74ed}\ne} Q\}\cr
+&\qquad m_T{\color{#1f74ed}=}{\color{#9358e7}\mathrm{ISOP}}(D_T){\color{#1f74ed}\cdot} F_T{\color{#1f74ed}\cdot}\mathop{\color{#1f74ed}\sum}_to_t\mathop{\color{#1f74ed}\prod}_{(i,S)\in M_T}P_{\pi^ti,\,\tau^tS}{\color{#1f74ed}\cdot}\mathop{\color{#1f74ed}\prod}{\color{#9358e7}\mathrm{Eq}}{\color{#1f74ed}\circ}{\color{#dd3c49}\pi}^t\cr
+\rule{0pt}{1.3em}&\text{cycle }Z{\color{#1f74ed}=}\{{\color{#dd3c49}\pi}^tz\},\ \text{"any side (but the one at place }u\text{)"}:\cr
+&\qquad A(z,K,u){\color{#1f74ed}=}\mathop{\color{#1f74ed}\sum}_tP_{\pi^tz,\,\tau^tK}{\color{#1f74ed}\cdot}{\color{#1f74ed}\lnot} o_{t'},\ \ {\color{#dd3c49}\pi}^{t'}u{\color{#1f74ed}=}{\color{#dd3c49}\pi}^tz\qquad{\color{#717985}(\text{no }u\text{: no }\lnot o\text{ factor})}\cr
+&\qquad\mathop{\color{#1f74ed}\prod}_{z'\in Z\setminus\{u\}}{\color{#1f74ed}\lnot} P_{z',\,K\text{ as seen at }z'}\ {\color{#1f74ed}\to}\ {\color{#1f74ed}\lnot} A(z,K,u)\cr
+&\qquad T_1,\dots,T_q\text{ equal but for }P_{z_j,K},\ \{z_j\}{\color{#1f74ed}=}Z{\color{#1f74ed}\setminus}\{u\}\ {\color{#1f74ed}\to}\ \text{one }T\text{ with }A(z,K,u)\cr
+\rule{0pt}{1.3em}&\text{result first, groups }G_1,\dots,G_q\text{ of }L_O:\cr
+&\qquad{\color{#9358e7}\mathrm{before}}_g{\color{#1f74ed}=}\mathop{\color{#1f74ed}\sum}_{g'\lt g}m_{g'},\qquad w_r{\color{#1f74ed}=}\mathop{\color{#1f74ed}\sum}_{g:\,e_g=r}m_g{\color{#1f74ed}\cdot}{\color{#1f74ed}\lnot}{\color{#9358e7}\mathrm{before}}_g\cr
+&\qquad r_b:\ \ v{\color{#1f74ed}\mapsto}\big[{\color{#dd3c49}\tau}^{{\color{#9358e7}\mathrm{ori}}(x_0)}v\big]_b\ {\color{#717985}(\text{a }P\text{ over }O)},\quad{\color{#9358e7}\mathrm{copy}}\ j{\color{#1f74ed}\mapsto} y_{j,b},\quad{\color{#9358e7}\mathrm{keep}}{\color{#1f74ed}\mapsto} x_{0,b}\cr
+&\qquad{\color{#9358e7}\mathrm{out}}_b{\color{#1f74ed}=}{\color{#1f74ed}\lnot}{\color{#9358e7}\mathrm{before}}_{q+1}{\color{#1f74ed}\cdot}{\color{#9358e7}\mathrm{chain}}(\text{groups of }L_{R,b};\ x_{0,b}){\color{#1f74ed}+}\mathop{\color{#1f74ed}\sum}_{v\in\{r_b\}}v{\color{#1f74ed}\cdot}\mathop{\color{#1f74ed}\sum}_{r:\,r_b=v}w_r\cr
+\rule{0pt}{1.3em}&\text{offered, not outputs: }A(z,K)\text{ and }A(z,K,i)\ (i\text{ selected})\text{ for every tested }(z,K);\ \text{dropped if unused}
+\end{aligned}
+\end{array}
+```
 
 ```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}{\Large\text{𝟓. 𝐂𝐡𝐞𝐜𝐤}}\cr
+{\color{#238b45}\texttt{--bdd-nodes}}\text{ sets the store}\cr
+\begin{array}{rll}
+&N{\color{#1f74ed}\le}{\color{#bc600f}2}^{{\color{#bc600f}25}} & W{\color{#1f74ed}=}Q^k\text{, enumerated, }f\text{ cached}\cr
+&\rule{0pt}{1.3em}N{\color{#1f74ed}>}{\color{#bc600f}2}^{{\color{#bc600f}25}} & W{\color{#1f74ed}=}{\color{#bc600f}2}^{{\color{#bc600f}22}}\text{ random }x\ {\color{#1f74ed}\cup}\ X\ \ {\color{#717985}\text{(step 6)}}\cr
+&& {\color{#dd3c49}\Pi}{\color{#1f74ed}=}{\color{#9358e7}\mathrm{ROBDD}}(f_b)\ {\color{#1f74ed}\forall} b:\ \text{complemented edges, levels = input bits, centre on top or at the bottom,}\cr
+&& \qquad\text{codes}{\color{#1f74ed}\ge} n\text{ free},\ {\color{#1f74ed}\le}{\color{#bc600f}2}^{{\color{#bc600f}24}}\text{ nodes}\cr
+&& g{\color{#1f74ed}\equiv} f{\color{#1f74ed}\iff}{\color{#dd3c49}\Pi}(g_b){\color{#1f74ed}=}{\color{#dd3c49}\Pi}(f_b)\ {\color{#1f74ed}\forall} b;\ \ \text{else counterexamples}{\color{#1f74ed}\sim}{\color{#dd3c49}𝒰}\big({\color{#dd3c49}\Pi}(g_b{\color{#1f74ed}\oplus} f_b)\big)\cr
+&\rule{0pt}{1.3em}N{\color{#1f74ed}>}{\color{#bc600f}2}^{{\color{#bc600f}30}},\ \text{no }{\color{#dd3c49}\Pi} & \text{not optimised; }g\text{ as built, tested on }W\cr
+&\rule{0pt}{1.3em}\text{final} & g\text{ on }W;\ \ {\color{#dd3c49}\Pi}(g){\color{#1f74ed}=}{\color{#dd3c49}\Pi}(f);\ \ N{\color{#1f74ed}\le}{\color{#bc600f}2}^{{\color{#bc600f}30}}\text{: }g\text{ on }Q^k\text{ too}\cr
+&& {\color{#717985}(\text{no }\Pi\text{ and a difference: }x_{\mathrm{bad}}\to W\text{, rebuild, optimise again, at most twice})}
+\end{array}
+\end{array}
+```
+
+```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}{\Large\text{𝟔. 𝐎𝐩𝐭𝐢𝐦𝐢𝐬𝐚𝐭𝐢𝐨𝐧}}\cr
+\text{only where step 5 covers }Q^k;\ \ {\color{#238b45}\texttt{--seconds}},\ {\color{#238b45}\texttt{--restructure}},\ {\color{#238b45}\texttt{--from}}\cr
 \begin{aligned}
-&\mathrm{starts}=\{\mathtt{fold}_{h=3},\ \mathtt{fold}_{h=\infty},\ \mathtt{factor},\ \mathtt{chain},\ \mathtt{bits},\ \mathtt{flat}\}\text{ by size};\ \ |g|\le2\min;\ \ \text{first }3\\
-&\text{each: }\mathrm{descend}(g\text{ with offered},\ 0.15\,\mathrm{secs})\to\text{drop offered}\to\mathrm{descend}(\ge0.05\,\mathrm{secs})\\
-&\text{best: }\mathrm{walk}(g)\text{ until secs}\\[6pt]
-&X=Q^k\text{ if }N\le2^{12};\ \text{else }4096\text{ random }x\ \cup\ \forall T\text{: up to 6 }x\text{ with }\mathrm{match}_T(x)\text{, each with a copy, one cell random}\\
-&v_u\in\{0,1\}^X\text{ per node, bit-parallel};\qquad\mathrm{care}_t=\{x\in X:\text{flipping }v_t(x)\text{ changes an output}\}\\
-&\rho=v_t\text{ on }\mathrm{care}_t\text{, over nodes not depending on }t:\\
+&{\color{#9358e7}\mathrm{starts}}{\color{#1f74ed}=}\{{\color{#238b45}\mathtt{fold}}_{h=3},\ {\color{#238b45}\mathtt{fold}}_{h=\infty},\ {\color{#238b45}\mathtt{factor}},\ {\color{#238b45}\mathtt{chain}},\ {\color{#238b45}\mathtt{bits}},\ {\color{#238b45}\mathtt{flat}}\}\text{ by size};\ \ |g|{\color{#1f74ed}\le}{\color{#bc600f}2}\mathop{\color{#9358e7}\min};\ \ \text{first }{\color{#bc600f}3}\cr
+&\text{each: }{\color{#9358e7}\mathrm{descend}}(g\text{ with offered},\ {\color{#bc600f}0.15}\,{\color{#9358e7}\mathrm{secs}}){\color{#1f74ed}\to}\text{drop offered}{\color{#1f74ed}\to}{\color{#9358e7}\mathrm{descend}}({\color{#1f74ed}\ge}{\color{#bc600f}0.05}\,{\color{#9358e7}\mathrm{secs}})\cr
+&\text{best: }{\color{#9358e7}\mathrm{walk}}(g)\text{ until secs}\cr
+\rule{0pt}{1.3em}&X{\color{#1f74ed}=}Q^k\text{ if }N{\color{#1f74ed}\le}{\color{#bc600f}2}^{{\color{#bc600f}12}};\ \text{else }{\color{#bc600f}4096}\text{ random }x\ {\color{#1f74ed}\cup}\ {\color{#1f74ed}\forall} T\text{: up to 6 }x\text{ with }{\color{#9358e7}\mathrm{match}}_T(x)\text{, each with a copy, one cell random}\cr
+&v_u{\color{#1f74ed}\in}\{{\color{#bc600f}0},{\color{#bc600f}1}\}^X\text{ per node, bit-parallel};\qquad{\color{#9358e7}\mathrm{care}}_t{\color{#1f74ed}=}\{x{\color{#1f74ed}\in} X:\text{flipping }v_t(x)\text{ changes an output}\}\cr
+&{\color{#dd3c49}\rho}{\color{#1f74ed}=}v_t\text{ on }{\color{#9358e7}\mathrm{care}}_t\text{, over nodes not depending on }t:\cr
 &\qquad\begin{array}{ll}
-0,\ 1,\ u,\ \lnot u,\ ab,\ a+b,\ a\oplus b & \text{effort 1}\\
-abc,\ a(b+c),\ a(b\oplus c),\ a\oplus bc,\ a\oplus b\oplus c,\ s\,?\,a:b\quad & \text{effort 2, 3}
+{\color{#bc600f}0},\ {\color{#bc600f}1},\ u,\ {\color{#1f74ed}\lnot} u,\ ab,\ a{\color{#1f74ed}+}b,\ a{\color{#1f74ed}\oplus} b & \text{effort 1}\cr
+abc,\ a(b{\color{#1f74ed}+}c),\ a(b{\color{#1f74ed}\oplus} c),\ a{\color{#1f74ed}\oplus} bc,\ a{\color{#1f74ed}\oplus} b{\color{#1f74ed}\oplus} c,\ s\,{\color{#1f74ed}?}\,a:b\quad & \text{effort 2, 3}
 \end{array}
-\qquad\text{effort}=\begin{cases}3 & |g|\le1500\\ 2 & |g|\le6000\\ 1 & \text{else}\end{cases}\\
-&\text{accept }t\to\rho:\ |g'|\lt|g|;\qquad\text{sideways: }|g'|=|g|,\ g'\ne g\\[6pt]
-\mathrm{sweep}&:\ \text{every }t\text{ once, topological order, every other sweep reversed}\\
-&\qquad\text{batches of }1,2,4,\dots,64:\ \text{check on }2^{18}\subset W\text{, then }W\text{, then }\Pi\ \ (\Pi\le\tfrac14\text{ of the time})\\
-&\qquad\text{fail: undo to the last that held }(\Pi\text{: last proven});\ x_{\mathrm{bad}}\to X\ \ (\Pi\text{: up to }256\ x_{\mathrm{bad}}\sim\mathcal U\to X,W)\\
-&\qquad\text{never ends unproven}\\
-\mathrm{descend}&:\ \text{sweep until }|g|\text{ stops falling}\\
-\mathrm{walk}&:\ \text{loop: descend};\ \ |g|\lt|\mathrm{best}|\Rightarrow\mathrm{best}=g;\ \ |g|>|\mathrm{best}|\Rightarrow g=\mathrm{best};\ \ \mathrm{stale}\ge600\Rightarrow\text{stop}\\
-&\qquad p=\mathrm{restructure}/100\ (0.6):\ g=\mathrm{restructure}(g);\qquad1-p:\ \text{sideways sweep at }\tfrac13\text{ of the nodes}\\
-&\qquad\text{nodes for}\le\tfrac12\text{ of the time left; then, if }|\mathrm{best}|\le3000\text{, the same loop on}\\
-&\qquad\text{nodes + inverters (step 7)},\ \mathrm{stale}\ge400\\
-\mathrm{restructure}&:\ \tfrac13\text{ regroup: maximal AND and XOR trees (inner nodes read once) paired again,}\\
-&\qquad\text{most-shared pairs first, ties random};\ \ |g'|\le|g|\\
-&\ \ \tfrac23\text{ recut: }k\in\{4,5,6\},\ \le8\text{ cuts a node, jitter }j\in\{\tfrac14,\tfrac14,0.6,1.5\}\\
-&\qquad\text{outputs covered by cuts }C,\ |C|\le k,\text{ least logic, each cut's cost}\times\mathcal U[1,1+j]\\
-&\qquad\text{each chosen node: truth table }F\text{ over }C\text{, built by the smallest first step over one }x\in C:\\
-&\qquad\quad xF_1,\ \ \lnot xF_0,\ \ \lnot x+F_1,\ \ x+F_0,\ \ x\oplus F_0,\ \ x\,?\,F_1:F_0,\ \ F_0\oplus x(F_0\oplus F_1),\ \ F_1\oplus\lnot x(F_0\oplus F_1)\\
+\qquad\text{effort}{\color{#1f74ed}=}\begin{cases}{\color{#bc600f}3} & |g|{\color{#1f74ed}\le}{\color{#bc600f}1500}\\ {\color{#bc600f}2} & |g|{\color{#1f74ed}\le}{\color{#bc600f}6000}\\ {\color{#bc600f}1} & \text{else}\end{cases}\cr
+&\text{accept }t{\color{#1f74ed}\to}{\color{#dd3c49}\rho}:\ |g'|{\color{#1f74ed}\lt}|g|;\qquad\text{sideways: }|g'|{\color{#1f74ed}=}|g|,\ g'{\color{#1f74ed}\ne} g
+\end{aligned}
+\end{array}
+```
+
+```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\begin{aligned}
+{\color{#9358e7}\mathrm{sweep}}&:\ \text{every }t\text{ once, topological order, every other sweep reversed}\cr
+&\qquad\text{batches of }{\color{#bc600f}1},{\color{#bc600f}2},{\color{#bc600f}4},\dots,{\color{#bc600f}64}:\ \text{check on }{\color{#bc600f}2}^{{\color{#bc600f}18}}{\color{#1f74ed}\subset} W\text{, then }W\text{, then }{\color{#dd3c49}\Pi}\ \ {\color{#717985}(\Pi\le\tfrac{1}{4}\text{ of the time})}\cr
+&\qquad\text{fail: undo to the last that held }{\color{#717985}(\Pi\text{: last proven})};\ x_{\mathrm{bad}}{\color{#1f74ed}\to} X\ \ ({\color{#dd3c49}\Pi}\text{: up to }{\color{#bc600f}256}\ x_{\mathrm{bad}}{\color{#1f74ed}\sim}{\color{#dd3c49}𝒰}{\color{#1f74ed}\to} X,W)\cr
+&\qquad\text{never ends unproven}\cr
+{\color{#9358e7}\mathrm{descend}}&:\ \text{sweep until }|g|\text{ stops falling}\cr
+{\color{#9358e7}\mathrm{walk}}&:\ \text{loop: descend};\ \ |g|{\color{#1f74ed}\lt}|{\color{#9358e7}\mathrm{best}}|{\color{#1f74ed}\Rightarrow}{\color{#9358e7}\mathrm{best}}{\color{#1f74ed}=}g;\ \ |g|{\color{#1f74ed}>}|{\color{#9358e7}\mathrm{best}}|{\color{#1f74ed}\Rightarrow} g{\color{#1f74ed}=}{\color{#9358e7}\mathrm{best}};\ \ {\color{#9358e7}\mathrm{stale}}{\color{#1f74ed}\ge}{\color{#bc600f}600}{\color{#1f74ed}\Rightarrow}\text{stop}\cr
+&\qquad p{\color{#1f74ed}=}{\color{#238b45}\texttt{--restructure}}/{\color{#bc600f}100}\ {\color{#717985}(0.6)}:\ g{\color{#1f74ed}=}{\color{#9358e7}\mathrm{restructure}}(g);\qquad{\color{#bc600f}1}{\color{#1f74ed}-}p:\ \text{sideways sweep at }\tfrac{{\color{#bc600f}1}}{{\color{#bc600f}3}}\text{ of the nodes}\cr
+&\qquad\text{nodes for}{\color{#1f74ed}\le}\tfrac{{\color{#bc600f}1}}{{\color{#bc600f}2}}\text{ of the time left; then, if }|{\color{#9358e7}\mathrm{best}}|{\color{#1f74ed}\le}{\color{#bc600f}3000}\text{, the same loop on}\cr
+&\qquad\text{nodes + inverters (step 7)},\ {\color{#9358e7}\mathrm{stale}}{\color{#1f74ed}\ge}{\color{#bc600f}400}\cr
+{\color{#9358e7}\mathrm{restructure}}&:\ \tfrac{{\color{#bc600f}1}}{{\color{#bc600f}3}}\text{ regroup: maximal AND and XOR trees (inner nodes read once) paired again,}\cr
+&\qquad\text{most-shared pairs first, ties random};\ \ |g'|{\color{#1f74ed}\le}|g|\cr
+&\ \ \tfrac{{\color{#bc600f}2}}{{\color{#bc600f}3}}\text{ recut: }k{\color{#1f74ed}\in}\{{\color{#bc600f}4},{\color{#bc600f}5},{\color{#bc600f}6}\},\ {\color{#1f74ed}\le}{\color{#bc600f}8}\text{ cuts a node, jitter }j{\color{#1f74ed}\in}\{\tfrac{{\color{#bc600f}1}}{{\color{#bc600f}4}},\tfrac{{\color{#bc600f}1}}{{\color{#bc600f}4}},{\color{#bc600f}0.6},{\color{#bc600f}1.5}\}\cr
+&\qquad\text{outputs covered by cuts }C,\ |C|{\color{#1f74ed}\le} k,\text{ least logic, each cut's cost}{\color{#1f74ed}\times}{\color{#dd3c49}𝒰}[{\color{#bc600f}1},{\color{#bc600f}1}{\color{#1f74ed}+}j]\cr
+&\qquad\text{each chosen node: truth table }F\text{ over }C\text{, built by the smallest first step over one }x{\color{#1f74ed}\in} C:\cr
+&\qquad\quad xF_1,\ \ {\color{#1f74ed}\lnot} xF_0,\ \ {\color{#1f74ed}\lnot} x{\color{#1f74ed}+}F_1,\ \ x{\color{#1f74ed}+}F_0,\ \ x{\color{#1f74ed}\oplus} F_0,\ \ x\,{\color{#1f74ed}?}\,F_1:F_0,\ \ F_0{\color{#1f74ed}\oplus} x(F_0{\color{#1f74ed}\oplus} F_1),\ \ F_1{\color{#1f74ed}\oplus}{\color{#1f74ed}\lnot} x(F_0{\color{#1f74ed}\oplus} F_1)\cr
 &\qquad\text{same function by construction (checked on }W)
 \end{aligned}
+\end{array}
 ```
 
-**7. Gates**
-
 ```math
+\begin{array}{l}
+\rule{50em}{0pt}\cr
+\rule{0pt}{1.65em}{\Large\text{𝟕. 𝐆𝐚𝐭𝐞𝐬}}\cr
 \begin{aligned}
-\text{AND node }u&:\ \ \mathrm{AND}(a,b)\to u\quad\text{or}\quad\mathrm{OR}(\lnot a,\lnot b)\to\lnot u\\
-\text{XOR node }u&:\ \ a\oplus b\to u\quad\text{or}\quad\lnot a\oplus b\to\lnot u\quad\text{or}\quad a\oplus\lnot b\to\lnot u\\
-\text{NOT}&:\ \ \text{one per node read in the polarity it does not give, shared by its readers}\\
-\text{forms}&:\ \ \min\#\mathrm{NOT}\text{; descents over one node's form at a time, restarts with a few forms changed, fixed work}
+\text{AND node }u&:\ \ {\color{#9358e7}\mathrm{AND}}(a,b){\color{#1f74ed}\to} u\quad\text{or}\quad{\color{#9358e7}\mathrm{OR}}({\color{#1f74ed}\lnot} a,{\color{#1f74ed}\lnot} b){\color{#1f74ed}\to}{\color{#1f74ed}\lnot} u\cr
+\text{XOR node }u&:\ \ a{\color{#1f74ed}\oplus} b{\color{#1f74ed}\to} u\quad\text{or}\quad{\color{#1f74ed}\lnot} a{\color{#1f74ed}\oplus} b{\color{#1f74ed}\to}{\color{#1f74ed}\lnot} u\quad\text{or}\quad a{\color{#1f74ed}\oplus}{\color{#1f74ed}\lnot} b{\color{#1f74ed}\to}{\color{#1f74ed}\lnot} u\cr
+\text{NOT}&:\ \ \text{one per node read in the polarity it does not give, shared by its readers}\cr
+\text{forms}&:\ \ \mathop{\color{#9358e7}\min}{\color{#1f74ed}\#}{\color{#9358e7}\mathrm{NOT}}\text{; descents over one node's form at a time, restarts with a few forms changed, fixed work}
 \end{aligned}
+\end{array}
 ```
 
 ## Limitations
