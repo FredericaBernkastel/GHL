@@ -1,12 +1,12 @@
-"""bench-ui as a diamond: how far GHL's window and Golly's bgolly got in the same minute, case by case.
+"""bench-ui as a diamond: how far GHL-UI and Golly's bgolly got in the same 60 s, case by case.
 
     python research/tools/fig_bench_ui.py          (writes research/figures/fig_bench_ui.svg)
 
-A scatter of bgolly's generations (x) against the window's (y), both logarithmic, turned 45 degrees
+A scatter of bgolly's generations (x) against GHL-UI's (y), both logarithmic, turned 45 degrees
 clockwise: the line of equal counts lies flat through the middle, a case's height above it is how
-many times further the window got, and its place from left to right how far the two got together.
+many times further GHL-UI got, and its place from left to right how far the two got together.
 The square of the plot becomes a diamond whose right edges are the end of the count (2^62), where
-both programs stop. The runs that got there inside the minute are marked with an infinity sign; the
+both programs stop. The runs that got there within the 60 s are marked with an infinity sign; the
 85 cases at the right tip, where both did, are opened beside it, by their times to 2^61. The notes
 run along the diamond's edges, turned with them.
 
@@ -53,11 +53,22 @@ TIME_LOG2 = harness_constant("TIME_LOG2")      # the last power of two both pass
 PER_RULE = harness_constant("PER_RULE")        # patterns a rule at the most
 CAP = 1 << CAP_LOG2
 
-# the window's names of its engines, as Fig. 8 names them
+# GHL-UI's names of its engines, as Fig. 8 names them
 HOLDERS = {"host recursion": "recursion", "host cells": "CPU tiles", "shared-tile kernel": "GPU tiles"}
 PINK = fr.COLOUR["recursion"]
 dd.FILE_COLOUR = dd.BLUE                       # pattern files: monospaced, in a colour of their own
-ABOVE, BELOW = "#f6eef3", "#f1f1f1"            # the diamond's halves: the window further, bgolly further
+ABOVE, BELOW = "#f6eef3", "#f1f1f1"            # the diamond's halves: GHL-UI further, bgolly further
+# the line heights of the prose beside the diamond: 10.5 px text, 11 px text, the head's 16 px bold
+LEAD, LEAD_11, LEAD_HEAD = 12.4, 13.0, 19.0
+UI = "`GHL-UI`"                                # the program, named as `bgolly` is: monospaced
+# the engines as Fig. 8's key explains them (fig_results.EXPLAIN), said shorter for a key along an edge
+EXPLAIN = {
+    "recursion": "the HashLife recursion: memoized squares of the quadtree",
+    "CPU tiles": "plain cells on the CPU: 64×64 tiles, only changed strips stepped",
+    "events": "plain cells on the CPU by lookups: only cells whose neighbourhood changed",
+    "GPU tiles": "plain cells on the GPU: active tiles, 16 generations a dispatch",
+}
+assert EXPLAIN.keys() == fr.EXPLAIN.keys()
 
 
 def read_tsv(path):
@@ -82,7 +93,7 @@ def cases():
         assert ui <= CAP and go <= CAP, cid
         capped = j["ended_by"] == "generations"
         assert capped == (ui == CAP), cid
-        assert go < CAP or capped, f"{cid}: bgolly reached the end of the count and the window did not"
+        assert go < CAP or capped, f"{cid}: bgolly reached the end of the count and GHL-UI did not"
         kind = fr.kind_of(r["rule"])
         if capped:
             # only the recursion leaps: every run that reached the end of the count ended with it
@@ -242,7 +253,8 @@ def inscribe(tt, a, b, centre, s, gap, lead, span, size=10.5, fill=GREY, weight=
     def lines_for(n):
         gaps = [gap + i * lead for i in range(n)]
         order = gaps[::-1] if not inward_first else gaps
-        words, out = s.split(" "), []
+        # (a number and its unit are never parted: "60 s" stays on one line)
+        words, out = dd._UNIT.sub(" ", s).split(" "), []
         for g in order:
             lo_, hi_ = span(g)
             line = words.pop(0) if words else ""
@@ -281,7 +293,7 @@ def inscribe_blocks(tt, a, b, centre, blocks, g_min, span, outward_first=True, m
 
     def words_of(text):
         if not keep_spans:
-            return text.split(" ")
+            return dd._UNIT.sub(" ", text).split(" ")
         return dd._UNIT.sub(" ", dd._SPAN.sub(lambda m: m.group(0).replace(" ", " "), text)).split(" ")
 
     def lay(g0, step):
@@ -342,6 +354,7 @@ def fit_para(svg, x, y, s, width_at, size=11, lead=None, fill=GREY, weight=None)
 def build():
     C = cases()
     M = machine()
+    SECS = f"{M['seconds']} s"                  # a run's time, as the batch's settings give it
     n = len(C)
     rules = len({c["rule"] for c in C})
     further = [c for c in C if c["ui"] > c["go"]]
@@ -395,7 +408,7 @@ def build():
 
     # the lines of equal ratio, flat: 1× plain, 10× faint, 100× fainter; named where no case lies
     pts = [P(c["lx"], c["ly"]) for c in C if not c["golly_capped"]]
-    for e, colour, dash, sw, label in ((0, INK, None, 1.4, "1×: as far in both"), (1, "#9a9a9a", "6 4", 1.0, "10× as far in the window"),
+    for e, colour, dash, sw, label in ((0, INK, None, 1.4, "1×: as far in both"), (1, "#9a9a9a", "6 4", 1.0, f"10× as far in {UI}"),
                                         (2, "#c4c4c4", "6 4", 1.0, "100×")):
         a, b = P(lo, lo + e), P(hi - e, hi)
         svg.line(*a, *b, stroke=colour, sw=sw, dash=dash, check=False)
@@ -405,8 +418,8 @@ def build():
     svg.text(R[0] - 120, R[1] + 14, "`bgolly` got further", size=10.5, anchor="end", fill=GREY, halo=BELOW)
 
     # the rulers of the left edges: numbers and names along the edges, outside
-    for a, b, name in ((L, B, "`bgolly`: the generation it reached in the minute (a power of two: its steps double) →"),
-                       (L, T, "GHL's window: the generation its last frame showed in the minute →")):
+    for a, b, name in ((L, B, f"`bgolly`: generation reached in {SECS} (a power of two: steps double) →"),
+                       (L, T, f"{UI}: generation its last frame showed in {SECS} →")):
         for e in range(int(lo) + 2, math.floor(hi) - 1, 2):
             t = (e - lo) / S
             px, py = a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
@@ -423,17 +436,16 @@ def build():
         tt.along(a, b, 0.5, 26, name, CTR, size=11, weight="bold", fill=INK)
     # the head: the claim, what was measured and how to read it, along the upper left edge, outside its ruler
     same = f", as far in {len(level)}" if level else ""
-    head = (f"bench-ui, {n} cases of a minute each: GHL's window got further than `bgolly` in {len(further)}{same} and less far "
-            f"in {len(behind)}; in {len(both)} both ran to the end of the count (∞)")
-    intro = (f"A case is one pattern under its own rule: every rule of the patterns known here, {rules} of them, with at most {PER_RULE} patterns each. "
-             f"GHL's window (`ghl-ui`, {M['size']}) played it at full speed for {M['seconds']} s with {M['memory_gb']:.0f} GB for its memo; the "
-             f"generation counted is the one its last frame showed. `bgolly`, Golly 5.1's command-line program, played it for the same time with the same "
-             f"memory, with each of its algorithms that runs the rule, its steps doubling as in Golly's hyperspeed, and the algorithm that got furthest "
-             f"is the one shown. **The plot is turned by 45°**: `bgolly`'s generations rise along the lower left edge and the window's along the upper "
-             f"left edge, so a case's height above the middle line is how many times further the window got, and its place from left to right how far "
-             f"the two got together. {M['machine']}; {M['day']}.")
-    checked = ("Checked while drawing: every count equals its case's own record; every count of `bgolly`'s is a power of two; every run that reached "
-               "the end of the count ended with the recursion holding the universe, and `bgolly` got there only where the window did too.")
+    head = (f"bench-ui, {n} cases of {SECS}: {UI} got further than `bgolly` in {len(further)}{same}, less far in {len(behind)}; "
+            f"both reached the end of the count (∞) in {len(both)}")
+    intro = (f"A case: one pattern under its own rule; all {rules} rules of the patterns known here, at most {PER_RULE} patterns each. "
+             f"{UI} at {M['size']} played it at full speed for {SECS} with {M['memory_gb']:.0f} GB for its memo, counting the generation "
+             f"its last frame showed. `bgolly` (Golly 5.1's command line) had the same time and memory, with every algorithm that runs the rule, "
+             f"steps doubling as in hyperspeed; the furthest is shown. **Turned by 45°**: `bgolly`'s generations rise along the lower left edge, "
+             f"{UI}'s along the upper left; a case's height above the middle line is how many times further {UI} got, its place from left to "
+             f"right how far both got. {M['machine']}; {M['day']}.")
+    checked = ("Checked while drawing: every count matches its case's record; every `bgolly` count is a power of two; every run to the end of "
+               f"the count ended with the recursion holding the universe; `bgolly` got there only where {UI} did too.")
     Eu = math.dist(L, T)
 
     def span_tl(g, size):
@@ -441,15 +453,15 @@ def build():
         s_from = max(14.0, far + SQ * (Mg - L[0]))
         s_to = min(Eu - 14, SQ * (L[1] - Mg) - far)
         return s_from, s_to
-    inscribe_blocks(tt, L, T, CTR, [(head, 16, 21.0, "bold", INK), (intro, 11, 15.0, None, GREY), (checked, 10.5, 14.0, None, GREY)],
+    inscribe_blocks(tt, L, T, CTR, [(head, 16, LEAD_HEAD, "bold", INK), (intro, 11, LEAD_11, None, GREY), (checked, 10.5, LEAD, None, GREY)],
                     band + 12, span_tl)
     svg.text(L[0] - 6, L[1] + 3.5, dd.pow10(int(lo)), size=10, anchor="end", fill=GREY)
     svg.text(T[0], T[1] - 7, f"2^{{{CAP_LOG2}}}", size=10, anchor="middle", fill=GREY)
     svg.text(B[0], B[1] + 17, f"2^{{{CAP_LOG2}}}", size=10, anchor="middle", fill=GREY)
     # the right edges, named inside along them
-    tt.along(T, R, 0.66, -6, f"the window at the end of the count: 2^{{{CAP_LOG2}}} generations within the minute", CTR, size=10.5,
+    tt.along(T, R, 0.66, -6, f"{UI} at the end of the count: 2^{{{CAP_LOG2}}} generations within {SECS}", CTR, size=10.5,
              weight="bold", fill=PINK, halo=ABOVE)
-    tt.along(B, R, 0.36, -6, "`bgolly` at the end of the count: only where the window got there too", CTR, size=10.5, weight="bold",
+    tt.along(B, R, 0.36, -6, f"`bgolly` at the end of the count: only where {UI} got there too", CTR, size=10.5, weight="bold",
              fill=INK, halo=BELOW)
 
     # ---- the cases ----------------------------------------------------------------------------------
@@ -462,7 +474,7 @@ def build():
         x, yy = P(c["lx"], c["ly"])
         svg.text(x + 8, yy + 3.5, f"`{c['pattern']}` {ratio(c['ui'] / c['go'])}", size=10, fill=INK, halo=ABOVE)
 
-    # the cases only the window ran to the end of the count: on its edge, named along it in lanes outside
+    # the cases only GHL-UI ran to the end of the count: on its edge, named along it in lanes outside
     E = math.dist(T, R)
     ex, ey = (R[0] - T[0]) / E, (R[1] - T[1]) / E
     nx, ny = ey, -ex                              # outward from the upper right edge: up and right
@@ -527,18 +539,17 @@ def build():
     # what ∞ means, along the same edge beyond the names
     capped = [c for c in C if c["capped"]]
     tmin, tmax = min(c["seconds"] for c in capped), max(c["seconds"] for c in capped)
-    define = (f"**∞, the end of the count.** A run that reaches 2^{{{CAP_LOG2}}} generations ends there: the window's counter has 64 bits, and "
-              f"`bgolly` is stopped at the same mark. {len(capped)} of the window's runs got there inside the minute, after {fr.duration(tmin)} to "
-              f"{fr.duration(tmax)}, and every time the HashLife recursion took it there: once a pattern settles into motion the recursion has "
-              f"memoized whole, a step twice as long asks only for squares it already holds, so its steps double until the count runs out. "
-              f"Where only the window got there, how many times further it got is a lower bound (≥).")
+    define = (f"**∞, the end of the count.** A run ends at 2^{{{CAP_LOG2}}} generations ({UI}'s counter has 64 bits; `bgolly` is stopped "
+              f"there too). {len(capped)} {UI} runs got there within {SECS}, after {fr.duration(tmin)} to {fr.duration(tmax)}, each by the "
+              f"HashLife recursion: once a pattern settles into a motion the recursion has memoized whole, a step twice as long needs only "
+              f"squares it already holds, so steps double until the count runs out. Where only {UI} got there, its ratio is a lower bound (≥).")
     top = Mg + 12.0
 
     def span_tr(g):
         s_from = max(12.0, g + 12 - SQ * (T[1] - top))
         s_to = min(E - 12, SQ * (W - Mg - T[0]) - g)
         return s_from, s_to
-    inscribe(tt, T, R, CTR, define, 8 + LANE * (max(lanes) + 1) + 16, 14.0, span_tr, size=10.5)
+    inscribe(tt, T, R, CTR, define, 8 + LANE * (max(lanes) + 1) + 16, LEAD, span_tr, size=10.5)
 
     # ---- the right tip, opened: a ribbon along the lower right edge ---------------------------------
     svg.circle(R[0], R[1], 10.5, fill="#ffffff", stroke=PINK, sw=1.8)
@@ -557,13 +568,13 @@ def build():
     vlo, vhi = 10 ** (math.log10(min(vals)) - 0.2), 10 ** (math.log10(max(vals)) + 0.2)
     xs = dd.Log(vlo, vhi, 8, Lr - 8)
     ang = math.degrees(math.atan2(uy, ux))
-    heading = (f"**∞, the right tip opened**: the {len(both)} cases both programs ran to the end of the count, by how many times faster "
-               f"the window reached 2^{{{TIME_LOG2}}} generations (`bgolly`'s time over its own)")
+    heading = (f"**∞, the right tip opened**: the {len(both)} cases both ran to the end of the count, by how many times sooner "
+               f"{UI} reached 2^{{{TIME_LOG2}}} generations (`bgolly`'s time ÷ {UI}'s)")
     hl = dd.wrap(heading, 10.5, Lr)
     for i, line in enumerate(hl):
-        x, y = Q(0, 16 + 13.5 * i)
+        x, y = Q(0, 16 + LEAD * i)
         tt.text(x, y, line, ang, size=10.5, fill=GREY)
-    f0 = 16 + 13.5 * len(hl) + 4
+    f0 = 16 + LEAD * len(hl) + 4
     # the swarm first, to know the frame's depth
     scratch = Svg(10)
     raw = dd.swarm(scratch, vals, xs, 0.0, r=3.2, gap=0.5)
@@ -593,24 +604,24 @@ def build():
     x, y = Q(xs(1.0) - 6, f0 + fh + 4 + 0.62 * 10)
     faster = sum(v > 1 for v in vals)
     tu, tg = statistics.median(c["t_ui"] for c in both), statistics.median(c["t_go"] for c in both)
-    note = (f"← `bgolly` faster in {len(both) - faster} · the window faster in {faster} → · the median {ratio(statistics.median(vals))}. "
-            f"Most of these runs fly to the end within a second in both programs (medians: the window {dd.num(tu, 2)} s, `bgolly` {dd.num(tg, 2)} s), "
-            f"so what is compared here is mostly how soon a run takes off.")
+    note = (f"← `bgolly` faster in {len(both) - faster} · {UI} faster in {faster} → · median {ratio(statistics.median(vals))}. "
+            f"Most reach the end within a second in both (medians: {UI} {dd.num(tu, 2)} s, `bgolly` {dd.num(tg, 2)} s), "
+            f"so this compares mostly how soon a run takes off.")
     yy0 = f0 + fh + 4 + 0.62 * 10 + 16
     for i, line in enumerate(dd.wrap(note, 10.5, Lr)):
-        x, y = Q(0, yy0 + 13.5 * i)
+        x, y = Q(0, yy0 + LEAD * i)
         tt.text(x, y, line, ang, size=10.5, fill=GREY)
-    ribbon_bottom = max(Q(0, yy0 + 13.5 * len(dd.wrap(note, 10.5, Lr)))[1], Q(Lr, yy0)[1])
+    ribbon_bottom = max(Q(0, yy0 + LEAD * len(dd.wrap(note, 10.5, Lr)))[1], Q(Lr, yy0)[1])
 
     # ---- the key, along the lower left edge beyond its ruler ----------------------------------------
     height = max(B[1] + 34, ribbon_bottom + 16)
     counts_e = {e: sum(c["engine"] == e for c in C) for e in fr.COLOUR}
     counts_k = {k_: sum(c["kind"] == k_ for c in C) for k_ in fr.SHAPES}
-    blocks = [("**The colour**: the engine that held the universe for most of the minute, or took it to the end of the count; "
-               "**the shape**: the kind of rule.", 10.5, 14.0, None, GREY)]
-    blocks += [(f"[[{e}]] ({counts_e[e]}): {fr.EXPLAIN[e]}", 10.5, 14.0, None, GREY, ("circle", fr.COLOUR[e])) for e in fr.COLOUR if counts_e[e]]
-    blocks += [(f"{fr.KIND_TEXT[k_].split(':')[0]} ({counts_k[k_]})", 10.5, 14.0, None, GREY, (fr.SHAPES[k_], MID)) for k_ in fr.SHAPES if counts_k[k_]]
-    blocks += [("Pink above the middle line: the window got further; grey below: `bgolly` did.", 10.5, 14.0, None, GREY)]
+    blocks = [(f"**Colour**: the engine that held the universe for most of the {SECS}, or took it to the end of the count; "
+               "**shape**: the kind of rule.", 10.5, LEAD, None, GREY)]
+    blocks += [(f"[[{e}]] ({counts_e[e]}): {EXPLAIN[e]}", 10.5, LEAD, None, GREY, ("circle", fr.COLOUR[e])) for e in fr.COLOUR if counts_e[e]]
+    blocks += [(f"{fr.KIND_TEXT[k_].split(':')[0]} ({counts_k[k_]})", 10.5, LEAD, None, GREY, (fr.SHAPES[k_], MID)) for k_ in fr.SHAPES if counts_k[k_]]
+    blocks += [(f"Pink above the middle line: {UI} got further; grey below: `bgolly` did.", 10.5, LEAD, None, GREY)]
     Ed = math.dist(L, B)
 
     def span_bl(g, size):
@@ -627,7 +638,7 @@ def build():
         if os.environ.get("DDFIG_DEBUG") != "1":
             raise dd.LayoutError(msg)
         print(msg, file=sys.stderr)
-    svg.save(OUT, height, title="bench-ui: GHL's window against bgolly, a minute a case, as a turned scatter")
+    svg.save(OUT, height, title=f"bench-ui: GHL-UI against bgolly, {SECS} a case, as a turned scatter")
     return dict(n=n, further=len(further), both=len(both), level=len(level), behind=len(behind), worst=(worst["pattern"], worst["ui"] / worst["go"]))
 
 
