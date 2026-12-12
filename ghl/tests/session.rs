@@ -573,7 +573,7 @@ fn overlays_come_with_the_frames() {
   let rule = Rule::named("B3/S23").unwrap();
   let g = soup(300, 200, 2, 35, 71);
   let view = View::cells(0, 0, 300, 200);
-  let custom: Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync> = Arc::new(|u, v| Layer { name: "custom".into(), marks: vec![Mark { rect: v.rect(), kind: 7, value: u.generation() }], text: vec![format!("{:?}", u.holder())] });
+  let custom: Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync> = Arc::new(|u, v| Layer { name: "custom".into(), marks: vec![Mark { rect: v.rect(), kind: 7, value: u.generation() }], text: vec![format!("{:?}", u.holder())], ..Default::default() });
   let overlays = vec![Overlay::BoundingBox, Overlay::CellTiles, Overlay::Nodes { level: 6 }, Overlay::Events, Overlay::Custom(custom)];
   let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view, overlays, ..Default::default() });
   s.step(5);
@@ -588,6 +588,10 @@ fn overlays_come_with_the_frames() {
   assert!(tiles.marks.len() >= 5 * 4, "{} tiles", tiles.marks.len());
   assert!(tiles.marks.iter().filter(|m| m.kind == 1 || m.kind == 2).count() >= 12, "tiles stepped in the last generation: {:?}", tiles.text);
   assert!(tiles.marks.iter().all(|m| m.rect.w == 64 && m.rect.x % 64 == 0));
+  // a stepped tile's value: the mask of its strips stepped, which add up to the legend's count
+  let strips: u32 = tiles.marks.iter().filter(|m| m.kind == 1 || m.kind == 2).map(|m| (m.value & 0xFFFF).count_ones()).sum();
+  assert!(tiles.marks.iter().filter(|m| m.kind == 1 || m.kind == 2).all(|m| m.value & 0xFFFF != 0), "a stepped tile with no strip stepped");
+  assert!(tiles.text[0].contains(&format!("({strips} strips)")), "{strips} strips in the masks: {:?}", tiles.text);
   // the quadtree's nodes of 64 cells: the view's lattice, each non-empty one with its ID
   let nodes = &f.layers[2];
   assert_eq!(nodes.marks.len(), 5 * 4);
@@ -747,4 +751,188 @@ fn a_memo_reclaimed_in_parts_keeps_the_universe() {
     in_parts += u.stats().reclaims_in_parts;
   }
   assert!(in_parts > 0, "the memo was reclaimed in parts");
+}
+
+/// The built-in overlay of the last sweep's outcomes marks the tiles in view that are not empty,
+/// each a hit or a miss, at the tiles' level; and every layer comes with the time it took.
+#[test]
+fn the_outcomes_come_as_an_overlay_and_every_layer_with_its_time() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(256, 256, 2, 35, 81);
+  let view = View::cells(0, 0, 256, 256);
+  let config = Config { regime: Some(Regime::HostRecursion), detect_cycles: false, ..Config::cpu() };
+  let s = Session::new(universe(&rule, &g, config), SessionConfig { view, overlays: vec![Overlay::Outcomes, Overlay::BoundingBox], ..Default::default() });
+  s.step(64);
+  let f = settled(&s);
+  assert_eq!(f.layers.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["outcomes", "bounding box"]);
+  let o = &f.layers[0];
+  assert!(!o.marks.is_empty(), "a soup's tiles are not empty: {:?}", o.text);
+  for m in &o.marks {
+    assert!(m.kind <= 1, "a hit or a miss: {m:?}");
+    assert_eq!((m.rect.w, m.rect.h), (1u64 << m.value, 1u64 << m.value), "a tile of the level it names: {m:?}");
+    assert_eq!((m.rect.x % (1 << m.value), m.rect.y % (1 << m.value)), (0, 0));
+  }
+  assert!(o.text[0].contains("hits"), "{:?}", o.text);
+  // the outcomes bring the state into the quadtree: they take time, and the frame's cut has it
+  assert!(!o.took.is_zero());
+  assert!(f.layers.iter().map(|l| l.took).sum::<Duration>() <= f.render);
+}
+
+/// A stride longer than a frame's interval is kept in the status with what it spent its time
+/// on: with a memo that has to be reclaimed again and again, a reclaim among them.
+#[test]
+fn a_long_stride_says_what_made_it_long() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(400, 400, 2, 35, 83);
+  let config = Config { regime: Some(Regime::HostRecursion), detect_cycles: false, host_memory_limit: 8 << 20, ..Config::cpu() };
+  let s = Session::new(universe(&rule, &g, config), SessionConfig { view: View::cells(0, 0, 400, 400), speed: Speed::Max, frame_interval: Duration::from_millis(2), ..Default::default() });
+  s.play();
+  let t = Instant::now();
+  let mut seen: Vec<ghl::live::LongStride> = Vec::new();
+  while t.elapsed() < Duration::from_secs(20) && !seen.iter().any(|l| l.parts.iter().any(|p| p.0 == ghl::Part::Reclaim)) {
+    std::thread::sleep(Duration::from_millis(20));
+    for l in s.status().long_strides {
+      if seen.last().is_none_or(|x| l.seq > x.seq) {
+        seen.push(l);
+      }
+    }
+  }
+  s.pause();
+  assert!(!seen.is_empty(), "no stride took longer than 2 ms");
+  assert!(seen.len() <= ghl::live::LONG_STRIDES || seen.windows(2).all(|w| w[1].seq > w[0].seq));
+  for l in &seen {
+    assert!(l.wall > Duration::from_millis(2), "{l:?}");
+    assert!(l.parts.windows(2).all(|w| w[0].1 >= w[1].1), "the longest part first: {l:?}");
+  }
+  let r = seen.iter().find(|l| l.parts.iter().any(|p| p.0 == ghl::Part::Reclaim)).expect("a long stride with a reclaim in it");
+  let took = r.parts.iter().find(|p| p.0 == ghl::Part::Reclaim).unwrap().1;
+  assert!(!took.is_zero(), "{r:?}");
+}
+
+/// The engines' trace comes as records once a front end asks for them, numbered in order, with
+/// their kinds; the lines are printed only where a variable asks for them.
+#[test]
+fn the_trace_comes_as_records() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(300, 300, 2, 35, 85);
+  let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view: View::cells(0, 0, 300, 300), speed: Speed::Max, ..Default::default() });
+  let _ = s.trace();
+  s.play();
+  let t = Instant::now();
+  let mut got = Vec::new();
+  while t.elapsed() < Duration::from_secs(10) && !got.iter().any(|r: &ghl::TraceRecord| matches!(r.kind, ghl::TraceKind::Trial | ghl::TraceKind::Stride | ghl::TraceKind::Flight)) {
+    std::thread::sleep(Duration::from_millis(50));
+    got.extend(s.trace());
+  }
+  s.pause();
+  // (the records are the process's: the other tests go on without them)
+  ghl::stop_records();
+  assert!(!got.is_empty(), "no record in 10 s of a soup played at full speed");
+  assert!(got.windows(2).all(|w| w[1].seq > w[0].seq && w[1].at >= w[0].at), "in order");
+  let r = got.iter().find(|r| matches!(r.kind, ghl::TraceKind::Trial | ghl::TraceKind::Stride | ghl::TraceKind::Flight)).expect("a record of the engines' races or strides");
+  assert!(!r.text.is_empty() && !r.thread.is_empty(), "{r:?}");
+}
+
+/// A race pause set on the session holds across changes of the frame interval; released, the
+/// pause follows the interval again.
+#[test]
+fn a_race_pause_set_on_the_session_holds_across_intervals() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(64, 64, 2, 35, 87);
+  let s = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig { view: View::cells(0, 0, 64, 64), frame_interval: Duration::from_millis(2), ..Default::default() });
+  let pause = |s: &Session| {
+    s.settle();
+    s.read(|u| u.race_pause())
+  };
+  assert_eq!(pause(&s), Duration::from_millis(8), "2 ms frames: the least pause");
+  s.set_race_pause(Some(Duration::from_millis(30)));
+  assert_eq!(pause(&s), Duration::from_millis(30));
+  s.set_frame_interval(Duration::from_millis(16));
+  assert_eq!(pause(&s), Duration::from_millis(30), "kept across a change of the interval");
+  s.set_race_pause(None);
+  assert_eq!(pause(&s), Duration::from_millis(16), "released: a frame's interval");
+}
+
+/// A run held on an engine goes to that engine alone, frame after frame the universe at its
+/// generation, until the hold is let go of; an engine the universe has not is refused with why.
+#[test]
+fn a_run_held_on_one_engine_stays_there() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(200, 160, 2, 35, 89);
+  let mut reference = Reference::new(&rule, &g);
+  let view = View::cells(-10, -10, 220, 180);
+  let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view, speed: Speed::PerSecond(400.0), frame_interval: Duration::from_millis(4), ..Default::default() });
+  let engines = s.engines();
+  let ok = |k: EngineKind| engines.iter().find(|e| e.0 == k).map(|e| e.1.is_ok());
+  assert_eq!((ok(EngineKind::Host), ok(EngineKind::HostCells)), (Some(true), Some(true)), "{engines:?}");
+  assert_eq!(ok(EngineKind::GpuSharedTile), Some(false), "no GPU in this universe: {engines:?}");
+  for k in [EngineKind::Host, EngineKind::HostCells] {
+    s.hold(Some(k));
+    s.play();
+    let t = Instant::now();
+    let mut seq = settled(&s).seq;
+    let mut frames = 0;
+    while t.elapsed() < Duration::from_millis(600) {
+      let Some(f) = s.frame_after(seq, Duration::from_millis(100)) else { continue };
+      seq = f.seq;
+      frames += 1;
+      assert_eq!(f.holder, k, "frame {} of a run held on {k:?}", f.seq);
+      if frames % 10 == 1 {
+        check(&f, &mut reference, &format!("held on {k:?}"));
+      }
+    }
+    s.pause();
+    let f = settled(&s);
+    check(&f, &mut reference, &format!("held on {k:?}, paused"));
+    let st = s.status();
+    assert_eq!((st.held, st.hold_refused.clone()), (Some(k), None));
+    assert!(frames >= 10, "{frames} frames held on {k:?}");
+  }
+  // an engine it has not: refused with why, and the hold stays
+  s.hold(Some(EngineKind::GpuSharedTile));
+  settled(&s);
+  let st = s.status();
+  assert_eq!(st.held, Some(EngineKind::HostCells));
+  let (k, why) = st.hold_refused.clone().expect("the hold refused");
+  assert_eq!(k, EngineKind::GpuSharedTile);
+  assert!(why.contains("GPU"), "{why}");
+  // let go of: no hold, and the run goes on from where it stood
+  s.hold(None);
+  s.step(7);
+  let f = settled(&s);
+  check(&f, &mut reference, "released");
+  assert_eq!((s.status().held, s.status().hold_refused), (None, None));
+}
+
+/// A session whose thread stops on a panic says so and why, and what waits on it gets an answer:
+/// `try_` calls an `Err`, the status the message, frames the last one; dropping it ends at once.
+#[test]
+fn a_session_that_stopped_says_so() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(64, 64, 2, 35, 93);
+  let view = View::cells(0, 0, 64, 64);
+  let boom: Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync> = Arc::new(|u, _| {
+    if u.generation() >= 3 {
+      panic!("an overlay that fails at generation {}", u.generation());
+    }
+    Layer::default()
+  });
+  let s = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig { view, overlays: vec![Overlay::Custom(boom)], ..Default::default() });
+  assert_eq!(s.try_read(|u| u.generation()), Ok(0));
+  assert!(s.stopped().is_none());
+  s.step(5);
+  let t = Instant::now();
+  while s.stopped().is_none() {
+    assert!(t.elapsed() < Duration::from_secs(10), "the session did not stop");
+    std::thread::sleep(Duration::from_millis(2));
+  }
+  let why = s.stopped().unwrap();
+  assert!(why.contains("an overlay that fails"), "{why}");
+  assert_eq!(s.try_read(|u| u.generation()), Err(ghl::live::Stopped(why.clone())));
+  assert!(s.try_with(|u| u.generation()).is_err());
+  assert!(s.try_settle().is_err());
+  assert_eq!(s.status().stopped, Some(why));
+  let _ = s.frame();
+  assert!(s.frame_after(u64::MAX - 1, Duration::from_millis(10)).is_none());
+  drop(s);
 }

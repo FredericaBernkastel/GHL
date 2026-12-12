@@ -51,6 +51,7 @@ pub use query::{Activity, EngineKind, EngineTime, Fingerprint, Flight, Gauges, M
 pub use rule::{Neighbourhood, Network, Pos, Rule};
 pub use sched::{Controller, Regime};
 pub use tile::{TileId, NONE};
+pub use trace::{start_records, stop_records, take_records, Part, TraceKind, TraceRecord, TRACE_RING};
 pub use tuning::{PlainCells, Racers, Tuning};
 pub use universe::{Config, Core, Engines, Interrupt, Root, Snapshot, Universe, RACE_SLICE};
 

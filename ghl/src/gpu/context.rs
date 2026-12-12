@@ -234,7 +234,7 @@ impl GpuContext {
     let latch = lost.clone();
     device.set_device_lost_callback(move |reason, msg| {
       latch.store(true, Ordering::SeqCst);
-      eprintln!("ghl: the GPU device was lost ({reason:?}): {msg}");
+      crate::trace::warn(format!("ghl: the GPU device was lost ({reason:?}): {msg}"));
     });
     let kernels = Kernels::open(&device, &info);
     Ok(GpuContext { device, queue, info, limits, trusted: true, scope: Arc::new(()), kernels, lost })
@@ -498,8 +498,8 @@ impl GpuContext {
       k.nanos.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
       k.made.fetch_add(1, Ordering::Relaxed);
     }
-    if std::env::var("GHL_GPU_TRACE").is_ok() {
-      eprintln!("gpu: kernel {label}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    if crate::trace::gpu_on() {
+      crate::trace::gpu_line(format!("gpu: kernel {label}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3));
     }
     Ok(p)
   }

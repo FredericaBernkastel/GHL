@@ -202,7 +202,7 @@ impl GpuCore {
     // what the driver compiled is kept for the next run from here on (a run that ends without
     // dropping its universe would lose it otherwise)
     if let Err(e) = core.ctx.save_kernels() {
-      eprintln!("ghl: the compiled kernels were not saved: {e}");
+      crate::trace::warn(format!("ghl: the compiled kernels were not saved: {e}"));
     }
     Ok(core)
   }
@@ -340,6 +340,8 @@ impl GpuCore {
   /// and counted first, and more of them than plain cells take in the time left (two
   /// microseconds a block or so) are not read back.
   pub(crate) fn lend(&mut self, host: &Engine, generation: u64, pause: Option<Duration>) -> Lent {
+    // (the state taken between the GPU's grid and the host's quadtree)
+    let _part = crate::trace::timed(crate::trace::Part::Conversion);
     if self.lent.is_some() {
       return Lent::No;
     }
@@ -361,8 +363,8 @@ impl GpuCore {
     }
     match got {
       Ok(blocks) => {
-        if std::env::var("GHL_GPU_TRACE").is_ok() {
-          eprintln!("gpu: grid lent to the host: {} live blocks of 64x64 gathered in {:.3} ms", blocks.len(), t0.elapsed().as_secs_f64() * 1e3);
+        if crate::trace::gpu_on() {
+          crate::trace::gpu_line(format!("gpu: grid lent to the host: {} live blocks of 64x64 gathered in {:.3} ms", blocks.len(), t0.elapsed().as_secs_f64() * 1e3));
         }
         self.lent = Some(generation);
         Lent::Yes(blocks)
@@ -373,6 +375,8 @@ impl GpuCore {
   /// The quadtree over the blocks of a grid that was lent, where its nodes are made by `until`
   /// (by what a block cost in the copies before, and then by the clock).
   pub(crate) fn lend_root(&mut self, host: &mut Engine, blocks: &Blocks, align: usize, until: Option<Instant>) -> Option<Root> {
+    // (the state taken between the GPU's grid and the host's quadtree)
+    let _part = crate::trace::timed(crate::trace::Part::Conversion);
     let t = Instant::now();
     if until.is_some_and(|u| t + Duration::from_secs_f64(blocks.len() as f64 * self.copy_per_block) > u) {
       return None;
@@ -597,9 +601,12 @@ impl GpuCore {
       let t = Instant::now();
       let nd = d.grown(&self.ctx, &self.kernels, room)?;
       *d = nd;
-      if std::env::var("GHL_GPU_TRACE").is_ok() {
-        self.ctx.wait();
-        eprintln!("gpu: grown to {:?} cells, room {room}: {:.3} ms", d.cells(), t.elapsed().as_secs_f64() * 1e3);
+      crate::trace::part(crate::trace::Part::GridGrowth, t.elapsed());
+      if crate::trace::gpu_on() {
+        if crate::trace::gpu_printing() {
+          self.ctx.wait();
+        }
+        crate::trace::gpu_line(format!("gpu: grown to {:?} cells, room {room}: {:.3} ms", d.cells(), t.elapsed().as_secs_f64() * 1e3));
       }
     }
     if d.margin() <= gens as i64 {
@@ -630,8 +637,9 @@ impl GpuCore {
     }
     let t1 = Instant::now();
     d.refresh(&self.ctx, &self.kernels);
-    if std::env::var("GHL_GPU_TRACE").is_ok() {
-      eprintln!("gpu: {gens} generations, last region {:?} of {}x{} tiles: record {:.3} ms, wait and flags {:.3} ms; {:?}", d.region(), d.ntx, d.nty, (t1 - t).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3, d.activity);
+    // (lines an epoch: printed, not recorded, as there are hundreds a second)
+    if crate::trace::gpu_printing() {
+      crate::trace::gpu_line(format!("gpu: {gens} generations, last region {:?} of {}x{} tiles: record {:.3} ms, wait and flags {:.3} ms; {:?}", d.region(), d.ntx, d.nty, (t1 - t).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3, d.activity));
     }
     let out = (bbox0, d.live_box(), t.elapsed());
     let (d_tiles, changed) = (d.activity.tiles, d.activity.changed);
@@ -639,8 +647,8 @@ impl GpuCore {
       (Some(a), Some(b)) => b.0 < a.0 || b.1 < a.1 || b.2 > a.2 || b.3 > a.3,
       _ => false,
     };
-    if std::env::var("GHL_GPU_TRACE").is_ok() {
-      eprintln!("gpu: variant {} ({}){}: {:.3} us a generation", variant, self.kernels.variant_name(variant), if trial { ", a trial" } else { "" }, out.2.as_secs_f64() * 1e6 / gens as f64);
+    if crate::trace::gpu_printing() {
+      crate::trace::gpu_line(format!("gpu: variant {} ({}){}: {:.3} us a generation", variant, self.kernels.variant_name(variant), if trial { ", a trial" } else { "" }, out.2.as_secs_f64() * 1e6 / gens as f64));
     }
     self.last_active = out.1.map(|b| ((b.2 - b.0) * (b.3 - b.1)) as f64).unwrap_or(0.0);
     let per = out.2.as_secs_f64() / gens as f64;
@@ -783,12 +791,14 @@ impl GpuCore {
   /// from the host's base tiles as the bit-planes they are; a grid beyond one binding goes in
   /// shards, from cells.
   fn upload_dense(&mut self, host: &Engine, root: Root, left: u64, gens: u64) -> Result<()> {
+    // (the state taken between the GPU's grid and the host's quadtree)
+    let _part = crate::trace::timed(crate::trace::Part::Conversion);
     self.lent = None;
-    let trace = std::env::var("GHL_GPU_TRACE").is_ok();
+    let trace = crate::trace::gpu_on();
     let t0 = Instant::now();
     let (x0, y0, x1, y1) = host.bbox(root.id, root.level, root.x, root.y).unwrap_or((root.x, root.y, root.x + 1, root.y + 1));
     if trace {
-      eprintln!("gpu: upload: bounding box {:.3} ms", t0.elapsed().as_secs_f64() * 1e3);
+      crate::trace::gpu_line(format!("gpu: upload: bounding box {:.3} ms", t0.elapsed().as_secs_f64() * 1e3));
     }
     let planes = self.rule.planes() as usize;
     let (bw, bh) = ((x1 - x0) as u64, (y1 - y0) as u64);
@@ -815,7 +825,7 @@ impl GpuCore {
     let t1 = Instant::now();
     let mut d = DenseGrid::new(&self.ctx, &self.kernels, w, h, gx0, gy0, None)?;
     if trace {
-      eprintln!("gpu: upload: grid of {w}x{h} cells {:.3} ms", t1.elapsed().as_secs_f64() * 1e3);
+      crate::trace::gpu_line(format!("gpu: upload: grid of {w}x{h} cells {:.3} ms", t1.elapsed().as_secs_f64() * 1e3));
     }
     let t2 = Instant::now();
     let geom = host.geom;
@@ -834,13 +844,15 @@ impl GpuCore {
       });
       if aligned {
         if trace {
-          eprintln!("gpu: upload: {} tiles packed {:.3} ms", pos.len() / 3, t2.elapsed().as_secs_f64() * 1e3);
+          crate::trace::gpu_line(format!("gpu: upload: {} tiles packed {:.3} ms", pos.len() / 3, t2.elapsed().as_secs_f64() * 1e3));
         }
         let t3 = Instant::now();
         d.scatter_tiles(&self.ctx, &self.kernels, side as u32, wpp as u32, &words, &pos, Some((x0, y0, x1, y1)));
         if trace {
-          self.ctx.wait();
-          eprintln!("gpu: upload: scatter {:.3} ms", t3.elapsed().as_secs_f64() * 1e3);
+          if crate::trace::gpu_printing() {
+            self.ctx.wait();
+          }
+          crate::trace::gpu_line(format!("gpu: upload: scatter {:.3} ms", t3.elapsed().as_secs_f64() * 1e3));
         }
         self.last_active = (bw * bh) as f64;
         self.state = State::Dense(d);
@@ -853,7 +865,7 @@ impl GpuCore {
     if trace {
       let (t, mut n) = (Instant::now(), 0u64);
       host.for_each_tile(root.id, root.level, root.x, root.y, &mut |_, _, _| n += 1);
-      eprintln!("gpu: upload: walking {n} tiles {:.3} ms", t.elapsed().as_secs_f64() * 1e3);
+      crate::trace::gpu_line(format!("gpu: upload: walking {n} tiles {:.3} ms", t.elapsed().as_secs_f64() * 1e3));
     }
     let (side, wpp) = (geom.side, geom.wpp);
     let rows_per_word = (32 / side).max(1);
@@ -904,13 +916,15 @@ impl GpuCore {
       }
     });
     if trace {
-      eprintln!("gpu: upload: tiles into rows {:.3} ms", t2.elapsed().as_secs_f64() * 1e3);
+      crate::trace::gpu_line(format!("gpu: upload: tiles into rows {:.3} ms", t2.elapsed().as_secs_f64() * 1e3));
     }
     let t3 = Instant::now();
     d.write_rows(&self.ctx, (y0 - gy0) as u32 + 1, &data, Some((x0, y0, x1, y1)));
     if trace {
-      self.ctx.wait();
-      eprintln!("gpu: upload: write {:.3} ms", t3.elapsed().as_secs_f64() * 1e3);
+      if crate::trace::gpu_printing() {
+        self.ctx.wait();
+      }
+      crate::trace::gpu_line(format!("gpu: upload: write {:.3} ms", t3.elapsed().as_secs_f64() * 1e3));
     }
     self.last_active = (bw * bh) as f64;
     self.state = State::Dense(d);
@@ -1077,11 +1091,12 @@ impl GpuCore {
   }
 
   /// The outcome of the windows of the sweep that would run now, from the GPU's tables.
-  pub fn outcomes(&self, rect: Rect) -> Option<Vec<crate::inspect::Outcome>> {
+  /// Hit, miss or empty per tile of the grid's level that `rect` touches, and that level.
+  pub fn outcomes(&self, rect: Rect) -> Option<(u32, Vec<crate::inspect::Outcome>)> {
     self.ctx.quietly(None, || self.outcomes_in(rect))
   }
 
-  fn outcomes_in(&self, rect: Rect) -> Option<Vec<crate::inspect::Outcome>> {
+  fn outcomes_in(&self, rect: Rect) -> Option<(u32, Vec<crate::inspect::Outcome>)> {
     let State::Ids(g) = &self.state else { return None };
     let memo = self.memo.as_ref()?;
     let all = g.read_a(&self.ctx);
@@ -1097,7 +1112,8 @@ impl GpuCore {
     }
     let table = memo.read_slots(&self.ctx, 0, 1u64 << memo.node_log2);
     let mask = (1u32 << memo.node_log2) - 1;
-    Some(
+    Some((
+      g.lt,
       keys
         .iter()
         .map(|k| {
@@ -1110,7 +1126,7 @@ impl GpuCore {
           }
         })
         .collect(),
-    )
+    ))
   }
 
   /// Occupancy and probe lengths of the GPU table's entries of `level`.
@@ -1228,6 +1244,7 @@ impl GpuCore {
 }
 
 fn sharded_to_host(ctx: &GpuContext, s: &shard::ShardedGrid, host: &mut Engine, align: usize) -> Root {
+  let _part = crate::trace::timed(crate::trace::Part::Conversion);
   let g = s.download(ctx);
   let al = 1i64 << align;
   let (ax, ay) = (s.x0.div_euclid(al) * al, s.y0.div_euclid(al) * al);
@@ -1345,6 +1362,7 @@ pub(crate) enum Lent {
 }
 
 fn dense_to_host(ctx: &GpuContext, k: &DenseKernels, bufs: &mut Option<brute::Gather>, d: &DenseGrid, host: &mut Engine, align: usize) -> Root {
+  let _part = crate::trace::timed(crate::trace::Part::Conversion);
   // the rectangle where cells may be live, not the grid with the room around it
   let Some((x0, y0, x1, y1)) = d.live_box() else {
     return Root { id: host.empty(align + 2), level: align + 2, x: 0, y: 0 };
@@ -1354,8 +1372,8 @@ fn dense_to_host(ctx: &GpuContext, k: &DenseKernels, bufs: &mut Option<brute::Ga
     if let Ok(blocks) = dense_blocks(ctx, k, bufs, d, usize::MAX) {
       let t1 = Instant::now();
       let root = blocks_root(host, &blocks, align, None).expect("no time limit");
-      if std::env::var("GHL_GPU_TRACE").is_ok() {
-        eprintln!("gpu: grid to the host: {} live blocks of 64x64 gathered in {:.3} ms, their nodes in {:.3} ms", blocks.len(), (t1 - t0).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3);
+      if crate::trace::gpu_on() {
+        crate::trace::gpu_line(format!("gpu: grid to the host: {} live blocks of 64x64 gathered in {:.3} ms, their nodes in {:.3} ms", blocks.len(), (t1 - t0).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3));
       }
       return root;
     }
@@ -1408,8 +1426,8 @@ fn dense_to_host(ctx: &GpuContext, k: &DenseKernels, bufs: &mut Option<brute::Ga
     }
     let (n, t2) = (nodes.len(), Instant::now());
     let (id, level, x, y) = host.root_from_blocks(nodes, align);
-    if std::env::var("GHL_GPU_TRACE").is_ok() {
-      eprintln!("gpu: grid to the host: {} words read in {:.3} ms, {n} nodes of 64x64 in {:.3} ms, the root in {:.3} ms", words.len(), (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3);
+    if crate::trace::gpu_on() {
+      crate::trace::gpu_line(format!("gpu: grid to the host: {} words read in {:.3} ms, {n} nodes of 64x64 in {:.3} ms, the root in {:.3} ms", words.len(), (t1 - t0).as_secs_f64() * 1e3, (t2 - t1).as_secs_f64() * 1e3, t2.elapsed().as_secs_f64() * 1e3));
     }
     return Root { id, level, x, y };
   }
@@ -1528,9 +1546,11 @@ impl Core {
       let g = self.gpu.as_mut().unwrap();
       let t = Instant::now();
       g.upload_dense(&self.host, root, left, gens.min(left).max(1))?;
-      if std::env::var("GHL_GPU_TRACE").is_ok() {
-        g.ctx.wait();
-        eprintln!("gpu: upload {:.3} ms", t.elapsed().as_secs_f64() * 1e3);
+      if crate::trace::gpu_on() {
+        if crate::trace::gpu_printing() {
+          g.ctx.wait();
+        }
+        crate::trace::gpu_line(format!("gpu: upload {:.3} ms", t.elapsed().as_secs_f64() * 1e3));
       }
     }
     let gen0 = self.generation;

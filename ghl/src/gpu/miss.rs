@@ -590,8 +590,8 @@ impl MissPath {
     let Some((cols, atlas_ww, atlas_h)) = atlas_layout(cap, side, group, ctx.max_groups()) else {
       return Err(Error::Gpu("the miss path's atlas exceeds one dispatch".into()));
     };
-    if std::env::var("GHL_GPU_TRACE").is_ok() {
-      eprintln!("gpu: miss path: waves of {cap}, an atlas of {cols} windows of {side} a row, {atlas_ww} groups by {atlas_h} rows");
+    if crate::trace::gpu_on() {
+      crate::trace::gpu_line(format!("gpu: miss path: waves of {cap}, an atlas of {cols} windows of {side} a row, {atlas_ww} groups by {atlas_h} rows"));
     }
     let mut work_off = vec![0u32; top + 1];
     let mut s9_off = vec![0u32; top + 1];

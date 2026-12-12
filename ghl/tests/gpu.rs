@@ -631,3 +631,89 @@ fn a_huge_universe_runs_in_the_memo_regime() {
   assert!(s.engines.iter().any(|e| e.0 == ghl::EngineKind::GpuMemo), "engines {:?}", s.engines.iter().map(|e| e.0).collect::<Vec<_>>());
   assert_eq!(u.fingerprint(), host.fingerprint());
 }
+
+/// A session's run held on the GPU's shared-tile kernel stays on the GPU, and the state it ends
+/// at is the host's; held on the recursion after it, the GPU gives the state back.
+#[test]
+fn a_run_held_on_the_gpu_stays_there() {
+  use ghl::live::{Session, SessionConfig, Speed, View};
+  use ghl::EngineKind;
+  use std::time::{Duration, Instant};
+  let Ok(ctx) = ghl::GpuContext::new() else {
+    eprintln!("no GPU, skipping");
+    return;
+  };
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(500, 400, 2, 91);
+  let mut u = Universe::with_gpu(rule.clone(), Config { calibrate: false, detect_cycles: false, ..Config::default() }, ctx).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  let s = Session::new(u, SessionConfig { view: View::cells(0, 0, 500, 400), speed: Speed::Max, frame_interval: Duration::from_millis(2), ..Default::default() });
+  let engines = s.engines();
+  assert!(engines.iter().filter(|e| e.0.on_gpu()).all(|e| e.1.is_ok()), "{engines:?}");
+  for (k, on_gpu) in [(EngineKind::GpuSharedTile, true), (EngineKind::Host, false)] {
+    s.hold(Some(k));
+    s.settle();
+    s.play();
+    let t = Instant::now();
+    let mut seq = s.frame().seq;
+    let mut frames = 0;
+    while t.elapsed() < Duration::from_millis(800) {
+      let Some(f) = s.frame_after(seq, Duration::from_millis(250)) else { continue };
+      seq = f.seq;
+      frames += 1;
+      assert_eq!(f.holder.on_gpu(), on_gpu, "frame {} of a run held on {k:?}: held by {:?}", f.seq, f.holder);
+    }
+    s.pause();
+    s.settle();
+    // (a few frames are enough to tell who held the run; a machine busy with a build beside the
+    // tests makes fewer than the display's pace)
+    assert!(frames >= 4, "{frames} frames held on {k:?}");
+    assert_eq!(s.status().held, Some(k));
+    let (at, fp) = s.with(|u| (u.generation(), u.fingerprint()));
+    assert_eq!(fp, host_run(&rule, &g, (0, 0), at), "held on {k:?}: the state at generation {at}");
+  }
+}
+
+/// The nodes overlay syncs the host every frame while the engines race: a trial of the recursion
+/// against the GPU whose copy was under way ends with the GPU's reign, and the universe keeps the
+/// engine it flies with. (Once the trial launched the recursion as a challenger after the strides
+/// had sent it out as the king; the engine was lost, the session thread panicked on a root that was
+/// not in its engine, and a window that waited on the session hung: the instrument costs of
+/// 2026-12-13.)
+#[test]
+fn a_racing_universe_synced_every_frame_keeps_its_engine() {
+  use ghl::live::{Overlay, Session, SessionConfig, Speed, View};
+  use std::time::{Duration, Instant};
+  let Ok(ctx) = ghl::GpuContext::new() else {
+    eprintln!("no GPU, skipping");
+    return;
+  };
+  let (g, rule) = load("presets/hutton32b_8bit_counter.rle");
+  let mut u = Universe::with_gpu(rule.clone(), Config { calibrate: false, ..Config::default() }, ctx).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  let b = u.bounding_box().unwrap();
+  let s = std::sync::Arc::new(Session::new(u, SessionConfig { view: View::cells(b.x - 32, b.y - 32, b.w as u32 + 64, b.h as u32 + 64), speed: Speed::Max, frame_interval: Duration::from_millis(2), overlays: vec![Overlay::Nodes { level: 6 }], ..Default::default() }));
+  // a look that must be answered within 10 s: a session thread that died answers none (the
+  // thread that asked is left waiting; the test fails rather than hangs)
+  let answered = |s: &std::sync::Arc<Session>| {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let s = s.clone();
+    std::thread::spawn(move || {
+      let _ = tx.send(s.read(|u| u.generation()));
+    });
+    rx.recv_timeout(Duration::from_secs(10)).ok()
+  };
+  s.play();
+  let t = Instant::now();
+  let mut seq = 0;
+  while t.elapsed() < Duration::from_secs(3) {
+    if let Some(f) = s.frame_after(seq, Duration::from_millis(100)) {
+      seq = f.seq;
+    }
+    assert!(answered(&s).is_some(), "the session stopped answering after {:?}", t.elapsed());
+  }
+  s.pause();
+  let at = answered(&s).expect("the session answers after the run");
+  let fp = s.with(|u| u.fingerprint());
+  assert_eq!(fp, host_run(&rule, &g, (0, 0), at), "the state at generation {at}");
+}

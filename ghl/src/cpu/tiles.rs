@@ -335,14 +335,15 @@ impl Tiles {
     &self.rows[b..b + T]
   }
   /// The tiles stepped in the last generation, for introspection: each one's tile coordinates, the
-  /// strips stepped (of sixteen) and the mask of the strips whose cells changed against two
-  /// generations before.
+  /// strips stepped (of sixteen, a bit each, the top strip the lowest bit) and the mask of the
+  /// strips whose cells changed against two generations before.
   pub fn last_generation(&self) -> Vec<((i32, i32), u32, u16)> {
     self.next.iter().zip(&self.flags).map(|(&t, &f)| (self.pos[t as usize], (f >> 48) as u32, self.mask[t as usize])).collect()
   }
   /// The tiles whose coordinates lie in `[tx0, tx1) × [ty0, ty1)`, for introspection: each one's
-  /// coordinates, what its last step did if it was stepped in the last generation (strips
-  /// stepped, mask of the strips that changed), and whether the next generation steps it.
+  /// coordinates, what its last step did if it was stepped in the last generation (the mask of
+  /// the strips stepped, the mask of the strips that changed), and whether the next generation
+  /// steps it.
   #[allow(clippy::type_complexity)]
   pub fn tiles_in(&self, tx0: i64, ty0: i64, tx1: i64, ty1: i64) -> Vec<((i32, i32), Option<(u32, u16)>, bool)> {
     let inside = |p: (i32, i32)| (p.0 as i64) >= tx0 && (p.0 as i64) < tx1 && (p.1 as i64) >= ty0 && (p.1 as i64) < ty1;
@@ -1085,7 +1086,7 @@ impl Tiles {
     for (i, &t) in active.iter().enumerate() {
       let f = self.flags[i] as u32;
       self.mask[t as usize] = (self.flags[i] >> 32) as u16;
-      self.strip_gens += self.flags[i] >> 48;
+      self.strip_gens += (self.flags[i] >> 48).count_ones() as u64;
       self.mask_round[t as usize] = self.round;
       self.pop[t as usize * 2 + (self.cur ^ 1)] = POP_STALE;
       // (the flags compare the rows written with those they overwrote: rows that came out as they
@@ -1283,7 +1284,8 @@ impl Acc {
     };
     let any = (self.mask != 0) as u32;
     let flags = bits(self.ch_all, self.ch_top, self.ch_bottom) | any << 8 | bits(self.lv_all, self.lv_top, self.lv_bottom) << LIVE_SHIFT;
-    flags as u64 | (self.mask as u64) << 32 | (need.count_ones() as u64) << 48
+    debug_assert!(need < 1 << 16, "sixteen strips");
+    flags as u64 | (self.mask as u64) << 32 | (need as u64) << 48
   }
 }
 
