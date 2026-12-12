@@ -195,7 +195,8 @@ def build(source, width):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--width', type=int, default=50, help='common block width in em, even (default 50)')
+    ap.add_argument('--width', type=int, default=52, help='common block width in em, even (default 52: the widest '
+                    'row is 51.2 em on a 100%% screen, where text is widest)')
     args = ap.parse_args()
     section_tex = build(SOURCE.read_text(encoding='utf-8'), args.width)
     cur = README.read_text(encoding='utf-8')
