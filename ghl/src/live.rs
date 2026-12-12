@@ -176,7 +176,10 @@ pub struct Frame {
   /// the frame's cells on the front end's device, where the session was given one and the view
   /// is of single cells ([`SessionConfig::frame_device`]): `pixels` is then empty, and nothing was
   /// cut cell by cell. Draw it with [`crate::frame_wgsl`], submitted on the device's queue before
-  /// the frame is let go of ([`crate::gpu::frames`] says why)
+  /// the frame is let go of ([`crate::gpu::frames`] says why). A zoomed-out view's frame comes on
+  /// the device as well where [`SessionConfig::blocks_on_device`] asks for it and the GPU holds
+  /// the state: its layout is then [`crate::gpu::frames::FrameLayout::Blocks`], its pixels the
+  /// kind (counts or colours) the frame would have had, empty
   #[cfg(feature = "gpu")]
   pub gpu: Option<crate::gpu::frames::GpuFrame>,
   /// the generations since the frame before, counted per cell, where the session was asked for
@@ -213,6 +216,11 @@ pub struct Status {
   pub races: crate::Races,
   /// the GPU's engines: there, being compiled, or why not
   pub gpu: GpuState,
+  /// what the session does beside its strides that takes a visible time, for a front end to show
+  /// (a spinner with its text): the GPU's kernels being compiled, a race in the background, a
+  /// reclaim in parts, the memo's tables made larger ahead of need, the recursion catching up with
+  /// content new to it ([`crate::Activity`]); empty when nothing is
+  pub background: Vec<crate::Activity>,
 }
 
 /// Where a session's GPU engines stand.
@@ -254,6 +262,13 @@ pub struct SessionConfig {
   /// ([`crate::GpuContext::from_device`]), so that the frames of its state are copies made on it
   #[cfg(feature = "gpu")]
   pub frame_device: Option<crate::GpuContext>,
+  /// with a frame device, zoomed-out frames are made on it as well where the GPU holds the state:
+  /// their blocks reduced from its grid ([`Universe::device_blocks`], [`Frame::gpu`] of layout
+  /// [`crate::gpu::frames::FrameLayout::Blocks`]), so that the state stays on the GPU and a race in
+  /// the background goes on, where a frame cut on the host carried the whole state to the host's
+  /// quadtree every frame. Off by default: a front end that draws such frames turns it on
+  #[cfg(feature = "gpu")]
+  pub blocks_on_device: bool,
   /// the priority of the session's thread, and of the threads its strides wait for
   pub priority: Priority,
   /// how many of the session's threads may run raised at once, its own included ([`RaisedCap`]:
@@ -358,6 +373,8 @@ impl Default for SessionConfig {
       race_pause: None,
       #[cfg(feature = "gpu")]
       frame_device: None,
+      #[cfg(feature = "gpu")]
+      blocks_on_device: false,
       // (`GHL_PRIORITY`, where it is set, for runs that compare the priorities: [`Priority::named`])
       priority: std::env::var("GHL_PRIORITY").ok().and_then(|p| Priority::named(p.trim())).unwrap_or_default(),
       raised_cap: RaisedCap::Off,
@@ -384,6 +401,12 @@ enum Cmd {
   Palette(Option<Vec<[f32; 3]>>),
   Blend(bool),
   With(Box<dyn FnOnce(&mut Universe) + Send>),
+  /// a look at the universe that changes nothing ([`Session::read`])
+  Read(Box<dyn FnOnce(&Universe) + Send>),
+  /// one that waits for a recursion in flight to be home ([`Session::read_when_home`])
+  ReadHome(Box<dyn FnOnce(&Universe) + Send>),
+  /// a change of the universe's engines or limits that leaves its cells as they are: not an edit
+  Engines(Box<dyn FnOnce(&mut Universe) + Send>),
   /// answered once nothing is left to do of what was asked before, and a frame shows it
   Settle(mpsc::Sender<()>),
   Quit,
@@ -396,6 +419,8 @@ struct Shared {
   frame: Mutex<Arc<Frame>>,
   frame_cv: Condvar,
   status: Mutex<Status>,
+  /// the GPU's kernels being compiled ([`Session::attach_gpu`]): since when, and the rule's gates
+  compiling: Mutex<Option<(Instant, Option<usize>)>>,
   /// when a view was asked for that no frame shows yet (nanoseconds since `epoch`, 0: none)
   view_asked: AtomicU64,
   /// a stride is running, and may be interrupted for a view
@@ -455,7 +480,7 @@ impl Session {
       blend: None,
     };
     let gpu = if universe.has_gpu() { GpuState::Ready { seconds: 0.0 } } else { GpuState::None };
-    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu };
+    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new() };
     let shared = Arc::new(Shared {
       queue: Mutex::new(VecDeque::new()),
       wake: Condvar::new(),
@@ -463,6 +488,7 @@ impl Session {
       frame: Mutex::new(Arc::new(first)),
       frame_cv: Condvar::new(),
       status: Mutex::new(status),
+      compiling: Mutex::new(None),
       view_asked: AtomicU64::new(0),
       striding: AtomicBool::new(false),
       view_grace: AtomicBool::new(false),
@@ -504,29 +530,46 @@ impl Session {
   /// ([`crate::GpuContext::kernel_cache`]). [`Status::gpu`] says where it stands.
   #[cfg(feature = "gpu")]
   pub fn attach_gpu(&self, ctx: Option<crate::GpuContext>) {
-    let (rule, config) = self.with(|u| (u.rule(), u.config()));
+    let (rule, config) = self.read(|u| (u.rule(), u.config()));
     self.shared.status.lock().unwrap().gpu = GpuState::Compiling;
+    *self.shared.compiling.lock().unwrap() = Some((Instant::now(), rule.network().map(|n| n.gates().len())));
     let sh = self.shared.clone();
     let spawned = std::thread::Builder::new().name("ghl-kernels".into()).spawn(move || {
       let t = Instant::now();
+      // (`GHL_KERNEL_DELAY_MS`: a compile that takes this long more, to see a front end's report
+      // of it where the driver's own cache makes it quick)
+      if let Some(ms) = std::env::var("GHL_KERNEL_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
+      }
       match ctx.map_or_else(crate::GpuContext::new, Ok).and_then(|c| crate::gpu::GpuCore::new(c, &rule, &config)) {
         Ok(gpu) => {
           let seconds = t.elapsed().as_secs_f64();
           let done = sh.clone();
           sh.send(
-            Cmd::With(Box::new(move |u| {
+            Cmd::Engines(Box::new(move |u| {
               u.attach_gpu(gpu);
               done.status.lock().unwrap().gpu = GpuState::Ready { seconds };
+              *done.compiling.lock().unwrap() = None;
             })),
             false,
           );
         }
-        Err(e) => sh.status.lock().unwrap().gpu = GpuState::Failed(e.to_string()),
+        Err(e) => {
+          sh.status.lock().unwrap().gpu = GpuState::Failed(e.to_string());
+          *sh.compiling.lock().unwrap() = None;
+        }
       }
     });
     if let Err(e) = spawned {
       self.shared.status.lock().unwrap().gpu = GpuState::Failed(e.to_string());
+      *self.shared.compiling.lock().unwrap() = None;
     }
+  }
+
+  /// The bytes the host's memo may hold ([`crate::Config::host_memory_limit`]; 8 GB unless the
+  /// universe was made with another): from the next stride on ([`Universe::set_host_memory_limit`]).
+  pub fn set_host_memory_limit(&self, bytes: u64) {
+    self.send(Cmd::Engines(Box::new(move |u| u.set_host_memory_limit(bytes))), false);
   }
 
   pub fn play(&self) {
@@ -612,7 +655,10 @@ impl Session {
   }
 
   /// Run `f` with the universe on the session's thread, between two strides, and wait for it:
-  /// saving a file, reading statistics, anything this interface has no command for.
+  /// anything this interface has no command for that may change the universe. It counts as an
+  /// edit: the stride in progress is cut short for it, a pace of generations a second starts its
+  /// clock again, and a paused session warms its engines again. To read (the bounding box,
+  /// statistics, saving a file) use [`Session::read`], which is none of these.
   pub fn with<R: Send + 'static>(&self, f: impl FnOnce(&mut Universe) -> R + Send + 'static) -> R {
     let (tx, rx) = mpsc::channel();
     self.send(
@@ -620,6 +666,40 @@ impl Session {
         let _ = tx.send(f(u));
       })),
       true,
+    );
+    rx.recv().expect("the session's thread")
+  }
+
+  /// Read the universe on the session's thread and wait for it: `f` gets it as it stands between
+  /// two strides (the stride in progress ends first, at its frame's deadline at the latest), and
+  /// nothing of the session's course changes: the stride is not cut short, a pace of generations a
+  /// second keeps its clock (a read every quarter of a second restarted a pace of 4 generations a
+  /// second before it ran one, through [`Session::with`]), and the engines' pace and races go on.
+  pub fn read<R: Send + 'static>(&self, f: impl FnOnce(&Universe) -> R + Send + 'static) -> R {
+    let (tx, rx) = mpsc::channel();
+    self.send(
+      Cmd::Read(Box::new(move |u| {
+        let _ = tx.send(f(u));
+      })),
+      false,
+    );
+    rx.recv().expect("the session's thread")
+  }
+
+  /// [`Session::read`] for a look that can wait: while the recursion is out in flight with the
+  /// state, `f` is called at its next time home (after a landing the session shows, a pause),
+  /// and no step is given up for it. A read of the quadtree through [`Session::read`] brings the
+  /// recursion home within a frame, at the cost of the step it is in: one every quarter of a
+  /// second (a front end's box of the live cells) let no step longer than that land but through
+  /// what its attempts left in the memo. What a front end asks again and again goes through
+  /// here; the caller's thread waits for as long as the step takes.
+  pub fn read_when_home<R: Send + 'static>(&self, f: impl FnOnce(&Universe) -> R + Send + 'static) -> R {
+    let (tx, rx) = mpsc::channel();
+    self.send(
+      Cmd::ReadHome(Box::new(move |u| {
+        let _ = tx.send(f(u));
+      })),
+      false,
     );
     rx.recv().expect("the session's thread")
   }
@@ -699,7 +779,11 @@ struct Sim {
   origin: Snapshot,
   origin_gen: u64,
   origin_dirty: bool,
+  /// the generations of the steps asked for that are left, and the generation they end at
+  /// (while any are left): the count follows from where the universe stands, since a read
+  /// between two strides can bring the recursion home with generations no stride reported
   pending: u64,
+  step_end: u64,
   /// the state or the view changed since the last frame
   dirty: bool,
   /// when the next stride of a paced speed is due
@@ -718,7 +802,16 @@ struct Sim {
   win_start: Instant,
   win_gens: u64,
   win_frames: u64,
+  /// the generation the window's count stands at (a recursion in flight lands generations no
+  /// report holds, when something brings it home: the count goes by where the universe stands)
+  gen_seen: u64,
+  /// looks at the universe that wait for a recursion in flight to be home
+  /// ([`Session::read_when_home`])
+  reads: Vec<Box<dyn FnOnce(&Universe) + Send>>,
   rate: f64,
+  /// when the generation last advanced, and to what: the last half second's, three at the least
+  /// ([`Sim::rate_now`])
+  advanced: VecDeque<(Instant, u64)>,
   frame_rate: f64,
   last_report: (u64, Duration, Option<EngineKind>),
   population: u64,
@@ -730,6 +823,9 @@ struct Sim {
   /// got ready when nothing else is asked for
   cold: bool,
   /// frames on the front end's device
+  /// zoomed-out frames on the frame device ([`SessionConfig::blocks_on_device`])
+  #[cfg(feature = "gpu")]
+  blocks_on_device: bool,
   #[cfg(feature = "gpu")]
   frames: Option<crate::gpu::frames::FrameStore>,
 }
@@ -739,6 +835,9 @@ impl Sim {
     let origin = u.snapshot();
     let now = Instant::now();
     u.set_race_pause(config.race_pause.unwrap_or_else(|| race_pause_of(config.frame_interval)));
+    // (frame after frame, and the quadtree read only for a frame of new generations: the
+    // recursion's steps run to their ends across the strides)
+    u.set_flight_across_calls(true);
     Sim {
       origin_gen: origin.generation,
       origin,
@@ -754,6 +853,7 @@ impl Sim {
       palette: config.palette,
       blend: config.blend,
       pending: 0,
+      step_end: 0,
       dirty: true,
       due: now,
       clock: (now, 0),
@@ -765,7 +865,10 @@ impl Sim {
       render_avg: Duration::ZERO,
       win_start: now,
       win_gens: 0,
+      gen_seen: 0,
+      reads: Vec::new(),
       win_frames: 0,
+      advanced: VecDeque::new(),
       rate: 0.0,
       frame_rate: 0.0,
       last_report: (0, Duration::ZERO, None),
@@ -774,6 +877,8 @@ impl Sim {
       interrupts: 0,
       waiters: Vec::new(),
       cold: true,
+      #[cfg(feature = "gpu")]
+      blocks_on_device: config.blocks_on_device,
       #[cfg(feature = "gpu")]
       frames: config.frame_device.and_then(|c| crate::gpu::frames::FrameStore::new(c).ok()),
     }
@@ -807,6 +912,7 @@ impl Sim {
           self.publish();
         }
       }
+      self.reads_home();
       self.report();
       if self.pending == 0 && !self.dirty {
         for w in self.waiters.drain(..) {
@@ -817,7 +923,21 @@ impl Sim {
         self.idle();
       }
     }
+    // (who waits for a look is answered before the session ends)
+    for f in std::mem::take(&mut self.reads) {
+      f(&self.u);
+    }
     self.u
+  }
+
+  /// The looks that waited for the recursion to be home, once it is: after a frame that showed
+  /// its landing, after a pause.
+  fn reads_home(&mut self) {
+    if !self.reads.is_empty() && !self.u.flying() {
+      for f in std::mem::take(&mut self.reads) {
+        f(&self.u);
+      }
+    }
   }
 
   /// Carry out the commands queued; with `wait`, sleep until one comes or the time is over.
@@ -851,13 +971,27 @@ impl Sim {
           }
         }
         Cmd::Pause => {
-          // a long step stops where it is: the generations it has not run are dropped
+          // a long step stops where it is: the generations it has not run are dropped (the
+          // recursion comes home from its flight, with what it landed since the last frame)
+          let before = self.u.generation();
+          self.u.rest();
+          self.dirty |= self.u.generation() != before;
+          self.count_generations();
           self.running = false;
           self.pending = 0;
         }
         Cmd::Step(n) => {
+          if self.running {
+            // (the steps count from where the run stands)
+            let before = self.u.generation();
+            self.u.rest();
+            self.dirty |= self.u.generation() != before;
+            self.count_generations();
+          }
           self.running = false;
-          self.pending = self.pending.saturating_add(n);
+          let at = self.u.generation();
+          self.step_end = if self.pending > 0 { self.step_end } else { at }.saturating_add(n);
+          self.pending = self.step_end.saturating_sub(at);
         }
         Cmd::Speed(s) => {
           if s != self.speed {
@@ -941,6 +1075,16 @@ impl Sim {
           self.edited();
           self.cold = true;
         }
+        // (neither is an edit: the paced clock goes on, and nothing is warmed again)
+        Cmd::Read(f) => f(&self.u),
+        Cmd::ReadHome(f) => {
+          if self.u.flying() {
+            self.reads.push(f);
+          } else {
+            f(&self.u);
+          }
+        }
+        Cmd::Engines(f) => f(&mut self.u),
         Cmd::Settle(tx) => self.waiters.push(tx),
         Cmd::Quit => self.quit = true,
       }
@@ -980,6 +1124,17 @@ impl Sim {
   /// A stride, if one is due. Returns whether anything ran.
   fn work(&mut self) -> bool {
     let now = Instant::now();
+    if self.pending > 0 {
+      // what is left of the steps, from where the universe stands. (Counted down by what the
+      // strides reported, a step ran past its end by every generation a landing between two
+      // strides brought: 2216 of them on the counter's run to 2^20, the lead of a recursion that
+      // had just become king in flight.)
+      self.pending = self.step_end.saturating_sub(self.u.generation());
+      if self.pending == 0 {
+        self.dirty = true;
+        self.count_generations();
+      }
+    }
     let rep = if self.pending > 0 {
       self.keep_origin();
       // the steps asked for, in strides that fill a frame as at full speed, up to what is left of
@@ -1052,11 +1207,16 @@ impl Sim {
     };
     let Some(rep) = rep else { return false };
     if self.pending > 0 {
-      self.pending -= rep.generations.min(self.pending);
+      self.pending = self.step_end.saturating_sub(self.u.generation());
     }
-    if rep.generations > 0 {
+    if rep.generations > 0 || self.u.generation() != self.gen_seen {
       self.dirty = true;
-      self.win_gens += rep.generations;
+      self.count_generations();
+      let now = Instant::now();
+      self.advanced.push_back((now, self.u.generation()));
+      while self.advanced.len() > 3 && self.advanced.front().is_some_and(|a| now.duration_since(a.0) > Duration::from_millis(500)) {
+        self.advanced.pop_front();
+      }
       self.last_report = (rep.generations, rep.wall, rep.by_engine.iter().max_by_key(|e| e.1.generations).map(|e| e.0));
     }
     if rep.held && self.running {
@@ -1072,8 +1232,13 @@ impl Sim {
   }
 
   /// The time a frame leaves for strides: what the frame's cutting takes comes off the interval.
+  /// Where the cut takes more than half the interval (a frame cut cell by cell on this thread, of
+  /// a large view), the strides get as long as the cut, up to the interval: a quarter of an
+  /// interval a frame left them a sixth of the time and less (a cut of 2.2 ms on frames of 2 ms
+  /// played 2^10 generations a frame, research/logs/2026-12-10/homework).
   fn frame_budget(&self) -> Duration {
-    self.interval.saturating_sub(self.render_avg + Duration::from_micros(60)).max(self.interval / 4)
+    let floor = if self.render_avg > self.interval / 2 { self.render_avg.min(self.interval) } else { self.interval / 4 };
+    self.interval.saturating_sub(self.render_avg + Duration::from_micros(60)).max(floor)
   }
 
   /// One stride with the bookkeeping around it: a new view may interrupt it once it ran long.
@@ -1145,12 +1310,42 @@ impl Sim {
     self.win_start = Instant::now();
     self.win_gens = 0;
     self.win_frames = 0;
+    self.gen_seen = self.u.generation();
   }
 
-  /// The pace's clock starts here: at this time, from this generation.
+  /// The generations since the window's count was last brought up, into it (none across a
+  /// rewind: the generation went back).
+  fn count_generations(&mut self) {
+    let g = self.u.generation();
+    self.win_gens += g.saturating_sub(self.gen_seen);
+    self.gen_seen = g;
+  }
+
+  /// The pace's clock starts here: at this time, from this generation. (What the rate was made of
+  /// is of another course.)
   fn clock_reset(&mut self) {
     self.clock = (Instant::now(), self.u.generation());
     self.due = self.clock.0;
+    self.advanced.clear();
+  }
+
+  /// Generations a second, from the times the generation advanced: over the last half second, or
+  /// over the last three advances where they come less often (a pace of a generation every few
+  /// seconds reads as such, not as 0 for windows without one and a burst for one with it), falling
+  /// once none came for twice as long as they used to. 0 before two advances.
+  fn rate_now(&self, now: Instant) -> f64 {
+    let (Some(&(t0, g0)), Some(&(t1, g1))) = (self.advanced.front(), self.advanced.back()) else { return 0.0 };
+    if self.advanced.len() < 2 || t1 <= t0 {
+      return 0.0;
+    }
+    let gens = g1.saturating_sub(g0) as f64;
+    let span = t1.duration_since(t0);
+    let usual = span / (self.advanced.len() as u32 - 1);
+    if now.duration_since(t1) > (usual * 2).max(Duration::from_millis(500)) {
+      gens / now.duration_since(t0).as_secs_f64()
+    } else {
+      gens / span.as_secs_f64()
+    }
   }
 
   /// Refresh the status.
@@ -1158,26 +1353,35 @@ impl Sim {
     let now = Instant::now();
     let dt = now.duration_since(self.win_start);
     if dt >= Duration::from_millis(500) {
-      self.rate = self.win_gens as f64 / dt.as_secs_f64();
       self.frame_rate = self.win_frames as f64 / dt.as_secs_f64();
       self.window_reset();
     }
+    self.rate = self.rate_now(now);
     self.report_slow();
+    // (what is read of the universe is read before the status's lock is taken: a front end's
+    // frames thread takes it every frame)
+    let (generation, holder, races) = (self.u.generation(), self.u.holder(), self.u.races());
+    let mut background = Vec::new();
+    if let Some((since, gates)) = *self.sh.compiling.lock().unwrap() {
+      background.push(crate::Activity::CompilingKernels { since, gates });
+    }
+    background.extend(self.u.background());
     let mut st = self.sh.status.lock().unwrap();
     st.running = self.running;
-    st.generation = self.u.generation();
+    st.generation = generation;
     st.speed = self.speed;
     st.rate = if self.running { self.rate } else { 0.0 };
     st.frame_rate = self.frame_rate;
     st.engine = self.last_report.2;
-    st.holder = self.u.holder();
+    st.holder = holder;
     st.stride = (self.last_report.0, self.last_report.1);
     st.population = self.population;
     st.pending_steps = self.pending;
     st.origin = self.origin_gen;
     st.frames = self.seq;
     st.interrupts = self.interrupts;
-    st.races = self.u.races();
+    st.races = races;
+    st.background = background;
   }
 
   /// The slower part of the status: what a front end shows a few times a second.
@@ -1220,9 +1424,14 @@ impl Sim {
     let view = self.view;
     let n = view.pixels().min(1 << 26);
     // on the front end's device, where it gave one: nothing is cut cell by cell
+    let colours = self.u.rule().states() > 2;
     #[cfg(feature = "gpu")]
     let gpu = match (view.level, self.frames.as_mut()) {
       (0, Some(store)) => self.u.device_frame(view.rect(), store),
+      (level, Some(store)) if self.blocks_on_device => {
+        let blocks = crate::gpu::frames::Blocks { bx0: view.x, by0: view.y, level, nx: view.w, ny: view.h };
+        self.u.device_blocks(blocks, store, self.palette.as_deref().filter(|_| colours))
+      }
       _ => None,
     };
     #[cfg(feature = "gpu")]
@@ -1230,7 +1439,14 @@ impl Sim {
     #[cfg(not(feature = "gpu"))]
     let on_device = false;
     let pixels = if on_device {
-      Pixels::Cells(Vec::new())
+      // (the kind of a frame made on the device, its pixels empty)
+      if view.level == 0 {
+        Pixels::Cells(Vec::new())
+      } else if self.palette.is_some() && colours {
+        Pixels::Colours { live: Vec::new(), mean: Vec::new() }
+      } else {
+        Pixels::Counts(Vec::new())
+      }
     } else if view.level == 0 {
       let mut buf = match self.spare.iter().position(|p| matches!(p, Pixels::Cells(_))).map(|i| self.spare.swap_remove(i)) {
         Some(Pixels::Cells(b)) => b,
@@ -1241,7 +1457,7 @@ impl Sim {
         self.u.read_region(view.rect(), &mut buf);
       }
       Pixels::Cells(buf)
-    } else if let Some(pal) = self.palette.as_ref().filter(|_| self.u.rule().states() > 2) {
+    } else if let Some(pal) = self.palette.as_ref().filter(|_| colours) {
       let (mut live, mut mean) = match self.spare.iter().position(|p| matches!(p, Pixels::Colours { .. })).map(|i| self.spare.swap_remove(i)) {
         Some(Pixels::Colours { live, mean }) => (live, mean),
         _ => (Vec::new(), Vec::new()),
@@ -1424,6 +1640,75 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// A pace of generations a second goes on while the universe is read every tenth of a second:
+  /// a read is no edit, and the pace's clock is not set again by it (through `with`, a read every
+  /// quarter of a second kept a pace of 4 generations a second from running any).
+  #[test]
+  fn a_slow_pace_goes_on_through_reads() {
+    let mut g = crate::Grid::new(8, 8);
+    // a glider
+    for (x, y) in [(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)] {
+      g.cells[y * 8 + x] = 1;
+    }
+    let mut u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config::cpu()).unwrap();
+    u.load(&crate::Pattern::Cells(g), (0, 0)).unwrap();
+    let s = Session::new(u, SessionConfig { speed: Speed::PerSecond(2.0), ..Default::default() });
+    let g0 = s.read(|u| u.generation());
+    s.play();
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(3) {
+      let _ = s.read(|u| u.bounding_box());
+      std::thread::sleep(Duration::from_millis(100));
+    }
+    let ran = s.read(|u| u.generation()) - g0;
+    s.pause();
+    assert!((4..=8).contains(&ran), "{ran} generations in 3 s at 2 a second, read every 0.1 s");
+  }
+
+  /// At a pace of a generation every two seconds the status's rate reads that pace once two
+  /// generations have passed, not 0 for most half-seconds and a burst for others.
+  #[test]
+  fn a_slow_pace_reads_as_such() {
+    let mut u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config::cpu()).unwrap();
+    let mut g = crate::Grid::new(8, 8);
+    for (x, y) in [(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)] {
+      g.cells[y * 8 + x] = 1;
+    }
+    u.load(&crate::Pattern::Cells(g), (0, 0)).unwrap();
+    let s = Session::new(u, SessionConfig { speed: Speed::PerSecond(0.5), ..Default::default() });
+    let g0 = s.read(|u| u.generation());
+    s.play();
+    let t = Instant::now();
+    while s.status().generation < g0 + 2 {
+      assert!(t.elapsed() < Duration::from_secs(8), "two generations at a pace of 0.5 a second");
+      std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut seen = Vec::new();
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(3) {
+      seen.push(s.status().rate);
+      std::thread::sleep(Duration::from_millis(100));
+    }
+    s.pause();
+    assert!(seen.iter().all(|&r| (0.3..=0.8).contains(&r)), "the rate at a pace of 0.5 a second: {seen:?}");
+  }
+
+  /// The host's memory limit changes on a live session, from the next stride (16 MB at the least),
+  /// and a session that stands still does nothing in the background.
+  #[test]
+  fn a_live_sessions_memory_limit_and_background() {
+    let u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config::cpu()).unwrap();
+    let s = Session::new(u, SessionConfig::default());
+    assert_eq!(s.read(|u| u.config().host_memory_limit), crate::Config::default().host_memory_limit);
+    s.set_host_memory_limit(512 << 20);
+    assert_eq!(s.read(|u| u.config().host_memory_limit), 512 << 20);
+    s.set_host_memory_limit(1);
+    assert_eq!(s.read(|u| u.config().host_memory_limit), 16 << 20, "16 MB at the least");
+    s.settle();
+    assert_eq!(s.status().background, Vec::new(), "a paused session's background");
+    assert_eq!(s.read(|u| u.background()), Vec::new());
+  }
 
   /// The pools of a session's strides: as large as the machine without a cap (the default), one
   /// fewer than the processors where the session leaves one, as many as given with a number of

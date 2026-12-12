@@ -98,7 +98,12 @@ pub(crate) fn drop_later<T: Send + 'static>(garbage: T, bytes: u64) {
 
 /// Keep only the nodes reachable from `roots` (pairs of level and ID), and the empty nodes.
 pub fn reclaim(e: &mut Engine, roots: &[(usize, u32)], keep_results: bool) -> (Remap, ReclaimStats) {
-  let mut job = Job::new(e, roots, keep_results, true);
+  reclaim_within(e, roots, keep_results, u64::MAX)
+}
+
+/// [`reclaim`], with no more than `budget` bytes kept for their worth ([`Job::budget`]).
+pub fn reclaim_within(e: &mut Engine, roots: &[(usize, u32)], keep_results: bool, budget: u64) -> (Remap, ReclaimStats) {
+  let mut job = Job::new(e, roots, keep_results, true).budget(budget);
   loop {
     if let Some(done) = job.run(e, None) {
       return done;
@@ -251,8 +256,23 @@ pub struct Job {
   phase: Phase,
   /// what is kept, per level (the tiles at level `a`)
   kept: Vec<Kept>,
-  /// the nodes kept whose children and results are still to be looked at
+  /// the nodes kept whose children are still to be looked at
   stack: Vec<(u32, u32)>,
+  /// with results kept: per level, the nodes kept whose results are still to be looked at, and
+  /// the nodes the last steps asked the results of that are not looked at yet; the level the
+  /// sweep is at (from the top down: a result of a higher level stands for more work, and there
+  /// are fewer of them)
+  todo: Vec<Vec<u32>>,
+  asked: Vec<Vec<u32>>,
+  sweep: usize,
+  /// nodes and tiles kept so far, the bytes one of each takes in the rebuilt tables, and the
+  /// bytes beyond which nothing more is kept for its worth ([`Job::budget`])
+  kept_nodes: u64,
+  kept_tiles: u64,
+  tile_bytes: u64,
+  budget: u64,
+  /// the budget cut the marking short: some results that could be reached were dropped
+  pub cut: bool,
   fresh: Option<Engine>,
   /// the next old tile to carry over from
   tile_next: usize,
@@ -284,6 +304,14 @@ impl Job {
       phase: Phase::Mark,
       kept,
       stack: Vec::new(),
+      todo: (0..top).map(|_| Vec::new()).collect(),
+      asked: (0..top).map(|_| Vec::new()).collect(),
+      sweep: top.saturating_sub(1),
+      kept_nodes: 0,
+      kept_tiles: 0,
+      tile_bytes: (e.geom.words() * 4 + 12) as u64,
+      budget: u64::MAX,
+      cut: false,
       fresh: None,
       tile_next: 0,
       built: (0..top).map(|_| Level::default()).collect(),
@@ -302,23 +330,50 @@ impl Job {
       job.mark(l, id);
     }
     // with results kept, what the last steps made is kept too: the next ask for most of it again
-    // (the root moved on, the content around it did not), and would make it anew
+    // (the root moved on, the content around it did not), and would make it anew: the nodes
+    // those steps took the results of, and what their computations asked the results of (the
+    // windows and centres between the quadtree's own nodes, which nothing else reaches). They
+    // are looked at after the roots' own nodes, level by level ([`Job::run`])
     if keep_results {
+      let (a, top) = (job.a, job.top);
+      let asked = &mut job.asked;
+      let mut note = |l: usize, id: u32| {
+        if l > a && l < top {
+          asked[l].push(id);
+        }
+      };
       for &(l, id) in &e.last_steps {
-        job.mark(l, id);
+        note(l, id);
       }
-      // and what the last steps' computations asked the results of, with those results: the
-      // windows and centres between the quadtree's own nodes, which nothing else reaches
-      e.for_each_asked(|l, id| job.mark(l, id));
+      e.for_each_asked(&mut note);
     }
     job
+  }
+
+  /// Keep no more than `bytes` for its worth: the roots' own nodes are kept whatever they take;
+  /// their results, and what the last steps asked for, are kept from the highest level down
+  /// until the rebuilt tables would hold that much.
+  pub fn budget(mut self, bytes: u64) -> Job {
+    self.budget = bytes;
+    self
+  }
+
+  /// The bytes the tables rebuilt of what is kept so far take (a node its 32 bytes and two to
+  /// four slots of its table).
+  fn kept_bytes(&self) -> u64 {
+    self.kept_nodes * (super::hl::NODE_BYTES + 32) + self.kept_tiles * self.tile_bytes
   }
 
   /// Keep node `(l, id)`, and look at it later if it was not kept yet.
   #[inline]
   fn mark(&mut self, l: usize, id: u32) {
-    if l >= self.a && l < self.top && (id as usize) < self.kept[l].n && self.kept[l].set(id) && l > self.a {
-      self.stack.push((l as u32, id));
+    if l >= self.a && l < self.top && (id as usize) < self.kept[l].n && self.kept[l].set(id) {
+      if l > self.a {
+        self.kept_nodes += 1;
+        self.stack.push((l as u32, id));
+      } else {
+        self.kept_tiles += 1;
+      }
     }
   }
 
@@ -332,7 +387,8 @@ impl Job {
   pub fn memory_bytes(&self) -> u64 {
     let kept: u64 = self.kept.iter().map(|k| k.bytes()).sum();
     let built: u64 = self.built.iter().map(|l| l.memory_bytes()).sum();
-    kept + self.stack.capacity() as u64 * 8 + built + self.building.as_ref().map_or(0, |b| b.new.memory_bytes())
+    let lists: u64 = self.todo.iter().chain(&self.asked).map(|v| v.capacity() as u64 * 4).sum();
+    kept + lists + self.stack.capacity() as u64 * 8 + built + self.building.as_ref().map_or(0, |b| b.new.memory_bytes())
   }
 
   /// Go on until `until` (never: to the end). `Some` with the renumbering when the job is done and
@@ -345,18 +401,40 @@ impl Job {
     };
     let a = self.a;
     if self.phase == Phase::Mark {
-      while let Some(&(l, id)) = self.stack.last() {
+      loop {
         if out_of_time() {
           return None;
         }
-        self.stack.pop();
-        let l = l as usize;
-        let n = &e.levels[l].nodes[id as usize];
-        let (ch, res, slow) = (n.ch, n.res, n.slow);
-        for c in ch {
-          self.mark(l - 1, c);
+        // the children of what is kept are kept, whatever that takes
+        if let Some((l, id)) = self.stack.pop() {
+          let l = l as usize;
+          let ch = e.levels[l].nodes[id as usize].ch;
+          for c in ch {
+            self.mark(l - 1, c);
+          }
+          if self.keep_results {
+            self.todo[l].push(id);
+          }
+          continue;
         }
-        if self.keep_results {
+        // the sweep, from the top level down, while the budget lasts: at a level, the nodes the
+        // last steps asked the results of, then the results of every node kept there (which lie a
+        // level below, with what they hold)
+        let l = self.sweep;
+        if !self.keep_results || l <= a {
+          break;
+        }
+        if self.kept_bytes() >= self.budget {
+          self.cut = self.asked[a + 1..=l].iter().chain(&self.todo[a + 1..=l]).any(|v| !v.is_empty());
+          break;
+        }
+        if let Some(id) = self.asked[l].pop() {
+          self.mark(l, id);
+          continue;
+        }
+        if let Some(id) = self.todo[l].pop() {
+          let n = &e.levels[l].nodes[id as usize];
+          let (ch, res, slow) = (n.ch, n.res, n.slow);
           // the full result and the slow one, of whatever step
           for r in [res, if slow != NONE { slow & SLOW_ID_MASK } else { NONE }] {
             if r != NONE {
@@ -373,8 +451,12 @@ impl Job {
               }
             }
           }
+          continue;
         }
+        self.sweep -= 1;
       }
+      self.todo = Vec::new();
+      self.asked = Vec::new();
       for k in self.kept.iter_mut() {
         k.rank();
       }

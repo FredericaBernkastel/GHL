@@ -146,14 +146,13 @@ fn every_knob_set_otherwise_keeps_the_state() {
     racers: Racers::ALL,
     plain_cells: PlainCells::Auto,
     race: tuning::Race { min_generations: 32, gpu_generations: (128, 1 << 20), host_solo: Duration::from_micros(300), plain_start: 0.25, plain_poll: Duration::from_micros(200), eager_known: 0.4, few_tiles: 64, incumbent_margin: 1.5, challenger_share: 0.7, par_after: (128, Duration::from_millis(20)) },
-    pin: tuning::Pin { first_hold: Duration::from_millis(200), hold: (Duration::from_millis(500), Duration::from_secs(4)), strikes: 2, off_pace: 3.0, pace_weight: 0.25, min_timed: Duration::from_micros(20), rerace_k_step: 2, rerace_age: 20, too_large: 0.5 },
-    budget: tuning::Budget { first_look: Duration::from_millis(50), look_hold: (Duration::from_millis(200), Duration::from_secs(2)), look_wait: 10, long_hold: (Duration::from_millis(100), Duration::from_secs(1)), look_strikes: (2, 0.8), stride_band: (0.2, 0.6), stride_band_gpu: (0.3, 0.7), fill: 0.8, stall: Duration::from_millis(300), max_pace_log2: 20, min_pace_log2: (3, 5) },
-    chase: tuning::Chase { slice: Duration::from_micros(500), copy_time: Duration::from_millis(500), load_time: Duration::from_secs(1), run_time: Duration::from_secs(1), losing_after: Duration::from_millis(100), max_blocks: 1 << 14, keep_bytes: 16 << 20, margin: (1.5, 3.0), leap_frames: 4, leap: (3, 2), behind: (3, 32) },
+    budget: tuning::Budget { stride_band: (0.2, 0.6), stride_band_gpu: (0.3, 0.7), fill: 0.8, max_pace_log2: 20, min_pace_log2: (3, 6) },
+    trials: tuning::Trials { margin: 0.5, first: Duration::from_millis(50), longest: Duration::from_secs(1), rest: 2, rest_recursion: 1, strikes: 2, off_pace: 3.0, min_timed: Duration::from_micros(20), climb: 0.25, allowance: 0.125, stand: 0.5, still: Duration::from_millis(5), deadline: (Duration::from_millis(10), 2.0), ceiling: (Duration::from_millis(500), Duration::from_secs(4)), first_step: Duration::from_millis(4), max_blocks: 1 << 14, keep_bytes: 16 << 20 },
     gpu: tuning::Gpu::default(),
     plain: tuning::Plain { census_places: 1 << 16, distinct: (128, 0.5), start_share: 0.1, give_up_share: 0.2, events_cells: (1 << 22, 1 << 24), par_min: 64 },
     lookups: tuning::Lookups { floor_lut: 1 << 10, events_lut: 1 << 12 },
     tiles: tuning::Tiles { network: (4, 5), lookups: 2 },
-    memory: tuning::Memory { node_share: 1.0 / 64.0, unbudgeted_k: 8, threads_after: 100_000, threads_spread: 8, reclaim_share: 0.2 },
+    memory: tuning::Memory { node_share: 1.0 / 64.0, unbudgeted_k: 8, threads_after: 100_000, threads_spread: 8, least_room: 0.1 },
     costs: tuning::Costs { rates: None, gpu_cycle_tiles: Some(1 << 12), cycle_states: Some(1 << 10), racer_backoff: Some((1, 64)) },
   };
   other.validate().unwrap();
@@ -185,7 +184,8 @@ fn values_out_of_bounds_are_refused() {
     Tuning { race: tuning::Race { challenger_share: 1.5, ..Default::default() }, ..Tuning::default() },
     Tuning { race: tuning::Race { gpu_generations: (1 << 21, 64), ..Default::default() }, ..Tuning::default() },
     Tuning { budget: tuning::Budget { stride_band: (0.8, 0.3), ..Default::default() }, ..Tuning::default() },
-    Tuning { chase: tuning::Chase { margin: (0.5, 2.0), ..Default::default() }, ..Tuning::default() },
+    Tuning { trials: tuning::Trials { off_pace: 0.5, ..Default::default() }, ..Tuning::default() },
+    Tuning { trials: tuning::Trials { climb: 1.5, ..Default::default() }, ..Tuning::default() },
     Tuning { plain: tuning::Plain { start_share: 0.5, give_up_share: 0.25, ..Default::default() }, ..Tuning::default() },
     Tuning { gpu: tuning::Gpu { tile_shape: Some((0, 16, 8)), ..Default::default() }, ..Tuning::default() },
   ];

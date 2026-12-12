@@ -2,6 +2,9 @@
 //! frame's generation, whatever was played, paused, stepped, edited or rewound before. Times are
 //! checked only loosely here (`tests/latency.rs` measures them).
 
+#[path = "support/sources.rs"]
+mod sources;
+
 use std::{
   sync::Arc,
   time::{Duration, Instant},
@@ -145,6 +148,36 @@ fn rules() -> Vec<(Rule, Grid)> {
     (Rule::named("Hutton32b").unwrap(), soup(120, 100, 32, 25, 52)),
     (Rule::from_rule_text(wire, "WireWorldT", "rule").unwrap(), soup(90, 80, 4, 60, 53)),
   ]
+}
+
+/// A look that waits for the recursion to be home is answered while the session plays, with the
+/// universe of a generation it has been at, and at once when nothing flies.
+#[test]
+fn a_look_that_waits_is_answered() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(300, 300, 2, 35, 77);
+  let view = View::cells(0, 0, 300, 300);
+  let config = Config { regime: Some(Regime::HostRecursion), detect_cycles: false, ..Config::cpu() };
+  let s = Session::new(universe(&rule, &g, config), SessionConfig { view, speed: Speed::Max, frame_interval: Duration::from_millis(4), ..Default::default() });
+  let at_rest = s.read_when_home(|u| (u.generation(), u.bounding_box()));
+  assert_eq!(at_rest.0, 0);
+  assert!(at_rest.1.is_some());
+  s.play();
+  let mut last = 0;
+  let t = Instant::now();
+  for _ in 0..20 {
+    let (generation, b) = s.read_when_home(|u| (u.generation(), u.bounding_box()));
+    assert!(generation >= last, "a look at generation {generation} after one at {last}");
+    assert!(b.is_some());
+    last = generation;
+  }
+  assert!(last > 0, "the session played");
+  assert!(t.elapsed() < Duration::from_secs(20), "twenty looks took {:?}", t.elapsed());
+  s.pause();
+  let f = settled(&s);
+  let (a, b) = (s.read_when_home(|u| (u.generation(), u.bounding_box())), s.read(|u| (u.generation(), u.bounding_box())));
+  assert_eq!(a, b);
+  assert_eq!(a.0, f.generation);
 }
 
 /// Steps by keypress, playing at a pace, pausing, edits, a rewind, a change of speed: every frame
@@ -465,6 +498,45 @@ fn a_far_step_ends_where_it_was_asked() {
   check(&f, &mut reference, "the end of a far step");
 }
 
+/// A step ends where it was asked whoever holds the state on the way: with every engine free to
+/// take it (plain cells first, on a circuit this small; the recursion once it has run ahead of
+/// them, in flight), no frame shows a generation past the step's end. A recursion that becomes
+/// king in flight stands ahead of the universe, and a read between two strides brings it home
+/// with generations no stride reported: counted down by the reports, the step ran past its end
+/// by that lead (2216 generations on this counter's run to 2^20).
+#[test]
+fn a_step_ends_where_it_was_asked_whoever_is_king() {
+  let path = sources::pattern("presets/hutton32b_8bit_counter.rle");
+  let (g, _) = ghl::io::read_rle(&ghl::io::read_text(path).unwrap()).unwrap();
+  let rule = Rule::named("Hutton32b").unwrap();
+  let view = View::cells(0, 0, g.w as u32, g.h as u32);
+  for round in 0..3 {
+    let s = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig { view, frame_interval: Duration::from_millis(2), ..Default::default() });
+    settled(&s);
+    // (some single generations first: plain cells hold the state when the step begins)
+    s.step(881);
+    let f0 = settled(&s);
+    assert_eq!(f0.generation, 881, "round {round}");
+    let target = 1u64 << 20;
+    s.step(target - 881);
+    let t = Instant::now();
+    let mut seq = s.frame().seq;
+    loop {
+      if let Some(f) = s.frame_after(seq, Duration::from_millis(100)) {
+        seq = f.seq;
+        assert!(f.generation <= target, "round {round}: a frame at generation {} past the step's end {target}: {:?}", f.generation, s.status());
+        if f.generation == target {
+          break;
+        }
+      }
+      assert!(t.elapsed() < Duration::from_secs(60), "round {round}: the step is at {:?} after a minute", s.status());
+    }
+    s.settle();
+    let st = s.status();
+    assert!(st.pending_steps == 0 && st.generation == target, "round {round}: {st:?}");
+  }
+}
+
 /// What the engines show of themselves, frame by frame.
 #[test]
 fn overlays_come_with_the_frames() {
@@ -595,12 +667,15 @@ fn a_session_gets_its_gpu_while_it_plays() {
 #[test]
 fn a_memo_reclaimed_in_parts_keeps_the_universe() {
   let mut in_parts = 0;
-  for (rule, g) in rules() {
-    let name = rule.name().to_string();
+  // (every rule with the engines the universe chooses, and Life once more by the recursion
+  // alone: where plain cells run a soup faster the recursion has no memo to reclaim)
+  let cases = rules().into_iter().map(|(r, g)| (r, g, None)).chain([(Rule::named("B3/S23").unwrap(), soup(500, 400, 2, 35, 54), Some(Regime::HostRecursion))]);
+  for (rule, g, regime) in cases {
+    let name = format!("{}{}", rule.name(), if regime.is_some() { ", by the recursion" } else { "" });
     let mut reference = Reference::new(&rule, &g);
     let view = View::cells(-20, -20, g.w as u32 + 40, g.h as u32 + 40);
     // an eighth of this is where a reclaim begins: a few thousand nodes
-    let config = Config { detect_cycles: false, host_memory_limit: 16 << 20, ..Config::default() };
+    let config = Config { regime, detect_cycles: false, host_memory_limit: 16 << 20, ..Config::default() };
     let s = Session::new(universe(&rule, &g, config), SessionConfig { view, speed: Speed::Max, frame_interval: Duration::from_millis(2), ..Default::default() });
     let play = |s: &Session, reference: &mut Reference, what: &str, secs: f64| {
         s.play();
@@ -618,8 +693,10 @@ fn a_memo_reclaimed_in_parts_keeps_the_universe() {
         frames
     };
     let frames = play(&s, &mut reference, &format!("{name}: a run at full speed"), 1.0);
-    assert!(frames >= 5, "{name}: {frames} frames in a second");
     let f = settled(&s);
+    // (a universe that came to rest runs to the last generation there is in a few steps of the
+    // recursion, some ten milliseconds: no frame follows that one)
+    assert!(frames >= 5 || f.generation >= 1 << 62, "{name}: {frames} frames in a second, to generation {}", f.generation);
     check(&f, &mut reference, &format!("{name}: paused"));
     // an edit, and the run goes on from it
     let at = f.generation;
@@ -639,6 +716,5 @@ fn a_memo_reclaimed_in_parts_keeps_the_universe() {
     assert_eq!(u.fingerprint(), reference.at(f.generation).fingerprint(), "{name}: the universe handed back");
     in_parts += u.stats().reclaims_in_parts;
   }
-  // (where plain cells run a rule faster, the recursion has no memo to reclaim)
   assert!(in_parts > 0, "the memo was reclaimed in parts");
 }

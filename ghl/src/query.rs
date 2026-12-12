@@ -131,6 +131,31 @@ pub struct Races {
   pub longest_hold: std::time::Duration,
 }
 
+/// Something a universe or a session does beside its strides that takes a time a front end
+/// should show (a spinner with its text): [`crate::live::Status::background`], or
+/// [`crate::Universe::background`] for the universe's own.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum Activity {
+  /// the rule's GPU kernels compiled on a thread of their own ([`crate::live::Session::attach_gpu`]);
+  /// the universe plays on the host's engines meanwhile. `gates`: the gates of the rule's network,
+  /// where it has one (what the kernels compile from; the larger, the longer: a minute for some on
+  /// a first run, the kernel cache's afterwards)
+  CompilingKernels { since: std::time::Instant, gates: Option<usize> },
+  /// engines raced in the background against the one stayed with, which runs on (a chase): it
+  /// ends by itself, the challenger taking the engine's place or not
+  Racing { since: std::time::Instant, stayed_with: EngineKind, challengers: Vec<EngineKind> },
+  /// the memo reclaimed in parts between strides (the generation stands still while it lasts)
+  Reclaiming { since: std::time::Instant, turns: u32 },
+  /// the memo's tables made larger ahead of need between strides; `urgency`, 0 to 1: how far the
+  /// one nearest to it has gone toward doubling at once in a stride
+  Growing { urgency: f64 },
+  /// the recursion working through content new to it: its strides, which are those shown, given
+  /// up at the frames' deadlines and taken up again for longer than a stride of its pace stands
+  /// still (four times `Budget::still_bound`); the generation stands still while it lasts
+  CatchingUp { since: std::time::Instant },
+}
+
 /// The work of one engine within a call to `step`.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct EngineTime {
@@ -193,6 +218,41 @@ pub struct Memory {
   pub tile_store: u64,
   /// GPU atlas and miss-path buffers
   pub atlas: u64,
+}
+
+/// What a monitor reads of a universe while it plays, without a cost to the run
+/// ([`crate::Universe::gauges`]): the figures as they are, the quadtree not brought up to date for
+/// them ([`Stats`] does that, which moves a state the GPU or the plain cells hold to the host).
+#[derive(Clone, Debug, Default)]
+pub struct Gauges {
+  pub generation: u64,
+  /// the memo of the host's recursion and the GPU's stores
+  pub memory: Memory,
+  /// the plain cells' tiles or events, where the host keeps the state in them
+  pub cells_bytes: u64,
+  pub host_nodes: u64,
+  pub host_tiles: u64,
+  pub gpu_entries: u64,
+  pub reclaims: u64,
+  pub reclaims_in_parts: u64,
+  /// generations, cell-updates and time per engine since the universe was made
+  pub engines: Vec<(EngineKind, EngineTime)>,
+  /// the recursion while it runs on its own thread ([`crate::Universe::step_for`]); `host` of
+  /// `memory`, `host_nodes`, `host_tiles` and `reclaims` are then its own as it last said them
+  pub flight: Option<Flight>,
+}
+
+/// The recursion in flight ([`Gauges::flight`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Flight {
+  /// it holds the universe's state (else it is a trial's challenger)
+  pub king: bool,
+  /// the generation of its last landing: `Gauges::generation` is that of its last time home
+  pub generation: u64,
+  /// the step in progress: log2 of its generations, and how long it has run (`None`: between
+  /// two steps)
+  pub step_log2: Option<u32>,
+  pub step_for: Option<std::time::Duration>,
 }
 
 /// Statistics of a universe: engines, hit rates, memory, overflows.

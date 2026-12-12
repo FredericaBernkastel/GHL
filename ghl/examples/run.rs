@@ -3,7 +3,10 @@
 //!
 //!     cargo run --release -p ghl --example run -- <pattern> <generations> [--rule NAME|FILE]
 //!         [--config auto|auto4|cpu|host|host4|tiles|cpu:K|plain|shared|memo|memo-host] [--min-time S] [--max-runs N]
-//!         [--base-tile A] [--network-on cpu,gpu|cpu|gpu|none] [--adder] [--no-state]
+//!         [--base-tile A] [--network-on cpu,gpu|cpu|gpu|none] [--adder] [--no-state] [--memory MB]
+//!
+//! `--memory MB`: the host's memo limit (`Config::host_memory_limit`; 8 GB unless given), as Golly's
+//! `-M` / memory setting is given to it.
 //!
 //! Each run starts from a fresh universe (cold memo); creating the universe and loading the pattern
 //! are not timed, as Golly's loading is not. The median of the runs that add up to `--min-time`
@@ -27,6 +30,7 @@ fn main() {
   let max_runs: usize = take("--max-runs").map(|s| s.parse().unwrap()).unwrap_or(5);
   // base tiles of 2^A cells on a side instead of the rule's choice (experiments)
   let base_tile: Option<u32> = take("--base-tile").map(|s| s.parse().expect("--base-tile A"));
+  let memory_mb: Option<u64> = take("--memory").map(|s| s.parse().expect("--memory MB"));
   // the platforms the rule's network runs on instead of the measured ones (measurements)
   let network_on = take("--network-on").map(|s| ghl::rule::Platforms { cpu: s.split(',').any(|p| p == "cpu"), gpu: s.split(',').any(|p| p == "gpu") });
   // the time alone, without the final state's fingerprint (which visits every live cell: hours for
@@ -62,7 +66,7 @@ fn main() {
     c if c.starts_with("cpu:") => Config::cpu_step(c[4..].parse().expect("cpu:K")),
     c => panic!("unknown config {c}"),
   };
-  let config = Config { base_tile_log2: base_tile.or(config.base_tile_log2), network_on: network_on.or(config.network_on), ..config };
+  let config = Config { base_tile_log2: base_tile.or(config.base_tile_log2), network_on: network_on.or(config.network_on), host_memory_limit: memory_mb.map_or(config.host_memory_limit, |m| m << 20), ..config };
   let mut times = Vec::new();
   let mut last = None;
   while times.len() < max_runs && times.iter().sum::<f64>() < min_time {
@@ -75,15 +79,16 @@ fn main() {
   }
   if no_state {
     times.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let engines = last.map(|u| u.stats().engines.iter().map(|e| format!("{:?}", e.0)).collect::<Vec<_>>().join("+")).unwrap_or_default();
-    println!("ghl config {config_arg} seconds {:.6} runs {} engines {engines} (no state)", times[times.len() / 2], times.len());
+    let stats = last.map(|u| u.stats()).unwrap_or_default();
+    let engines = stats.engines.iter().map(|e| format!("{:?}", e.0)).collect::<Vec<_>>().join("+");
+    println!("ghl config {config_arg} seconds {:.6} runs {} engines {engines} reclaims {} step 2^{} (no state)", times[times.len() / 2], times.len(), stats.reclaims, stats.step.max(1).ilog2());
     return;
   }
   // the final state of the last run (read after the timing, and once: a fingerprint visits every
   // live cell)
   let last = last.map(|u| {
     let s = u.stats();
-    (u.fingerprint(), s.engines.iter().map(|e| format!("{:?}", e.0)).collect::<Vec<_>>().join("+"), s.gpu_error)
+    (u.fingerprint(), format!("{} reclaims {} step 2^{}", s.engines.iter().map(|e| format!("{:?}", e.0)).collect::<Vec<_>>().join("+"), s.reclaims, s.step.max(1).ilog2()), s.gpu_error)
   });
   times.sort_by(|a, b| a.partial_cmp(b).unwrap());
   let median = if times.len() % 2 == 1 { times[times.len() / 2] } else { 0.5 * (times[times.len() / 2 - 1] + times[times.len() / 2]) };

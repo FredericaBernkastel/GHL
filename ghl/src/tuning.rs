@@ -14,7 +14,7 @@ use std::time::Duration;
 use crate::{sched::Rates, Error, Result};
 
 /// Which engines may race for a run ([`Tuning::racers`]). An engine left out does not run a
-/// duel or a chase; with none left the recursion runs.
+/// race or a trial; with none left the recursion runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Racers {
   /// the host's recursion (HashLife)
@@ -53,12 +53,10 @@ pub struct Tuning {
   pub plain_cells: PlainCells,
   /// the duels of a run
   pub race: Race,
-  /// when an engine stayed with is raced again
-  pub pin: Pin,
   /// runs within a time budget (`Universe::step_for`, `step_within`)
   pub budget: Budget,
-  /// the races held in the background between strides
-  pub chase: Chase,
+  /// the trials of the engines against the king, and the recursion's steps in flight
+  pub trials: Trials,
   /// the GPU's kernels and epochs
   pub gpu: Gpu,
   /// what content plain cells take
@@ -122,148 +120,114 @@ impl Default for Race {
   }
 }
 
-/// When the engine a run of strides stays with is raced again (the paper's equation (17)).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pin {
-  /// the first hold of an engine stayed with: 500 ms
-  pub first_hold: Duration,
-  /// its later holds, doubled each time it wins again, within: 1 s to 16 s
-  pub hold: (Duration, Duration),
-  /// strides off its pace in a row that end its hold: 4
-  pub strikes: u32,
-  /// a stride off its pace: this far from the pace seen at that length (a share): 2 (half or
-  /// twice)
-  pub off_pace: f64,
-  /// the pace's smoothing, the weight of a new stride: 1/8
-  pub pace_weight: f64,
-  /// strides shorter than this are not timed: 50 µs
-  pub min_timed: Duration,
-  /// plain cells are raced again when the stride grows by this many powers of two: 4
-  pub rerace_k_step: u32,
-  /// a hold ends no sooner than this many times the last race's cost: 50
-  pub rerace_age: u32,
-  /// plain cells are not raced again past this share of the size at which they were given up:
-  /// 0.7
-  pub too_large: f64,
-}
-
-impl Default for Pin {
-  fn default() -> Self {
-    Pin {
-      first_hold: Duration::from_millis(500),
-      hold: (Duration::from_secs(1), Duration::from_secs(16)),
-      strikes: 4,
-      off_pace: 2.0,
-      pace_weight: 1.0 / 8.0,
-      min_timed: Duration::from_micros(50),
-      rerace_k_step: 4,
-      rerace_age: 50,
-      too_large: 0.7,
-    }
-  }
-}
-
-/// Runs within a time budget.
+/// Strides of plain cells and of the GPU within a time budget (`scheduling.md`, section 4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Budget {
-  /// the first look for a faster engine: 250 ms into a run
-  pub first_look: Duration,
-  /// the wait between looks, doubled each time a look finds nothing, within: 1 s to 16 s
-  pub look_hold: (Duration, Duration),
-  /// a look waits at least this many times the last look's cost: 50
-  pub look_wait: u32,
-  /// the hold of a long stride of the recursion, doubled, within: 250 ms to 4 s
-  pub long_hold: (Duration, Duration),
-  /// what a look found is let go after this many strides slower than this share of what it
-  /// replaced: 3, 0.7
-  pub look_strikes: (u32, f64),
   /// a stride grows below the first share of the budget and shrinks above the second: 0.3, 0.75
   pub stride_band: (f64, f64),
   /// the same on the GPU, whose strides carry a dispatch's latency: 0.45, 0.8
   pub stride_band_gpu: (f64, f64),
   /// the last stride fills this share of what is left of the budget: 0.9
   pub fill: f64,
-  /// the recursion stalled this long hands the run to plain cells: 1 s
-  pub stall: Duration,
   /// the longest stride of a run without an end of its own (`Universe::step_for`), log2
   /// generations: 30 (a universe in which nothing happens any more would double its strides
   /// without end)
   pub max_pace_log2: u32,
-  /// the shortest stride on the GPU and on the recursion, log2: 4 (a stride has a dispatch's
-  /// latency in it whatever its length), 6
+  /// the shortest stride on the GPU, log2: 4 (a stride has a dispatch's latency in it whatever
+  /// its length); the second is unused (the recursion's shortest step is 2^6, a constant)
   pub min_pace_log2: (u32, u32),
 }
 
 impl Default for Budget {
   fn default() -> Self {
-    Budget {
-      first_look: Duration::from_millis(250),
-      look_hold: (Duration::from_secs(1), Duration::from_secs(16)),
-      look_wait: 50,
-      long_hold: (Duration::from_millis(250), Duration::from_secs(4)),
-      look_strikes: (3, 0.7),
-      stride_band: (0.3, 0.75),
-      stride_band_gpu: (0.45, 0.8),
-      fill: 0.9,
-      stall: Duration::from_secs(1),
-      max_pace_log2: 30,
-      min_pace_log2: (4, 6),
+    Budget { stride_band: (0.3, 0.75), stride_band_gpu: (0.45, 0.8), fill: 0.9, max_pace_log2: 30, min_pace_log2: (4, 6) }
+  }
+}
+
+/// The trials of the engines against the king, the recursion's steps in flight, and its memo's
+/// ceiling (`scheduling.md`, sections 3, 5 and 6).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trials {
+  /// a challenger becomes king when it made more generations than the king in the time each
+  /// ran, by this margin: 1/8 (two engines of one pace would else take turns)
+  pub margin: f64,
+  /// the first trial of an engine lasts this long: 250 ms; each trial it loses makes the next
+  /// one twice as long, up to `longest`: 8 s
+  pub first: Duration,
+  pub longest: Duration,
+  /// an engine that lost a trial rests this many times the trial's length before the next: 8
+  /// (trials then take a ninth of the run at most)
+  pub rest: u32,
+  /// the recursion's rest, in trial lengths: 0. Its trials follow one another while it is not
+  /// king: it runs on a thread of its own below the king's priority, and what it finds (a
+  /// length past which its steps cost nothing) no other engine can
+  pub rest_recursion: u32,
+  /// the king's pace changed when this many strides in a row ran this factor faster or slower
+  /// than strides of their length had: 4, 2; every engine's trial is then due (once a second at
+  /// most)
+  pub strikes: u32,
+  pub off_pace: f64,
+  /// strides shorter than this say nothing of the pace: 300 us
+  pub min_timed: Duration,
+  /// the recursion's home length moves to a length at which a generation costs less by this
+  /// share: 1/8
+  pub climb: f64,
+  /// an excursion above the home length may lose this share of the time flown against the home
+  /// pace before it ends: 1/4 (the next begins once twice the time was flown: a run keeps more
+  /// than half the home pace whatever the content, and crosses a plateau that costs `H` seconds
+  /// more than the home pace within `8 H`)
+  pub allowance: f64,
+  /// a step that is not known to pay may stand a displayed generation still for this share of
+  /// the time flown: 1/4 (0: never for longer than `still`), and for `still` at the least: 20 ms
+  pub stand: f64,
+  pub still: Duration,
+  /// a step is given up after this many times the time it is expected to take, and not before
+  /// this long: 50 ms, 4
+  pub deadline: (Duration, f64),
+  /// a step that does not fit the memory twice lowers the longest step by one for this long,
+  /// twice as long when it happens again soon, within: 2 s to 64 s
+  pub ceiling: (Duration, Duration),
+  /// a challenging recursion's first step is what the king makes in this time: 16 ms
+  pub first_step: Duration,
+  /// blocks of 64x64 cells beyond which a state is not copied for a trial: 2^16 (2^28 cells,
+  /// more than plain cells and the GPU's grids are for in a run of strides)
+  pub max_blocks: usize,
+  /// the buffers of a copy of plain cells kept for the next one, bytes: 64 MiB (a copy into fresh
+  /// memory spends half its time in page faults)
+  pub keep_bytes: usize,
+}
+
+impl Trials {
+  /// The rest of engine `x` after a trial it lost, in trial lengths.
+  pub fn rest_of(&self, x: crate::EngineKind) -> u32 {
+    if x == crate::EngineKind::Host {
+      self.rest_recursion
+    } else {
+      self.rest
     }
   }
 }
 
-/// The races held in the background between strides (`chase`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Chase {
-  /// the most a chase's own work takes of a stride: 1 ms ([`crate::CHASE_SLICE`])
-  pub slice: Duration,
-  /// how long the state of the engine stayed with may take to reach the challengers (the
-  /// quadtree's slices, the GPU's read-back) before the chase is given up: 1 s
-  pub copy_time: Duration,
-  /// how long a challenger may take to bring the state into its structures on its thread: 2 s
-  pub load_time: Duration,
-  /// how long a challenger may run without taking the place of the engine stayed with: 2 s
-  pub run_time: Duration,
-  /// a challenger that has run this long and is further behind than when it began is dropped:
-  /// 250 ms
-  pub losing_after: Duration,
-  /// blocks of 64×64 cells beyond which the quadtree's state is not copied for the others: 2^16
-  /// (2^28 cells, more than plain cells and the GPU's grids are for in a run of strides)
-  pub max_blocks: usize,
-  /// the buffers of a copy of plain cells kept for the next one, bytes: 64 MiB (a copy into fresh
-  /// memory spends half its time in page faults, which more threads do not share)
-  pub keep_bytes: usize,
-  /// a challenger that caught up takes the place of the engine stayed with if a generation took
-  /// it less than that engine's time by this factor: 1.25 (two engines of one pace would else take
-  /// turns); the recursion over plain cells or the GPU: 2 (its pace at their strides says little
-  /// of its pace at the longer ones it gets once it holds the state)
-  pub margin: (f64, f64),
-  /// a leap of the recursion that landed faster is made once more, as far, from where it landed,
-  /// and takes the place of plain cells or the GPU only if it is faster again and its step took
-  /// no more than this many frames' time: 8
-  pub leap_frames: u32,
-  /// the recursion's leap over plain cells or the GPU on a long run: 2^this times the stride at
-  /// first (4), growing this many times (4) at each leap it wins
-  pub leap: (u32, u64),
-  /// a challenger that has run `losing_after` is dropped when it is this many times further
-  /// behind than when it began, counted from at least this many generations: 2, 64
-  pub behind: (u64, u64),
-}
-
-impl Default for Chase {
+impl Default for Trials {
   fn default() -> Self {
-    Chase {
-      slice: crate::CHASE_SLICE,
-      copy_time: Duration::from_secs(1),
-      load_time: Duration::from_secs(2),
-      run_time: Duration::from_secs(2),
-      losing_after: Duration::from_millis(250),
+    Trials {
+      margin: 0.125,
+      first: Duration::from_millis(250),
+      longest: Duration::from_secs(8),
+      rest: 8,
+      rest_recursion: 0,
+      strikes: 4,
+      off_pace: 2.0,
+      min_timed: Duration::from_micros(300),
+      climb: 0.125,
+      allowance: 0.25,
+      stand: 0.25,
+      still: Duration::from_millis(20),
+      deadline: (Duration::from_millis(50), 4.0),
+      ceiling: (Duration::from_secs(2), Duration::from_secs(64)),
+      first_step: Duration::from_millis(16),
       max_blocks: 1 << 16,
       keep_bytes: 64 << 20,
-      margin: (1.25, 2.0),
-      leap_frames: 8,
-      leap: (4, 4),
-      behind: (2, 64),
     }
   }
 }
@@ -398,13 +362,15 @@ pub struct Memory {
   pub threads_after: u64,
   /// and only where the universe spreads over this many nodes at the fork level: 16
   pub threads_spread: u64,
-  /// a reclaim keeps the memory under this share of the limit at least: 1/8
-  pub reclaim_share: f64,
+  /// the share of the memory limit a reclaim leaves free at the least (`scheduling.md`,
+  /// section 6): 1/8. A reclaim that keeps the results and leaves less drops the results; one
+  /// that leaves less without them lets the memo run over the limit by this share
+  pub least_room: f64,
 }
 
 impl Default for Memory {
   fn default() -> Self {
-    Memory { node_share: 1.0 / 48.0, unbudgeted_k: 10, threads_after: 200_000, threads_spread: 16, reclaim_share: 1.0 / 8.0 }
+    Memory { node_share: 1.0 / 48.0, unbudgeted_k: 10, threads_after: 200_000, threads_spread: 16, least_room: 1.0 / 8.0 }
   }
 }
 
@@ -429,9 +395,8 @@ impl Default for Tuning {
       racers: Racers::ALL,
       plain_cells: PlainCells::Auto,
       race: Race::default(),
-      pin: Pin::default(),
       budget: Budget::default(),
-      chase: Chase::default(),
+      trials: Trials::default(),
       gpu: Gpu::default(),
       plain: Plain::default(),
       lookups: Lookups::default(),
@@ -458,25 +423,21 @@ impl Tuning {
     if r.plain_start.is_nan() || r.plain_start <= 0.0 || !share(r.eager_known) || r.incumbent_margin < 1.0 || !share(r.challenger_share) {
       return bad("race: plain_start > 0, eager_known and challenger_share within (0, 1], incumbent_margin >= 1");
     }
-    let p = &self.pin;
-    if p.hold.0 > p.hold.1 || p.strikes == 0 || p.off_pace <= 1.0 || !share(p.pace_weight) || !share(p.too_large) {
-      return bad("pin: hold in order, strikes >= 1, off_pace > 1, pace_weight and too_large within (0, 1]");
-    }
     let b = &self.budget;
     let band = |x: (f64, f64)| share(x.0) && share(x.1) && x.0 < x.1;
-    if b.look_hold.0 > b.look_hold.1 || b.long_hold.0 > b.long_hold.1 || !band(b.stride_band) || !band(b.stride_band_gpu) || !share(b.fill) || !share(b.look_strikes.1) || b.max_pace_log2 > 62 {
-      return bad("budget: holds in order, stride bands within (0, 1] and in order, fill within (0, 1], max_pace_log2 <= 62");
+    if !band(b.stride_band) || !band(b.stride_band_gpu) || !share(b.fill) || b.max_pace_log2 > 62 {
+      return bad("budget: stride bands within (0, 1] and in order, fill within (0, 1], max_pace_log2 <= 62");
     }
-    let c = &self.chase;
-    if c.margin.0 < 1.0 || c.margin.1 < 1.0 || c.leap_frames == 0 {
-      return bad("chase: margins >= 1, leap_frames >= 1");
+    let t = &self.trials;
+    if !(t.margin >= 0.0 && t.margin <= 4.0) || t.first.is_zero() || t.first > t.longest || t.rest == 0 || t.strikes == 0 || t.off_pace <= 1.0 {
+      return bad("trials: margin within [0, 4], first above zero and not above longest, rest and strikes >= 1, off_pace > 1");
+    }
+    if !(t.climb > 0.0 && t.climb < 1.0) || !(t.allowance > 0.0 && t.allowance <= 0.5) || !(0.0..=1.0).contains(&t.stand) || t.still.is_zero() || t.deadline.0.is_zero() || t.deadline.1 < 1.0 || t.ceiling.0.is_zero() || t.ceiling.0 > t.ceiling.1 || t.first_step.is_zero() || t.max_blocks == 0 {
+      return bad("trials: climb within (0, 1), allowance within (0, 1/2], stand within [0, 1], still, deadline and ceiling above zero and in order, deadline factor >= 1, first_step above zero, max_blocks >= 1");
     }
     let g = &self.gpu;
     if g.tile_shape.is_some_and(|s| s.0 == 0 || s.1 == 0 || s.2 == 0) || !share(g.plain_share) || !share(g.trial_win) || g.trial_gap.0 == 0 || g.trial_gap.0 > g.trial_gap.1 || g.max_dispatches == 0 || g.memo_burst == 0 || g.epoch_band <= 1.0 || g.epoch_max == 0 {
       return bad("gpu: tile shape nonzero, shares within (0, 1], trial_gap from 1 and in order, max_dispatches, memo_burst and epoch_max >= 1, epoch_band > 1");
-    }
-    if c.leap.1 == 0 || c.behind.0 == 0 {
-      return bad("chase: leap growth and behind factor >= 1");
     }
     if self.costs.racer_backoff.is_some_and(|b| b.0 == 0 || b.0 > b.1) || self.costs.cycle_states == Some(0) {
       return bad("costs: racer_backoff from 1 and in order, cycle_states >= 1");
@@ -490,8 +451,11 @@ impl Tuning {
       return bad("tiles: base tiles of 2x2 to 64x64 cells (log2 1 to 6), network range in order");
     }
     let m = &self.memory;
-    if !share(m.node_share) || !share(m.reclaim_share) {
-      return bad("memory: shares within (0, 1]");
+    if !share(m.node_share) {
+      return bad("memory: node_share within (0, 1]");
+    }
+    if !(m.least_room > 0.0 && m.least_room <= 0.25) {
+      return bad("memory: least_room within (0, 1/4]");
     }
     Ok(())
   }
