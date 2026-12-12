@@ -1,0 +1,3 @@
+1 steps c110 base 13.121734	ghl config host:26 seconds 13.121734 runs 1 engines Host reclaims 0 step 2^26 (no state)
+1 steps c090 base 11.976898	ghl config host:20 seconds 11.976898 runs 1 engines Host reclaims 0 step 2^20 (no state)
+1 steps c078 base 10.108833	ghl config host:21 seconds 10.108833 runs 1 engines Host reclaims 0 step 2^21 (no state)

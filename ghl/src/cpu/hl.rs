@@ -214,13 +214,21 @@ const SMALL_GROWTH: u64 = 1 << 16;
 
 pub(super) const EMPTY_SLOT: u64 = u64::MAX;
 
-/// Steps over which the marks of what the recursion asked for take turns ([`Engine::asked`]): the
+/// Steps over which the marks of what the recursion computed take turns ([`Engine::asked`]): the
 /// steps of [`Engine::last_steps`].
 const ASKED_STEPS: u32 = 8;
 
-/// The marks of what the recursion's computations asked the results of ([`Engine::asked`]): a bit
-/// a node of each level, in two halves that take turns every [`ASKED_STEPS`] steps (`halves[0]` the
-/// newer). A turn clears the words the half set, which it lists, and no others: at strides of 2^30
+/// The marks of the nodes whose results the recursion's computations began ([`Engine::asked`]): a
+/// bit a node of each level and kind (a full result or a slow one), in two halves that take turns
+/// every [`ASKED_STEPS`] steps (`halves[0]` the newer). A computation asks for the results of its
+/// node's nine windows and four centres (four windows for a slow result), and a reclaim keeps
+/// those: it finds them again from the node, as the recursion made them. Marking each of them
+/// instead, a bit for every window and centre asked for, cost the recursion 14 to 15 % of its time
+/// (a bit array larger than the cache, at every ask, hits included); a mark a computation costs it
+/// about 2 %, and a reclaim a third to a half longer for its lookups (2026-12-12,
+/// `research/logs/2026-12-12/asked`).
+///
+/// A turn clears the words the half set, which it lists, and no others: at strides of 2^30
 /// generations a soup takes some 15,000 steps a second, and a memset of every word of a memo of
 /// millions of nodes every eighth step cost it 10 to 13 % of its generations. (Turning over only
 /// after as many misses as a quarter of the words, instead, let the marks span hundreds of steps,
@@ -680,10 +688,15 @@ pub struct Engine {
   /// reclaim that keeps results keeps what those steps made as well ([`super::reclaim::Job`]),
   /// which the next steps mostly ask for again
   pub(crate) last_steps: Vec<(usize, u32)>,
-  /// the nodes the recursion's computations asked the results of, in the last [`ASKED_STEPS`] to
-  /// twice as many steps ([`Asked`]). A reclaim that keeps results keeps these as well
-  /// ([`super::reclaim::Job`]): what a reclaim dropped of them, the strides after it would make again
+  /// the nodes whose results the recursion's computations began, in the last [`ASKED_STEPS`] to
+  /// twice as many steps, by level and kind ([`Asked`]). A reclaim that keeps results keeps these
+  /// and what their computations asked for ([`super::reclaim::Job`]): what a reclaim dropped of
+  /// them, the strides after it would make again
   pub(crate) asked: Asked,
+  /// once set, every node a computation asked the result of, in order (tests: what a reclaim must
+  /// keep)
+  #[cfg(test)]
+  pub(crate) asks: Option<Vec<(usize, u32)>>,
   empty: Vec<u32>,
   pub stats: EngineStats,
   /// brute-forced windows per level, and their cell-updates (whole windows every generation)
@@ -757,6 +770,8 @@ impl Engine {
       levels: Vec::new(),
       last_steps: Vec::new(),
       asked: Asked::default(),
+      #[cfg(test)]
+      asks: None,
       empty: Vec::new(),
       stats: EngineStats::default(),
       brute_win: Vec::new(),
@@ -1942,15 +1957,28 @@ impl Engine {
     self.asked.stepped();
   }
 
-  /// Mark node `(l, id)` as asked for by a computation of the recursion ([`Engine::asked`]).
+  /// Mark node `(l, id)`: a computation of its full result (`slow` false) or of its slow one
+  /// begins ([`Engine::asked`]).
   #[inline]
-  fn ask(&mut self, l: usize, id: u32) {
-    self.asked.mark(l, id);
+  fn began(&mut self, l: usize, id: u32, slow: bool) {
+    self.asked.mark(l << 1 | slow as usize, id);
   }
 
-  /// The nodes asked for in the last steps ([`Engine::asked`]), each once: `f(level, id)`.
-  pub(crate) fn for_each_asked(&self, f: impl FnMut(usize, u32)) {
-    self.asked.for_each(f);
+  /// A computation asks for the result of node `(l, id)`: a reclaim keeps it (noted in tests only;
+  /// the reclaim finds it from the computation's node, [`Engine::began`]).
+  #[inline(always)]
+  fn ask(&mut self, l: usize, id: u32) {
+    #[cfg(test)]
+    if let Some(asks) = &mut self.asks {
+      asks.push((l, id));
+    }
+    let _ = (l, id);
+  }
+
+  /// The nodes whose results the last steps' computations began ([`Engine::asked`]), each once a
+  /// kind: `f(level, id, slow)`.
+  pub(crate) fn for_each_began(&self, mut f: impl FnMut(usize, u32, bool)) {
+    self.asked.for_each(|k, id| f(k >> 1, id, k & 1 == 1));
   }
   /// The bytes the engine may hold ([`Engine::set_memory_limit`]).
   pub fn memory_limit(&self) -> u64 {
@@ -2049,10 +2077,12 @@ impl Engine {
       if self.node_count > self.node_budget || self.short || self.cancelled() {
         return NONE;
       }
+      // (what a computation asks for, a reclaim keeps: the strides after it ask for it again; it
+      // finds the windows and centres again from the node)
+      self.began(l, id, false);
       let nine = self.nine(l, id);
       let mut r = [0u32; 9];
       for i in 0..9 {
-        // (what a computation asks for, a reclaim keeps: the strides after it ask for it again)
         self.ask(l - 1, nine[i]);
         r[i] = self.result_of(l - 1, nine[i]);
         if r[i] == NONE {
@@ -2073,6 +2103,7 @@ impl Engine {
       }
       self.intern_hashed(l - 1, s, node_hash(s))
     } else {
+      self.began(l, id, true);
       let f = self.four_centres(l, id);
       let mut s = [0u32; 4];
       for i in 0..4 {
