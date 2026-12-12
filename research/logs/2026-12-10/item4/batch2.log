@@ -1,0 +1,8 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 23:59:05 primes-cpu
+   exit 0; generation 100000000 not reached in 120.01 s (generation 39980); 0 reclaims
+== 00:01:09 primes-gpu
+   exit 0; generation 100000000 not reached in 120.00 s (generation 72574259); 8 reclaims
+== 00:03:12 primes-gpu-trace
+   exit 0; 30.00 s, generation 16188788; 2 reclaims
+== 00:03:46 done

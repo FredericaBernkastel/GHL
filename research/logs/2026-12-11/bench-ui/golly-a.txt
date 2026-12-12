@@ -1,0 +1,48 @@
+bench-ui golly: 47 runs of 60 s at 512 MB, 2 at a time: about 25 min
+  c012 HashLife   ok                                       2^ 62.0 in   0.05 s  peak 0 MB  B1357/S1357  replicator.rle
+  c012 QuickLife  ok                                       2^ 13.0 in  58.65 s  peak 86 MB  B1357/S1357  replicator.rle
+  c014 HashLife   ok                                       2^ 21.0 in  59.21 s  peak 515 MB  B3/S23  oscillator-stamp-collection-31January2023.rle
+  c014 QuickLife  ok                                       2^ 16.0 in  32.77 s  peak 4 MB  B3/S23  oscillator-stamp-collection-31January2023.rle
+  c015 HashLife   ok                                       2^ 25.0 in  46.15 s  peak 515 MB  B3/S23  high-bandwidth-telegraph.rle
+  c015 QuickLife  ok                                       2^ 16.0 in  40.65 s  peak 4 MB  B3/S23  high-bandwidth-telegraph.rle
+  c016 QuickLife  failed: arch\out\bench-ui\stage\c016\ -M 2^  0.0 in   0.00 s  peak 0 MB  B3/S23  demonoid-c512-hashlife-friendly.mc
+  c016 HashLife   ok                                       2^ 23.0 in  30.43 s  peak 515 MB  B3/S23  demonoid-c512-hashlife-friendly.mc
+  c017 HashLife   ok                                       2^ 62.0 in   0.56 s  peak 0 MB  B3/S23  ordovician-radiation.rle
+  c018 HashLife   ok                                       2^ 62.0 in  14.54 s  peak 464 MB  B3/S23  metapixel-p216-gun.mc
+  c018 QuickLife  failed: on32-gpu\research\out\bench-ui\s 2^  0.0 in   0.00 s  peak 0 MB  B3/S23  metapixel-p216-gun.mc
+  c019 HashLife   ok                                       2^ 62.0 in   0.17 s  peak 0 MB  B3/S23  c4-diagonal.rle
+  c017 QuickLife  ok                                       2^ 15.0 in  46.88 s  peak 112 MB  B3/S23  ordovician-radiation.rle
+  c020 HashLife   ok                                       2^ 62.0 in   1.97 s  peak 134 MB  B3/S23  7-in-a-row-Cordership-V-gun.rle
+  c019 QuickLife  ok                                       2^ 18.0 in  31.60 s  peak 3 MB  B3/S23  c4-diagonal.rle
+  c021 HashLife   ok                                       2^ 62.0 in   0.55 s  peak 0 MB  B3/S23  slide-breeder.rle
+  c020 QuickLife  ok                                       2^ 19.0 in  37.44 s  peak 3 MB  B3/S23  7-in-a-row-Cordership-V-gun.rle
+  c029 HashLife   ok                                       2^ 62.0 in   0.14 s  peak 0 MB  B36/S23  highlife-c98o-spaceship-p1728-gun.rle
+  c021 QuickLife  ok                                       2^ 15.0 in  24.11 s  peak 9 MB  B3/S23  slide-breeder.rle
+  c032 HashLife   ok                                       2^ 62.0 in   0.02 s  peak 0 MB  B3678/S34678  Day-and-Night-gun-and-antigun.rle
+  c029 QuickLife  ok                                       2^ 19.0 in  28.37 s  peak 3 MB  B36/S23  highlife-c98o-spaceship-p1728-gun.rle
+  c054 RuleLoader ok                                       2^ 62.0 in   0.22 s  peak 0 MB  Codd  decoder-4bit-demo.rle
+  c055 RuleLoader ok                                       2^ 62.0 in   0.18 s  peak 0 MB  Codd  golly-constructor.rle
+  c032 QuickLife  ok                                       2^ 18.0 in  39.81 s  peak 5 MB  B3678/S34678  Day-and-Night-gun-and-antigun.rle
+  c062 RuleLoader ok                                       2^ 32.0 in  41.42 s  peak 515 MB  Codd2  Goucher-replicator.mc
+  c067 RuleLoader ok                                       2^ 14.0 in   5.52 s  peak 515 MB  Evoloop  Evoloop.rle
+  c069 RuleLoader ok                                       2^ 13.0 in  55.34 s  peak 515 MB  HPP  HPP-demo.rle
+  c078 RuleLoader ok                                       2^ 28.0 in  52.85 s  peak 515 MB  WireWorld  primes.mc
+  c079 RuleLoader ok                                       2^ 28.0 in  45.08 s  peak 515 MB  WireWorldMarked  MarkedPrimesComputer.rle
+  c097 RuleLoader ok                                       2^ 62.0 in   2.87 s  peak 234 MB  Langtons-Ant  golly-ants.rle
+  c085 RuleLoader ok                                       2^ 47.0 in  34.60 s  peak 515 MB  WWEJ3  WWEJ3HaymanizerBuilder3.rle
+  c100 RuleLoader ok                                       2^ 11.0 in   7.52 s  peak 515 MB  LifeOnTheEdge  life-on-the-edge.rle
+  c112 JvN        ok                                       2^ 62.0 in   2.20 s  peak 127 MB  Hutton32  deprecated stuff.rle
+  c113 JvN        ok                                       2^ 62.0 in   2.41 s  peak 135 MB  Hutton32  16x16 movie.mc
+  c109 RuleLoader ok                                       2^ 25.0 in  56.98 s  peak 515 MB  Turmite_180121020081  ComputerArt.rle
+  c117 JvN        ok                                       2^ 19.0 in  39.96 s  peak 515 MB  Hutton32  squares.rle
+  c121 RuleLoader ok                                       2^ 62.0 in   1.19 s  peak 61 MB  Hutton32b  hutton32b_8bit_counter.rle
+  c120 RuleLoader ok                                       2^ 19.0 in  43.46 s  peak 515 MB  Hutton32b  32x32 movie.mc
+  c123 RuleLoader ok                                       2^ 62.0 in   2.19 s  peak 118 MB  Hutton32b  Segmented ROM (256k).mc
+  c124 RuleLoader ok                                       2^ 62.0 in   0.12 s  peak 0 MB  Hutton32b  component-basis.rle
+  c122 RuleLoader ok                                       2^  7.0 in  53.71 s  peak 514 MB  Hutton32b  lotr1.ANSI-1M.rle
+  c126 RuleLoader ok                                       2^ 62.0 in   1.09 s  peak 65 MB  Hutton32b  advanced counter v2 (synchronous ver.).rle
+  c127 RuleLoader ok                                       2^ 62.0 in   0.25 s  peak 0 MB  Hutton32b  serial display (32x32).mc
+  c128 JvN        failed: vN -s C:\git\rust\hutton32-gpu\r 2^  0.0 in   0.02 s  peak 0 MB  JvN29  sphinx-spark.mc
+  c125 RuleLoader ok                                       2^  8.0 in  32.15 s  peak 515 MB  Hutton32b  lotr1.PPMd-244K.rle
+  c131 JvN        ok                                       2^ 17.0 in  41.52 s  peak 510 MB  JvN29  JvN-loop-replicator.rle
+  c136 JvN        ok                                       2^ 30.0 in  32.97 s  peak 512 MB  Nobili32  NP-mutation.rle

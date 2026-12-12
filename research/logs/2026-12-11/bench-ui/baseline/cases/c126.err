@@ -1,0 +1,152 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797007043.787087	0	advanced counter v2 (synchronous ver.).rle	Hutton32b	1920x1080	5 pixels a cell	191x197
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2963
+ghl-ui: bench-milestone	1	0.2963
+ghl-ui: bench-milestone	2	0.2963
+ghl-ui: bench-milestone	3	0.2963
+ghl-ui: bench-milestone	4	0.2963
+ghl-ui: bench-milestone	5	0.2963
+ghl-ui: bench-milestone	6	0.2963
+ghl-ui: bench-milestone	7	0.2963
+ghl-ui: bench-milestone	8	0.2963
+ghl-ui: bench-milestone	9	0.2963
+ghl-ui: bench-milestone	10	0.2963
+ghl-ui: bench-milestone	11	0.2963
+ghl-ui: bench-milestone	12	0.2963
+ghl-ui: bench-milestone	13	0.2963
+ghl-ui: bench-milestone	14	0.2963
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	15	0.5252
+ghl-ui: bench-milestone	16	0.7670
+ghl-ui: bench-second	1.0009	86197	177	171.621	226.608	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	1.0010	86421	8.4061e4	host cells	host cells	224	1.665	2,2,0,0,0,0	ready 0.134	24469	45525484	165696	0	0	0	0	450635	46033	0	0	0	0	415	-	host cells:86640:0.6464
+ghl-ui: bench-milestone	17	1.4512
+ghl-ui: bench-gauges	2.0004	186367	1.0123e5	host cells	host cells	260	1.762	3,3,0,0,0,0	ready 0.134	24460	58473984	165696	0	0	0	0	674361	58624	0	0	0	0	863	Growing { urgency: 0.0 }	host cells:186623:1.3765
+ghl-ui: bench-second	2.0009	186367	496	4.614	6.666	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-milestone	18	2.6909
+ghl-ui: bench-gauges	3.0007	301056	1.1248e5	host cells	host cells	256	1.758	4,4,0,0,0,0	ready 0.134	24469	11568120	165696	0	0	0	0	148525	17370	0	0	0	0	1340	-	host cells:301314:2.1985
+ghl-ui: bench-second	3.0010	301056	498	3.707	4.592	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	4.0007	425805	500	2.728	4.682	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	4.0019	426061	1.2689e5	host cells	host cells	256	1.800	4,4,0,0,0,0	ready 0.134	24472	11568120	165696	0	0	0	0	148525	17370	0	0	0	0	1836	-	host cells:426317:3.0707
+ghl-ui: bench-milestone	19	4.7828
+ghl-ui: bench-second	5.0009	551839	500	2.505	4.477	host cells	5 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	5.0013	552081	1.2660e5	host cells	host cells	242	1.769	4,4,0,0,0,0	ready 0.134	24462	4140	165696	0	0	0	0	1	1	0	0	0	0	2334	Racing { since: Instant { t: 4612417123.935502203s }, stayed_with: HostCells, challengers: [Host] }	host cells:552327:3.9484
+ghl-ui: bench-second	6.0008	676687	500	2.749	4.463	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	6.0008	676687	1.2748e5	host cells	host cells	262	1.754	5,5,0,0,0,0	ready 0.134	24468	46626744	165696	0	0	0	0	570453	52362	0	0	0	0	2833	-	host cells:676947:4.8164
+ghl-ui: bench-second	7.0010	803655	500	2.637	4.514	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	7.0010	803901	1.2973e5	host cells	host cells	246	1.739	5,5,0,0,0,0	ready 0.134	24470	46626744	165696	0	0	0	0	570453	52362	0	0	0	0	3334	-	host cells:804157:5.7019
+ghl-ui: bench-gauges	8.0009	930168	1.2709e5	host cells	host cells	260	1.792	5,5,0,0,0,0	ready 0.134	24466	46626744	165696	0	0	0	0	570453	52362	0	0	0	0	3833	-	host cells:930426:6.5800
+ghl-ui: bench-second	8.0012	929908	500	2.508	4.373	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-milestone	20	8.9430
+ghl-ui: bench-gauges	9.0008	1056489	1.2771e5	host cells	host cells	258	1.762	5,5,0,0,0,0	ready 0.134	24472	46626744	165696	0	0	0	0	570453	52362	0	0	0	0	4331	-	host cells:1056745:7.4583
+ghl-ui: bench-second	9.0011	1056489	499	3.979	4.473	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	10.0009	1179414	1.2740e5	host cells	host cells	256	1.771	6,6,0,0,0,0	ready 0.134	24463	7795976	165696	0	0	0	0	90848	12838	0	0	0	0	4823	-	host cells:1179670:8.3219
+ghl-ui: bench-second	10.0011	1179414	500	2.539	4.538	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	11.0011	1305436	500	2.589	4.646	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	11.0014	1305692	1.2761e5	host cells	host cells	256	1.808	6,6,0,0,0,0	ready 0.134	24474	7795976	165696	0	0	0	0	90848	12838	0	0	0	0	5322	-	host cells:1305948:9.2031
+ghl-ui: bench-gauges	12.0010	1430148	1.2672e5	host cells	host cells	245	1.751	6,6,0,0,0,0	ready 0.134	24472	7795976	165696	0	0	0	0	90848	12838	0	0	0	0	5818	-	host cells:1430404:10.0746
+ghl-ui: bench-second	12.0010	1430148	500	2.668	4.510	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	13.0010	1554899	1.2683e5	host cells	host cells	262	1.778	6,6,0,0,0,0	ready 0.134	24467	7795976	165696	0	0	0	0	90848	12838	0	0	0	0	6314	-	host cells:1555160:10.9460
+ghl-ui: bench-second	13.0013	1554637	500	2.697	4.502	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	14.0010	1677865	1.2231e5	host cells	host cells	256	1.754	7,7,0,0,0,0	ready 0.134	24466	47859120	165696	0	0	0	0	508318	41924	0	0	0	0	6809	-	host cells:1678116:11.8087
+ghl-ui: bench-second	14.0010	1677865	500	2.526	4.516	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	15.0011	1801409	500	2.795	4.415	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	15.0011	1801665	1.2649e5	host cells	host cells	256	1.757	7,7,0,0,0,0	ready 0.134	24462	47859120	165696	0	0	0	0	508318	41924	0	0	0	0	7303	-	host cells:1801925:12.6762
+ghl-ui: bench-second	16.0013	1926685	500	2.607	4.427	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	16.0016	1926941	1.2560e5	host cells	host cells	256	1.890	7,7,0,0,0,0	ready 0.134	24469	47859120	165696	0	0	0	0	508318	41924	0	0	0	0	7800	-	host cells:1927197:13.5512
+ghl-ui: bench-gauges	17.0010	2053037	1.2617e5	host cells	host cells	280	1.782	7,7,0,0,0,0	ready 0.134	24463	47859120	165696	0	0	0	0	508318	41924	0	0	0	0	8299	-	host cells:2053306:14.4329
+ghl-ui: bench-second	17.0011	2053037	500	2.869	4.315	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-milestone	21	17.3514
+ghl-ui: bench-second	18.0012	2177186	500	2.584	4.385	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	18.0017	2177442	1.2325e5	host cells	host cells	256	1.837	8,8,0,0,0,0	ready 0.134	24469	63205824	165696	0	0	0	0	930109	71248	0	0	0	0	8796	Growing { urgency: 0.0 }	host cells:2177698:15.3066
+ghl-ui: bench-gauges	19.0012	2303505	1.2660e5	host cells	host cells	261	1.765	8,8,0,0,0,0	ready 0.134	24464	63205824	165696	0	0	0	0	930109	71248	0	0	0	0	9294	Growing { urgency: 0.0 }	host cells:2303766:16.1845
+ghl-ui: bench-second	19.0013	2303505	500	2.741	4.449	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	20.0012	2429066	500	2.640	4.754	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	20.0013	2429322	1.2743e5	host cells	host cells	256	1.823	8,8,0,0,0,0	ready 0.134	24466	63205824	165696	0	0	0	0	930109	71248	0	0	0	0	9791	Growing { urgency: 0.0 }	host cells:2429578:17.0597
+ghl-ui: bench-second	21.0012	2554476	500	2.422	4.415	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	21.0014	2554701	1.2620e5	host cells	host cells	225	1.739	8,8,0,0,0,0	ready 0.134	24471	63205824	165696	0	0	0	0	930109	71248	0	0	0	0	10287	Growing { urgency: 0.0 }	host cells:2554959:17.9313
+ghl-ui: bench-gauges	22.0005	2680074	1.2477e5	host cells	host cells	258	1.716	8,8,0,0,0,0	ready 0.134	24463	4140	165696	0	0	0	0	1	1	0	0	0	0	10783	Racing { since: Instant { t: 4612417140.954062903s }, stayed_with: HostCells, challengers: [Host] }	host cells:2680334:18.8058
+ghl-ui: bench-second	22.0016	2680074	498	4.033	4.467	host cells	5 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-second	23.0014	2802469	500	2.609	4.437	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	23.0015	2802725	1.2602e5	host cells	host cells	256	1.762	9,9,0,0,0,0	ready 0.134	24460	42231020	165696	0	0	0	0	434488	38545	0	0	0	0	11275	-	host cells:2802981:19.6652
+ghl-ui: bench-second	24.0014	2928813	499	3.421	4.437	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	24.0016	2929037	1.2696e5	host cells	host cells	224	1.751	9,9,0,0,0,0	ready 0.134	24472	42231020	165696	0	0	0	0	434488	38545	0	0	0	0	11774	-	host cells:2929293:20.5453
+ghl-ui: bench-gauges	25.0013	3054892	1.2621e5	host cells	host cells	264	1.810	9,9,0,0,0,0	ready 0.134	24465	42231020	165696	0	0	0	0	434488	38545	0	0	0	0	12272	-	host cells:3055158:21.4244
+ghl-ui: bench-second	25.0013	3054892	500	2.675	4.624	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	26.0004	3181789	1.2771e5	host cells	host cells	245	1.731	9,9,0,0,0,0	ready 0.134	24465	42231020	165696	0	0	0	0	434488	38545	0	0	0	0	12770	-	host cells:3182036:22.3046
+ghl-ui: bench-second	26.0014	3181789	499	3.859	6.427	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	27.0014	3305239	500	2.662	4.689	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	27.0014	3305501	1.2769e5	host cells	host cells	262	1.742	10,10,0,0,0,0	ready 0.134	24466	59433060	165696	0	0	0	0	847230	69995	0	0	0	0	13266	Growing { urgency: 0.0 }	host cells:3305782:23.1713
+ghl-ui: bench-gauges	28.0011	3432381	1.2767e5	host cells	host cells	256	1.776	10,10,0,0,0,0	ready 0.134	24469	59433060	165696	0	0	0	0	847230	69995	0	0	0	0	13766	Growing { urgency: 0.0 }	host cells:3432635:24.0512
+ghl-ui: bench-second	28.0014	3432381	500	2.493	4.622	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	29.0014	3557689	1.2474e5	host cells	host cells	257	1.760	10,10,0,0,0,0	ready 0.134	24463	59433060	165696	0	0	0	0	847230	69995	0	0	0	0	14263	Growing { urgency: 0.0 }	host cells:3557953:24.9251
+ghl-ui: bench-second	29.0015	3557432	500	2.583	4.442	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	30.0014	3683656	1.2645e5	host cells	host cells	257	1.772	10,10,0,0,0,0	ready 0.134	24469	59433060	165696	0	0	0	0	847230	69995	0	0	0	0	14761	Growing { urgency: 0.0 }	host cells:3683912:25.8016
+ghl-ui: bench-second	30.0016	3683399	500	2.499	4.499	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	31.0014	3806650	1.2184e5	host cells	host cells	248	1.766	11,11,0,0,0,0	ready 0.134	24467	36545260	165696	0	0	0	0	372862	35089	0	0	0	0	15255	-	host cells:3806906:26.6635
+ghl-ui: bench-second	31.0015	3806650	500	2.552	4.451	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	32.0015	3933158	1.2694e5	host cells	host cells	270	1.760	11,11,0,0,0,0	ready 0.134	24473	36545260	165696	0	0	0	0	372862	35089	0	0	0	0	15754	-	host cells:3933384:27.5428
+ghl-ui: bench-second	32.0016	3933158	500	2.458	4.529	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	33.0015	4059002	1.2650e5	host cells	host cells	256	1.778	11,11,0,0,0,0	ready 0.134	24470	36545260	165696	0	0	0	0	372862	35089	0	0	0	0	16251	-	host cells:4059251:28.4173
+ghl-ui: bench-second	33.0015	4058746	499	4.084	4.422	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	34.0016	4184788	499	3.172	4.769	host cells	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	34.0017	4184788	1.2699e5	host cells	host cells	258	1.765	11,11,0,0,0,0	ready 0.134	24462	36545260	165696	0	0	0	0	372862	35089	0	0	0	0	16748	-	host cells:4185044:29.2938
+ghl-ui: bench-milestone	22	34.0775
+ghl-ui: bench-gauges	35.0001	4579505	6.6522e5	host recursion	host recursion	64	1.041	12,12,0,1,1,0	ready 0.134	24459	4275284	165696	0	0	0	0	64153	9551	0	1	1	0	17234	-	host cells:4302341:30.1188,host recursion:276268:0.0137,shared-tile kernel:1024:0.0128
+ghl-ui: bench-second	35.0018	4579505	499	3.463	9.799	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	36.0004	4667889	8.6598e4	host recursion	host recursion	256	3.330	12,12,0,1,1,0	ready 0.134	24473	35449932	165696	0	0	0	0	395174	35673	0	2	2	0	17525	-	host cells:4302341:30.1188,host recursion:364780:0.8102,shared-tile kernel:1024:0.0128
+ghl-ui: bench-second	36.0004	4667889	498	3.931	12.295	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	37.0000	4777297	500	3.069	18.586	shared-tile kernel	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	37.0019	4779345	1.2378e5	shared-tile kernel	shared-tile kernel	1024	1.859	13,13,0,2,1,0	ready 0.134	24473	3577532	165696	13852800	0	0	0	54181	8669	0	4	4	0	17818	-	host cells:4302341:30.1188,host recursion:463596:1.5959,shared-tile kernel:14432:0.0371
+ghl-ui: bench-second	38.0004	5256465	497	4.758	4.995	shared-tile kernel	5 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	38.0011	5257329	4.8879e5	shared-tile kernel	shared-tile kernel	864	1.916	14,14,1,2,1,0	ready 0.134	24474	4140	165696	13852800	0	0	0	1	1	0	4	4	0	18307	Racing { since: Instant { t: 4612417157.007530303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host cells:4302341:30.1188,host recursion:463596:1.5959,shared-tile kernel:492192:0.9724
+ghl-ui: bench-second	39.0002	5725409	498	4.116	5.015	shared-tile kernel	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	39.0011	5726465	4.8299e5	shared-tile kernel	shared-tile kernel	1056	1.938	15,15,2,2,1,0	ready 0.134	24473	58775560	165696	13852800	0	0	0	709139	47430	0	4	4	0	18799	-	host cells:4302341:30.1188,host recursion:463596:1.5959,shared-tile kernel:961488:1.8959
+ghl-ui: bench-second	40.0003	6193281	500	3.047	4.940	shared-tile kernel	5 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	40.0021	6195329	4.6397e5	shared-tile kernel	shared-tile kernel	1024	1.853	15,15,2,2,1,0	ready 0.134	24475	4140	165696	13852800	0	0	0	1	1	0	4	4	0	19287	Racing { since: Instant { t: 4612417158.667536003s }, stayed_with: GpuSharedTile, challengers: [Host] }	host cells:4302341:30.1188,host recursion:463596:1.5959,shared-tile kernel:1430224:2.8316
+ghl-ui: bench-second	41.0003	7389825	500	3.125	12.148	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	41.0028	7390081	9.4462e4	host recursion	host recursion	256	3.274	16,16,3,3,2,0	ready 0.134	24468	20875952	165696	0	0	0	0	181229	18788	0	6	6	0	19610	Growing { urgency: 0.030108642578125042 }	host cells:4302341:30.1188,host recursion:1579912:2.2436,shared-tile kernel:1508084:2.9929
+ghl-ui: bench-second	42.0002	7489409	500	2.951	13.847	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	42.0036	7489921	9.5705e4	host recursion	host recursion	512	3.021	16,16,3,3,2,0	ready 0.134	24467	54625868	165696	0	0	0	0	529960	38649	0	7	7	0	19896	-	host cells:4302341:30.1188,host recursion:1679752:3.0732,shared-tile kernel:1508084:2.9929
+ghl-ui: bench-second	43.0001	7658717	500	3.264	8.151	shared-tile kernel	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	43.0008	7659229	1.8489e5	shared-tile kernel	shared-tile kernel	512	1.947	18,18,4,4,2,0	ready 0.134	24468	35373368	165696	13852800	0	0	0	471680	43946	0	8	8	0	20341	-	host cells:4302341:30.1188,host recursion:1699464:3.2279,shared-tile kernel:1657936:3.7584
+ghl-ui: bench-second	44.0001	7783309	499	3.408	20.021	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	44.0020	7783565	8.4511e4	host recursion	host recursion	256	2.481	19,19,5,5,3,0	ready 0.134	24457	50867960	165696	0	0	0	0	552146	41338	0	9	9	0	20724	-	host cells:4302341:30.1188,host recursion:1780308:3.7587,shared-tile kernel:1701172:3.9825
+ghl-ui: bench-second	45.0002	7863181	500	2.912	17.974	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	45.0004	7863181	8.0783e4	host recursion	host recursion	256	3.112	19,19,5,5,3,0	ready 0.134	24464	11715800	165696	0	0	0	0	145040	17378	0	11	11	0	21069	-	host cells:4302341:30.1188,host recursion:1857108:4.4498,shared-tile kernel:1703988:4.0164
+ghl-ui: bench-second	46.0000	7951757	499	3.767	14.745	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	46.0031	7952269	8.6104e4	host recursion	host recursion	512	2.965	20,20,5,5,3,0	ready 0.134	24475	40780360	165696	0	0	0	0	448758	37238	0	12	12	0	21373	-	host cells:4302341:30.1188,host recursion:1946196:5.2135,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	47.0005	8045197	499	3.810	12.041	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	47.0009	8045197	9.6822e4	host recursion	host recursion	256	3.252	20,20,5,5,3,0	ready 0.134	24465	20300496	165696	0	0	0	0	232766	24668	0	14	14	0	21660	-	host cells:4302341:30.1188,host recursion:2039124:6.0232,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-gauges	48.0002	8137357	9.7401e4	host recursion	host recursion	256	3.075	20,20,5,5,3,0	ready 0.134	24473	11135420	165696	0	0	0	0	156873	18333	0	16	16	0	21946	-	host cells:4302341:30.1188,host recursion:2131028:6.8368,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	48.0002	8137357	500	2.909	15.864	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-second	49.0002	8232333	497	3.543	9.967	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	49.0012	8232333	8.6941e4	host recursion	host recursion	512	3.056	20,20,5,5,3,0	ready 0.134	24472	46690776	165696	0	0	0	0	551745	43266	0	17	17	0	22231	-	host cells:4302341:30.1188,host recursion:2226260:7.6637,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	50.0003	8326029	498	4.535	15.939	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	50.0028	8326285	9.8669e4	host recursion	host recursion	256	3.859	21,21,5,5,3,0	ready 0.134	24469	22029672	165696	0	0	0	0	250869	26222	0	19	19	0	22516	-	host cells:4302341:30.1188,host recursion:2320212:8.4634,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-milestone	23	50.6606
+ghl-ui: bench-second	51.0002	8423821	499	3.334	18.667	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	51.0026	8424333	9.8906e4	host recursion	host recursion	512	3.611	21,21,5,5,3,0	ready 0.134	24472	52394088	165696	0	0	0	0	641512	47086	0	20	20	0	22801	-	host cells:4302341:30.1188,host recursion:2418004:9.3021,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	52.0001	8571533	499	3.148	16.211	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	52.0006	8571533	1.6931e5	host recursion	host recursion	768	2.821	21,21,5,5,3,0	ready 0.134	24463	53071464	165696	0	0	0	0	503796	42126	0	23	23	0	23118	-	host cells:4302341:30.1188,host recursion:2565716:10.1117,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	53.0002	8746125	499	4.107	12.036	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	53.0003	8746125	1.8276e5	host recursion	host recursion	768	2.670	21,21,5,5,3,0	ready 0.134	24463	56692096	165696	0	0	0	0	606737	43104	0	26	26	0	23450	-	host cells:4302341:30.1188,host recursion:2740052:10.9155,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	54.0002	8906637	499	3.735	12.088	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	54.0016	8907149	1.6475e5	host recursion	host recursion	512	2.897	21,21,5,5,3,0	ready 0.134	24469	16361092	165696	0	0	0	0	195224	21651	0	30	30	0	23784	-	host cells:4302341:30.1188,host recursion:2901332:11.7082,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	55.0004	9072781	500	2.888	14.212	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	55.0010	9072781	1.6525e5	host recursion	host recursion	768	2.661	21,21,5,5,3,0	ready 0.134	24463	36740360	165696	0	0	0	0	398745	32806	0	33	33	0	24117	-	host cells:4302341:30.1188,host recursion:3066708:12.5089,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	56.0003	9238157	500	2.656	13.696	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	56.0022	9238413	1.6937e5	host recursion	host recursion	256	2.867	21,21,5,5,3,0	ready 0.134	24473	6904512	165696	0	0	0	0	96814	12808	0	37	37	0	24451	-	host cells:4302341:30.1188,host recursion:3232340:13.3087,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	57.0001	9399437	499	3.861	10.434	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	57.0019	9400205	1.6143e5	host recursion	host recursion	768	2.821	21,21,5,5,3,0	ready 0.134	24464	47036556	165696	0	0	0	0	464607	40809	0	40	40	0	24783	-	host cells:4302341:30.1188,host recursion:3394132:14.1137,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	58.0002	9573773	500	3.812	16.256	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	58.0026	9574541	1.7411e5	host recursion	host recursion	768	2.671	22,22,5,5,3,0	ready 0.134	24468	50969044	165696	0	0	0	0	609082	43199	0	43	43	0	25116	-	host cells:4302341:30.1188,host recursion:3568724:14.9323,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	59.0003	9740429	500	2.601	12.248	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-gauges	59.0025	9740685	1.7312e5	host recursion	host recursion	256	2.648	22,22,5,5,3,0	ready 0.134	24468	4419716	165696	0	0	0	0	63216	9867	0	47	47	0	25448	-	host cells:4302341:30.1188,host recursion:3734612:15.7298,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-gauges	60.0001	9915277	1.8450e5	host recursion	host recursion	768	2.600	22,22,5,5,3,0	ready 0.134	24463	59243944	165696	0	0	0	0	648179	46526	0	49	49	0	25779	-	host cells:4302341:30.1188,host recursion:3909460:16.5448,shared-tile kernel:1704244:4.0193
+ghl-ui: bench-second	60.0007	9915277	499	3.943	13.885	host recursion	5 pixels a cell	advanced counter v2 (synchronous ver.).rle
+ghl-ui: bench-end	60.0007	9915277	time
+sections (median/p99/longest ms): lock 0.014/0.073/0.345 upload 0.069/0.200/0.642 compute 0.004/0.012/0.240 draw 0.058/0.138/0.693 submit 0.343/0.608/1.640 after 0.002/0.010/0.171 poll 0.002/0.132/0.516 lock's wait 0.000/0.001/0.037 texture's wait 1.364/1.815/170.497; on the GPU (median/p99 ms): gather 0.006/0.008 light 0.010/0.011 egui 0.041/0.041 last 0.031/0.035
+the longest gap, 171.621 ms, 0.174 s into the measured stretch: before its work 0.004, lock 0.016 (its wait 0.000), upload 0.184, compute 0.004, draw 0.083, texture's wait 170.497, submit 0.567, after 0.003, poll 0.043, the rest 0.220
+ghl-ui: the window lost the focus

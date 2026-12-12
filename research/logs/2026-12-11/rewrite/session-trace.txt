@@ -1,0 +1,228 @@
+44 | const MIN_ENTRIES: usize = 1 << 16;
+47 | const SLOT_CHUNK: usize = 1 << 15;
+48 | const COPY_CHUNK: usize = 1 << 13;
+49 | const PLACE_CHUNK: usize = 1 << 12;
+57 | const TILE_STORE: usize = usize::MAX;
+69 | pub(crate) struct TableAhead {
+72 |   n: usize,
+73 |   placed: usize,
+78 | pub(crate) struct NodesAhead {
+79 |   nodes: Vec<Node>,
+80 |   copied: usize,
+84 | pub(crate) struct TileTableAhead {
+85 |   slots: Vec<u32>,
+86 |   n: usize,
+87 |   placed: usize,
+91 | pub(crate) struct TileArraysAhead {
+94 |   copied: usize,
+119 | fn copy_nodes(src: &[Node], dst: &mut Vec<Node>, range: std::ops::Range<usize>) {
+126 | impl Level {
+201 |   fn ahead_due(&self) -> bool {
+226 |   fn begin_ahead(&mut self, free: &mut u64) {
+248 |   fn ahead_turn(&mut self, until: Instant) -> bool {
+336 | impl Engine {
+372 |   fn tiles_ahead_due(&self) -> bool {
+378 |   pub(crate) fn growth_due(&self) -> bool {
+385 |   pub(crate) fn grow_turn(&mut self, until: Instant) -> bool {
+440 |   fn begin_tiles_ahead(&mut self, free: &mut u64) {
+463 |   fn tiles_ahead_turn(&mut self, until: Instant) -> bool {
+    Finished `release` profile [optimized] target(s) in 0.15s
+     Running tests\session.rs (C:\git\rust\hutton32-gpu\target\release\deps\session-4f8aa8c6e764640c.exe)
+running 1 test
+     0.000 trial: HostCells against Host from generation 0
+     1.273 trial: the challenger took the state of generation 64 (15 blocks of 64x64) in 0.052 ms
+     3.018 trial: HostCells stands at 447 with Host at 192: 2.396e5 generations a second against 6.952e4
+     3.441 trial: the engine of HostCells is back
+     3.485 trial: HostCells is king in place of Host at generation 575, 0.003 s after generation 64 (handed over in 0.354 ms)
+     4.172 run_for: stride 2^7: 128 generations in 0.595 ms by [HostCells]
+     4.783 run_for: stride 2^7: 128 generations in 0.539 ms by [HostCells]
+     5.071 run_for: stride 2^2 (filling): 4 generations in 0.213 ms by [HostCells]
+     6.170 run_for: stride 2^8: 256 generations in 0.996 ms by [HostCells]
+     6.800 run_for: stride 2^7 (filling): 128 generations in 0.559 ms by [HostCells]
+     7.078 run_for: stride 2^5 (filling): 32 generations in 0.203 ms by [HostCells]
+     8.206 run_for: stride 2^8: 256 generations in 1.034 ms by [HostCells]
+     8.867 run_for: stride 2^7 (filling): 128 generations in 0.584 ms by [HostCells]
+     9.101 run_for: stride 2^4 (filling): 16 generations in 0.160 ms by [HostCells]
+    10.133 run_for: stride 2^8: 256 generations in 0.916 ms by [HostCells]
+    10.575 run_for: stride 2^7 (filling): 128 generations in 0.374 ms by [HostCells]
+    10.998 run_for: stride 2^7 (filling): 128 generations in 0.352 ms by [HostCells]
+    11.178 run_for: stride 2^3 (filling): 8 generations in 0.108 ms by [HostCells]
+    11.844 run_for: stride 2^8: 256 generations in 0.578 ms by [HostCells]
+    12.457 run_for: stride 2^8: 256 generations in 0.545 ms by [HostCells]
+    13.161 run_for: stride 2^8 (filling): 256 generations in 0.636 ms by [HostCells]
+    14.442 run_for: stride 2^9: 512 generations in 1.192 ms by [HostCells]
+    14.941 run_for: stride 2^7 (filling): 128 generations in 0.427 ms by [HostCells]
+    15.163 run_for: stride 2^5 (filling): 32 generations in 0.151 ms by [HostCells]
+    16.562 run_for: stride 2^9: 512 generations in 1.310 ms by [HostCells]
+    17.116 run_for: stride 2^7 (filling): 128 generations in 0.482 ms by [HostCells]
+    19.295 run_for: stride 2^9: 512 generations in 2.064 ms by [HostCells]
+    20.188 run_for: stride 2^8: 256 generations in 0.800 ms by [HostCells]
+    20.887 run_for: stride 2^8: 256 generations in 0.626 ms by [HostCells]
+    21.179 run_for: stride 2^6 (filling): 64 generations in 0.217 ms by [HostCells]
+    21.369 run_for: stride 2^3 (filling): 8 generations in 0.114 ms by [HostCells]
+    22.074 run_for: stride 2^8: 256 generations in 0.609 ms by [HostCells]
+    22.755 run_for: stride 2^8: 256 generations in 0.609 ms by [HostCells]
+    23.201 run_for: stride 2^7 (filling): 128 generations in 0.374 ms by [HostCells]
+    23.411 run_for: stride 2^4 (filling): 16 generations in 0.133 ms by [HostCells]
+    24.111 run_for: stride 2^8: 256 generations in 0.610 ms by [HostCells]
+    24.793 run_for: stride 2^8: 256 generations in 0.610 ms by [HostCells]
+    25.225 run_for: stride 2^7 (filling): 128 generations in 0.360 ms by [HostCells]
+    25.454 run_for: stride 2^5 (filling): 32 generations in 0.153 ms by [HostCells]
+    26.169 run_for: stride 2^8: 256 generations in 0.620 ms by [HostCells]
+    26.866 run_for: stride 2^8: 256 generations in 0.625 ms by [HostCells]
+    27.295 run_for: stride 2^7 (filling): 128 generations in 0.356 ms by [HostCells]
+    27.497 run_for: stride 2^4 (filling): 16 generations in 0.127 ms by [HostCells]
+    28.195 run_for: stride 2^8: 256 generations in 0.608 ms by [HostCells]
+    29.207 run_for: stride 2^8: 256 generations in 0.940 ms by [HostCells]
+    29.454 run_for: stride 2^5 (filling): 32 generations in 0.167 ms by [HostCells]
+    30.165 run_for: stride 2^8: 256 generations in 0.609 ms by [HostCells]
+    30.847 run_for: stride 2^8: 256 generations in 0.611 ms by [HostCells]
+    31.266 run_for: stride 2^7 (filling): 128 generations in 0.346 ms by [HostCells]
+    31.512 run_for: stride 2^5 (filling): 32 generations in 0.171 ms by [HostCells]
+    32.234 run_for: stride 2^8: 256 generations in 0.601 ms by [HostCells]
+    32.912 run_for: stride 2^8: 256 generations in 0.608 ms by [HostCells]
+    33.327 run_for: stride 2^7 (filling): 128 generations in 0.343 ms by [HostCells]
+    33.561 run_for: stride 2^5 (filling): 32 generations in 0.160 ms by [HostCells]
+    34.250 run_for: stride 2^8: 256 generations in 0.596 ms by [HostCells]
+    34.935 run_for: stride 2^8: 256 generations in 0.613 ms by [HostCells]
+    35.358 run_for: stride 2^7 (filling): 128 generations in 0.352 ms by [HostCells]
+    35.595 run_for: stride 2^5 (filling): 32 generations in 0.157 ms by [HostCells]
+    36.288 run_for: stride 2^8: 256 generations in 0.603 ms by [HostCells]
+    36.955 run_for: stride 2^8: 256 generations in 0.595 ms by [HostCells]
+    37.373 run_for: stride 2^7 (filling): 128 generations in 0.345 ms by [HostCells]
+    37.682 run_for: stride 2^5 (filling): 32 generations in 0.234 ms by [HostCells]
+    38.398 run_for: stride 2^8: 256 generations in 0.618 ms by [HostCells]
+    39.080 run_for: stride 2^8: 256 generations in 0.605 ms by [HostCells]
+    39.497 run_for: stride 2^7 (filling): 128 generations in 0.345 ms by [HostCells]
+    39.748 run_for: stride 2^5 (filling): 32 generations in 0.164 ms by [HostCells]
+    40.450 run_for: stride 2^8: 256 generations in 0.606 ms by [HostCells]
+    41.120 run_for: stride 2^8: 256 generations in 0.599 ms by [HostCells]
+    41.543 run_for: stride 2^7 (filling): 128 generations in 0.353 ms by [HostCells]
+    41.780 run_for: stride 2^5 (filling): 32 generations in 0.163 ms by [HostCells]
+    42.480 run_for: stride 2^8: 256 generations in 0.605 ms by [HostCells]
+    43.152 run_for: stride 2^8: 256 generations in 0.599 ms by [HostCells]
+    43.580 run_for: stride 2^7 (filling): 128 generations in 0.358 ms by [HostCells]
+    43.809 run_for: stride 2^5 (filling): 32 generations in 0.156 ms by [HostCells]
+    44.498 run_for: stride 2^8: 256 generations in 0.595 ms by [HostCells]
+    45.169 run_for: stride 2^8: 256 generations in 0.599 ms by [HostCells]
+    45.591 run_for: stride 2^7 (filling): 128 generations in 0.351 ms by [HostCells]
+    45.817 run_for: stride 2^5 (filling): 32 generations in 0.152 ms by [HostCells]
+    46.520 run_for: stride 2^8: 256 generations in 0.607 ms by [HostCells]
+    47.191 run_for: stride 2^8: 256 generations in 0.601 ms by [HostCells]
+    47.611 run_for: stride 2^7 (filling): 128 generations in 0.349 ms by [HostCells]
+    47.849 run_for: stride 2^5 (filling): 32 generations in 0.163 ms by [HostCells]
+    48.907 run_for: stride 2^8: 256 generations in 0.963 ms by [HostCells]
+    49.321 run_for: stride 2^7 (filling): 128 generations in 0.344 ms by [HostCells]
+    49.744 run_for: stride 2^7 (filling): 128 generations in 0.348 ms by [HostCells]
+    49.931 run_for: stride 2^3 (filling): 8 generations in 0.108 ms by [HostCells]
+    50.750 run_for: stride 2^8: 256 generations in 0.694 ms by [HostCells]
+    51.478 run_for: stride 2^8: 256 generations in 0.656 ms by [HostCells]
+    51.909 run_for: stride 2^7 (filling): 128 generations in 0.360 ms by [HostCells]
+    52.613 run_for: stride 2^8: 256 generations in 0.609 ms by [HostCells]
+    53.303 run_for: stride 2^8: 256 generations in 0.618 ms by [HostCells]
+    53.722 run_for: stride 2^7 (filling): 128 generations in 0.348 ms by [HostCells]
+    53.969 run_for: stride 2^5 (filling): 32 generations in 0.172 ms by [HostCells]
+    54.666 run_for: stride 2^8: 256 generations in 0.603 ms by [HostCells]
+    55.363 run_for: stride 2^8: 256 generations in 0.626 ms by [HostCells]
+    55.780 run_for: stride 2^7 (filling): 128 generations in 0.345 ms by [HostCells]
+    56.028 run_for: stride 2^5 (filling): 32 generations in 0.173 ms by [HostCells]
+    56.742 run_for: stride 2^8: 256 generations in 0.617 ms by [HostCells]
+    57.428 run_for: stride 2^8: 256 generations in 0.613 ms by [HostCells]
+    57.844 run_for: stride 2^7 (filling): 128 generations in 0.346 ms by [HostCells]
+    58.089 run_for: stride 2^5 (filling): 32 generations in 0.169 ms by [HostCells]
+    58.795 run_for: stride 2^8: 256 generations in 0.610 ms by [HostCells]
+    59.477 run_for: stride 2^8: 256 generations in 0.611 ms by [HostCells]
+    59.894 run_for: stride 2^7 (filling): 128 generations in 0.345 ms by [HostCells]
+    60.149 run_for: stride 2^5 (filling): 32 generations in 0.178 ms by [HostCells]
+    60.845 run_for: stride 2^8: 256 generations in 0.603 ms by [HostCells]
+    61.538 run_for: stride 2^8: 256 generations in 0.621 ms by [HostCells]
+    61.961 run_for: stride 2^7 (filling): 128 generations in 0.351 ms by [HostCells]
+    62.205 run_for: stride 2^5 (filling): 32 generations in 0.169 ms by [HostCells]
+    62.910 run_for: stride 2^8: 256 generations in 0.612 ms by [HostCells]
+    63.597 run_for: stride 2^8: 256 generations in 0.616 ms by [HostCells]
+    64.019 run_for: stride 2^7 (filling): 128 generations in 0.351 ms by [HostCells]
+    64.259 run_for: stride 2^5 (filling): 32 generations in 0.159 ms by [HostCells]
+    64.956 run_for: stride 2^8: 256 generations in 0.603 ms by [HostCells]
+    65.753 run_for: stride 2^8: 256 generations in 0.725 ms by [HostCells]
+    66.169 run_for: stride 2^7 (filling): 128 generations in 0.345 ms by [HostCells]
+    66.376 run_for: stride 2^3 (filling): 8 generations in 0.120 ms by [HostCells]
+    67.075 run_for: stride 2^8: 256 generations in 0.602 ms by [HostCells]
+    67.762 run_for: stride 2^8: 256 generations in 0.614 ms by [HostCells]
+    68.183 run_for: stride 2^7 (filling): 128 generations in 0.350 ms by [HostCells]
+    68.431 run_for: stride 2^5 (filling): 32 generations in 0.173 ms by [HostCells]
+    69.180 run_for: stride 2^8: 256 generations in 0.649 ms by [HostCells]
+    69.878 run_for: stride 2^8: 256 generations in 0.620 ms by [HostCells]
+    70.303 run_for: stride 2^7 (filling): 128 generations in 0.351 ms by [HostCells]
+    70.538 run_for: stride 2^4 (filling): 16 generations in 0.138 ms by [HostCells]
+    71.307 run_for: stride 2^8: 256 generations in 0.673 ms by [HostCells]
+    71.986 run_for: stride 2^8: 256 generations in 0.606 ms by [HostCells]
+    72.401 run_for: stride 2^7 (filling): 128 generations in 0.342 ms by [HostCells]
+    72.613 run_for: stride 2^4 (filling): 16 generations in 0.133 ms by [HostCells]
+    73.326 run_for: stride 2^8: 256 generations in 0.617 ms by [HostCells]
+    73.998 run_for: stride 2^8: 256 generations in 0.599 ms by [HostCells]
+    74.416 run_for: stride 2^7 (filling): 128 generations in 0.347 ms by [HostCells]
+    74.652 run_for: stride 2^5 (filling): 32 generations in 0.160 ms by [HostCells]
+    75.353 run_for: stride 2^8: 256 generations in 0.605 ms by [HostCells]
+    76.022 run_for: stride 2^8: 256 generations in 0.596 ms by [HostCells]
+    76.432 run_for: stride 2^7 (filling): 128 generations in 0.338 ms by [HostCells]
+    76.670 run_for: stride 2^5 (filling): 32 generations in 0.161 ms by [HostCells]
+    77.361 run_for: stride 2^8: 256 generations in 0.597 ms by [HostCells]
+    78.058 run_for: stride 2^8: 256 generations in 0.624 ms by [HostCells]
+    78.475 run_for: stride 2^7 (filling): 128 generations in 0.345 ms by [HostCells]
+    78.707 run_for: stride 2^5 (filling): 32 generations in 0.158 ms by [HostCells]
+    79.400 run_for: stride 2^8: 256 generations in 0.598 ms by [HostCells]
+    80.069 run_for: stride 2^8: 256 generations in 0.596 ms by [HostCells]
+    80.483 run_for: stride 2^7 (filling): 128 generations in 0.342 ms by [HostCells]
+    80.725 run_for: stride 2^5 (filling): 32 generations in 0.167 ms by [HostCells]
+    81.417 run_for: stride 2^8: 256 generations in 0.597 ms by [HostCells]
+    82.087 run_for: stride 2^8: 256 generations in 0.598 ms by [HostCells]
+    82.505 run_for: stride 2^7 (filling): 128 generations in 0.346 ms by [HostCells]
+    82.734 run_for: stride 2^5 (filling): 32 generations in 0.154 ms by [HostCells]
+    83.425 run_for: stride 2^8: 256 generations in 0.597 ms by [HostCells]
+    84.090 run_for: stride 2^8: 256 generations in 0.594 ms by [HostCells]
+    84.513 run_for: stride 2^7 (filling): 128 generations in 0.351 ms by [HostCells]
+    84.745 run_for: stride 2^5 (filling): 32 generations in 0.156 ms by [HostCells]
+    85.570 run_for: stride 2^8: 256 generations in 0.693 ms by [HostCells]
+    86.308 run_for: stride 2^8: 256 generations in 0.666 ms by [HostCells]
+    86.772 run_for: stride 2^7 (filling): 128 generations in 0.393 ms by [HostCells]
+    88.550 run_for: stride 2^8: 256 generations in 1.682 ms by [HostCells]
+    88.635 trial: HostCells against Host from generation 26675
+    90.077 trial: the challenger gives up: 48 tiles are more than plain cells are for
+    92.053 trial: HostCells lost against Host after 0.000 s: it failed
+    92.125 trial: the engine of HostCells is back
+  1680.360 trial: HostCells against Host from generation 0
+  1687.135 trial: the challenger gives up: 24 tiles are more than plain cells are for
+  1691.892 trial: HostCells lost against Host after 0.000 s: it failed
+  1691.956 trial: the engine of HostCells is back
+  1750.188 flight: reclaim begins (results kept): 14856984 bytes held, 215358 nodes
+  1751.195 flight: reclaim done (results kept): 0.910 ms in 1 parts, nodes 215358 -> 4516, 261272 bytes kept
+  1757.250 trial: HostCells against Host from generation 299456
+  1757.424 trial: the challenger gives up: 45 tiles are more than plain cells are for
+  1757.810 trial: HostCells lost against Host after 0.000 s: it failed
+  1757.868 trial: the engine of HostCells is back
+  1834.524 flight: reclaim begins (results kept): 15624248 bytes held, 204645 nodes
+  1835.740 flight: reclaim done (results kept): 1.128 ms in 1 parts, nodes 204645 -> 6628, 381592 bytes kept
+  1920.336 flight: reclaim begins (results kept): 16249368 bytes held, 218414 nodes
+  1921.337 flight: reclaim done (results kept): 0.912 ms in 1 parts, nodes 218414 -> 5415, 309496 bytes kept
+  2019.604 flight: reclaim begins (results kept): 16137496 bytes held, 265022 nodes
+  2020.903 flight: reclaim done (results kept): 1.175 ms in 1 parts, nodes 265022 -> 6836, 379544 bytes kept
+  2105.998 flight: reclaim begins (results kept): 15556120 bytes held, 232105 nodes
+  2107.215 flight: reclaim done (results kept): 1.121 ms in 1 parts, nodes 232105 -> 6433, 366648 bytes kept
+  2183.082 flight: reclaim begins (results kept): 15179096 bytes held, 213514 nodes
+  2184.449 flight: reclaim done (results kept): 1.270 ms in 1 parts, nodes 213514 -> 6980, 400536 bytes kept
+  2270.242 flight: reclaim begins (results kept): 15489144 bytes held, 236621 nodes
+  2271.311 flight: reclaim done (results kept): 0.896 ms in 1 parts, nodes 236621 -> 5071, 281592 bytes kept
+  2286.055 trial: HostCells against Host from generation 0
+  2286.773 trial: the challenger took the state of generation 64 (7 blocks of 64x64) in 0.048 ms
+ 
+thread 'a_memo_reclaimed_in_parts_keeps_the_universe' (26232) panicked at ghl\tests\session.rs:621:5:
+Hutton32b: 2 frames in a second
+ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+3294.504 trial: ended from outside after 1.008 s
+  3294.742 trial: the engine of HostCells is back
+test a_memo_reclaimed_in_parts_keeps_the_universe ... FAILED
+failures:
+failures:
+    a_memo_reclaimed_in_parts_keeps_the_universe
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 3.45s
+error: test failed, to rerun pass `--test session`

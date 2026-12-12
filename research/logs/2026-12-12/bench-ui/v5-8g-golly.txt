@@ -1,0 +1,5 @@
+bench-ui golly: 2026-12-12T07:02:14+06:00; source d536f1d150cf + changes (tree 8a024ed6da7d); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-golly-20261212-070217.json
+bench-ui golly: 3 runs of 60 s at 8192 MB, 1 at a time: about 3 min
+  c118 JvN        ok                                       2^ 62.0 in   0.01 s  peak 0 MB  Hutton32  cpu-2.mc
+  c128 JvN        ok                                       2^ 29.0 in  56.11 s  peak 3692 MB  JvN29  sphinx-spark.mc
+  c130 JvN        ok                                       2^ 33.0 in  55.96 s  peak 3883 MB  JvN29  sphinx-midpoint.mc

@@ -1,0 +1,5 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+pattern                                         gens rule           golly s golly config         ghl auto      x  state
+golly/Patterns/WireWorld/primes.mc         100000000 WireWorld      21.7159 RuleLoader 2^8        16.2692   1.33  same  Host
+
+GHL (auto) is faster than Golly on 1 of 1 cases.

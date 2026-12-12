@@ -1,0 +1,149 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797005462.853327	0	metapixel-p216-gun.mc	B3/S23	1920x1080	2^8 cells a pixel	290816x243712
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2298
+ghl-ui: bench-milestone	1	0.2298
+ghl-ui: bench-milestone	2	0.2298
+ghl-ui: bench-milestone	3	0.2298
+ghl-ui: bench-milestone	4	0.2298
+ghl-ui: bench-milestone	5	0.2298
+ghl-ui: bench-milestone	6	0.2298
+ghl-ui: bench-milestone	7	0.2298
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	8	0.2903
+ghl-ui: bench-milestone	9	0.4393
+ghl-ui: bench-milestone	10	0.5933
+ghl-ui: bench-milestone	11	0.8135
+ghl-ui: bench-second	1.0014	3137	214	95.043	133.963	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	1.0074	3137	4.8687e3	host recursion	host recursion	256	4.370	0,0,0,0,0,0	ready 0.095	115938443	35782428	0	0	0	0	0	388549	26831	0	0	0	0	48	-	host recursion:4161:0.4586
+ghl-ui: bench-milestone	12	1.0215
+ghl-ui: bench-milestone	13	1.0957
+ghl-ui: bench-milestone	14	1.2818
+ghl-ui: bench-second	2.0014	28737	489	6.087	244.162	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	2.0039	28737	1.2506e4	host recursion	host recursion	1024	9.315	0,0,0,0,0,0	ready 0.095	114892017	28216300	0	0	0	0	0	349521	28643	0	1	1	0	93	-	host recursion:29761:0.6513
+ghl-ui: bench-milestone	15	2.0936
+ghl-ui: bench-milestone	16	2.9616
+ghl-ui: bench-second	3.0016	67649	498	5.192	173.966	host recursion	2^8 cells a pixel	◜ racing 0 engines · 1 s
+ghl-ui: bench-gauges	3.0096	67649	2.5899e4	host recursion	host recursion	1024	9.855	0,0,0,0,0,0	ready 0.095	114861906	50435184	0	0	0	0	0	557761	30820	0	2	2	0	144	Racing { since: Instant { t: 4612415540.211731003s }, stayed_with: Host, challengers: [] }; Growing { urgency: 0.0 }	host recursion:68673:0.9225
+ghl-ui: bench-second	4.0012	103489	497	3.953	129.945	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	4.0090	103489	4.2330e4	host recursion	host recursion	1024	13.154	0,0,0,0,0,1	ready 0.095	114740558	15359548	0	0	0	0	0	203144	24063	0	4	4	0	196	-	host recursion:103489:1.1697
+ghl-ui: bench-milestone	17	4.8353
+ghl-ui: bench-gauges	5.0005	137281	2.9492e4	host recursion	host recursion	1024	8.379	0,0,0,0,0,1	ready 0.095	115501103	39942864	0	0	0	0	0	484759	29484	0	5	5	0	247	-	host recursion:138305:1.4268
+ghl-ui: bench-second	5.0015	137281	498	3.655	154.102	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-second	6.0013	175169	499	4.372	131.720	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 3 · 0.0 s
+ghl-ui: bench-gauges	6.0053	175169	4.4754e4	host recursion	host recursion	1024	12.573	0,0,0,0,0,1	ready 0.095	113173561	73476512	0	0	0	0	0	725952	32104	0	6	6	0	300	Reclaiming { since: Instant { t: 4612415544.001576403s }, turns: 3 }	host recursion:175169:1.6744
+ghl-ui: bench-second	7.0014	206913	498	3.664	176.080	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	7.0067	206913	2.7129e4	host recursion	host recursion	1024	8.276	0,0,0,0,0,1	ready 0.095	114534057	42116200	0	0	0	0	0	509367	30170	0	8	8	0	351	Growing { urgency: 0.0 }	host recursion:206913:1.8548
+ghl-ui: bench-second	8.0014	243777	498	3.944	152.227	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	8.0036	243777	4.1591e4	host recursion	host recursion	1024	12.873	0,0,0,0,0,1	ready 0.095	113142512	69003552	0	0	0	0	0	707012	31632	0	9	9	0	401	Racing { since: Instant { t: 4612415545.234467903s }, stayed_with: Host, challengers: [] }; Reclaiming { since: Instant { t: 4612415546.031540503s }, turns: 1 }	host recursion:243777:2.1100
+ghl-ui: bench-milestone	18	8.5737
+ghl-ui: bench-second	9.0013	273473	498	4.060	204.015	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	9.0049	273473	2.7634e4	host recursion	host recursion	1024	12.405	0,0,0,0,0,2	ready 0.095	115760634	29232720	0	0	0	0	0	405278	28580	0	11	11	0	452	-	host recursion:274497:2.3251
+ghl-ui: bench-second	10.0015	311361	500	3.185	142.368	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	10.0020	311361	3.9552e4	host recursion	host recursion	1024	6.074	0,0,0,0,0,2	ready 0.095	114116086	67275696	0	0	0	0	0	683112	31340	0	12	12	0	504	Growing { urgency: 0.0 }	host recursion:312385:2.5751
+ghl-ui: bench-second	11.0014	342081	498	3.490	178.038	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	11.0035	342081	2.9267e4	host recursion	host recursion	1024	8.627	0,0,0,0,0,2	ready 0.095	114288776	29184068	0	0	0	0	0	386585	28129	0	14	14	0	556	-	host recursion:343105:2.8061
+ghl-ui: bench-second	12.0016	380993	498	4.266	112.056	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	12.0043	380993	4.2375e4	host recursion	host recursion	1024	11.978	0,0,0,0,0,2	ready 0.095	113243472	67194872	0	0	0	0	0	682712	31350	0	15	15	0	607	-	host recursion:382017:3.0678
+ghl-ui: bench-second	13.0018	412737	499	3.256	172.113	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	13.0032	412737	3.1122e4	host recursion	host recursion	1024	9.095	0,0,0,0,0,2	ready 0.095	114846694	25980512	0	0	0	0	0	368250	27712	0	17	17	0	659	-	host recursion:412737:3.2994
+ghl-ui: bench-second	14.0016	449601	500	3.472	128.059	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	14.0072	449601	4.0902e4	host recursion	host recursion	1024	10.825	0,0,0,0,0,2	ready 0.095	112854393	60505444	0	0	0	0	0	646015	31145	0	18	18	0	710	-	host recursion:450625:3.5554
+ghl-ui: bench-second	15.0018	482369	500	3.091	174.225	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	15.0053	482369	3.1121e4	host recursion	host recursion	1024	4.509	0,0,0,0,0,2	ready 0.095	114651676	27486924	0	0	0	0	0	360953	27867	0	20	20	0	761	-	host recursion:482369:3.7505
+ghl-ui: bench-second	16.0016	519233	499	4.420	154.199	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	16.0028	519233	4.2636e4	host recursion	host recursion	1024	6.030	0,0,0,0,0,2	ready 0.095	112171908	55881132	0	0	0	0	0	650090	30307	0	21	21	0	812	Growing { urgency: 0.0 }	host recursion:520257:4.0072
+ghl-ui: bench-milestone	19	16.2977
+ghl-ui: bench-second	17.0020	549953	497	3.427	178.072	host recursion	2^8 cells a pixel	◜ racing 0 engines · 1 s
+ghl-ui: bench-gauges	17.0125	549953	2.9520e4	host recursion	host recursion	1024	10.363	0,0,0,0,0,2	ready 0.095	113527304	31002740	0	0	0	0	0	343016	27557	0	23	23	0	862	Racing { since: Instant { t: 4612415554.249206603s }, stayed_with: Host, challengers: [] }; Growing { urgency: 0.0 }	host recursion:549953:4.2197
+ghl-ui: bench-second	18.0002	584769	495	3.839	150.290	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	18.0092	584769	2.6916e4	host recursion	host recursion	1024	11.737	0,0,0,0,0,3	ready 0.095	114342798	45141456	0	0	0	0	0	526091	28620	0	24	24	0	912	-	host recursion:585793:4.4445
+ghl-ui: bench-gauges	19.0009	620609	5.1896e4	host recursion	host recursion	1024	13.127	0,0,0,0,0,3	ready 0.095	115406153	70115016	0	0	0	0	0	725975	31994	0	25	25	0	962	Reclaiming { since: Instant { t: 4612415557.021255903s }, turns: 1 }; Growing { urgency: 0.0 }	host recursion:620609:4.6923
+ghl-ui: bench-second	19.0015	620609	499	3.651	197.881	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-second	20.0019	651329	498	4.507	186.546	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	20.0075	651329	3.3874e4	host recursion	host recursion	1024	9.246	0,0,0,0,0,3	ready 0.095	116631997	35044352	0	0	0	0	0	457483	28368	0	27	27	0	1014	-	host recursion:653377:4.9149
+ghl-ui: bench-second	21.0018	690241	498	4.520	172.098	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	21.0033	690241	4.7935e4	host recursion	host recursion	1024	11.042	0,0,0,0,0,3	ready 0.095	113460964	67186484	0	0	0	0	0	693584	31637	0	28	28	0	1065	Reclaiming { since: Instant { t: 4612415559.049332603s }, turns: 0 }	host recursion:690241:5.1755
+ghl-ui: bench-second	22.0016	718913	497	4.308	147.848	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	22.0037	718913	3.3328e4	host recursion	host recursion	1024	12.123	0,0,0,0,0,3	ready 0.095	115887449	30524964	0	0	0	0	0	349694	27233	0	30	30	0	1116	-	host recursion:719937:5.3600
+ghl-ui: bench-second	23.0002	756801	497	3.865	149.900	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	23.0046	756801	4.2153e4	host recursion	host recursion	1024	12.056	0,0,0,0,0,3	ready 0.095	115081745	58060620	0	0	0	0	0	614177	31035	0	31	31	0	1168	-	host recursion:757825:5.6154
+ghl-ui: bench-gauges	24.0005	787521	3.7048e4	host recursion	host recursion	1024	5.449	0,0,0,0,0,3	ready 0.095	114964540	22719480	0	0	0	0	0	314511	26462	0	33	33	0	1220	-	host recursion:788545:5.8259
+ghl-ui: bench-second	24.0020	787521	499	4.475	168.198	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	25.0008	825409	4.9389e4	host recursion	host recursion	1024	12.402	0,0,0,0,0,3	ready 0.095	115358439	59109720	0	0	0	0	0	594282	30934	0	34	34	0	1271	-	host recursion:826433:6.1139
+ghl-ui: bench-second	25.0019	825409	500	3.106	156.298	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-second	26.0018	856129	499	3.629	162.048	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	26.0098	856129	3.3879e4	host recursion	host recursion	1024	7.281	0,0,0,0,0,3	ready 0.095	115741021	20157348	0	0	0	0	0	285759	26097	0	36	36	0	1323	-	host recursion:856129:6.2994
+ghl-ui: bench-second	27.0005	892993	498	3.955	172.170	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	27.0009	892993	3.1264e4	host recursion	host recursion	1024	10.921	0,0,0,0,0,3	ready 0.095	115394844	51286300	0	0	0	0	0	550228	30431	0	37	37	0	1373	Growing { urgency: 0.0 }	host recursion:894017:6.5582
+ghl-ui: bench-second	28.0024	924737	497	4.979	148.164	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	28.0123	925761	3.6331e4	host recursion	host recursion	1024	5.982	0,0,0,0,0,3	ready 0.095	114944722	21216952	0	0	0	0	0	271258	25838	0	39	39	0	1425	Growing { urgency: 0.0 }	host recursion:925761:6.7559
+ghl-ui: bench-gauges	29.0021	960577	3.0307e4	host recursion	host recursion	1024	12.508	0,0,0,0,0,3	ready 0.095	114968002	46597836	0	0	0	0	0	524446	29931	0	40	40	0	1475	-	host recursion:962625:6.9866
+ghl-ui: bench-second	29.0021	960577	499	4.134	194.149	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	30.0016	995393	4.6507e4	host recursion	host recursion	1024	12.778	0,0,0,0,0,3	ready 0.095	115718804	20165736	0	0	0	0	0	265647	24466	0	42	42	0	1526	-	host recursion:995393:7.2137
+ghl-ui: bench-second	30.0019	995393	499	3.326	170.263	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-second	31.0006	1030209	497	4.828	170.229	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	31.0033	1030209	2.8337e4	host recursion	host recursion	1024	12.379	0,0,0,0,0,3	ready 0.095	115581638	48836624	0	0	0	0	0	542606	30348	0	43	43	0	1577	-	host recursion:1031233:7.4310
+ghl-ui: bench-milestone	20	31.5840
+ghl-ui: bench-second	32.0020	1065025	500	4.241	168.125	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 2 · 0.0 s
+ghl-ui: bench-gauges	32.0024	1065025	4.3706e4	host recursion	host recursion	1024	5.284	0,0,0,0,0,3	ready 0.095	114510389	68193740	0	0	0	0	0	700421	31955	0	44	44	0	1628	Reclaiming { since: Instant { t: 4612415570.002849503s }, turns: 2 }	host recursion:1065025:7.6174
+ghl-ui: bench-second	33.0020	1095745	499	3.958	196.211	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	33.0024	1095745	2.7501e4	host recursion	host recursion	1024	10.659	0,0,0,0,0,3	ready 0.095	113899147	35253960	0	0	0	0	0	426200	29410	0	46	46	0	1679	-	host recursion:1096769:7.8343
+ghl-ui: bench-second	34.0002	1129537	498	3.929	169.769	host recursion	2^8 cells a pixel	◜ racing 0 engines · 1 s
+ghl-ui: bench-gauges	34.0042	1129537	3.3587e4	host recursion	host recursion	2048	8.808	0,0,0,0,0,3	ready 0.095	113751978	60323320	0	0	0	0	0	637252	31270	0	47	47	0	1729	Racing { since: Instant { t: 4612415571.274200803s }, stayed_with: Host, challengers: [] }; Growing { urgency: 0.0 }	host recursion:1130561:8.0616
+ghl-ui: bench-second	35.0002	1159233	499	4.178	174.309	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	35.0026	1159233	2.9043e4	host recursion	host recursion	1024	12.013	0,0,0,0,0,4	ready 0.095	113894174	22540952	0	0	0	0	0	266067	27878	0	49	49	0	1780	Growing { urgency: 0.42191772460937504 }	host recursion:1159233:8.2668
+ghl-ui: bench-second	36.0000	1195073	498	3.602	144.346	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	36.0056	1195073	3.2649e4	host recursion	host recursion	1024	12.112	0,0,0,0,0,4	ready 0.095	115674710	50782924	0	0	0	0	0	622459	30443	0	50	50	0	1831	-	host recursion:1197121:8.5008
+ghl-ui: bench-second	37.0010	1224769	498	3.726	172.191	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	37.0075	1224769	2.9552e4	host recursion	host recursion	1024	6.331	0,0,0,0,0,4	ready 0.095	114448097	26455936	0	0	0	0	0	338824	27232	0	52	52	0	1882	-	host recursion:1225793:8.6917
+ghl-ui: bench-second	38.0004	1260609	498	3.472	169.780	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	38.0051	1260609	3.8234e4	host recursion	host recursion	1024	6.810	0,0,0,0,0,4	ready 0.095	117430163	56914220	0	0	0	0	0	594751	29939	0	53	53	0	1934	-	host recursion:1261633:8.9089
+ghl-ui: bench-second	39.0002	1291329	498	3.969	176.127	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	39.0039	1291329	3.1723e4	host recursion	host recursion	1024	12.438	0,0,0,0,0,4	ready 0.095	115990928	32094584	0	0	0	0	0	403978	26142	0	55	55	0	1984	-	host recursion:1292353:9.1116
+ghl-ui: bench-second	40.0020	1327169	498	4.022	162.394	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	40.0032	1327169	4.2836e4	host recursion	host recursion	1024	4.023	0,0,0,0,0,4	ready 0.095	115302020	68057832	0	0	0	0	0	675133	30826	0	56	56	0	2035	Growing { urgency: 0.0 }	host recursion:1327169:9.3246
+ghl-ui: bench-second	41.0001	1357889	498	3.208	158.015	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	41.0008	1357889	3.0992e4	host recursion	host recursion	1024	12.493	0,0,0,0,0,4	ready 0.095	114977600	28350188	0	0	0	0	0	405062	27491	0	58	58	0	2087	-	host recursion:1358913:9.5242
+ghl-ui: bench-second	42.0001	1394753	499	3.636	170.300	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	42.0050	1394753	4.7437e4	host recursion	host recursion	1024	12.687	0,0,0,0,0,4	ready 0.095	114500742	68728584	0	0	0	0	0	699051	31754	0	59	59	0	2138	Growing { urgency: 0.0 }	host recursion:1395777:9.8104
+ghl-ui: bench-second	43.0002	1427521	498	3.822	164.195	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	43.0079	1427521	3.6128e4	host recursion	host recursion	2048	12.323	0,0,0,0,0,4	ready 0.095	115432162	36355976	0	0	0	0	0	451558	27810	0	61	61	0	2190	Growing { urgency: 0.0 }	host recursion:1427521:10.0417
+ghl-ui: bench-gauges	44.0001	1464385	4.4297e4	host recursion	host recursion	1024	12.049	0,0,0,0,0,4	ready 0.095	114588606	63772348	0	0	0	0	0	642771	31143	0	62	62	0	2241	-	host recursion:1465409:10.3133
+ghl-ui: bench-second	44.0002	1464385	498	3.972	153.903	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-second	45.0008	1495105	499	4.006	170.274	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	45.0065	1495105	3.5118e4	host recursion	host recursion	1024	10.750	0,0,0,0,0,4	ready 0.095	115544876	27917136	0	0	0	0	0	342300	27252	0	64	64	0	2293	Growing { urgency: 0.0 }	host recursion:1496129:10.5235
+ghl-ui: bench-second	46.0003	1534017	499	3.946	172.480	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	46.0089	1534017	4.8904e4	host recursion	host recursion	1024	11.814	0,0,0,0,0,4	ready 0.095	116693476	63494968	0	0	0	0	0	651091	31310	0	65	65	0	2344	-	host recursion:1535041:10.8094
+ghl-ui: bench-second	47.0004	1566785	495	4.823	170.120	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	47.0070	1566785	4.0929e4	host recursion	host recursion	1024	8.118	0,0,0,0,0,4	ready 0.095	116781286	22071740	0	0	0	0	0	278076	25967	0	67	67	0	2396	Growing { urgency: 0.0 }	host recursion:1566785:11.0240
+ghl-ui: bench-second	48.0006	1601601	499	3.951	170.148	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	48.0061	1601601	3.2038e4	host recursion	host recursion	1024	8.926	0,0,0,0,0,4	ready 0.095	117303124	46930816	0	0	0	0	0	559982	30368	0	68	68	0	2446	Growing { urgency: 0.0 }	host recursion:1601601:11.2409
+ghl-ui: bench-second	49.0005	1639489	500	3.348	169.961	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	49.0083	1639489	4.9167e4	host recursion	host recursion	1024	10.877	0,0,0,0,0,4	ready 0.095	116288840	69511192	0	0	0	0	0	741600	32558	0	69	69	0	2498	Reclaiming { since: Instant { t: 4612415587.028561203s }, turns: 1 }; Growing { urgency: 0.0 }	host recursion:1639489:11.4846
+ghl-ui: bench-second	50.0005	1669185	498	4.037	168.038	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	50.0086	1670209	3.1263e4	host recursion	host recursion	1024	7.339	0,0,0,0,0,4	ready 0.095	115167380	38264524	0	0	0	0	0	475688	28867	0	71	71	0	2550	-	host recursion:1671233:11.7088
+ghl-ui: bench-second	51.0006	1704001	499	4.145	175.983	host recursion	2^8 cells a pixel	◜ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	51.0039	1704001	4.2274e4	host recursion	host recursion	1024	10.616	0,0,0,0,0,4	ready 0.095	114764808	67247316	0	0	0	0	0	686905	31749	0	72	72	0	2600	Racing { since: Instant { t: 4612415588.293320403s }, stayed_with: Host, challengers: [] }; Reclaiming { since: Instant { t: 4612415589.031021603s }, turns: 1 }	host recursion:1704001:11.9164
+ghl-ui: bench-second	52.0004	1733697	498	4.341	170.232	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	52.0042	1733697	2.9377e4	host recursion	host recursion	1024	10.010	0,0,0,0,0,5	ready 0.095	113659287	36510488	0	0	0	0	0	425953	29574	0	74	74	0	2650	-	host recursion:1734721:12.1173
+ghl-ui: bench-second	53.0007	1772609	499	3.394	173.889	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	53.0029	1772609	4.2178e4	host recursion	host recursion	1024	10.276	0,0,0,0,0,5	ready 0.095	115054652	60249464	0	0	0	0	0	651323	31462	0	75	75	0	2702	-	host recursion:1772609:12.3635
+ghl-ui: bench-second	54.0003	1801281	500	3.120	169.919	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	54.0038	1801281	2.7087e4	host recursion	host recursion	1024	9.694	0,0,0,0,0,5	ready 0.095	113507172	30306588	0	0	0	0	0	329992	27919	0	77	77	0	2753	-	host recursion:1801281:12.5317
+ghl-ui: bench-second	55.0012	1840193	499	3.939	172.281	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	55.0077	1840193	2.9664e4	host recursion	host recursion	1024	9.689	0,0,0,0,0,5	ready 0.095	115616696	45107772	0	0	0	0	0	549879	30951	0	78	78	0	2804	-	host recursion:1841217:12.7824
+ghl-ui: bench-second	56.0006	1872961	499	3.185	144.051	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	56.0089	1872961	4.0762e4	host recursion	host recursion	1024	10.112	0,0,0,0,0,5	ready 0.095	114781202	18523792	0	0	0	0	0	237608	26636	0	80	80	0	2856	-	host recursion:1872961:12.9929
+ghl-ui: bench-second	57.0005	1909825	497	4.189	174.122	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	57.0054	1909825	2.9249e4	host recursion	host recursion	1024	11.989	0,0,0,0,0,5	ready 0.095	114593764	45787220	0	0	0	0	0	508356	30445	0	81	81	0	2906	-	host recursion:1910849:13.2616
+ghl-ui: bench-second	58.0004	1937473	498	3.789	166.199	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	58.0016	1937473	3.3702e4	host recursion	host recursion	1024	12.748	0,0,0,0,0,5	ready 0.095	113401344	18738364	0	0	0	0	0	239531	27319	0	83	83	0	2957	-	host recursion:1937473:13.4314
+ghl-ui: bench-second	59.0007	1971265	499	3.420	172.195	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-gauges	59.0099	1973313	2.5077e4	host recursion	host recursion	2048	12.218	0,0,0,0,0,5	ready 0.095	115637894	47054488	0	0	0	0	0	532831	30222	0	84	84	0	3008	Growing { urgency: 0.0 }	host recursion:1974337:13.6551
+ghl-ui: bench-second	60.0008	2008129	499	3.872	150.063	host recursion	2^8 cells a pixel	metapixel-p216-gun.mc
+ghl-ui: bench-end	60.0008	2008129	time
+ghl-ui: bench-gauges	60.0036	2008129	4.3202e4	host recursion	host recursion	1024	8.033	0,0,0,0,0,5	ready 0.095	113928254	16253816	0	0	0	0	0	212846	24014	0	86	86	0	3059	Growing { urgency: 0.0 }	host recursion:2008129:13.8584
+sections (median/p99/longest ms): lock 0.016/0.059/0.683 upload 0.054/0.534/2.190 compute 0.006/0.575/1.292 draw 0.072/0.195/0.706 submit 0.379/0.875/2.782 after 0.004/0.014/0.103 poll 0.002/0.057/0.820 lock's wait 0.000/0.001/0.122 texture's wait 1.038/1.829/70.915; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.062/0.097 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 95.043 ms, 0.156 s into the measured stretch: before its work 89.774, lock 0.020 (its wait 0.000), upload 0.485, compute 0.378, draw 0.071, texture's wait 0.058, submit 1.879, after 0.013, poll 0.002, the rest 2.363
+ghl-ui: the window lost the focus

@@ -1,0 +1,7 @@
+round	universe	engines	speed	settle_s	frames_s	gens_s	engine	gap_median_ms	gap_p99_ms	gap_max_ms	over_12ms	over_40ms	gaps	reclaims	reclaims_in_parts	nodes	step	still_p99_ms	still_max_ms	still_over_20ms	frames_repeated	frames_missed	priority	thread_priority	view	frames	warm_s
+0	Life soup 512x512	recursion	max	1.00	457.8	1.9724e13	Host	2.192	2.394	5.185	0	0	9157	3	3	6650355	1073741824	2.394	7.457	0	7	0	mmcss	9	512x512	cells	settled
+0	Life soup 512x512	recursion, memo 1024 MB	max	1.00	450.7	1.2097e13	Host	2.195	2.767	5.291	0	0	9012	35	35	59611	1073741824	3.271	7.437	0	43	1	mmcss	9	512x512	cells	settled
+0	Life soup 512x512	every engine	max	1.00	456.8	1.8946e13	Host	2.193	2.424	5.533	0	0	9137	3	3	6780107	1073741824	2.424	7.392	0	7	0	mmcss	9	512x512	cells	settled
+0	Life soup 2560x1440	recursion	max	3.32	449.4	1.5122e13	Host	2.202	2.591	8.566	0	0	8988	4	4	568633	1073741824	2.552	26.138	2	34	0	mmcss	9	512x512	cells	settled
+0	Life soup 2560x1440	recursion, memo 1024 MB	max	3.10	451.0	1.4890e13	Host	2.198	2.948	7.744	0	0	9020	36	36	670173	1073741824	3.133	24.976	2	135	0	mmcss	9	512x512	cells	settled
+0	Life soup 2560x1440	every engine	max	1.54	456.1	2.0799e13	Host	2.195	2.368	6.570	0	0	9123	3	3	4111873	1073741824	2.350	40.911	1	23	0	mmcss	9	512x512	cells	settled

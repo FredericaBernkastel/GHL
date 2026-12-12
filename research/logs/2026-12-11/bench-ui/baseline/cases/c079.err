@@ -1,0 +1,154 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797006189.855443	0	MarkedPrimesComputer.rle	WireWorldMarked	1920x1080	1 pixel a cell	568x902
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2188
+ghl-ui: bench-milestone	1	0.2188
+ghl-ui: bench-milestone	2	0.2188
+ghl-ui: bench-milestone	3	0.2188
+ghl-ui: bench-milestone	4	0.2188
+ghl-ui: bench-milestone	5	0.2188
+ghl-ui: bench-milestone	6	0.2188
+ghl-ui: bench-milestone	7	0.2188
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	8	0.2635
+ghl-ui: bench-milestone	9	0.6077
+ghl-ui: bench-second	1.0007	714	254	76.391	76.391	host cells	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	1.0031	716	5.8526e2	host cells	host cells	1	0.785	1,1,0,0,0,0	ready 0.210	55576	4120	2251872	0	0	0	0	1	1	0	0	0	0	313	-	host cells:717:0.2894
+ghl-ui: bench-milestone	10	1.1529
+ghl-ui: bench-milestone	11	1.2629
+ghl-ui: bench-milestone	12	1.4150
+ghl-ui: bench-milestone	13	1.6990
+ghl-ui: bench-milestone	14	1.8430
+ghl-ui: bench-second	2.0010	28130	497	4.026	63.613	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	2.0044	28130	4.8909e4	host recursion	host recursion	1024	1.727	2,2,0,1,1,0	ready 0.210	55576	50403952	3169376	0	0	0	0	467696	938	0	0	0	0	565	-	host cells:766:0.3299,host recursion:27364:0.0673
+ghl-ui: bench-milestone	15	2.0605
+ghl-ui: bench-milestone	16	2.1867
+ghl-ui: bench-milestone	17	2.5505
+ghl-ui: bench-gauges	3.0004	214498	1.7967e5	host recursion	host recursion	2048	1.583	2,2,0,1,1,0	ready 0.210	55576	40761184	3169376	0	0	0	0	446772	884	0	1	1	0	859	-	host cells:766:0.3299,host recursion:214756:0.2217
+ghl-ui: bench-second	3.0006	214498	497	5.955	106.108	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-milestone	18	3.0685
+ghl-ui: bench-milestone	19	3.5305
+ghl-ui: bench-second	4.0006	687586	495	5.084	87.997	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	4.0011	687586	3.5770e5	host recursion	host recursion	1024	3.468	3,3,0,1,1,0	ready 0.210	55576	53049824	0	0	0	0	0	520041	884	0	2	2	0	1196	-	host cells:766:0.3299,host recursion:687844:0.5060
+ghl-ui: bench-milestone	20	4.3986
+ghl-ui: bench-second	5.0008	1124834	496	4.289	110.178	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	5.0012	1124834	1.2957e5	host recursion	host recursion	4096	3.575	3,3,0,1,1,0	ready 0.210	55576	47977032	0	0	0	0	0	448855	883	0	3	3	0	1528	-	host cells:766:0.3299,host recursion:1128164:0.7571
+ghl-ui: bench-second	6.0006	1546722	495	4.224	164.154	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	6.0021	1546722	1.4500e5	host recursion	host recursion	4096	0.928	3,3,0,1,1,0	ready 0.210	55576	41948864	0	0	0	0	0	440906	880	0	4	4	0	1811	-	host cells:766:0.3299,host recursion:1545956:0.8607
+ghl-ui: bench-milestone	21	6.9626
+ghl-ui: bench-second	7.0007	2107874	499	3.964	188.273	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	7.0012	2107874	3.1360e5	host recursion	host recursion	4096	4.356	3,3,0,1,1,0	ready 0.210	55576	35435152	0	0	0	0	0	373204	882	0	5	5	0	2103	-	host cells:766:0.3299,host recursion:2107108:0.9745
+ghl-ui: bench-second	8.0004	2759138	493	4.333	103.824	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	8.0022	2763234	8.0649e5	host recursion	host recursion	4096	1.169	4,4,0,1,1,0	ready 0.210	55576	60098136	0	0	0	0	0	530634	865	0	6	6	0	2414	Growing { urgency: 0.0 }	host cells:766:0.3299,host recursion:2766564:1.1425
+ghl-ui: bench-second	9.0007	3172834	500	3.102	170.229	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	9.0032	3176930	1.8246e5	host recursion	host recursion	4096	3.525	4,4,0,1,1,0	ready 0.210	55576	46952296	0	0	0	0	0	480397	883	0	7	7	0	2698	-	host cells:766:0.3299,host recursion:3180260:1.2479
+ghl-ui: bench-second	10.0008	3820002	498	4.742	216.256	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	10.0034	3820002	6.6830e5	host recursion	host recursion	16384	4.499	4,4,0,1,1,0	ready 0.210	55576	44655992	0	0	0	0	0	443232	865	0	8	8	0	2975	-	host cells:766:0.3299,host recursion:3819236:1.3312
+ghl-ui: bench-milestone	22	10.9729
+ghl-ui: bench-second	11.0008	4213218	499	3.792	182.295	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	11.0045	4229602	3.6967e5	host recursion	host recursion	16384	4.085	4,4,0,1,1,0	ready 0.210	55576	38517016	0	0	0	0	0	386900	861	0	9	9	0	3237	Growing { urgency: 0.052502441406250044 }	host cells:766:0.3299,host recursion:4228836:1.3709
+ghl-ui: bench-second	12.0008	4950498	494	4.368	214.007	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	12.0022	4950498	4.2752e5	host recursion	host recursion	16384	4.195	4,4,0,1,1,0	ready 0.210	55576	36206912	0	0	0	0	0	367362	856	0	10	10	0	3504	-	host cells:766:0.3299,host recursion:4949732:1.4309
+ghl-ui: bench-second	13.0011	5376482	498	4.494	222.110	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	13.0014	5376482	3.9413e5	host recursion	host recursion	16384	1.514	4,4,0,1,1,0	ready 0.210	55576	27090320	0	0	0	0	0	335229	854	0	11	11	0	3766	-	host cells:766:0.3299,host recursion:5375716:1.4685
+ghl-ui: bench-gauges	14.0006	6162914	5.3529e5	host recursion	host recursion	16384	3.816	4,4,0,1,1,0	ready 0.210	55576	26554056	0	0	0	0	0	313181	859	0	12	12	0	4035	-	host cells:766:0.3299,host recursion:6162148:1.5404
+ghl-ui: bench-second	14.0008	6162914	496	4.257	194.088	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-second	15.0012	6605282	493	4.985	193.829	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	15.0016	6605282	4.2097e5	host recursion	host recursion	16384	4.487	4,4,0,1,1,0	ready 0.210	55576	21661352	0	0	0	0	0	246445	855	0	13	13	0	4300	-	host cells:766:0.3299,host recursion:6604516:1.5883
+ghl-ui: bench-second	16.0010	7473634	489	5.117	82.179	host recursion	1 pixel a cell	◜ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	16.0024	7473634	1.0605e6	host recursion	host recursion	16384	2.420	5,5,0,1,1,0	ready 0.210	55576	29509136	0	0	0	0	0	373551	862	0	14	14	0	4585	CatchingUp { since: Instant { t: 4612416280.994977803s } }	host cells:766:0.3299,host recursion:7472868:1.6525
+ghl-ui: bench-gauges	17.0005	7866850	4.0387e5	host recursion	host recursion	16384	3.197	5,5,0,1,1,0	ready 0.210	55576	30742416	0	0	0	0	0	366035	866	0	15	15	0	4849	-	host cells:766:0.3299,host recursion:7866084:1.6924
+ghl-ui: bench-second	17.0018	7866850	498	4.124	250.113	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-milestone	23	17.5155
+ghl-ui: bench-second	18.0009	8620514	499	3.166	246.346	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	18.0029	8620514	4.9395e5	host recursion	host recursion	16384	3.495	5,5,0,1,1,0	ready 0.210	55576	24731744	0	0	0	0	0	305765	860	0	16	16	0	5117	-	host cells:766:0.3299,host recursion:8619748:1.7553
+ghl-ui: bench-second	19.0010	9095650	497	5.063	218.326	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	19.0033	9095650	3.4585e5	host recursion	host recursion	16384	1.032	5,5,0,1,1,0	ready 0.210	55576	21954344	0	0	0	0	0	226345	863	0	17	17	0	5381	Growing { urgency: 0.03924560546875004 }	host cells:766:0.3299,host recursion:9094884:1.7968
+ghl-ui: bench-second	20.0009	9751010	498	3.907	178.173	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	20.0020	9751010	6.3489e5	host recursion	host recursion	16384	4.301	5,5,0,1,1,0	ready 0.210	55576	22164088	0	0	0	0	0	264392	861	0	18	18	0	5651	-	host cells:766:0.3299,host recursion:9750244:1.8526
+ghl-ui: bench-gauges	21.0004	10422754	6.0946e5	host recursion	host recursion	16384	3.564	5,5,0,1,1,0	ready 0.210	55576	26132680	0	0	0	0	0	289266	863	0	19	19	0	5913	-	host cells:766:0.3299,host recursion:10438372:1.9088
+ghl-ui: bench-second	21.0011	10422754	498	3.994	244.318	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-second	22.0011	11061730	495	4.813	161.756	host recursion	1 pixel a cell	◜ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	22.0023	11061730	7.1400e5	host recursion	host recursion	16384	3.951	5,5,0,1,1,0	ready 0.210	55576	14419776	0	0	0	0	0	187639	852	0	20	20	0	6179	CatchingUp { since: Instant { t: 4612416286.956558203s } }	host cells:766:0.3299,host recursion:11060964:1.9619
+ghl-ui: bench-second	23.0011	11766242	496	5.221	302.100	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	23.0019	11766242	1.0216e6	host recursion	host recursion	16384	4.320	5,5,0,1,1,0	ready 0.210	55576	71198368	0	0	0	0	0	754921	864	0	20	20	0	6440	-	host cells:766:0.3299,host recursion:11765476:2.0166
+ghl-ui: bench-second	24.0014	12503522	498	4.343	188.142	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	24.0024	12503522	1.1414e6	host recursion	host recursion	16384	1.146	5,5,0,1,1,0	ready 0.210	55576	66601120	0	0	0	0	0	677836	864	0	21	21	0	6706	-	host cells:766:0.3299,host recursion:12519140:2.0838
+ghl-ui: bench-second	25.0010	13076962	499	4.307	295.952	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	25.0033	13076962	8.6963e5	host recursion	host recursion	16384	3.976	5,5,0,1,1,0	ready 0.210	55576	66775224	0	0	0	0	0	646166	865	0	22	22	0	6970	-	host cells:766:0.3299,host recursion:13092580:2.1304
+ghl-ui: bench-second	26.0014	13502946	498	4.299	232.027	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	26.0018	13502946	3.4096e5	host recursion	host recursion	16384	4.269	5,5,0,1,1,0	ready 0.210	55576	65639952	0	0	0	0	0	682469	878	0	23	23	0	7235	Growing { urgency: 0.022546386718750044 }	host cells:766:0.3299,host recursion:13502180:2.1693
+ghl-ui: bench-second	27.0010	14223842	496	4.234	236.009	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	27.0024	14223842	1.0003e6	host recursion	host recursion	16384	1.208	5,5,0,1,1,0	ready 0.210	55576	56348136	0	0	0	0	0	606171	867	0	24	24	0	7499	-	host cells:766:0.3299,host recursion:14223076:2.2307
+ghl-ui: bench-second	28.0012	14879202	496	4.589	252.138	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	28.0039	14879202	8.7152e5	host recursion	host recursion	16384	1.144	5,5,0,1,1,0	ready 0.210	55576	62247744	0	0	0	0	0	601602	860	0	25	25	0	7765	-	host cells:766:0.3299,host recursion:14878436:2.2926
+ghl-ui: bench-second	29.0011	15288802	498	4.397	380.136	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	29.0029	15288802	5.9329e5	host recursion	host recursion	16384	3.399	5,5,0,1,1,0	ready 0.210	55576	61006352	0	0	0	0	0	590450	882	0	26	26	0	8028	-	host cells:766:0.3299,host recursion:15288036:2.3321
+ghl-ui: bench-gauges	30.0010	15862242	6.6456e5	host recursion	host recursion	16384	4.302	5,5,0,1,1,0	ready 0.210	55576	59175000	0	0	0	0	0	568086	861	0	27	27	0	8293	Growing { urgency: 0.012045288085937543 }	host cells:766:0.3299,host recursion:15861476:2.3938
+ghl-ui: bench-second	30.0012	15862242	498	4.891	224.121	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-second	31.0013	16566754	498	4.923	182.327	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	31.0024	16566754	7.2895e5	host recursion	host recursion	16384	4.248	5,5,0,1,1,0	ready 0.210	55576	64356696	0	0	0	0	0	555381	861	0	28	28	0	8560	Growing { urgency: 0.010067749023437544 }	host cells:766:0.3299,host recursion:16565988:2.4480
+ghl-ui: bench-milestone	24	31.2032
+ghl-ui: bench-second	32.0003	17205730	493	5.057	266.302	host recursion	1 pixel a cell	◜ racing 2 engines · 0 s
+ghl-ui: bench-gauges	32.0030	17205730	7.5203e5	host recursion	host recursion	16384	1.419	5,5,0,1,1,0	ready 0.210	55576	54180440	0	0	0	0	0	548074	861	0	29	29	0	8829	Racing { since: Instant { t: 4612416297.044031503s }, stayed_with: Host, challengers: [HostCells, GpuSharedTile] }	host cells:766:0.3299,host recursion:17204964:2.4962
+ghl-ui: bench-second	33.0013	17713634	487	6.500	312.000	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	33.0033	17713634	2.3378e5	host recursion	host recursion	16384	3.527	6,6,0,1,1,0	ready 0.210	55576	9955016	0	0	0	0	0	127599	839	0	31	31	0	9103	-	host cells:766:0.3299,host recursion:17712868:2.5381
+ghl-ui: bench-second	34.0012	18352610	495	4.947	236.084	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	34.0035	18352610	8.3413e5	host recursion	host recursion	16384	1.852	6,6,0,1,1,0	ready 0.210	55576	10078560	0	0	0	0	0	124092	832	0	32	32	0	9372	-	host cells:766:0.3299,host recursion:18351844:2.5888
+ghl-ui: bench-second	35.0014	18893282	498	4.405	258.061	host recursion	1 pixel a cell	◜ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	35.0031	18893282	8.5399e5	host recursion	host recursion	16384	1.853	6,6,0,1,1,0	ready 0.210	55576	15093536	0	0	0	0	0	195622	860	0	33	33	0	9636	CatchingUp { since: Instant { t: 4612416299.920953803s } }	host cells:766:0.3299,host recursion:18892516:2.6395
+ghl-ui: bench-second	36.0015	19515874	496	5.047	242.086	host recursion	1 pixel a cell	◜ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	36.0037	19515874	9.5161e5	host recursion	host recursion	16384	1.833	6,6,0,1,1,0	ready 0.210	55576	14768280	0	0	0	0	0	195525	853	0	34	34	0	9900	CatchingUp { since: Instant { t: 4612416300.945543403s } }	host cells:766:0.3299,host recursion:19515108:2.7032
+ghl-ui: bench-gauges	37.0013	20072930	4.7148e5	host recursion	host recursion	16384	1.071	6,6,0,1,1,0	ready 0.210	55576	6955248	0	0	0	0	0	76289	794	0	35	35	0	10164	-	host cells:766:0.3299,host recursion:20072164:2.7624
+ghl-ui: bench-second	37.0014	20072930	497	4.728	240.408	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-second	38.0017	20842978	499	4.075	212.280	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	38.0033	20842978	1.0366e6	host recursion	host recursion	16384	3.915	6,6,0,1,1,0	ready 0.210	55576	65807040	0	0	0	0	0	686194	860	0	35	35	0	10429	-	host cells:766:0.3299,host recursion:20842212:2.8195
+ghl-ui: bench-second	39.0013	21498338	495	4.737	192.113	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	39.0018	21498338	9.1130e5	host recursion	host recursion	16384	3.524	6,6,0,1,1,0	ready 0.210	55576	64408368	0	0	0	0	0	654801	858	0	36	36	0	10693	-	host cells:766:0.3299,host recursion:21497572:2.8938
+ghl-ui: bench-second	40.0014	22104546	496	5.246	254.196	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	40.0026	22104546	8.7202e5	host recursion	host recursion	16384	3.765	6,6,0,1,1,0	ready 0.210	55576	60486192	0	0	0	0	0	636443	870	0	37	37	0	10957	-	host cells:766:0.3299,host recursion:22103780:2.9456
+ghl-ui: bench-second	41.0015	22579682	498	4.351	189.987	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	41.0017	22579682	7.0965e5	host recursion	host recursion	16384	4.079	6,6,0,1,1,0	ready 0.210	55576	51413752	0	0	0	0	0	541344	857	0	38	38	0	11221	Growing { urgency: 0.019580078125000042 }	host cells:766:0.3299,host recursion:22578916:2.9834
+ghl-ui: bench-second	42.0014	23169506	497	4.429	226.215	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	42.0018	23169506	5.5014e5	host recursion	host recursion	16384	4.142	6,6,0,1,1,0	ready 0.210	55576	49299024	0	0	0	0	0	500387	862	0	39	39	0	11486	-	host cells:766:0.3299,host recursion:23168740:3.0341
+ghl-ui: bench-second	43.0017	23792098	498	4.282	240.209	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	43.0030	23792098	7.0057e5	host recursion	host recursion	16384	3.562	6,6,0,1,1,0	ready 0.210	55576	59260640	0	0	0	0	0	512218	864	0	40	40	0	11751	Growing { urgency: 0.01864699466795938 }	host cells:766:0.3299,host recursion:23791332:3.0978
+ghl-ui: bench-second	44.0019	24431074	500	3.170	208.318	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	44.0020	24431074	5.9037e5	host recursion	host recursion	16384	3.783	6,6,0,1,1,0	ready 0.210	55576	46367176	0	0	0	0	0	484256	863	0	41	41	0	12015	-	host cells:766:0.3299,host recursion:24430308:3.1618
+ghl-ui: bench-second	45.0002	24988130	498	3.294	294.286	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	45.0004	24988130	6.9029e5	host recursion	host recursion	16384	3.175	6,6,0,1,1,0	ready 0.210	55576	44272184	0	0	0	0	0	478957	857	0	42	42	0	12282	-	host cells:766:0.3299,host recursion:25003748:3.2148
+ghl-ui: bench-second	46.0017	25496034	501	3.172	276.207	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	46.0034	25496034	4.9822e5	host recursion	host recursion	16384	3.029	6,6,0,1,1,0	ready 0.210	55576	48051584	0	0	0	0	0	503032	880	0	43	43	0	12549	-	host cells:766:0.3299,host recursion:25495268:3.2636
+ghl-ui: bench-second	47.0017	25938402	497	4.322	244.223	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	47.0034	25938402	4.7032e5	host recursion	host recursion	16384	0.916	6,6,0,1,1,0	ready 0.210	55576	41650968	0	0	0	0	0	418629	861	0	44	44	0	12810	-	host cells:766:0.3299,host recursion:25937636:3.2963
+ghl-ui: bench-second	48.0019	26577378	496	5.574	220.403	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	48.0022	26577378	4.7530e5	host recursion	host recursion	16384	4.092	6,6,0,1,1,0	ready 0.210	55576	43605816	0	0	0	0	0	409180	861	0	45	45	0	13075	-	host cells:766:0.3299,host recursion:26576612:3.3629
+ghl-ui: bench-second	49.0019	27478498	491	4.462	141.734	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	49.0024	27478498	8.6099e5	host recursion	host recursion	16384	1.058	7,7,0,1,1,0	ready 0.210	55576	53428568	0	0	0	0	0	595416	861	0	46	46	0	13359	-	host cells:766:0.3299,host recursion:27494116:3.4352
+ghl-ui: bench-second	50.0017	28068322	500	3.589	302.042	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	50.0019	28068322	7.7077e5	host recursion	host recursion	16384	4.429	7,7,0,1,1,0	ready 0.210	55576	58916960	0	0	0	0	0	550668	860	0	47	47	0	13622	-	host cells:766:0.3299,host recursion:28083940:3.4715
+ghl-ui: bench-second	51.0016	28576226	499	4.432	206.239	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	51.0018	28576226	6.6011e5	host recursion	host recursion	16384	0.955	7,7,0,1,1,0	ready 0.210	55576	33813064	0	0	0	0	0	409500	867	0	48	48	0	13884	-	host cells:766:0.3299,host recursion:28575460:3.5187
+ghl-ui: bench-second	52.0019	29313506	498	4.897	178.255	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	52.0019	29313506	6.7200e5	host recursion	host recursion	16384	4.104	7,7,0,1,1,0	ready 0.210	55576	27123328	0	0	0	0	0	295260	864	0	49	49	0	14149	-	host cells:766:0.3299,host recursion:29312740:3.5869
+ghl-ui: bench-gauges	53.0015	29919714	4.7323e5	host recursion	host recursion	16384	3.036	7,7,0,1,1,0	ready 0.210	55576	24687136	0	0	0	0	0	278687	864	0	50	50	0	14413	-	host cells:766:0.3299,host recursion:29918948:3.6358
+ghl-ui: bench-second	53.0019	29919714	500	3.247	234.221	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-second	54.0002	30460386	498	3.866	196.138	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	54.0027	30476770	3.6646e5	host recursion	host recursion	16384	1.108	7,7,0,1,1,0	ready 0.210	55576	32312336	0	0	0	0	0	323214	866	0	51	51	0	14677	Growing { urgency: 0.0 }	host cells:766:0.3299,host recursion:30476004:3.6754
+ghl-ui: bench-gauges	55.0016	31066594	3.3737e5	host recursion	host recursion	16384	4.296	7,7,0,1,1,0	ready 0.210	55576	32126408	0	0	0	0	0	323462	863	0	52	52	0	14942	Growing { urgency: 0.11024565608148594 }	host cells:766:0.3299,host recursion:31065828:3.7326
+ghl-ui: bench-second	55.0019	31066594	498	4.994	278.253	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-second	56.0021	31754722	496	4.914	206.138	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	56.0023	31754722	5.3997e5	host recursion	host recursion	16384	1.178	7,7,0,1,1,0	ready 0.210	55576	26243776	0	0	0	0	0	282925	852	0	53	53	0	15210	-	host cells:766:0.3299,host recursion:31753956:3.7918
+ghl-ui: bench-second	57.0005	32229858	495	5.015	162.071	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-gauges	57.0028	32229858	5.0970e5	host recursion	host recursion	16384	1.441	7,7,0,1,1,0	ready 0.210	55576	14466848	0	0	0	0	0	202123	836	0	54	54	0	15475	-	host cells:766:0.3299,host recursion:32229092:3.8377
+ghl-ui: bench-second	58.0021	32901602	500	4.625	130.270	host recursion	1 pixel a cell	◜ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	58.0026	32901602	9.8856e5	host recursion	host recursion	16384	1.254	7,7,0,1,1,0	ready 0.210	55576	13774016	0	0	0	0	0	173249	860	0	55	55	0	15741	CatchingUp { since: Instant { t: 4612416322.959903003s } }	host cells:766:0.3299,host recursion:32900836:3.8942
+ghl-ui: bench-second	59.0002	33475042	497	3.779	200.201	host recursion	1 pixel a cell	◜ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	59.0026	33475042	8.0707e5	host recursion	host recursion	16384	0.986	7,7,0,1,1,0	ready 0.210	55576	16429168	0	0	0	0	0	220353	862	0	56	56	0	16005	CatchingUp { since: Instant { t: 4612416323.887620603s } }	host cells:766:0.3299,host recursion:33474276:3.9426
+ghl-ui: bench-milestone	25	59.1359
+ghl-ui: bench-second	60.0024	34032098	498	4.370	221.904	host recursion	1 pixel a cell	MarkedPrimesComputer.rle
+ghl-ui: bench-end	60.0024	34032098	time
+ghl-ui: bench-gauges	60.0029	34032098	4.3512e5	host recursion	host recursion	16384	3.467	7,7,0,1,1,0	ready 0.210	55576	22095240	0	0	0	0	0	263326	863	0	57	57	0	16268	-	host cells:766:0.3299,host recursion:34031332:3.9963
+sections (median/p99/longest ms): lock 0.017/0.076/0.423 upload 0.073/0.169/0.722 compute 0.005/0.017/0.221 draw 0.077/0.152/6.793 submit 0.416/0.694/1.839 after 0.002/0.009/0.179 poll 0.002/0.163/0.600 lock's wait 0.000/0.001/0.322 texture's wait 1.261/2.366/62.779; on the GPU (median/p99 ms): gather 0.022/0.023 light 0.108/0.109 egui 0.042/0.042 last 0.031/0.032
+the longest gap, 76.391 ms, 0.245 s into the measured stretch: before its work 0.005, lock 0.017 (its wait 0.000), upload 0.058, compute 0.004, draw 0.360, texture's wait 62.779, submit 0.737, after 0.003, poll 0.013, the rest 12.416
+ghl-ui: the window lost the focus

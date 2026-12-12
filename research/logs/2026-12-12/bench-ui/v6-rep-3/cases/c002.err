@@ -1,0 +1,575 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797042442.976826	0	waffle-rake.rle	B013468/S023	1920x1080	15 pixels a cell	90x28
+     0.000 trial: HostCells against Host from generation 0
+     0.886 flight: the copy for a trial at generation 0: 2 blocks in 0.065 ms
+     1.488 trial: the challenger took the state of generation 0 (2 blocks of 64x64) in 0.020 ms
+     3.502 trial: HostCells stands at 255 with Host at 192: 2.821e5 generations a second against 1.208e5
+     5.272 trial: the engine of HostCells is back
+     5.425 trial: HostCells is king in place of Host at generation 511, 0.005 s after generation 0 (handed over in 1.530 ms)
+     5.830 trial: GpuSharedTile against HostCells from generation 511
+     5.974 run_for: stride 2^0: 1 generations in 0.145 ms by [HostCells]
+     7.451 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.957 ms in all; 64 run by HostCells
+     7.591 trial: the challenger took the state of generation 511 (44 blocks of 64x64) in 1.586 ms
+     7.649 run_for: stride 2^6: 64 generations in 1.155 ms by [HostCells]
+ghl-ui: bench-milestone	0	0.0087
+ghl-ui: bench-milestone	1	0.0087
+ghl-ui: bench-milestone	2	0.0087
+ghl-ui: bench-milestone	3	0.0087
+ghl-ui: bench-milestone	4	0.0087
+ghl-ui: bench-milestone	5	0.0087
+ghl-ui: bench-milestone	6	0.0087
+ghl-ui: bench-milestone	7	0.0087
+ghl-ui: bench-milestone	8	0.0087
+ghl-ui: bench-milestone	9	0.0087
+     9.450 race: 32 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.528 ms in all; 32 run by HostCells
+     9.620 trial: GpuSharedTile stands at 1023 with HostCells at 608: 1.498e5 generations a second against 5.202e4
+    13.135 trial: GpuSharedTile is king in place of HostCells at generation 2047, 0.007 s after generation 511 (handed over in 3.356 ms)
+    13.318 run_for: stride 2^5: 1471 generations in 4.397 ms by [HostCells, GpuSharedTile], past the deadline
+    15.034 run_for: stride 2^0: 1 generations in 1.354 ms by [GpuSharedTile]
+    15.773 trial: the engine of GpuSharedTile is back
+    15.895 trial: Host against GpuSharedTile from generation 2048
+    16.823 run_for: stride 2^6: 64 generations in 0.929 ms by [GpuSharedTile]
+    17.447 trial: the recursion took the state of generation 2048 (313 blocks of 64x64) in 0.620 ms
+    18.238 run_for: stride 2^6: 64 generations in 0.353 ms by [GpuSharedTile]
+    19.023 run_for: stride 2^7: 128 generations in 0.653 ms by [GpuSharedTile]
+ghl-ui: bench-milestone	10	0.0193
+ghl-ui: bench-milestone	11	0.0211
+    20.968 run_for: stride 2^7: 128 generations in 0.706 ms by [GpuSharedTile]
+    21.567 run_for: stride 2^5 (filling): 32 generations in 0.406 ms by [GpuSharedTile]
+    23.041 run_for: stride 2^7: 128 generations in 0.678 ms by [GpuSharedTile]
+    23.505 run_for: stride 2^6 (filling): 64 generations in 0.338 ms by [GpuSharedTile]
+    23.794 run_for: stride 2^4 (filling): 16 generations in 0.172 ms by [GpuSharedTile]
+    25.134 run_for: stride 2^7: 128 generations in 0.666 ms by [GpuSharedTile]
+    26.379 run_for: stride 2^6 (filling): 64 generations in 1.103 ms by [GpuSharedTile]
+    27.481 run_for: stride 2^7: 128 generations in 0.822 ms by [GpuSharedTile]
+    28.160 run_for: stride 2^6 (filling): 64 generations in 0.540 ms by [GpuSharedTile]
+    29.934 run_for: stride 2^7: 128 generations in 0.854 ms by [GpuSharedTile]
+    30.774 run_for: stride 2^6 (filling): 64 generations in 0.703 ms by [GpuSharedTile]
+    32.419 run_for: stride 2^7: 128 generations in 1.393 ms by [GpuSharedTile]
+    33.900 run_for: stride 2^6: 64 generations in 0.544 ms by [GpuSharedTile]
+    34.525 run_for: stride 2^6 (filling): 64 generations in 0.490 ms by [GpuSharedTile]
+    35.134 run_for: stride 2^4 (filling): 16 generations in 0.467 ms by [GpuSharedTile]
+    36.161 run_for: stride 2^7: 128 generations in 0.777 ms by [GpuSharedTile]
+    36.927 run_for: stride 2^6 (filling): 64 generations in 0.632 ms by [GpuSharedTile]
+    38.457 run_for: stride 2^7: 128 generations in 0.929 ms by [GpuSharedTile]
+    39.066 run_for: stride 2^5 (filling): 32 generations in 0.418 ms by [GpuSharedTile]
+    40.382 run_for: stride 2^7: 128 generations in 0.788 ms by [GpuSharedTile]
+    41.148 run_for: stride 2^6 (filling): 64 generations in 0.640 ms by [GpuSharedTile]
+    42.564 run_for: stride 2^7: 128 generations in 0.847 ms by [GpuSharedTile]
+    43.296 run_for: stride 2^6 (filling): 64 generations in 0.600 ms by [GpuSharedTile]
+    44.688 run_for: stride 2^7: 128 generations in 0.905 ms by [GpuSharedTile]
+    45.535 run_for: stride 2^6 (filling): 64 generations in 0.707 ms by [GpuSharedTile]
+    46.991 run_for: stride 2^7: 128 generations in 1.203 ms by [GpuSharedTile]
+ghl-ui: bench-milestone	12	0.0477
+    47.715 run_for: stride 2^5 (filling): 32 generations in 0.575 ms by [GpuSharedTile]
+    48.896 run_for: stride 2^7: 128 generations in 0.985 ms by [GpuSharedTile]
+    49.707 run_for: stride 2^6 (filling): 64 generations in 0.686 ms by [GpuSharedTile]
+    51.367 run_for: stride 2^7: 128 generations in 1.458 ms by [GpuSharedTile]
+    52.635 run_for: stride 2^6: 64 generations in 0.615 ms by [GpuSharedTile]
+    53.466 run_for: stride 2^6 (filling): 64 generations in 0.704 ms by [GpuSharedTile]
+    55.261 run_for: stride 2^7: 128 generations in 1.153 ms by [GpuSharedTile]
+    55.788 run_for: stride 2^5 (filling): 32 generations in 0.391 ms by [GpuSharedTile]
+    57.700 run_for: stride 2^7: 128 generations in 1.727 ms by [GpuSharedTile]
+    58.883 run_for: stride 2^6: 64 generations in 0.781 ms by [GpuSharedTile]
+    59.431 run_for: stride 2^5 (filling): 32 generations in 0.411 ms by [GpuSharedTile]
+    59.807 run_for: stride 2^4 (filling): 16 generations in 0.255 ms by [GpuSharedTile]
+    61.161 run_for: stride 2^7: 128 generations in 1.164 ms by [GpuSharedTile]
+    61.796 run_for: stride 2^5 (filling): 32 generations in 0.503 ms by [GpuSharedTile]
+    63.529 run_for: stride 2^7: 128 generations in 1.318 ms by [GpuSharedTile]
+    64.065 run_for: stride 2^4 (filling): 16 generations in 0.395 ms by [GpuSharedTile]
+    65.737 run_for: stride 2^7: 128 generations in 1.461 ms by [GpuSharedTile]
+    67.334 run_for: stride 2^6: 64 generations in 0.882 ms by [GpuSharedTile]
+    67.904 run_for: stride 2^5 (filling): 32 generations in 0.442 ms by [GpuSharedTile]
+    69.505 run_for: stride 2^6: 64 generations in 0.910 ms by [GpuSharedTile]
+    70.126 run_for: stride 2^5 (filling): 32 generations in 0.477 ms by [GpuSharedTile]
+    71.639 run_for: stride 2^6: 64 generations in 0.820 ms by [GpuSharedTile]
+    72.545 run_for: stride 2^6: 64 generations in 0.774 ms by [GpuSharedTile]
+    74.235 run_for: stride 2^7: 128 generations in 1.445 ms by [GpuSharedTile]
+    75.033 run_for: stride 2^4 (filling): 16 generations in 0.649 ms by [GpuSharedTile]
+    76.073 run_for: stride 2^6: 64 generations in 0.798 ms by [GpuSharedTile]
+    77.191 run_for: stride 2^5 (filling): 32 generations in 0.988 ms by [GpuSharedTile]
+    79.106 run_for: stride 2^7: 128 generations in 1.643 ms by [GpuSharedTile]
+    80.245 run_for: stride 2^6: 64 generations in 0.840 ms by [GpuSharedTile]
+    81.020 run_for: stride 2^5 (filling): 32 generations in 0.636 ms by [GpuSharedTile]
+    81.131 flight: 2^13 generations to 12992 in 31.253 ms; next 2^14; 6 MB, 89994 nodes, 0 reclaims
+    82.283 trial: Host stands at 12992 with GpuSharedTile at 6736: 1.619e5 generations a second against 1.027e5
+    82.510 trial: Host is king in place of GpuSharedTile at generation 12992, 0.067 s after generation 2048 (handed over in 0.048 ms)
+    82.653 run_for: stride 2^6: 64 generations in 1.266 ms by [GpuSharedTile]
+    93.225 flight: home after 8.548 ms, at generation 12992
+ghl-ui: bench-milestone	13	0.0972
+   104.714 flight: home after 9.222 ms, at generation 12992
+   130.038 flight: 2^14 generations to 29376 in 25.173 ms (not judged); next 2^15; 12 MB, 183615 nodes, 0 reclaims
+ghl-ui: bench-milestone	14	0.1330
+   264.906 flight: 2^15 generations to 62144 in 134.049 ms; next 2^14; 29 MB, 428951 nodes, 0 reclaims
+ghl-ui: bench-milestone	15	0.2691
+   351.304 flight: 2^14 generations to 78528 in 85.970 ms; next 2^14; 37 MB, 577771 nodes, 0 reclaims
+   354.713 flight: home after 3.240 ms, at generation 78528
+ghl-ui: bench-milestone	16	0.3590
+   448.111 flight: 2^14 generations to 94912 in 93.118 ms; next 2^14; 53 MB, 731221 nodes, 0 reclaims
+   542.878 flight: 2^14 generations to 111296 in 94.167 ms; next 2^14; 67 MB, 880204 nodes, 0 reclaims
+   641.970 flight: 2^14 generations to 127680 in 98.700 ms; next 2^14; 87 MB, 1009018 nodes, 0 reclaims
+   766.642 flight: 2^14 generations to 144064 in 124.169 ms; next 2^14; 88 MB, 1122178 nodes, 0 reclaims
+   772.439 flight: home after 5.627 ms, at generation 144064
+ghl-ui: bench-milestone	17	0.7750
+   838.929 flight: 2^14 generations to 160448 in 65.983 ms; next 2^14; 87 MB, 1225405 nodes, 0 reclaims
+   926.865 flight: 2^14 generations to 176832 in 87.532 ms; next 2^14; 89 MB, 1325264 nodes, 0 reclaims
+   983.418 flight: 2^14 generations to 193216 in 56.120 ms; next 2^14; 89 MB, 1426645 nodes, 0 reclaims
+ghl-ui: bench-second	1.0013	193216	499	5.099	136.143	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	1.0023	193216	1.8596e5	host recursion	host recursion	16384	0.650	3,3,1,3,1,0	ready 0.098	72	93703972	70144	0	0	0	0	1426645	2753	0	0	0	0	51	-	host recursion:186672:0.9426,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:193216:14:18.267
+  1049.274 flight: 2^14 generations to 209600 in 65.499 ms; next 2^14; 121 MB, 1530407 nodes, 0 reclaims
+  1119.663 flight: 2^14 generations to 225984 in 70.024 ms; next 2^14; 117 MB, 1633960 nodes, 0 reclaims
+  1183.862 flight: 2^14 generations to 242368 in 63.718 ms; next 2^14; 121 MB, 1735083 nodes, 0 reclaims
+  1217.322 flight: 2^13 generations to 250560 in 33.033 ms; next 2^14; 137 MB, 1785232 nodes, 0 reclaims
+  1331.409 flight: 2^15 generations to 283328 in 113.877 ms; next 2^16; 138 MB, 1978656 nodes, 0 reclaims
+  1343.256 flight: home after 11.682 ms, at generation 283328
+ghl-ui: bench-milestone	18	1.3471
+  1626.870 flight: 2^16 generations to 348864 in 283.471 ms; next 2^15; 135 MB, 2358898 nodes, 0 reclaims
+  1728.176 flight: 2^15 generations to 381632 in 101.058 ms; next 2^15; 135 MB, 2523646 nodes, 0 reclaims
+  1818.881 flight: 2^15 generations to 414400 in 90.166 ms; next 2^15; 167 MB, 2661967 nodes, 0 reclaims
+  1894.811 flight: 2^15 generations to 447168 in 75.514 ms; next 2^15; 165 MB, 2775066 nodes, 0 reclaims
+  1973.575 flight: 2^15 generations to 479936 in 78.361 ms; next 2^15; 233 MB, 2874104 nodes, 0 reclaims
+ghl-ui: bench-second	2.0013	479936	500	2.605	283.933	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	2.0036	479936	3.7805e5	host recursion	host recursion	32768	0.399	3,3,1,3,1,0	ready 0.098	72	245316900	70144	0	0	0	0	2874104	2753	0	0	0	0	61	-	host recursion:473392:1.9173,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:479936:15:29.457
+  2013.390 trial: HostCells against Host from generation 479936
+  2045.223 flight: 2^15 generations to 512704 in 71.296 ms; next 2^15; 249 MB, 2974674 nodes, 0 reclaims
+  2073.197 flight: the copy for a trial at generation 512704: more blocks than a trial takes in 27.816 ms
+  2082.943 trial: GpuSharedTile against Host from generation 512704
+  2142.254 flight: 2^15 generations to 545472 in 68.755 ms; next 2^15; 250 MB, 3073196 nodes, 0 reclaims
+  2142.623 flight: the copy for a trial at generation 545472: a box larger than the challenger takes in 0.041 ms
+ghl-ui: bench-milestone	19	2.1471
+  2213.938 flight: 2^15 generations to 578240 in 70.896 ms; next 2^15; 250 MB, 3173855 nodes, 0 reclaims
+  2286.510 flight: 2^15 generations to 611008 in 71.790 ms; next 2^15; 249 MB, 3276935 nodes, 0 reclaims
+  2395.184 flight: 2^15 generations to 643776 in 108.236 ms; next 2^15; 237 MB, 3380332 nodes, 0 reclaims
+  2429.245 flight: 2^14 generations to 660160 in 33.708 ms; next 2^14; 239 MB, 3434005 nodes, 0 reclaims
+  2519.770 flight: 2^15 generations to 701120 in 72.574 ms; next 2^16; 279 MB, 3564588 nodes, 0 reclaims
+  2682.889 flight: 2^16 generations to 766656 in 162.653 ms; next 2^17; 311 MB, 3768266 nodes, 0 reclaims
+  2943.577 flight: 2^17 generations to 897728 in 260.239 ms; next 2^18; 310 MB, 4155211 nodes, 0 reclaims
+ghl-ui: bench-second	3.0012	897728	500	3.436	260.070	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	3.0015	897728	4.6190e5	host recursion	host recursion	131072	1.003	3,3,1,3,1,2	ready 0.098	72	325141796	70144	0	0	0	0	4155211	2753	0	0	0	0	71	-	host recursion:891184:2.8830,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:897728:18:57.343
+  3488.822 flight: 2^18 generations to 1159872 in 544.847 ms; next 2^14; 402 MB, 4883505 nodes, 0 reclaims
+  3560.734 flight: home after 71.743 ms, at generation 1159872
+ghl-ui: bench-milestone	20	3.5632
+  3609.466 flight: 2^14 generations to 1176256 in 48.151 ms; next 2^14; 401 MB, 4933138 nodes, 0 reclaims
+  3642.139 flight: 2^14 generations to 1192640 in 32.297 ms; next 2^14; 401 MB, 4980578 nodes, 0 reclaims
+  3693.986 flight: 2^14 generations to 1209024 in 51.328 ms; next 2^14; 397 MB, 5026351 nodes, 0 reclaims
+  3723.700 flight: 2^14 generations to 1225408 in 29.281 ms; next 2^14; 397 MB, 5071456 nodes, 0 reclaims
+  3755.749 flight: 2^14 generations to 1241792 in 31.688 ms; next 2^14; 397 MB, 5118922 nodes, 0 reclaims
+  3789.436 flight: 2^14 generations to 1258176 in 33.323 ms; next 2^14; 397 MB, 5167403 nodes, 0 reclaims
+  3825.057 flight: 2^14 generations to 1274560 in 35.280 ms; next 2^14; 397 MB, 5215937 nodes, 0 reclaims
+  3869.524 flight: 2^14 generations to 1290944 in 44.002 ms; next 2^14; 462 MB, 5263110 nodes, 0 reclaims
+  3903.916 flight: 2^14 generations to 1307328 in 34.046 ms; next 2^14; 463 MB, 5309861 nodes, 0 reclaims
+  3936.811 flight: 2^14 generations to 1323712 in 32.456 ms; next 2^14; 463 MB, 5357802 nodes, 0 reclaims
+  3971.406 flight: 2^14 generations to 1340096 in 34.162 ms; next 2^14; 463 MB, 5407865 nodes, 0 reclaims
+ghl-ui: bench-second	4.0014	1340096	500	2.789	616.061	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	4.0028	1340096	4.3878e5	host recursion	host recursion	16384	0.528	3,3,1,3,1,2	ready 0.098	1904407088	486270244	70144	0	0	0	0	5407865	2753	0	0	0	0	83	-	host recursion:1333552:3.8339,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:1340096:14:30.848
+  4004.896 flight: 2^14 generations to 1356480 in 33.151 ms; next 2^14; 463 MB, 5455760 nodes, 0 reclaims
+  4040.059 flight: 2^14 generations to 1372864 in 34.890 ms; next 2^14; 471 MB, 5501296 nodes, 0 reclaims
+  4071.282 flight: 2^14 generations to 1389248 in 30.663 ms; next 2^14; 471 MB, 5547172 nodes, 0 reclaims
+  4075.124 trial: HostCells against Host from generation 1389248
+  4110.795 flight: 2^14 generations to 1405632 in 39.172 ms; next 2^14; 503 MB, 5594570 nodes, 0 reclaims
+  4141.034 flight: the copy for a trial at generation 1405632: more blocks than a trial takes in 30.033 ms
+  4144.803 trial: GpuSharedTile against Host from generation 1405632
+  4173.785 flight: 2^14 generations to 1422016 in 32.412 ms; next 2^14; 503 MB, 5642708 nodes, 0 reclaims
+  4173.974 flight: the copy for a trial at generation 1422016: a box larger than the challenger takes in 0.037 ms
+  4210.006 flight: 2^14 generations to 1438400 in 35.721 ms; next 2^14; 504 MB, 5691068 nodes, 0 reclaims
+  4241.588 flight: 2^14 generations to 1454784 in 31.079 ms; next 2^14; 504 MB, 5737251 nodes, 0 reclaims
+  4274.274 flight: 2^14 generations to 1471168 in 32.262 ms; next 2^14; 504 MB, 5783813 nodes, 0 reclaims
+  4309.073 flight: 2^14 generations to 1487552 in 33.969 ms; next 2^14; 504 MB, 5831607 nodes, 0 reclaims
+  4342.286 flight: 2^14 generations to 1503936 in 32.861 ms; next 2^14; 504 MB, 5878798 nodes, 0 reclaims
+  4383.259 flight: 2^14 generations to 1520320 in 40.316 ms; next 2^14; 504 MB, 5927243 nodes, 0 reclaims
+  4418.869 flight: 2^14 generations to 1536704 in 35.237 ms; next 2^14; 504 MB, 5976317 nodes, 0 reclaims
+  4455.364 flight: 2^14 generations to 1553088 in 36.076 ms; next 2^14; 504 MB, 6025717 nodes, 0 reclaims
+  4491.215 flight: 2^14 generations to 1569472 in 35.645 ms; next 2^14; 504 MB, 6076026 nodes, 0 reclaims
+  4527.669 flight: 2^14 generations to 1585856 in 36.098 ms; next 2^14; 504 MB, 6127303 nodes, 0 reclaims
+  4576.193 flight: 2^14 generations to 1602240 in 48.173 ms; next 2^14; 504 MB, 6179366 nodes, 0 reclaims
+  4601.294 flight: 2^13 generations to 1610432 in 24.594 ms; next 2^14; 505 MB, 6207045 nodes, 0 reclaims
+  4698.787 flight: 2^15 generations to 1643200 in 97.278 ms; next 2^16; 505 MB, 6310257 nodes, 0 reclaims
+  4853.298 flight: 2^16 generations to 1708736 in 154.245 ms; next 2^17; 503 MB, 6510915 nodes, 0 reclaims
+ghl-ui: bench-second	5.0014	1708736	500	2.914	154.189	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	5.0016	1708736	4.0086e5	host recursion	host recursion	65536	1.232	3,3,1,3,1,4	ready 0.098	1904407088	527723812	70144	0	0	0	0	6510915	2753	0	0	0	0	102	CatchingUp { since: Instant { t: 4612452523.633778603s } }	host recursion:1702192:4.7078,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:1708736:17:147.570
+  5242.166 flight: 2^17 generations to 1839808 in 388.344 ms; next 2^18; 479 MB, 6913646 nodes, 0 reclaims
+  5913.446 flight: 2^18 generations to 2101952 in 670.670 ms; next 2^19; 547 MB, 7738836 nodes, 0 reclaims
+  5978.722 flight: home after 65.104 ms, at generation 2101952
+ghl-ui: bench-milestone	21	5.9814
+ghl-ui: bench-second	6.0013	2101952	500	2.448	736.171	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	6.0019	2101952	3.4942e5	host recursion	host recursion	262144	68.181	3,3,1,3,1,4	ready 0.098	1904407088	574549284	70144	0	0	0	0	7738836	2753	0	0	0	0	104	-	host recursion:2095408:5.7668,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:2101952:19:22.290
+ghl-ui: bench-second	7.0014	2101952	500	2.613	1020.057	host recursion	15 pixels a cell	◞ catching up on new content · 0.9 s
+ghl-ui: bench-gauges	7.0032	2101952	3.4942e5	host recursion	host recursion	262144	68.181	3,3,1,3,1,4	ready 0.098	1904407088	574549284	70144	0	0	0	0	7738836	2753	0	0	0	0	104	CatchingUp { since: Instant { t: 4612452524.759388603s } }	host recursion:2095408:5.7668,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:2101952:19:1023.590
+  7557.007 flight: 2^19 generations to 2626240 in 1577.573 ms; next 2^14; 632 MB, 9595350 nodes, 0 reclaims
+  7617.132 flight: 2^14 generations to 2642624 in 59.552 ms; next 2^14; 632 MB, 9656306 nodes, 0 reclaims
+  7668.206 flight: 2^14 generations to 2659008 in 50.730 ms; next 2^14; 632 MB, 9716651 nodes, 0 reclaims
+  7713.627 flight: 2^14 generations to 2675392 in 44.973 ms; next 2^14; 632 MB, 9778853 nodes, 0 reclaims
+  7759.205 flight: 2^14 generations to 2691776 in 45.028 ms; next 2^14; 632 MB, 9840858 nodes, 0 reclaims
+  7803.684 flight: 2^14 generations to 2708160 in 44.132 ms; next 2^14; 632 MB, 9900641 nodes, 0 reclaims
+  7852.792 flight: 2^14 generations to 2724544 in 48.736 ms; next 2^14; 640 MB, 9962857 nodes, 0 reclaims
+  7898.585 flight: 2^14 generations to 2740928 in 45.386 ms; next 2^14; 640 MB, 10022647 nodes, 0 reclaims
+  7945.504 flight: 2^14 generations to 2757312 in 46.389 ms; next 2^14; 640 MB, 10085499 nodes, 0 reclaims
+  7997.651 flight: 2^14 generations to 2773696 in 51.717 ms; next 2^14; 673 MB, 10148852 nodes, 0 reclaims
+ghl-ui: bench-second	8.0014	2773696	500	2.697	1580.066	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	8.0028	2773696	3.3469e5	host recursion	host recursion	16384	0.368	3,3,1,3,1,4	ready 0.098	1904407088	706282788	70144	0	0	0	0	10148852	2753	0	0	0	0	114	-	host recursion:2767152:7.7810,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:2773696:14:4.509
+  8047.083 flight: 2^14 generations to 2790080 in 49.074 ms; next 2^14; 673 MB, 10211216 nodes, 0 reclaims
+  8093.353 flight: 2^14 generations to 2806464 in 45.865 ms; next 2^14; 673 MB, 10272752 nodes, 0 reclaims
+  8141.125 flight: 2^14 generations to 2822848 in 47.432 ms; next 2^14; 673 MB, 10333858 nodes, 0 reclaims
+  8141.367 trial: HostCells against Host from generation 2822848
+  8210.068 flight: 2^14 generations to 2839232 in 68.696 ms; next 2^14; 801 MB, 10396785 nodes, 0 reclaims
+  8238.559 flight: the copy for a trial at generation 2839232: more blocks than a trial takes in 28.332 ms
+  8239.004 trial: GpuSharedTile against Host from generation 2839232
+  8287.732 flight: 2^14 generations to 2855616 in 48.671 ms; next 2^14; 801 MB, 10459494 nodes, 0 reclaims
+  8287.917 flight: the copy for a trial at generation 2855616: a box larger than the challenger takes in 0.037 ms
+  8335.890 flight: 2^14 generations to 2872000 in 47.688 ms; next 2^14; 801 MB, 10523779 nodes, 0 reclaims
+  8386.657 flight: 2^14 generations to 2888384 in 50.401 ms; next 2^14; 801 MB, 10589573 nodes, 0 reclaims
+  8435.033 flight: 2^14 generations to 2904768 in 48.046 ms; next 2^14; 801 MB, 10654143 nodes, 0 reclaims
+  8508.490 flight: 2^14 generations to 2921152 in 73.038 ms; next 2^14; 929 MB, 10720416 nodes, 0 reclaims
+  8560.627 flight: 2^14 generations to 2937536 in 51.867 ms; next 2^14; 929 MB, 10789584 nodes, 0 reclaims
+  8623.565 flight: 2^14 generations to 2953920 in 62.694 ms; next 2^14; 929 MB, 10856000 nodes, 0 reclaims
+  8691.712 flight: 2^14 generations to 2970304 in 67.937 ms; next 2^14; 929 MB, 10921810 nodes, 0 reclaims
+  8741.122 flight: 2^14 generations to 2986688 in 49.159 ms; next 2^14; 929 MB, 10987809 nodes, 0 reclaims
+  8793.630 flight: 2^14 generations to 3003072 in 52.307 ms; next 2^14; 929 MB, 11054496 nodes, 0 reclaims
+  8844.712 flight: 2^14 generations to 3019456 in 50.873 ms; next 2^14; 929 MB, 11121127 nodes, 0 reclaims
+  8896.266 flight: 2^14 generations to 3035840 in 51.120 ms; next 2^14; 930 MB, 11187563 nodes, 0 reclaims
+  8948.844 flight: 2^14 generations to 3052224 in 52.127 ms; next 2^14; 930 MB, 11254763 nodes, 0 reclaims
+  8999.020 flight: 2^14 generations to 3068608 in 49.699 ms; next 2^14; 930 MB, 11320947 nodes, 0 reclaims
+ghl-ui: bench-second	9.0014	3052224	500	2.686	95.947	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	9.0026	3068608	3.0063e5	host recursion	host recursion	16384	1.406	3,3,1,3,1,6	ready 0.098	1904407088	975629604	70144	0	0	0	0	11320947	2753	0	0	0	0	132	-	host recursion:3062064:8.7761,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:3068608:14:3.130
+  9052.904 flight: 2^14 generations to 3084992 in 53.658 ms; next 2^14; 930 MB, 11387713 nodes, 0 reclaims
+  9107.130 flight: 2^14 generations to 3101376 in 53.976 ms; next 2^14; 930 MB, 11457948 nodes, 0 reclaims
+  9168.850 flight: 2^14 generations to 3117760 in 61.516 ms; next 2^14; 930 MB, 11526204 nodes, 0 reclaims
+  9223.901 flight: 2^14 generations to 3134144 in 54.730 ms; next 2^14; 930 MB, 11593889 nodes, 0 reclaims
+  9279.562 flight: 2^14 generations to 3150528 in 55.395 ms; next 2^14; 930 MB, 11662682 nodes, 0 reclaims
+  9333.177 flight: 2^14 generations to 3166912 in 53.380 ms; next 2^14; 930 MB, 11729751 nodes, 0 reclaims
+  9389.316 flight: 2^14 generations to 3183296 in 55.929 ms; next 2^14; 930 MB, 11799058 nodes, 0 reclaims
+  9442.650 flight: 2^14 generations to 3199680 in 53.123 ms; next 2^14; 930 MB, 11867537 nodes, 0 reclaims
+  9498.166 flight: 2^14 generations to 3216064 in 55.268 ms; next 2^14; 930 MB, 11937381 nodes, 0 reclaims
+  9552.247 flight: 2^14 generations to 3232448 in 53.767 ms; next 2^14; 930 MB, 12004751 nodes, 0 reclaims
+  9622.119 flight: 2^14 generations to 3248832 in 69.589 ms; next 2^14; 930 MB, 12072077 nodes, 0 reclaims
+  9681.856 flight: 2^14 generations to 3265216 in 59.513 ms; next 2^14; 930 MB, 12141472 nodes, 0 reclaims
+  9736.593 flight: 2^14 generations to 3281600 in 54.524 ms; next 2^14; 931 MB, 12210933 nodes, 0 reclaims
+  9910.306 flight: 2^14 generations to 3297984 in 173.462 ms; next 2^14; 899 MB, 12278372 nodes, 0 reclaims
+  9964.709 flight: 2^14 generations to 3314368 in 54.041 ms; next 2^14; 899 MB, 12348513 nodes, 0 reclaims
+ghl-ui: bench-second	10.0015	3314368	500	2.432	174.278	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	10.0034	3314368	2.1070e5	host recursion	host recursion	16384	2.822	3,3,1,3,1,6	ready 0.098	1904407088	942764836	70144	0	0	0	0	12348513	2753	0	0	0	0	147	-	host recursion:3307824:9.7380,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:3314368:14:38.169
+ 10016.283 flight: 2^14 generations to 3330752 in 51.310 ms; next 2^14; 899 MB, 12415477 nodes, 0 reclaims
+ 10072.251 flight: 2^14 generations to 3347136 in 55.646 ms; next 2^14; 899 MB, 12485724 nodes, 0 reclaims
+ 10135.508 flight: 2^14 generations to 3363520 in 62.754 ms; next 2^14; 897 MB, 12557391 nodes, 0 reclaims
+ 10190.953 flight: 2^14 generations to 3379904 in 55.092 ms; next 2^14; 897 MB, 12627954 nodes, 0 reclaims
+ 10272.124 flight: 2^14 generations to 3396288 in 80.769 ms; next 2^14; 889 MB, 12697632 nodes, 0 reclaims
+ 10326.883 flight: 2^14 generations to 3412672 in 54.552 ms; next 2^14; 889 MB, 12766581 nodes, 0 reclaims
+ 10383.235 flight: 2^14 generations to 3429056 in 55.993 ms; next 2^14; 889 MB, 12837984 nodes, 0 reclaims
+ 10438.052 flight: 2^14 generations to 3445440 in 54.593 ms; next 2^14; 889 MB, 12908814 nodes, 0 reclaims
+ 10495.189 flight: 2^14 generations to 3461824 in 56.753 ms; next 2^14; 889 MB, 12980766 nodes, 0 reclaims
+ 10553.025 flight: 2^14 generations to 3478208 in 57.585 ms; next 2^14; 889 MB, 13055486 nodes, 0 reclaims
+ 10621.533 flight: 2^14 generations to 3494592 in 68.285 ms; next 2^14; 889 MB, 13128427 nodes, 0 reclaims
+ 10690.136 flight: 2^14 generations to 3510976 in 68.392 ms; next 2^14; 889 MB, 13202998 nodes, 0 reclaims
+ 10750.425 flight: 2^14 generations to 3527360 in 60.074 ms; next 2^14; 889 MB, 13280953 nodes, 0 reclaims
+ 10813.112 flight: 2^14 generations to 3543744 in 62.056 ms; next 2^14; 889 MB, 13355119 nodes, 0 reclaims
+ 10870.269 flight: 2^14 generations to 3560128 in 56.873 ms; next 2^14; 889 MB, 13428997 nodes, 0 reclaims
+ 10931.035 flight: 2^14 generations to 3576512 in 60.261 ms; next 2^14; 893 MB, 13503016 nodes, 0 reclaims
+ 10992.462 flight: 2^14 generations to 3592896 in 61.209 ms; next 2^14; 893 MB, 13578752 nodes, 0 reclaims
+ghl-ui: bench-gauges	11.0007	3592896	2.6354e5	host recursion	host recursion	16384	1.229	3,3,1,3,1,6	ready 0.098	1904407088	936809252	70144	0	0	0	0	13578752	2753	0	0	0	0	164	-	host recursion:3586352:10.7602,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:3592896:14:7.755
+ghl-ui: bench-second	11.0015	3592896	500	3.154	79.950	host recursion	15 pixels a cell	waffle-rake.rle
+ 11055.093 flight: 2^14 generations to 3609280 in 62.326 ms; next 2^14; 893 MB, 13653380 nodes, 0 reclaims
+ 11232.119 flight: 2^14 generations to 3625664 in 176.777 ms; next 2^14; 862 MB, 13727989 nodes, 0 reclaims
+ 11291.166 flight: 2^14 generations to 3642048 in 58.834 ms; next 2^14; 862 MB, 13803486 nodes, 0 reclaims
+ 11350.065 flight: 2^14 generations to 3658432 in 58.662 ms; next 2^14; 862 MB, 13877968 nodes, 0 reclaims
+ 11405.902 flight: 2^14 generations to 3674816 in 55.508 ms; next 2^14; 862 MB, 13952317 nodes, 0 reclaims
+ 11466.073 flight: 2^14 generations to 3691200 in 59.970 ms; next 2^14; 862 MB, 14030774 nodes, 0 reclaims
+ 11523.831 flight: 2^14 generations to 3707584 in 57.371 ms; next 2^14; 862 MB, 14106099 nodes, 0 reclaims
+ 11581.953 flight: 2^14 generations to 3723968 in 57.769 ms; next 2^14; 862 MB, 14181530 nodes, 0 reclaims
+ 11662.053 flight: 2^14 generations to 3740352 in 79.746 ms; next 2^14; 862 MB, 14258397 nodes, 0 reclaims
+ 11721.390 flight: 2^14 generations to 3756736 in 58.897 ms; next 2^14; 862 MB, 14333900 nodes, 0 reclaims
+ 11783.454 flight: 2^14 generations to 3773120 in 61.620 ms; next 2^14; 862 MB, 14411158 nodes, 0 reclaims
+ 11842.056 flight: 2^14 generations to 3789504 in 58.257 ms; next 2^14; 862 MB, 14487207 nodes, 0 reclaims
+ 11903.730 flight: 2^14 generations to 3805888 in 61.281 ms; next 2^14; 862 MB, 14565117 nodes, 0 reclaims
+ 11964.036 flight: 2^14 generations to 3822272 in 59.940 ms; next 2^14; 863 MB, 14640477 nodes, 0 reclaims
+ghl-ui: bench-second	12.0016	3822272	500	2.533	176.030	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	12.0032	3822272	2.6322e5	host recursion	host recursion	16384	0.847	3,3,1,3,1,6	ready 0.098	1904407088	905354020	70144	0	0	0	0	14640477	2753	0	0	0	0	178	-	host recursion:3815728:11.7271,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:3822272:14:38.460
+ 12022.973 flight: 2^14 generations to 3838656 in 58.481 ms; next 2^14; 863 MB, 14715500 nodes, 0 reclaims
+ 12086.882 flight: 2^14 generations to 3855040 in 63.548 ms; next 2^14; 863 MB, 14793359 nodes, 0 reclaims
+ 12150.222 flight: 2^14 generations to 3871424 in 62.972 ms; next 2^14; 863 MB, 14871151 nodes, 0 reclaims
+ 12210.033 flight: 2^14 generations to 3887808 in 59.551 ms; next 2^14; 879 MB, 14946369 nodes, 0 reclaims
+ 12271.768 flight: 2^14 generations to 3904192 in 61.363 ms; next 2^14; 879 MB, 15025019 nodes, 0 reclaims
+ 12331.627 flight: 2^14 generations to 3920576 in 59.604 ms; next 2^14; 879 MB, 15099395 nodes, 0 reclaims
+ 12409.553 flight: 2^14 generations to 3936960 in 77.719 ms; next 2^14; 943 MB, 15177299 nodes, 0 reclaims
+ 12471.042 flight: 2^14 generations to 3953344 in 61.280 ms; next 2^14; 943 MB, 15256077 nodes, 0 reclaims
+ 12533.740 flight: 2^14 generations to 3969728 in 62.478 ms; next 2^14; 943 MB, 15334823 nodes, 0 reclaims
+ 12594.083 flight: 2^14 generations to 3986112 in 60.096 ms; next 2^14; 943 MB, 15411829 nodes, 0 reclaims
+ 12675.650 flight: 2^14 generations to 4002496 in 81.160 ms; next 2^14; 943 MB, 15488040 nodes, 0 reclaims
+ 12737.351 flight: 2^14 generations to 4018880 in 61.362 ms; next 2^14; 943 MB, 15566917 nodes, 0 reclaims
+ 12801.642 flight: 2^14 generations to 4035264 in 64.064 ms; next 2^14; 943 MB, 15645909 nodes, 0 reclaims
+ 12863.264 flight: 2^14 generations to 4051648 in 61.375 ms; next 2^14; 943 MB, 15721863 nodes, 0 reclaims
+ 12928.099 flight: 2^14 generations to 4068032 in 64.497 ms; next 2^14; 943 MB, 15801468 nodes, 0 reclaims
+ 12992.342 flight: 2^14 generations to 4084416 in 63.840 ms; next 2^14; 943 MB, 15878300 nodes, 0 reclaims
+ghl-ui: bench-second	13.0015	4084416	500	3.109	81.965	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	13.0036	4084416	2.5005e5	host recursion	host recursion	16384	1.204	3,3,1,3,1,6	ready 0.098	1904407088	989240100	70144	0	0	0	0	15878300	2753	0	0	0	0	194	-	host recursion:4077872:12.7505,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:4084416:13:10.753
+ 13035.419 flight: 2^13 generations to 4092608 in 42.806 ms; next 2^14; 943 MB, 15929087 nodes, 0 reclaims
+ 13185.085 flight: 2^15 generations to 4125376 in 149.459 ms; next 2^16; 942 MB, 16114303 nodes, 0 reclaims
+ 13492.135 flight: 2^16 generations to 4190912 in 306.738 ms; next 2^17; 1198 MB, 16436024 nodes, 0 reclaims
+ghl-ui: bench-second	14.0015	4190912	500	3.070	506.178	host recursion	15 pixels a cell	◞ catching up on new content · 0.4 s
+ghl-ui: bench-gauges	14.0031	4190912	1.0599e5	host recursion	host recursion	65536	1.463	3,3,1,3,1,6	ready 0.098	1904407088	1256626980	70144	0	0	0	0	16436024	2753	0	0	0	0	197	CatchingUp { since: Instant { t: 4612452532.272365703s } }	host recursion:4184368:13.2495,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:4190912:17:510.460
+ 14117.523 flight: 2^17 generations to 4321984 in 625.114 ms; next 2^18; 1454 MB, 17098669 nodes, 0 reclaims
+ 14298.732 flight: home after 181.053 ms, at generation 4321984
+ghl-ui: bench-milestone	22	14.3015
+ghl-ui: bench-second	15.0017	4321984	500	2.452	806.095	host recursion	15 pixels a cell	◞ catching up on new content · 0.6 s
+ghl-ui: bench-gauges	15.0019	4321984	1.7655e5	host recursion	host recursion	131072	183.882	3,3,1,3,1,6	ready 0.098	1904407088	1525062436	70144	0	0	0	0	17098669	2753	0	0	0	0	198	CatchingUp { since: Instant { t: 4612452533.079439603s } }	host recursion:4315440:13.8746,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:4321984:18:702.207
+ 15591.071 flight: 2^18 generations to 4584128 in 1291.588 ms; next 2^19; 1494 MB, 18455621 nodes, 0 reclaims
+ghl-ui: bench-second	16.0016	4584128	500	2.635	1292.104	host recursion	15 pixels a cell	◞ catching up on new content · 0.3 s
+ghl-ui: bench-gauges	16.0028	4584128	1.8734e5	host recursion	host recursion	262144	2.117	3,3,1,3,1,6	ready 0.098	1904407088	1567008036	70144	0	0	0	0	18455621	2753	0	0	0	0	199	CatchingUp { since: Instant { t: 4612452534.371369803s } }	host recursion:4577584:15.1662,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:4584128:19:411.178
+ 16239.757 trial: HostCells against Host from generation 4584128
+ghl-ui: bench-second	17.0016	4584128	500	2.685	1408.028	host recursion	15 pixels a cell	◞ catching up on new content · 1.3 s
+ghl-ui: bench-gauges	17.0026	4584128	1.8734e5	host recursion	host recursion	262144	2.117	3,3,1,3,1,6	ready 0.098	1904407088	1567008036	70144	0	0	0	0	18455621	2753	0	0	0	0	199	Racing { since: Instant { t: 4612452535.019715303s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612452534.371369703s } }	host recursion:4577584:15.1662,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:4584128:19:1410.949
+ghl-ui: bench-gauges	18.0014	4584128	8.7259e4	host recursion	host recursion	262144	2.117	3,3,1,3,1,6	ready 0.098	1904407088	1567008036	70144	0	0	0	0	18455621	2753	0	0	0	0	199	Racing { since: Instant { t: 4612452535.019715303s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612452534.371369803s } }	host recursion:4577584:15.1662,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:4584128:19:2409.745
+ghl-ui: bench-second	18.0017	4584128	500	2.406	2408.088	host recursion	15 pixels a cell	◞ catching up on new content · 2.3 s
+ 18101.574 flight: 2^19 generations to 5108416 in 2510.160 ms; next 2^14; 1474 MB, 21313587 nodes, 0 reclaims
+ 18131.843 flight: the copy for a trial at generation 5108416: more blocks than a trial takes in 30.122 ms
+ 18132.182 trial: GpuSharedTile against Host from generation 5108416
+ 18214.826 flight: 2^14 generations to 5124800 in 82.639 ms; next 2^14; 1474 MB, 21410257 nodes, 0 reclaims
+ 18215.031 flight: the copy for a trial at generation 5124800: a box larger than the challenger takes in 0.044 ms
+ 18300.482 flight: 2^14 generations to 5141184 in 85.097 ms; next 2^14; 1475 MB, 21510037 nodes, 0 reclaims
+ 18387.432 flight: 2^14 generations to 5157568 in 86.424 ms; next 2^14; 1479 MB, 21605467 nodes, 0 reclaims
+ 18467.135 flight: 2^14 generations to 5173952 in 79.299 ms; next 2^14; 1480 MB, 21698317 nodes, 0 reclaims
+ 18829.713 flight: a step of 2^14 given up after 362.158 ms; next 2^13
+ 18893.539 flight: a step of 2^12 given up after 50.121 ms; next 2^13
+ 18954.807 flight: 2^13 generations to 5198528 in 49.266 ms; next 2^13; 1417 MB, 21911482 nodes, 0 reclaims
+ 18994.978 flight: 2^13 generations to 5206720 in 39.948 ms; next 2^13; 1417 MB, 21964827 nodes, 0 reclaims
+ghl-ui: bench-gauges	19.0014	5206720	1.6170e5	host recursion	host recursion	8192	1.479	3,3,1,3,1,8	ready 0.098	1904407088	1486081316	70144	0	0	0	0	21964827	2753	0	0	0	0	208	-	host recursion:5200176:18.5665,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:5206720:12:5.871
+ghl-ui: bench-second	19.0017	5206720	500	3.033	2541.888	host recursion	15 pixels a cell	waffle-rake.rle
+ 19077.226 flight: a step of 2^12 given up after 81.865 ms; next 2^13
+ 19106.075 flight: 2^13 generations to 5214912 in 28.746 ms; next 2^13; 1449 MB, 22073297 nodes, 0 reclaims
+ 19151.628 flight: 2^13 generations to 5223104 in 45.300 ms; next 2^13; 1449 MB, 22126234 nodes, 0 reclaims
+ 19191.766 flight: 2^13 generations to 5231296 in 39.787 ms; next 2^13; 1449 MB, 22173791 nodes, 0 reclaims
+ 19236.198 flight: 2^13 generations to 5239488 in 44.228 ms; next 2^13; 1449 MB, 22226386 nodes, 0 reclaims
+ 19275.712 flight: 2^13 generations to 5247680 in 39.159 ms; next 2^13; 1449 MB, 22276211 nodes, 0 reclaims
+ 19312.045 flight: 2^13 generations to 5255872 in 36.131 ms; next 2^13; 1449 MB, 22322872 nodes, 0 reclaims
+ 19348.301 flight: 2^13 generations to 5264064 in 36.045 ms; next 2^13; 1449 MB, 22370742 nodes, 0 reclaims
+ 19384.974 flight: 2^13 generations to 5272256 in 36.472 ms; next 2^13; 1449 MB, 22419309 nodes, 0 reclaims
+ 19445.971 flight: 2^13 generations to 5280448 in 60.678 ms; next 2^13; 1577 MB, 22467588 nodes, 0 reclaims
+ 19482.172 flight: 2^13 generations to 5288640 in 35.998 ms; next 2^13; 1577 MB, 22515583 nodes, 0 reclaims
+ 19521.105 flight: 2^13 generations to 5296832 in 38.729 ms; next 2^13; 1577 MB, 22567226 nodes, 0 reclaims
+ 19558.717 flight: 2^13 generations to 5305024 in 37.298 ms; next 2^13; 1577 MB, 22614550 nodes, 0 reclaims
+ 19594.781 flight: 2^13 generations to 5313216 in 35.837 ms; next 2^13; 1577 MB, 22663927 nodes, 0 reclaims
+ 19630.661 flight: 2^13 generations to 5321408 in 35.657 ms; next 2^13; 1577 MB, 22710898 nodes, 0 reclaims
+ 19683.374 flight: 2^13 generations to 5329600 in 52.246 ms; next 2^13; 1577 MB, 22759597 nodes, 0 reclaims
+ 19716.591 flight: 2^13 generations to 5337792 in 32.742 ms; next 2^13; 1577 MB, 22803156 nodes, 0 reclaims
+ 19753.341 flight: 2^13 generations to 5345984 in 36.366 ms; next 2^13; 1577 MB, 22853007 nodes, 0 reclaims
+ 19796.174 flight: 2^13 generations to 5354176 in 42.614 ms; next 2^13; 1575 MB, 22904142 nodes, 0 reclaims
+ 19830.819 flight: 2^13 generations to 5362368 in 34.442 ms; next 2^13; 1575 MB, 22950488 nodes, 0 reclaims
+ 19867.542 flight: 2^13 generations to 5370560 in 36.135 ms; next 2^13; 1575 MB, 22998675 nodes, 0 reclaims
+ 19903.870 flight: 2^13 generations to 5378752 in 35.990 ms; next 2^13; 1575 MB, 23046053 nodes, 0 reclaims
+ 19940.338 flight: 2^13 generations to 5386944 in 36.137 ms; next 2^13; 1575 MB, 23093143 nodes, 0 reclaims
+ 19975.194 flight: 2^13 generations to 5395136 in 34.428 ms; next 2^13; 1575 MB, 23138435 nodes, 0 reclaims
+ghl-ui: bench-gauges	20.0013	5395136	2.1599e5	host recursion	host recursion	8192	1.386	3,3,1,3,1,8	ready 0.098	1904407088	1651897124	70144	0	0	0	0	23138435	2753	0	0	0	0	231	-	host recursion:5388592:19.5396,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:5395136:13:25.419
+ghl-ui: bench-second	20.0018	5395136	500	2.925	111.911	host recursion	15 pixels a cell	waffle-rake.rle
+ 20013.584 flight: 2^13 generations to 5403328 in 37.963 ms; next 2^13; 1575 MB, 23187999 nodes, 0 reclaims
+ 20051.093 flight: 2^13 generations to 5411520 in 37.169 ms; next 2^13; 1575 MB, 23234637 nodes, 0 reclaims
+ 20087.998 flight: 2^13 generations to 5419712 in 36.464 ms; next 2^13; 1575 MB, 23283358 nodes, 0 reclaims
+ 20126.612 flight: 2^13 generations to 5427904 in 38.408 ms; next 2^13; 1576 MB, 23330380 nodes, 0 reclaims
+ 20163.347 flight: 2^13 generations to 5436096 in 36.277 ms; next 2^13; 1576 MB, 23379069 nodes, 0 reclaims
+ 20197.701 flight: 2^13 generations to 5444288 in 34.136 ms; next 2^13; 1576 MB, 23423962 nodes, 0 reclaims
+ 20236.689 flight: 2^13 generations to 5452480 in 38.586 ms; next 2^13; 1576 MB, 23473674 nodes, 0 reclaims
+ 20274.914 flight: 2^13 generations to 5460672 in 38.008 ms; next 2^13; 1576 MB, 23525433 nodes, 0 reclaims
+ 20309.513 flight: 2^13 generations to 5468864 in 34.367 ms; next 2^13; 1576 MB, 23571695 nodes, 0 reclaims
+ 20345.427 flight: 2^13 generations to 5477056 in 35.707 ms; next 2^13; 1576 MB, 23621142 nodes, 0 reclaims
+ 20382.507 flight: 2^13 generations to 5485248 in 36.728 ms; next 2^13; 1576 MB, 23668601 nodes, 0 reclaims
+ 20420.430 flight: 2^13 generations to 5493440 in 37.704 ms; next 2^13; 1576 MB, 23717360 nodes, 0 reclaims
+ 20454.232 flight: 2^13 generations to 5501632 in 33.590 ms; next 2^13; 1576 MB, 23762017 nodes, 0 reclaims
+ 20493.372 flight: 2^13 generations to 5509824 in 38.880 ms; next 2^13; 1575 MB, 23811970 nodes, 0 reclaims
+ 20531.147 flight: 2^13 generations to 5518016 in 37.557 ms; next 2^13; 1575 MB, 23861236 nodes, 0 reclaims
+ 20567.950 flight: 2^13 generations to 5526208 in 36.579 ms; next 2^13; 1575 MB, 23910203 nodes, 0 reclaims
+ 20604.699 flight: 2^13 generations to 5534400 in 36.545 ms; next 2^13; 1575 MB, 23957910 nodes, 0 reclaims
+ 20642.092 flight: 2^13 generations to 5542592 in 37.177 ms; next 2^13; 1575 MB, 24007055 nodes, 0 reclaims
+ 20689.962 flight: 2^13 generations to 5550784 in 47.666 ms; next 2^13; 1575 MB, 24053122 nodes, 0 reclaims
+ 20727.533 flight: 2^13 generations to 5558976 in 37.341 ms; next 2^13; 1575 MB, 24102951 nodes, 0 reclaims
+ 20768.277 flight: 2^13 generations to 5567168 in 40.496 ms; next 2^13; 1575 MB, 24155548 nodes, 0 reclaims
+ 20828.160 flight: 2^13 generations to 5575360 in 59.676 ms; next 2^13; 1703 MB, 24202130 nodes, 0 reclaims
+ 20869.550 flight: 2^13 generations to 5583552 in 41.161 ms; next 2^13; 1703 MB, 24253308 nodes, 0 reclaims
+ 20907.945 flight: 2^13 generations to 5591744 in 38.191 ms; next 2^13; 1703 MB, 24302597 nodes, 0 reclaims
+ghl-ui: bench-second	21.0018	5591744	500	3.030	90.281	host recursion	15 pixels a cell	◞ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	21.0030	5591744	2.0164e5	host recursion	host recursion	8192	2.384	3,3,1,3,1,8	ready 0.098	1904407088	1786680100	70144	0	0	0	0	24302597	2753	0	0	0	0	255	CatchingUp { since: Instant { t: 4612452539.688114703s } }	host recursion:5585200:20.4660,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:5591744:13:94.671
+ 21162.302 flight: a step of 2^13 given up after 254.140 ms; next 2^12
+ 21223.772 flight: 2^12 generations to 5595840 in 61.117 ms; next 2^12; 1639 MB, 24399913 nodes, 0 reclaims
+ 21328.127 flight: 2^13 generations to 5604032 in 104.101 ms; next 2^14; 1639 MB, 24532109 nodes, 0 reclaims
+ 21504.911 flight: 2^14 generations to 5620416 in 176.442 ms; next 2^15; 1647 MB, 24723946 nodes, 0 reclaims
+ 21658.584 flight: 2^15 generations to 5653184 in 153.386 ms; next 2^17; 1647 MB, 24944993 nodes, 0 reclaims
+ghl-ui: bench-second	22.0018	5653184	500	3.798	340.249	host recursion	15 pixels a cell	◞ catching up on new content · 0.3 s
+ghl-ui: bench-gauges	22.0024	5653184	1.3188e5	host recursion	host recursion	32768	0.892	3,3,1,3,1,8	ready 0.098	1904407088	1727959844	70144	0	0	0	0	24944993	2753	0	0	0	0	259	CatchingUp { since: Instant { t: 4612452540.438762303s } }	host recursion:5646640:21.2151,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:5653184:17:343.354
+ 22239.840 flight: 2^17 generations to 5784256 in 581.034 ms; next 2^18; 1659 MB, 25741426 nodes, 0 reclaims
+ghl-ui: bench-second	23.0018	5784256	500	2.358	758.139	host recursion	15 pixels a cell	◞ catching up on new content · 0.7 s
+ghl-ui: bench-gauges	23.0036	5784256	1.0961e5	host recursion	host recursion	131072	0.620	3,3,1,3,1,8	ready 0.098	1904407088	1740542756	70144	0	0	0	0	25741426	2753	0	0	0	0	260	CatchingUp { since: Instant { t: 4612452541.020049603s } }	host recursion:5777712:21.7962,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:5784256:18:763.286
+ 23486.779 flight: 2^18 generations to 6046400 in 1246.686 ms; next 2^19; 2171 MB, 27341246 nodes, 0 reclaims
+ghl-ui: bench-second	24.0018	6046400	500	3.501	1246.102	host recursion	15 pixels a cell	◞ catching up on new content · 0.4 s
+ghl-ui: bench-gauges	24.0034	6046400	2.1508e5	host recursion	host recursion	262144	1.694	3,3,1,3,1,8	ready 0.098	1904407088	2277413668	70144	0	0	0	0	27341246	2753	0	0	0	0	261	CatchingUp { since: Instant { t: 4612452542.267025303s } }	host recursion:6039856:23.0429,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6046400:19:516.083
+ghl-ui: bench-second	25.0019	6046400	500	2.691	1512.116	host recursion	15 pixels a cell	◞ catching up on new content · 1.4 s
+ghl-ui: bench-gauges	25.0037	6046400	2.1508e5	host recursion	host recursion	262144	1.694	3,3,1,3,1,8	ready 0.098	1904407088	2277413668	70144	0	0	0	0	27341246	2753	0	0	0	0	261	CatchingUp { since: Instant { t: 4612452542.267025303s } }	host recursion:6039856:23.0429,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6046400:19:1516.374
+ghl-ui: bench-second	26.0019	6046400	500	2.566	2512.141	host recursion	15 pixels a cell	◞ catching up on new content · 2.4 s
+ghl-ui: bench-gauges	26.0035	6046400	9.0572e4	host recursion	host recursion	262144	1.694	3,3,1,3,1,8	ready 0.098	1904407088	2277413668	70144	0	0	0	0	27341246	2753	0	0	0	0	261	CatchingUp { since: Instant { t: 4612452542.267025303s } }	host recursion:6039856:23.0429,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6046400:19:2516.189
+ 26033.139 flight: 2^19 generations to 6570688 in 2546.070 ms; next 2^20; 2427 MB, 30666586 nodes, 0 reclaims
+ghl-ui: bench-second	27.0019	6570688	500	2.372	2546.057	host recursion	15 pixels a cell	◞ catching up on new content · 0.9 s
+ghl-ui: bench-gauges	27.0023	6570688	2.0731e5	host recursion	host recursion	524288	1.733	3,3,1,3,1,8	ready 0.098	1904407088	2545849124	70144	0	0	0	0	30666586	2753	0	0	0	0	262	CatchingUp { since: Instant { t: 4612452544.813880003s } }	host recursion:6564144:25.5889,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6570688:20:968.129
+ghl-ui: bench-second	28.0019	6570688	500	3.076	1966.114	host recursion	15 pixels a cell	◞ catching up on new content · 1.9 s
+ghl-ui: bench-gauges	28.0037	6570688	2.0731e5	host recursion	host recursion	524288	1.733	3,3,1,3,1,8	ready 0.098	1904407088	2545849124	70144	0	0	0	0	30666586	2753	0	0	0	0	262	CatchingUp { since: Instant { t: 4612452544.813879903s } }	host recursion:6564144:25.5889,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6570688:20:1969.528
+ghl-ui: bench-gauges	29.0011	6570688	2.0731e5	host recursion	host recursion	524288	1.733	3,3,1,3,1,8	ready 0.098	1904407088	2545849124	70144	0	0	0	0	30666586	2753	0	0	0	0	262	CatchingUp { since: Instant { t: 4612452544.813879903s } }	host recursion:6564144:25.5889,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6570688:20:2966.934
+ghl-ui: bench-second	29.0019	6570688	500	2.445	2966.096	host recursion	15 pixels a cell	◞ catching up on new content · 2.9 s
+ghl-ui: bench-second	30.0018	6570688	499	3.910	3966.008	host recursion	15 pixels a cell	◞ catching up on new content · 3.9 s
+ghl-ui: bench-gauges	30.0028	6570688	1.0134e5	host recursion	host recursion	524288	1.733	3,3,1,3,1,8	ready 0.098	1904407088	2545849124	70144	0	0	0	0	30666586	2753	0	0	0	0	262	CatchingUp { since: Instant { t: 4612452544.813879903s } }	host recursion:6564144:25.5889,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6570688:20:3968.720
+ghl-ui: bench-gauges	31.0013	6570688	8.9790e4	host recursion	host recursion	524288	1.733	3,3,1,3,1,8	ready 0.098	1904407088	2545849124	70144	0	0	0	0	30666586	2753	0	0	0	0	262	CatchingUp { since: Instant { t: 4612452544.813880003s } }	host recursion:6564144:25.5889,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6570688:20:4967.143
+ghl-ui: bench-second	31.0018	6570688	500	2.563	4966.016	host recursion	15 pixels a cell	◞ catching up on new content · 4.9 s
+ghl-ui: bench-second	32.0019	6570688	500	2.784	5966.099	host recursion	15 pixels a cell	◞ catching up on new content · 5.9 s
+ghl-ui: bench-gauges	32.0021	6570688	8.0599e4	host recursion	host recursion	524288	1.733	3,3,1,3,1,8	ready 0.098	1904407088	2545849124	70144	0	0	0	0	30666586	2753	0	0	0	0	262	CatchingUp { since: Instant { t: 4612452544.813880003s } }	host recursion:6564144:25.5889,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:6570688:20:5968.012
+ 32403.633 flight: 2^20 generations to 7619264 in 6369.710 ms; next 2^15; 2839 MB, 37906989 nodes, 0 reclaims
+ 32584.980 flight: 2^15 generations to 7652032 in 181.063 ms; next 2^15; 2839 MB, 38144060 nodes, 0 reclaims
+ 32778.280 flight: 2^15 generations to 7684800 in 193.050 ms; next 2^15; 2839 MB, 38386625 nodes, 0 reclaims
+ 32965.443 flight: 2^15 generations to 7717568 in 186.908 ms; next 2^15; 2839 MB, 38626569 nodes, 0 reclaims
+ghl-ui: bench-gauges	33.0012	7717568	1.7225e5	host recursion	host recursion	32768	1.247	3,3,1,3,1,8	ready 0.098	1904407088	2977864484	70144	0	0	0	0	38626569	2753	0	0	0	0	266	-	host recursion:7711024:32.5197,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:7717568:15:35.251
+ghl-ui: bench-second	33.0019	7717568	500	2.414	6371.992	host recursion	15 pixels a cell	waffle-rake.rle
+ 33158.697 flight: 2^15 generations to 7750336 in 192.978 ms; next 2^15; 2840 MB, 38868442 nodes, 0 reclaims
+ 33347.893 flight: 2^15 generations to 7783104 in 188.932 ms; next 2^15; 2840 MB, 39114411 nodes, 0 reclaims
+ 33535.126 flight: 2^15 generations to 7815872 in 186.968 ms; next 2^15; 2840 MB, 39355154 nodes, 0 reclaims
+ 33725.588 flight: 2^15 generations to 7848640 in 190.123 ms; next 2^15; 2842 MB, 39600569 nodes, 0 reclaims
+ 33931.840 flight: 2^15 generations to 7881408 in 205.878 ms; next 2^15; 2842 MB, 39846118 nodes, 0 reclaims
+ghl-ui: bench-second	34.0020	7881408	500	2.662	205.774	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	34.0025	7881408	1.6518e5	host recursion	host recursion	32768	1.901	3,3,1,3,1,8	ready 0.098	1904407088	2980125476	70144	0	0	0	0	39846118	2753	0	0	0	0	271	-	host recursion:7874864:33.4845,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:7881408:15:70.062
+ 34133.868 trial: HostCells against Host from generation 7881408
+ 34179.672 flight: 2^15 generations to 7914176 in 247.515 ms; next 2^15; 3098 MB, 40091696 nodes, 0 reclaims
+ 34207.544 flight: the copy for a trial at generation 7914176: more blocks than a trial takes in 27.721 ms
+ 34215.920 trial: GpuSharedTile against Host from generation 7914176
+ 34395.843 flight: 2^15 generations to 7946944 in 187.791 ms; next 2^15; 3098 MB, 40337160 nodes, 0 reclaims
+ 34396.036 flight: the copy for a trial at generation 7946944: a box larger than the challenger takes in 0.040 ms
+ 34585.736 flight: 2^15 generations to 7979712 in 189.571 ms; next 2^15; 3098 MB, 40580228 nodes, 0 reclaims
+ 34798.780 flight: 2^15 generations to 8012480 in 212.787 ms; next 2^15; 3098 MB, 40830130 nodes, 0 reclaims
+ 34992.953 flight: 2^15 generations to 8045248 in 193.962 ms; next 2^15; 3098 MB, 41080512 nodes, 0 reclaims
+ghl-ui: bench-gauges	35.0002	8045248	1.6094e5	host recursion	host recursion	32768	1.129	3,3,1,3,1,10	ready 0.098	1904407088	3248560932	70144	0	0	0	0	41080512	2753	0	0	0	0	276	-	host recursion:8038704:34.5439,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8045248:15:6.781
+ghl-ui: bench-second	35.0020	8045248	500	3.050	273.959	host recursion	15 pixels a cell	waffle-rake.rle
+ 35191.553 flight: 2^15 generations to 8078016 in 198.332 ms; next 2^15; 3098 MB, 41326872 nodes, 0 reclaims
+ 35387.517 flight: 2^15 generations to 8110784 in 195.678 ms; next 2^15; 3098 MB, 41573564 nodes, 0 reclaims
+ 35576.294 flight: 2^15 generations to 8143552 in 188.475 ms; next 2^15; 3098 MB, 41818314 nodes, 0 reclaims
+ 35787.325 flight: 2^15 generations to 8176320 in 210.689 ms; next 2^15; 3098 MB, 42068418 nodes, 0 reclaims
+ghl-ui: bench-gauges	36.0004	8176320	1.6392e5	host recursion	host recursion	32768	1.851	3,3,1,3,1,10	ready 0.098	1904407088	3249347364	70144	0	0	0	0	42068418	2753	0	0	0	0	280	CatchingUp { since: Instant { t: 4612452554.567571203s } }	host recursion:8169776:35.3371,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8176320:15:212.613
+ 36001.276 flight: 2^15 generations to 8209088 in 213.662 ms; next 2^15; 3098 MB, 42321423 nodes, 0 reclaims
+ghl-ui: bench-second	36.0021	8176320	500	2.460	212.097	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ 36206.345 flight: 2^15 generations to 8241856 in 204.487 ms; next 2^15; 3098 MB, 42568620 nodes, 0 reclaims
+ 36878.810 flight: 2^15 generations to 8274624 in 218.017 ms; next 2^15; 3098 MB, 42821336 nodes, 0 reclaims
+ghl-ui: bench-second	37.0020	8274624	500	2.436	672.126	host recursion	15 pixels a cell	◞ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	37.0031	8274624	7.4682e4	host recursion	host recursion	32768	0.704	3,3,1,3,1,10	ready 0.098	96097675108	3249347364	70144	0	0	0	0	42821336	2753	0	0	0	0	283	CatchingUp { since: Instant { t: 4612452555.658979603s } }	host recursion:8268080:35.9733,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8274624:15:123.871
+ 37084.207 flight: 2^15 generations to 8307392 in 205.185 ms; next 2^15; 3098 MB, 43070717 nodes, 0 reclaims
+ 37285.103 flight: 2^15 generations to 8340160 in 200.642 ms; next 2^15; 3098 MB, 43323286 nodes, 0 reclaims
+ 37488.860 flight: 2^15 generations to 8372928 in 203.531 ms; next 2^15; 3098 MB, 43580093 nodes, 0 reclaims
+ 37692.828 flight: 2^15 generations to 8405696 in 203.713 ms; next 2^15; 3098 MB, 43830675 nodes, 0 reclaims
+ 37719.682 flight: home after 26.698 ms, at generation 8405696
+ghl-ui: bench-milestone	23	37.7222
+ 37937.900 flight: 2^15 generations to 8438464 in 217.971 ms; next 2^15; 3098 MB, 44087222 nodes, 0 reclaims
+ghl-ui: bench-second	38.0000	8438464	499	2.634	230.049	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	38.0039	8438464	1.4594e5	host recursion	host recursion	32768	1.970	3,3,1,3,1,10	ready 0.098	96097675108	3249349924	70144	0	0	0	0	44087222	2753	0	0	0	0	288	-	host recursion:8431920:37.0043,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8438464:15:65.557
+ 38149.218 flight: 2^15 generations to 8471232 in 211.052 ms; next 2^15; 3098 MB, 44341329 nodes, 0 reclaims
+ 38360.224 flight: 2^15 generations to 8504000 in 210.391 ms; next 2^15; 3098 MB, 44598185 nodes, 0 reclaims
+ 38568.437 flight: 2^15 generations to 8536768 in 207.959 ms; next 2^15; 3098 MB, 44855169 nodes, 0 reclaims
+ 38791.500 flight: 2^15 generations to 8569536 in 222.855 ms; next 2^15; 3098 MB, 45109539 nodes, 0 reclaims
+ghl-ui: bench-second	39.0001	8569536	500	2.408	221.846	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	39.0038	8569536	1.5194e5	host recursion	host recursion	32768	1.308	3,3,1,3,1,10	ready 0.098	96097675108	3249360164	70144	0	0	0	0	45109539	2753	0	0	0	0	292	CatchingUp { since: Instant { t: 4612452557.571765603s } }	host recursion:8562992:37.8566,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8569536:15:211.803
+ 39004.919 flight: 2^15 generations to 8602304 in 213.111 ms; next 2^15; 3098 MB, 45369323 nodes, 0 reclaims
+ 39412.932 flight: 2^15 generations to 8635072 in 407.808 ms; next 2^15; 4122 MB, 45630239 nodes, 0 reclaims
+ 39626.391 flight: 2^15 generations to 8667840 in 213.199 ms; next 2^15; 4122 MB, 45888362 nodes, 0 reclaims
+ 39849.681 flight: 2^15 generations to 8700608 in 223.081 ms; next 2^15; 4122 MB, 46144369 nodes, 0 reclaims
+ghl-ui: bench-second	40.0000	8700608	500	3.946	408.073	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	40.0012	8700608	1.5004e5	host recursion	host recursion	32768	1.540	3,3,1,3,1,10	ready 0.098	96097675108	4323134756	70144	0	0	0	0	46144369	2753	0	0	0	0	296	CatchingUp { since: Instant { t: 4612452558.629990303s } }	host recursion:8694064:38.9138,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8700608:15:150.935
+ 40065.125 flight: 2^15 generations to 8733376 in 215.092 ms; next 2^15; 4122 MB, 46399452 nodes, 0 reclaims
+ 40284.643 flight: 2^15 generations to 8766144 in 219.291 ms; next 2^15; 4122 MB, 46660438 nodes, 0 reclaims
+ 40555.147 flight: 2^15 generations to 8798912 in 270.248 ms; next 2^15; 4106 MB, 46924738 nodes, 0 reclaims
+ 40789.643 flight: 2^15 generations to 8831680 in 234.226 ms; next 2^15; 4106 MB, 47182827 nodes, 0 reclaims
+ghl-ui: bench-second	41.0001	8831680	500	2.705	269.939	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	41.0030	8831680	1.2977e5	host recursion	host recursion	32768	2.232	3,3,1,3,1,10	ready 0.098	96097675108	4306357540	70144	0	0	0	0	47182827	2753	0	0	0	0	300	CatchingUp { since: Instant { t: 4612452559.569961803s } }	host recursion:8825136:39.8526,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8831680:15:212.785
+ 41008.348 flight: 2^15 generations to 8864448 in 218.344 ms; next 2^15; 4106 MB, 47442695 nodes, 0 reclaims
+ 41227.508 flight: 2^15 generations to 8897216 in 218.908 ms; next 2^15; 4106 MB, 47700488 nodes, 0 reclaims
+ 41449.404 flight: 2^15 generations to 8929984 in 221.666 ms; next 2^15; 4106 MB, 47962782 nodes, 0 reclaims
+ 41672.959 flight: 2^15 generations to 8962752 in 223.268 ms; next 2^15; 4106 MB, 48227925 nodes, 0 reclaims
+ 41909.662 flight: 2^15 generations to 8995520 in 236.283 ms; next 2^15; 4106 MB, 48487935 nodes, 0 reclaims
+ghl-ui: bench-second	42.0001	8995520	500	2.481	235.755	host recursion	15 pixels a cell	◞ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	42.0039	8995520	1.4238e5	host recursion	host recursion	32768	1.290	3,3,1,3,1,10	ready 0.098	96097675108	4306357540	70144	0	0	0	0	48487935	2753	0	0	0	0	305	CatchingUp { since: Instant { t: 4612452560.689973903s } }	host recursion:8988976:40.9711,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:8995520:15:93.641
+ 42136.611 flight: 2^15 generations to 9028288 in 226.594 ms; next 2^15; 4106 MB, 48754050 nodes, 0 reclaims
+ 42362.094 flight: 2^15 generations to 9061056 in 225.277 ms; next 2^15; 4106 MB, 49017992 nodes, 0 reclaims
+ghl-ui: bench-second	43.0002	9061056	500	2.641	633.937	host recursion	15 pixels a cell	◞ catching up on new content · 0.6 s
+ghl-ui: bench-gauges	43.0034	9061056	6.0249e4	host recursion	host recursion	32768	1.814	3,3,1,3,1,10	ready 0.098	96097675108	4306365732	70144	0	0	0	0	49017992	2753	0	0	0	0	307	CatchingUp { since: Instant { t: 4612452561.142316403s } }	host recursion:9054512:41.4230,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:9061056:15:640.808
+ 43052.782 flight: 2^15 generations to 9093824 in 690.423 ms; next 2^15; 3978 MB, 49284425 nodes, 0 reclaims
+ 43266.000 flight: 2^15 generations to 9126592 in 212.960 ms; next 2^15; 3978 MB, 49551875 nodes, 0 reclaims
+ 43475.252 flight: 2^15 generations to 9159360 in 209.044 ms; next 2^15; 3978 MB, 49816345 nodes, 0 reclaims
+ 43693.346 flight: 2^15 generations to 9192128 in 217.598 ms; next 2^15; 3978 MB, 50085907 nodes, 0 reclaims
+ghl-ui: bench-second	44.0002	9192128	500	2.533	689.880	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	44.0030	9192128	1.5333e5	host recursion	host recursion	32768	1.503	3,3,1,3,1,10	ready 0.098	119534072228	4172148004	70144	0	0	0	0	50085907	2753	0	0	0	0	311	CatchingUp { since: Instant { t: 4612452562.583625803s } }	host recursion:9185584:42.7530,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:9192128:15:199.123
+ 44018.065 flight: 2^15 generations to 9224896 in 214.397 ms; next 2^15; 3978 MB, 50357265 nodes, 0 reclaims
+ 44238.740 flight: 2^15 generations to 9257664 in 220.307 ms; next 2^15; 3978 MB, 50628553 nodes, 0 reclaims
+ 44460.243 flight: 2^15 generations to 9290432 in 221.105 ms; next 2^15; 4010 MB, 50898036 nodes, 0 reclaims
+ 44673.560 flight: 2^15 generations to 9323200 in 212.955 ms; next 2^15; 4010 MB, 51166805 nodes, 0 reclaims
+ 44909.901 flight: 2^15 generations to 9355968 in 235.827 ms; next 2^15; 4010 MB, 51440920 nodes, 0 reclaims
+ghl-ui: bench-second	45.0003	9355968	500	2.711	326.137	host recursion	15 pixels a cell	◞ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	45.0013	9355968	1.4574e5	host recursion	host recursion	32768	1.636	3,3,1,3,1,10	ready 0.098	119534072228	4205702436	70144	0	0	0	0	51440920	2753	0	0	0	0	316	CatchingUp { since: Instant { t: 4612452563.690218203s } }	host recursion:9349424:43.8576,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:9355968:15:90.785
+ 45134.387 flight: 2^15 generations to 9388736 in 224.126 ms; next 2^15; 4010 MB, 51717837 nodes, 0 reclaims
+ 45353.691 flight: 2^15 generations to 9421504 in 218.927 ms; next 2^15; 4010 MB, 51990232 nodes, 0 reclaims
+ 45572.100 flight: 2^15 generations to 9454272 in 217.950 ms; next 2^15; 4010 MB, 52262054 nodes, 0 reclaims
+ 45805.719 flight: 2^15 generations to 9487040 in 233.358 ms; next 2^15; 4010 MB, 52533354 nodes, 0 reclaims
+ghl-ui: bench-second	46.0003	9487040	500	2.460	233.904	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	46.0016	9487040	1.4499e5	host recursion	host recursion	32768	1.745	3,3,1,3,1,10	ready 0.098	119534072228	4205703972	70144	0	0	0	0	52533354	2753	0	0	0	0	320	CatchingUp { since: Instant { t: 4612452564.586043003s } }	host recursion:9480496:44.7519,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:9487040:15:195.261
+ 46026.221 flight: 2^15 generations to 9519808 in 220.136 ms; next 2^15; 4009 MB, 52808004 nodes, 0 reclaims
+ 46258.041 flight: 2^15 generations to 9552576 in 231.559 ms; next 2^15; 4009 MB, 53086155 nodes, 0 reclaims
+ 46479.275 flight: 2^15 generations to 9585344 in 220.873 ms; next 2^15; 4009 MB, 53359012 nodes, 0 reclaims
+ 46705.424 flight: 2^15 generations to 9618112 in 225.884 ms; next 2^15; 4009 MB, 53637042 nodes, 0 reclaims
+ 46940.667 flight: 2^15 generations to 9650880 in 235.012 ms; next 2^15; 4009 MB, 53913243 nodes, 0 reclaims
+ghl-ui: bench-second	47.0002	9650880	500	2.480	235.857	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	47.0028	9650880	1.4204e5	host recursion	host recursion	32768	0.234	3,3,1,3,1,10	ready 0.098	119534072228	4204655396	70144	0	0	0	0	53913243	2753	0	0	0	0	325	-	host recursion:9644336:45.8854,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:9650880:15:61.711
+ 47392.259 flight: 2^15 generations to 9683648 in 451.339 ms; next 2^15; 3943 MB, 54190639 nodes, 0 reclaims
+ 47613.630 flight: 2^15 generations to 9716416 in 221.113 ms; next 2^15; 3943 MB, 54470365 nodes, 0 reclaims
+ 47852.651 flight: 2^15 generations to 9749184 in 238.662 ms; next 2^15; 3943 MB, 54746046 nodes, 0 reclaims
+ghl-ui: bench-second	48.0003	9749184	500	3.203	452.120	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	48.0012	9749184	1.4235e5	host recursion	host recursion	32768	1.442	3,3,1,3,1,10	ready 0.098	119534072228	4135449380	70144	0	0	0	0	54746046	2753	0	0	0	0	328	CatchingUp { since: Instant { t: 4612452566.632867503s } }	host recursion:9742640:46.7965,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:9749184:15:148.039
+ 48076.467 flight: 2^15 generations to 9781952 in 223.557 ms; next 2^15; 3943 MB, 55027664 nodes, 0 reclaims
+ 48305.152 flight: 2^15 generations to 9814720 in 228.480 ms; next 2^15; 3943 MB, 55308960 nodes, 0 reclaims
+ 48534.689 flight: 2^15 generations to 9847488 in 229.255 ms; next 2^15; 3943 MB, 55590635 nodes, 0 reclaims
+ 48760.320 flight: 2^15 generations to 9880256 in 225.421 ms; next 2^15; 3943 MB, 55870972 nodes, 0 reclaims
+ghl-ui: bench-second	49.0003	9880256	500	2.300	235.722	host recursion	15 pixels a cell	◞ catching up on new content · 0.2 s
+ 49001.345 flight: 2^15 generations to 9913024 in 240.770 ms; next 2^15; 3943 MB, 56150367 nodes, 0 reclaims
+ghl-ui: bench-gauges	49.0017	9880256	1.4399e5	host recursion	host recursion	32768	0.454	3,3,1,3,1,10	ready 0.098	119534072228	4135449380	70144	0	0	0	0	56150367	2753	0	0	0	0	332	CatchingUp { since: Instant { t: 4612452567.540532503s } }	host recursion:9906480:47.9440,host cells:416:0.0019,shared-tile kernel:6128:0.0465	-
+ 49233.960 flight: 2^15 generations to 9945792 in 232.394 ms; next 2^15; 3943 MB, 56433769 nodes, 0 reclaims
+ 49468.114 flight: 2^15 generations to 9978560 in 233.882 ms; next 2^15; 3943 MB, 56720070 nodes, 0 reclaims
+ 49699.416 flight: 2^15 generations to 10011328 in 231.024 ms; next 2^15; 3943 MB, 57002352 nodes, 0 reclaims
+ 49938.849 flight: 2^15 generations to 10044096 in 239.155 ms; next 2^15; 3943 MB, 57282397 nodes, 0 reclaims
+ghl-ui: bench-second	50.0004	10044096	500	2.397	239.973	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	50.0019	10044096	1.3924e5	host recursion	host recursion	32768	0.891	3,3,1,3,1,10	ready 0.098	119534072228	4135490340	70144	0	0	0	0	57282397	2753	0	0	0	0	337	-	host recursion:10037552:48.8805,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10044096:15:62.631
+ 50170.816 flight: 2^15 generations to 10076864 in 231.759 ms; next 2^15; 3943 MB, 57561723 nodes, 0 reclaims
+ 50408.632 flight: 2^15 generations to 10109632 in 237.555 ms; next 2^15; 3943 MB, 57845259 nodes, 0 reclaims
+ 50639.409 flight: 2^15 generations to 10142400 in 230.573 ms; next 2^15; 3943 MB, 58132831 nodes, 0 reclaims
+ 50889.057 flight: 2^15 generations to 10175168 in 249.334 ms; next 2^15; 3943 MB, 58414530 nodes, 0 reclaims
+ghl-ui: bench-second	51.0004	10175168	500	2.621	250.137	host recursion	15 pixels a cell	◞ catching up on new content · 0.0 s
+ghl-ui: bench-gauges	51.0027	10175168	1.3641e5	host recursion	host recursion	32768	3.176	3,3,1,3,1,10	ready 0.098	119534072228	4135490340	70144	0	0	0	0	58414530	2753	0	0	0	0	341	CatchingUp { since: Instant { t: 4612452569.669380203s } }	host recursion:10168624:49.8297,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10175168:15:113.110
+ 51118.508 flight: 2^15 generations to 10207936 in 229.085 ms; next 2^15; 3943 MB, 58698019 nodes, 0 reclaims
+ 51351.400 flight: 2^15 generations to 10240704 in 232.636 ms; next 2^15; 3943 MB, 58980798 nodes, 0 reclaims
+ 51585.913 flight: 2^15 generations to 10273472 in 234.119 ms; next 2^15; 3943 MB, 59265271 nodes, 0 reclaims
+ 51822.182 flight: 2^15 generations to 10306240 in 235.944 ms; next 2^15; 3943 MB, 59552233 nodes, 0 reclaims
+ghl-ui: bench-second	52.0004	10306240	500	2.497	236.181	host recursion	15 pixels a cell	◞ catching up on new content · 0.1 s
+ghl-ui: bench-gauges	52.0017	10306240	1.3917e5	host recursion	host recursion	32768	1.182	3,3,1,3,1,10	ready 0.098	119534072228	4135490340	70144	0	0	0	0	59552233	2753	0	0	0	0	345	CatchingUp { since: Instant { t: 4612452570.602478103s } }	host recursion:10299696:50.7615,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10306240:15:178.952
+ 52068.879 flight: 2^15 generations to 10339008 in 246.359 ms; next 2^15; 3943 MB, 59834921 nodes, 0 reclaims
+ 52310.347 flight: 2^15 generations to 10371776 in 241.214 ms; next 2^15; 3943 MB, 60123315 nodes, 0 reclaims
+ 52450.581 flight: 2^14 generations to 10388160 in 140.029 ms; next 2^15; 3943 MB, 60290067 nodes, 0 reclaims
+ghl-ui: bench-second	53.0003	10388160	500	2.628	545.864	host recursion	15 pixels a cell	◞ catching up on new content · 0.5 s
+ghl-ui: bench-gauges	53.0013	10388160	5.2890e4	host recursion	host recursion	16384	1.925	3,3,1,3,1,10	ready 0.098	119534072228	4135490340	70144	0	0	0	0	60290067	2753	0	0	0	0	348	CatchingUp { since: Instant { t: 4612452571.230801703s } }	host recursion:10381616:51.3891,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10388160:16:550.192
+ 53008.609 flight: 2^16 generations to 10453696 in 557.765 ms; next 2^17; 4091 MB, 60909775 nodes, 0 reclaims
+ghl-ui: bench-second	54.0004	10453696	500	2.565	987.918	host recursion	15 pixels a cell	◞ catching up on new content · 0.9 s
+ghl-ui: bench-gauges	54.0030	10453696	4.8480e4	host recursion	host recursion	65536	1.895	3,3,1,3,1,10	ready 0.098	119534072228	4290679588	70144	0	0	0	0	60909775	2753	0	0	0	0	349	CatchingUp { since: Instant { t: 4612452571.788827003s } }	host recursion:10447152:51.9468,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10453696:17:993.940
+ 54011.893 flight: 2^17 generations to 10584768 in 1003.022 ms; next 2^18; 4091 MB, 62078653 nodes, 0 reclaims
+ghl-ui: bench-second	55.0007	10584768	500	2.606	1001.966	host recursion	15 pixels a cell	◞ catching up on new content · 0.9 s
+ghl-ui: bench-gauges	55.0015	10584768	1.2592e5	host recursion	host recursion	131072	1.272	3,3,1,3,1,10	ready 0.098	119534072228	4290679588	70144	0	0	0	0	62078653	2753	0	0	0	0	350	CatchingUp { since: Instant { t: 4612452572.792148803s } }	host recursion:10578224:52.9498,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10584768:18:989.057
+ghl-ui: bench-second	56.0005	10584768	500	3.204	1986.053	host recursion	15 pixels a cell	◞ catching up on new content · 1.9 s
+ghl-ui: bench-gauges	56.0013	10584768	5.5417e4	host recursion	host recursion	131072	1.272	3,3,1,3,1,10	ready 0.098	119534072228	4290679588	70144	0	0	0	0	62078653	2753	0	0	0	0	350	CatchingUp { since: Instant { t: 4612452572.792148703s } }	host recursion:10578224:52.9498,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10584768:18:1988.882
+ 56961.587 flight: 2^18 generations to 10846912 in 2949.395 ms; next 2^19; 3835 MB, 64390108 nodes, 0 reclaims
+ghl-ui: bench-second	57.0006	10846912	500	2.565	2950.270	host recursion	15 pixels a cell	waffle-rake.rle
+ghl-ui: bench-gauges	57.0030	10846912	9.9472e4	host recursion	host recursion	262144	1.020	3,3,1,3,1,10	ready 0.098	119534072228	4022244132	70144	0	0	0	0	64390108	2753	0	0	0	0	351	-	host recursion:10840368:55.8992,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10846912:19:40.922
+ghl-ui: bench-second	58.0005	10846912	500	2.435	1035.747	host recursion	15 pixels a cell	◞ catching up on new content · 1.0 s
+ghl-ui: bench-gauges	58.0027	10846912	9.9472e4	host recursion	host recursion	262144	1.020	3,3,1,3,1,10	ready 0.098	119534072228	4022244132	70144	0	0	0	0	64390108	2753	0	0	0	0	351	CatchingUp { since: Instant { t: 4612452575.741854803s } }	host recursion:10840368:55.8992,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10846912:19:1040.591
+ghl-ui: bench-second	59.0006	10846912	500	2.426	2035.843	host recursion	15 pixels a cell	◞ catching up on new content · 2.0 s
+ghl-ui: bench-gauges	59.0015	10846912	9.9472e4	host recursion	host recursion	262144	1.020	3,3,1,3,1,10	ready 0.098	119534072228	4022244132	70144	0	0	0	0	64390108	2753	0	0	0	0	351	CatchingUp { since: Instant { t: 4612452575.741854803s } }	host recursion:10840368:55.8992,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10846912:19:2039.366
+ghl-ui: bench-second	60.0006	10846912	500	3.284	3035.864	host recursion	15 pixels a cell	◞ catching up on new content · 3.0 s
+ghl-ui: bench-end	60.0006	10846912	time
+ghl-ui: bench-gauges	60.0013	10846912	9.9472e4	host recursion	host recursion	262144	1.020	3,3,1,3,1,10	ready 0.098	119534072228	4022244132	70144	0	0	0	0	64390108	2753	0	0	0	0	351	CatchingUp { since: Instant { t: 4612452575.741854703s } }	host recursion:10840368:55.8992,host cells:416:0.0019,shared-tile kernel:6128:0.0465	king:10846912:19:3039.202
+ 60012.634 flight: home after 9.536 ms, at generation 10846912
+sections (median/p99/longest ms): lock 0.016/0.030/0.568 upload 0.064/0.093/0.253 compute 0.005/0.011/0.057 draw 0.070/0.121/0.995 submit 0.365/0.628/1.771 after 0.002/0.007/0.064 poll 0.002/0.035/0.209 lock's wait 0.000/0.001/0.551 texture's wait 1.377/1.559/24.271; on the GPU (median/p99 ms): gather 0.004/0.005 light 0.007/0.009 egui 0.041/0.042 last 0.031/0.054
+the longest gap, 862.738 ms, 1.072 s into the measured stretch: before its work 861.864, lock 0.181 (its wait 0.000), upload 0.098, compute 0.006, draw 0.050, texture's wait 0.044, submit 0.374, after 0.002, poll 0.002, the rest 0.118
+ghl-ui: the window lost the focus

@@ -1,0 +1,22 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1600x900 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 331	generations/s 1.933e4	holder host recursion	background ◟ compiling GPU kernels · 1 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 497	generations/s 1.843e4	holder host recursion	background ◟ compiling GPU kernels · 2 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 499	generations/s 2.406e4	holder host recursion	background ◟ compiling GPU kernels · 3 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 498	generations/s 3.552e3	holder host cells	background ◟ compiling GPU kernels · 4 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 499	generations/s 1.528e3	holder host cells	background ◟ compiling GPU kernels · 5 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 500	generations/s 1.010e3	holder host cells	background ◟ compiling GPU kernels · 6 s
+ghl-ui: second	6	scale 1 pixel a cell	frames 500	generations/s 1.423e3	holder host cells	background ◟ compiling GPU kernels · 7 s
+ghl-ui: second	7	scale 1 pixel a cell	frames 499	generations/s 1.114e3	holder host cells	background -
+ghl-ui: second	8	scale 1 pixel a cell	frames 500	generations/s 1.039e3	holder host cells	background -
+ghl-ui: second	9	scale 1 pixel a cell	frames 496	generations/s 3.757e4	holder shared-tile kernel	background ◟ racing host recursion · 0 s
+ghl-ui: second	10	scale 1 pixel a cell	frames 497	generations/s 1.089e5	holder shared-tile kernel	background -
+ghl-ui: second	11	scale 1 pixel a cell	frames 493	generations/s 1.115e5	holder shared-tile kernel	background -
+ghl-ui: second	12	scale 1 pixel a cell	frames 496	generations/s 1.102e5	holder shared-tile kernel	background -
+ghl-ui: second	13	scale 1 pixel a cell	frames 496	generations/s 1.234e5	holder shared-tile kernel	background -
+sections (median/p99/longest ms): lock 0.017/0.075/2.361 upload 0.072/0.227/0.447 compute 0.005/0.014/0.444 draw 0.073/0.141/0.851 submit 0.372/0.668/1.543 after 0.002/0.009/0.064 poll 0.002/0.099/0.311 lock's wait 0.000/0.001/0.003 texture's wait 1.245/1.928/44.010; on the GPU (median/p99 ms): gather 0.023/0.025 light 0.078/0.195 egui 0.032/0.032 last 0.022/0.033
+the longest gap, 139.512 ms, 0.164 s into the measured stretch: before its work 137.729, lock 0.025 (its wait 0.000), upload 0.086, compute 0.010, draw 0.081, texture's wait 0.061, submit 1.262, after 0.004, poll 0.002, the rest 0.252
+ghl-ui: the window lost the focus

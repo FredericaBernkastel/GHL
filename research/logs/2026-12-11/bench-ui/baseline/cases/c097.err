@@ -1,0 +1,156 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797006315.605320	0	golly-ants.rle	Langtons-Ant	1920x1080	14 pixels a cell	97x56
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2191
+ghl-ui: bench-milestone	1	0.2191
+ghl-ui: bench-milestone	2	0.2191
+ghl-ui: bench-milestone	3	0.2191
+ghl-ui: bench-milestone	4	0.2191
+ghl-ui: bench-milestone	5	0.2191
+ghl-ui: bench-milestone	6	0.2191
+ghl-ui: bench-milestone	7	0.2191
+ghl-ui: bench-milestone	8	0.2191
+ghl-ui: bench-milestone	9	0.2191
+ghl-ui: bench-milestone	10	0.2191
+ghl-ui: bench-milestone	11	0.2191
+ghl-ui: bench-milestone	12	0.2191
+ghl-ui: bench-milestone	13	0.2191
+ghl-ui: bench-milestone	14	0.2191
+ghl-ui: bench-milestone	15	0.2191
+ghl-ui: bench-milestone	16	0.2191
+ghl-ui: bench-milestone	17	0.2191
+ghl-ui: bench-milestone	18	0.2191
+ghl-ui: bench-milestone	19	0.2191
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	20	0.4544
+ghl-ui: bench-milestone	21	0.8136
+ghl-ui: bench-second	1.0015	2624401	236	212.828	212.828	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	1.0094	2646323	2.6078e6	host cells	host cells	4096	2.255	2,2,0,0,0,0	ready 0.427	1187	63288808	170232	0	0	0	0	719562	306	0	0	0	0	417	Growing { urgency: 0.616741943359375 }	host cells:2650419:0.6436
+ghl-ui: bench-milestone	22	1.5094
+ghl-ui: bench-second	2.0016	5617878	492	7.990	10.097	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	2.0018	5626326	2.8843e6	host cells	host cells	8448	1.722	3,3,0,0,0,0	ready 0.427	1748	43768	170232	0	0	0	0	447	22	0	0	0	0	851	-	host cells:5633838:1.3395
+ghl-ui: bench-milestone	23	2.7855
+ghl-ui: bench-second	3.0013	9011332	498	3.932	5.278	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	3.0018	9019780	3.2006e6	host cells	host cells	8448	1.724	3,3,0,0,0,0	ready 0.427	871	4116	170232	0	0	0	0	1	1	0	0	0	0	1308	Racing { since: Instant { t: 4612416393.584349803s }, stayed_with: HostCells, challengers: [Host] }	host cells:9027128:2.1044
+ghl-ui: bench-second	4.0012	12970011	500	2.574	4.409	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	4.0022	12978435	4.0297e6	host cells	host cells	8424	1.769	4,4,0,0,0,0	ready 0.427	423	32619764	170232	0	0	0	0	346634	289	0	0	0	0	1803	-	host cells:12986507:2.9566
+ghl-ui: bench-milestone	24	4.9473
+ghl-ui: bench-gauges	5.0014	17007398	4.0275e6	host cells	host cells	7792	1.759	4,4,0,0,0,0	ready 0.427	808	32619764	170232	0	0	0	0	346634	289	0	0	0	0	2299	-	host cells:17015688:3.8213
+ghl-ui: bench-second	5.0015	16999606	500	2.484	4.380	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	6.0016	20894791	4.0468e6	host cells	host cells	7568	1.728	5,5,0,0,0,0	ready 0.427	1371	7453128	170232	0	0	0	0	104361	282	0	0	0	0	2786	-	host cells:20903495:4.6644
+ghl-ui: bench-second	6.0019	20887223	499	4.086	6.037	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	7.0012	24921203	4.0484e6	host cells	host cells	8948	1.750	5,5,0,0,0,0	ready 0.427	451	7453128	170232	0	0	0	0	104361	282	0	0	0	0	3282	-	host cells:24929239:5.5298
+ghl-ui: bench-second	7.0015	24921203	500	2.562	4.322	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	8.0011	28977398	4.0769e6	host cells	host cells	8392	1.750	5,5,0,0,0,0	ready 0.427	947	7453128	170232	0	0	0	0	104361	282	0	0	0	0	3782	-	host cells:28985466:6.4027
+ghl-ui: bench-second	8.0015	28977398	500	2.420	4.395	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	9.0012	32983366	4.0493e6	host cells	host cells	8900	1.780	5,5,0,0,0,0	ready 0.427	419	7453128	170232	0	0	0	0	104361	282	0	0	0	0	4275	-	host cells:32991638:7.2624
+ghl-ui: bench-second	9.0017	32983366	498	3.665	5.908	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-milestone	25	9.1454
+ghl-ui: bench-gauges	10.0010	36764032	3.8203e6	host cells	host cells	9344	1.762	6,6,0,0,0,0	ready 0.427	483	60034004	170232	0	0	0	0	641034	289	0	0	0	0	4760	Growing { urgency: 0.0 }	host cells:36772232:8.0819
+ghl-ui: bench-second	10.0015	36764032	499	3.672	4.466	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	11.0014	40803064	500	2.637	4.384	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	11.0016	40811617	4.0585e6	host cells	host cells	8553	1.737	6,6,0,0,0,0	ready 0.427	1568	60034004	170232	0	0	0	0	641034	289	0	0	0	0	5258	Growing { urgency: 0.0 }	host cells:40818665:8.9488
+ghl-ui: bench-gauges	12.0017	44839816	4.0773e6	host cells	host cells	7889	1.764	6,6,0,0,0,0	ready 0.427	698	60034004	170232	0	0	0	0	641034	289	0	0	0	0	5753	Growing { urgency: 0.0 }	host cells:44847386:9.8107
+ghl-ui: bench-second	12.0020	44831927	499	3.437	4.331	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	13.0000	48815712	499	2.434	4.339	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	13.0020	48830891	4.0229e6	host cells	host cells	7402	1.745	6,6,0,0,0,0	ready 0.427	670	60034004	170232	0	0	0	0	641034	289	0	0	0	0	6249	Growing { urgency: 0.0 }	host cells:48837979:10.6726
+ghl-ui: bench-gauges	14.0014	52724638	3.7216e6	host cells	host cells	6992	1.763	7,7,0,0,0,0	ready 0.427	379	37927892	170232	0	0	0	0	401780	289	0	0	0	0	6736	-	host cells:52733296:11.5086
+ghl-ui: bench-second	14.0016	52724638	501	2.547	4.492	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	15.0015	56735232	4.0261e6	host cells	host cells	8080	1.768	7,7,0,0,0,0	ready 0.427	514	37927892	170232	0	0	0	0	401780	289	0	0	0	0	7231	-	host cells:56744276:12.3697
+ghl-ui: bench-second	15.0018	56735232	500	2.562	4.439	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	16.0015	60774404	4.0961e6	host cells	host cells	7842	1.752	7,7,0,0,0,0	ready 0.427	399	37927892	170232	0	0	0	0	401780	289	0	0	0	0	7726	-	host cells:60782316:13.2335
+ghl-ui: bench-second	16.0017	60774404	500	2.456	4.338	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	17.0015	64800288	4.0530e6	host cells	host cells	8088	1.771	7,7,0,0,0,0	ready 0.427	580	37927892	170232	0	0	0	0	401780	289	0	0	0	0	8221	-	host cells:64809170:14.0950
+ghl-ui: bench-second	17.0017	64792200	500	2.862	4.822	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-milestone	26	17.5876
+ghl-ui: bench-second	18.0021	68693728	499	3.305	5.896	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	18.0022	68701192	3.8490e6	host cells	host cells	7464	1.746	7,7,0,0,0,0	ready 0.427	649	4116	170232	0	0	0	0	1	1	0	0	0	0	8707	Racing { since: Instant { t: 4612416408.602233403s }, stayed_with: HostCells, challengers: [Host] }	host cells:68708700:14.9357
+ghl-ui: bench-gauges	19.0015	72644647	3.9818e6	host cells	host cells	6802	1.759	8,8,0,0,0,0	ready 0.427	477	45929048	170232	0	0	0	0	484899	286	0	0	0	0	9200	-	host cells:72650759:15.7848
+ghl-ui: bench-second	19.0018	72644647	500	2.726	4.364	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	20.0018	76660083	4.0657e6	host cells	host cells	8224	1.739	8,8,0,0,0,0	ready 0.427	1475	45929048	170232	0	0	0	0	484899	286	0	0	0	0	9695	-	host cells:76667799:16.6470
+ghl-ui: bench-second	20.0021	76651859	500	2.580	4.586	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	21.0018	80704838	4.0756e6	host cells	host cells	7568	1.754	8,8,0,0,0,0	ready 0.427	1551	45929048	170232	0	0	0	0	484899	286	0	0	0	0	10193	-	host cells:80713290:17.5138
+ghl-ui: bench-second	21.0021	80697270	500	2.494	4.375	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	22.0008	84686497	3.9826e6	host cells	host cells	8336	1.730	8,8,0,0,0,0	ready 0.427	432	45929048	170232	0	0	0	0	484899	286	0	0	0	0	10685	-	host cells:84694849:18.3681
+ghl-ui: bench-second	22.0022	84686497	500	2.534	4.424	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	23.0017	88603036	3.9956e6	host cells	host cells	9072	1.765	9,9,0,0,0,0	ready 0.427	443	19288184	170232	0	0	0	0	237572	286	0	0	0	0	11174	-	host cells:88611632:19.2128
+ghl-ui: bench-second	23.0019	88593964	500	2.387	4.365	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	24.0017	92617608	4.0655e6	host cells	host cells	6756	1.741	9,9,0,0,0,0	ready 0.427	448	19288184	170232	0	0	0	0	237572	286	0	0	0	0	11670	-	host cells:92626280:20.0770
+ghl-ui: bench-second	24.0019	92610852	500	2.540	4.262	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	25.0016	96623098	4.0379e6	host cells	host cells	7848	1.762	9,9,0,0,0,0	ready 0.427	507	19288184	170232	0	0	0	0	237572	286	0	0	0	0	12165	-	host cells:96631324:20.9411
+ghl-ui: bench-second	25.0020	96623098	500	2.490	4.622	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	26.0016	100637039	4.0319e6	host cells	host cells	7972	1.748	9,9,0,0,0,0	ready 0.427	474	19288184	170232	0	0	0	0	237572	286	0	0	0	0	12661	-	host cells:100643225:21.8042
+ghl-ui: bench-second	26.0018	100629067	499	4.042	4.451	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	27.0004	104477418	3.8256e6	host cells	host cells	7968	1.756	10,10,0,0,0,0	ready 0.427	542	64816660	170232	0	0	0	0	786053	289	0	0	0	0	13146	Growing { urgency: 0.0 }	host cells:104483394:22.6323
+ghl-ui: bench-second	27.0019	104477418	500	2.514	4.355	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	28.0001	108456541	3.9900e6	host cells	host cells	8258	1.747	10,10,0,0,0,0	ready 0.427	493	64816660	170232	0	0	0	0	786053	289	0	0	0	0	13638	Growing { urgency: 0.0 }	host cells:108464481:23.4889
+ghl-ui: bench-second	28.0018	108456541	500	2.868	4.829	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	29.0017	112434076	4.0121e6	host cells	host cells	8976	1.768	10,10,0,0,0,0	ready 0.427	587	64816660	170232	0	0	0	0	786053	289	0	0	0	0	14133	Growing { urgency: 0.0 }	host cells:112442060:24.3479
+ghl-ui: bench-second	29.0019	112425100	500	2.812	4.384	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	30.0017	116477141	4.0589e6	host cells	host cells	8712	1.785	10,10,0,0,0,0	ready 0.427	843	64816660	170232	0	0	0	0	786053	289	0	0	0	0	14629	Growing { urgency: 0.0 }	host cells:116484197:25.2112
+ghl-ui: bench-second	30.0020	116477141	499	3.606	4.346	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	31.0003	120409780	499	2.785	4.470	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	31.0022	120425645	3.8472e6	host cells	host cells	8264	1.777	11,11,0,0,0,0	ready 0.427	1380	56391668	170232	0	0	0	0	557688	289	0	0	0	0	15125	-	host cells:120434165:26.0608
+ghl-ui: bench-gauges	32.0018	124446298	4.0085e6	host cells	host cells	9120	1.750	11,11,0,0,0,0	ready 0.427	419	56391668	170232	0	0	0	0	557688	289	0	0	0	0	15622	-	host cells:124454780:26.9270
+ghl-ui: bench-second	32.0020	124437178	501	2.432	4.423	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	33.0000	128367756	499	2.545	4.344	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	33.0018	128375804	4.0012e6	host cells	host cells	8048	1.771	11,11,0,0,0,0	ready 0.427	492	56391668	170232	0	0	0	0	557688	289	0	0	0	0	16111	-	host cells:128383694:27.7754
+ghl-ui: bench-gauges	34.0004	132357996	4.0356e6	host cells	host cells	7816	1.736	11,11,0,0,0,0	ready 0.427	574	56391668	170232	0	0	0	0	557688	289	0	0	0	0	16604	-	host cells:132364606:28.6328
+ghl-ui: bench-second	34.0020	132357996	501	2.603	4.383	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-milestone	27	34.4680
+ghl-ui: bench-second	35.0003	136363090	499	2.347	4.354	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	35.0015	136370838	4.0258e6	host cells	host cells	7748	1.707	11,11,0,0,0,0	ready 0.427	397	4116	170232	0	0	0	0	1	1	0	0	0	0	17101	Racing { since: Instant { t: 4612416425.716276403s }, stayed_with: HostCells, challengers: [Host] }	host cells:136378398:29.4976
+ghl-ui: bench-second	36.0001	140337369	499	3.954	4.369	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	36.0020	140354059	4.1056e6	host cells	host cells	7954	1.751	12,12,0,0,0,0	ready 0.427	1085	49174516	170232	0	0	0	0	449233	289	0	0	0	0	17597	-	host cells:140362075:30.3512
+ghl-ui: bench-second	37.0003	144389100	500	2.473	4.471	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	37.0004	144398036	4.0526e6	host cells	host cells	8936	1.781	12,12,0,0,0,0	ready 0.427	1381	49174516	170232	0	0	0	0	449233	289	0	0	0	0	18095	-	host cells:144406228:31.2197
+ghl-ui: bench-gauges	38.0003	148318337	3.8950e6	host cells	host cells	7392	1.689	12,12,0,0,0,0	ready 0.427	494	49174516	170232	0	0	0	0	449233	289	0	0	0	0	18584	-	host cells:148324673:32.0660
+ghl-ui: bench-second	38.0004	148310945	500	2.537	4.458	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	39.0003	152286922	500	2.617	4.644	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	39.0022	152295707	4.0843e6	host cells	host cells	8785	2.138	12,12,0,0,0,0	ready 0.427	435	49174516	170232	0	0	0	0	449233	289	0	0	0	0	19076	-	host cells:152303675:32.9218
+ghl-ui: bench-second	40.0003	156064063	500	2.543	4.322	host cells	14 pixels a cell	◜ racing host recursion · 1 s
+ghl-ui: bench-gauges	40.0010	156072465	3.8333e6	host cells	host cells	8402	1.709	12,12,0,0,0,0	ready 0.427	1081	4116	170232	0	0	0	0	1	1	0	0	0	0	19557	Racing { since: Instant { t: 4612416429.970142103s }, stayed_with: HostCells, challengers: [Host] }	host cells:156080161:33.7499
+ghl-ui: bench-second	41.0004	196550450	500	3.248	8.079	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	41.0009	196551730	4.0620e5	host recursion	host recursion	1280	1.476	13,13,0,1,1,0	ready 0.427	539	53266004	178360	0	0	0	0	536075	289	0	1	1	0	20002	-	host cells:157630328:34.0937,host recursion:38922682:0.3506
+ghl-ui: bench-second	42.0004	196978226	500	3.258	7.860	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	42.0007	196979762	3.3179e5	host recursion	host recursion	1536	1.619	13,13,0,1,1,0	ready 0.427	960	48645716	178360	0	0	0	0	501711	289	0	2	2	0	20438	-	host cells:157630328:34.0937,host recursion:39350714:1.0049
+ghl-ui: bench-gauges	43.0007	197872434	1.1238e6	host recursion	host recursion	1024	3.582	14,14,0,1,1,0	ready 0.427	1359	14048508	0	0	0	0	0	139412	275	0	4	4	0	20802	-	host cells:157630328:34.0937,host recursion:40242106:1.6014
+ghl-ui: bench-second	43.0008	197872434	463	5.380	20.923	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	44.0006	198972210	493	4.902	12.494	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	44.0022	198972210	1.1335e6	host recursion	host recursion	4096	3.448	14,14,0,1,1,0	ready 0.427	1476	41036020	0	0	0	0	0	405209	289	0	6	6	0	21128	-	host cells:157630328:34.0937,host recursion:41345978:2.2898
+ghl-ui: bench-second	45.0003	200726322	491	4.985	14.160	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	45.0030	200727346	2.3183e6	host recursion	host recursion	1024	3.461	14,14,0,1,1,0	ready 0.427	1537	61976532	0	0	0	0	0	634690	289	0	8	8	0	21435	-	host cells:157630328:34.0937,host recursion:43124666:3.0377
+ghl-ui: bench-second	46.0011	202033970	487	5.490	13.964	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	46.0038	202038066	1.2176e6	host recursion	host recursion	4096	3.893	14,14,0,1,1,0	ready 0.427	677	37222004	0	0	0	0	0	417099	289	0	11	11	0	21708	-	host cells:157630328:34.0937,host recursion:44412858:3.8033
+ghl-ui: bench-second	47.0005	204694279	490	5.230	14.732	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	47.0012	204702121	3.3784e6	host cells	host cells	7842	1.740	15,15,0,2,1,0	ready 0.427	429	4116	148224	0	0	0	0	1	1	0	13	13	0	22039	Racing { since: Instant { t: 4612416437.816177603s }, stayed_with: HostCells, challengers: [Host] }	host cells:158721839:34.3244,host recursion:45988794:4.3652
+ghl-ui: bench-second	48.0011	208579063	500	2.594	4.573	host cells	14 pixels a cell	◜ growing the memo's tables · 96 %
+ghl-ui: bench-gauges	48.0017	208583159	3.9490e6	host cells	host cells	4096	2.454	17,17,0,2,1,0	ready 0.427	673	66468660	148224	0	0	0	0	645872	289	0	13	13	0	22527	Growing { urgency: 0.8456527063433751 }	host cells:162598461:35.1627,host recursion:45988794:4.3652
+ghl-ui: bench-second	49.0004	212553148	499	3.835	5.750	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-gauges	49.0004	212560012	4.1241e6	host cells	host cells	6864	1.732	17,17,0,2,1,0	ready 0.427	544	4116	148224	0	0	0	0	1	1	0	13	13	0	23021	Racing { since: Instant { t: 4612416439.823047803s }, stayed_with: HostCells, challengers: [Host] }	host cells:166578898:36.0098,host recursion:45988794:4.3652
+ghl-ui: bench-gauges	50.0002	216465578	4.0667e6	host cells	host cells	8208	1.756	18,18,0,2,1,0	ready 0.427	535	27167728	148224	0	0	0	0	267968	284	0	13	13	0	23508	-	host cells:170484664:36.8480,host recursion:45988794:4.3652
+ghl-ui: bench-second	50.0003	216465578	500	2.556	4.501	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	51.0004	220481418	499	4.253	4.521	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	51.0023	220489442	4.0276e6	host cells	host cells	8024	1.758	18,18,0,2,1,0	ready 0.427	1577	27167728	148224	0	0	0	0	267968	284	0	13	13	0	24004	-	host cells:174508649:37.7109,host recursion:45988794:4.3652
+ghl-ui: bench-second	52.0003	224280665	500	2.480	4.506	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	52.0006	224289515	3.8410e6	host cells	host cells	8850	1.761	19,19,0,2,1,0	ready 0.427	433	63384004	148224	0	0	0	0	817967	301	0	13	13	0	24489	Growing { urgency: 0.0 }	host cells:178308725:38.5304,host recursion:45988794:4.3652
+ghl-ui: bench-second	53.0005	228277695	499	3.615	4.400	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	53.0018	228285647	4.0410e6	host cells	host cells	7952	1.769	19,19,0,2,1,0	ready 0.427	732	63384004	148224	0	0	0	0	817967	301	0	13	13	0	24982	Growing { urgency: 0.0 }	host cells:182305189:39.3864,host recursion:45988794:4.3652
+ghl-ui: bench-second	54.0004	232303041	500	2.489	4.504	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	54.0009	232309729	4.0254e6	host cells	host cells	6688	1.726	19,19,0,2,1,0	ready 0.427	948	63384004	148224	0	0	0	0	817967	301	0	13	13	0	25478	Growing { urgency: 0.0 }	host cells:186330032:40.2493,host recursion:45988794:4.3652
+ghl-ui: bench-second	55.0004	236285895	500	2.362	4.351	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	55.0010	236294391	4.0000e6	host cells	host cells	8496	1.761	19,19,0,2,1,0	ready 0.427	1569	63384004	148224	0	0	0	0	817967	301	0	13	13	0	25971	Growing { urgency: 0.0 }	host cells:190314606:41.1040,host recursion:45988794:4.3652
+ghl-ui: bench-second	56.0007	240173050	500	2.735	4.429	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	56.0007	240173050	3.7534e6	host cells	host cells	8656	1.809	20,20,0,2,1,0	ready 0.427	355	56081620	148224	0	0	0	0	593161	289	0	13	13	0	26459	-	host cells:194193553:41.9365,host recursion:45988794:4.3652
+ghl-ui: bench-second	57.0006	244180873	499	3.536	4.553	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	57.0007	244189037	4.0973e6	host cells	host cells	8164	1.753	20,20,0,2,1,0	ready 0.427	590	56081620	148224	0	0	0	0	593161	289	0	13	13	0	26954	-	host cells:198209543:42.7978,host recursion:45988794:4.3652
+ghl-ui: bench-gauges	58.0007	248187353	4.0392e6	host cells	host cells	8392	1.760	20,20,0,2,1,0	ready 0.427	1297	56081620	148224	0	0	0	0	593161	289	0	13	13	0	27448	-	host cells:202206528:43.6564,host recursion:45988794:4.3652
+ghl-ui: bench-second	58.0007	248178961	500	2.450	4.248	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-second	59.0006	252169785	499	3.511	4.456	host cells	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-gauges	59.0009	252176602	3.9905e6	host cells	host cells	6817	1.746	20,20,0,2,1,0	ready 0.427	1635	56081620	148224	0	0	0	0	593161	289	0	13	13	0	27941	-	host cells:206195776:44.5148,host recursion:45988794:4.3652
+ghl-ui: bench-second	60.0007	256188281	500	2.559	4.353	host cells	14 pixels a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-end	60.0007	256188281	time
+ghl-ui: bench-gauges	60.0008	256196298	4.0256e6	host cells	host cells	8017	1.778	20,20,0,2,1,0	ready 0.427	375	4116	148224	0	0	0	0	1	1	0	13	13	0	28437	Racing { since: Instant { t: 4612416450.581562003s }, stayed_with: HostCells, challengers: [Host] }	host cells:210215696:45.3772,host recursion:45988794:4.3652
+sections (median/p99/longest ms): lock 0.014/0.052/0.554 upload 0.061/0.131/0.427 compute 0.004/0.010/0.089 draw 0.052/0.113/0.814 submit 0.323/0.583/1.646 after 0.002/0.010/0.398 poll 0.002/0.094/0.344 lock's wait 0.000/0.001/0.047 texture's wait 1.426/1.942/211.651; on the GPU (median/p99 ms): gather 0.006/0.007 light 0.008/0.009 egui 0.041/0.041 last 0.031/0.031
+the longest gap, 212.828 ms, 0.216 s into the measured stretch: before its work 0.007, lock 0.019 (its wait 0.000), upload 0.048, compute 0.005, draw 0.081, texture's wait 211.651, submit 0.463, after 0.004, poll 0.044, the rest 0.506
+ghl-ui: the window lost the focus

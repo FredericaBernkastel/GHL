@@ -1,0 +1,6 @@
+reclaimbench: 20 s a run, timed once settled (a second of play and two strides of 2^30 generations), a display of 500 frames a second (frames every 2 ms at most), a view of 512 x 512 cells cut cell by cell on the session's thread, the session's thread at priority Mmcss
+universe | engines | speed | settled after s | frames/s | generations/s | engine | gaps ms: median / p99 / longest | over 12 ms | over 40 ms | three longest ms | generation still ms: p99 / longest | over 20 ms | frames repeated / missed | reclaims whole / in parts | nodes at the end | step at the end | priority (GetThreadPriority) | view, frames, timed
+Life soup 2560x1440 | recursion | max | 3.3 | 454 | 2.494e13 | Host | 2.20 / 2.44 / 4.59 | 0 of 9078 | 0 | 4.6, 4.0, 3.8 | 2.44 / 15.77 | 0 | 14 / 0 | 3 / 3 | 10216364 | 1073741824 | mmcss (9) | 512x512, cells, settled
+Life soup 2560x1440 | recursion, memo 1024 MB | max | 3.2 | 450 | 1.610e13 | Host | 2.19 / 2.96 / 5.92 | 0 of 9009 | 0 | 5.9, 5.8, 5.5 | 3.55 / 12.08 | 0 | 118 / 0 | 35 / 35 | 662925 | 1073741824 | mmcss (9) | 512x512, cells, settled
+Life soup 2560x1440 | every engine | max | 1.5 | 458 | 2.533e13 | Host | 2.19 / 2.36 / 8.63 | 0 of 9169 | 0 | 8.6, 7.1, 4.9 | 2.36 / 11.31 | 0 | 12 / 0 | 3 / 3 | 4786052 | 1073741824 | mmcss (9) | 512x512, cells, settled
+logs: research/logs/2026-12-10/item4/ab4-soup2560-old-2.tsv

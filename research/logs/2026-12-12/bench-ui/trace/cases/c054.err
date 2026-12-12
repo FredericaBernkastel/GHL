@@ -1,0 +1,129 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797014704.861816	0	decoder-4bit-demo.rle	Codd	1920x1080	2^2 cells a pixel	1676x2937
+     0.000 trial: HostCells against Host from generation 0
+    47.289 trial: the challenger took the state of generation 0 (1022 blocks of 64x64) in 33.569 ms
+    99.515 flight: home after 9.098 ms, at generation 1728
+    99.894 trial: ended from outside after 0.100 s
+   101.206 trial: the engine of HostCells is back
+   101.440 race: every engine is home after 1.546 ms
+   101.689 trial: HostCells against Host from generation 1728
+   148.640 trial: the challenger took the state of generation 3776 (1022 blocks of 64x64) in 33.670 ms
+   168.497 trial: HostCells stands at 244323904 with Host at 6016: 4.625e9 generations a second against 1.485e5
+   168.702 trial: the engine of HostCells is back
+   168.754 trial: HostCells is king in place of Host at generation 333715008, 0.067 s after generation 3776 (handed over in 0.075 ms)
+   168.891 trial: GpuSharedTile against HostCells from generation 333715008
+   171.453 race: 4194304 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.040 ms in all; 4194304 run by HostCells
+   171.639 run_for: stride 2^22: 4194304 generations in 2.751 ms by [HostCells], past the deadline
+   185.774 race: 1048576 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 1048576 run by HostCells
+   185.944 run_for: stride 2^20: 1048576 generations in 0.183 ms by [HostCells]
+   186.065 race: 2097152 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.015 ms in all; 2097152 run by HostCells
+   186.203 run_for: stride 2^21: 2097152 generations in 0.154 ms by [HostCells]
+   186.333 race: 4194304 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.029 ms in all; 4194304 run by HostCells
+   186.474 run_for: stride 2^22: 4194304 generations in 0.170 ms by [HostCells]
+   186.641 race: 8388608 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.058 ms in all; 8388608 run by HostCells
+   186.794 run_for: stride 2^23: 8388608 generations in 0.211 ms by [HostCells]
+   187.013 race: 16777216 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.112 ms in all; 16777216 run by HostCells
+   187.155 run_for: stride 2^24: 16777216 generations in 0.254 ms by [HostCells]
+   187.383 race: 16777216 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.113 ms in all; 16777216 run by HostCells
+   187.526 run_for: stride 2^24 (filling): 16777216 generations in 0.255 ms by [HostCells]
+   187.672 race: 4194304 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.029 ms in all; 4194304 run by HostCells
+   187.811 run_for: stride 2^22 (filling): 4194304 generations in 0.168 ms by [HostCells]
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+   205.848 race: 33554432 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.225 ms in all; 33554432 run by HostCells
+   206.002 run_for: stride 2^25: 33554432 generations in 0.380 ms by [HostCells]
+   206.555 race: 67108864 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.443 ms in all; 67108864 run by HostCells
+   206.717 run_for: stride 2^26: 67108864 generations in 0.606 ms by [HostCells]
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	0	0.2274
+ghl-ui: bench-milestone	1	0.2274
+ghl-ui: bench-milestone	2	0.2274
+ghl-ui: bench-milestone	3	0.2274
+ghl-ui: bench-milestone	4	0.2274
+ghl-ui: bench-milestone	5	0.2274
+ghl-ui: bench-milestone	6	0.2274
+ghl-ui: bench-milestone	7	0.2274
+ghl-ui: bench-milestone	8	0.2274
+ghl-ui: bench-milestone	9	0.2274
+ghl-ui: bench-milestone	10	0.2274
+ghl-ui: bench-milestone	11	0.2274
+ghl-ui: bench-milestone	12	0.2274
+   207.291 race: 67108864 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.464 ms in all; 67108864 run by HostCells
+   207.867 run_for: stride 2^26: 67108864 generations in 1.040 ms by [HostCells]
+   222.590 race: 67108864 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.470 ms in all; 67108864 run by HostCells
+   271.734 run_for: stride 2^26: 67108864 generations in 49.614 ms by [HostCells], past the deadline
+   286.524 race: 16777216 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.116 ms in all; 16777216 run by HostCells
+   286.710 run_for: stride 2^24: 16777216 generations in 0.302 ms by [HostCells]
+   287.045 race: 33554432 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.223 ms in all; 33554432 run by HostCells
+   287.191 run_for: stride 2^25: 33554432 generations in 0.370 ms by [HostCells]
+   287.746 race: 67108864 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.448 ms in all; 67108864 run by HostCells
+   287.901 run_for: stride 2^26: 67108864 generations in 0.603 ms by [HostCells]
+   288.228 race: 33554432 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.223 ms in all; 33554432 run by HostCells
+   288.374 run_for: stride 2^25 (filling): 33554432 generations in 0.369 ms by [HostCells]
+   303.929 race: 67108864 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.445 ms in all; 67108864 run by HostCells
+   304.986 run_for: stride 2^26: 67108864 generations in 1.502 ms by [HostCells]
+   305.160 race: 8388608 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.061 ms in all; 8388608 run by HostCells
+   305.295 run_for: stride 2^23 (filling): 8388608 generations in 0.197 ms by [HostCells]
+   305.419 race: 2097152 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.015 ms in all; 2097152 run by HostCells
+   305.555 run_for: stride 2^21 (filling): 2097152 generations in 0.151 ms by [HostCells]
+   321.986 race: 33554432 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.226 ms in all; 33554432 run by HostCells
+   323.027 run_for: stride 2^25: 33554432 generations in 1.267 ms by [HostCells]
+   323.199 race: 8388608 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.059 ms in all; 8388608 run by HostCells
+   323.339 run_for: stride 2^23 (filling): 8388608 generations in 0.200 ms by [HostCells]
+   323.510 race: 8388608 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.057 ms in all; 8388608 run by HostCells
+   323.660 run_for: stride 2^23 (filling): 8388608 generations in 0.207 ms by [HostCells]
+ghl-ui: bench-milestone	13	0.3579
+ghl-ui: bench-milestone	14	0.3579
+ghl-ui: bench-milestone	15	0.3579
+ghl-ui: bench-milestone	16	0.3579
+ghl-ui: bench-milestone	17	0.3579
+ghl-ui: bench-milestone	18	0.3579
+ghl-ui: bench-milestone	19	0.3579
+ghl-ui: bench-milestone	20	0.3579
+ghl-ui: bench-milestone	21	0.3579
+ghl-ui: bench-milestone	22	0.3579
+ghl-ui: bench-milestone	23	0.3579
+ghl-ui: bench-milestone	24	0.3579
+ghl-ui: bench-milestone	25	0.3579
+ghl-ui: bench-milestone	26	0.3579
+ghl-ui: bench-milestone	27	0.3579
+ghl-ui: bench-milestone	28	0.3579
+ghl-ui: bench-milestone	29	0.3579
+   271.451 trial: the challenger took the state of generation 333715008 (1022 blocks of 64x64) in 99.915 ms
+   508.865 trial: ended from outside after 0.340 s
+ghl-ui: bench-milestone	30	0.5324
+ghl-ui: bench-milestone	31	0.5324
+ghl-ui: bench-milestone	32	0.5324
+ghl-ui: bench-milestone	33	0.5324
+ghl-ui: bench-milestone	34	0.5324
+ghl-ui: bench-milestone	35	0.5324
+ghl-ui: bench-milestone	36	0.5324
+ghl-ui: bench-milestone	37	0.5324
+ghl-ui: bench-milestone	38	0.5324
+ghl-ui: bench-milestone	39	0.5324
+ghl-ui: bench-milestone	40	0.5324
+ghl-ui: bench-milestone	41	0.5324
+ghl-ui: bench-milestone	42	0.5324
+ghl-ui: bench-milestone	43	0.5324
+ghl-ui: bench-milestone	44	0.5324
+ghl-ui: bench-milestone	45	0.5324
+ghl-ui: bench-milestone	46	0.5324
+ghl-ui: bench-milestone	47	0.5324
+ghl-ui: bench-milestone	48	0.5324
+ghl-ui: bench-milestone	49	0.5324
+ghl-ui: bench-milestone	50	0.5324
+ghl-ui: bench-milestone	51	0.5324
+ghl-ui: bench-milestone	52	0.5324
+ghl-ui: bench-milestone	53	0.5324
+ghl-ui: bench-milestone	54	0.5324
+ghl-ui: bench-milestone	55	0.5324
+ghl-ui: bench-milestone	56	0.5324
+ghl-ui: bench-milestone	57	0.5324
+ghl-ui: bench-milestone	58	0.5324
+ghl-ui: bench-milestone	59	0.5324
+ghl-ui: bench-milestone	60	0.5324
+ghl-ui: bench-milestone	61	0.5324
+ghl-ui: bench-milestone	62	0.5324
+ghl-ui: bench-end	0.5324	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.024/0.045/0.294 upload 0.059/0.423/0.506 compute 0.008/0.736/0.763 draw 0.097/0.318/0.859 submit 0.458/1.609/1.738 after 0.005/0.010/0.027 poll 0.002/0.134/0.377 lock's wait 0.000/0.001/0.005 texture's wait 0.723/3.899/66.139; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.064/0.061 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 130.411 ms, 0.130 s into the measured stretch: before its work 126.446, lock 0.029 (its wait 0.005), upload 0.344, compute 0.366, draw 0.093, texture's wait 0.070, submit 1.321, after 0.008, poll 0.002, the rest 1.733
+ghl-ui: the window lost the focus

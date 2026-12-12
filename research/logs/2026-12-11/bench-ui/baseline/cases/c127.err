@@ -1,0 +1,181 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797007104.418850	0	serial display (32x32).mc	Hutton32b	1920x1080	2^1 cells a pixel	938x1824
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2434
+ghl-ui: bench-milestone	1	0.2434
+ghl-ui: bench-milestone	2	0.2434
+ghl-ui: bench-milestone	3	0.2434
+ghl-ui: bench-milestone	4	0.2434
+ghl-ui: bench-milestone	5	0.2434
+ghl-ui: bench-milestone	6	0.2434
+ghl-ui: bench-milestone	7	0.2434
+ghl-ui: bench-milestone	8	0.2434
+ghl-ui: bench-milestone	9	0.3438
+ghl-ui: bench-milestone	10	0.4401
+ghl-ui: bench-second	1.0018	1857	187	100.416	190.780	shared-tile kernel	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	1.0038	1857	1.1832e3	shared-tile kernel	shared-tile kernel	256	19.000	0,0,0,0,0,0	ready 0.127	1494290	24502608	0	0	0	0	0	268169	17916	0	0	0	0	19	-	host recursion:1601:0.4190,shared-tile kernel:256:0.0185
+ghl-ui: bench-milestone	11	1.1196
+ghl-ui: bench-milestone	12	1.4638
+ghl-ui: bench-milestone	13	1.4638
+ghl-ui: bench-milestone	14	1.4638
+ghl-ui: bench-milestone	15	1.4638
+ghl-ui: bench-milestone	16	1.4638
+ghl-ui: bench-milestone	17	1.4638
+ghl-ui: bench-milestone	18	1.4638
+ghl-ui: bench-milestone	19	1.4638
+ghl-ui: bench-milestone	20	1.4638
+ghl-ui: bench-milestone	21	1.4638
+ghl-ui: bench-milestone	22	1.4638
+ghl-ui: bench-milestone	23	1.4638
+ghl-ui: bench-milestone	24	1.4638
+ghl-ui: bench-milestone	25	1.4638
+ghl-ui: bench-milestone	26	1.4638
+ghl-ui: bench-milestone	27	1.4638
+ghl-ui: bench-milestone	28	1.4638
+ghl-ui: bench-milestone	29	1.4638
+ghl-ui: bench-milestone	30	1.4638
+ghl-ui: bench-milestone	31	1.4638
+ghl-ui: bench-milestone	32	1.4638
+ghl-ui: bench-milestone	33	1.4638
+ghl-ui: bench-milestone	34	1.4638
+ghl-ui: bench-milestone	35	1.4638
+ghl-ui: bench-milestone	36	1.4638
+ghl-ui: bench-milestone	37	1.4638
+ghl-ui: bench-milestone	38	1.4638
+ghl-ui: bench-milestone	39	1.4638
+ghl-ui: bench-milestone	40	1.4638
+ghl-ui: bench-milestone	41	1.5118
+ghl-ui: bench-milestone	42	1.5118
+ghl-ui: bench-milestone	43	1.6080
+ghl-ui: bench-milestone	44	1.7559
+ghl-ui: bench-second	2.0019	27981711935745	477	9.557	121.803	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	2.0066	27981711935745	5.3710e13	host recursion	host recursion	2036888240128	14.600	0,0,0,0,0,0	ready 0.127	1494860	34319404	0	0	0	0	0	312691	20097	0	0	0	0	42	-	host recursion:30719753586113:0.5497,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	45	2.1078
+ghl-ui: bench-milestone	46	2.6180
+ghl-ui: bench-second	3.0017	91562260302081	490	4.706	54.022	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	3.0113	91562260302081	6.4882e13	host recursion	host recursion	2768106422272	15.996	1,1,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	63	-	host recursion:93796717036993:0.7512,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	47	3.7839
+ghl-ui: bench-second	4.0017	155697933191425	487	5.611	51.901	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	4.0060	155697933191425	6.9358e13	host recursion	host recursion	3399466614784	15.996	1,1,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	84	-	host recursion:158726958876097:0.9509,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	5.0002	223134288447745	484	8.209	50.765	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	5.0040	223134288447745	6.3405e13	host recursion	host recursion	3335042105344	16.311	1,1,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	106	-	host recursion:226147208005057:1.1630,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	48	5.8697
+ghl-ui: bench-second	6.0017	293431091923201	484	5.477	52.544	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	6.0157	293431091923201	6.5481e13	host recursion	host recursion	3226594181120	15.997	1,1,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	128	-	host recursion:296801567507905:1.3695,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	7.0018	364971288430849	496	6.030	46.372	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	7.0044	364971288430849	6.9237e13	host recursion	host recursion	3197603151872	16.047	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	150	-	host recursion:368561881089473:1.5794,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	8.0019	432737282427137	493	5.124	51.389	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	8.0035	432737282427137	6.2336e13	host recursion	host recursion	2894807957504	15.996	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	171	-	host recursion:435984277702081:1.7809,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	9.0017	496069796432129	489	4.879	52.111	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	9.0038	496069796432129	6.5225e13	host recursion	host recursion	3265248886784	15.998	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	192	-	host recursion:499702265021889:1.9811,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	49	9.7897
+ghl-ui: bench-second	10.0016	576702438705409	498	3.713	44.406	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	10.0054	576702438705409	7.9735e13	host recursion	host recursion	3533684342784	15.997	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	215	-	host recursion:579887156954561:2.2029,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	11.0001	656193693419777	492	4.637	50.200	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	11.0253	656193693419777	7.8827e13	host recursion	host recursion	2817498546176	15.995	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	238	-	host recursion:658910260233665:2.4246,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	12.0019	733905757931777	491	6.289	51.987	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	12.0113	733905757931777	7.9457e13	host recursion	host recursion	3719441678336	16.001	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	261	-	host recursion:737487760655809:2.6464,shared-tile kernel:832:0.0530
+ghl-ui: bench-gauges	13.0016	811093836433665	7.9336e13	host recursion	host recursion	3638911041536	16.000	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	283	-	host recursion:814659733030337:2.8588,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	13.0017	811093836433665	499	3.267	46.124	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-second	14.0018	891637358135553	499	4.210	46.228	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	14.0044	891637358135553	8.0613e13	host recursion	host recursion	3483218477056	15.647	2,2,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	306	-	host recursion:895247278147009:3.0793,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	15.0007	971587100608769	498	4.223	46.138	host recursion	2^1 cells a pixel	◜ racing 0 engines · 0 s
+ghl-ui: bench-gauges	15.0109	971587100608769	7.8111e13	host recursion	host recursion	3425236418560	16.002	2,2,0,0,0,0	ready 0.127	1494860	34319404	0	0	0	0	0	312691	20097	0	0	0	0	329	Racing { since: Instant { t: 4612417194.579165803s }, stayed_with: Host, challengers: [] }	host recursion:974831948400065:3.2990,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	16.0018	1050832468445441	501	3.903	45.867	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	16.0158	1050832468445441	8.0286e13	host recursion	host recursion	3272765079552	15.997	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	352	-	host recursion:1054365079045569:3.5201,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	50	16.9360
+ghl-ui: bench-second	17.0005	1131153725589761	499	3.146	46.214	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	17.0225	1131153725589761	7.9985e13	host recursion	host recursion	3382286745600	15.998	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	375	-	host recursion:1134395352155585:3.7413,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	18.0002	1211223727147265	498	4.074	46.139	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	18.0272	1211223727147265	7.9311e13	host recursion	host recursion	3447784996864	15.998	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	398	-	host recursion:1214648963564993:3.9633,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	19.0018	1291411840305409	500	3.217	46.195	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	19.0070	1291411840305409	7.8493e13	host recursion	host recursion	3456374931456	15.995	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	421	-	host recursion:1294929418520001:4.1853,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	20.0000	1371297158269185	496	4.107	47.963	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	20.0118	1371297158269185	7.9988e13	host recursion	host recursion	3571265306624	15.999	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	444	-	host recursion:1374794335389121:4.4053,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	21.0020	1451741895723265	499	5.416	46.326	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	21.0141	1451741895723265	8.0037e13	host recursion	host recursion	3617436205056	16.001	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	467	-	host recursion:1455337857091009:4.6261,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	22.0001	1528254590617857	499	2.978	48.015	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	22.0080	1528254590617857	7.8965e13	host recursion	host recursion	3298534883328	15.470	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	489	-	host recursion:1531834445858241:4.8368,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	23.0003	1608506054543617	500	3.555	47.669	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	23.0168	1608506054543617	7.8828e13	host recursion	host recursion	3061237940224	16.002	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	512	-	host recursion:1611803515684289:5.0586,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	24.0007	1687927516039425	498	4.787	48.009	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	24.0223	1687927516039425	7.8090e13	host recursion	host recursion	3542274277376	15.998	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	535	-	host recursion:1691514887472577:5.2779,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	25.0005	1768312123951361	498	4.195	44.354	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	25.0260	1768312123951361	7.9371e13	host recursion	host recursion	3082712776704	15.998	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	558	-	host recursion:1771874799322561:5.5001,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	26.0003	1849084352661761	498	3.421	46.193	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	26.0301	1849084352661761	8.0317e13	host recursion	host recursion	3592740143104	16.001	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	581	-	host recursion:1852218605045185:5.7216,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	27.0001	1929576334756097	495	4.429	46.313	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	27.0057	1929576334756097	7.9438e13	host recursion	host recursion	3515430731776	16.055	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	604	-	host recursion:1933101429163457:5.9444,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	28.0002	2010622367631617	499	4.015	46.065	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	28.0113	2010622367631617	7.8904e13	host recursion	host recursion	3533684342784	15.998	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	627	-	host recursion:2014226918933953:6.1672,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	29.0005	2087195192068353	500	3.125	45.832	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	29.0017	2087195192068353	7.9777e13	host recursion	host recursion	3687229423616	16.000	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	649	-	host recursion:2090805112079809:6.3780,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	30.0000	2167767704799489	498	4.033	46.171	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	30.0063	2167767704799489	8.0301e13	host recursion	host recursion	3662533361664	15.999	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	672	-	host recursion:2171331453912513:6.6000,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	31.0001	2248716027169025	500	4.228	46.011	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	31.0129	2248716027169025	7.9708e13	host recursion	host recursion	3579855241216	15.997	3,3,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	695	-	host recursion:2252194950677953:6.8217,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	51	31.0162
+ghl-ui: bench-second	32.0011	2327395533064449	499	4.704	46.332	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	32.0235	2327395533064449	7.8148e13	host recursion	host recursion	3583076466688	15.999	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	718	-	host recursion:2330898078893505:7.0431,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	33.0007	2407110126078209	500	3.490	46.213	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	33.0278	2407110126078209	7.8093e13	host recursion	host recursion	3416646483968	15.998	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	741	-	host recursion:2410590123328961:7.2637,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	34.0003	2488055227222273	500	3.260	45.916	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	34.0061	2488055227222273	7.9821e13	host recursion	host recursion	3474628542464	15.998	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	764	-	host recursion:2491426776548801:7.4863,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	35.0003	2568279847602433	496	3.785	45.895	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	35.0084	2568279847602433	7.9455e13	host recursion	host recursion	3355443200000	16.002	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	787	-	host recursion:2571691125376449:7.7074,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	36.0003	2648314415679745	497	4.125	45.593	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	36.0099	2648314415679745	7.9490e13	host recursion	host recursion	3562675372032	16.000	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	810	-	host recursion:2651942589302209:7.9294,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	37.0005	2728806397774081	498	3.901	45.962	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	37.0107	2728806397774081	7.9411e13	host recursion	host recursion	3469259833344	15.999	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	833	-	host recursion:2732330418439617:8.1505,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	38.0005	2804477279078657	500	3.651	45.954	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	38.0009	2804477279078657	7.8873e13	host recursion	host recursion	3553011695616	15.999	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	855	-	host recursion:2808010963420609:8.3602,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	39.0003	2883952427665665	497	4.320	46.081	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	39.0006	2883952427665665	7.7950e13	host recursion	host recursion	3298534883328	15.259	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	878	-	host recursion:2887250962548161:8.5803,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	40.0006	2964216776493313	499	4.279	44.713	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	40.0022	2964216776493313	7.9725e13	host recursion	host recursion	3202971860992	15.271	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	901	-	host recursion:2967862129984961:8.8004,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	41.0004	3046029461031169	499	4.137	46.200	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	41.0018	3046029461031169	8.1505e13	host recursion	host recursion	3576634015744	15.997	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	924	-	host recursion:3049548112987585:9.0234,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	42.0005	3125643122313473	497	4.575	45.794	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	42.0146	3129143520659713	7.9146e13	host recursion	host recursion	3500398346240	16.286	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	948	-	host recursion:3132795316602305:9.2517,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	43.0005	3206427162183937	498	4.635	44.272	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	43.0150	3210010238650625	7.9497e13	host recursion	host recursion	3583076466688	16.000	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	971	-	host recursion:3213557881636289:9.4733,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	44.0006	3290646102149377	498	4.971	46.051	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	44.0124	3290646102149377	8.0797e13	host recursion	host recursion	3670049554432	15.999	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	994	-	host recursion:3294070264825281:9.6951,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	45.0004	3366437242538241	499	4.198	48.003	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	45.0024	3366437242538241	7.6977e13	host recursion	host recursion	3490734669824	15.995	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1016	-	host recursion:3369936567141825:9.9049,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	46.0006	3447087064680705	497	4.504	45.931	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	46.0051	3447087064680705	8.0495e13	host recursion	host recursion	3566970339328	16.000	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1039	-	host recursion:3450801137649089:10.1271,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	47.0005	3526932654196993	498	3.577	46.141	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	47.0108	3526932654196993	7.7919e13	host recursion	host recursion	3507914539008	15.997	4,4,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1062	-	host recursion:3530465264797121:10.3488,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	48.0009	3606315460987137	499	5.308	48.417	host recursion	2^1 cells a pixel	◜ racing 2 engines · 0 s
+ghl-ui: bench-gauges	48.0246	3606315460987137	7.5804e13	host recursion	host recursion	3387655454720	16.000	4,4,0,0,0,0	ready 0.127	1494860	34319404	0	0	0	0	0	312691	20097	0	0	0	0	1085	Racing { since: Instant { t: 4612417227.289006803s }, stayed_with: Host, challengers: [HostCells, GpuSharedTile] }	host recursion:3609946855835073:10.5680,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	49.0007	3687695427569921	499	4.403	46.134	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	49.0019	3687695427569921	7.9268e13	host recursion	host recursion	3472481058816	16.076	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1108	-	host recursion:3691258102941121:10.7914,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	50.0012	3768139091282177	500	2.752	46.032	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	50.0061	3768139091282177	7.9530e13	host recursion	host recursion	3477849767936	16.000	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1131	-	host recursion:3771258311280065:11.0119,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	51.0009	3848140373362945	499	3.470	46.142	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	51.0111	3848140373362945	7.9012e13	host recursion	host recursion	3380139261952	15.999	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1154	-	host recursion:3851522660107713:11.2329,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	52.0007	3928024617584897	498	4.117	46.086	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	52.0134	3928024617584897	7.9082e13	host recursion	host recursion	3637837299712	15.995	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1177	-	host recursion:3931638832563649:11.4535,shared-tile kernel:832:0.0530
+ghl-ui: bench-gauges	53.0003	4005068814682369	7.9222e13	host recursion	host recursion	3624952397824	16.001	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1199	-	host recursion:4008627195086273:11.6661,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	53.0010	4005068814682369	499	4.526	46.068	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-second	54.0008	4084885413169409	497	4.153	48.228	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	54.0071	4084885413169409	7.8025e13	host recursion	host recursion	3564822855680	15.997	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1222	-	host recursion:4088237635143105:11.8868,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	55.0007	4164653693274369	498	4.179	46.111	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	55.0116	4164653693274369	7.9037e13	host recursion	host recursion	3578781499392	15.998	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1245	-	host recursion:4168068192273857:12.1084,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	56.0011	4244807446694145	499	4.295	46.520	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	56.0139	4244807446694145	7.9670e13	host recursion	host recursion	3627099881472	15.995	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1268	-	host recursion:4248446357734849:12.3296,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	57.0009	4325733220485377	498	3.963	48.092	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	57.0130	4325733220485377	8.0341e13	host recursion	host recursion	3619583688704	16.000	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1291	-	host recursion:4329080073749953:12.5514,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	58.0008	4405530491619585	498	3.502	46.089	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	58.0127	4405530491619585	7.9190e13	host recursion	host recursion	3634616074240	15.998	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1314	-	host recursion:4409103904409025:12.7716,shared-tile kernel:832:0.0530
+ghl-ui: bench-second	59.0008	4485496340220161	497	4.041	47.932	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-gauges	59.0151	4485496340220161	8.0044e13	host recursion	host recursion	3616362463232	15.998	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1337	-	host recursion:4489022508369345:12.9911,shared-tile kernel:832:0.0530
+ghl-ui: bench-milestone	52	59.2369
+ghl-ui: bench-second	60.0010	4566205218162945	499	3.383	46.104	host recursion	2^1 cells a pixel	serial display (32x32).mc
+ghl-ui: bench-end	60.0010	4566205218162945	time
+ghl-ui: bench-gauges	60.0150	4566205218162945	7.9279e13	host recursion	host recursion	3468186091520	16.640	5,5,0,0,0,0	ready 0.127	1494860	34319404	2658304	0	0	0	0	312691	20097	0	0	0	0	1360	-	host recursion:4569851645396417:13.2121,shared-tile kernel:832:0.0530
+sections (median/p99/longest ms): lock 0.015/0.075/2.187 upload 0.051/0.389/2.480 compute 0.006/0.442/2.581 draw 0.062/0.188/3.985 submit 0.358/0.887/2.827 after 0.003/0.012/2.040 poll 0.002/0.088/0.997 lock's wait 0.000/0.001/0.045 texture's wait 1.242/2.042/50.683; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.066/0.103 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 100.416 ms, 0.100 s into the measured stretch: before its work 96.300, lock 0.021 (its wait 0.000), upload 0.418, compute 0.369, draw 0.088, texture's wait 0.067, submit 1.371, after 0.006, poll 0.002, the rest 1.774
+ghl-ui: the window lost the focus

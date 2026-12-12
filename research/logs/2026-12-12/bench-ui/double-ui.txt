@@ -1,0 +1,14 @@
+bench-ui ui: 2026-12-12T01:13:53+06:00; source d536f1d150cf + changes (tree da5d82f276b1); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-ui-20261212-011356.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+bench-ui ui 'double': 9 cases of 60 s at 512 MB in a 1920x1080 window: about 10 min; logs in research\logs\2026-12-12\bench-ui\double
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [1/9] c015 ok                             2^ 24.2 = 1.892e+07 in  60.0 s    483 fps  still    5267 ms  cpu 176.6 %  gpu 25.5 %  ws 652 MB  host recursion:56,shared-tile kernel:4  B3/S23  high-bandwidth-telegraph.rle
+  [2/9] c016 ok                             2^ 23.8 = 1.468e+07 in  60.0 s    495 fps  still    5056 ms  cpu 165.3 %  gpu 17.4 %  ws 700 MB  host recursion:60  B3/S23  demonoid-c512-hashlife-friendly.mc
+  [3/9] c018 ok                             2^ 62.0 = 4.612e+18 in   8.5 s    440 fps  still    2870 ms  cpu 167.5 %  gpu 15.9 %  ws 617 MB  host recursion:8  B3/S23  metapixel-p216-gun.mc
+  [4/9] c078 ok                             2^ 27.4 = 1.762e+08 in  60.0 s    493 fps  still    5390 ms  cpu 168.7 %  gpu 23.2 %  ws 645 MB  host recursion:60  WireWorld  primes.mc
+  [5/9] c079 ok                             2^ 27.6 = 2.013e+08 in  60.0 s    492 fps  still    5496 ms  cpu 169.0 %  gpu 25.4 %  ws 654 MB  host recursion:60  WireWorldMarked  MarkedPrimesComputer.rle
+  [6/9] c097 ok                             2^ 62.0 = 4.612e+18 in   2.9 s    196 fps  still     108 ms  cpu 187.2 %  gpu 13.3 %  ws 549 MB  host cells:1,host recursion:1  Langtons-Ant  golly-ants.rle
+  [7/9] c113 ok                             2^ 62.0 = 4.612e+18 in   2.9 s    258 fps  still     400 ms  cpu 198.0 %  gpu 14.0 %  ws 560 MB  host recursion:2  Hutton32  16x16 movie.mc
+  [8/9] c131 ok                             2^ 17.2 = 1.556e+05 in  60.0 s    496 fps  still    5594 ms  cpu 152.8 %  gpu 17.6 %  ws 843 MB  host recursion:60  JvN29  JvN-loop-replicator.rle
+  [9/9] c136 ok                             2^ 30.1 = 1.158e+09 in  60.0 s    496 fps  still    5710 ms  cpu 161.4 %  gpu 17.2 %  ws 795 MB  host recursion:60  Nobili32  NP-mutation.rle

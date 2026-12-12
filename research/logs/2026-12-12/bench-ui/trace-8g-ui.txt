@@ -1,0 +1,6 @@
+bench-ui ui: 2026-12-12T06:35:47+06:00; source d536f1d150cf + changes (tree 31083f5b322e); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-ui-20261212-063550.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+bench-ui ui 'trace-8g': 1 cases of 60 s at 8192 MB in a 1920x1080 window: about 1 min; logs in research\logs\2026-12-12\bench-ui\trace-8g
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [1/1] c083 ok                             2^ 29.0 = 5.277e+08 in  60.0 s    496 fps  still    7680 ms  cpu 140.9 %  gpu 15.1 %  ws 963 MB  host recursion:60  Worm-1252121  worm-1252121.rle

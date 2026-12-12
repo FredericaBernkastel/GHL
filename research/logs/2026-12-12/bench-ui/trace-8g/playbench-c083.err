@@ -1,0 +1,283 @@
+     0.000 trial: HostCells against Host from generation 0
+     0.337 flight: 2^6 generations to 64 in 0.185 ms; next 2^6; 0 MB, 755 nodes, 0 reclaims
+     0.637 flight: the copy for a trial at generation 64: 2 blocks in 0.013 ms
+     1.012 trial: the challenger took the state of generation 64 (2 blocks of 64x64) in 0.030 ms
+     1.072 flight: 2^7 generations to 192 in 0.240 ms; next 2^8; 0 MB, 1871 nodes, 0 reclaims
+     1.894 flight: 2^8 generations to 448 in 0.307 ms; next 2^9; 0 MB, 3353 nodes, 0 reclaims
+     2.721 flight: 2^9 generations to 960 in 0.537 ms; next 2^10; 0 MB, 6053 nodes, 0 reclaims
+     3.587 trial: HostCells stands at 6207 with Host at 960: 3.320e6 generations a second against 8.266e5
+     4.365 trial: HostCells is king in place of Host at generation 10303, 0.004 s after generation 64 (handed over in 0.608 ms)
+     5.126 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.601 ms in all; 2048 run by HostCells
+     5.273 run_for: stride 2^11: 2048 generations in 0.754 ms by [HostCells]
+     5.459 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.075 ms in all; 256 run by HostCells
+     5.600 run_for: stride 2^8 (filling): 256 generations in 0.216 ms by [HostCells]
+     5.730 trial: the engine of HostCells is back
+     5.798 trial: GpuSharedTile against HostCells from generation 12607
+     6.473 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.581 ms in all; 2048 run by HostCells
+     6.648 run_for: stride 2^11: 2048 generations in 0.851 ms by [HostCells]
+     6.693 trial: the challenger took the state of generation 12607 (8 blocks of 64x64) in 0.795 ms
+     7.408 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.642 ms in all; 2048 run by HostCells
+     7.548 run_for: stride 2^11: 2048 generations in 0.781 ms by [HostCells]
+     7.701 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.046 ms in all; 128 run by HostCells
+     7.843 run_for: stride 2^7 (filling): 128 generations in 0.187 ms by [HostCells]
+     8.542 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.579 ms in all; 2048 run by HostCells
+     8.687 run_for: stride 2^11: 2048 generations in 0.724 ms by [HostCells]
+     9.459 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.665 ms in all; 2048 run by HostCells
+     9.596 run_for: stride 2^11: 2048 generations in 0.802 ms by [HostCells]
+     9.784 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.074 ms in all; 256 run by HostCells
+     9.924 run_for: stride 2^8 (filling): 256 generations in 0.214 ms by [HostCells]
+    10.625 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.582 ms in all; 2048 run by HostCells
+    10.765 run_for: stride 2^11: 2048 generations in 0.723 ms by [HostCells]
+    11.444 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.577 ms in all; 2048 run by HostCells
+    11.577 run_for: stride 2^11: 2048 generations in 0.709 ms by [HostCells]
+    11.832 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.147 ms in all; 512 run by HostCells
+    11.962 run_for: stride 2^9 (filling): 512 generations in 0.277 ms by [HostCells]
+    12.653 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.579 ms in all; 2048 run by HostCells
+    12.792 run_for: stride 2^11: 2048 generations in 0.717 ms by [HostCells]
+    13.476 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.581 ms in all; 2048 run by HostCells
+    13.607 run_for: stride 2^11: 2048 generations in 0.713 ms by [HostCells]
+    13.862 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    13.993 run_for: stride 2^9 (filling): 512 generations in 0.277 ms by [HostCells]
+    14.760 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.599 ms in all; 2048 run by HostCells
+    14.897 run_for: stride 2^11: 2048 generations in 0.736 ms by [HostCells]
+    15.584 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.582 ms in all; 2048 run by HostCells
+    15.724 run_for: stride 2^11: 2048 generations in 0.723 ms by [HostCells]
+    15.974 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.147 ms in all; 512 run by HostCells
+    16.105 run_for: stride 2^9 (filling): 512 generations in 0.278 ms by [HostCells]
+    17.104 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.884 ms in all; 2048 run by HostCells
+    17.240 run_for: stride 2^11: 2048 generations in 1.021 ms by [HostCells]
+    17.644 race: 1024 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.293 ms in all; 1024 run by HostCells
+    17.780 run_for: stride 2^10 (filling): 1024 generations in 0.429 ms by [HostCells]
+    18.034 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    18.163 run_for: stride 2^9 (filling): 512 generations in 0.275 ms by [HostCells]
+    18.861 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.585 ms in all; 2048 run by HostCells
+    18.991 run_for: stride 2^11: 2048 generations in 0.716 ms by [HostCells]
+    19.691 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.598 ms in all; 2048 run by HostCells
+    19.925 run_for: stride 2^11: 2048 generations in 0.831 ms by [HostCells]
+    20.141 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.045 ms in all; 128 run by HostCells
+    20.352 run_for: stride 2^7 (filling): 128 generations in 0.257 ms by [HostCells]
+    21.115 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.588 ms in all; 2048 run by HostCells
+    21.246 run_for: stride 2^11: 2048 generations in 0.719 ms by [HostCells]
+    21.935 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.587 ms in all; 2048 run by HostCells
+    22.065 run_for: stride 2^11: 2048 generations in 0.717 ms by [HostCells]
+    22.314 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    22.442 run_for: stride 2^9 (filling): 512 generations in 0.275 ms by [HostCells]
+    23.139 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.585 ms in all; 2048 run by HostCells
+    23.269 run_for: stride 2^11: 2048 generations in 0.715 ms by [HostCells]
+    23.956 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.585 ms in all; 2048 run by HostCells
+    24.087 run_for: stride 2^11: 2048 generations in 0.716 ms by [HostCells]
+    24.334 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    24.463 run_for: stride 2^9 (filling): 512 generations in 0.276 ms by [HostCells]
+    25.161 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.586 ms in all; 2048 run by HostCells
+    25.292 run_for: stride 2^11: 2048 generations in 0.717 ms by [HostCells]
+    25.435 trial: the challenger gives up: the GPU's grid outgrew a run of strides
+    25.977 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.584 ms in all; 2048 run by HostCells
+    26.109 trial: GpuSharedTile lost against HostCells after 0.019 s: it failed
+    26.206 run_for: stride 2^11: 2048 generations in 0.812 ms by [HostCells]
+    26.383 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.074 ms in all; 256 run by HostCells
+    26.561 run_for: stride 2^8 (filling): 256 generations in 0.252 ms by [HostCells]
+    27.322 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.583 ms in all; 2048 run by HostCells
+    27.462 run_for: stride 2^11: 2048 generations in 0.723 ms by [HostCells]
+    28.153 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.589 ms in all; 2048 run by HostCells
+    28.283 run_for: stride 2^11: 2048 generations in 0.719 ms by [HostCells]
+    28.531 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.147 ms in all; 512 run by HostCells
+    28.661 run_for: stride 2^9 (filling): 512 generations in 0.277 ms by [HostCells]
+    28.786 trial: the engine of GpuSharedTile is back
+    28.865 trial: Host against HostCells from generation 60991
+    29.558 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.582 ms in all; 2048 run by HostCells
+    29.697 run_for: stride 2^11: 2048 generations in 0.832 ms by [HostCells]
+    30.375 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.577 ms in all; 2048 run by HostCells
+    30.506 run_for: stride 2^11: 2048 generations in 0.707 ms by [HostCells]
+    30.638 trial: the recursion took the state of generation 60991 (22 blocks of 64x64) in 1.658 ms
+    30.688 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.081 ms in all; 256 run by HostCells
+    30.892 run_for: stride 2^8 (filling): 256 generations in 0.284 ms by [HostCells]
+    31.625 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.602 ms in all; 2048 run by HostCells
+    31.759 run_for: stride 2^11: 2048 generations in 0.736 ms by [HostCells]
+    32.460 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.596 ms in all; 2048 run by HostCells
+    32.593 run_for: stride 2^11: 2048 generations in 0.729 ms by [HostCells]
+    32.846 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.142 ms in all; 512 run by HostCells
+    32.977 run_for: stride 2^9 (filling): 512 generations in 0.274 ms by [HostCells]
+    33.704 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.599 ms in all; 2048 run by HostCells
+    33.838 run_for: stride 2^11: 2048 generations in 0.733 ms by [HostCells]
+    34.632 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.691 ms in all; 2048 run by HostCells
+    34.767 run_for: stride 2^11: 2048 generations in 0.827 ms by [HostCells]
+    34.983 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.039 ms in all; 128 run by HostCells
+    35.120 run_for: stride 2^7 (filling): 128 generations in 0.176 ms by [HostCells]
+    35.948 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.688 ms in all; 2048 run by HostCells
+    36.185 run_for: stride 2^11: 2048 generations in 0.925 ms by [HostCells]
+    36.601 race: 1024 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.299 ms in all; 1024 run by HostCells
+    36.740 run_for: stride 2^10 (filling): 1024 generations in 0.438 ms by [HostCells]
+    37.064 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.076 ms in all; 256 run by HostCells
+    37.201 run_for: stride 2^8 (filling): 256 generations in 0.212 ms by [HostCells]
+    37.925 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.600 ms in all; 2048 run by HostCells
+    38.059 run_for: stride 2^11: 2048 generations in 0.734 ms by [HostCells]
+    38.998 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.835 ms in all; 2048 run by HostCells
+    39.134 run_for: stride 2^11: 2048 generations in 0.971 ms by [HostCells]
+    39.255 race: 32 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 32 run by HostCells
+    39.405 run_for: stride 2^5 (filling): 32 generations in 0.161 ms by [HostCells]
+    40.107 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.588 ms in all; 2048 run by HostCells
+    40.239 run_for: stride 2^11: 2048 generations in 0.720 ms by [HostCells]
+    40.268 flight: 2^14 generations to 77375 in 9.526 ms; next 2^14; 3 MB, 47598 nodes, 0 reclaims
+    40.946 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.600 ms in all; 2048 run by HostCells
+    41.079 run_for: stride 2^11: 2048 generations in 0.732 ms by [HostCells]
+    41.328 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    41.459 run_for: stride 2^9 (filling): 512 generations in 0.277 ms by [HostCells]
+    42.175 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.601 ms in all; 2048 run by HostCells
+    42.308 run_for: stride 2^11: 2048 generations in 0.735 ms by [HostCells]
+    43.011 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.599 ms in all; 2048 run by HostCells
+    43.144 run_for: stride 2^11: 2048 generations in 0.732 ms by [HostCells]
+    43.394 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.147 ms in all; 512 run by HostCells
+    43.525 run_for: stride 2^9 (filling): 512 generations in 0.278 ms by [HostCells]
+    44.762 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 1.115 ms in all; 2048 run by HostCells
+    44.905 run_for: stride 2^11: 2048 generations in 1.258 ms by [HostCells]
+    45.181 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.154 ms in all; 512 run by HostCells
+    45.315 run_for: stride 2^9 (filling): 512 generations in 0.288 ms by [HostCells]
+    45.498 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.074 ms in all; 256 run by HostCells
+    45.641 run_for: stride 2^8 (filling): 256 generations in 0.218 ms by [HostCells]
+    46.350 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.594 ms in all; 2048 run by HostCells
+    46.483 run_for: stride 2^11: 2048 generations in 0.727 ms by [HostCells]
+    46.886 flight: 2^15 generations to 110143 in 6.385 ms; next 2^17; 5 MB, 73999 nodes, 0 reclaims
+    47.190 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.602 ms in all; 2048 run by HostCells
+    47.323 run_for: stride 2^11: 2048 generations in 0.735 ms by [HostCells]
+    47.572 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    47.710 run_for: stride 2^9 (filling): 512 generations in 0.285 ms by [HostCells]
+    48.420 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.596 ms in all; 2048 run by HostCells
+    48.552 run_for: stride 2^11: 2048 generations in 0.728 ms by [HostCells]
+    49.255 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.592 ms in all; 2048 run by HostCells
+    49.388 run_for: stride 2^11: 2048 generations in 0.726 ms by [HostCells]
+    49.645 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.153 ms in all; 512 run by HostCells
+    49.777 run_for: stride 2^9 (filling): 512 generations in 0.285 ms by [HostCells]
+    50.489 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.595 ms in all; 2048 run by HostCells
+    50.628 run_for: stride 2^11: 2048 generations in 0.734 ms by [HostCells]
+    51.338 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.607 ms in all; 2048 run by HostCells
+    51.531 run_for: stride 2^11: 2048 generations in 0.800 ms by [HostCells]
+    51.719 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.077 ms in all; 256 run by HostCells
+    51.855 run_for: stride 2^8 (filling): 256 generations in 0.213 ms by [HostCells]
+    52.568 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.598 ms in all; 2048 run by HostCells
+    52.706 run_for: stride 2^11: 2048 generations in 0.736 ms by [HostCells]
+    53.404 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.594 ms in all; 2048 run by HostCells
+    53.535 run_for: stride 2^11: 2048 generations in 0.725 ms by [HostCells]
+    53.794 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.150 ms in all; 512 run by HostCells
+    53.924 run_for: stride 2^9 (filling): 512 generations in 0.280 ms by [HostCells]
+    54.642 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.604 ms in all; 2048 run by HostCells
+    54.776 run_for: stride 2^11: 2048 generations in 0.738 ms by [HostCells]
+    55.475 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.596 ms in all; 2048 run by HostCells
+    55.615 run_for: stride 2^11: 2048 generations in 0.736 ms by [HostCells]
+    55.873 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.155 ms in all; 512 run by HostCells
+    56.005 run_for: stride 2^9 (filling): 512 generations in 0.286 ms by [HostCells]
+    56.721 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.603 ms in all; 2048 run by HostCells
+    56.853 run_for: stride 2^11: 2048 generations in 0.735 ms by [HostCells]
+    57.551 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.594 ms in all; 2048 run by HostCells
+    57.688 run_for: stride 2^11: 2048 generations in 0.732 ms by [HostCells]
+    57.936 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.146 ms in all; 512 run by HostCells
+    58.066 run_for: stride 2^9 (filling): 512 generations in 0.276 ms by [HostCells]
+    58.796 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.616 ms in all; 2048 run by HostCells
+    58.931 run_for: stride 2^11: 2048 generations in 0.752 ms by [HostCells]
+    59.638 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.604 ms in all; 2048 run by HostCells
+    59.770 run_for: stride 2^11: 2048 generations in 0.737 ms by [HostCells]
+    60.020 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.147 ms in all; 512 run by HostCells
+    60.151 run_for: stride 2^9 (filling): 512 generations in 0.278 ms by [HostCells]
+    60.561 flight: 2^17 generations to 241215 in 13.518 ms; next 2^18; 8 MB, 133277 nodes, 0 reclaims
+    60.866 race: 2048 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.601 ms in all; 2048 run by HostCells
+    60.998 trial: Host stands at 241215 with HostCells at 127711: 5.440e6 generations a second against 2.491e6
+    61.152 trial: Host is king in place of HostCells at generation 241215, 0.032 s after generation 60991 (handed over in 0.004 ms)
+    61.282 run_for: stride 2^11: 2048 generations in 1.017 ms by [HostCells]
+    71.444 flight: home after 9.035 ms, at generation 241215
+    83.425 flight: home after 9.024 ms, at generation 241215
+    92.253 flight: 2^18 generations to 503359 in 8.678 ms (not judged); next 2^17; 14 MB, 252250 nodes, 0 reclaims
+   100.810 flight: 2^17 generations to 634431 in 8.337 ms; next 2^17; 17 MB, 276640 nodes, 0 reclaims
+   109.153 flight: 2^17 generations to 765503 in 8.133 ms; next 2^17; 21 MB, 300843 nodes, 0 reclaims
+   119.505 flight: 2^17 generations to 896575 in 10.137 ms; next 2^17; 25 MB, 335883 nodes, 0 reclaims
+   128.276 flight: 2^17 generations to 1027647 in 8.559 ms; next 2^17; 26 MB, 364033 nodes, 0 reclaims
+   138.835 flight: 2^17 generations to 1158719 in 10.344 ms; next 2^17; 28 MB, 400041 nodes, 0 reclaims
+   154.084 flight: 2^17 generations to 1289791 in 15.039 ms; next 2^17; 31 MB, 446861 nodes, 0 reclaims
+   163.418 flight: 2^17 generations to 1420863 in 9.136 ms; next 2^17; 30 MB, 474690 nodes, 0 reclaims
+   172.850 flight: 2^17 generations to 1551935 in 9.225 ms; next 2^17; 30 MB, 507196 nodes, 0 reclaims
+   181.087 flight: 2^17 generations to 1683007 in 8.034 ms; next 2^17; 30 MB, 534992 nodes, 0 reclaims
+   191.858 flight: 2^17 generations to 1814079 in 10.567 ms; next 2^17; 33 MB, 562357 nodes, 0 reclaims
+   194.713 flight: 2^17 generations to 1945151 in 2.600 ms; next 2^17; 33 MB, 571980 nodes, 0 reclaims
+   197.476 flight: 2^17 generations to 2076223 in 2.579 ms; next 2^17; 36 MB, 578011 nodes, 0 reclaims
+   203.280 flight: 2^18 generations to 2338367 in 5.613 ms; next 2^19; 40 MB, 595249 nodes, 0 reclaims
+   223.298 flight: 2^19 generations to 2862655 in 19.819 ms; next 2^20; 48 MB, 656749 nodes, 0 reclaims
+   258.233 flight: 2^20 generations to 3911231 in 34.675 ms; next 2^17; 55 MB, 759341 nodes, 0 reclaims
+   265.304 flight: 2^17 generations to 4042303 in 6.857 ms; next 2^17; 59 MB, 778674 nodes, 0 reclaims
+   273.426 flight: 2^17 generations to 4173375 in 7.923 ms; next 2^17; 62 MB, 799723 nodes, 0 reclaims
+   275.184 flight: 2^16 generations to 4238911 in 1.535 ms; next 2^16; 62 MB, 804558 nodes, 0 reclaims
+   276.893 flight: 2^15 generations to 4271679 in 1.247 ms; next 2^16; 62 MB, 808342 nodes, 0 reclaims
+   279.376 flight: 2^17 generations to 4402751 in 1.723 ms; next 2^19; 62 MB, 814374 nodes, 0 reclaims
+   329.949 flight: 2^19 generations to 4927039 in 50.403 ms; next 2^17; 76 MB, 960078 nodes, 0 reclaims
+   341.110 flight: 2^17 generations to 5058111 in 10.947 ms; next 2^17; 76 MB, 995937 nodes, 0 reclaims
+   349.404 flight: 2^17 generations to 5189183 in 8.084 ms; next 2^17; 76 MB, 1021408 nodes, 0 reclaims
+   356.625 flight: 2^16 generations to 5254719 in 7.011 ms; next 2^17; 74 MB, 1034120 nodes, 0 reclaims
+   371.596 flight: 2^18 generations to 5516863 in 14.754 ms; next 2^19; 74 MB, 1080014 nodes, 0 reclaims
+   384.034 flight: 2^19 generations to 6041151 in 12.233 ms; next 2^21; 74 MB, 1116655 nodes, 0 reclaims
+   472.533 flight: 2^21 generations to 8138303 in 88.289 ms; next 2^19; 107 MB, 1333869 nodes, 0 reclaims
+   479.827 flight: 2^19 generations to 8662591 in 7.087 ms; next 2^19; 116 MB, 1349870 nodes, 0 reclaims
+   483.558 flight: 2^19 generations to 9186879 in 3.524 ms; next 2^19; 116 MB, 1361686 nodes, 0 reclaims
+   488.450 flight: 2^19 generations to 9711167 in 4.710 ms; next 2^19; 116 MB, 1376821 nodes, 0 reclaims
+   514.881 flight: 2^20 generations to 10759743 in 26.239 ms; next 2^21; 116 MB, 1450965 nodes, 0 reclaims
+   549.243 flight: 2^21 generations to 12856895 in 34.155 ms; next 2^22; 131 MB, 1543546 nodes, 0 reclaims
+   630.299 flight: 2^22 generations to 17051199 in 80.849 ms; next 2^19; 144 MB, 1764479 nodes, 0 reclaims
+   641.849 flight: 2^19 generations to 17575487 in 11.339 ms; next 2^19; 144 MB, 1797449 nodes, 0 reclaims
+   652.346 flight: 2^19 generations to 18099775 in 10.289 ms; next 2^19; 144 MB, 1827824 nodes, 0 reclaims
+   657.975 flight: 2^18 generations to 18361919 in 5.415 ms; next 2^19; 144 MB, 1842998 nodes, 0 reclaims
+   712.874 flight: 2^20 generations to 19410495 in 54.701 ms; next 2^21; 160 MB, 1997543 nodes, 0 reclaims
+   783.382 flight: 2^21 generations to 21507647 in 70.267 ms; next 2^22; 152 MB, 2156703 nodes, 0 reclaims
+   845.643 flight: 2^22 generations to 25701951 in 62.032 ms; next 2^24; 149 MB, 2324923 nodes, 0 reclaims
+  1061.230 flight: 2^24 generations to 42479167 in 215.380 ms; next 2^25; 208 MB, 2877775 nodes, 0 reclaims
+  1414.920 flight: 2^25 generations to 76033599 in 353.480 ms; next 2^26; 292 MB, 3787604 nodes, 0 reclaims
+  2026.526 trial: GpuSharedTile against Host from generation 76033599
+  2085.814 flight: 2^26 generations to 143142463 in 670.691 ms; next 2^25; 356 MB, 5385807 nodes, 0 reclaims
+  3283.806 flight: the copy for a trial at generation 143142463: 23816 blocks in 1197.827 ms
+  3288.874 flight: a copy made for a trial was not taken before the flight left again
+  4485.920 flight: the copy for a trial at generation 143142463: 23816 blocks in 1196.971 ms
+  4489.574 trial: the challenger gives up: a grid larger than a run of strides keeps on the GPU
+  4490.470 trial: GpuSharedTile lost against Host after 0.000 s: it failed
+  4490.662 trial: the engine of GpuSharedTile is back
+  4492.024 trial: HostCells against Host from generation 143142463
+  4682.568 flight: 2^25 generations to 176696895 in 196.540 ms; next 2^25; 420 MB, 5893624 nodes, 0 reclaims
+  6152.143 flight: the copy for a trial at generation 176696895: 29360 blocks in 1469.422 ms
+  6158.304 flight: a copy made for a trial was not taken before the flight left again
+  7625.650 flight: the copy for a trial at generation 176696895: 29360 blocks in 1467.137 ms
+  7625.779 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+  7632.341 trial: the challenger gives up: a box larger than the events are for
+  7634.030 trial: the engine of HostCells is back
+  7634.097 trial: GpuSharedTile against Host from generation 176696895
+  7755.750 flight: 2^25 generations to 210251327 in 129.984 ms; next 2^25; 413 MB, 6197141 nodes, 0 reclaims
+  9522.410 flight: the copy for a trial at generation 210251327: 34944 blocks in 1766.504 ms
+  9529.558 flight: a copy made for a trial was not taken before the flight left again
+ 11297.939 flight: the copy for a trial at generation 210251327: 34944 blocks in 1768.181 ms
+ 11298.068 trial: GpuSharedTile lost against Host after 0.000 s: it did not take the state in time
+ 11305.394 trial: the challenger gives up: a grid larger than a run of strides keeps on the GPU
+ 11306.217 trial: the engine of GpuSharedTile is back
+ 11306.276 trial: HostCells against Host from generation 210251327
+ 11475.287 flight: 2^25 generations to 243805759 in 177.238 ms; next 2^25; 469 MB, 6596405 nodes, 0 reclaims
+ 13522.140 flight: the copy for a trial at generation 243805759: 40446 blocks in 2046.711 ms
+ 13530.489 flight: a copy made for a trial was not taken before the flight left again
+ 15570.855 flight: the copy for a trial at generation 243805759: 40446 blocks in 2040.318 ms
+ 15570.974 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+ 15577.533 trial: the challenger gives up: a box larger than the events are for
+ 15578.436 trial: the engine of HostCells is back
+ 15578.489 trial: GpuSharedTile against Host from generation 243805759
+ 15738.961 flight: 2^25 generations to 277360191 in 168.001 ms; next 2^25; 532 MB, 7021911 nodes, 0 reclaims
+ 18057.369 flight: the copy for a trial at generation 277360191: 45976 blocks in 2318.267 ms
+ 18065.215 flight: a copy made for a trial was not taken before the flight left again
+ 20379.957 flight: the copy for a trial at generation 277360191: 45976 blocks in 2314.547 ms
+ 20380.081 trial: GpuSharedTile lost against Host after 0.000 s: it did not take the state in time
+ 20386.935 trial: the challenger gives up: a grid larger than a run of strides keeps on the GPU
+ 20387.854 trial: the engine of GpuSharedTile is back
+ 20387.964 trial: HostCells against Host from generation 277360191
+ 20739.364 flight: 2^25 generations to 310914623 in 359.300 ms; next 2^25; 620 MB, 7890745 nodes, 0 reclaims
+ 23332.263 flight: the copy for a trial at generation 310914623: 51404 blocks in 2592.752 ms
+ 23342.668 flight: a copy made for a trial was not taken before the flight left again
+ 25929.841 flight: the copy for a trial at generation 310914623: 51404 blocks in 2586.980 ms
+ 25929.961 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+ 25941.484 trial: the challenger gives up: a box larger than the events are for
+ 25942.771 trial: the engine of HostCells is back
+ 25942.825 trial: GpuSharedTile against Host from generation 310914623
+ 26207.466 flight: 2^25 generations to 344469055 in 277.518 ms; next 2^25; 684 MB, 8579270 nodes, 0 reclaims
+ 29278.600 flight: the copy for a trial at generation 344469055: 56884 blocks in 3070.982 ms
+ 29290.402 flight: a copy made for a trial was not taken before the flight left again
+ 32146.930 flight: the copy for a trial at generation 344469055: 56884 blocks in 2856.406 ms
+ 32147.087 flight: home after 2065.005 ms, at generation 344469055
+ 32147.161 trial: ended from outside after 6.204 s

@@ -1,0 +1,73 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797037847.850565	0	7-in-a-row-Cordership-V-gun.rle	B3/S23	1920x1080	2^2 cells a pixel	2325x2210
+ghl-ui: bench-milestone	0	0.0236
+ghl-ui: bench-milestone	1	0.0236
+ghl-ui: bench-milestone	2	0.0236
+ghl-ui: bench-milestone	3	0.0236
+ghl-ui: bench-milestone	4	0.0236
+ghl-ui: bench-milestone	5	0.0236
+ghl-ui: bench-milestone	6	0.0236
+ghl-ui: bench-milestone	7	0.0270
+ghl-ui: bench-milestone	8	0.0270
+ghl-ui: bench-milestone	9	0.0270
+ghl-ui: bench-milestone	10	0.0270
+ghl-ui: bench-milestone	11	0.0342
+ghl-ui: bench-milestone	12	0.0380
+ghl-ui: bench-milestone	13	0.0497
+ghl-ui: bench-milestone	14	0.0863
+ghl-ui: bench-milestone	15	0.1346
+ghl-ui: bench-milestone	16	0.2224
+ghl-ui: bench-milestone	17	0.3981
+ghl-ui: bench-milestone	18	0.7807
+ghl-ui: bench-milestone	19	0.8721
+ghl-ui: bench-milestone	20	0.8721
+ghl-ui: bench-milestone	21	0.8721
+ghl-ui: bench-milestone	22	0.8778
+ghl-ui: bench-milestone	23	0.8778
+ghl-ui: bench-milestone	24	0.8879
+ghl-ui: bench-milestone	25	0.8879
+ghl-ui: bench-milestone	26	0.8998
+ghl-ui: bench-milestone	27	0.8998
+ghl-ui: bench-milestone	28	0.9098
+ghl-ui: bench-milestone	29	0.9098
+ghl-ui: bench-milestone	30	0.9220
+ghl-ui: bench-milestone	31	0.9220
+ghl-ui: bench-milestone	32	0.9320
+ghl-ui: bench-milestone	33	0.9320
+ghl-ui: bench-milestone	34	0.9462
+ghl-ui: bench-milestone	35	0.9462
+ghl-ui: bench-milestone	36	0.9559
+ghl-ui: bench-milestone	37	0.9559
+ghl-ui: bench-milestone	38	0.9659
+ghl-ui: bench-milestone	39	0.9659
+ghl-ui: bench-milestone	40	0.9780
+ghl-ui: bench-milestone	41	0.9780
+ghl-ui: bench-milestone	42	0.9878
+ghl-ui: bench-milestone	43	0.9878
+ghl-ui: bench-milestone	44	0.9978
+ghl-ui: bench-milestone	45	0.9978
+ghl-ui: bench-gauges	1.0018	46912496401552	9.3959e13	host recursion	host recursion	35184372088832	2.507	5,5,3,3,1,0	ready 0.137	35189	102437796	553984	0	0	0	0	1509785	141409	0	0	0	0	428	-	host recursion:187649984472992:0.1252,host cells:224:0.0032,shared-tile kernel:283664:0.7608	-
+ghl-ui: bench-second	1.0021	46912496401552	490	21.402	23.608	host recursion	2^2 cells a pixel	7-in-a-row-Cordership-V-gun.rle
+ghl-ui: bench-milestone	46	1.0100
+ghl-ui: bench-milestone	47	1.0100
+ghl-ui: bench-milestone	48	1.0100
+ghl-ui: bench-milestone	49	1.0100
+ghl-ui: bench-milestone	50	1.0199
+ghl-ui: bench-milestone	51	1.0199
+ghl-ui: bench-milestone	52	1.0318
+ghl-ui: bench-milestone	53	1.0318
+ghl-ui: bench-milestone	54	1.0419
+ghl-ui: bench-milestone	55	1.0419
+ghl-ui: bench-milestone	56	1.0519
+ghl-ui: bench-milestone	57	1.0519
+ghl-ui: bench-milestone	58	1.0519
+ghl-ui: bench-milestone	59	1.0519
+ghl-ui: bench-milestone	60	1.0637
+ghl-ui: bench-milestone	61	1.0637
+ghl-ui: bench-milestone	62	1.0858
+ghl-ui: bench-end	1.0858	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.016/0.107/0.288 upload 0.065/0.390/0.479 compute 0.004/0.382/0.736 draw 0.061/0.175/0.937 submit 0.320/0.855/1.076 after 0.002/0.009/0.055 poll 0.002/0.211/0.382 lock's wait 0.000/0.001/0.220 texture's wait 1.131/3.544/12.943; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.058/0.060 egui 0.042/0.043 last 0.031/0.031
+the longest gap, 803.764 ms, 1.009 s into the measured stretch: before its work 802.907, lock 0.181 (its wait 0.000), upload 0.077, compute 0.006, draw 0.052, texture's wait 0.045, submit 0.364, after 0.002, poll 0.002, the rest 0.126
+ghl-ui: the window lost the focus

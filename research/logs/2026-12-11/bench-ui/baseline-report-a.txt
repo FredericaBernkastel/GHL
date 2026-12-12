@@ -1,0 +1,50 @@
+bench-ui 'baseline': 36 cases, 35 with Golly's run beside them (60 s, 512 MB)
+generations in 60 s, the window against Golly: ahead or level in 10 of 35; median ratio 0.00117
+time to the same generations (Golly's / the window's): the window faster in 10 of 35; median 0.105
+
+behind Golly, the furthest first (generations ratio; time ratio at 2^n):
+  c018 x4.35e-13  time x0.144    at 2^20  ui 2^20.94  golly 2^62.00  HashLife   fps  493 still     244 ms  host recursion:60                            B3/S23             metapixel-p216-gun.mc.gz
+  c113 x1.05e-12  time x0.0441   at 2^22  ui 2^22.20  golly 2^62.00  JvN        fps  479 still     272 ms  host recursion:50,shared-tile kernel:5,host  Hutton32           16x16 movie.mc
+  c126 x2.15e-12  time x0.0214   at 2^23  ui 2^23.24  golly 2^62.00  RuleLoader fps  494 still     227 ms  host cells:34,host recursion:21,shared-tile  Hutton32b          advanced counter v2 (synchronous ver.).rle
+  c123 x3.69e-12  time x0.0368   at 2^24  ui 2^24.02  golly 2^62.00  RuleLoader fps  488 still     125 ms  host recursion:51,shared-tile kernel:9       Hutton32b          Segmented ROM (256k).mc
+  c020 x4.31e-12  time x0.038    at 2^24  ui 2^24.25  golly 2^62.00  HashLife   fps  491 still     106 ms  shared-tile kernel:59,host recursion:1       B3/S23             7-in-a-row-Cordership-V-gun.rle
+  c121 x5.52e-12  time x0.0289   at 2^24  ui 2^24.60  golly 2^62.00  RuleLoader fps  495 still     136 ms  host recursion:30,host cells:19,shared-tile  Hutton32b          hutton32b_8bit_counter.rle
+  c112 x1.38e-11  time x0.0716   at 2^25  ui 2^25.92  golly 2^62.00  JvN        fps  495 still      97 ms  host recursion:47,host cells:13              Hutton32           deprecated stuff.rle
+  c097 x5.56e-11  time x0.0223   at 2^27  ui 2^27.93  golly 2^62.00  RuleLoader fps  494 still     213 ms  host cells:54,host recursion:6               Langtons-Ant       golly-ants.rle
+  c017 x1.12e-05  time x0.0137   at 2^45  ui 2^45.56  golly 2^62.00  HashLife   fps  495 still     142 ms  host recursion:60                            B3/S23             ordovician-radiation.rle
+  c021 x1.96e-05  time x0.0132   at 2^46  ui 2^46.36  golly 2^62.00  HashLife   fps  491 still     236 ms  host recursion:60                            B3/S23             slide-breeder.rle
+  c012 x6.17e-05  time x0.00049  at 2^48  ui 2^48.02  golly 2^62.00  HashLife   fps  494 still      96 ms  host recursion:60                            B1357/S1357        replicator.rle
+  c085 x0.0001    time x0.123    at 2^33  ui 2^33.71  golly 2^47.00  RuleLoader fps  412 still     333 ms  host recursion:59,host cells:1               WWEJ3              WWEJ3HaymanizerBuilder3.rle
+  c032 x0.000182  time x0.000364 at 2^49  ui 2^49.58  golly 2^62.00  HashLife   fps  494 still     120 ms  host recursion:60                            B3678/S34678       Day-and-Night-gun-and-antigun.rle
+  c019 x0.000263  time x0.00302  at 2^50  ui 2^50.10  golly 2^62.00  HashLife   fps  489 still     162 ms  host recursion:60                            B3/S23             c4-diagonal.rle
+  c029 x0.000405  time x0.00376  at 2^50  ui 2^50.73  golly 2^62.00  HashLife   fps  493 still     251 ms  host recursion:59,host cells:1               B36/S23            highlife-c98o-spaceship-p1728-gun.rle
+  c124 x0.000678  time x0.00277  at 2^51  ui 2^51.47  golly 2^62.00  RuleLoader fps  493 still     129 ms  host recursion:60                            Hutton32b          component-basis.rle
+  c127 x0.00099   time x0.00422  at 2^52  ui 2^52.02  golly 2^62.00  RuleLoader fps  492 still     191 ms  host recursion:59,shared-tile kernel:1       Hutton32b          serial display (32x32).mc
+  c054 x0.00117   time x0.0043   at 2^52  ui 2^52.26  golly 2^62.00  RuleLoader fps  491 still     116 ms  host recursion:59,host cells:1               Codd               decoder-4bit-demo.rle.gz
+  c055 x0.00118   time x0.00355  at 2^52  ui 2^52.28  golly 2^62.00  RuleLoader fps  475 still     334 ms  host recursion:59,host cells:1               Codd               golly-constructor.rle.gz
+  c136 x0.0633    time x0.205    at 2^26  ui 2^26.02  golly 2^30.00  JvN        fps  490 still     194 ms  host cells:53,host recursion:7               Nobili32           NP-mutation.rle.gz
+  c131 x0.0703    time x0.119    at 2^13  ui 2^13.17  golly 2^17.00  JvN        fps  483 still    1815 ms  host recursion:60                            JvN29              JvN-loop-replicator.rle.gz
+  c078 x0.0981    time x0.105    at 2^24  ui 2^24.65  golly 2^28.00  RuleLoader fps  487 still     563 ms  shared-tile kernel:41,host recursion:14,host WireWorld          primes.mc
+  c015 x0.116     time x0.346    at 2^21  ui 2^21.89  golly 2^25.00  HashLife   fps  481 still     200 ms  shared-tile kernel:48,host cells:12          B3/S23             high-bandwidth-telegraph.rle.gz
+  c079 x0.127     time x0.12     at 2^25  ui 2^25.02  golly 2^28.00  RuleLoader fps  493 still     380 ms  host recursion:59,host cells:1               WireWorldMarked    MarkedPrimesComputer.rle
+  c016 x0.606     time x0.328    at 2^22  ui 2^22.28  golly 2^23.00  HashLife   fps  485 still     300 ms  host recursion:60                            B3/S23             demonoid-c512-hashlife-friendly.mc.gz
+
+per rule (cases, behind, median ratio):
+  Hutton32                                      3  2 1.38e-11
+  Langtons-Ant                                  1  1 5.56e-11
+  B1357/S1357                                   1  1 6.17e-05
+  WWEJ3                                         1  1 0.0001
+  B3/S23                                        8  7 0.000141
+  B3678/S34678                                  1  1 0.000182
+  B36/S23                                       1  1 0.000405
+  Hutton32b                                     8  5 0.000834
+  Codd                                          2  2 0.00118
+  Nobili32                                      1  1 0.0633
+  JvN29                                         1  1 0.0703
+  WireWorld                                     1  1 0.0981
+  WireWorldMarked                               1  1 0.127
+  Evoloop                                       1  0 2.1
+  LifeOnTheEdge                                 1  0 2.74
+  Turmite_180121020081                          1  0 13.4
+  HPP                                           1  0 4.87e+03
+  Codd2                                         1  0 8.11e+04

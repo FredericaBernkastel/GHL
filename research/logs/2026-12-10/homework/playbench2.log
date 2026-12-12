@@ -1,0 +1,7 @@
+== 22:21:09 primes cpu, until 1e8
+   exit 124
+== 22:25:09 primes gpu device frames, 60 s
+   exit 0
+== 22:26:10 primes gpu device frames, 20 s traced
+   exit 0
+== 22:26:30 done

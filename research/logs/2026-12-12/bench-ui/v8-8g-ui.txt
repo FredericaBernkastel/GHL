@@ -1,0 +1,24 @@
+bench-ui ui: 2026-12-12T09:58:23+06:00; source d536f1d150cf + changes (tree dcb89091fac3); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-ui-20261212-095828.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display on
+bench-ui ui 'v8-8g': 21 cases of 60 s at 8192 MB in a 1920x1080 window: about 24 min; logs in research\logs\2026-12-12\bench-ui\v8-8g
+  [1/21] c006 ok                             2^ 62.0 = 4.612e+18 in  56.1 s    255 fps  still    1026 ms  cpu 158.0 %  gpu 65.7 %  ws 2850 MB  shared-tile kernel:45,host recursion:11  B026/S1  b026s1-unidimensional-spaceships.rle
+  [2/21] c014 ok                             2^ 22.8 = 7.340e+06 in  60.0 s    484 fps  still     200 ms  cpu 188.6 %  gpu 75.1 %  ws 2863 MB  shared-tile kernel:60  B3/S23  oscillator-stamp-collection-31January2023.rle
+  [3/21] c015 ok                             2^ 62.0 = 4.612e+18 in  30.4 s    481 fps  still    3472 ms  cpu 162.1 %  gpu 25.4 %  ws 2767 MB  host recursion:27,shared-tile kernel:3  B3/S23  high-bandwidth-telegraph.rle
+  [4/21] c022 ok                             2^ 17.6 = 1.987e+05 in  60.0 s    181 fps  still     151 ms  cpu 139.3 %  gpu 91.9 %  ws 4056 MB  shared-tile kernel:60  B3/S45678  coral.rle
+  [5/21] c027 ok                             2^ 16.5 = 9.094e+04 in  60.0 s     96 fps  still     162 ms  cpu 129.7 %  gpu 90.7 %  ws 5193 MB  shared-tile kernel:60  B3578/S23  b3578s23-failed-2d-replicator.rle
+  [6/21] c053 ok                             2^ 21.1 = 2.298e+06 in  60.0 s    497 fps  still     447 ms  cpu 193.7 %  gpu 73.9 %  ws 2807 MB  shared-tile kernel:60  Circle  circle-generator.rle
+  [7/21] c067 ok                             2^ 16.7 = 1.068e+05 in  60.0 s    109 fps  still     230 ms  cpu 128.6 %  gpu 94.1 %  ws 4846 MB  shared-tile kernel:60  Evoloop  Evoloop.rle
+  [8/21] c068 ok                             2^ 22.4 = 5.584e+06 in  60.0 s    479 fps  still      68 ms  cpu 177.2 %  gpu 81.7 %  ws 2594 MB  shared-tile kernel:60  Evoloop-finite  Evoloop-finite.rle
+  [9/21] c069 ok                             2^ 25.1 = 3.582e+07 in  60.0 s    500 fps  still    4632 ms  cpu 191.7 %  gpu 55.8 %  ws 5807 MB  shared-tile kernel:60  HPP  HPP-demo.rle
+  [10/21] c076 ok                             2^ 16.6 = 1.027e+05 in  60.0 s    105 fps  still      87 ms  cpu 117.7 %  gpu 96.2 %  ws 4209 MB  shared-tile kernel:60  SDSR-Loop  SDSR-Loop.rle
+  [11/21] c096 ok                             2^ 14.6 = 2.483e+04 in  60.0 s     42 fps  still     476 ms  cpu 114.7 %  gpu 89.4 %  ws 3968 MB  shared-tile kernel:60  Ed-rep  Ed-rep.rle
+  [12/21] c100 ok                             2^ 14.7 = 2.614e+04 in  60.0 s     35 fps  still     342 ms  cpu 105.5 %  gpu 97.2 %  ws 6245 MB  shared-tile kernel:60  LifeOnTheEdge  life-on-the-edge.rle
+  [13/21] c101 ok                             2^ 14.3 = 2.080e+04 in  60.0 s    101 fps  still    9046 ms  cpu 113.7 %  gpu 85.1 %  ws 6330 MB  shared-tile kernel:60  LifeOnTheSlope  life-on-the-slope.rle
+  [14/21] c116 ok                             2^ 21.0 = 2.073e+06 in  60.0 s    496 fps  still      85 ms  cpu 185.7 %  gpu 73.2 %  ws 4282 MB  shared-tile kernel:60  Hutton32  Boustrophedon-replicator.rle
+  [15/21] c117 ok                             2^ 24.0 = 1.718e+07 in  60.0 s    495 fps  still     290 ms  cpu 185.9 %  gpu 75.2 %  ws 3819 MB  shared-tile kernel:60  Hutton32  squares.rle
+  [16/21] c119 ok                             2^ 19.6 = 7.978e+05 in  60.0 s    489 fps  still      24 ms  cpu 196.8 %  gpu 78.3 %  ws 3940 MB  shared-tile kernel:60  Hutton32  Hutton-replicator.rle
+  [17/21] c120 ok                             2^ 62.0 = 4.612e+18 in  35.3 s    483 fps  still      71 ms  cpu 178.1 %  gpu 79.3 %  ws 2183 MB  shared-tile kernel:35  Hutton32b  32x32 movie.mc
+  [18/21] c122 ok                             2^ 62.0 = 4.612e+18 in  13.1 s    488 fps  still     342 ms  cpu 196.6 %  gpu 65.6 %  ws 1601 MB  shared-tile kernel:12,host recursion:1  Hutton32b  lotr1.ANSI-1M.rle
+  [19/21] c125 ok                             2^ 62.0 = 4.612e+18 in   3.1 s    472 fps  still     302 ms  cpu 164.5 %  gpu 33.0 %  ws 650 MB  shared-tile kernel:2,host recursion:1  Hutton32b  lotr1.PPMd-244K.rle
+  [20/21] c132 ok                             2^ 62.0 = 4.612e+18 in  37.8 s    477 fps  still     696 ms  cpu 213.0 %  gpu 53.8 %  ws 2935 MB  shared-tile kernel:28,host cells:8,host recursion:1  JvN29  partial-constructor.mc
+  [21/21] c134 ok                             2^ 22.0 = 4.066e+06 in  60.0 s    485 fps  still      30 ms  cpu 200.3 %  gpu 74.6 %  ws 2796 MB  shared-tile kernel:58,host cells:2  JvN29  small-JvN-self-replicator.rle

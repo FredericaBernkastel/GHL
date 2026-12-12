@@ -1,0 +1,51 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 492	generations/s 9.638e4	holder shared-tile kernel	background ◟ catching up on new content · 1.1 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 495	generations/s 9.539e4	holder shared-tile kernel	background ◟ catching up on new content · 2.1 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 496	generations/s 9.859e4	holder shared-tile kernel	background ◟ catching up on new content · 3.1 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 493	generations/s 1.052e5	holder shared-tile kernel	background ◟ catching up on new content · 4.1 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 494	generations/s 9.931e4	holder shared-tile kernel	background ◟ catching up on new content · 5.1 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 491	generations/s 1.088e5	holder shared-tile kernel	background ◟ catching up on new content · 6.1 s
+ghl-ui: second	6	scale 1 pixel a cell	frames 494	generations/s 9.720e4	holder shared-tile kernel	background ◟ catching up on new content · 7.1 s
+ghl-ui: second	7	scale 1 pixel a cell	frames 490	generations/s 9.920e4	holder shared-tile kernel	background ◟ catching up on new content · 8.1 s
+ghl-ui: second	8	scale 1 pixel a cell	frames 495	generations/s 1.023e5	holder shared-tile kernel	background ◟ catching up on new content · 9.1 s
+ghl-ui: second	9	scale 1 pixel a cell	frames 494	generations/s 1.020e5	holder shared-tile kernel	background ◟ catching up on new content · 10.1 s
+ghl-ui: 10.001 s into the measured stretch, the zoom plan's step to 2^1 cells a pixel
+ghl-ui: second	10	scale 2^1 cells a pixel	frames 495	generations/s 9.360e3	holder host recursion	background -
+ghl-ui: second	11	scale 2^1 cells a pixel	frames 466	generations/s 1.510e4	holder host recursion	background -
+ghl-ui: second	12	scale 2^1 cells a pixel	frames 480	generations/s 4.922e4	holder host recursion	background -
+ghl-ui: second	13	scale 2^1 cells a pixel	frames 459	generations/s 2.637e4	holder host recursion	background -
+ghl-ui: second	14	scale 2^1 cells a pixel	frames 443	generations/s 3.095e4	holder host cells	background ◟ racing 2 engines · 0 s
+ghl-ui: second	15	scale 2^1 cells a pixel	frames 416	generations/s 1.337e4	holder host cells	background ◟ racing 2 engines · 0 s
+ghl-ui: second	16	scale 2^1 cells a pixel	frames 419	generations/s 1.226e4	holder host cells	background ◟ racing host recursion · 0 s
+ghl-ui: second	17	scale 2^1 cells a pixel	frames 451	generations/s 3.010e3	holder host cells	background ◟ racing host recursion · 1 s
+ghl-ui: second	18	scale 2^1 cells a pixel	frames 445	generations/s 3.480e3	holder host cells	background ◟ growing the memo's tables · 67 %
+ghl-ui: second	19	scale 2^1 cells a pixel	frames 428	generations/s 2.105e3	holder host cells	background -
+ghl-ui: 20.002 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	20	scale 1 pixel a cell	frames 486	generations/s 1.584e3	holder host cells	background ◟ racing host recursion · 0 s
+ghl-ui: second	21	scale 1 pixel a cell	frames 500	generations/s 8.820e2	holder host cells	background -
+ghl-ui: second	22	scale 1 pixel a cell	frames 500	generations/s 1.265e3	holder host cells	background ◟ racing host recursion · 0 s
+ghl-ui: second	23	scale 1 pixel a cell	frames 500	generations/s 1.391e4	holder host recursion	background ◟ catching up on new content · 0.0 s
+ghl-ui: second	24	scale 1 pixel a cell	frames 499	generations/s 5.056e3	holder host recursion	background ◟ catching up on new content · 0.0 s
+ghl-ui: second	25	scale 1 pixel a cell	frames 493	generations/s 5.363e4	holder shared-tile kernel	background -
+ghl-ui: second	26	scale 1 pixel a cell	frames 493	generations/s 9.730e4	holder shared-tile kernel	background -
+ghl-ui: second	27	scale 1 pixel a cell	frames 489	generations/s 1.022e5	holder shared-tile kernel	background -
+ghl-ui: second	28	scale 1 pixel a cell	frames 496	generations/s 1.018e5	holder shared-tile kernel	background -
+ghl-ui: second	29	scale 1 pixel a cell	frames 491	generations/s 1.094e5	holder shared-tile kernel	background ◟ racing host recursion · 0 s
+ghl-ui: second	30	scale 1 pixel a cell	frames 496	generations/s 9.776e4	holder shared-tile kernel	background -
+ghl-ui: second	31	scale 1 pixel a cell	frames 498	generations/s 9.650e4	holder shared-tile kernel	background -
+ghl-ui: second	32	scale 1 pixel a cell	frames 497	generations/s 9.894e4	holder shared-tile kernel	background -
+ghl-ui: second	33	scale 1 pixel a cell	frames 494	generations/s 1.030e5	holder shared-tile kernel	background -
+ghl-ui: second	34	scale 1 pixel a cell	frames 500	generations/s 1.100e5	holder shared-tile kernel	background -
+ghl-ui: second	35	scale 1 pixel a cell	frames 496	generations/s 9.669e4	holder shared-tile kernel	background -
+ghl-ui: second	36	scale 1 pixel a cell	frames 497	generations/s 9.781e4	holder shared-tile kernel	background -
+ghl-ui: second	37	scale 1 pixel a cell	frames 495	generations/s 9.830e4	holder shared-tile kernel	background -
+ghl-ui: second	38	scale 1 pixel a cell	frames 496	generations/s 1.024e5	holder shared-tile kernel	background -
+ghl-ui: second	39	scale 1 pixel a cell	frames 497	generations/s 1.016e5	holder shared-tile kernel	background -
+sections (median/p99/longest ms): lock 0.013/0.066/0.219 upload 0.065/0.393/1.099 compute 0.004/0.413/1.173 draw 0.069/0.170/0.593 submit 0.301/0.752/3.777 after 0.002/0.012/0.123 poll 0.002/0.065/0.509 lock's wait 0.000/0.001/0.011 texture's wait 1.236/3.119/10.788; on the GPU (median/p99 ms): gather 0.051/0.054 light 0.193/0.315 egui 0.066/0.067 last 0.055/0.076
+the longest gap, 13.611 ms, 15.760 s into the measured stretch: before its work 0.004, lock 0.013 (its wait 0.000), upload 0.234, compute 0.366, draw 0.077, texture's wait 3.919, submit 0.254, after 0.004, poll 0.002, the rest 8.739
+ghl-ui: the window lost the focus
+ghl-ui: the window has the focus

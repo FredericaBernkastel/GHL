@@ -1,0 +1,20 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 00:42:20 ab3-soup2560-old-1 pace-old
+   exit 0; logs: research/logs/2026-12-10/item4/ab3-soup2560-old-1.tsv
+== 00:43:34 ab3-soup2560-new-1 new
+   exit 0; logs: research/logs/2026-12-10/item4/ab3-soup2560-new-1.tsv
+== 00:44:47 ab3-soup2560-new-2 new
+   exit 0; logs: research/logs/2026-12-10/item4/ab3-soup2560-new-2.tsv
+== 00:45:58 ab3-soup2560-old-2 pace-old
+   exit 0; logs: research/logs/2026-12-10/item4/ab3-soup2560-old-2.tsv
+== 00:47:09 ab3-primes-cpu-old pace-old
+   exit 0; generation 100000000 not reached in 60.01 s (generation 20360); 0 reclaims
+== 00:48:13 ab3-primes-gpu-old pace-old
+   exit 0; generation 100000000 not reached in 60.00 s (generation 36652497); 3 reclaims
+== 00:49:16 ab3-primes-cpu-new new
+   exit 0; generation 100000000 not reached in 60.01 s (generation 20401); 0 reclaims
+== 00:50:20 ab3-primes-gpu-new new
+   exit 0; generation 100000000 not reached in 60.00 s (generation 71744627); 78 reclaims
+== 00:51:23 ab3-primes-cpu-trace new
+   exit 0; 30.01 s, generation 10141; 0 reclaims
+== 00:51:57 done

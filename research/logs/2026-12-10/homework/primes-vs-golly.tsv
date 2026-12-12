@@ -1,0 +1,2 @@
+pattern	generations	rule	golly_s	golly_config	ghl_auto_s	ghl_auto_x	state	engines
+golly/Patterns/WireWorld/primes.mc	100000000	WireWorld	21.715895199915394	RuleLoader 2^8	16.269191	1.335	same	Host

@@ -1,0 +1,26 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+== 01:15:15 ab5-run-512 new
+   exit 0; ghl config auto seconds 25.897195 runs 1 engines Host reclaims 2 step 2^8 (no state)
+== 01:15:44 ab5-primes-gpu new
+   exit 0; generation 100000000 not reached in 60.00 s (generation 88715270); 147 reclaims
+== 01:16:48 ab5-primes-gpu-share05 new
+   exit 0; generation 100000000 reached after 59.19 s; 21 reclaims
+== 01:17:51 ab5-primes-gpu-still200 new
+   exit 0; generation 100000000 not reached in 60.00 s (generation 94793665); 189 reclaims
+== 01:18:55 ab5-primes-cpu new
+   exit 0; generation 100000000 not reached in 60.00 s (generation 63782657); 110 reclaims
+== 01:19:58 ab5-primes-gpu-trace new
+   exit 0; 30.00 s, generation 39915377; 62 reclaims
+== 01:20:32 ab5-soup2560-old-1 pace-old
+   exit 0; logs: research/logs/2026-12-10/item4/ab5-soup2560-old-1.tsv
+== 01:21:43 ab5-soup2560-new-1 new
+   exit 0; logs: research/logs/2026-12-10/item4/ab5-soup2560-new-1.tsv
+== 01:22:56 ab5-soup2560-new-2 new
+   exit 0; logs: research/logs/2026-12-10/item4/ab5-soup2560-new-2.tsv
+== 01:24:07 ab5-soup2560-old-2 pace-old
+   exit 0; logs: research/logs/2026-12-10/item4/ab5-soup2560-old-2.tsv
+== 01:25:18 ab5-soup2560-old-3 pace-old
+   exit 0; logs: research/logs/2026-12-10/item4/ab5-soup2560-old-3.tsv
+== 01:26:29 ab5-soup2560-new-3 new
+   exit 0; logs: research/logs/2026-12-10/item4/ab5-soup2560-new-3.tsv
+== 01:27:42 done

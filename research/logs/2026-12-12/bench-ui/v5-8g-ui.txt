@@ -1,0 +1,166 @@
+bench-ui ui: 2026-12-12T07:04:20+06:00; source d536f1d150cf + changes (tree 00669d38011f); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-ui-20261212-070423.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+bench-ui ui 'v5-8g': 143 cases of 60 s at 8192 MB in a 1920x1080 window: about 162 min; logs in research\logs\2026-12-12\bench-ui\v5-8g
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [1/143] c001 ok                             2^ 16.3 = 7.830e+04 in  60.0 s    498 fps  still      72 ms  cpu 241.5 %  gpu 14.1 %  ws 2886 MB  host cells:60  B0124/S025  mortality.rle
+  [2/143] c002 ok                             2^ 15.8 = 5.896e+04 in  60.0 s    243 fps  still     136 ms  cpu 102.0 %  gpu 70.3 %  ws 659 MB  shared-tile kernel:60  B013468/S023  waffle-rake.rle
+  [3/143] c003 ok                             2^ 62.0 = 4.612e+18 in   1.8 s    274 fps  still       6 ms  cpu 152.3 %  gpu 7.5 %  ws 450 MB  host cells:1  B013568/S01  p168-knightship.rle
+  [4/143] c004 ok                             2^ 31.2 = 2.415e+09 in  60.0 s    488 fps  still    7736 ms  cpu 147.0 %  gpu 18.9 %  ws 5939 MB  host recursion:56,shared-tile kernel:4  B017/S01  binary-counter-and-iterated-log-gun.rle
+  [5/143] c005 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B02346/S023  knightwise-linear-replicator.rle
+  [6/143] c006 ok                             2^ 17.8 = 2.288e+05 in  60.0 s    492 fps  still     442 ms  cpu 267.3 %  gpu 17.8 %  ws 2075 MB  host cells:60  B026/S1  b026s1-unidimensional-spaceships.rle
+  [7/143] c007 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 423 MB    B13/S024V  fredkin-neumann.rle
+  [8/143] c008 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B13/S13V  replicator-neumann.rle
+  [9/143] c009 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B135/S0246H  fredkin-hexagonal.rle
+  [10/143] c010 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B135/S135H  replicator-hexagonal.rle
+  [11/143] c011 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B1357/S02468  fredkin.rle
+  [12/143] c012 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B1357/S1357  replicator.rle
+  [13/143] c013 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    B2/S23V  von-neumann-merge.rle
+  [14/143] c014 ok                             2^ 22.8 = 7.367e+06 in  60.0 s    485 fps  still      94 ms  cpu 192.9 %  gpu 76.2 %  ws 2860 MB  shared-tile kernel:60  B3/S23  oscillator-stamp-collection-31January2023.rle
+  [15/143] c015 ok                             2^ 62.0 = 4.612e+18 in  30.9 s    480 fps  still    3546 ms  cpu 165.8 %  gpu 25.0 %  ws 2730 MB  host recursion:27,shared-tile kernel:3  B3/S23  high-bandwidth-telegraph.rle
+  [16/143] c016 ok                             2^ 62.0 = 4.612e+18 in   7.1 s    492 fps  still    1616 ms  cpu 176.7 %  gpu 15.9 %  ws 800 MB  host recursion:7  B3/S23  demonoid-c512-hashlife-friendly.mc
+  [17/143] c017 ok                             2^ 62.0 = 4.612e+18 in   0.4 s      0 fps  still       0 ms  cpu 134.5 %  gpu 0.0 %  ws 452 MB    B3/S23  ordovician-radiation.rle
+  [18/143] c018 ok                             2^ 62.0 = 4.612e+18 in   7.7 s    450 fps  still     574 ms  cpu 165.9 %  gpu 15.8 %  ws 653 MB  host recursion:7  B3/S23  metapixel-p216-gun.mc
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+  [19/143] c019 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 440 MB    B3/S23  c4-diagonal.rle
+  [20/143] c020 ok                             2^ 62.0 = 4.612e+18 in   1.1 s    451 fps  still      24 ms  cpu 125.3 %  gpu 1.0 %  ws 465 MB  host recursion:1  B3/S23  7-in-a-row-Cordership-V-gun.rle
+  [21/143] c021 ok                             2^ 62.0 = 4.612e+18 in   0.8 s      0 fps  still       0 ms  cpu 137.1 %  gpu 1.0 %  ws 465 MB    B3/S23  slide-breeder.rle
+awake: injected input is counted again
+  [22/143] c022 ok                             2^ 17.6 = 1.993e+05 in  60.0 s    178 fps  still     107 ms  cpu 134.6 %  gpu 93.6 %  ws 3965 MB  shared-tile kernel:60  B3/S45678  coral.rle
+  [23/143] c023 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    B34/S34  34-oscillators.rle
+  [24/143] c024 ok                             2^ 28.1 = 2.933e+08 in  60.0 s    499 fps  still     694 ms  cpu 239.7 %  gpu 14.8 %  ws 4473 MB  host cells:60  B345/S5  white-whale.rle
+  [25/143] c025 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 424 MB    B34568/S15678  spiral-growth.rle
+  [26/143] c026 ok                             2^ 62.0 = 4.612e+18 in   0.8 s      0 fps  still       0 ms  cpu 153.6 %  gpu 1.0 %  ws 449 MB    B3457/S4568  gems-c5648-spaceship.rle
+  [27/143] c027 ok                             2^ 16.5 = 9.110e+04 in  60.0 s     95 fps  still     140 ms  cpu 139.8 %  gpu 93.8 %  ws 5165 MB  shared-tile kernel:60  B3578/S23  b3578s23-failed-2d-replicator.rle
+  [28/143] c028 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 423 MB    B3578/S23  b3578s23-2d-replicator.rle
+  [29/143] c029 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B36/S23  highlife-c98o-spaceship-p1728-gun.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+  [30/143] c030 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    B36/S23  HighLife-replicator-spaceship.rle
+awake: injected input is counted again
+  [31/143] c031 ok                             2^ 36.5 = 9.888e+10 in  60.0 s    499 fps  still   19512 ms  cpu 167.7 %  gpu 14.1 %  ws 5672 MB  host recursion:60  B36/S245  sqrt-replicator.rle
+  [32/143] c032 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 424 MB    B3678/S34678  Day-and-Night-gun-and-antigun.rle
+  [33/143] c033 ok                             2^ 62.0 = 4.612e+18 in   0.4 s      0 fps  still       0 ms  cpu 131.1 %  gpu 13.0 %  ws 448 MB    B368/S245  enterprise-gun.rle
+  [34/143] c034 ok                             2^ 62.0 = 4.612e+18 in   6.7 s    447 fps  still     400 ms  cpu 149.2 %  gpu 13.9 %  ws 761 MB  host recursion:6  B368/S245  breeder2.rle
+  [35/143] c035 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B368/S245  growing-ship.rle
+  [36/143] c036 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    B37/S23  drylife-p480-rake-gun.rle
+  [37/143] c037 ok                             2^ 62.0 = 4.612e+18 in  17.3 s    492 fps  still    2100 ms  cpu 146.3 %  gpu 14.9 %  ws 448 MB  host recursion:17  B38/S23  pedestrian-life-oblique-rake-gun.rle
+  [38/143] c038 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 424 MB    Banks-I  Banks-I-demo.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+  [39/143] c039 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    Banks-I  Banks-I-demo.rle
+awake: injected input is counted again
+  [40/143] c040 ok                             2^ 36.0 = 6.872e+10 in  60.0 s    500 fps  still   23945 ms  cpu 150.7 %  gpu 14.8 %  ws 5551 MB  host recursion:60  Banks-II  Banks-II-demo.rle
+  [41/143] c041 ok                             2^ 40.0 = 1.100e+12 in  60.0 s    500 fps  still   17998 ms  cpu 153.7 %  gpu 14.8 %  ws 5972 MB  host recursion:60  Banks-III  Banks-III-demo.rle
+  [42/143] c042 ok                             2^ 40.0 = 1.100e+12 in  60.0 s    500 fps  still   17941 ms  cpu 150.6 %  gpu 15.1 %  ws 5968 MB  host recursion:60  Banks-III  Banks-III-demo.rle
+  [43/143] c043 ok                             2^ 62.0 = 4.612e+18 in   1.1 s    454 fps  still     124 ms  cpu 170.0 %  gpu 8.5 %  ws 853 MB  host recursion:1  Banks-IV  Banks-IV-constructor.rle
+  [44/143] c044 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 427 MB    Banks-IV  Banks-IV-demo.rle
+  [45/143] c045 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 122.7 %  gpu 6.0 %  ws 454 MB    Blocks_and_Walls  Block Mover.rle
+  [46/143] c046 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 124.4 %  gpu 4.0 %  ws 454 MB    Blocks_and_Walls  Omniperiodicity.rle
+  [47/143] c047 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 106.2 %  gpu 0.0 %  ws 453 MB    Blocks_and_Walls  Generic Detector.rle
+  [48/143] c048 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 117.8 %  gpu 0.0 %  ws 455 MB    Blocks_and_Walls  RudimentaryHeadDetector.rle
+  [49/143] c049 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 129.1 %  gpu 0.0 %  ws 454 MB    Blocks_and_Walls  Evade Blocker.rle
+  [50/143] c050 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    Byl-Loop  Byl-Loop.rle
+  [51/143] c051 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    Chou-Reggia-1  Chou-Reggia-Loop-1.rle
+  [52/143] c052 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    Chou-Reggia-2  Chou-Reggia-Loop-2.rle
+  [53/143] c053 ok                             2^ 21.1 = 2.298e+06 in  60.0 s    497 fps  still       9 ms  cpu 190.8 %  gpu 74.0 %  ws 2511 MB  shared-tile kernel:60  Circle  circle-generator.rle
+  [54/143] c054 ok                             2^ 62.0 = 4.612e+18 in   0.4 s      0 fps  still       0 ms  cpu 142.3 %  gpu 1.0 %  ws 516 MB    Codd  decoder-4bit-demo.rle
+  [55/143] c055 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu 134.9 %  gpu 11.0 %  ws 539 MB    Codd  golly-constructor.rle
+  [56/143] c056 ok                             2^ 39.0 = 5.448e+11 in  60.0 s    499 fps  still   14800 ms  cpu 150.3 %  gpu 18.6 %  ws 6408 MB  host recursion:60  Codd  echo-switch-demo.rle
+  [57/143] c057 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    Codd  tape-reader-demo.rle
+  [58/143] c058 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 427 MB    Codd  crossover-unidir-demo.rle
+  [59/143] c059 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 428 MB    Codd  echo-discriminator.rle
+  [60/143] c060 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 427 MB    Codd  sheathing-problems.rle
+  [61/143] c061 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    Codd  construction-arm-demo.rle
+  [62/143] c062 ok                             2^ 62.0 = 4.612e+18 in   0.9 s      0 fps  still       0 ms  cpu 156.2 %  gpu 17.0 %  ws 466 MB    Codd2  Goucher-replicator.mc
+  [63/143] c063 ok                             2^ 32.3 = 5.400e+09 in  60.0 s    500 fps  still    4728 ms  cpu 155.6 %  gpu 17.6 %  ws 4736 MB  host recursion:60  Devore  Devore-rep.rle
+  [64/143] c064 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    Devore  Devore-body.rle
+  [65/143] c065 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 428 MB    Devore  crossover.rle
+  [66/143] c066 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 427 MB    Devore  discriminator.rle
+  [67/143] c067 ok                             2^ 16.7 = 1.067e+05 in  60.0 s    110 fps  still     219 ms  cpu 135.4 %  gpu 94.3 %  ws 4839 MB  shared-tile kernel:60  Evoloop  Evoloop.rle
+  [68/143] c068 ok                             2^ 22.4 = 5.615e+06 in  60.0 s    478 fps  still      45 ms  cpu 172.5 %  gpu 83.1 %  ws 2579 MB  shared-tile kernel:60  Evoloop-finite  Evoloop-finite.rle
+  [69/143] c069 ok                             2^ 25.0 = 3.349e+07 in  60.0 s    500 fps  still    7822 ms  cpu 191.9 %  gpu 53.7 %  ws 5596 MB  shared-tile kernel:60  HPP  HPP-demo.rle
+  [70/143] c070 ok                             2^ 62.0 = 4.612e+18 in   0.8 s      0 fps  still       0 ms  cpu 118.3 %  gpu 14.0 %  ws 452 MB    HPP  HPP-demo-small.rle
+  [71/143] c071 ok                             2^ 62.0 = 4.612e+18 in   1.5 s    314 fps  still      50 ms  cpu 135.1 %  gpu 6.5 %  ws 451 MB  host recursion:1  Langtons-Loops  Langtons-Loops.rle
+  [72/143] c072 ok                             2^ 62.0 = 4.612e+18 in   0.4 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 553 MB    LifeHistory  Herschel-conduits.rle
+  [73/143] c073 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 557 MB    LifeHistory  two-glider-collisions-lh.rle
+  [74/143] c074 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    Perrier  Perrier-Parenthesis-Checker.rle
+  [75/143] c075 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 425 MB    Perrier  Perrier-Loop.rle
+  [76/143] c076 ok                             2^ 16.6 = 1.028e+05 in  60.0 s    104 fps  still      79 ms  cpu 118.6 %  gpu 94.7 %  ws 4227 MB  shared-tile kernel:60  SDSR-Loop  SDSR-Loop.rle
+  [77/143] c077 ok                             2^ 62.0 = 4.612e+18 in   2.5 s    398 fps  still     128 ms  cpu 156.7 %  gpu 9.0 %  ws 505 MB  host recursion:2  Tempesti  Tempesti-Loop.rle
+  [78/143] c078 ok                             2^ 28.4 = 3.659e+08 in  60.0 s    499 fps  still    9686 ms  cpu 169.4 %  gpu 23.3 %  ws 3913 MB  host recursion:60  WireWorld  primes.mc
+  [79/143] c079 ok                             2^ 28.6 = 3.956e+08 in  60.0 s    498 fps  still    9218 ms  cpu 167.9 %  gpu 23.7 %  ws 4055 MB  host recursion:60  WireWorldMarked  MarkedPrimesComputer.rle
+  [80/143] c080 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 428 MB    Worm-1040512  worm-1040512.rle
+  [81/143] c081 ok                             2^ 26.1 = 7.079e+07 in  60.0 s    500 fps  still    6542 ms  cpu 159.9 %  gpu 14.7 %  ws 4849 MB  host recursion:57,host cells:3  Worm-1042015  worm-1042015.rle
+  [82/143] c082 ok                             2^ 26.4 = 8.983e+07 in  60.0 s    500 fps  still    8318 ms  cpu 156.1 %  gpu 15.1 %  ws 5106 MB  host recursion:58,host cells:2  Worm-1042020  worm-1042020.rle
+  [83/143] c083 ok                             2^ 35.5 = 5.005e+10 in  60.0 s    500 fps  still    9644 ms  cpu 150.3 %  gpu 14.8 %  ws 6533 MB  host recursion:60  Worm-1252121  worm-1252121.rle
+  [84/143] c084 ok                             2^ 35.5 = 5.000e+10 in  60.0 s    500 fps  still   11488 ms  cpu 152.3 %  gpu 15.1 %  ws 6566 MB  host recursion:60  Worm-1525115  worm-1525115.rle
+  [85/143] c085 ok                             2^ 62.0 = 4.612e+18 in  14.3 s    475 fps  still     691 ms  cpu 153.6 %  gpu 16.8 %  ws 1753 MB  host recursion:14  WWEJ3  WWEJ3HaymanizerBuilder3.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [86/143] c086 ok                             2^ 23.7 = 1.358e+07 in  60.0 s    500 fps  still    7254 ms  cpu 151.8 %  gpu 17.1 %  ws 3672 MB  host recursion:60  WWEJ3  WWEJ3HaymanizerReplicator2.rle
+  [87/143] c087 ok                             2^ 62.0 = 4.612e+18 in  28.4 s    491 fps  still    3424 ms  cpu 156.9 %  gpu 17.5 %  ws 2514 MB  host recursion:28  WWEJ3  WWEJ3HaymanizerTranslator.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+  [88/143] c088 ok                             2^ 62.0 = 4.612e+18 in   3.3 s    455 fps  still     414 ms  cpu 172.6 %  gpu 11.3 %  ws 611 MB  host recursion:3  WWEJ3  WWEJ3HaymanizerBuilder2.rle
+  [89/143] c089 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu 168.8 %  gpu 82.0 %  ws 462 MB    WWEJ3  WWEJ3test.rle
+awake: injected input is counted again
+  [90/143] c090 ok                             2^ 27.2 = 1.531e+08 in  60.0 s    458 fps  still    7000 ms  cpu 158.9 %  gpu 23.4 %  ws 5291 MB  host recursion:60  WWEJ3  WWEJ3HaymanizerReplicator7.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [91/143] c091 ok                             2^ 31.0 = 2.213e+09 in  60.0 s    497 fps  still    6198 ms  cpu 159.3 %  gpu 17.1 %  ws 4960 MB  host recursion:60  WWEJ3  WWEJ3HaymanizerReplicator1.rle
+  [92/143] c092 ok                             2^ 62.0 = 4.612e+18 in   1.4 s    297 fps  still      38 ms  cpu 133.2 %  gpu 50.5 %  ws 460 MB  host recursion:1  WWEJ3  WWEJ3stuff.rle
+  [93/143] c093 ok                             2^ 28.9 = 5.066e+08 in  60.0 s    494 fps  still      52 ms  cpu 228.2 %  gpu 21.7 %  ws 4000 MB  host cells:60  AbsoluteTurmite_0N21S10E00S01W11N2  AlienCounter.rle
+  [94/143] c094 ok                             2^ 62.0 = 4.612e+18 in  28.5 s    490 fps  still    5016 ms  cpu 149.0 %  gpu 14.8 %  ws 2763 MB  host recursion:28  AbsoluteTurmite_0S11W11E21S21W00N0  Perfectionist.rle
+  [95/143] c095 ok                             2^ 25.0 = 3.327e+07 in  60.0 s    500 fps  still   18341 ms  cpu 151.7 %  gpu 14.7 %  ws 5279 MB  host recursion:60  AbsoluteTurmite_1N10S11S30N21W01N11S20E1  Highway2074575.rle
+  [96/143] c096 ok                             2^ 14.6 = 2.562e+04 in  60.1 s     38 fps  still     442 ms  cpu 112.6 %  gpu 91.3 %  ws 4605 MB  shared-tile kernel:60  Ed-rep  Ed-rep.rle
+  [97/143] c097 ok                             2^ 62.0 = 4.612e+18 in   1.4 s    342 fps  still      44 ms  cpu 142.6 %  gpu 21.5 %  ws 455 MB  host recursion:1  Langtons-Ant  golly-ants.rle
+  [98/143] c098 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 431 MB    Langtons-Ant  Langtons-Ant.rle
+  [99/143] c099 ok                             2^ 28.2 = 3.112e+08 in  60.0 s    474 fps  still      13 ms  cpu 216.6 %  gpu 25.8 %  ws 4623 MB  host cells:60  LangtonsAnt_LLRR  LangtonsAnt_LLRR.rle
+  [100/143] c100 ok                             2^ 14.7 = 2.612e+04 in  60.1 s     36 fps  still     275 ms  cpu 108.1 %  gpu 96.5 %  ws 6043 MB  shared-tile kernel:60  LifeOnTheEdge  life-on-the-edge.rle
+  [101/143] c101 ok                             2^ 14.4 = 2.126e+04 in  60.1 s     71 fps  still    5508 ms  cpu 109.8 %  gpu 89.8 %  ws 6488 MB  shared-tile kernel:60  LifeOnTheSlope  life-on-the-slope.rle
+  [102/143] c102 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 430 MB    SMOSMOSMOSMOS_Rule  smosmosmosmos.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+  [103/143] c103 ok                             2^ 62.0 = 4.612e+18 in   0.7 s      0 fps  still       0 ms  cpu 121.8 %  gpu 1.0 %  ws 453 MB    SoManyShips2  so-many-ships-2.rle
+awake: injected input is counted again
+  [104/143] c104 ok                             2^ 37.0 = 1.374e+11 in  60.0 s    499 fps  still   16682 ms  cpu 150.1 %  gpu 14.0 %  ws 4819 MB  host recursion:60  TriRep  triangular-replicator-turmite.rle
+  [105/143] c105 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    TriTurmite_120010  TriangularAnt_period92.rle
+  [106/143] c106 ok                             2^ 28.2 = 3.182e+08 in  60.0 s    467 fps  still      18 ms  cpu 219.2 %  gpu 27.2 %  ws 3879 MB  host cells:60  TriTurmite_120010  TriangularLangtonsAnt.rle
+  [107/143] c107 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 426 MB    Turmite_1202822111121111812a0281282  Extinction.rle
+  [108/143] c108 ok                             2^ 62.0 = 4.612e+18 in   0.9 s      0 fps  still       0 ms  cpu 161.7 %  gpu 1.0 %  ws 514 MB    Turmite_121181121020  WormTrails.rle
+  [109/143] c109 ok                             2^ 28.5 = 3.891e+08 in  60.0 s    476 fps  still    4268 ms  cpu 225.4 %  gpu 24.3 %  ws 5084 MB  host cells:60  Turmite_180121020081  ComputerArt.rle
+  [110/143] c110 ok                             2^ 34.6 = 2.640e+10 in  60.0 s    500 fps  still   15074 ms  cpu 150.4 %  gpu 14.8 %  ws 6325 MB  host recursion:60  Turmite_181181121010  FibonacciSpiral.rle
+  [111/143] c111 ok                             2^ 28.4 = 3.641e+08 in  60.0 s    467 fps  still      17 ms  cpu 226.8 %  gpu 25.4 %  ws 4174 MB  host cells:60  Turmite_611000000000000000000126000000000000000000142422582612000000313042183223313144245346243124284314000000000143125285315000000000343126286316000000000  DragonCurve.rle
+  [112/143] c112 ok                             2^ 62.0 = 4.612e+18 in   1.1 s    453 fps  still     185 ms  cpu 129.8 %  gpu 1.0 %  ws 461 MB  host recursion:1  Hutton32  deprecated stuff.rle
+awake: injected input is not counted (in front: 'GHL', of higher integrity?): the power requests alone keep the display on
+  [113/143] c113 ok                             2^ 62.0 = 4.612e+18 in   6.3 s    438 fps  still     208 ms  cpu 279.6 %  gpu 14.3 %  ws 595 MB  host cells:5,host recursion:1  Hutton32  16x16 movie.mc
+  [114/143] c114 ok                             2^ 62.0 = 4.612e+18 in   0.8 s      0 fps  still       0 ms  cpu 162.7 %  gpu 15.0 %  ws 458 MB    Hutton32  hutton32_8bit_counter_old.rle
+  [115/143] c115 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 459 MB    Hutton32  cpu.mc
+awake: injected input is counted again
+  [116/143] c116 ok                             2^ 21.0 = 2.065e+06 in  60.0 s    496 fps  still     100 ms  cpu 186.8 %  gpu 75.4 %  ws 4301 MB  shared-tile kernel:60  Hutton32  Boustrophedon-replicator.rle
+  [117/143] c117 ok                             2^ 24.0 = 1.722e+07 in  60.0 s    494 fps  still      24 ms  cpu 185.1 %  gpu 73.6 %  ws 3823 MB  shared-tile kernel:60  Hutton32  squares.rle
+  [118/143] c118 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 459 MB    Hutton32  cpu-2.mc
+  [119/143] c119 ok                             2^ 19.6 = 7.856e+05 in  60.0 s    489 fps  still      24 ms  cpu 196.4 %  gpu 76.8 %  ws 3950 MB  shared-tile kernel:60  Hutton32  Hutton-replicator.rle
+  [120/143] c120 ok                             2^ 62.0 = 4.612e+18 in  37.1 s    484 fps  still      76 ms  cpu 182.6 %  gpu 78.7 %  ws 2200 MB  shared-tile kernel:36,host recursion:1  Hutton32b  32x32 movie.mc
+  [121/143] c121 ok                             2^ 62.0 = 4.612e+18 in   0.5 s      0 fps  still       0 ms  cpu 139.7 %  gpu 0.0 %  ws 483 MB    Hutton32b  hutton32b_8bit_counter.rle
+  [122/143] c122 ok                             2^ 12.5 = 5.727e+03 in  60.0 s    447 fps  still    1046 ms  cpu 269.7 %  gpu 17.7 %  ws 5320 MB  host cells:60  Hutton32b  lotr1.ANSI-1M.rle
+  [123/143] c123 ok                             2^ 62.0 = 4.612e+18 in   0.9 s      0 fps  still       0 ms  cpu 118.1 %  gpu 1.0 %  ws 482 MB    Hutton32b  Segmented ROM (256k).mc
+  [124/143] c124 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu 120.8 %  gpu 0.0 %  ws 486 MB    Hutton32b  component-basis.rle
+  [125/143] c125 ok                             2^ 62.0 = 4.612e+18 in   3.1 s    460 fps  still     311 ms  cpu 173.7 %  gpu 56.0 %  ws 649 MB  shared-tile kernel:2,host recursion:1  Hutton32b  lotr1.PPMd-244K.rle
+  [126/143] c126 ok                             2^ 62.0 = 4.612e+18 in   0.5 s      0 fps  still       0 ms  cpu 140.0 %  gpu 1.0 %  ws 483 MB    Hutton32b  advanced counter v2 (synchronous ver.).rle
+  [127/143] c127 ok                             2^ 62.0 = 4.612e+18 in   0.4 s      0 fps  still       0 ms  cpu 151.5 %  gpu 2.0 %  ws 556 MB    Hutton32b  serial display (32x32).mc
+  [128/143] c128 ok                             2^ 29.4 = 6.859e+08 in  60.0 s    499 fps  still    7479 ms  cpu 211.9 %  gpu 17.4 %  ws 4757 MB  host cells:34,host recursion:26  JvN29  sphinx-spark.mc
+  [129/143] c129 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 131.6 %  gpu 1.0 %  ws 482 MB    JvN29  serial-parallel.mc
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [130/143] c130 ok                             2^ 32.8 = 7.308e+09 in  60.0 s    500 fps  still    8700 ms  cpu 158.7 %  gpu 17.9 %  ws 5583 MB  host recursion:60  JvN29  sphinx-midpoint.mc
+  [131/143] c131 ok                             2^ 20.7 = 1.667e+06 in  60.0 s    500 fps  still    6434 ms  cpu 174.5 %  gpu 18.2 %  ws 4068 MB  host recursion:60  JvN29  JvN-loop-replicator.rle
+  [132/143] c132 ok                             2^ 62.0 = 4.612e+18 in  28.4 s    489 fps  still      46 ms  cpu 195.4 %  gpu 68.3 %  ws 2231 MB  shared-tile kernel:28  JvN29  partial-constructor.mc
+  [133/143] c133 ok                             2^ 33.8 = 1.532e+10 in  60.0 s    500 fps  still    6080 ms  cpu 162.8 %  gpu 18.4 %  ws 5133 MB  host recursion:60  JvN29  sphinx.mc
+  [134/143] c134 ok                             2^ 18.8 = 4.506e+05 in  60.0 s    444 fps  still      47 ms  cpu 294.0 %  gpu 17.2 %  ws 2303 MB  host cells:60  JvN29  small-JvN-self-replicator.rle
+  [135/143] c135 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 114.3 %  gpu 1.0 %  ws 482 MB    JvN29  read-arm-demo.rle
+  [136/143] c136 ok                             2^ 33.0 = 8.745e+09 in  60.0 s    500 fps  still   12191 ms  cpu 165.8 %  gpu 17.4 %  ws 5380 MB  host recursion:52,host cells:8  Nobili32  NP-mutation.rle
+  [137/143] c137 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu 142.5 %  gpu 9.0 %  ws 483 MB    Nobili32  xor.mc
+  [138/143] c138 ok                             2^ 34.0 = 1.718e+10 in  60.0 s    500 fps  still   17520 ms  cpu 153.0 %  gpu 17.8 %  ws 5643 MB  host recursion:60  Nobili32  NP-replicator.rle
+  [139/143] c139 ok                             2^ 62.0 = 4.612e+18 in   0.1 s      0 fps  still       0 ms  cpu 151.2 %  gpu 4.0 %  ws 483 MB    Nobili32  4bit.mc
+  [140/143] c140 ok                             2^ 32.0 = 4.198e+09 in  60.0 s    499 fps  still   15332 ms  cpu 159.8 %  gpu 18.0 %  ws 5053 MB  host recursion:60  Nobili32  codon4-auto-retract.rle
+  [141/143] c141 ok                             2^ 32.4 = 5.524e+09 in  60.0 s    499 fps  still   10960 ms  cpu 160.3 %  gpu 18.2 %  ws 5674 MB  host recursion:60  Nobili32  codon5-auto-retract.rle
+  [142/143] c142 ok                             2^ 32.3 = 5.365e+09 in  60.0 s    500 fps  still   17240 ms  cpu 158.2 %  gpu 17.4 %  ws 5960 MB  host recursion:59,host cells:1  Nobili32  N-compressed-replicator.rle
+  [143/143] c143 ok                             2^ 62.0 = 4.612e+18 in   0.0 s      0 fps  still       0 ms  cpu 145.2 %  gpu 1.0 %  ws 484 MB    Nobili32  construction-arm-demo.rle

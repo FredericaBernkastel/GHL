@@ -1,0 +1,223 @@
+{
+ "kind": "ui",
+ "command": [
+  "research/tools/bench_ui.py",
+  "ui",
+  "--label",
+  "double",
+  "--only",
+  "^c(113|018|097|078|015|079|131|136|016)$"
+ ],
+ "settings": {
+  "seconds": 60,
+  "memory_mb": 512,
+  "size": "1920x1080",
+  "suite": "research\\tools\\bench_ui.tsv",
+  "only": "^c(113|018|097|078|015|079|131|136|016)$",
+  "jobs": 2,
+  "force": false
+ },
+ "time": {
+  "unix": 1797016433.62,
+  "local": "2026-12-12T01:13:53+06:00",
+  "utc": "2026-12-11T19:13:53+00:00"
+ },
+ "source": {
+  "commit": "d536f1d150cf2308e9497863c561a7205440b2f1",
+  "branch": "master",
+  "commit_time": "2026-12-10T03:14:20+06:00",
+  "commit_subject": "update README.md",
+  "commit_tree": "dd497b08e523f355d372b90066c2faad8163f743",
+  "changed_files": 50,
+  "untracked_files": 10,
+  "dirty": true,
+  "working_tree": "da5d82f276b153954d817748fc106fa18b58b78e",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ghl/examples/run.rs",
+   "ghl/src/chase.rs",
+   "ghl/src/cpu/hl.rs",
+   "ghl/src/cpu/reclaim.rs",
+   "ghl/src/gpu/frames.rs",
+   "ghl/src/lib.rs",
+   "ghl/src/live.rs",
+   "ghl/src/query.rs",
+   "ghl/src/tuning.rs",
+   "ghl/src/universe.rs",
+   "ghl/tests/api.rs",
+   "ghl/tests/frames.rs",
+   "ghl/tests/interactive.rs",
+   "ghl/tests/latency.rs",
+   "ghl/tests/overrides.rs",
+   "ghl/tests/session.rs",
+   "implementation.md",
+   "ui/spec.html",
+   "ui/src/app/mod.rs",
+   "ui/src/app/open.rs",
+   "ui/src/app/pages.rs",
+   "ui/src/app/run.rs",
+   "ui/src/app/saver.rs",
+   "ui/src/app/scene.rs",
+   "ui/src/app/values.rs",
+   "ui/src/compose/chrome.rs",
+   "ui/src/compose/gpu.rs",
+   "ui/src/compose/theme.rs",
+   "ui/src/layout.rs",
+   "ui/src/main.rs",
+   "ui/src/platform.rs",
+   "ui/src/settings.rs",
+   "ui/tests/common/gpu.rs",
+   "ui/tests/frame.rs",
+   "ui/tests/layout.rs",
+   "ui/tests/scale.rs",
+   "ui/tests/snapshots/drawer_away.png",
+   "ui/tests/snapshots/drawer_last_step.png",
+   "ui/tests/snapshots/hints.png",
+   "ui/tests/snapshots/menu_view.png",
+   "ui/tests/snapshots/panel_hover.png",
+   "ui/tests/snapshots/refusal.png",
+   "ui/tests/snapshots/settings_engines.png",
+   "ui/tests/snapshots/settings_light.png",
+   "ui/tests/snapshots/settings_readout.png",
+   "ui/tests/snapshots/small_640x360.png",
+   "ui/tests/snapshots/start_1920x1080.png",
+   "ui/tests/snapshots/tip_play.png",
+   "ui/tests/snapshots/toolbar_cursor_on.png",
+   "ui/tests/transport.rs",
+   "ghl/examples/playbench.rs",
+   "ghl/src/race.rs",
+   "research/logs/2026-12-10/",
+   "research/logs/2026-12-11/",
+   "research/logs/2026-12-12/",
+   "research/tools/awake.py",
+   "research/tools/bench_ui.py",
+   "research/tools/bench_ui.tsv",
+   "research/tools/machine.py",
+   "scheduling.md"
+  ]
+ },
+ "programs": {
+  "ghl-ui": {
+   "path": "C:\\git\\rust\\hutton32-gpu\\ui\\target\\release\\ghl-ui.exe",
+   "bytes": 20356096,
+   "modified": "2026-12-12T00:54:32+06:00",
+   "sha256": "a77c076c086897d6eb4e7ad677495b74cf69fbf4545a2136ef63ace12e8ca1b1"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 389
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

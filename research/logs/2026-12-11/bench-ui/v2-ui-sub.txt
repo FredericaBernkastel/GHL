@@ -1,0 +1,17 @@
+bench-ui ui: 2026-12-12T00:16:18+06:00; source d536f1d150cf + changes (tree ca2fd77fba42); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-ui-20261212-001622.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+bench-ui ui 'v2': 10 cases of 60 s at 512 MB in a 1920x1080 window: about 11 min; logs in research\logs\2026-12-12\bench-ui\v2
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+  [1/10] c012 ok                             2^ 62.0 = 4.612e+18 in   0.3 s      0 fps  still       0 ms  cpu  %  gpu  %  ws 0 MB    B1357/S1357  replicator.rle
+  [2/10] c018 ok                             2^ 62.0 = 4.612e+18 in   9.5 s    444 fps  still    3702 ms  cpu 168.7 %  gpu 16.2 %  ws 614 MB  host recursion:9  B3/S23  metapixel-p216-gun.mc
+  [3/10] c020 ok                             2^ 62.0 = 4.612e+18 in   5.4 s    418 fps  still      16 ms  cpu 144.1 %  gpu 61.2 %  ws 489 MB  shared-tile kernel:5  B3/S23  7-in-a-row-Cordership-V-gun.rle
+  [4/10] c054 ok                             2^ 62.0 = 4.612e+18 in   0.2 s      0 fps  still       0 ms  cpu 143.6 %  gpu 1.0 %  ws 450 MB    Codd  decoder-4bit-demo.rle
+awake: injected input is counted again
+  [5/10] c078 ok                             2^ 26.5 = 9.487e+07 in  60.0 s    492 fps  still   27211 ms  cpu 167.5 %  gpu 24.0 %  ws 643 MB  host recursion:60  WireWorld  primes.mc
+  [6/10] c097 ok                             2^ 62.0 = 4.612e+18 in   4.1 s    416 fps  still     108 ms  cpu 224.6 %  gpu 16.0 %  ws 466 MB  host cells:2,host recursion:2  Langtons-Ant  golly-ants.rle
+  [7/10] c113 ok                             2^ 62.0 = 4.612e+18 in   3.7 s    340 fps  still     576 ms  cpu 190.1 %  gpu 15.0 %  ws 552 MB  host recursion:3  Hutton32  16x16 movie.mc
+  [8/10] c126 ok                             2^ 62.0 = 4.612e+18 in   9.5 s    437 fps  still     217 ms  cpu 123.7 %  gpu 54.4 %  ws 496 MB  shared-tile kernel:9  Hutton32b  advanced counter v2 (synchronous ver.).rle
+  [9/10] c131 ok                             2^ 16.4 = 8.922e+04 in  60.0 s    495 fps  still   30135 ms  cpu 155.7 %  gpu 17.0 %  ws 841 MB  host recursion:60  JvN29  JvN-loop-replicator.rle
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+  [10/10] c136 ok                             2^ 28.8 = 4.528e+08 in  60.0 s    496 fps  still   23747 ms  cpu 164.6 %  gpu 17.6 %  ws 793 MB  host recursion:60  Nobili32  NP-mutation.rle

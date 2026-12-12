@@ -1,0 +1,18 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797026864.576798	0	high-bandwidth-telegraph.rle	B3/S23	1920x1080	2^3 cells a pixel	10433x2413
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	0	0.3073
+ghl-ui: bench-milestone	1	0.3073
+ghl-ui: bench-milestone	2	0.3073
+ghl-ui: bench-milestone	3	0.3073
+ghl-ui: bench-milestone	4	0.3073
+ghl-ui: bench-milestone	5	0.3073
+ghl-ui: bench-milestone	6	0.3073
+ghl-ui: bench-milestone	7	0.3073
+ghl-ui: bench-milestone	8	0.3073
+ghl-ui: bench-milestone	9	0.3073
+ghl-ui: bench-milestone	10	0.3073
+ghl-ui: bench-milestone	11	0.3073
+ghl: GPU engine disabled after an error: the GPU device was lost; the universe went back from generation 11489 to 128, the last state the host held
+ghl-ui: the surface took its configuration at try 4 (Failed to wait for GPU to come idle before reconfiguring the Surface)

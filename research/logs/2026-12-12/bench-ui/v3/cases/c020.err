@@ -1,0 +1,75 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797014438.330874	0	7-in-a-row-Cordership-V-gun.rle	B3/S23	1920x1080	2^2 cells a pixel	2325x2210
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2417
+ghl-ui: bench-milestone	1	0.2417
+ghl-ui: bench-milestone	2	0.2417
+ghl-ui: bench-milestone	3	0.2417
+ghl-ui: bench-milestone	4	0.2417
+ghl-ui: bench-milestone	5	0.2417
+ghl-ui: bench-milestone	6	0.2417
+ghl-ui: bench-milestone	7	0.2417
+ghl-ui: bench-milestone	8	0.2417
+ghl-ui: bench-milestone	9	0.2417
+ghl-ui: bench-milestone	10	0.2417
+ghl-ui: bench-milestone	11	0.2417
+ghl-ui: bench-milestone	12	0.2417
+ghl-ui: bench-milestone	13	0.2417
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	14	0.2961
+ghl-ui: bench-milestone	15	0.4433
+ghl-ui: bench-milestone	16	0.8564
+ghl-ui: bench-second	1.0012	89848	203	84.788	84.788	shared-tile kernel	2^2 cells a pixel	◜ racing host recursion · 1 s
+ghl-ui: bench-gauges	1.0301	92248	9.9267e4	shared-tile kernel	shared-tile kernel	256	2.233	4,4,2,2,0,0	ready 0.089	35014	27612984	553984	7312064	0	0	0	488410	72286	0	0	0	0	397	Racing { since: Instant { t: 4612424514.622392603s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:1152:0.1154,host cells:214:0.0079,shared-tile kernel:91074:0.7439	challenger:80600:11:10.903
+ghl-ui: bench-milestone	17	1.4133
+ghl-ui: bench-second	2.0014	174104	496	6.474	8.273	shared-tile kernel	2^2 cells a pixel	◜ racing host recursion · 2 s
+ghl-ui: bench-gauges	2.0022	174296	7.6466e4	shared-tile kernel	shared-tile kernel	192	2.321	5,5,3,2,0,0	ready 0.089	35083	71224192	553984	7312064	0	0	0	1131168	141408	0	0	0	0	820	Racing { since: Instant { t: 4612424515.652338603s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:1152:0.1154,host cells:214:0.0079,shared-tile kernel:173090:1.5814	challenger:176136:12:9.862
+ghl-ui: bench-milestone	18	2.1815
+ghl-ui: bench-milestone	19	2.1815
+ghl-ui: bench-milestone	20	2.1815
+ghl-ui: bench-milestone	21	2.1892
+ghl-ui: bench-milestone	22	2.1892
+ghl-ui: bench-milestone	23	2.2012
+ghl-ui: bench-milestone	24	2.2109
+ghl-ui: bench-milestone	25	2.2109
+ghl-ui: bench-milestone	26	2.2209
+ghl-ui: bench-milestone	27	2.2209
+ghl-ui: bench-milestone	28	2.2331
+ghl-ui: bench-milestone	29	2.2450
+ghl-ui: bench-milestone	30	2.2450
+ghl-ui: bench-milestone	31	2.2570
+ghl-ui: bench-milestone	32	2.2570
+ghl-ui: bench-milestone	33	2.2671
+ghl-ui: bench-milestone	34	2.2671
+ghl-ui: bench-milestone	35	2.2810
+ghl-ui: bench-milestone	36	2.2810
+ghl-ui: bench-milestone	37	2.2810
+ghl-ui: bench-milestone	38	2.2810
+ghl-ui: bench-milestone	39	2.2929
+ghl-ui: bench-milestone	40	2.2929
+ghl-ui: bench-milestone	41	2.3051
+ghl-ui: bench-milestone	42	2.3051
+ghl-ui: bench-milestone	43	2.3150
+ghl-ui: bench-milestone	44	2.3150
+ghl-ui: bench-milestone	45	2.3270
+ghl-ui: bench-milestone	46	2.3270
+ghl-ui: bench-milestone	47	2.3368
+ghl-ui: bench-milestone	48	2.3368
+ghl-ui: bench-milestone	49	2.3490
+ghl-ui: bench-milestone	50	2.3490
+ghl-ui: bench-milestone	51	2.3589
+ghl-ui: bench-milestone	52	2.3589
+ghl-ui: bench-milestone	53	2.3709
+ghl-ui: bench-milestone	54	2.3709
+ghl-ui: bench-milestone	55	2.3809
+ghl-ui: bench-milestone	56	2.3809
+ghl-ui: bench-milestone	57	2.3929
+ghl-ui: bench-milestone	58	2.3929
+ghl-ui: bench-milestone	59	2.4048
+ghl-ui: bench-milestone	60	2.4048
+ghl-ui: bench-milestone	61	2.4150
+ghl-ui: bench-milestone	62	2.4268
+ghl-ui: bench-end	2.4268	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.022/0.103/0.295 upload 0.077/0.428/1.082 compute 0.005/0.426/0.728 draw 0.079/0.317/0.766 submit 0.380/0.973/1.480 after 0.003/0.041/0.162 poll 0.002/0.273/0.502 lock's wait 0.000/0.001/0.044 texture's wait 1.080/7.335/19.282; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.109/0.110 egui 0.042/0.042 last 0.031/0.031
+the longest gap, 84.788 ms, 0.139 s into the measured stretch: before its work 81.132, lock 0.021 (its wait 0.000), upload 0.048, compute 0.005, draw 0.065, texture's wait 0.039, submit 1.409, after 0.005, poll 0.243, the rest 1.820
+ghl-ui: the window lost the focus

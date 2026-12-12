@@ -1,0 +1,153 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797006861.721839	0	Segmented ROM (256k).mc	Hutton32b	1920x1080	1 pixel a cell	876x615
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	0	0.2647
+ghl-ui: bench-milestone	1	0.2647
+ghl-ui: bench-milestone	2	0.2647
+ghl-ui: bench-milestone	3	0.2647
+ghl-ui: bench-milestone	4	0.2647
+ghl-ui: bench-milestone	5	0.2647
+ghl-ui: bench-milestone	6	0.2647
+ghl-ui: bench-milestone	7	0.2647
+ghl-ui: bench-milestone	8	0.2647
+ghl-ui: bench-milestone	9	0.2647
+ghl-ui: bench-milestone	10	0.2647
+ghl-ui: bench-milestone	11	0.2647
+ghl-ui: bench-milestone	12	0.2647
+ghl-ui: bench-milestone	13	0.2647
+ghl-ui: bench-milestone	14	0.2647
+ghl-ui: bench-milestone	15	0.2647
+ghl-ui: bench-milestone	16	0.4770
+ghl-ui: bench-milestone	17	0.9371
+ghl-ui: bench-second	1.0011	145281	262	41.424	124.924	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	1.0020	145281	1.6849e5	host recursion	host recursion	4096	1.680	0,0,0,0,0,0	ready 0.137	288299	43163036	0	0	0	0	0	512825	19333	0	1	1	0	129	-	host recursion:149377:0.6505
+ghl-ui: bench-milestone	18	1.8629
+ghl-ui: bench-second	2.0012	300929	491	5.279	74.036	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	2.0031	300929	1.8005e5	host recursion	host recursion	4096	3.086	0,0,0,0,0,0	ready 0.137	288311	51430524	0	0	0	0	0	491169	19077	0	2	2	0	389	-	host recursion:305025:0.7309
+ghl-ui: bench-gauges	3.0018	502049	1.8944e5	shared-tile kernel	shared-tile kernel	384	1.750	1,1,0,1,0,0	ready 0.137	288302	4140	1325568	19041120	0	0	0	1	1	0	3	3	0	816	Racing { since: Instant { t: 4612416939.479744503s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:362369:0.7478,shared-tile kernel:140064:0.6685
+ghl-ui: bench-second	3.0018	501665	477	6.581	52.677	shared-tile kernel	1 pixel a cell	◜ racing host recursion · 0 s
+ghl-ui: bench-milestone	19	3.1200
+ghl-ui: bench-second	4.0000	686465	485	4.636	4.747	shared-tile kernel	1 pixel a cell	◜ racing host recursion · 1 s
+ghl-ui: bench-gauges	4.0004	686865	1.8591e5	shared-tile kernel	shared-tile kernel	400	1.982	1,1,0,1,0,0	ready 0.137	288306	4140	1325568	19041120	0	0	0	1	1	0	3	3	0	1307	Racing { since: Instant { t: 4612416939.479744503s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:362369:0.7478,shared-tile kernel:324896:1.5801
+ghl-ui: bench-second	5.0015	876353	493	7.036	7.036	shared-tile kernel	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	5.0024	876769	1.9613e5	shared-tile kernel	shared-tile kernel	416	2.000	2,2,1,1,0,0	ready 0.137	288313	60759164	1325568	19041120	0	0	0	793900	23141	0	3	3	0	1801	-	host recursion:362369:0.7478,shared-tile kernel:514784:2.5080
+ghl-ui: bench-milestone	20	5.8896
+ghl-ui: bench-gauges	6.0004	1070801	1.9668e5	shared-tile kernel	shared-tile kernel	336	1.913	2,2,1,1,0,0	ready 0.137	288294	60759164	1325568	19041120	0	0	0	793900	23141	0	3	3	0	2291	-	host recursion:362369:0.7478,shared-tile kernel:708832:3.4517
+ghl-ui: bench-second	6.0016	1070801	499	3.866	4.531	shared-tile kernel	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	7.0012	1263713	1.8963e5	shared-tile kernel	shared-tile kernel	416	1.948	3,3,2,1,0,0	ready 0.137	288308	60766908	1325568	19041120	0	0	0	804285	23317	0	3	3	0	2786	-	host recursion:362369:0.7478,shared-tile kernel:901760:4.3851
+ghl-ui: bench-second	7.0013	1263713	496	4.659	4.659	shared-tile kernel	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	8.0014	1449409	491	5.117	5.420	shared-tile kernel	1 pixel a cell	◜ racing host recursion · 1 s
+ghl-ui: bench-gauges	8.0016	1449793	1.8905e5	shared-tile kernel	shared-tile kernel	384	1.837	3,3,2,1,0,0	ready 0.137	288297	4140	1325568	19041120	0	0	0	1	1	0	3	3	0	3280	Racing { since: Instant { t: 4612416943.998434203s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:362369:0.7478,shared-tile kernel:1087744:5.3068
+ghl-ui: bench-second	9.0002	1634657	489	4.551	4.551	shared-tile kernel	1 pixel a cell	◜ racing host recursion · 2 s
+ghl-ui: bench-gauges	9.0005	1635041	1.8720e5	shared-tile kernel	shared-tile kernel	384	1.825	3,3,2,1,0,0	ready 0.137	288304	4140	1325568	19041120	0	0	0	1	1	0	3	3	0	3772	Racing { since: Instant { t: 4612416943.998434203s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:362369:0.7478,shared-tile kernel:1273072:6.2221
+ghl-ui: bench-gauges	10.0006	1831441	1.9848e5	shared-tile kernel	shared-tile kernel	400	1.903	4,4,3,1,0,0	ready 0.137	288299	112046936	1325568	19041120	0	0	0	1374607	28554	0	3	3	0	4265	-	host recursion:362369:0.7478,shared-tile kernel:1469456:7.1691
+ghl-ui: bench-second	10.0017	1831441	492	4.461	4.461	shared-tile kernel	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	11.0022	2026337	497	4.133	4.617	shared-tile kernel	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	11.0024	2026721	1.9528e5	shared-tile kernel	shared-tile kernel	384	1.862	4,4,3,1,0,0	ready 0.137	288312	112046936	1325568	19041120	0	0	0	1374607	28554	0	3	3	0	4759	-	host recursion:362369:0.7478,shared-tile kernel:1664752:8.1152
+ghl-ui: bench-milestone	21	11.4476
+ghl-ui: bench-second	12.0002	2187393	496	5.805	27.658	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	12.0023	2188417	1.6187e5	host recursion	host recursion	1024	3.541	5,5,4,2,1,0	ready 0.137	288302	54958024	1325568	0	0	0	0	568502	19198	0	4	4	0	5048	Growing { urgency: 0.0 }	host recursion:510305:1.1540,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	13.0010	2329729	1.6135e5	host recursion	host recursion	1024	2.265	5,5,4,2,1,0	ready 0.137	288306	45385768	1325568	0	0	0	0	475167	18086	0	5	5	0	5323	-	host recursion:652641:1.5627,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	13.0014	2329729	493	5.248	66.808	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	14.0013	2537601	461	6.712	34.802	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	14.0013	2537601	2.0783e5	host recursion	host recursion	1024	2.356	6,6,4,2,1,0	ready 0.137	288306	54144980	1325568	0	0	0	0	556056	20263	0	6	6	0	5595	-	host recursion:860513:2.0516,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	15.0011	2737281	2.1153e5	host recursion	host recursion	1024	2.791	6,6,4,2,1,0	ready 0.137	288303	49060688	1325568	0	0	0	0	558414	18852	0	7	7	0	5882	-	host recursion:1060193:2.5671,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	15.0021	2737281	496	4.032	48.467	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	16.0014	2906241	495	5.010	42.213	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	16.0021	2906241	1.9848e5	host recursion	host recursion	1024	2.465	6,6,4,2,1,0	ready 0.137	288310	55235208	1325568	0	0	0	0	582171	20974	0	8	8	0	6170	-	host recursion:1229153:3.0267,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	17.0005	3092609	2.1437e5	host recursion	host recursion	1024	2.896	6,6,4,2,1,0	ready 0.137	288304	55110236	1325568	0	0	0	0	570643	20269	0	9	9	0	6460	-	host recursion:1414497:3.5114,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	17.0015	3092609	496	4.779	36.163	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	18.0012	3316865	2.1777e5	host recursion	host recursion	1024	3.052	7,7,4,2,1,0	ready 0.137	288296	62421256	1325568	0	0	0	0	670003	21006	0	10	10	0	6725	-	host recursion:1639777:3.9933,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	18.0026	3316865	455	6.446	38.256	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	19.0017	3492993	493	4.963	40.178	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	19.0035	3494017	2.0132e5	host recursion	host recursion	1024	3.244	7,7,4,2,1,0	ready 0.137	288291	5740656	1325568	0	0	0	0	77272	7884	0	12	12	0	7016	-	host recursion:1815905:4.4572,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	20.0007	3691649	2.3629e5	host recursion	host recursion	1024	3.071	7,7,4,2,1,0	ready 0.137	288299	65153476	1325568	0	0	0	0	697881	21883	0	12	12	0	7303	Growing { urgency: 0.004890441894531294 }	host recursion:2014561:4.9722,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	20.0015	3691649	496	4.235	29.982	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	21.0011	3865729	1.8125e5	host recursion	host recursion	1024	2.307	7,7,4,2,1,0	ready 0.137	288289	61871108	1325568	0	0	0	0	647330	20651	0	13	13	0	7590	-	host recursion:2188641:5.4485,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	21.0024	3865729	497	4.276	36.351	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	22.0015	4031617	1.9683e5	host recursion	host recursion	1024	2.538	7,7,4,2,1,0	ready 0.137	288307	59423576	1325568	0	0	0	0	646360	21706	0	14	14	0	7875	-	host recursion:2354529:5.9090,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	22.0016	4031617	499	4.548	47.266	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-milestone	22	22.8876
+ghl-ui: bench-gauges	23.0010	4239489	2.6243e5	host recursion	host recursion	1024	2.722	7,7,4,2,1,0	ready 0.137	288308	7764120	1325568	0	0	0	0	118056	9010	0	16	16	0	8173	-	host recursion:2562401:6.3799,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	23.0015	4239489	497	4.677	52.135	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	24.0013	4597889	3.6277e5	host recursion	host recursion	1024	2.080	7,7,4,2,1,0	ready 0.137	288293	45242060	1325568	0	0	0	0	406866	17057	0	18	18	0	8518	-	host recursion:2919777:6.9251,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	24.0017	4597889	500	3.235	32.007	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	25.0016	4984961	500	3.099	32.047	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	25.0018	4984961	3.3083e5	host recursion	host recursion	1024	2.416	7,7,4,2,1,0	ready 0.137	288298	16971012	1325568	0	0	0	0	199545	11619	0	21	21	0	8864	Growing { urgency: 0.04039916992187504 }	host recursion:3307873:7.4787,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	26.0016	5342337	465	6.235	64.145	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	26.0017	5342337	3.3701e5	host recursion	host recursion	1024	2.063	8,8,4,2,1,0	ready 0.137	288294	28143116	1325568	0	0	0	0	314354	13937	0	23	23	0	9168	-	host recursion:3665249:7.9959,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	27.0016	5719169	498	3.561	29.907	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	27.0025	5720193	3.8568e5	host recursion	host recursion	1024	2.134	8,8,4,2,1,0	ready 0.137	288304	45896328	1325568	0	0	0	0	441040	17550	0	25	25	0	9517	-	host recursion:4045153:8.5539,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	28.0009	6130817	3.6178e5	host recursion	host recursion	2048	2.103	8,8,4,2,1,0	ready 0.137	288298	58480076	1325568	0	0	0	0	651860	21793	0	27	27	0	9864	-	host recursion:4454753:9.1249,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	28.0018	6130817	499	3.168	32.096	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	29.0017	6523009	4.1789e5	host recursion	host recursion	1024	2.119	8,8,4,2,1,0	ready 0.137	288305	17788824	1325568	0	0	0	0	212315	11730	0	30	30	0	10211	-	host recursion:4845921:9.6731,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	29.0018	6523009	499	4.107	29.904	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	30.0016	6844545	500	2.741	34.252	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	30.0022	6845569	3.3988e5	host recursion	host recursion	1024	2.085	8,8,4,2,1,0	ready 0.137	288293	28764760	1325568	0	0	0	0	279842	13602	0	32	32	0	10556	-	host recursion:5168481:10.2014,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	31.0017	7232641	499	3.254	35.602	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	31.0018	7232641	3.5505e5	host recursion	host recursion	1024	2.084	8,8,4,2,1,0	ready 0.137	288290	44122868	1325568	0	0	0	0	436045	17583	0	34	34	0	10903	-	host recursion:5554529:10.7534,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	32.0001	7619713	498	3.970	32.089	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	32.0020	7620737	3.7189e5	host recursion	host recursion	1024	2.103	8,8,4,2,1,0	ready 0.137	288299	49261376	1325568	0	0	0	0	524981	18584	0	36	36	0	11247	-	host recursion:5942625:11.3154,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	33.0003	7975041	3.5431e5	host recursion	host recursion	1024	2.125	8,8,4,2,1,0	ready 0.137	288311	62310740	1325568	0	0	0	0	632915	21223	0	38	38	0	11591	-	host recursion:6297953:11.8563,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	33.0018	7975041	498	5.204	32.056	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	34.0004	8312961	3.2882e5	host recursion	host recursion	2048	2.849	8,8,4,2,1,0	ready 0.137	288297	21066720	1325568	0	0	0	0	190652	11024	0	41	41	0	11936	Growing { urgency: 0.0 }	host recursion:6634849:12.3688,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	34.0018	8312961	499	4.285	32.067	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-milestone	23	34.2218
+ghl-ui: bench-second	35.0006	8631425	499	3.410	35.856	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	35.0012	8631425	3.2581e5	host recursion	host recursion	1024	2.141	8,8,4,2,1,0	ready 0.137	288310	14134332	1325568	0	0	0	0	169140	10013	0	43	43	0	12275	Growing { urgency: 0.023974609375000042 }	host recursion:6954337:12.8540,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	36.0000	8910977	495	4.314	34.118	host recursion	1 pixel a cell	◜ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	36.0003	8910977	2.8225e5	host recursion	host recursion	1024	3.195	8,8,4,2,1,0	ready 0.137	288292	67987816	1325568	0	0	0	0	627446	21526	0	44	44	0	12615	Reclaiming { since: Instant { t: 4612416972.951664203s }, turns: 1 }; Growing { urgency: 0.005020265291083347 }	host recursion:7232865:13.3299,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	37.0002	9240705	489	11.516	32.040	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	37.0012	9241729	3.1812e5	host recursion	host recursion	1024	1.621	8,8,4,2,1,0	ready 0.137	288301	58988868	1325568	0	0	0	0	570177	19243	0	46	46	0	12956	-	host recursion:7564641:13.8418,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	38.0001	9498753	497	3.670	38.411	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	38.0002	9498753	2.5870e5	host recursion	host recursion	1024	2.487	8,8,4,2,1,0	ready 0.137	288303	44299996	1325568	0	0	0	0	418068	17181	0	48	48	0	13298	-	host recursion:7822689:14.2947,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	39.0003	9783425	494	5.973	35.652	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	39.0015	9784449	2.7350e5	host recursion	host recursion	1024	2.126	8,8,4,2,1,0	ready 0.137	288299	40402748	1325568	0	0	0	0	327384	14397	0	50	50	0	13637	Growing { urgency: 0.0 }	host recursion:8106337:14.7558,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	40.0002	10037377	467	6.659	35.978	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	40.0032	10038401	2.6331e5	host recursion	host recursion	1024	2.531	8,8,4,2,1,0	ready 0.137	288307	20416268	1325568	0	0	0	0	183802	10609	0	52	52	0	13977	Growing { urgency: 0.0 }	host recursion:8360289:15.2136,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	41.0023	10328193	484	6.083	38.263	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	41.0024	10329217	2.7185e5	host recursion	host recursion	1024	2.102	8,8,4,2,1,0	ready 0.137	288301	64214656	1325568	0	0	0	0	585580	19704	0	53	53	0	14314	Growing { urgency: 0.004785325003323292 }	host recursion:8651105:15.6910,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	42.0007	10581121	2.5681e5	host recursion	host recursion	1024	3.147	8,8,4,2,1,0	ready 0.137	288313	27415044	0	0	0	0	0	329622	14771	0	55	55	0	14634	Racing { since: Instant { t: 4612416978.830445203s }, stayed_with: Host, challengers: [HostCells, GpuSharedTile] }	host recursion:8905057:16.1557,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	42.0009	10580097	476	11.705	39.863	host recursion	1 pixel a cell	◜ racing 2 engines · 0 s
+ghl-ui: bench-second	43.0004	10887297	482	6.173	34.240	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	43.0005	10887297	3.1674e5	host recursion	host recursion	1024	2.741	9,9,4,2,1,0	ready 0.137	288307	9214220	1325568	0	0	0	0	139439	9969	0	57	57	0	14955	-	host recursion:9209185:16.6381,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	44.0003	11187329	473	5.783	35.881	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	44.0005	11187329	3.0694e5	host recursion	host recursion	1024	2.266	9,9,4,2,1,0	ready 0.137	288298	60386720	1325568	0	0	0	0	605178	20960	0	58	58	0	15295	-	host recursion:9510241:17.1400,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	45.0001	11522177	462	6.421	30.166	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	45.0004	11523201	3.3365e5	host recursion	host recursion	1024	2.076	9,9,4,2,1,0	ready 0.137	288297	57163228	1325568	0	0	0	0	660096	21869	0	60	60	0	15638	-	host recursion:9846113:17.6664,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	46.0001	11895937	499	3.667	29.999	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	46.0002	11895937	4.1638e5	host recursion	host recursion	1024	2.131	9,9,4,2,1,0	ready 0.137	288299	29934756	1325568	0	0	0	0	264391	12443	0	63	63	0	15981	Growing { urgency: 0.0 }	host recursion:10217825:18.2161,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	47.0001	12242049	500	2.875	28.388	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	47.0017	12244097	3.8093e5	host recursion	host recursion	2048	2.240	9,9,4,2,1,0	ready 0.137	288309	32297592	1325568	0	0	0	0	334324	14802	0	65	65	0	16328	Growing { urgency: 0.017730712890625045 }	host recursion:10567009:18.7671,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	48.0000	12611713	497	4.392	27.907	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	48.0013	12612737	3.3133e5	host recursion	host recursion	1024	2.067	9,9,4,2,1,0	ready 0.137	288311	50221364	1325568	0	0	0	0	518173	19311	0	67	67	0	16672	-	host recursion:10936673:19.3187,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	49.0004	13000833	498	3.769	30.165	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	49.0005	13000833	3.9471e5	host recursion	host recursion	1024	2.395	9,9,4,2,1,0	ready 0.137	288299	15928912	1325568	0	0	0	0	177074	10780	0	70	70	0	17017	-	host recursion:11323745:19.8741,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	50.0002	13366401	500	2.947	32.063	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	50.0025	13366401	4.0375e5	host recursion	host recursion	1024	2.475	9,9,4,2,1,0	ready 0.137	288298	26627880	1325568	0	0	0	0	263135	12950	0	72	72	0	17362	-	host recursion:11690337:20.4340,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	51.0003	13745281	497	4.088	27.982	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	51.0007	13747329	3.5057e5	host recursion	host recursion	2048	2.285	9,9,4,2,1,0	ready 0.137	288295	38615832	1325568	0	0	0	0	390347	16378	0	74	74	0	17706	Growing { urgency: 0.010800170898437544 }	host recursion:12070241:20.9886,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	52.0003	14145665	497	3.648	30.232	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	52.0007	14145665	4.0403e5	host recursion	host recursion	1024	2.270	9,9,4,2,1,0	ready 0.137	288306	65274500	1325568	0	0	0	0	544429	19451	0	76	76	0	18050	Growing { urgency: 0.0755178571428574 }	host recursion:12468577:21.5448,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-gauges	53.0002	14507137	3.5885e5	host recursion	host recursion	1024	2.244	9,9,4,2,1,0	ready 0.137	288296	16132964	1325568	0	0	0	0	186193	10659	0	79	79	0	18394	-	host recursion:12832097:22.0837,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	53.0003	14507137	498	4.690	30.201	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-second	54.0003	14847105	493	6.067	36.101	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	54.0016	14849153	3.2392e5	host recursion	host recursion	2048	2.431	9,9,4,2,1,0	ready 0.137	288312	20419596	1325568	0	0	0	0	191614	11153	0	81	81	0	18739	Growing { urgency: 0.027691650390625044 }	host recursion:13172065:22.6193,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	55.0003	15184001	489	4.869	30.603	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	55.0025	15186049	3.3905e5	host recursion	host recursion	2048	2.091	9,9,4,2,1,0	ready 0.137	288305	21047592	1325568	0	0	0	0	233615	11902	0	83	83	0	19082	-	host recursion:13509985:23.1328,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	56.0006	15563905	500	3.136	34.069	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	56.0020	15563905	4.1079e5	host recursion	host recursion	2048	2.375	9,9,4,2,1,0	ready 0.137	288311	35904808	1325568	0	0	0	0	354323	14998	0	85	85	0	19430	Growing { urgency: 0.006735229492187544 }	host recursion:13886817:23.6872,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	57.0007	15921281	489	5.819	33.962	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	57.0009	15921281	3.5806e5	host recursion	host recursion	1024	2.249	9,9,4,2,1,0	ready 0.137	288302	46247164	1325568	0	0	0	0	398622	16901	0	87	87	0	19775	Growing { urgency: 0.020065307617187545 }	host recursion:14244193:24.2181,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	58.0003	16303233	498	3.571	30.205	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	58.0005	16303233	3.6597e5	host recursion	host recursion	1024	2.773	9,9,4,2,1,0	ready 0.137	288302	9293908	1325568	0	0	0	0	141695	9471	0	90	90	0	20121	-	host recursion:14626145:24.7632,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	59.0005	16649345	493	4.609	30.104	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-gauges	59.0020	16650369	3.9342e5	host recursion	host recursion	1024	2.269	10,10,4,2,1,0	ready 0.137	288315	27791128	1325568	0	0	0	0	282481	13290	0	92	92	0	20460	-	host recursion:14974305:25.2945,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-milestone	24	59.3013
+ghl-ui: bench-gauges	60.0003	17033345	3.8935e5	host recursion	host recursion	1024	2.065	10,10,4,2,1,0	ready 0.137	288299	50133336	1325568	0	0	0	0	502468	19706	0	94	94	0	20807	-	host recursion:15356257:25.8412,shared-tile kernel:1678112:8.1782
+ghl-ui: bench-second	60.0005	17033345	497	3.956	32.117	host recursion	1 pixel a cell	Segmented ROM (256k).mc
+ghl-ui: bench-end	60.0005	17033345	time
+sections (median/p99/longest ms): lock 0.016/0.074/0.301 upload 0.073/0.236/0.830 compute 0.005/0.014/0.229 draw 0.076/0.159/2.195 submit 0.390/0.684/2.856 after 0.002/0.009/0.217 poll 0.002/0.102/0.537 lock's wait 0.000/0.001/0.225 texture's wait 1.282/2.867/10.830; on the GPU (median/p99 ms): gather 0.023/0.032 light 0.109/0.111 egui 0.042/0.042 last 0.031/0.032
+the longest gap, 41.424 ms, 0.041 s into the measured stretch: before its work 39.444, lock 0.022 (its wait 0.000), upload 0.099, compute 0.008, draw 0.079, texture's wait 0.052, submit 1.482, after 0.005, poll 0.002, the rest 0.231
+ghl-ui: the window lost the focus

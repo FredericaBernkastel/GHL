@@ -1,0 +1,155 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797007165.432909	0	sphinx-spark.mc	JvN29	1920x1080	2^8 cells a pixel	295383x246
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2579
+ghl-ui: bench-milestone	1	0.2579
+ghl-ui: bench-milestone	2	0.2579
+ghl-ui: bench-milestone	3	0.2579
+ghl-ui: bench-milestone	4	0.2579
+ghl-ui: bench-milestone	5	0.2579
+ghl-ui: bench-milestone	6	0.2579
+ghl-ui: bench-milestone	7	0.2579
+ghl-ui: bench-milestone	8	0.2579
+ghl-ui: bench-milestone	9	0.2579
+ghl-ui: bench-milestone	10	0.2579
+ghl-ui: bench-milestone	11	0.2579
+ghl-ui: bench-milestone	12	0.2579
+ghl-ui: bench-milestone	13	0.2579
+ghl-ui: bench-milestone	14	0.2579
+ghl-ui: bench-milestone	15	0.2579
+ghl-ui: bench-milestone	16	0.2579
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	17	0.4568
+ghl-ui: bench-second	1.0003	237441	245	39.403	158.034	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	1.0014	237441	1.8893e5	host recursion	host recursion	8192	8.476	0,0,0,0,0,0	ready 0.148	1142898	41756352	0	0	0	0	0	479354	5904	0	0	0	0	75	-	host recursion:245633:0.6037
+ghl-ui: bench-milestone	18	1.0601
+ghl-ui: bench-milestone	19	1.4904
+ghl-ui: bench-second	2.0009	728961	489	5.110	66.278	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	2.0049	728961	3.8803e5	host recursion	host recursion	8192	10.914	0,0,0,0,0,0	ready 0.148	1142902	52414664	0	0	0	0	0	478192	5782	0	1	1	0	121	Growing { urgency: 0.0 }	host recursion:737153:0.9920
+ghl-ui: bench-milestone	20	2.4021
+ghl-ui: bench-gauges	3.0013	1707905	1.0023e6	host recursion	host recursion	65536	14.189	0,0,0,0,0,0	ready 0.148	1142898	28034644	0	0	0	0	0	348678	3167	0	3	3	0	168	Racing { since: Instant { t: 4612417242.844079403s }, stayed_with: Host, challengers: [HostCells] }	host recursion:1773441:1.2283
+ghl-ui: bench-second	3.0022	1707905	494	4.632	114.028	host recursion	2^8 cells a pixel	◟ racing host cells · 1 s
+ghl-ui: bench-milestone	21	3.3663
+ghl-ui: bench-second	4.0001	3018625	493	4.780	150.339	host recursion	2^8 cells a pixel	◟ racing host cells · 2 s
+ghl-ui: bench-gauges	4.0050	3018625	1.1942e6	host recursion	host recursion	65536	17.555	0,0,0,0,0,0	ready 0.148	1142910	71867944	0	0	0	0	0	599688	6206	0	5	5	0	214	Racing { since: Instant { t: 4612417242.844079403s }, stayed_with: Host, challengers: [HostCells] }; Growing { urgency: 0.1408259830944508 }	host recursion:3018625:1.4181
+ghl-ui: bench-milestone	22	4.9162
+ghl-ui: bench-second	5.0004	4263809	493	4.649	127.246	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	5.0027	4263809	1.2406e6	host recursion	host recursion	65536	17.833	1,1,0,0,0,0	ready 0.148	1142910	69095740	84836352	0	0	0	0	639120	5757	0	7	7	0	259	Growing { urgency: 0.12048492431640628 }	host recursion:4263809:1.5871
+ghl-ui: bench-second	6.0004	5508993	496	3.972	163.405	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	6.0142	5508993	1.3640e6	host recursion	host recursion	65536	8.023	1,1,0,0,0,0	ready 0.148	1142922	24918300	84836352	0	0	0	0	290731	3909	0	10	10	0	306	Growing { urgency: 0.0 }	host recursion:5508993:1.7701
+ghl-ui: bench-second	7.0007	6754177	497	4.343	150.154	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	7.0178	6754177	1.3244e6	host recursion	host recursion	65536	11.651	1,1,0,0,0,0	ready 0.148	1142922	26628724	84836352	0	0	0	0	326706	2999	0	12	12	0	353	Growing { urgency: 0.392913818359375 }	host recursion:6754177:1.9528
+ghl-ui: bench-second	8.0000	7933825	498	4.379	148.601	host recursion	2^8 cells a pixel	◟ growing the memo's tables · 50 %
+ghl-ui: bench-gauges	8.0077	7933825	1.1963e6	host recursion	host recursion	65536	7.500	1,1,0,0,0,0	ready 0.148	1142932	39850356	84836352	0	0	0	0	409253	3503	0	14	14	0	399	Growing { urgency: 0.5003403634595515 }	host recursion:7933825:2.1166
+ghl-ui: bench-milestone	23	8.2468
+ghl-ui: bench-second	9.0000	9113473	497	4.175	150.275	host recursion	2^8 cells a pixel	◟ racing 0 engines · 0 s
+ghl-ui: bench-gauges	9.0114	9113473	1.1315e6	host recursion	host recursion	65536	17.325	1,1,0,0,0,0	ready 0.148	1142932	47257776	84836352	0	0	0	0	523498	5220	0	16	16	0	445	Racing { since: Instant { t: 4612417249.492161103s }, stayed_with: Host, challengers: [] }; Growing { urgency: 0.22004394531250004 }	host recursion:9113473:2.2841
+ghl-ui: bench-second	10.0000	10358657	496	3.395	168.192	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	10.0072	10358657	1.1733e6	host recursion	host recursion	65536	16.367	2,2,0,0,0,0	ready 0.148	1142942	75054908	84836352	0	0	0	0	803893	6293	0	18	18	0	492	Reclaiming { since: Instant { t: 4612417250.643511203s }, turns: 1 }; Growing { urgency: 0.0 }	host recursion:10358657:2.4616
+ghl-ui: bench-second	11.0004	11603841	496	5.171	114.430	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	11.0012	11603841	1.4688e6	host recursion	host recursion	65536	9.011	2,2,0,0,0,0	ready 0.148	1142942	29948200	84836352	0	0	0	0	333052	3118	0	21	21	0	538	Growing { urgency: 0.0 }	host recursion:11669377:2.6655
+ghl-ui: bench-second	12.0006	12652417	472	6.563	169.930	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	12.0028	12652417	1.0822e6	host recursion	host recursion	65536	12.689	2,2,0,0,0,0	ready 0.148	1142952	75533896	84836352	0	0	0	0	834051	6830	0	22	22	0	584	Reclaiming { since: Instant { t: 4612417252.643351303s }, turns: 0 }; Growing { urgency: 0.0 }	host recursion:12652417:2.8173
+ghl-ui: bench-second	13.0006	13766529	487	5.456	172.505	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	13.0014	13766529	1.4590e6	host recursion	host recursion	65536	13.023	2,2,0,0,0,0	ready 0.148	1142952	79701172	84836352	0	0	0	0	795525	5983	0	24	24	0	631	Reclaiming { since: Instant { t: 4612417253.624658103s }, turns: 1 }; Growing { urgency: 0.0 }	host recursion:13766529:2.9910
+ghl-ui: bench-gauges	14.0002	14880641	1.2523e6	host recursion	host recursion	65536	10.255	2,2,0,0,0,0	ready 0.148	1142962	71636548	84836352	0	0	0	0	775130	6763	0	26	26	0	677	-	host recursion:14946177:3.1463
+ghl-ui: bench-second	14.0003	14880641	492	4.169	208.793	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-second	15.0005	16191361	497	5.100	135.074	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	15.0064	16191361	1.5893e6	host recursion	host recursion	65536	8.261	2,2,0,0,0,0	ready 0.148	1142962	83250352	84836352	0	0	0	0	829447	5692	0	28	28	0	723	Reclaiming { since: Instant { t: 4612417255.654602403s }, turns: 0 }; Growing { urgency: 0.0 }	host recursion:16191361:3.3046
+ghl-ui: bench-milestone	24	15.7151
+ghl-ui: bench-second	16.0003	17239937	465	6.806	169.925	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	16.0030	17239937	1.2003e6	host recursion	host recursion	65536	17.285	2,2,0,0,0,0	ready 0.148	1142972	71158620	84836352	0	0	0	0	667232	6525	0	30	30	0	769	Growing { urgency: 0.18145446777343754 }	host recursion:17239937:3.4446
+ghl-ui: bench-second	17.0008	18354049	490	4.172	170.312	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	17.0164	18354049	1.0534e6	host recursion	host recursion	65536	17.184	2,2,0,0,0,0	ready 0.148	1142972	61107828	84836352	0	0	0	0	708857	5975	0	32	32	0	816	-	host recursion:18354049:3.5881
+ghl-ui: bench-second	18.0004	19271553	494	4.679	213.785	host recursion	2^8 cells a pixel	◟ racing host cells · 1 s
+ghl-ui: bench-gauges	18.0012	19271553	7.0091e5	host recursion	host recursion	65536	7.205	2,2,0,0,0,0	ready 0.148	1142978	47514648	0	0	0	0	0	512336	3914	0	34	34	0	861	Racing { since: Instant { t: 4612417258.036512703s }, stayed_with: Host, challengers: [HostCells] }	host recursion:19337089:3.7275
+ghl-ui: bench-second	19.0004	20254593	487	4.274	212.588	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	19.0076	20254593	1.3578e6	host recursion	host recursion	65536	12.018	3,3,0,0,0,0	ready 0.148	1142978	19618652	84836352	0	0	0	0	304812	3349	0	36	36	0	908	-	host recursion:20254593:3.8447
+ghl-ui: bench-second	20.0003	21434241	492	4.868	192.131	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 2 · 0.1 s
+ghl-ui: bench-gauges	20.0048	21434241	1.3989e6	host recursion	host recursion	65536	6.393	3,3,0,0,0,0	ready 0.148	1142988	12720592	84836352	0	0	0	0	231247	3412	0	38	38	0	954	Reclaiming { since: Instant { t: 4612417260.598455903s }, turns: 2 }; Growing { urgency: 0.0 }	host recursion:21434241:4.0047
+ghl-ui: bench-gauges	21.0003	22613889	1.4592e6	host recursion	host recursion	65536	11.915	3,3,0,0,0,0	ready 0.148	1142988	83965024	84836352	0	0	0	0	829813	8064	0	39	39	0	1001	Reclaiming { since: Instant { t: 4612417261.649184303s }, turns: 0 }; Growing { urgency: 0.0 }	host recursion:22613889:4.1960
+ghl-ui: bench-second	21.0004	22613889	496	3.756	172.324	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-second	22.0012	23728001	493	4.933	170.370	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	22.0013	23728001	1.2228e6	host recursion	host recursion	65536	17.393	3,3,0,0,0,0	ready 0.148	1142998	70268704	84836352	0	0	0	0	819234	7664	0	41	41	0	1047	-	host recursion:23793537:4.3737
+ghl-ui: bench-second	23.0005	25038721	495	5.010	149.139	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	23.0034	25038721	1.5081e6	host recursion	host recursion	65536	8.604	3,3,0,0,0,0	ready 0.148	1142998	91375824	84836352	0	0	0	0	915371	7756	0	43	43	0	1094	Reclaiming { since: Instant { t: 4612417263.643940203s }, turns: 0 }; Growing { urgency: 0.0 }	host recursion:25038721:4.5614
+ghl-ui: bench-second	24.0004	26152833	496	4.352	148.139	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	24.0105	26152833	1.1711e6	host recursion	host recursion	65536	16.536	3,3,0,0,0,0	ready 0.148	1143008	29437420	84836352	0	0	0	0	414875	3657	0	46	46	0	1141	-	host recursion:26218369:4.7253
+ghl-ui: bench-second	25.0007	27332481	478	6.132	158.179	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	25.0086	27332481	1.4028e6	host recursion	host recursion	65536	6.085	3,3,0,0,0,0	ready 0.148	1143008	49791016	84836352	0	0	0	0	415902	3654	0	48	48	0	1186	-	host recursion:27398017:4.9039
+ghl-ui: bench-second	26.0009	28512129	456	6.298	196.944	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	26.0041	28512129	1.3017e6	host recursion	host recursion	65536	9.336	3,3,0,0,0,0	ready 0.148	1143018	10033952	84836352	0	0	0	0	180536	3288	0	50	50	0	1229	Reclaiming { since: Instant { t: 4612417266.623397603s }, turns: 1 }	host recursion:28512129:5.0552
+ghl-ui: bench-second	27.0001	29691777	483	5.339	130.311	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	27.0301	29691777	1.2490e6	host recursion	host recursion	65536	8.670	3,3,0,0,0,0	ready 0.148	1143018	21924252	84836352	0	0	0	0	301733	3325	0	52	52	0	1274	-	host recursion:29757313:5.2764
+ghl-ui: bench-second	28.0014	30805889	466	30.006	180.580	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	28.0059	30805889	1.3799e6	host recursion	host recursion	65536	14.297	3,3,0,0,0,0	ready 0.148	1143026	65232252	84836352	0	0	0	0	669537	6997	0	53	53	0	1316	Growing { urgency: 0.15807189941406255 }	host recursion:30805889:5.4536
+ghl-ui: bench-second	29.0012	31788929	491	4.129	176.023	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	29.0173	31788929	1.0011e6	host recursion	host recursion	65536	20.436	3,3,0,0,0,0	ready 0.148	1143032	40702248	84836352	0	0	0	0	440589	3398	0	55	55	0	1363	Growing { urgency: 0.0 }	host recursion:31854465:5.6239
+ghl-ui: bench-second	30.0006	33034113	493	6.441	168.475	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	30.0096	33034113	1.2069e6	host recursion	host recursion	131072	16.121	3,3,0,0,0,0	ready 0.148	1143032	54179864	84836352	0	0	0	0	601305	6434	0	57	57	0	1409	-	host recursion:33034113:5.8217
+ghl-ui: bench-milestone	25	30.4187
+ghl-ui: bench-second	31.0008	34279297	495	5.197	126.344	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	31.0090	34279297	1.3307e6	host recursion	host recursion	65536	11.854	3,3,0,0,0,0	ready 0.148	1143046	50342496	84836352	0	0	0	0	651702	7240	0	59	59	0	1456	-	host recursion:34279297:6.0273
+ghl-ui: bench-second	32.0006	35524481	495	4.329	128.210	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	32.0010	35524481	1.2489e6	host recursion	host recursion	65536	17.581	3,3,0,0,0,0	ready 0.148	1143048	69819160	84836352	0	0	0	0	742438	7242	0	61	61	0	1503	-	host recursion:35590017:6.2142
+ghl-ui: bench-second	33.0008	36769665	495	4.461	128.790	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 2 · 0.1 s
+ghl-ui: bench-gauges	33.0165	36769665	1.2570e6	host recursion	host recursion	65536	8.951	3,3,0,0,0,0	ready 0.148	1143048	22543260	84836352	0	0	0	0	263489	3453	0	64	64	0	1550	Growing { urgency: 0.0 }	host recursion:36769665:6.3686
+ghl-ui: bench-second	34.0007	38014849	498	4.109	150.388	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	34.0039	38014849	1.2698e6	host recursion	host recursion	65536	15.619	3,3,0,0,0,0	ready 0.148	1143058	36056440	84836352	0	0	0	0	367956	3410	0	66	66	0	1595	Growing { urgency: 0.25034790039062504 }	host recursion:38080385:6.5834
+ghl-ui: bench-second	35.0006	39194497	497	4.351	146.374	host recursion	2^8 cells a pixel	◟ growing the memo's tables · 53 %
+ghl-ui: bench-gauges	35.0030	39194497	1.1076e6	host recursion	host recursion	65536	9.071	4,4,0,0,0,0	ready 0.148	1143058	37963604	84836352	0	0	0	0	407616	3415	0	68	68	0	1641	Growing { urgency: 0.5316406301670658 }	host recursion:39260033:6.7666
+ghl-ui: bench-second	36.0008	40570753	499	4.052	170.206	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	36.0152	40570753	1.4829e6	host recursion	host recursion	65536	10.505	4,4,0,0,0,0	ready 0.148	1143068	34525668	84836352	0	0	0	0	351640	3163	0	70	70	0	1688	-	host recursion:40636289:6.9552
+ghl-ui: bench-second	37.0008	41881473	497	4.266	150.434	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	37.0128	41881473	1.3368e6	host recursion	host recursion	65536	15.128	4,4,0,0,0,0	ready 0.148	1143068	45483264	84836352	0	0	0	0	544320	5312	0	72	72	0	1735	-	host recursion:41881473:7.1224
+ghl-ui: bench-second	38.0010	43192193	497	3.649	132.266	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	38.0110	43192193	1.2604e6	host recursion	host recursion	65536	12.518	4,4,0,0,0,0	ready 0.148	1143080	71188096	84836352	0	0	0	0	654573	6424	0	74	74	0	1782	Growing { urgency: 0.0 }	host recursion:43192193:7.2988
+ghl-ui: bench-second	39.0008	44437377	496	3.527	144.340	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	39.0015	44437377	1.2538e6	host recursion	host recursion	65536	13.036	4,4,0,0,0,0	ready 0.148	1143082	76367416	84836352	0	0	0	0	710489	5586	0	76	76	0	1829	Reclaiming { since: Instant { t: 4612417279.654926603s }, turns: 0 }	host recursion:44437377:7.4937
+ghl-ui: bench-second	40.0013	45617025	498	3.904	168.836	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 2 · 0.1 s
+ghl-ui: bench-gauges	40.0041	45617025	1.1924e6	host recursion	host recursion	65536	19.035	4,4,0,0,0,0	ready 0.148	1143092	73236540	84836352	0	0	0	0	875173	6981	0	78	78	0	1875	Reclaiming { since: Instant { t: 4612417280.611171003s }, turns: 2 }; Growing { urgency: 0.0 }	host recursion:45617025:7.6886
+ghl-ui: bench-second	41.0009	46731137	499	3.972	170.342	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	41.0011	46731137	1.1979e6	host recursion	host recursion	65536	17.320	4,4,0,0,0,0	ready 0.148	1143090	38566384	84836352	0	0	0	0	435849	5228	0	81	81	0	1922	Growing { urgency: 0.38506774902343754 }	host recursion:46731137:7.8322
+ghl-ui: bench-second	42.0009	47976321	498	3.792	116.690	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	42.0147	47976321	1.2887e6	host recursion	host recursion	65536	9.996	4,4,0,0,0,0	ready 0.148	1143100	65523260	84836352	0	0	0	0	780475	6485	0	83	83	0	1969	-	host recursion:47976321:8.0236
+ghl-ui: bench-second	43.0017	49221505	493	4.207	106.177	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 2 · 0.0 s
+ghl-ui: bench-gauges	43.0025	49221505	1.3289e6	host recursion	host recursion	65536	9.822	4,4,0,0,0,0	ready 0.148	1143102	73581528	84836352	0	0	0	0	767156	5786	0	85	85	0	2016	Reclaiming { since: Instant { t: 4612417283.611194803s }, turns: 2 }; Growing { urgency: 0.0 }	host recursion:49221505:8.2357
+ghl-ui: bench-second	44.0013	50270081	470	5.864	176.448	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 1 · 0.0 s
+ghl-ui: bench-gauges	44.0063	50270081	1.3605e6	host recursion	host recursion	65536	11.034	4,4,0,0,0,0	ready 0.148	1143110	72860344	84836352	0	0	0	0	695691	6666	0	87	87	0	2062	Reclaiming { since: Instant { t: 4612417284.650501903s }, turns: 1 }	host recursion:50270081:8.3854
+ghl-ui: bench-second	45.0009	51384193	466	7.665	217.239	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	45.0073	51384193	1.0953e6	host recursion	host recursion	65536	9.729	4,4,0,0,0,0	ready 0.148	1143110	66997584	84836352	0	0	0	0	645439	5756	0	89	89	0	2106	Growing { urgency: 0.1164749145507813 }	host recursion:51384193:8.5902
+ghl-ui: bench-second	46.0016	52563841	498	3.907	166.655	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	46.0025	52563841	1.2231e6	host recursion	host recursion	65536	6.169	4,4,0,0,0,0	ready 0.148	1143120	62777356	84836352	0	0	0	0	656177	6089	0	91	91	0	2152	-	host recursion:52563841:8.7331
+ghl-ui: bench-second	47.0009	53809025	495	4.421	172.318	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	47.0070	53809025	1.2242e6	host recursion	host recursion	65536	6.779	4,4,0,0,0,0	ready 0.148	1143122	71920356	84836352	0	0	0	0	796026	5699	0	93	93	0	2200	-	host recursion:53874561:8.9379
+ghl-ui: bench-second	48.0009	54923137	479	4.674	200.475	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	48.0010	54923137	1.1139e6	host recursion	host recursion	65536	16.017	4,4,0,0,0,0	ready 0.148	1143132	21624640	84836352	0	0	0	0	298565	4312	0	96	96	0	2243	-	host recursion:54923137:9.1659
+ghl-ui: bench-second	49.0012	56168321	496	4.155	148.337	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	49.0139	56168321	1.2780e6	host recursion	host recursion	65536	13.185	4,4,0,0,0,0	ready 0.148	1143132	66185272	84836352	0	0	0	0	644038	5826	0	98	98	0	2290	Growing { urgency: 0.13087389115320067 }	host recursion:56168321:9.3539
+ghl-ui: bench-second	50.0013	57413505	494	4.891	110.071	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	50.0103	57413505	1.3442e6	host recursion	host recursion	65536	18.894	4,4,0,0,0,0	ready 0.148	1143140	29779092	84836352	0	0	0	0	379966	4471	0	101	101	0	2336	-	host recursion:57413505:9.5196
+ghl-ui: bench-second	51.0015	58658689	498	3.758	160.167	host recursion	2^8 cells a pixel	◟ reclaiming memory · part 2 · 0.1 s
+ghl-ui: bench-gauges	51.0025	58658689	1.3792e6	host recursion	host recursion	65536	11.510	4,4,0,0,0,0	ready 0.148	1143142	13420560	0	0	0	0	0	245669	2804	0	104	104	0	2382	Racing { since: Instant { t: 4612417291.299433503s }, stayed_with: Host, challengers: [HostCells] }; Reclaiming { since: Instant { t: 4612417291.600602603s }, turns: 3 }; Growing { urgency: 0.0 }	host recursion:58658689:9.6859
+ghl-ui: bench-second	52.0012	59838337	497	4.692	126.307	host recursion	2^8 cells a pixel	◟ racing host cells · 1 s
+ghl-ui: bench-gauges	52.0015	59838337	1.2106e6	host recursion	host recursion	65536	11.567	4,4,0,0,0,0	ready 0.148	1143152	27610236	0	0	0	0	0	310535	3101	0	106	106	0	2428	Racing { since: Instant { t: 4612417291.299433503s }, stayed_with: Host, challengers: [HostCells] }; Growing { urgency: 0.30070190429687504 }	host recursion:59903873:9.8569
+ghl-ui: bench-second	53.0011	61280129	496	4.311	124.136	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	53.0053	61280129	1.4575e6	host recursion	host recursion	65536	12.654	5,5,0,0,0,0	ready 0.148	1143152	39069360	84836352	0	0	0	0	395789	3156	0	108	108	0	2475	Growing { urgency: 0.0 }	host recursion:61280129:10.0723
+ghl-ui: bench-second	54.0000	62001025	489	3.925	422.389	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	54.0153	62001025	1.3825e6	host recursion	host recursion	65536	28.579	5,5,0,0,0,0	ready 0.148	1143162	81898380	84836352	0	0	0	0	630904	6441	0	109	109	0	2500	Growing { urgency: 0.5067130863539445 }	host recursion:62001025:10.6550
+ghl-ui: bench-second	55.0004	62590849	468	6.161	244.356	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	55.0103	62590849	8.2070e5	host recursion	host recursion	65536	6.501	5,5,0,0,0,0	ready 0.148	1143166	41317032	84836352	0	0	0	0	531521	6862	0	111	111	0	2534	-	host recursion:62590849:10.9696
+ghl-ui: bench-second	56.0012	63836033	495	4.409	107.770	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	56.0115	63836033	1.2056e6	host recursion	host recursion	65536	13.297	5,5,0,0,0,0	ready 0.148	1143166	70626340	84836352	0	0	0	0	676332	7075	0	113	113	0	2581	Growing { urgency: 0.0 }	host recursion:63836033:11.1744
+ghl-ui: bench-second	57.0012	65015681	496	3.720	146.408	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	57.0125	65015681	1.2586e6	host recursion	host recursion	65536	11.825	5,5,0,0,0,0	ready 0.148	1143176	68724052	84836352	0	0	0	0	868410	8319	0	115	115	0	2628	-	host recursion:65015681:11.3629
+ghl-ui: bench-second	58.0012	66129793	471	5.812	149.677	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	58.0079	66129793	1.1819e6	host recursion	host recursion	65536	6.882	5,5,0,0,0,0	ready 0.148	1143176	71957652	84836352	0	0	0	0	658393	7319	0	117	117	0	2671	-	host recursion:66195329:11.5662
+ghl-ui: bench-milestone	26	58.7957
+ghl-ui: bench-second	59.0012	67374977	497	3.950	146.449	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-gauges	59.0054	67374977	1.1572e6	host recursion	host recursion	65536	17.821	5,5,0,0,0,0	ready 0.148	1143186	71631532	84836352	0	0	0	0	732626	7601	0	119	119	0	2718	Growing { urgency: 0.2477157592773438 }	host recursion:67374977:11.7351
+ghl-ui: bench-second	60.0014	68554625	494	4.740	124.672	host recursion	2^8 cells a pixel	sphinx-spark.mc
+ghl-ui: bench-end	60.0014	68554625	time
+ghl-ui: bench-gauges	60.0035	68620161	1.1411e6	host recursion	host recursion	65536	7.398	5,5,0,0,0,0	ready 0.148	1143188	68033148	84836352	0	0	0	0	774924	7245	0	121	121	0	2764	Growing { urgency: 0.0 }	host recursion:68620161:11.9180
+sections (median/p99/longest ms): lock 0.020/0.078/0.317 upload 0.064/0.699/2.684 compute 0.364/0.695/2.565 draw 0.082/0.199/2.199 submit 0.448/0.981/2.789 after 0.005/0.018/0.129 poll 0.002/0.089/0.345 lock's wait 0.000/0.001/0.113 texture's wait 0.879/2.443/12.895; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.059/0.078 egui 0.042/0.043 last 0.031/0.031
+the longest gap, 39.403 ms, 0.039 s into the measured stretch: before its work 35.007, lock 0.039 (its wait 0.000), upload 0.395, compute 0.370, draw 0.079, texture's wait 0.069, submit 1.481, after 0.008, poll 0.004, the rest 1.951
+ghl-ui: the window lost the focus

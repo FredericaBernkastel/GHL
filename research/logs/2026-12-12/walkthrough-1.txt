@@ -1,0 +1,322 @@
+warning: constant `MIN_ENTRIES` is never used
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:44:7
+   |
+44 | const MIN_ENTRIES: usize = 1 << 16;
+   |       ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `SLOT_CHUNK` is never used
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:47:7
+   |
+47 | const SLOT_CHUNK: usize = 1 << 15;
+   |       ^^^^^^^^^^
+
+warning: constant `COPY_CHUNK` is never used
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:48:7
+   |
+48 | const COPY_CHUNK: usize = 1 << 13;
+   |       ^^^^^^^^^^
+
+warning: constant `PLACE_CHUNK` is never used
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:49:7
+   |
+49 | const PLACE_CHUNK: usize = 1 << 12;
+   |       ^^^^^^^^^^^
+
+warning: constant `TILE_STORE` is never used
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:57:7
+   |
+57 | const TILE_STORE: usize = usize::MAX;
+   |       ^^^^^^^^^^
+
+warning: fields `n` and `placed` are never read
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:72:3
+   |
+69 | pub(crate) struct TableAhead {
+   |                   ---------- fields in this struct
+...
+72 |   n: usize,
+   |   ^
+73 |   placed: usize,
+   |   ^^^^^^
+
+warning: field `copied` is never read
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:80:3
+   |
+78 | pub(crate) struct NodesAhead {
+   |                   ---------- field in this struct
+79 |   nodes: Vec<Node>,
+80 |   copied: usize,
+   |   ^^^^^^
+
+warning: fields `n` and `placed` are never read
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:86:3
+   |
+84 | pub(crate) struct TileTableAhead {
+   |                   -------------- fields in this struct
+85 |   slots: Vec<u32>,
+86 |   n: usize,
+   |   ^
+87 |   placed: usize,
+   |   ^^^^^^
+
+warning: field `copied` is never read
+  --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:94:3
+   |
+91 | pub(crate) struct TileArraysAhead {
+   |                   --------------- field in this struct
+...
+94 |   copied: usize,
+   |   ^^^^^^
+
+warning: function `copy_nodes` is never used
+   --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:119:4
+    |
+119 | fn copy_nodes(src: &[Node], dst: &mut Vec<Node>, range: std::ops::Range<usize>) {
+    |    ^^^^^^^^^^
+
+warning: methods `ahead_due`, `begin_ahead`, and `ahead_turn` are never used
+   --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:201:6
+    |
+126 | impl Level {
+    | ---------- methods in this implementation
+...
+201 |   fn ahead_due(&self) -> bool {
+    |      ^^^^^^^^^
+...
+226 |   fn begin_ahead(&mut self, free: &mut u64) {
+    |      ^^^^^^^^^^^
+...
+248 |   fn ahead_turn(&mut self, until: Instant) -> bool {
+    |      ^^^^^^^^^^
+
+warning: methods `tiles_ahead_due`, `growth_due`, `grow_turn`, `begin_tiles_ahead`, and `tiles_ahead_turn` are never used
+   --> C:\git\rust\hutton32-gpu\ghl\src\cpu\ahead.rs:372:6
+    |
+336 | impl Engine {
+    | ----------- methods in this implementation
+...
+372 |   fn tiles_ahead_due(&self) -> bool {
+    |      ^^^^^^^^^^^^^^^
+...
+378 |   pub(crate) fn growth_due(&self) -> bool {
+    |                 ^^^^^^^^^^
+...
+385 |   pub(crate) fn grow_turn(&mut self, until: Instant) -> bool {
+    |                 ^^^^^^^^^
+...
+440 |   fn begin_tiles_ahead(&mut self, free: &mut u64) {
+    |      ^^^^^^^^^^^^^^^^^
+...
+463 |   fn tiles_ahead_turn(&mut self, until: Instant) -> bool {
+    |      ^^^^^^^^^^^^^^^^
+
+warning: `ghl` (lib) generated 12 warnings
+   Compiling ghl-ui v0.1.0 (C:\git\rust\hutton32-gpu\ui)
+    Finished `release` profile [optimized] target(s) in 2.85s
+     Running tests\walkthrough.rs (target\release\deps\walkthrough-2e87466006b42733.exe)
+
+running 1 test
+     0.000 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.178 ms in all; 1 run by HostCells
+    15.529 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.035 ms in all; 1 run by HostCells
+    31.054 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.012 ms in all; 1 run by HostCells
+    46.678 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 1 run by HostCells
+    62.306 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 1 run by HostCells
+    77.924 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.007 ms in all; 1 run by HostCells
+    93.561 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.016 ms in all; 1 run by HostCells
+   109.183 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.012 ms in all; 1 run by HostCells
+   124.799 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.006 ms in all; 1 run by HostCells
+   140.422 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.006 ms in all; 1 run by HostCells
+   156.046 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.005 ms in all; 1 run by HostCells
+   171.680 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   187.306 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 1 run by HostCells
+   202.959 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.034 ms in all; 1 run by HostCells
+   218.590 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.037 ms in all; 1 run by HostCells
+   234.175 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.007 ms in all; 1 run by HostCells
+   250.174 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.012 ms in all; 1 run by HostCells
+   266.073 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.006 ms in all; 1 run by HostCells
+   282.038 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.005 ms in all; 1 run by HostCells
+   297.656 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   312.297 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.005 ms in all; 1 run by HostCells
+   327.921 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.005 ms in all; 1 run by HostCells
+   343.549 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.007 ms in all; 1 run by HostCells
+   359.176 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   374.803 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.009 ms in all; 1 run by HostCells
+   390.426 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   406.050 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.007 ms in all; 1 run by HostCells
+   421.678 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.009 ms in all; 1 run by HostCells
+   437.300 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   452.932 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 1 run by HostCells
+   468.553 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.009 ms in all; 1 run by HostCells
+   484.177 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   499.805 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 1 run by HostCells
+   515.430 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   531.055 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   546.681 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 1 run by HostCells
+   562.301 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   577.928 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.009 ms in all; 1 run by HostCells
+   593.561 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.015 ms in all; 1 run by HostCells
+   609.182 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 1 run by HostCells
+   624.803 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   640.424 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.007 ms in all; 1 run by HostCells
+   656.053 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   671.692 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.018 ms in all; 1 run by HostCells
+   687.322 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.024 ms in all; 1 run by HostCells
+   702.934 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 1 run by HostCells
+   718.556 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 1 run by HostCells
+   734.175 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   749.804 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   765.432 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 1 run by HostCells
+   781.052 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   796.683 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 1 run by HostCells
+   812.300 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   827.931 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.012 ms in all; 1 run by HostCells
+   843.549 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.007 ms in all; 1 run by HostCells
+   859.176 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.008 ms in all; 1 run by HostCells
+   874.802 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.009 ms in all; 1 run by HostCells
+   890.427 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.009 ms in all; 1 run by HostCells
+   906.054 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.010 ms in all; 1 run by HostCells
+   921.672 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.005 ms in all; 1 run by HostCells
+   937.296 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 1 run by HostCells
+   952.921 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 1 run by HostCells
+   968.545 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 1 run by HostCells
+   984.171 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 1 run by HostCells
+   999.795 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 1 run by HostCells
+  1002.917 trial: Host against HostCells from generation 65
+  1003.094 race: 1 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 1 run by HostCells
+  1003.214 trial: the recursion took the state of generation 65 (11 blocks of 64x64) in 0.121 ms
+  1003.230 run_for: stride 2^0: 1 generations in 0.325 ms by [HostCells]
+  1003.429 race: 2 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 2 run by HostCells
+  1003.558 run_for: stride 2^1: 2 generations in 0.134 ms by [HostCells]
+  1003.656 race: 4 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.004 ms in all; 4 run by HostCells
+  1003.782 run_for: stride 2^2: 4 generations in 0.129 ms by [HostCells]
+  1003.880 race: 8 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.006 ms in all; 8 run by HostCells
+  1004.005 trial: Host stands at 129 with HostCells at 80: 9.129e4 generations a second against 2.858e4
+  1004.155 trial: Host is king in place of HostCells at generation 257, 0.001 s after generation 65 (handed over in 0.005 ms)
+  1004.274 run_for: stride 2^3: 8 generations in 0.400 ms by [HostCells]
+  1005.723 race: 48 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.136 ms in all; 48 run by HostCells
+  1008.165 trial: Host against HostCells from generation 881
+  1008.263 race: 8 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 8 run by HostCells
+  1008.395 run_for: stride 2^3: 8 generations in 0.230 ms by [HostCells]
+  1008.344 trial: the recursion took the state of generation 881 (11 blocks of 64x64) in 0.090 ms
+  1008.514 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.022 ms in all; 16 run by HostCells
+  1008.724 run_for: stride 2^4: 16 generations in 0.231 ms by [HostCells]
+  1008.871 race: 32 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.051 ms in all; 32 run by HostCells
+  1008.998 run_for: stride 2^5: 32 generations in 0.178 ms by [HostCells]
+  1009.200 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.109 ms in all; 64 run by HostCells
+  1009.322 run_for: stride 2^6: 64 generations in 0.230 ms by [HostCells]
+  1009.565 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.145 ms in all; 128 run by HostCells
+  1009.686 run_for: stride 2^7: 128 generations in 0.266 ms by [HostCells]
+  1009.901 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.118 ms in all; 64 run by HostCells
+  1010.022 run_for: stride 2^6 (filling): 64 generations in 0.239 ms by [HostCells]
+  1010.560 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.433 ms in all; 256 run by HostCells
+  1010.682 run_for: stride 2^8: 256 generations in 0.554 ms by [HostCells]
+  1011.757 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.983 ms in all; 512 run by HostCells
+  1011.877 run_for: stride 2^9: 512 generations in 1.103 ms by [HostCells]
+  1012.018 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.043 ms in all; 16 run by HostCells
+  1012.145 run_for: stride 2^4 (filling): 16 generations in 0.169 ms by [HostCells]
+  1013.585 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 1.335 ms in all; 512 run by HostCells
+  1013.712 run_for: stride 2^9: 512 generations in 1.462 ms by [HostCells]
+  1014.132 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.322 ms in all; 64 run by HostCells
+  1014.254 run_for: stride 2^6 (filling): 64 generations in 0.444 ms by [HostCells]
+  1016.063 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 1.706 ms in all; 256 run by HostCells
+  1016.253 run_for: stride 2^8: 256 generations in 1.896 ms by [HostCells]
+  1017.092 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.721 ms in all; 128 run by HostCells
+  1017.217 run_for: stride 2^7: 128 generations in 0.846 ms by [HostCells]
+  1018.219 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.907 ms in all; 128 run by HostCells
+  1018.342 run_for: stride 2^7: 128 generations in 1.031 ms by [HostCells]
+  1019.186 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.739 ms in all; 128 run by HostCells
+  1019.308 run_for: stride 2^7: 128 generations in 0.861 ms by [HostCells]
+  1020.275 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.874 ms in all; 128 run by HostCells
+  1020.396 run_for: stride 2^7: 128 generations in 0.995 ms by [HostCells]
+  1021.263 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.767 ms in all; 128 run by HostCells
+  1021.384 run_for: stride 2^7: 128 generations in 0.888 ms by [HostCells]
+  1022.352 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.876 ms in all; 128 run by HostCells
+  1022.473 run_for: stride 2^7: 128 generations in 0.997 ms by [HostCells]
+  1023.387 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.810 ms in all; 128 run by HostCells
+  1023.512 run_for: stride 2^7: 128 generations in 0.935 ms by [HostCells]
+  1024.029 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.424 ms in all; 64 run by HostCells
+  1024.150 run_for: stride 2^6 (filling): 64 generations in 0.545 ms by [HostCells]
+  1024.356 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.108 ms in all; 16 run by HostCells
+  1024.476 run_for: stride 2^4 (filling): 16 generations in 0.228 ms by [HostCells]
+  1025.516 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.936 ms in all; 128 run by HostCells
+  1025.746 run_for: stride 2^7: 128 generations in 1.165 ms by [HostCells]
+  1026.184 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.339 ms in all; 64 run by HostCells
+  1026.306 run_for: stride 2^6 (filling): 64 generations in 0.461 ms by [HostCells]
+  1026.462 race: 8 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.052 ms in all; 8 run by HostCells
+  1026.589 run_for: stride 2^3 (filling): 8 generations in 0.179 ms by [HostCells]
+  1027.556 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.861 ms in all; 128 run by HostCells
+  1027.679 run_for: stride 2^7: 128 generations in 0.984 ms by [HostCells]
+  1028.263 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.490 ms in all; 64 run by HostCells
+  1028.391 run_for: stride 2^6 (filling): 64 generations in 0.617 ms by [HostCells]
+  1028.529 race: 8 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.040 ms in all; 8 run by HostCells
+  1028.655 run_for: stride 2^3 (filling): 8 generations in 0.165 ms by [HostCells]
+  1029.538 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.771 ms in all; 128 run by HostCells
+  1029.660 run_for: stride 2^7: 128 generations in 0.893 ms by [HostCells]
+  1030.678 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.925 ms in all; 128 run by HostCells
+  1030.803 run_for: stride 2^7: 128 generations in 1.049 ms by [HostCells]
+  1031.638 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.730 ms in all; 128 run by HostCells
+  1031.765 run_for: stride 2^7: 128 generations in 0.857 ms by [HostCells]
+  1032.813 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.950 ms in all; 128 run by HostCells
+  1032.936 run_for: stride 2^7: 128 generations in 1.073 ms by [HostCells]
+  1033.791 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.750 ms in all; 128 run by HostCells
+  1033.918 run_for: stride 2^7: 128 generations in 0.878 ms by [HostCells]
+  1034.920 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.909 ms in all; 128 run by HostCells
+  1035.043 run_for: stride 2^7: 128 generations in 1.032 ms by [HostCells]
+  1035.939 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.789 ms in all; 128 run by HostCells
+  1036.065 run_for: stride 2^7: 128 generations in 0.916 ms by [HostCells]
+  1037.035 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.877 ms in all; 128 run by HostCells
+  1037.158 run_for: stride 2^7: 128 generations in 1.000 ms by [HostCells]
+  1038.083 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.820 ms in all; 128 run by HostCells
+  1038.209 run_for: stride 2^7: 128 generations in 0.945 ms by [HostCells]
+  1038.719 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.416 ms in all; 64 run by HostCells
+  1038.840 run_for: stride 2^6 (filling): 64 generations in 0.537 ms by [HostCells]
+  1039.048 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.110 ms in all; 16 run by HostCells
+  1039.168 run_for: stride 2^4 (filling): 16 generations in 0.231 ms by [HostCells]
+  1040.201 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.921 ms in all; 128 run by HostCells
+  1040.324 run_for: stride 2^7: 128 generations in 1.044 ms by [HostCells]
+  1040.761 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.338 ms in all; 64 run by HostCells
+  1040.883 run_for: stride 2^6 (filling): 64 generations in 0.460 ms by [HostCells]
+  1041.068 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.086 ms in all; 16 run by HostCells
+  1041.200 run_for: stride 2^4 (filling): 16 generations in 0.218 ms by [HostCells]
+  1042.120 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.815 ms in all; 128 run by HostCells
+  1042.242 run_for: stride 2^7: 128 generations in 0.937 ms by [HostCells]
+  1042.802 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.466 ms in all; 64 run by HostCells
+  1042.923 run_for: stride 2^6 (filling): 64 generations in 0.588 ms by [HostCells]
+  1043.097 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.076 ms in all; 16 run by HostCells
+  1043.227 run_for: stride 2^4 (filling): 16 generations in 0.207 ms by [HostCells]
+  1044.120 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.788 ms in all; 128 run by HostCells
+  1044.242 run_for: stride 2^7: 128 generations in 0.911 ms by [HostCells]
+  1045.257 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.923 ms in all; 128 run by HostCells
+  1045.381 run_for: stride 2^7: 128 generations in 1.046 ms by [HostCells]
+  1046.242 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.755 ms in all; 128 run by HostCells
+  1046.383 run_for: stride 2^7: 128 generations in 0.896 ms by [HostCells]
+  1047.430 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.954 ms in all; 128 run by HostCells
+  1047.552 run_for: stride 2^7: 128 generations in 1.076 ms by [HostCells]
+  1048.378 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.718 ms in all; 128 run by HostCells
+  1048.510 run_for: stride 2^7: 128 generations in 0.850 ms by [HostCells]
+  1049.529 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.921 ms in all; 128 run by HostCells
+  1049.654 run_for: stride 2^7: 128 generations in 1.045 ms by [HostCells]
+  1050.490 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.729 ms in all; 128 run by HostCells
+  1050.613 trial: Host stands at 8945 with HostCells at 6729: 1.850e5 generations a second against 1.568e5
+  1050.755 trial: Host is king in place of HostCells at generation 8945, 0.043 s after generation 881 (handed over in 0.001 ms)
+  1050.874 run_for: stride 2^7: 128 generations in 1.113 ms by [HostCells]
+  1080.062 flight: home after 15.503 ms, at generation 8945
+  1252.940 flight: 2^13 generations to 60913 in 29.684 ms; next 2^8; 53 MB, 656858 nodes, 0 reclaims
+  1296.367 race: 55 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.471 ms in all; 55 run by HostCells
+test steps_one_to_six_of_the_whole_job_with_no_pointer has been running for over 60 seconds
+
+thread 'steps_one_to_six_of_the_whole_job_with_no_pointer' (11948) panicked at tests\walkthrough.rs:83:5:
+the run reaches 2^20: at 1050792 long true playing false asked PerSecond(6) holder HostCells rate 0.000e0 msg Some("Running to generation 1,048,576: 1,049,911 of 1,047,695. Esc stops it.")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test steps_one_to_six_of_the_whole_job_with_no_pointer ... FAILED
+
+failures:
+
+failures:
+    steps_one_to_six_of_the_whole_job_with_no_pointer
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.13s
+
+error: test failed, to rerun pass `--test walkthrough`

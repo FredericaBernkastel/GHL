@@ -1,0 +1,158 @@
+{
+ "kind": "ui",
+ "note": "written after the batch (2026-12-11T23:22:09+06:00): the machine as read then, the same one; the batch's 36 cases ended between 2026-12-11T22:07:00+06:00 and 2026-12-11T22:42:29+06:00",
+ "command": [
+  "research/tools/bench_ui.py",
+  "ui",
+  "--label",
+  "baseline",
+  "--only",
+  "(tranche A, research/logs/2026-12-11/bench-ui/tranche-a.sh)"
+ ],
+ "settings": {
+  "seconds": 60,
+  "memory_mb": 512,
+  "size": "1920x1080",
+  "suite": "research/tools/bench_ui.tsv"
+ },
+ "time": {
+  "first_case_ended": "2026-12-11T22:07:00+06:00",
+  "last_case_ended": "2026-12-11T22:42:29+06:00",
+  "written": {
+   "unix": 1797009729.108,
+   "local": "2026-12-11T23:22:09+06:00",
+   "utc": "2026-12-11T17:22:09+00:00"
+  }
+ },
+ "source": {
+  "commit": "d536f1d150cf2308e9497863c561a7205440b2f1",
+  "branch": "master",
+  "dirty": true,
+  "working_tree": null,
+  "note": "the scheduler before its rewrite: the working tree kept as commit 68d63f1cc8d37a45473a8e4be8e333f7d281bd9d (refs/backup/pre-rewrite-2026-12-11, tree c01029ef89c8da6b495fd59841194d7edd9c5f1d), plus the bench's own lines (--bench in ui/src/platform.rs, Gauges in ghl/src/query.rs, universe.rs, lib.rs), which that commit does not hold; the program below is that build"
+ },
+ "programs": {
+  "ghl-ui": {
+   "path": "C:\\git\\rust\\hutton32-gpu\\research\\out\\bench-ui\\bin\\ghl-ui-baseline.exe",
+   "bytes": 20412416,
+   "modified": "2026-12-11T22:22:18+06:00",
+   "sha256": "29b6775628ab9801b70548407b30553f38b147f57f806a555a12c6b4bf5fcec7"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 427
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

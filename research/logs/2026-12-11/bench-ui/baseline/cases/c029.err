@@ -1,0 +1,179 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797005705.165980	0	highlife-c98o-spaceship-p1728-gun.rle	B36/S23	1920x1080	1 pixel a cell	583x546
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2238
+ghl-ui: bench-milestone	1	0.2238
+ghl-ui: bench-milestone	2	0.2238
+ghl-ui: bench-milestone	3	0.2238
+ghl-ui: bench-milestone	4	0.2238
+ghl-ui: bench-milestone	5	0.2238
+ghl-ui: bench-milestone	6	0.2238
+ghl-ui: bench-milestone	7	0.2238
+ghl-ui: bench-milestone	8	0.2238
+ghl-ui: bench-milestone	9	0.2238
+ghl-ui: bench-milestone	10	0.2238
+ghl-ui: bench-milestone	11	0.2238
+ghl-ui: bench-milestone	12	0.2238
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	13	0.4769
+ghl-ui: bench-milestone	14	0.6311
+ghl-ui: bench-second	1.0003	29865	151	250.505	250.505	host cells	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	1.0047	30008	2.7643e4	host cells	host cells	64	1.741	1,1,0,0,0,0	ready 0.089	7208	23177248	138496	0	0	0	0	277729	34632	0	0	0	0	420	-	host cells:30084:0.6500
+ghl-ui: bench-milestone	15	1.1006
+ghl-ui: bench-milestone	16	1.2945
+ghl-ui: bench-milestone	17	1.2988
+ghl-ui: bench-milestone	18	1.3046
+ghl-ui: bench-milestone	19	1.3066
+ghl-ui: bench-milestone	20	1.3089
+ghl-ui: bench-milestone	21	1.3105
+ghl-ui: bench-milestone	22	1.3125
+ghl-ui: bench-milestone	23	1.3166
+ghl-ui: bench-milestone	24	1.3166
+ghl-ui: bench-milestone	25	1.3186
+ghl-ui: bench-milestone	26	1.3186
+ghl-ui: bench-milestone	27	1.3206
+ghl-ui: bench-milestone	28	1.3206
+ghl-ui: bench-milestone	29	1.3224
+ghl-ui: bench-milestone	30	1.3224
+ghl-ui: bench-milestone	31	1.3249
+ghl-ui: bench-milestone	32	1.3264
+ghl-ui: bench-milestone	33	1.3286
+ghl-ui: bench-milestone	34	1.3286
+ghl-ui: bench-milestone	35	1.3308
+ghl-ui: bench-milestone	36	1.3308
+ghl-ui: bench-milestone	37	1.3331
+ghl-ui: bench-milestone	38	1.3331
+ghl-ui: bench-milestone	39	1.3409
+ghl-ui: bench-milestone	40	1.3487
+ghl-ui: bench-milestone	41	1.3707
+ghl-ui: bench-milestone	42	1.4129
+ghl-ui: bench-milestone	43	1.4888
+ghl-ui: bench-milestone	44	1.6387
+ghl-ui: bench-second	2.0006	29787745723987	497	6.184	21.754	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	2.0009	29924110935635	4.0816e13	host recursion	host recursion	136365211648	1.855	2,2,0,1,1,0	ready 0.089	677974243032	34973980	138496	0	0	0	0	408552	6543	0	1	1	0	877	-	host cells:37935:0.8308,host recursion:30064771076644:0.4873
+ghl-ui: bench-milestone	45	2.0924
+ghl-ui: bench-milestone	46	2.7844
+ghl-ui: bench-second	3.0003	80093623920211	499	3.970	31.726	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	3.0011	80227841648211	4.4635e13	host recursion	host recursion	134217728000	1.863	2,2,0,1,1,0	ready 0.089	2518456383629	24663580	138496	0	0	0	0	322907	6543	0	4	4	0	1362	-	host cells:37935:0.8308,host recursion:80260053864996:1.1749
+ghl-ui: bench-second	4.0003	126665028052563	499	3.505	31.686	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	4.0017	126770254751315	4.3598e13	host recursion	host recursion	105226698752	1.838	2,2,0,1,1,1	ready 0.089	4241248307040	24795676	138496	0	0	0	0	345662	6543	0	7	7	0	1848	-	host cells:37935:0.8308,host recursion:126888366314020:1.8941
+ghl-ui: bench-milestone	47	4.3144
+ghl-ui: bench-gauges	5.0005	170675557934675	4.0102e13	host recursion	host recursion	103079215104	1.865	2,2,0,1,1,1	ready 0.089	5877591331855	24055068	138496	0	0	0	0	269068	6543	0	10	10	0	2334	-	host cells:37935:0.8308,host recursion:170768973435428:2.6207
+ghl-ui: bench-second	5.0005	170675557934675	500	2.488	29.855	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	6.0004	214298467018323	4.1097e13	host recursion	host recursion	93415538688	1.821	2,2,0,1,1,1	ready 0.089	7435500073401	18453020	138496	0	0	0	0	231203	6543	0	13	13	0	2823	-	host cells:37935:0.8308,host recursion:214350006587940:3.3556
+ghl-ui: bench-second	6.0008	214205051479635	500	2.521	22.058	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	7.0006	252057672001107	499	3.069	33.432	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	7.0008	252123170252371	3.5796e13	host recursion	host recursion	65498251264	1.784	2,2,0,1,1,1	ready 0.089	8843893461762	18971164	138496	0	0	0	0	208362	6543	0	16	16	0	3308	-	host cells:37935:0.8308,host recursion:252201553367588:4.0855
+ghl-ui: bench-milestone	48	7.7546
+ghl-ui: bench-second	8.0009	290913167386195	499	4.145	29.621	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	8.0012	290913167386195	4.0264e13	host recursion	host recursion	66571993088	1.980	2,2,0,1,1,2	ready 0.089	10249524531463	6387228	138496	0	0	0	0	71080	6543	0	19	19	0	3793	-	host cells:37935:0.8308,host recursion:290914241090084:4.8180
+ghl-ui: bench-second	9.0007	330072531707475	499	2.963	33.728	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	9.0006	330072531707475	3.9590e13	host recursion	host recursion	51539607552	1.864	2,2,0,1,1,2	ready 0.089	11648191445673	49278492	138496	0	0	0	0	566402	6543	0	21	21	0	4280	Growing { urgency: 0.0011596679687500445 }	host cells:37935:0.8308,host recursion:330134808695332:5.5711
+ghl-ui: bench-second	10.0007	368309551801939	499	3.589	22.207	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	10.0013	368381492504147	3.9093e13	host recursion	host recursion	71940702208	1.888	2,2,0,1,1,2	ready 0.089	13065805531128	45123612	138496	0	0	0	0	478736	6543	0	24	24	0	4764	Growing { urgency: 0.0028076171875000442 }	host cells:37935:0.8308,host recursion:368429810848292:6.3101
+ghl-ui: bench-second	11.0008	406359740819027	499	3.106	21.831	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	11.0010	406445640164947	3.6342e13	host recursion	host recursion	85899345920	1.863	2,2,0,1,1,2	ready 0.089	14467701634692	27129628	138496	0	0	0	0	317046	6543	0	27	27	0	5250	-	host cells:37935:0.8308,host recursion:406502548443684:7.0438
+ghl-ui: bench-second	12.0008	444432478414419	499	3.510	31.873	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	12.0020	444497976665683	3.4038e13	host recursion	host recursion	65498251264	1.903	2,2,0,1,1,2	ready 0.089	15873060362862	16267292	138496	0	0	0	0	186322	6543	0	30	30	0	5738	-	host cells:37935:0.8308,host recursion:444569917329956:7.7889
+ghl-ui: bench-gauges	13.0007	477642239288915	3.0330e13	host recursion	host recursion	71940702208	1.935	2,2,0,1,1,2	ready 0.089	17090542525697	25423900	138496	0	0	0	0	283761	6543	0	33	33	0	6218	-	host cells:37935:0.8308,host recursion:477715253695012:8.5249
+ghl-ui: bench-second	13.0008	477570298586707	500	3.118	33.158	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	14.0005	512154448995923	499	3.556	33.942	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	14.0017	512219947247187	3.2238e13	host recursion	host recursion	65498251264	1.737	2,2,0,1,1,2	ready 0.089	18345880124282	13192220	138496	0	0	0	0	138215	6543	0	36	36	0	6705	-	host cells:37935:0.8308,host recursion:512272560558628:9.2596
+ghl-ui: bench-second	15.0006	544063908521555	500	2.712	35.760	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	15.0010	544160545285715	2.9981e13	host recursion	host recursion	96636764160	1.886	2,2,0,1,1,2	ready 0.089	19526829651992	29449244	138496	0	0	0	0	390612	6543	0	39	39	0	7183	-	host cells:37935:0.8308,host recursion:544242149626404:9.9805
+ghl-ui: bench-milestone	49	15.5728
+ghl-ui: bench-second	16.0010	577160926504531	500	3.374	35.805	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	16.0017	577199581210195	3.2908e13	host recursion	host recursion	38654705664	1.857	2,2,0,1,1,3	ready 0.089	20664515824680	52988700	138496	0	0	0	0	527083	6543	0	42	42	0	7662	Growing { urgency: 0.013134765625000044 }	host cells:37935:0.8308,host recursion:577238235877924:10.7108
+ghl-ui: bench-second	17.0009	608651626718803	500	2.884	31.874	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	17.0020	608723567421011	3.1637e13	host recursion	host recursion	71940702208	1.782	2,2,0,1,1,3	ready 0.089	21856086661576	10345756	138496	0	0	0	0	126345	6543	0	46	46	0	8138	-	host cells:37935:0.8308,host recursion:608789065634340:11.4175
+ghl-ui: bench-second	18.0008	640379623876179	499	4.511	33.036	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	18.0012	640461228254803	3.0111e13	host recursion	host recursion	81604378624	1.890	2,2,0,1,1,3	ready 0.089	23029838598743	27576604	138496	0	0	0	0	370263	6543	0	49	49	0	8615	-	host cells:37935:0.8308,host recursion:640546053820964:12.1419
+ghl-ui: bench-second	19.0009	673485231793747	498	3.884	33.288	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	19.0020	673507780372051	3.0615e13	host recursion	host recursion	22548578304	2.534	2,2,0,1,1,3	ready 0.089	24189467696485	37116188	138496	0	0	0	0	430433	6543	0	52	52	0	9092	-	host cells:37935:0.8308,host recursion:673565762392612:12.8714
+ghl-ui: bench-gauges	20.0010	704150224545363	3.0026e13	host recursion	host recursion	75161927680	1.740	2,2,0,1,1,3	ready 0.089	25350263970489	18865436	138496	0	0	0	0	190448	6543	0	56	56	0	9564	-	host cells:37935:0.8308,host recursion:704183510503972:13.5673
+ghl-ui: bench-second	20.0010	704075062617683	500	3.199	23.834	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	21.0009	737405082576467	498	3.972	23.459	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	21.0009	737405082576467	3.4226e13	host recursion	host recursion	24696061952	1.773	2,2,0,1,1,3	ready 0.089	26486082660367	52857372	138496	0	0	0	0	524908	6543	0	59	59	0	10043	Growing { urgency: 0.008081054687500044 }	host cells:37935:0.8308,host recursion:737445884727844:14.3137
+ghl-ui: bench-second	22.0009	768606946240083	499	3.698	22.018	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	22.0010	768657412105811	3.1227e13	host recursion	host recursion	50465865728	1.633	2,2,0,1,1,3	ready 0.089	27669716694843	8162588	138496	0	0	0	0	93729	6543	0	63	63	0	10520	-	host cells:37935:0.8308,host recursion:768726131544612:15.0284
+ghl-ui: bench-gauges	23.0007	803021445441107	3.3336e13	host recursion	host recursion	24696061952	1.796	2,2,0,1,1,3	ready 0.089	28921202609879	7077020	138496	0	0	0	0	84230	6543	0	66	66	0	11004	-	host cells:37935:0.8308,host recursion:803083722428964:15.7754
+ghl-ui: bench-second	23.0010	803021445441107	498	4.047	24.132	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	24.0008	835679303018067	3.0220e13	host recursion	host recursion	84825604096	1.869	2,2,0,1,1,3	ready 0.089	30131448276315	27675420	138496	0	0	0	0	329456	6543	0	69	69	0	11483	-	host cells:37935:0.8308,host recursion:835757686133284:16.5117
+ghl-ui: bench-second	24.0009	835679303018067	499	3.147	24.045	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	25.0010	868064430171731	500	3.131	22.214	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	25.0019	868133149648467	3.1400e13	host recursion	host recursion	68719476736	1.764	2,2,0,1,1,3	ready 0.089	31277732651838	39792412	138496	0	0	0	0	489076	6543	0	72	72	0	11960	-	host cells:37935:0.8308,host recursion:868211532763684:17.2490
+ghl-ui: bench-gauges	26.0009	898722980472403	3.0213e13	host recursion	host recursion	67645734912	1.831	2,2,0,1,1,3	ready 0.089	32443392162957	27365916	138496	0	0	0	0	314301	6543	0	75	75	0	12441	-	host cells:37935:0.8308,host recursion:898807806038564:17.9864
+ghl-ui: bench-second	26.0010	898655334737491	500	2.705	33.953	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	27.0009	926293449287251	499	2.990	35.663	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	27.0011	926363242505811	2.6333e13	host recursion	host recursion	69793218560	1.788	2,2,0,1,1,3	ready 0.089	33437359960805	9422364	138496	0	0	0	0	119722	6543	0	78	78	0	12918	-	host cells:37935:0.8308,host recursion:926436256911908:18.7107
+ghl-ui: bench-second	28.0014	955098721199699	489	4.275	33.521	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	28.0017	955165293192787	2.5109e13	host recursion	host recursion	66571993088	1.861	2,2,0,1,1,3	ready 0.089	34489881129707	62227228	138496	0	0	0	0	701508	6543	0	80	80	0	13404	-	host cells:37935:0.8308,host recursion:955228643922468:19.4564
+ghl-ui: bench-gauges	29.0012	977394970175059	2.1608e13	host recursion	host recursion	60129542144	1.764	2,2,0,1,1,3	ready 0.089	35319938393249	16804380	138496	0	0	0	0	201999	6543	0	83	83	0	13864	-	host cells:37935:0.8308,host recursion:977457247162916:20.1415
+ghl-ui: bench-second	29.0014	977334840632915	494	4.717	40.187	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	30.0011	1007003400971859	500	2.859	33.955	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	30.0013	1007100037736019	3.0054e13	host recursion	host recursion	96636764160	1.881	2,2,0,1,1,3	ready 0.089	36337016292505	52947740	138496	0	0	0	0	641676	6543	0	85	85	0	14346	-	host cells:37935:0.8308,host recursion:1007176273367588:20.8850
+ghl-ui: bench-second	31.0010	1036946839217747	499	4.215	32.948	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	31.0018	1037040254756435	3.1775e13	host recursion	host recursion	93415538688	1.873	2,2,0,1,1,3	ready 0.089	37413503492949	62281500	138496	0	0	0	0	738387	6543	0	88	88	0	14826	-	host cells:37935:0.8308,host recursion:1037130449031716:21.6160
+ghl-ui: bench-second	32.0012	1064712729044563	494	4.288	29.972	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	32.0013	1064712729044563	2.9449e13	host recursion	host recursion	28991029248	1.854	2,2,0,1,1,4	ready 0.089	38458204577618	52880668	138496	0	0	0	0	584088	6543	0	91	91	0	15307	Growing { urgency: 0.029504394531250044 }	host cells:37935:0.8308,host recursion:1064786817192484:22.3470
+ghl-ui: bench-second	33.0011	1090029413770835	486	4.486	38.310	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	33.0014	1090097059505747	2.8088e13	host recursion	host recursion	67645734912	1.728	2,2,0,1,1,4	ready 0.089	39406457948967	20744220	138496	0	0	0	0	262789	6543	0	94	94	0	15774	-	host cells:37935:0.8308,host recursion:1090169000170020:23.0625
+ghl-ui: bench-second	34.0012	1116801018668627	496	4.082	40.577	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	34.0021	1116885844272723	2.4965e13	host recursion	host recursion	84825604096	1.863	2,2,0,1,1,4	ready 0.089	40327944065001	55660828	138496	0	0	0	0	656151	6543	0	96	96	0	16247	-	host cells:37935:0.8308,host recursion:1116970669838884:23.7925
+ghl-ui: bench-milestone	50	34.3053
+ghl-ui: bench-second	35.0011	1147082685589075	499	3.859	34.144	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	35.0015	1147138520163923	3.1453e13	host recursion	host recursion	55834574848	1.702	2,2,0,1,1,4	ready 0.089	41425129201267	45069852	138496	0	0	0	0	550096	6543	0	99	99	0	16725	-	host cells:37935:0.8308,host recursion:1147229788181028:24.5324
+ghl-ui: bench-gauges	36.0008	1176329265391187	2.9673e13	host recursion	host recursion	54760833024	1.848	2,2,0,1,1,4	ready 0.089	42508074780664	53465116	138496	0	0	0	0	605232	6543	0	102	102	0	17202	-	host cells:37935:0.8308,host recursion:1176403353539108:25.2579
+ghl-ui: bench-second	36.0014	1176329265391187	500	3.400	29.943	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	37.0005	1203871816918611	3.0495e13	host recursion	host recursion	78383153152	1.865	2,2,0,1,1,4	ready 0.089	43502587260585	34760220	138496	0	0	0	0	417121	6543	0	105	105	0	17679	-	host cells:37935:0.8308,host recursion:1203953421259300:25.9858
+ghl-ui: bench-second	37.0012	1203871816918611	492	4.661	37.955	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	38.0013	1227262208812627	492	4.224	38.109	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	38.0014	1227319117129299	2.0005e13	host recursion	host recursion	56908316672	1.717	2,2,0,1,1,4	ready 0.089	44429208954606	12698652	138496	0	0	0	0	168660	6543	0	108	108	0	18145	-	host cells:37935:0.8308,host recursion:1227367435473444:26.6750
+ghl-ui: bench-second	39.0012	1253596800788051	500	2.543	33.971	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	39.0017	1253666594006611	2.7344e13	host recursion	host recursion	69793218560	1.769	2,2,0,1,1,4	ready 0.089	45366023993368	9111068	138496	0	0	0	0	98981	6543	0	111	111	0	18626	-	host cells:37935:0.8308,host recursion:1253726723510820:27.4070
+ghl-ui: bench-gauges	40.0007	1283444676011603	2.8119e13	host recursion	host recursion	35433480192	1.781	2,2,0,1,1,4	ready 0.089	46450759243378	17452572	138496	0	0	0	0	192995	6543	0	114	114	0	19105	-	host cells:37935:0.8308,host recursion:1283505879257636:28.1414
+ghl-ui: bench-second	40.0013	1283444676011603	500	2.515	33.987	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	41.0003	1314304016033363	3.1023e13	host recursion	host recursion	90194313216	1.893	2,2,0,1,1,4	ready 0.089	47518687146961	41494556	138496	0	0	0	0	548838	6543	0	117	117	0	19589	-	host cells:37935:0.8308,host recursion:1314339449475620:28.8926
+ghl-ui: bench-second	41.0016	1314304016033363	500	2.575	25.920	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	42.0007	1342082790762067	2.8020e13	host recursion	host recursion	52613349376	3.285	2,2,0,1,1,4	ready 0.089	48550276944805	26674460	138496	0	0	0	0	286580	6543	0	120	120	0	20065	-	host cells:37935:0.8308,host recursion:1342138625298980:29.6043
+ghl-ui: bench-second	42.0015	1342082790762067	494	3.978	27.638	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	43.0014	1369624268547667	499	3.658	25.975	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	43.0023	1369697282991699	2.6468e13	host recursion	host recursion	73014444032	1.873	2,2,0,1,1,4	ready 0.089	49545450825679	37809692	138496	0	0	0	0	451711	6543	0	123	123	0	20540	-	host cells:37935:0.8308,host recursion:1369773518623268:30.3279
+ghl-ui: bench-gauges	44.0005	1399827552314963	2.9439e13	host recursion	host recursion	19327352832	2.845	2,2,0,1,1,4	ready 0.089	50648549658030	28123420	138496	0	0	0	0	282467	6543	0	126	126	0	21015	-	host cells:37935:0.8308,host recursion:1399875870659108:31.0536
+ghl-ui: bench-second	44.0014	1399827552314963	499	3.909	23.963	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	45.0014	1430405571978835	499	3.736	22.051	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	45.0019	1430472143971923	2.8561e13	host recursion	host recursion	66571993088	1.816	2,2,0,1,1,4	ready 0.089	51766316012615	21750300	138496	0	0	0	0	273488	6543	0	129	129	0	21497	-	host cells:37935:0.8308,host recursion:1430532273476132:31.7926
+ghl-ui: bench-gauges	46.0014	1461057679828563	2.8020e13	host recursion	host recursion	68719476736	1.780	2,2,0,1,1,4	ready 0.089	52891591204975	17070364	138496	0	0	0	0	213458	6543	0	132	132	0	21976	-	host cells:37935:0.8308,host recursion:1461117809332772:32.5259
+ghl-ui: bench-second	46.0018	1461057679828563	499	3.502	22.199	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	47.0013	1489726586529363	2.8074e13	host recursion	host recursion	74088185856	1.776	2,2,0,1,1,4	ready 0.089	53942128173757	13652764	138496	0	0	0	0	161103	6543	0	135	135	0	22456	-	host cells:37935:0.8308,host recursion:1489800674677284:33.2651
+ghl-ui: bench-second	47.0015	1489652498343507	499	4.008	24.095	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	48.0001	1520838255879763	2.9352e13	host recursion	host recursion	51539607552	1.763	2,2,0,1,1,5	ready 0.089	55081059335132	13039644	138496	0	0	0	0	137824	6543	0	138	138	0	22938	-	host cells:37935:0.8308,host recursion:1520906975318564:34.0142
+ghl-ui: bench-second	48.0014	1520838255879763	500	2.674	21.922	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	49.0008	1552118502696531	3.1852e13	host recursion	host recursion	84825604096	1.866	2,2,0,1,1,5	ready 0.089	56180617731340	59651100	138496	0	0	0	0	711117	6543	0	140	140	0	23425	-	host cells:37935:0.8308,host recursion:1552210844455460:34.7626
+ghl-ui: bench-second	49.0015	1552118502696531	499	3.546	20.079	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	50.0015	1582916639434323	500	2.501	22.017	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	50.0020	1583000391296595	3.1998e13	host recursion	host recursion	83751862272	1.882	2,2,0,1,1,5	ready 0.089	57304998087956	59757852	138496	0	0	0	0	710889	6543	0	143	143	0	23907	-	host cells:37935:0.8308,host recursion:1583090585571876:35.5068
+ghl-ui: bench-gauges	51.0006	1609774143678035	2.9802e13	host recursion	host recursion	83751862272	1.839	2,2,0,1,1,5	ready 0.089	58282158539291	31880988	138496	0	0	0	0	406027	6543	0	146	146	0	24377	-	host cells:37935:0.8308,host recursion:1609838568149540:36.2316
+ghl-ui: bench-second	51.0015	1609774143678035	500	2.596	22.234	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	52.0014	1640761258976851	3.0434e13	host recursion	host recursion	85899345920	1.863	2,2,0,1,1,5	ready 0.089	59405955307666	29944092	138496	0	0	0	0	375553	6543	0	149	149	0	24861	-	host cells:37935:0.8308,host recursion:1640840715833892:36.9762
+ghl-ui: bench-second	52.0015	1640761258976851	500	2.719	23.801	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	53.0001	1671697908409939	498	4.322	22.130	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	53.0019	1671749448017491	2.8657e13	host recursion	host recursion	51539607552	2.237	2,2,0,1,1,5	ready 0.089	60539478549759	24108572	138496	0	0	0	0	302360	6543	0	152	152	0	25343	-	host cells:37935:0.8308,host recursion:1671821388681764:37.7128
+ghl-ui: bench-gauges	54.0007	1702033262421587	2.7769e13	host recursion	host recursion	79456894976	1.803	2,2,0,1,1,5	ready 0.089	61640554275850	20726812	138496	0	0	0	0	264272	6543	0	155	155	0	25824	-	host cells:37935:0.8308,host recursion:1702112719278628:38.4588
+ghl-ui: bench-second	54.0016	1702033262421587	501	2.526	23.868	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	55.0016	1731705043986003	2.7043e13	host recursion	host recursion	68719476736	1.739	2,2,0,1,1,5	ready 0.089	62724083443035	18842652	138496	0	0	0	0	248587	6543	0	158	158	0	26306	-	host cells:37935:0.8308,host recursion:1731773763424804:39.2013
+ghl-ui: bench-second	55.0020	1731705043986003	500	2.634	27.582	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	56.0016	1757041056065107	2.3171e13	host recursion	host recursion	48318382080	1.674	2,2,0,1,1,5	ready 0.089	63653817608975	12751388	138496	0	0	0	0	145536	6543	0	161	161	0	26782	-	host cells:37935:0.8308,host recursion:1757099038085668:39.9378
+ghl-ui: bench-second	56.0018	1756992737683027	499	3.132	34.026	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-second	57.0020	1784255042594387	499	4.156	33.844	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	57.0022	1784255042594387	2.6282e13	host recursion	host recursion	53687091200	1.849	2,2,0,1,1,5	ready 0.089	64641793898708	28187932	138496	0	0	0	0	304360	6543	0	164	164	0	27263	-	host cells:37935:0.8308,host recursion:1784326983258660:40.6696
+ghl-ui: bench-second	58.0016	1813166614947411	499	3.340	29.787	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	58.0024	1813243924358739	2.7188e13	host recursion	host recursion	77309411328	1.884	2,2,0,1,1,5	ready 0.089	65692525397076	30386460	138496	0	0	0	0	440478	6543	0	167	167	0	27749	-	host cells:37935:0.8308,host recursion:1813322307473956:41.4267
+ghl-ui: bench-second	59.0001	1840423551149651	499	2.892	31.636	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-gauges	59.0004	1840492270626387	2.7889e13	host recursion	host recursion	68719476736	1.877	2,2,0,1,1,5	ready 0.089	66416525191633	55909660	138496	0	0	0	0	644339	6543	0	170	170	0	28224	-	host cells:37935:0.8308,host recursion:1840511597941284:42.1599
+ghl-ui: bench-second	60.0001	1869365188273747	499	3.833	31.999	host recursion	1 pixel a cell	highlife-c98o-spaceship-p1728-gun.rle
+ghl-ui: bench-end	60.0001	1869365188273747	time
+ghl-ui: bench-gauges	60.0011	1869395253044819	2.9437e13	host recursion	host recursion	30064771072	1.920	2,2,0,1,1,5	ready 0.089	67463560629430	63802396	138496	0	0	0	0	617285	6543	0	173	173	0	28708	Growing { urgency: 0.015112304687500043 }	host cells:37935:0.8308,host recursion:1869431760228900:42.9068
+sections (median/p99/longest ms): lock 0.016/0.068/0.370 upload 0.074/0.137/0.893 compute 0.005/0.013/0.216 draw 0.065/0.125/1.327 submit 0.379/0.673/2.571 after 0.002/0.009/0.365 poll 0.002/0.054/0.383 lock's wait 0.000/0.001/0.089 texture's wait 1.360/1.636/249.767; on the GPU (median/p99 ms): gather 0.017/0.019 light 0.109/0.113 egui 0.042/0.042 last 0.031/0.032
+the longest gap, 250.505 ms, 0.253 s into the measured stretch: before its work 0.005, lock 0.054 (its wait 0.000), upload 0.057, compute 0.006, draw 0.059, texture's wait 249.767, submit 0.391, after 0.003, poll 0.002, the rest 0.162
+ghl-ui: the window lost the focus

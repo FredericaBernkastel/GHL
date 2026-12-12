@@ -1,0 +1,177 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797005947.755889	0	Goucher-replicator.mc	B3/S23	1920x1080	2^13 cells a pixel	7562568x818
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.3168
+ghl-ui: bench-milestone	1	0.3168
+ghl-ui: bench-milestone	2	0.3168
+ghl-ui: bench-milestone	3	0.3168
+ghl-ui: bench-milestone	4	0.3168
+ghl-ui: bench-milestone	5	0.3168
+ghl-ui: bench-milestone	6	0.3168
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	7	0.3767
+ghl-ui: bench-milestone	8	0.5834
+ghl-ui: bench-second	1.0006	257	185	88.489	417.157	host recursion	2^13 cells a pixel	◜ reclaiming memory · part 35 · 0.4 s
+ghl-ui: bench-gauges	1.0018	257	4.8646e2	host recursion	host recursion	64	34.596	0,0,0,0,0,0	ready 0.128	3788581	82563784	0	0	0	0	0	691097	40226	0	0	0	0	91	Reclaiming { since: Instant { t: 4612416023.549089303s }, turns: 35 }; Growing { urgency: 0.5669784545898438 }	host recursion:257:0.2296
+ghl-ui: bench-second	2.0012	449	456	57.381	763.611	host recursion	2^13 cells a pixel	◜ reclaiming memory · part 30 · 0.4 s
+ghl-ui: bench-gauges	2.0034	449	4.5965e2	host recursion	host recursion	64	41.468	0,0,0,0,0,0	ready 0.128	3784352	67862364	0	0	0	0	0	631531	48775	0	1	1	0	139	Racing { since: Instant { t: 4612416024.320859903s }, stayed_with: Host, challengers: [] }; Reclaiming { since: Instant { t: 4612416024.589950603s }, turns: 30 }; Growing { urgency: 0.42145996093750004 }	host recursion:449:0.6559
+ghl-ui: bench-milestone	9	2.0744
+ghl-ui: bench-second	3.0008	833	435	8.037	597.919	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	3.0022	833	8.8952e2	host recursion	host recursion	64	8.290	0,0,0,0,0,1	ready 0.128	3782500	42666932	0	0	0	0	0	470360	62749	0	2	2	0	218	-	host recursion:833:0.7017
+ghl-ui: bench-milestone	10	3.1087
+ghl-ui: bench-milestone	11	3.5831
+ghl-ui: bench-milestone	12	3.9946
+ghl-ui: bench-second	4.0008	4225	492	3.737	73.811	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	4.0037	4225	4.9011e3	host recursion	host recursion	320	4.160	0,0,0,0,0,1	ready 0.128	3776361	60680784	0	0	0	0	0	740617	130564	0	2	2	0	304	-	host recursion:4289:0.9564
+ghl-ui: bench-milestone	13	4.2986
+ghl-ui: bench-second	5.0006	12353	491	4.968	372.006	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	5.0020	12353	7.9756e3	host recursion	host recursion	384	3.818	0,0,0,0,0,2	ready 0.128	3775643	28609808	0	0	0	0	0	324099	10052	0	3	3	0	390	-	host recursion:12865:1.1118
+ghl-ui: bench-milestone	14	5.0865
+ghl-ui: bench-milestone	15	5.5209
+ghl-ui: bench-second	6.0032	44417	476	5.649	21.564	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	6.0133	44481	2.4401e4	host recursion	host recursion	64	6.260	0,0,0,0,0,2	ready 0.128	3775619	34520796	0	0	0	0	0	396622	10271	0	3	3	0	475	-	host recursion:44481:1.5123
+ghl-ui: bench-milestone	16	6.7127
+ghl-ui: bench-second	7.0010	75777	486	3.912	61.462	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	7.0016	75777	3.6269e4	host recursion	host recursion	640	4.742	0,0,0,0,0,2	ready 0.128	3775627	41406840	0	0	0	0	0	466627	10606	0	3	3	0	564	-	host recursion:76225:1.9194
+ghl-ui: bench-milestone	17	7.5408
+ghl-ui: bench-milestone	18	7.5534
+ghl-ui: bench-milestone	19	7.5649
+ghl-ui: bench-milestone	20	7.5649
+ghl-ui: bench-milestone	21	7.5649
+ghl-ui: bench-milestone	22	7.5649
+ghl-ui: bench-milestone	23	7.5747
+ghl-ui: bench-milestone	24	7.5747
+ghl-ui: bench-milestone	25	7.5747
+ghl-ui: bench-milestone	26	7.5747
+ghl-ui: bench-milestone	27	7.5747
+ghl-ui: bench-milestone	28	7.5747
+ghl-ui: bench-milestone	29	7.5747
+ghl-ui: bench-milestone	30	7.5747
+ghl-ui: bench-milestone	31	7.5747
+ghl-ui: bench-milestone	32	7.5747
+ghl-ui: bench-milestone	33	7.5747
+ghl-ui: bench-milestone	34	7.5747
+ghl-ui: bench-milestone	35	7.5747
+ghl-ui: bench-milestone	36	7.5747
+ghl-ui: bench-milestone	37	7.5747
+ghl-ui: bench-milestone	38	7.5847
+ghl-ui: bench-milestone	39	7.5967
+ghl-ui: bench-milestone	40	7.6306
+ghl-ui: bench-milestone	41	7.6828
+ghl-ui: bench-milestone	42	7.8090
+ghl-ui: bench-gauges	8.0010	6428492379265	1.3504e13	host recursion	host recursion	135291469824	5.211	0,0,0,0,0,2	ready 0.128	3775643	11513644	0	0	0	0	0	158560	3275	0	4	4	0	636	-	host recursion:6541235270785:2.3967
+ghl-ui: bench-second	8.0013	6428492379265	470	7.093	106.079	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-milestone	43	8.1786
+ghl-ui: bench-milestone	44	8.7986
+ghl-ui: bench-second	9.0005	19353122714753	481	6.696	32.152	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	9.0015	19353122714753	1.1432e13	host recursion	host recursion	90194313216	5.466	0,0,0,0,0,3	ready 0.128	3775619	29106988	0	0	0	0	0	329898	3275	0	5	5	0	730	-	host recursion:19441169544321:2.7885
+ghl-ui: bench-second	10.0004	30740154758273	494	4.274	32.313	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	10.0018	30740154758273	1.2391e13	host recursion	host recursion	175019917312	5.688	0,0,0,0,0,3	ready 0.128	3775643	62732076	0	0	0	0	0	671900	3275	0	6	6	0	825	-	host recursion:30925912093825:3.2188
+ghl-ui: bench-milestone	45	10.5346
+ghl-ui: bench-second	11.0007	39507256751233	470	5.807	34.124	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	11.0014	39507256751233	9.4446e12	host recursion	host recursion	100931731456	5.509	0,0,0,0,0,3	ready 0.128	3775627	23331820	0	0	0	0	0	288891	3275	0	8	8	0	918	-	host recursion:39560943842433:3.6350
+ghl-ui: bench-second	12.0004	48657684575361	497	4.866	23.959	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	12.0033	48657684575361	8.6009e12	host recursion	host recursion	123480309760	5.383	0,0,0,0,0,3	ready 0.128	3775619	60671276	0	0	0	0	0	619051	3275	0	9	9	0	1013	-	host recursion:48782238626945:4.0743
+ghl-ui: bench-second	13.0007	57030723318913	498	3.762	31.996	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	13.0052	57053271897217	8.4705e12	host recursion	host recursion	22548578304	3.733	0,0,0,0,0,3	ready 0.128	3775643	39555372	0	0	0	0	0	394187	3275	0	11	11	0	1108	-	host recursion:57140244984961:4.5092
+ghl-ui: bench-second	14.0011	65157875184769	495	4.823	31.757	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	14.0058	65236258337921	8.7120e12	host recursion	host recursion	78383153152	5.407	0,0,0,0,0,3	ready 0.128	3775627	19865388	0	0	0	0	0	268071	3275	0	13	13	0	1203	-	host recursion:65328600134785:4.9347
+ghl-ui: bench-milestone	46	14.5724
+ghl-ui: bench-gauges	15.0005	73760694678657	7.8284e12	host recursion	host recursion	105226698752	5.597	0,0,0,0,0,3	ready 0.128	3775619	59753260	0	0	0	0	0	640147	3275	0	14	14	0	1298	-	host recursion:73855183959169:5.3835
+ghl-ui: bench-second	15.0006	73760694678657	498	3.927	32.083	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	16.0001	80546743006337	6.7729e12	host recursion	host recursion	94489280512	5.611	0,0,0,0,0,3	ready 0.128	3775643	52088108	0	0	0	0	0	486811	3275	0	16	16	0	1393	-	host recursion:80610093773953:5.8145
+ghl-ui: bench-second	16.0006	80546743006337	496	4.123	31.539	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	17.0008	87821343863937	7.4164e12	host recursion	host recursion	44023414784	5.496	0,0,0,0,0,4	ready 0.128	3775643	37039404	0	0	0	0	0	417080	3275	0	18	18	0	1488	Growing { urgency: 0.03323974609375004 }	host recursion:87867514762369:6.2665
+ghl-ui: bench-second	17.0013	87821343863937	499	4.256	32.141	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	18.0011	95212982580353	498	3.647	32.258	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	18.0050	95212982580353	7.3915e12	host recursion	host recursion	92341796864	5.389	0,0,0,0,0,4	ready 0.128	3775619	23914284	0	0	0	0	0	360158	3275	0	20	20	0	1584	-	host recursion:95274185864321:6.7238
+ghl-ui: bench-gauges	19.0016	102404905317505	7.3969e12	host recursion	host recursion	68719476736	5.776	0,0,0,0,0,4	ready 0.128	3775643	20425516	0	0	0	0	0	274298	3275	0	22	22	0	1678	-	host recursion:102485435954305:7.1717
+ghl-ui: bench-second	19.0017	102404905317505	498	3.631	33.867	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	20.0006	109815871386753	496	3.995	32.155	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	20.0040	109815871386753	7.5591e12	host recursion	host recursion	86973087744	5.527	0,0,0,0,0,4	ready 0.128	3775619	15258924	0	0	0	0	0	210648	3275	0	24	24	0	1773	-	host recursion:109900696990849:7.6297
+ghl-ui: bench-second	21.0008	117151675528321	495	4.028	32.604	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	21.0046	117151675528321	7.3464e12	host recursion	host recursion	68719476736	5.510	0,0,0,0,0,4	ready 0.128	3775627	8392492	0	0	0	0	0	123011	3275	0	26	26	0	1868	-	host recursion:117216100037761:8.0761
+ghl-ui: bench-gauges	22.0006	124556199146625	7.4085e12	host recursion	host recursion	104152956928	5.576	0,0,0,0,0,4	ready 0.128	3775627	55770924	0	0	0	0	0	637753	3275	0	27	27	0	1963	-	host recursion:124661425845377:8.5339
+ghl-ui: bench-second	22.0006	124556199146625	499	3.325	32.086	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	23.0012	131179038717057	497	3.999	32.080	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	23.0047	131179038717057	6.2405e12	host recursion	host recursion	70866960384	5.286	0,0,0,0,0,4	ready 0.128	3775643	43971884	0	0	0	0	0	488848	3275	0	29	29	0	2058	Growing { urgency: 0.005882906626506034 }	host recursion:131268159288449:8.9743
+ghl-ui: bench-gauges	24.0010	137229573895297	5.8650e12	host recursion	host recursion	71940702208	5.164	0,0,0,0,0,4	ready 0.128	3775627	15329580	0	0	0	0	0	233157	3275	0	31	31	0	2149	-	host recursion:137301514597505:9.3845
+ghl-ui: bench-second	24.0015	137229573895297	497	3.656	32.528	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-milestone	47	24.4908
+ghl-ui: bench-second	25.0012	144233591813249	497	3.667	32.210	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	25.0033	144233591813249	7.1474e12	host recursion	host recursion	78383153152	5.641	0,0,0,0,0,4	ready 0.128	3775619	4429228	0	0	0	0	0	76821	3275	0	33	33	0	2245	Growing { urgency: 0.0 }	host recursion:144274394002561:9.8348
+ghl-ui: bench-second	26.0010	150212186289281	498	3.746	35.184	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	26.0025	150212186289281	6.3464e12	host recursion	host recursion	64424509440	5.445	0,0,0,0,0,4	ready 0.128	3775643	11900204	0	0	0	0	0	150879	3275	0	35	35	0	2339	-	host recursion:150266947122305:10.2919
+ghl-ui: bench-second	27.0012	156480691057793	494	4.205	33.993	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	27.0024	156480691057793	5.4835e12	host recursion	host recursion	49392123904	5.192	0,0,0,0,0,4	ready 0.128	3775643	7484716	0	0	0	0	0	107515	3275	0	37	37	0	2434	-	host recursion:156535451890817:10.7460
+ghl-ui: bench-second	28.0016	162407745926273	498	3.935	33.589	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	28.0018	162407745926273	5.9364e12	host recursion	host recursion	7516192768	3.226	0,0,0,0,0,4	ready 0.128	3775643	13316396	0	0	0	0	0	162411	3275	0	39	39	0	2528	-	host recursion:162461433017473:11.1968
+ghl-ui: bench-second	29.0008	168952202343553	497	4.017	34.145	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	29.0019	168952202343553	6.9304e12	host recursion	host recursion	83751862272	5.545	0,0,0,0,0,4	ready 0.128	3775643	63297868	0	0	0	0	0	733374	3275	0	40	40	0	2623	-	host recursion:169043470398593:11.6620
+ghl-ui: bench-gauges	30.0009	175120849122433	6.3549e12	host recursion	host recursion	82678120448	5.452	0,0,0,0,0,4	ready 0.128	3775643	44664108	0	0	0	0	0	489627	3275	0	42	42	0	2718	-	host recursion:175188494857345:12.1134
+ghl-ui: bench-second	30.0010	175120849122433	495	4.104	34.034	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	31.0008	181694296568961	6.4876e12	host recursion	host recursion	67645734912	5.527	0,0,0,0,0,4	ready 0.128	3775627	21571372	0	0	0	0	0	276902	3275	0	44	44	0	2812	-	host recursion:181739393725569:12.5684
+ghl-ui: bench-second	31.0010	181694296568961	496	4.026	33.919	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	32.0012	187708324525185	6.3866e12	host recursion	host recursion	90194313216	5.639	0,0,0,0,0,4	ready 0.128	3775619	22267180	0	0	0	0	0	341374	3275	0	46	46	0	2907	-	host recursion:187785633936513:13.0227
+ghl-ui: bench-second	32.0012	187708324525185	495	3.757	34.091	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	33.0010	193968239359105	497	3.844	34.139	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	33.0015	193968239359105	5.9004e12	host recursion	host recursion	74088185856	5.504	0,0,0,0,0,5	ready 0.128	3775627	19712300	0	0	0	0	0	306220	3275	0	48	48	0	3002	-	host recursion:194039106319489:13.4800
+ghl-ui: bench-gauges	34.0006	200321569731713	6.7079e12	host recursion	host recursion	61203283968	5.383	0,0,0,0,0,5	ready 0.128	3775643	14704940	0	0	0	0	0	176058	3275	0	50	50	0	3096	-	host recursion:200377404306561:13.9343
+ghl-ui: bench-second	34.0015	200321569731713	496	4.066	32.502	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	35.0011	206266878211201	496	3.916	35.779	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	35.0017	206266878211201	6.0491e12	host recursion	host recursion	76235669504	5.508	0,0,0,0,0,5	ready 0.128	3775619	16448812	0	0	0	0	0	230741	3275	0	52	52	0	3191	-	host recursion:206334523946113:14.3812
+ghl-ui: bench-second	36.0011	212977764611201	498	4.050	24.018	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	36.0034	212977764611201	6.7650e12	host recursion	host recursion	85899345920	5.577	0,0,0,0,0,5	ready 0.128	3775627	63069516	0	0	0	0	0	691728	3275	0	53	53	0	3286	-	host recursion:213074401375361:14.8489
+ghl-ui: bench-second	37.0011	219314988856449	498	3.329	32.359	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	37.0021	219314988856449	6.4732e12	host recursion	host recursion	38654705664	5.410	0,0,0,0,0,5	ready 0.128	3775627	42079020	0	0	0	0	0	469669	3275	0	55	55	0	3381	Growing { urgency: 0.040600585937500044 }	host recursion:219378339624065:15.3043
+ghl-ui: bench-gauges	38.0009	225888436302977	6.5937e12	host recursion	host recursion	68719476736	5.492	0,0,0,0,0,5	ready 0.128	3775619	17038636	0	0	0	0	0	258077	3275	0	57	57	0	3476	-	host recursion:225953934554241:15.7587
+ghl-ui: bench-second	38.0017	225888436302977	497	4.675	32.039	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	39.0004	232510202131585	6.7717e12	host recursion	host recursion	90194313216	5.494	0,0,0,0,0,5	ready 0.128	3775619	63290156	0	0	0	0	0	698883	3275	0	58	58	0	3572	-	host recursion:232600396444801:16.2147
+ghl-ui: bench-second	39.0012	232510202131585	497	3.378	32.111	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	40.0006	238759379547265	6.3980e12	host recursion	host recursion	38654705664	5.550	0,0,0,0,0,5	ready 0.128	3775643	43113260	0	0	0	0	0	459604	3275	0	60	60	0	3667	Growing { urgency: 0.027087402343750042 }	host recursion:238796960511105:16.6677
+ghl-ui: bench-second	40.0016	238759379547265	496	3.438	34.178	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	41.0020	245301688480897	6.4949e12	host recursion	host recursion	74088185856	5.607	0,0,0,0,0,5	ready 0.128	3775619	16378668	0	0	0	0	0	247727	3275	0	62	62	0	3762	-	host recursion:245377924150401:17.1214
+ghl-ui: bench-second	41.0022	245301688480897	496	3.823	34.039	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	42.0005	252050155844737	6.9082e12	host recursion	host recursion	90194313216	5.530	0,0,0,0,0,5	ready 0.128	3775619	63319340	0	0	0	0	0	708741	3275	0	63	63	0	3858	-	host recursion:252144645125249:17.5844
+ghl-ui: bench-second	42.0012	252050155844737	494	4.911	31.900	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	43.0001	258218802623617	497	4.099	34.067	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	43.0047	258253162361985	5.9765e12	host recursion	host recursion	34359738368	5.262	0,0,0,0,0,5	ready 0.128	3775619	43175212	0	0	0	0	0	461983	3275	0	65	65	0	3953	Growing { urgency: 0.033679199218750046 }	host recursion:258288595842177:18.0371
+ghl-ui: bench-second	44.0012	264317656183937	498	3.678	34.338	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	44.0057	264317656183937	6.4498e12	host recursion	host recursion	60129542144	5.195	0,0,0,0,0,5	ready 0.128	3775627	12303148	0	0	0	0	0	150891	3275	0	67	67	0	4046	-	host recursion:264374564500609:18.4680
+ghl-ui: bench-gauges	45.0004	270398256133249	5.7383e12	host recursion	host recursion	90194313216	5.532	0,0,0,0,0,5	ready 0.128	3775619	48882476	0	0	0	0	0	536703	3275	0	68	68	0	4140	-	host recursion:270460533159041:18.9074
+ghl-ui: bench-second	45.0016	270398256133249	494	4.684	34.270	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	46.0013	276863255655553	495	4.796	34.147	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	46.0037	276863255655553	6.3114e12	host recursion	host recursion	81604378624	5.465	0,0,0,0,0,5	ready 0.128	3775627	22342444	0	0	0	0	0	322720	3275	0	70	70	0	4235	-	host recursion:276949155001473:19.3640
+ghl-ui: bench-milestone	48	46.8094
+ghl-ui: bench-gauges	47.0003	282551939839105	5.8596e12	host recursion	host recursion	75161927680	5.567	0,0,0,0,0,5	ready 0.128	3775619	24625964	0	0	0	0	0	340419	3275	0	72	72	0	4329	-	host recursion:282618511832193:19.7997
+ghl-ui: bench-second	47.0015	282551939839105	499	3.679	32.310	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	48.0005	287713416787073	495	4.001	34.216	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	48.0053	287757440201857	5.1712e12	host recursion	host recursion	44023414784	5.089	0,0,0,0,0,5	ready 0.128	3775619	16262444	0	0	0	0	0	189434	3275	0	74	74	0	4423	-	host recursion:287792873682049:20.2357
+ghl-ui: bench-second	49.0002	292178035291265	497	3.965	33.931	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	49.0012	292178035291265	4.5619e12	host recursion	host recursion	69793218560	5.046	0,0,0,0,0,6	ready 0.128	3775619	52116268	0	0	0	0	0	558158	3275	0	75	75	0	4514	-	host recursion:292210247545985:20.6450
+ghl-ui: bench-gauges	50.0019	297514532156545	5.2930e12	host recursion	host recursion	48318382080	5.427	0,0,0,0,0,6	ready 0.128	3775643	43324204	0	0	0	0	0	495441	3275	0	77	77	0	4609	Growing { urgency: 0.006872558593750044 }	host recursion:297548891894913:21.0951
+ghl-ui: bench-second	50.0021	297514532156545	497	4.253	32.282	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	51.0015	302691041490049	5.0463e12	host recursion	host recursion	12884901888	7.017	0,0,0,0,0,6	ready 0.128	3775643	30740652	0	0	0	0	0	399186	3275	0	79	79	0	4704	-	host recursion:302730769937537:21.5401
+ghl-ui: bench-second	51.0016	302691041490049	499	3.583	34.130	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	52.0016	307725816902785	499	3.726	32.549	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	52.0026	307725816902785	4.8680e12	host recursion	host recursion	57982058496	5.408	0,0,0,0,0,6	ready 0.128	3775619	19271468	0	0	0	0	0	274975	3275	0	81	81	0	4798	-	host recursion:307792388895873:21.9661
+ghl-ui: bench-second	53.0016	312654291874945	491	4.462	34.155	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	53.0031	312654291874945	5.0401e12	host recursion	host recursion	49392123904	5.010	0,0,0,0,0,6	ready 0.128	3775619	6557740	0	0	0	0	0	93208	3275	0	83	83	0	4890	-	host recursion:312695094064257:22.3702
+ghl-ui: bench-gauges	54.0018	317713763349633	5.0080e12	host recursion	host recursion	33285996544	5.237	0,0,0,0,0,6	ready 0.128	3775627	49831724	0	0	0	0	0	502704	3275	0	84	84	0	4982	Growing { urgency: 0.022692871093750042 }	host recursion:317747049346177:22.8093
+ghl-ui: bench-second	54.0025	317713763349633	497	3.962	32.445	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	55.0001	322301862163585	497	4.012	34.328	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	55.0007	322301862163585	4.8363e12	host recursion	host recursion	57982058496	5.314	0,0,0,0,0,6	ready 0.128	3775619	22389548	0	0	0	0	0	292549	3275	0	86	86	0	5074	-	host recursion:322353401771137:23.2197
+ghl-ui: bench-gauges	56.0010	327433274340481	5.7888e12	host recursion	host recursion	6442450944	3.899	0,0,0,0,0,6	ready 0.128	3775643	13568300	0	0	0	0	0	173624	3275	0	88	88	0	5168	-	host recursion:327494477624449:23.6546
+ghl-ui: bench-second	56.0016	327433274340481	498	4.125	35.329	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-second	57.0017	332886809064577	497	4.046	35.968	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	57.0035	332886809064577	5.5106e12	host recursion	host recursion	47244640256	5.046	0,0,0,0,0,6	ready 0.128	3775619	7488812	0	0	0	0	0	117888	3275	0	90	90	0	5263	-	host recursion:332948012348545:24.1047
+ghl-ui: bench-second	58.0022	338266255602817	496	5.547	32.305	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	58.0030	338266255602817	5.8078e12	host recursion	host recursion	65498251264	5.497	0,0,0,0,0,6	ready 0.128	3775627	56537388	0	0	0	0	0	675278	3275	0	91	91	0	5358	Growing { urgency: 0.0030394785502958484 }	host recursion:338346786239617:24.5585
+ghl-ui: bench-second	59.0016	343340759463041	498	4.547	35.816	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-gauges	59.0037	343340759463041	5.0713e12	host recursion	host recursion	68719476736	8.941	0,0,0,0,0,6	ready 0.128	3775619	52166444	0	0	0	0	0	571700	3275	0	93	93	0	5452	-	host recursion:343420216358017:24.9967
+ghl-ui: bench-second	60.0001	348475392865409	495	3.874	34.162	host recursion	2^13 cells a pixel	Goucher-replicator.mc
+ghl-ui: bench-end	60.0001	348475392865409	time
+ghl-ui: bench-gauges	60.0045	348548407309441	5.0380e12	host recursion	host recursion	73014444032	5.448	0,0,0,0,0,6	ready 0.128	3775619	31793964	0	0	0	0	0	483435	3275	0	95	95	0	5546	-	host recursion:348617126786177:25.4357
+sections (median/p99/longest ms): lock 0.017/0.066/0.296 upload 0.258/0.622/1.276 compute 0.375/0.659/1.150 draw 0.074/0.207/1.131 submit 0.420/0.978/1.797 after 0.004/0.015/0.034 poll 0.002/0.083/0.384 lock's wait 0.000/0.001/0.004 texture's wait 0.774/1.964/54.212; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.058/0.074 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 88.490 ms, 0.148 s into the measured stretch: before its work 86.581, lock 0.018 (its wait 0.000), upload 0.406, compute 0.383, draw 0.069, texture's wait 0.057, submit 0.750, after 0.014, poll 0.002, the rest 0.210
+ghl-ui: the window lost the focus

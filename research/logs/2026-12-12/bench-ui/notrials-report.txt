@@ -1,0 +1,16 @@
+bench-ui 'notrials': 2 cases, 2 with Golly's run beside them (60 s, 512 MB)
+  run-ui-20261212-012023.json: 2026-12-12T01:20:19+06:00; source d536f1d150cf + changes (tree e1e28a1aa670); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro
+  run-golly-20261211-after.json: ; source no commit; Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; written after the batch (2026-12-11T23:22:09+06:00): the machine as read then, the same one; the batch's 47 runs ended between 2026-12-11T22:42:30+06:00 and 2026-12-11T22:55:56+06:00
+generations in 60 s, the window against Golly: ahead or level in 0 of 2; median ratio 0.75
+time to the same generations (Golly's / the window's): the window faster in 0 of 2; median 0.664
+
+behind Golly, the furthest first (generations ratio; time ratio at 2^n):
+  c078 x0.71      time x0.62     at 2^27  ui 2^27.51  golly 2^28.00  RuleLoader fps  497 still    5712 ms  host recursion:60                            WireWorld          primes.mc
+  c015 x0.789     time x0.709    at 2^24  ui 2^24.66  golly 2^25.00  HashLife   fps  496 still    6006 ms  host recursion:60                            B3/S23             high-bandwidth-telegraph.rle.gz
+
+per rule (cases, behind, median ratio):
+  WireWorld                                     1  1 0.71
+  B3/S23                                        1  1 0.789
+
+against 'v4' (2 cases): further in 1, less far in 0, median ratio 1.11
+  c078 x1.18     2^27.27  -> 2^27.51  WireWorld          primes.mc

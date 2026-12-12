@@ -1,0 +1,151 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797005341.809691	0	demonoid-c512-hashlife-friendly.mc	B3/S23	1920x1080	2^9 cells a pixel	272449x268312
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2580
+ghl-ui: bench-milestone	1	0.2580
+ghl-ui: bench-milestone	2	0.2580
+ghl-ui: bench-milestone	3	0.2580
+ghl-ui: bench-milestone	4	0.2580
+ghl-ui: bench-milestone	5	0.2580
+ghl-ui: bench-milestone	6	0.2580
+ghl-ui: bench-milestone	7	0.2580
+ghl-ui: bench-milestone	8	0.2608
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	9	0.3888
+ghl-ui: bench-milestone	10	0.5881
+ghl-ui: bench-milestone	11	0.8282
+ghl-ui: bench-second	1.0300	2881	226	73.956	97.659	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	1.0421	2881	4.7998e3	host recursion	host recursion	256	4.587	0,0,0,0,0,0	ready 0.099	106736	42316336	0	0	0	0	0	539561	5676	0	0	0	0	93	-	host recursion:3137:0.5718
+ghl-ui: bench-milestone	12	1.1285
+ghl-ui: bench-milestone	13	1.2743
+ghl-ui: bench-milestone	14	1.6323
+ghl-ui: bench-second	2.0010	31553	458	8.272	194.481	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	2.0045	31553	3.9760e4	host recursion	host recursion	1024	3.789	1,1,0,0,0,0	ready 0.099	107194	51626668	35454976	0	0	0	0	555159	26323	0	1	1	0	168	-	host recursion:31553:0.7459
+ghl-ui: bench-milestone	15	2.0444
+ghl-ui: bench-milestone	16	2.8540
+ghl-ui: bench-second	3.0002	76609	488	6.065	198.073	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	3.0002	76609	5.7428e4	host recursion	host recursion	1024	3.237	1,1,0,0,0,0	ready 0.099	107399	72226748	35454976	0	0	0	0	673247	27687	0	2	2	0	256	Reclaiming { since: Instant { t: 4612415420.002335503s }, turns: 0 }	host recursion:76609:0.9320
+ghl-ui: bench-second	4.0005	118593	493	3.957	160.194	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	4.0067	119617	4.7890e4	host recursion	host recursion	1024	6.181	2,2,0,0,0,0	ready 0.099	106671	43448764	35454976	0	0	0	0	428628	20471	0	4	4	0	347	Growing { urgency: 0.0 }	host recursion:119617:1.1229
+ghl-ui: bench-milestone	17	4.1564
+ghl-ui: bench-second	5.0010	208705	499	4.942	140.337	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	5.0032	208705	1.0029e5	host recursion	host recursion	4096	5.718	2,2,0,0,0,0	ready 0.099	106663	28314704	35454976	0	0	0	0	310655	12940	0	6	6	0	439	-	host recursion:208705:1.2829
+ghl-ui: bench-milestone	18	5.6165
+ghl-ui: bench-second	6.0008	311105	494	4.304	130.322	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	6.0082	315201	1.2594e5	host recursion	host recursion	4096	8.355	2,2,0,0,0,0	ready 0.099	105905	62009268	35454976	0	0	0	0	671672	36485	0	7	7	0	532	-	host recursion:315201:1.3931
+ghl-ui: bench-second	7.0009	413505	490	4.388	118.356	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	7.0052	413505	9.9585e4	host recursion	host recursion	4096	6.998	2,2,0,0,0,0	ready 0.099	105533	31496944	35454976	0	0	0	0	430463	20932	0	9	9	0	625	-	host recursion:417601:1.5036
+ghl-ui: bench-second	8.0011	503617	496	3.861	194.552	host recursion	2^9 cells a pixel	◜ racing host cells · 0 s
+ghl-ui: bench-gauges	8.0021	503617	1.0878e5	host recursion	host recursion	4096	8.734	2,2,0,0,0,0	ready 0.099	105646	69532020	0	0	0	0	0	714621	33597	0	10	10	0	715	Racing { since: Instant { t: 4612415424.904951503s }, stayed_with: Host, challengers: [HostCells] }	host recursion:507713:1.6028
+ghl-ui: bench-milestone	19	8.3645
+ghl-ui: bench-second	9.0009	585537	495	4.589	166.199	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	9.0022	585537	8.6377e4	host recursion	host recursion	4096	4.952	3,3,0,0,0,0	ready 0.099	105655	41726940	35454976	0	0	0	0	427920	17127	0	12	12	0	804	Growing { urgency: 0.0 }	host recursion:585537:1.6914
+ghl-ui: bench-second	10.0012	687937	493	4.063	130.355	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 0 · 0.0 s
+ghl-ui: bench-gauges	10.0015	687937	1.1575e5	host recursion	host recursion	4096	7.917	3,3,0,0,0,0	ready 0.099	105593	68629628	35454976	0	0	0	0	752268	39839	0	13	13	0	896	Reclaiming { since: Instant { t: 4612415427.004172303s }, turns: 0 }; Growing { urgency: 0.0 }	host recursion:687937:1.8034
+ghl-ui: bench-second	11.0003	765761	497	4.050	196.559	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	11.0017	765761	6.8472e4	host recursion	host recursion	4096	7.968	3,3,0,0,0,0	ready 0.099	105694	47209452	35454976	0	0	0	0	502487	18683	0	15	15	0	989	-	host recursion:765761:1.8817
+ghl-ui: bench-second	12.0005	872257	493	4.557	140.077	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	12.0018	872257	1.0751e5	host recursion	host recursion	4096	2.672	3,3,0,0,0,0	ready 0.099	105890	33333212	35454976	0	0	0	0	370277	16407	0	17	17	0	1081	Growing { urgency: 0.0 }	host recursion:872257:1.9658
+ghl-ui: bench-second	13.0007	991041	498	4.303	112.387	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 6 · 0.1 s
+ghl-ui: bench-gauges	13.0038	991041	1.3687e5	host recursion	host recursion	4096	9.153	3,3,0,0,0,0	ready 0.099	106289	12304720	35454976	0	0	0	0	223663	8668	0	19	19	0	1173	Reclaiming { since: Instant { t: 4612415429.943435203s }, turns: 6 }; Growing { urgency: 0.007476806640625044 }	host recursion:991041:2.0656
+ghl-ui: bench-milestone	20	13.5363
+ghl-ui: bench-second	14.0003	1085249	497	3.613	140.286	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	14.0057	1085249	7.8738e4	host recursion	host recursion	4096	3.695	3,3,0,0,0,0	ready 0.099	107201	54941856	35454976	0	0	0	0	673196	33352	0	20	20	0	1266	-	host recursion:1085249:2.1671
+ghl-ui: bench-second	15.0006	1150785	496	5.503	164.179	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	15.0024	1150785	7.0361e4	host recursion	host recursion	4096	6.057	3,3,0,0,0,0	ready 0.099	107372	38129676	35454976	0	0	0	0	413038	18899	0	22	22	0	1358	-	host recursion:1150785:2.2456
+ghl-ui: bench-second	16.0008	1232705	462	4.826	200.434	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	16.0290	1232705	9.2682e4	host recursion	host recursion	4096	7.099	3,3,0,0,0,0	ready 0.099	106618	68083320	35454976	0	0	0	0	664727	27354	0	23	23	0	1445	-	host recursion:1240897:2.3847
+ghl-ui: bench-second	17.0007	1290049	472	6.085	180.786	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	17.0040	1290049	7.1821e4	host recursion	host recursion	4096	5.067	4,4,0,0,0,0	ready 0.099	106751	19086240	35454976	0	0	0	0	259578	7952	0	25	25	0	1512	-	host recursion:1290049:2.5969
+ghl-ui: bench-gauges	18.0006	1376065	1.2887e5	host recursion	host recursion	4096	4.964	4,4,0,0,0,0	ready 0.099	105499	57201728	35454976	0	0	0	0	659984	35872	0	26	26	0	1593	-	host recursion:1380161:2.7401
+ghl-ui: bench-second	18.0006	1376065	486	4.557	262.069	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-second	19.0006	1457985	493	4.580	184.214	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	19.0054	1457985	7.8833e4	host recursion	host recursion	4096	7.394	4,4,0,0,0,0	ready 0.099	105533	28714700	35454976	0	0	0	0	348773	10779	0	28	28	0	1684	-	host recursion:1457985:2.8300
+ghl-ui: bench-second	20.0006	1560385	495	4.005	128.212	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 2 · 0.0 s
+ghl-ui: bench-gauges	20.0009	1560385	1.1988e5	host recursion	host recursion	4096	8.543	4,4,0,0,0,0	ready 0.099	105543	84597292	35454976	0	0	0	0	771050	42755	0	29	29	0	1776	Reclaiming { since: Instant { t: 4612415436.985485903s }, turns: 2 }; Growing { urgency: 0.05672760009765629 }	host recursion:1560385:2.9570
+ghl-ui: bench-second	21.0008	1642305	475	4.888	190.940	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	21.0033	1642305	9.6571e4	host recursion	host recursion	4096	8.019	4,4,0,0,0,0	ready 0.099	105609	49965480	35454976	0	0	0	0	460321	22818	0	31	31	0	1863	Growing { urgency: 0.0 }	host recursion:1642305:3.0834
+ghl-ui: bench-second	22.0007	1744705	495	4.971	120.430	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	22.0043	1744705	1.1940e5	host recursion	host recursion	4096	2.871	4,4,0,0,0,0	ready 0.099	105574	72621844	35454976	0	0	0	0	766440	42037	0	32	32	0	1955	Growing { urgency: 0.04006958007812504 }	host recursion:1748801:3.2040
+ghl-ui: bench-second	23.0013	1806145	453	7.904	199.833	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	23.0037	1806145	6.4381e4	host recursion	host recursion	4096	17.905	4,4,0,0,0,0	ready 0.099	105694	33830900	35454976	0	0	0	0	396445	19549	0	34	34	0	2027	-	host recursion:1810241:3.4085
+ghl-ui: bench-gauges	24.0004	1916737	1.3309e5	host recursion	host recursion	4096	5.403	4,4,0,0,0,0	ready 0.099	105890	67465948	35454976	0	0	0	0	708306	29983	0	35	35	0	2119	Reclaiming { since: Instant { t: 4612415440.954013103s }, turns: 5 }; Growing { urgency: 0.0 }	host recursion:1916737:3.5089
+ghl-ui: bench-second	24.0006	1916737	490	5.081	118.551	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 5 · 0.1 s
+ghl-ui: bench-second	25.0011	1998657	449	6.077	207.796	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	25.0020	1998657	5.8389e4	host recursion	host recursion	4096	7.937	4,4,0,0,0,0	ready 0.099	106136	46546340	35454976	0	0	0	0	507515	23281	0	37	37	0	2197	-	host recursion:1998657:3.6657
+ghl-ui: bench-second	26.0007	2088769	482	4.768	143.767	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	26.0011	2088769	7.6594e4	host recursion	host recursion	4096	2.688	4,4,0,0,0,0	ready 0.099	106613	69113644	35454976	0	0	0	0	701184	28259	0	38	38	0	2262	Growing { urgency: 0.013674926757812544 }	host recursion:2092865:4.0241
+ghl-ui: bench-milestone	21	26.2076
+ghl-ui: bench-second	27.0010	2146113	490	5.480	238.167	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	27.0013	2146113	5.3257e4	host recursion	host recursion	4096	4.937	4,4,0,0,0,0	ready 0.099	107291	34422608	35454976	0	0	0	0	427435	16316	0	40	40	0	2353	-	host recursion:2150209:4.0951
+ghl-ui: bench-second	28.0007	2223937	495	3.777	138.218	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	28.0041	2223937	9.6483e4	host recursion	host recursion	4096	4.758	4,4,0,0,0,0	ready 0.099	106555	22286740	35454976	0	0	0	0	261708	11477	0	42	42	0	2445	-	host recursion:2223937:4.1627
+ghl-ui: bench-second	29.0006	2309953	472	5.524	215.634	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	29.0008	2309953	6.7567e4	host recursion	host recursion	4096	4.022	4,4,0,0,0,0	ready 0.099	106645	49636004	35454976	0	0	0	0	613970	27669	0	43	43	0	2532	-	host recursion:2314049:4.2704
+ghl-ui: bench-second	30.0007	2412353	496	4.380	146.023	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	30.0029	2412353	1.1133e5	host recursion	host recursion	4096	7.297	4,4,0,0,0,0	ready 0.099	106161	40014036	35454976	0	0	0	0	429285	22981	0	45	45	0	2624	Growing { urgency: 0.0 }	host recursion:2412353:4.4087
+ghl-ui: bench-second	31.0008	2514753	496	3.910	120.335	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	31.0032	2514753	1.1649e5	host recursion	host recursion	4096	4.735	4,4,0,0,0,0	ready 0.099	105533	17171052	35454976	0	0	0	0	200913	8827	0	47	47	0	2716	-	host recursion:2514753:4.5126
+ghl-ui: bench-second	32.0010	2617153	498	4.141	122.274	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	32.0042	2617153	9.4273e4	host recursion	host recursion	4096	7.694	4,4,0,0,0,0	ready 0.099	105566	55244488	35454976	0	0	0	0	648087	34130	0	48	48	0	2808	-	host recursion:2617153:4.6269
+ghl-ui: bench-gauges	33.0017	2699073	8.8739e4	host recursion	host recursion	4096	2.910	4,4,0,0,0,0	ready 0.099	105625	46536776	0	0	0	0	0	451402	21578	0	50	50	0	2899	Racing { since: Instant { t: 4612415449.800368103s }, stayed_with: Host, challengers: [HostCells] }; Growing { urgency: 0.09636535644531254 }	host recursion:2699073:4.6967
+ghl-ui: bench-second	33.0018	2699073	496	4.408	194.175	host recursion	2^9 cells a pixel	◜ racing host cells · 0 s
+ghl-ui: bench-second	34.0012	2793281	494	4.638	118.358	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	34.0050	2793281	1.0785e5	host recursion	host recursion	4096	7.526	5,5,0,0,0,0	ready 0.099	105593	75464224	35454976	0	0	0	0	723808	38576	0	51	51	0	2990	-	host recursion:2797377:4.7774
+ghl-ui: bench-second	35.0011	2883393	498	3.889	194.184	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	35.0072	2883393	1.0131e5	host recursion	host recursion	4096	5.677	5,5,0,0,0,0	ready 0.099	105867	51793116	35454976	0	0	0	0	498693	23695	0	53	53	0	3083	-	host recursion:2883393:4.8845
+ghl-ui: bench-second	36.0009	2993985	495	3.629	130.776	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	36.0038	2993985	1.1484e5	host recursion	host recursion	4096	7.927	5,5,0,0,0,0	ready 0.099	106042	38520268	35454976	0	0	0	0	409036	18355	0	55	55	0	3175	-	host recursion:2993985:4.9980
+ghl-ui: bench-second	37.0015	3112769	498	4.550	132.715	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	37.0069	3112769	1.1947e5	host recursion	host recursion	4096	5.918	5,5,0,0,0,0	ready 0.099	106448	27866316	35454976	0	0	0	0	288222	11243	0	57	57	0	3267	Growing { urgency: 0.0 }	host recursion:3112769:5.1201
+ghl-ui: bench-second	38.0010	3194689	492	4.459	226.362	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	38.0043	3194689	8.4504e4	host recursion	host recursion	4096	5.657	5,5,0,0,0,0	ready 0.099	107291	66048264	35454976	0	0	0	0	707236	31562	0	58	58	0	3359	-	host recursion:3194689:5.2014
+ghl-ui: bench-second	39.0011	3247937	495	4.501	228.222	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	39.0050	3247937	5.7845e4	host recursion	host recursion	4096	6.177	5,5,0,0,0,0	ready 0.099	107372	42789932	35454976	0	0	0	0	486351	18435	0	60	60	0	3451	-	host recursion:3247937:5.2551
+ghl-ui: bench-gauges	40.0010	3329857	9.7983e4	host recursion	host recursion	4096	8.352	5,5,0,0,0,0	ready 0.099	106662	56240980	35454976	0	0	0	0	438138	19605	0	62	62	0	3543	Growing { urgency: 0.12266625039025923 }	host recursion:3329857:5.3451
+ghl-ui: bench-second	40.0016	3329857	498	5.767	215.754	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	41.0013	3424065	1.0559e5	host recursion	host recursion	4096	5.643	5,5,0,0,0,0	ready 0.099	106858	8900224	35454976	0	0	0	0	168293	5880	0	64	64	0	3635	Reclaiming { since: Instant { t: 4612415457.962893603s }, turns: 4 }	host recursion:3424065:5.4291
+ghl-ui: bench-second	41.0017	3424065	499	4.037	134.304	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 4 · 0.0 s
+ghl-ui: bench-second	42.0011	3501889	497	4.309	236.435	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	42.0042	3501889	1.0451e5	host recursion	host recursion	4096	5.720	5,5,0,0,0,0	ready 0.099	105512	61710644	35454976	0	0	0	0	652350	36813	0	65	65	0	3702	-	host recursion:3501889:5.7425
+ghl-ui: bench-second	43.0011	3592001	496	4.238	152.285	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	43.0080	3592001	9.8684e4	host recursion	host recursion	4096	7.962	5,5,0,0,0,0	ready 0.099	105533	30951892	35454976	0	0	0	0	412950	20117	0	67	67	0	3795	-	host recursion:3592001:5.8398
+ghl-ui: bench-second	44.0011	3686209	496	4.648	184.412	host recursion	2^9 cells a pixel	◜ reclaiming memory · part 3 · 0.0 s
+ghl-ui: bench-gauges	44.0020	3686209	1.1181e5	host recursion	host recursion	4096	8.213	5,5,0,0,0,0	ready 0.099	105587	67219788	35454976	0	0	0	0	710251	33715	0	68	68	0	3887	Reclaiming { since: Instant { t: 4612415460.979268403s }, turns: 3 }; Growing { urgency: 0.0 }	host recursion:3686209:5.9567
+ghl-ui: bench-second	45.0015	3776321	494	4.130	182.125	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	45.0071	3776321	7.8057e4	host recursion	host recursion	4096	4.560	5,5,0,0,0,0	ready 0.099	105635	53788008	35454976	0	0	0	0	503743	20786	0	70	70	0	3980	Growing { urgency: 0.0 }	host recursion:3776321:6.0576
+ghl-ui: bench-second	46.0013	3874625	494	5.907	120.371	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	46.0051	3874625	9.6257e4	host recursion	host recursion	4096	5.728	5,5,0,0,0,0	ready 0.099	105530	26041548	35454976	0	0	0	0	255288	10915	0	72	72	0	4072	Growing { urgency: 0.0 }	host recursion:3874625:6.1736
+ghl-ui: bench-gauges	47.0005	3985217	9.1748e4	host recursion	host recursion	4096	8.327	5,5,0,0,0,0	ready 0.099	105908	53621492	35454976	0	0	0	0	644477	30069	0	73	73	0	4164	-	host recursion:3985217:6.2952
+ghl-ui: bench-second	47.0016	3985217	497	4.595	119.949	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	48.0010	4091713	1.1059e5	host recursion	host recursion	4096	3.044	5,5,0,0,0,0	ready 0.099	106148	51591796	35454976	0	0	0	0	533979	23005	0	75	75	0	4257	-	host recursion:4091713:6.4134
+ghl-ui: bench-second	48.0016	4091713	495	4.140	144.085	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-milestone	22	48.9155
+ghl-ui: bench-gauges	49.0013	4202305	1.1761e5	host recursion	host recursion	4096	3.530	5,5,0,0,0,0	ready 0.099	106593	41703580	35454976	0	0	0	0	448245	21631	0	77	77	0	4349	Growing { urgency: 0.017639160156250045 }	host recursion:4202305:6.5179
+ghl-ui: bench-second	49.0020	4202305	497	5.220	142.089	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-second	50.0001	4263745	497	3.631	300.490	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	50.0061	4263745	7.6082e4	host recursion	host recursion	4096	7.889	6,6,0,0,0,0	ready 0.099	107332	62919908	35454976	0	0	0	0	729061	34009	0	78	78	0	4439	-	host recursion:4263745:6.5892
+ghl-ui: bench-second	51.0015	4333377	494	5.336	212.191	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	51.0073	4333377	8.7229e4	host recursion	host recursion	4096	6.346	6,6,0,0,0,0	ready 0.099	106526	30162660	35454976	0	0	0	0	307765	13129	0	80	80	0	4531	Growing { urgency: 0.12500280199950695 }	host recursion:4333377:6.6790
+ghl-ui: bench-second	52.0014	4431681	494	5.235	140.237	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	52.0028	4431681	1.1282e5	host recursion	host recursion	4096	7.037	6,6,0,0,0,0	ready 0.099	106725	72469452	35454976	0	0	0	0	747292	37787	0	81	81	0	4623	Growing { urgency: 0.014599609375000044 }	host recursion:4431681:6.7913
+ghl-ui: bench-second	53.0013	4534081	498	3.052	144.531	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	53.0043	4534081	1.1725e5	host recursion	host recursion	4096	7.336	6,6,0,0,0,0	ready 0.099	105450	49312044	35454976	0	0	0	0	462448	23763	0	83	83	0	4715	Growing { urgency: 0.21863666466933682 }	host recursion:4534081:6.9200
+ghl-ui: bench-second	54.0016	4628289	497	4.142	155.968	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	54.0069	4628289	1.2057e5	host recursion	host recursion	4096	8.296	6,6,0,0,0,0	ready 0.099	105533	16556772	35454976	0	0	0	0	200383	8937	0	85	85	0	4807	-	host recursion:4628289:7.0326
+ghl-ui: bench-second	55.0017	4697921	498	3.673	256.437	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	55.0058	4697921	7.8727e4	host recursion	host recursion	4096	3.521	6,6,0,0,0,0	ready 0.099	105511	46203968	35454976	0	0	0	0	474617	18904	0	86	86	0	4898	Growing { urgency: 0.018481445312500042 }	host recursion:4697921:7.1044
+ghl-ui: bench-second	56.0022	4779841	461	5.942	161.682	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	56.0023	4779841	8.3700e4	host recursion	host recursion	4096	5.861	6,6,0,0,0,0	ready 0.099	105655	55484076	35454976	0	0	0	0	644388	33923	0	87	87	0	4981	-	host recursion:4783937:7.2747
+ghl-ui: bench-second	57.0016	4857665	485	4.435	196.131	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	57.0025	4857665	8.2520e4	host recursion	host recursion	4096	3.278	6,6,0,0,0,0	ready 0.099	105603	22175208	35454976	0	0	0	0	264265	10722	0	89	89	0	5070	Growing { urgency: 0.0 }	host recursion:4857665:7.3561
+ghl-ui: bench-second	58.0017	4931393	464	5.825	217.713	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	58.0023	4931393	5.3424e4	host recursion	host recursion	4096	4.108	6,6,0,0,0,0	ready 0.099	105528	51785072	35454976	0	0	0	0	441199	20524	0	90	90	0	5145	Growing { urgency: 0.05293273925781254 }	host recursion:4931393:7.5516
+ghl-ui: bench-second	59.0004	5005121	490	3.987	207.953	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	59.0062	5009217	8.7962e4	host recursion	host recursion	4096	5.055	6,6,0,0,0,0	ready 0.099	105833	55737848	35454976	0	0	0	0	549442	24326	0	91	91	0	5221	Growing { urgency: 0.0 }	host recursion:5009217:7.7260
+ghl-ui: bench-second	60.0001	5087041	495	5.724	192.269	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-end	60.0001	5087041	time
+ghl-ui: bench-gauges	60.0030	5087041	9.3875e4	host recursion	host recursion	4096	3.891	6,6,0,0,0,0	ready 0.099	105937	72645816	35454976	0	0	0	0	643234	23390	0	92	92	0	5305	Growing { urgency: 0.0 }	host recursion:5087041:7.7882
+sections (median/p99/longest ms): lock 0.018/0.068/0.386 upload 0.278/0.674/2.542 compute 0.366/0.621/1.032 draw 0.084/0.212/2.163 submit 0.451/0.997/3.144 after 0.005/0.016/0.255 poll 0.002/0.086/0.322 lock's wait 0.000/0.001/0.366 texture's wait 0.722/2.308/72.859; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.058/0.075 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 73.956 ms, 0.772 s into the measured stretch: before its work 0.007, lock 0.015 (its wait 0.000), upload 0.244, compute 0.370, draw 0.079, texture's wait 72.859, submit 0.289, after 0.004, poll 0.001, the rest 0.087
+ghl-ui: the window lost the focus

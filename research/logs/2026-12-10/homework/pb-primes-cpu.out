@@ -1,0 +1,4 @@
+
+thread 'main' (4668) panicked at ghl\examples\playbench.rs:115:130:
+rule WireWorld: rule: unknown rule "WireWorld": not B/S notation and not a canonical rule; load rule files with Rule::load
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

@@ -1,0 +1,85 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797037825.722498	0	demonoid-c512-hashlife-friendly.mc	B3/S23	1920x1080	2^9 cells a pixel	272449x268312
+ghl-ui: bench-milestone	0	0.0459
+ghl-ui: bench-milestone	1	0.0459
+ghl-ui: bench-milestone	2	0.0459
+ghl-ui: bench-milestone	3	0.0459
+ghl-ui: bench-milestone	4	0.0459
+ghl-ui: bench-milestone	5	0.0459
+ghl-ui: bench-milestone	6	0.0459
+ghl-ui: bench-milestone	7	0.0779
+ghl-ui: bench-milestone	8	0.1362
+ghl-ui: bench-milestone	9	0.1977
+ghl-ui: bench-milestone	10	0.2217
+ghl-ui: bench-milestone	11	0.2457
+ghl-ui: bench-milestone	12	0.2817
+ghl-ui: bench-milestone	13	0.3396
+ghl-ui: bench-milestone	14	0.4357
+ghl-ui: bench-milestone	15	0.6036
+ghl-ui: bench-milestone	16	0.6897
+ghl-ui: bench-milestone	17	0.9478
+ghl-ui: bench-second	1.0009	145472	492	21.484	167.895	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	1.0009	145472	2.3768e5	host recursion	host recursion	16384	4.585	1,1,0,0,0,1	ready 0.082	107364	135729636	35454976	0	0	0	0	1696945	75377	0	0	0	0	22	-	host recursion:161856:0.9403	-
+ghl-ui: bench-milestone	18	1.4357
+ghl-ui: bench-gauges	2.0017	436288	2.7956e5	host recursion	host recursion	16384	3.050	1,1,0,0,0,1	ready 0.082	105759	257313480	35454976	0	0	0	0	3323773	180642	0	0	0	0	37	-	host recursion:436288:1.8968	king:436288:13:5.787
+ghl-ui: bench-second	2.0019	436288	500	3.652	233.897	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-milestone	19	2.5599
+ghl-ui: bench-second	3.0020	657472	500	2.923	405.500	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	3.0072	657472	2.6662e5	host recursion	host recursion	16384	0.440	2,2,0,0,0,2	ready 0.082	105576	301558660	35454976	0	0	0	0	4616463	267801	0	0	0	0	47	-	host recursion:657472:2.8581	king:657472:14:20.407
+ghl-ui: bench-second	4.0019	993344	500	2.954	263.911	host recursion	2^9 cells a pixel	◞ catching up on new content · 0.2 s
+ghl-ui: bench-gauges	4.0044	993344	5.5181e5	host recursion	host recursion	131072	0.839	2,2,0,0,0,2	ready 0.082	105593	495268924	35454976	0	0	0	0	5842760	327255	0	0	0	0	57	CatchingUp { since: Instant { t: 4612447905.189994903s } }	host recursion:993344:3.5792	king:993344:19:267.829
+ghl-ui: bench-gauges	5.0001	993344	1.4758e5	host recursion	host recursion	131072	0.839	2,2,0,0,0,2	ready 0.082	105593	495268924	35454976	0	0	0	0	5842760	327255	0	0	0	0	57	CatchingUp { since: Instant { t: 4612447905.189994903s } }	host recursion:993344:3.5792	king:993344:19:1263.537
+ghl-ui: bench-second	5.0020	993344	500	2.393	1263.995	host recursion	2^9 cells a pixel	◞ catching up on new content · 1.2 s
+ghl-ui: bench-milestone	20	5.3539
+ghl-ui: bench-second	6.0000	1648704	499	2.724	1615.950	host recursion	2^9 cells a pixel	◞ catching up on new content · 0.2 s
+ghl-ui: bench-gauges	6.0004	1648704	3.3094e5	host recursion	host recursion	131072	4.209	2,2,0,0,0,2	ready 0.082	105593	590012420	0	0	0	0	0	8965924	518713	0	0	0	0	59	Racing { since: Instant { t: 4612447907.125026903s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612447907.170150403s } }	host recursion:1648704:5.5536	king:1648704:17:283.672
+ghl-ui: bench-milestone	21	6.7839
+ghl-ui: bench-milestone	22	6.8379
+ghl-ui: bench-milestone	23	6.8559
+ghl-ui: bench-milestone	24	6.8660
+ghl-ui: bench-milestone	25	6.8660
+ghl-ui: bench-milestone	26	6.8760
+ghl-ui: bench-milestone	27	6.8760
+ghl-ui: bench-milestone	28	6.8861
+ghl-ui: bench-milestone	29	6.8861
+ghl-ui: bench-milestone	30	6.8979
+ghl-ui: bench-milestone	31	6.8979
+ghl-ui: bench-milestone	32	6.9108
+ghl-ui: bench-milestone	33	6.9108
+ghl-ui: bench-milestone	34	6.9241
+ghl-ui: bench-milestone	35	6.9241
+ghl-ui: bench-milestone	36	6.9338
+ghl-ui: bench-milestone	37	6.9439
+ghl-ui: bench-milestone	38	6.9538
+ghl-ui: bench-milestone	39	6.9538
+ghl-ui: bench-milestone	40	6.9642
+ghl-ui: bench-milestone	41	6.9642
+ghl-ui: bench-milestone	42	6.9739
+ghl-ui: bench-milestone	43	6.9739
+ghl-ui: bench-milestone	44	6.9841
+ghl-ui: bench-milestone	45	6.9841
+ghl-ui: bench-milestone	46	6.9941
+ghl-ui: bench-milestone	47	6.9941
+ghl-ui: bench-second	7.0000	187718708734016	497	4.545	791.585	host recursion	2^9 cells a pixel	demonoid-c512-hashlife-friendly.mc
+ghl-ui: bench-gauges	7.0028	187718708734016	3.9217e14	host recursion	host recursion	140737488355328	3.409	3,3,0,0,0,3	ready 0.082	106706	742890896	35454976	0	0	0	0	10652344	590148	0	0	0	0	80	-	host recursion:750668662155328:6.7126	-
+ghl-ui: bench-milestone	48	7.0041
+ghl-ui: bench-milestone	49	7.0041
+ghl-ui: bench-milestone	50	7.0161
+ghl-ui: bench-milestone	51	7.0161
+ghl-ui: bench-milestone	52	7.0260
+ghl-ui: bench-milestone	53	7.0260
+ghl-ui: bench-milestone	54	7.0358
+ghl-ui: bench-milestone	55	7.0358
+ghl-ui: bench-milestone	56	7.0459
+ghl-ui: bench-milestone	57	7.0459
+ghl-ui: bench-milestone	58	7.0560
+ghl-ui: bench-milestone	59	7.0560
+ghl-ui: bench-milestone	60	7.0659
+ghl-ui: bench-milestone	61	7.0659
+ghl-ui: bench-milestone	62	7.0838
+ghl-ui: bench-end	7.0838	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.015/0.048/0.262 upload 0.047/0.414/1.647 compute 0.004/0.373/0.951 draw 0.066/0.150/0.812 submit 0.344/0.768/1.623 after 0.002/0.009/0.030 poll 0.002/0.026/0.154 lock's wait 0.000/0.001/0.174 texture's wait 1.414/1.890/39.860; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.057/0.074 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 832.858 ms, 1.044 s into the measured stretch: before its work 831.813, lock 0.183 (its wait 0.000), upload 0.081, compute 0.006, draw 0.063, texture's wait 0.046, submit 0.536, after 0.002, poll 0.002, the rest 0.126
+ghl-ui: the window lost the focus

@@ -1,0 +1,140 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797016430.579264	0	replicator.rle	B1357/S1357	1920x1080	64 pixels a cell	13x6
+     0.000 trial: HostCells against Host from generation 0
+     4.651 flight: 2^6 generations to 64 in 0.168 ms; next 2^6; 0 MB, 197 nodes, 0 reclaims
+     5.009 flight: 2^7 generations to 192 in 0.038 ms; next 2^9; 0 MB, 353 nodes, 0 reclaims
+     5.336 flight: 2^9 generations to 704 in 0.035 ms; next 2^11; 0 MB, 532 nodes, 0 reclaims
+     5.686 flight: 2^11 generations to 2752 in 0.060 ms; next 2^12; 0 MB, 836 nodes, 0 reclaims
+     6.133 flight: 2^12 generations to 6848 in 0.153 ms; next 2^13; 0 MB, 1180 nodes, 0 reclaims
+     6.776 flight: 2^13 generations to 15040 in 0.077 ms; next 2^15; 0 MB, 1506 nodes, 0 reclaims
+     7.322 flight: 2^15 generations to 47808 in 0.133 ms; next 2^16; 0 MB, 2089 nodes, 0 reclaims
+     7.561 flight: 2^16 generations to 113344 in 0.101 ms; next 2^18; 0 MB, 2533 nodes, 0 reclaims
+     7.785 flight: 2^18 generations to 375488 in 0.086 ms; next 2^20; 0 MB, 3024 nodes, 0 reclaims
+     8.002 flight: 2^20 generations to 1424064 in 0.075 ms; next 2^22; 0 MB, 3369 nodes, 0 reclaims
+     8.505 flight: 2^22 generations to 5618368 in 0.097 ms; next 2^24; 0 MB, 3826 nodes, 0 reclaims
+     8.753 flight: 2^24 generations to 22395584 in 0.094 ms; next 2^26; 0 MB, 4287 nodes, 0 reclaims
+     8.982 flight: 2^26 generations to 89504448 in 0.088 ms; next 2^28; 0 MB, 4748 nodes, 0 reclaims
+     9.219 flight: 2^28 generations to 357939904 in 0.094 ms; next 2^30; 0 MB, 5209 nodes, 0 reclaims
+     9.453 flight: 2^30 generations to 1431681728 in 0.091 ms; next 2^32; 0 MB, 5670 nodes, 0 reclaims
+     9.679 flight: 2^32 generations to 5726649024 in 0.084 ms; next 2^34; 0 MB, 6131 nodes, 0 reclaims
+     6.563 trial: the challenger took the state of generation 0 (1 blocks of 64x64) in 0.019 ms
+    23.903 flight: 2^34 generations to 22906518208 in 2.846 ms; next 2^35; 0 MB, 6592 nodes, 0 reclaims
+    24.254 flight: 2^35 generations to 57266256576 in 0.064 ms; next 2^37; 0 MB, 6899 nodes, 0 reclaims
+    24.583 flight: 2^37 generations to 194705210048 in 0.114 ms; next 2^38; 0 MB, 7266 nodes, 0 reclaims
+    24.773 flight: 2^38 generations to 469583116992 in 0.055 ms; next 2^40; 0 MB, 7469 nodes, 0 reclaims
+    25.032 flight: 2^40 generations to 1569094744768 in 0.077 ms; next 2^42; 0 MB, 7816 nodes, 0 reclaims
+    25.254 flight: 2^42 generations to 5967141255872 in 0.077 ms; next 2^44; 0 MB, 8157 nodes, 0 reclaims
+    25.616 flight: 2^44 generations to 23559327300288 in 0.219 ms; next 2^45; 0 MB, 8614 nodes, 0 reclaims
+    28.782 flight: 2^45 generations to 58743699389120 in 0.136 ms; next 2^47; 0 MB, 8921 nodes, 0 reclaims
+    30.447 flight: 2^47 generations to 199481187744448 in 0.096 ms; next 2^49; 0 MB, 9288 nodes, 0 reclaims
+    30.685 flight: 2^49 generations to 762431141165760 in 0.080 ms; next 2^51; 0 MB, 9629 nodes, 0 reclaims
+    30.920 flight: 2^51 generations to 3014230954851008 in 0.094 ms; next 2^53; 0 MB, 10086 nodes, 0 reclaims
+    31.162 flight: 2^53 generations to 12021430209592000 in 0.093 ms; next 2^55; 0 MB, 10547 nodes, 0 reclaims
+    31.401 flight: 2^55 generations to 48050227228555968 in 0.100 ms; next 2^57; 0 MB, 11008 nodes, 0 reclaims
+    33.093 flight: 2^57 generations to 192165415304411840 in 0.102 ms; next 2^59; 0 MB, 11469 nodes, 0 reclaims
+    33.338 flight: 2^59 generations to 768626167607835328 in 0.089 ms; next 2^61; 0 MB, 11930 nodes, 0 reclaims
+    33.647 flight: 2^61 generations to 3074469176821529280 in 0.168 ms; next 2^61; 0 MB, 12391 nodes, 0 reclaims
+    33.798 flight: 2^60 generations to 4227390681428376256 in 0.020 ms; next 2^60; 0 MB, 12490 nodes, 0 reclaims
+    34.364 flight: 2^58 generations to 4515621057580088000 in 0.068 ms; next 2^58; 0 MB, 12698 nodes, 0 reclaims
+    34.710 flight: 2^56 generations to 4587678651618015936 in 0.192 ms; next 2^56; 0 MB, 13270 nodes, 0 reclaims
+    35.289 flight: 2^54 generations to 4605693050127497920 in 0.447 ms; next 2^54; 0 MB, 14301 nodes, 0 reclaims
+    36.479 flight: 2^52 generations to 4610196649754868416 in 1.005 ms; next 2^52; 1 MB, 15904 nodes, 0 reclaims
+    37.561 flight: 2^50 generations to 4611322549661711040 in 0.858 ms; next 2^50; 1 MB, 18079 nodes, 0 reclaims
+    38.804 flight: 2^48 generations to 4611604024638421696 in 1.095 ms; next 2^48; 1 MB, 20826 nodes, 0 reclaims
+    40.681 flight: 2^46 generations to 4611674393382599360 in 1.596 ms; next 2^46; 1 MB, 24145 nodes, 0 reclaims
+    42.678 flight: 2^43 generations to 4611683189475621568 in 1.769 ms; next 2^43; 1 MB, 28262 nodes, 0 reclaims
+    45.404 flight: 2^41 generations to 4611685388498877120 in 2.459 ms; next 2^41; 2 MB, 33011 nodes, 0 reclaims
+    49.653 flight: 2^39 generations to 4611685938254691008 in 3.754 ms; next 2^39; 2 MB, 38332 nodes, 0 reclaims
+    53.789 flight: 2^36 generations to 4611686006974167744 in 3.958 ms; next 2^36; 3 MB, 44451 nodes, 0 reclaims
+    59.405 flight: 2^33 generations to 4611686015564102336 in 4.681 ms; next 2^33; 4 MB, 51428 nodes, 0 reclaims
+    64.611 flight: 2^31 generations to 4611686017711585984 in 5.021 ms; next 2^31; 4 MB, 59037 nodes, 0 reclaims
+    64.800 flight: home after 5.213 ms, at generation 4611686017711585984
+    68.845 flight: 2^29 generations to 4611686018248456896 in 3.678 ms; next 2^29; 5 MB, 67218 nodes, 0 reclaims
+    74.448 flight: 2^27 generations to 4611686018382674624 in 5.254 ms; next 2^27; 5 MB, 75971 nodes, 0 reclaims
+    80.401 flight: 2^25 generations to 4611686018416229056 in 5.679 ms; next 2^25; 6 MB, 85296 nodes, 0 reclaims
+    87.126 flight: 2^23 generations to 4611686018424617664 in 6.425 ms; next 2^23; 7 MB, 95193 nodes, 0 reclaims
+    93.685 flight: 2^21 generations to 4611686018426714816 in 6.396 ms; next 2^21; 8 MB, 105662 nodes, 0 reclaims
+   101.931 flight: 2^19 generations to 4611686018427239104 in 7.636 ms; next 2^19; 9 MB, 116703 nodes, 0 reclaims
+   102.484 flight: home after 4.315 ms, at generation 4611686018427239104
+   102.561 trial: ended from outside after 0.103 s
+   103.195 trial: the engine of HostCells is back
+   103.316 race: every engine is home after 0.756 ms
+   103.467 trial: HostCells against Host from generation 4611686018427239104
+   109.384 flight: 2^17 generations to 4611686018427370176 in 5.913 ms; next 2^17; 9 MB, 128316 nodes, 0 reclaims
+   109.570 flight: home after 3.397 ms, at generation 4611686018427370176
+   110.163 trial: GpuSharedTile against Host from generation 4611686018427370176
+   119.628 flight: 2^14 generations to 4611686018427386560 in 9.892 ms; next 2^14; 10 MB, 143328 nodes, 0 reclaims
+   119.965 flight: home after 7.694 ms, at generation 4611686018427386560
+   128.508 flight: 2^10 generations to 4611686018427387584 in 8.388 ms; next 2^10; 12 MB, 159450 nodes, 0 reclaims
+   128.677 flight: home after 5.498 ms, at generation 4611686018427387584
+   135.261 flight: 2^8 generations to 4611686018427387840 in 6.445 ms; next 2^8; 12 MB, 176192 nodes, 0 reclaims
+   135.424 flight: home after 3.250 ms, at generation 4611686018427387840
+   142.583 flight: 2^6 generations to 4611686018427387904 in 7.022 ms; next 2^6; 13 MB, 190518 nodes, 0 reclaims
+   142.886 flight: home after 5.200 ms, at generation 4611686018427387904
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	0	0.2414
+ghl-ui: bench-milestone	1	0.2414
+ghl-ui: bench-milestone	2	0.2414
+ghl-ui: bench-milestone	3	0.2414
+ghl-ui: bench-milestone	4	0.2414
+ghl-ui: bench-milestone	5	0.2414
+ghl-ui: bench-milestone	6	0.2414
+ghl-ui: bench-milestone	7	0.2414
+ghl-ui: bench-milestone	8	0.2414
+ghl-ui: bench-milestone	9	0.2414
+ghl-ui: bench-milestone	10	0.2414
+ghl-ui: bench-milestone	11	0.2414
+ghl-ui: bench-milestone	12	0.2414
+ghl-ui: bench-milestone	13	0.2414
+ghl-ui: bench-milestone	14	0.2414
+ghl-ui: bench-milestone	15	0.2414
+ghl-ui: bench-milestone	16	0.2414
+ghl-ui: bench-milestone	17	0.2414
+ghl-ui: bench-milestone	18	0.2414
+ghl-ui: bench-milestone	19	0.2414
+ghl-ui: bench-milestone	20	0.2414
+ghl-ui: bench-milestone	21	0.2414
+ghl-ui: bench-milestone	22	0.2414
+ghl-ui: bench-milestone	23	0.2414
+ghl-ui: bench-milestone	24	0.2414
+ghl-ui: bench-milestone	25	0.2414
+ghl-ui: bench-milestone	26	0.2414
+ghl-ui: bench-milestone	27	0.2414
+ghl-ui: bench-milestone	28	0.2414
+ghl-ui: bench-milestone	29	0.2414
+ghl-ui: bench-milestone	30	0.2414
+ghl-ui: bench-milestone	31	0.2414
+ghl-ui: bench-milestone	32	0.2414
+ghl-ui: bench-milestone	33	0.2414
+ghl-ui: bench-milestone	34	0.2414
+ghl-ui: bench-milestone	35	0.2414
+ghl-ui: bench-milestone	36	0.2414
+ghl-ui: bench-milestone	37	0.2414
+ghl-ui: bench-milestone	38	0.2414
+ghl-ui: bench-milestone	39	0.2414
+ghl-ui: bench-milestone	40	0.2414
+ghl-ui: bench-milestone	41	0.2414
+ghl-ui: bench-milestone	42	0.2414
+ghl-ui: bench-milestone	43	0.2414
+ghl-ui: bench-milestone	44	0.2414
+ghl-ui: bench-milestone	45	0.2414
+ghl-ui: bench-milestone	46	0.2414
+ghl-ui: bench-milestone	47	0.2414
+ghl-ui: bench-milestone	48	0.2414
+ghl-ui: bench-milestone	49	0.2414
+ghl-ui: bench-milestone	50	0.2414
+ghl-ui: bench-milestone	51	0.2414
+ghl-ui: bench-milestone	52	0.2414
+ghl-ui: bench-milestone	53	0.2414
+ghl-ui: bench-milestone	54	0.2414
+ghl-ui: bench-milestone	55	0.2414
+ghl-ui: bench-milestone	56	0.2414
+ghl-ui: bench-milestone	57	0.2414
+ghl-ui: bench-milestone	58	0.2414
+ghl-ui: bench-milestone	59	0.2414
+ghl-ui: bench-milestone	60	0.2414
+ghl-ui: bench-milestone	61	0.2414
+ghl-ui: bench-milestone	62	0.2414
+ghl-ui: bench-end	0.2414	4611686018427387904	generations
+ghl-ui: the window lost the focus

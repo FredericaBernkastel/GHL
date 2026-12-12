@@ -1,0 +1,66 @@
+bench-ui 'v4': 36 cases, 35 with Golly's run beside them (60 s, 512 MB)
+  run-ui-20261212-005446.json: 2026-12-12T00:54:43+06:00; source d536f1d150cf + changes (tree 4888e76dd40e); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro
+  run-golly-20261211-after.json: ; source no commit; Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; written after the batch (2026-12-11T23:22:09+06:00): the machine as read then, the same one; the batch's 47 runs ended between 2026-12-11T22:42:30+06:00 and 2026-12-11T22:55:56+06:00
+generations in 60 s, the window against Golly: ahead or level in 32 of 35; median ratio 1
+time to the same generations (Golly's / the window's): the window faster in 15 of 35; median 0.837
+
+behind Golly, the furthest first (generations ratio; time ratio at 2^n):
+  c078 x0.601     time x0.52     at 2^27  ui 2^27.27  golly 2^28.00  RuleLoader fps  493 still    5516 ms  host recursion:60                            WireWorld          primes.mc
+  c015 x0.763     time x0.681    at 2^24  ui 2^24.61  golly 2^25.00  HashLife   fps  466 still    4807 ms  host recursion:60                            B3/S23             high-bandwidth-telegraph.rle.gz
+  c079 x0.776     time x0.588    at 2^27  ui 2^27.63  golly 2^28.00  RuleLoader fps  488 still    4613 ms  host recursion:60                            WireWorldMarked    MarkedPrimesComputer.rle
+
+per rule (cases, behind, median ratio):
+  WireWorld                                     1  1 0.601
+  WireWorldMarked                               1  1 0.776
+  B1357/S1357                                   1  0 1
+  B3/S23                                        8  1 1
+  B36/S23                                       1  0 1
+  B3678/S34678                                  1  0 1
+  Codd                                          2  0 1
+  Langtons-Ant                                  1  0 1
+  Hutton32                                      3  0 1
+  Hutton32b                                     8  0 1
+  Nobili32                                      1  0 1.02
+  JvN29                                         1  0 1.32
+  Evoloop                                       1  0 6.48
+  Turmite_180121020081                          1  0 12.2
+  LifeOnTheEdge                                 1  0 12.7
+  WWEJ3                                         1  0 38.2
+  HPP                                           1  0 4.34e+03
+  Codd2                                         1  0 1.07e+09
+
+against 'baseline' (36 cases): further in 30, less far in 4, median ratio 1.24e+03
+  c069 x0.89     2^25.25  -> 2^25.08  HPP                HPP-demo.rle
+  c014 x0.9      2^22.81  -> 2^22.66  B3/S23             oscillator-stamp-collection-31January2023.rle
+  c109 x0.911    2^28.75  -> 2^28.61  Turmite_1801210200 ComputerArt.rle
+  c122 x0.925    2^12.40  -> 2^12.29  Hutton32b          lotr1.ANSI-1M.rle
+  c128 x1.57     2^26.03  -> 2^26.68  JvN29              sphinx-spark.mc.gz
+  c016 x2.59     2^22.28  -> 2^23.65  B3/S23             demonoid-c512-hashlife-friendly.mc.gz
+  c067 x3.09     2^15.07  -> 2^16.70  Evoloop            Evoloop.rle
+  c100 x4.63     2^12.45  -> 2^14.67  LifeOnTheEdge      life-on-the-edge.rle
+  c079 x6.12     2^25.02  -> 2^27.63  WireWorldMarked    MarkedPrimesComputer.rle
+  c078 x6.13     2^24.65  -> 2^27.27  WireWorld          primes.mc
+  c015 x6.6      2^21.89  -> 2^24.61  B3/S23             high-bandwidth-telegraph.rle.gz
+  c136 x16       2^26.02  -> 2^30.02  Nobili32           NP-mutation.rle.gz
+  c131 x18.8     2^13.17  -> 2^17.40  JvN29              JvN-loop-replicator.rle.gz
+  c055 x844      2^52.28  -> 2^62.00  Codd               golly-constructor.rle.gz
+  c054 x857      2^52.26  -> 2^62.00  Codd               decoder-4bit-demo.rle.gz
+  c127 x1.01e+03 2^52.02  -> 2^62.00  Hutton32b          serial display (32x32).mc
+  c124 x1.47e+03 2^51.47  -> 2^62.00  Hutton32b          component-basis.rle
+  c029 x2.47e+03 2^50.73  -> 2^62.00  B36/S23            highlife-c98o-spaceship-p1728-gun.rle
+  c019 x3.81e+03 2^50.10  -> 2^62.00  B3/S23             c4-diagonal.rle
+  c032 x5.49e+03 2^49.58  -> 2^62.00  B3678/S34678       Day-and-Night-gun-and-antigun.rle
+  c062 x1.32e+04 2^48.31  -> 2^62.00  Codd2              Goucher-replicator.mc.gz
+  c012 x1.62e+04 2^48.02  -> 2^62.00  B1357/S1357        replicator.rle
+  c021 x5.11e+04 2^46.36  -> 2^62.00  B3/S23             slide-breeder.rle
+  c017 x8.89e+04 2^45.56  -> 2^62.00  B3/S23             ordovician-radiation.rle
+  c085 x3.81e+05 2^33.71  -> 2^52.25  WWEJ3              WWEJ3HaymanizerBuilder3.rle
+  c097 x1.8e+10  2^27.93  -> 2^62.00  Langtons-Ant       golly-ants.rle
+  c112 x7.24e+10 2^25.92  -> 2^62.00  Hutton32           deprecated stuff.rle
+  c121 x1.81e+11 2^24.60  -> 2^62.00  Hutton32b          hutton32b_8bit_counter.rle
+  c020 x2.32e+11 2^24.25  -> 2^62.00  B3/S23             7-in-a-row-Cordership-V-gun.rle
+  c123 x2.71e+11 2^24.02  -> 2^62.00  Hutton32b          Segmented ROM (256k).mc
+  c126 x4.65e+11 2^23.24  -> 2^62.00  Hutton32b          advanced counter v2 (synchronous ver.).rle
+  c113 x9.55e+11 2^22.20  -> 2^62.00  Hutton32           16x16 movie.mc
+  c018 x2.3e+12  2^20.94  -> 2^62.00  B3/S23             metapixel-p216-gun.mc.gz
+  c125 x4.15e+12 2^20.08  -> 2^62.00  Hutton32b          lotr1.PPMd-244K.rle

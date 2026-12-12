@@ -1,0 +1,51 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 421	generations/s 7.970e4	holder shared-tile kernel
+ghl-ui: second	1	scale 1 pixel a cell	frames 496	generations/s 8.867e4	holder shared-tile kernel
+ghl-ui: second	2	scale 1 pixel a cell	frames 496	generations/s 9.646e4	holder shared-tile kernel
+ghl-ui: second	3	scale 1 pixel a cell	frames 495	generations/s 1.033e5	holder shared-tile kernel
+ghl-ui: second	4	scale 1 pixel a cell	frames 491	generations/s 9.854e4	holder shared-tile kernel
+ghl-ui: second	5	scale 1 pixel a cell	frames 493	generations/s 1.082e5	holder shared-tile kernel
+ghl-ui: second	6	scale 1 pixel a cell	frames 494	generations/s 9.781e4	holder shared-tile kernel
+ghl-ui: second	7	scale 1 pixel a cell	frames 495	generations/s 9.574e4	holder shared-tile kernel
+ghl-ui: second	8	scale 1 pixel a cell	frames 496	generations/s 9.774e4	holder shared-tile kernel
+ghl-ui: second	9	scale 1 pixel a cell	frames 495	generations/s 1.032e5	holder shared-tile kernel
+ghl-ui: 10.001 s into the measured stretch, the zoom plan's step to 2^1 cells a pixel
+ghl-ui: second	10	scale 2^1 cells a pixel	frames 492	generations/s 2.304e3	holder host cells
+ghl-ui: second	11	scale 2^1 cells a pixel	frames 489	generations/s 5.648e3	holder host cells
+ghl-ui: second	12	scale 2^1 cells a pixel	frames 486	generations/s 2.074e3	holder host cells
+ghl-ui: second	13	scale 2^1 cells a pixel	frames 482	generations/s 1.417e3	holder host cells
+ghl-ui: second	14	scale 2^1 cells a pixel	frames 481	generations/s 1.387e3	holder host cells
+ghl-ui: second	15	scale 2^1 cells a pixel	frames 479	generations/s 1.267e3	holder host cells
+ghl-ui: second	16	scale 2^1 cells a pixel	frames 464	generations/s 1.316e3	holder host cells
+ghl-ui: second	17	scale 2^1 cells a pixel	frames 472	generations/s 5.115e3	holder host recursion
+ghl-ui: second	18	scale 2^1 cells a pixel	frames 490	generations/s 4.540e3	holder host recursion
+ghl-ui: second	19	scale 2^1 cells a pixel	frames 494	generations/s 2.279e3	holder host cells
+ghl-ui: 20.001 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	20	scale 1 pixel a cell	frames 494	generations/s 4.661e4	holder shared-tile kernel
+ghl-ui: second	21	scale 1 pixel a cell	frames 495	generations/s 1.009e5	holder shared-tile kernel
+ghl-ui: second	22	scale 1 pixel a cell	frames 496	generations/s 9.408e4	holder shared-tile kernel
+ghl-ui: second	23	scale 1 pixel a cell	frames 495	generations/s 8.947e4	holder shared-tile kernel
+ghl-ui: second	24	scale 1 pixel a cell	frames 494	generations/s 9.629e4	holder shared-tile kernel
+ghl-ui: second	25	scale 1 pixel a cell	frames 496	generations/s 9.870e4	holder shared-tile kernel
+ghl-ui: second	26	scale 1 pixel a cell	frames 497	generations/s 1.064e5	holder shared-tile kernel
+ghl-ui: second	27	scale 1 pixel a cell	frames 494	generations/s 9.262e4	holder shared-tile kernel
+ghl-ui: second	28	scale 1 pixel a cell	frames 496	generations/s 9.242e4	holder shared-tile kernel
+ghl-ui: second	29	scale 1 pixel a cell	frames 497	generations/s 9.421e4	holder shared-tile kernel
+ghl-ui: second	30	scale 1 pixel a cell	frames 497	generations/s 9.941e4	holder shared-tile kernel
+ghl-ui: second	31	scale 1 pixel a cell	frames 493	generations/s 9.782e4	holder shared-tile kernel
+ghl-ui: second	32	scale 1 pixel a cell	frames 489	generations/s 1.020e5	holder shared-tile kernel
+ghl-ui: second	33	scale 1 pixel a cell	frames 498	generations/s 9.387e4	holder shared-tile kernel
+ghl-ui: second	34	scale 1 pixel a cell	frames 493	generations/s 9.075e4	holder shared-tile kernel
+ghl-ui: second	35	scale 1 pixel a cell	frames 495	generations/s 9.389e4	holder shared-tile kernel
+ghl-ui: second	36	scale 1 pixel a cell	frames 498	generations/s 9.797e4	holder shared-tile kernel
+ghl-ui: second	37	scale 1 pixel a cell	frames 495	generations/s 1.039e5	holder shared-tile kernel
+ghl-ui: second	38	scale 1 pixel a cell	frames 498	generations/s 9.341e4	holder shared-tile kernel
+ghl-ui: second	39	scale 1 pixel a cell	frames 496	generations/s 9.406e4	holder shared-tile kernel
+sections (median/p99/longest ms): lock 0.012/0.058/0.278 upload 0.062/0.409/1.554 compute 0.004/0.392/0.898 draw 0.068/0.177/0.393 submit 0.280/0.752/1.905 after 0.002/0.012/0.100 poll 0.002/0.069/0.382 lock's wait 0.000/0.000/0.003 texture's wait 1.221/2.811/35.245; on the GPU (median/p99 ms): gather 0.051/0.054 light 0.217/0.340 egui 0.068/0.206 last 0.055/0.063
+the longest gap, 58.288 ms, 0.066 s into the measured stretch: before its work 0.005, lock 0.019 (its wait 0.000), upload 0.095, compute 0.004, draw 0.082, texture's wait 35.245, submit 0.383, after 0.003, poll 0.002, the rest 22.450
+ghl-ui: the window lost the focus
+ghl-ui: the window has the focus

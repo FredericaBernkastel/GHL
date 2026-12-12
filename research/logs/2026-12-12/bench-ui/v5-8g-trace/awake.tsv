@@ -1,0 +1,5 @@
+1797037273.988	2026-12-12 07:01:13	note	keeper started: execution state set, power requests held: display, system, execution; display state not told
+1797037274.110	2026-12-12 07:01:14	note	injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+1797041309.526	2026-12-12 08:08:29	note	keeper started: execution state set, power requests held: display, system, execution; display state not told
+1797041309.648	2026-12-12 08:08:29	note	injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+1797041329.801	2026-12-12 08:08:49	note	injected input is counted again

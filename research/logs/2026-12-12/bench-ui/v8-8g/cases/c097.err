@@ -1,0 +1,73 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797045528.870270	0	golly-ants.rle	Langtons-Ant	1920x1080	14 pixels a cell	97x56
+ghl-ui: bench-milestone	0	0.0061
+ghl-ui: bench-milestone	1	0.0061
+ghl-ui: bench-milestone	2	0.0061
+ghl-ui: bench-milestone	3	0.0061
+ghl-ui: bench-milestone	4	0.0061
+ghl-ui: bench-milestone	5	0.0061
+ghl-ui: bench-milestone	6	0.0061
+ghl-ui: bench-milestone	7	0.0117
+ghl-ui: bench-milestone	8	0.0117
+ghl-ui: bench-milestone	9	0.0117
+ghl-ui: bench-milestone	10	0.0117
+ghl-ui: bench-milestone	11	0.0117
+ghl-ui: bench-milestone	12	0.0117
+ghl-ui: bench-milestone	13	0.0117
+ghl-ui: bench-milestone	14	0.0230
+ghl-ui: bench-milestone	15	0.0294
+ghl-ui: bench-milestone	16	0.0503
+ghl-ui: bench-milestone	17	0.0759
+ghl-ui: bench-milestone	18	0.1431
+ghl-ui: bench-milestone	19	0.2333
+ghl-ui: bench-milestone	20	0.3633
+ghl-ui: bench-milestone	21	0.4652
+ghl-ui: bench-milestone	22	0.5034
+ghl-ui: bench-milestone	23	0.5034
+ghl-ui: bench-milestone	24	0.5533
+ghl-ui: bench-milestone	25	0.5533
+ghl-ui: bench-milestone	26	0.5991
+ghl-ui: bench-milestone	27	0.5991
+ghl-ui: bench-milestone	28	0.6432
+ghl-ui: bench-milestone	29	0.6432
+ghl-ui: bench-milestone	30	0.6872
+ghl-ui: bench-milestone	31	0.6872
+ghl-ui: bench-milestone	32	0.7313
+ghl-ui: bench-milestone	33	0.7313
+ghl-ui: bench-milestone	34	0.8013
+ghl-ui: bench-milestone	35	0.8013
+ghl-ui: bench-milestone	36	0.8292
+ghl-ui: bench-milestone	37	0.8713
+ghl-ui: bench-milestone	38	0.8713
+ghl-ui: bench-milestone	39	0.9153
+ghl-ui: bench-milestone	40	0.9153
+ghl-ui: bench-milestone	41	0.9572
+ghl-ui: bench-milestone	42	0.9572
+ghl-ui: bench-gauges	1.0009	23479154801882	4.7021e13	host recursion	host recursion	17592186044416	1.779	3,3,0,2,1,0	ready 0.420	518	233150100	0	0	0	0	0	2398145	289	0	0	0	0	202	-	host recursion:23479153376315:0.8486,host cells:1425567:0.3069	king:23479154801882:46:1.537
+ghl-ui: bench-second	1.0013	5886968757466	480	5.614	70.005	host recursion	14 pixels a cell	golly-ants.rle
+ghl-ui: bench-milestone	43	1.0033
+ghl-ui: bench-milestone	44	1.0033
+ghl-ui: bench-milestone	45	1.0472
+ghl-ui: bench-milestone	46	1.0472
+ghl-ui: bench-milestone	47	1.0912
+ghl-ui: bench-milestone	48	1.0912
+ghl-ui: bench-milestone	49	1.1353
+ghl-ui: bench-milestone	50	1.1353
+ghl-ui: bench-milestone	51	1.1853
+ghl-ui: bench-milestone	52	1.1853
+ghl-ui: bench-milestone	53	1.2313
+ghl-ui: bench-milestone	54	1.2313
+ghl-ui: bench-milestone	55	1.2752
+ghl-ui: bench-milestone	56	1.2752
+ghl-ui: bench-milestone	57	1.3192
+ghl-ui: bench-milestone	58	1.3192
+ghl-ui: bench-milestone	59	1.3653
+ghl-ui: bench-milestone	60	1.3653
+ghl-ui: bench-milestone	61	1.3952
+ghl-ui: bench-milestone	62	1.4071
+ghl-ui: bench-end	1.4071	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.016/0.083/0.289 upload 0.060/0.161/0.485 compute 0.005/0.014/0.031 draw 0.056/0.113/0.849 submit 0.340/0.880/3.069 after 0.002/0.008/0.101 poll 0.002/0.098/0.187 lock's wait 0.000/0.001/0.089 texture's wait 1.418/3.275/33.766; on the GPU (median/p99 ms): gather 0.005/0.006 light 0.006/0.008 egui 0.041/0.041 last 0.031/0.032
+the longest gap, 855.512 ms, 1.058 s into the measured stretch: before its work 854.432, lock 0.177 (its wait 0.000), upload 0.101, compute 0.011, draw 0.069, texture's wait 0.046, submit 0.541, after 0.004, poll 0.003, the rest 0.128
+ghl-ui: the window lost the focus

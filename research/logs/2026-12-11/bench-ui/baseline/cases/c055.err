@@ -1,0 +1,181 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797005887.214286	0	golly-constructor.rle	Codd	1920x1080	2^8 cells a pixel	239717x31
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	0	0.2940
+ghl-ui: bench-milestone	1	0.2940
+ghl-ui: bench-milestone	2	0.2940
+ghl-ui: bench-milestone	3	0.2940
+ghl-ui: bench-milestone	4	0.5105
+ghl-ui: bench-milestone	5	0.5524
+ghl-ui: bench-second	1.0013	37	127	216.521	334.286	host cells	2^8 cells a pixel	◞ racing host recursion · 0 s
+ghl-ui: bench-gauges	1.1928	43	3.6718e1	host cells	host cells	1	6.892	0,0,0,0,0,0	ready 0.134	659480	4112	46385218	0	0	0	0	1	1	0	0	0	0	45	Racing { since: Instant { t: 4612415963.279600103s }, stayed_with: HostCells, challengers: [Host] }	host cells:44:0.3816
+ghl-ui: bench-milestone	6	1.4517
+ghl-ui: bench-milestone	7	1.4915
+ghl-ui: bench-milestone	8	1.5827
+ghl-ui: bench-milestone	9	1.7081
+ghl-ui: bench-milestone	10	1.9561
+ghl-ui: bench-second	2.0055	1603	287	22.950	100.108	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	2.0058	1603	3.0569e3	host recursion	host recursion	320	7.393	1,1,0,1,1,0	ready 0.134	659789	7250224	46385218	0	0	0	0	85015	115	0	0	0	0	72	-	host cells:53:0.4445,host recursion:1550:0.0532
+ghl-ui: bench-milestone	11	2.0560
+ghl-ui: bench-milestone	12	2.1261
+ghl-ui: bench-milestone	13	2.2944
+ghl-ui: bench-milestone	14	2.6307
+ghl-ui: bench-milestone	15	2.8140
+ghl-ui: bench-gauges	3.0007	41731	6.3050e4	host recursion	host recursion	1280	8.797	1,1,0,1,1,1	ready 0.134	667258	19044800	0	0	0	0	0	244462	156	0	0	0	0	114	-	host cells:53:0.4445,host recursion:42958:0.4917
+ghl-ui: bench-second	3.0015	41731	311	6.852	51.844	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-milestone	16	3.3229
+ghl-ui: bench-gauges	4.0002	107779	6.3618e4	host recursion	host recursion	1408	9.687	1,1,0,1,1,1	ready 0.134	683203	26057232	0	0	0	0	0	389453	161	0	0	0	0	157	-	host cells:53:0.4445,host recursion:109326:0.9267
+ghl-ui: bench-second	4.0013	107779	326	5.482	31.577	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-milestone	17	4.2727
+ghl-ui: bench-milestone	18	4.7816
+ghl-ui: bench-milestone	19	4.9371
+ghl-ui: bench-milestone	20	4.9371
+ghl-ui: bench-milestone	21	4.9371
+ghl-ui: bench-milestone	22	4.9583
+ghl-ui: bench-second	5.0009	7859523	286	18.853	46.001	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	5.0080	7859523	1.5732e7	host recursion	host recursion	29696	10.843	1,1,0,1,1,2	ready 0.134	720026	42443248	0	0	0	0	0	556225	287	0	0	0	0	198	-	host cells:53:0.4445,host recursion:7896334:1.3236
+ghl-ui: bench-milestone	23	5.4020
+ghl-ui: bench-gauges	6.0013	9161027	1.2779e6	host recursion	host recursion	35840	11.274	1,1,0,1,1,2	ready 0.134	720027	42443248	0	0	0	0	0	556225	287	0	0	0	0	245	-	host cells:53:0.4445,host recursion:9196814:1.8752
+ghl-ui: bench-second	6.0016	9161027	366	5.181	30.657	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-milestone	24	6.4931
+ghl-ui: bench-milestone	25	6.4931
+ghl-ui: bench-milestone	26	6.4931
+ghl-ui: bench-milestone	27	6.4931
+ghl-ui: bench-milestone	28	6.4931
+ghl-ui: bench-milestone	29	6.4931
+ghl-ui: bench-milestone	30	6.4931
+ghl-ui: bench-milestone	31	6.4931
+ghl-ui: bench-milestone	32	6.4931
+ghl-ui: bench-milestone	33	6.4931
+ghl-ui: bench-milestone	34	6.4931
+ghl-ui: bench-milestone	35	6.4931
+ghl-ui: bench-milestone	36	6.4931
+ghl-ui: bench-milestone	37	6.4931
+ghl-ui: bench-milestone	38	6.4931
+ghl-ui: bench-milestone	39	6.4931
+ghl-ui: bench-milestone	40	6.5138
+ghl-ui: bench-milestone	41	6.5138
+ghl-ui: bench-milestone	42	6.5308
+ghl-ui: bench-milestone	43	6.5717
+ghl-ui: bench-milestone	44	6.6526
+ghl-ui: bench-milestone	45	6.8374
+ghl-ui: bench-second	7.0016	55985982392643	393	5.060	28.903	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	7.0083	55985982392643	1.0842e14	host recursion	host recursion	2420214071296	11.671	1,1,0,1,1,2	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	294	-	host cells:53:0.4445,host recursion:58385795369230:2.3299
+ghl-ui: bench-milestone	46	7.1214
+ghl-ui: bench-milestone	47	7.7262
+ghl-ui: bench-gauges	8.0010	170491957987651	1.1352e14	host recursion	host recursion	2424509038592	11.719	1,1,0,1,1,2	ready 0.134	720032	42796016	0	0	0	0	0	558511	287	0	0	0	0	343	-	host cells:53:0.4445,host recursion:172861706193166:2.6879
+ghl-ui: bench-second	8.0014	170491957987651	499	3.723	22.065	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-milestone	48	8.9517
+ghl-ui: bench-gauges	9.0013	286662233409859	1.1264e14	host recursion	host recursion	2390149300224	11.514	1,1,0,1,1,2	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	392	Racing { since: Instant { t: 4612415971.365275103s }, stayed_with: Host, challengers: [] }	host cells:53:0.4445,host recursion:289169420568846:3.0523
+ghl-ui: bench-second	9.0016	286662233409859	500	3.138	30.036	host recursion	2^8 cells a pixel	◞ racing 0 engines · 0 s
+ghl-ui: bench-second	10.0004	401011442698563	499	3.076	22.056	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	10.0038	401011442698563	1.1306e14	host recursion	host recursion	2281701376000	11.826	1,1,0,1,1,3	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	441	-	host cells:53:0.4445,host recursion:403367232260366:3.4102
+ghl-ui: bench-second	11.0017	517932263655747	500	3.369	22.256	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	11.0074	517932263655747	1.1364e14	host recursion	host recursion	2272037699584	11.573	1,1,0,1,1,3	ready 0.134	720032	42796016	0	0	0	0	0	558511	287	0	0	0	0	491	-	host cells:53:0.4445,host recursion:520110885816590:3.7760
+ghl-ui: bench-milestone	49	11.4317
+ghl-ui: bench-second	12.0016	623757036603715	500	3.233	27.958	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	12.0054	623757036603715	1.0488e14	host recursion	host recursion	2141041197056	11.390	1,1,0,1,1,3	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	539	-	host cells:53:0.4445,host recursion:625942101215502:4.1250
+ghl-ui: bench-second	13.0003	729399273441603	497	3.762	24.067	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	13.0117	731750768036163	1.1163e14	host recursion	host recursion	2351494594560	11.544	1,1,0,1,1,3	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	588	-	host cells:53:0.4445,host recursion:734163465914638:4.4725
+ghl-ui: bench-second	14.0015	844835109456195	498	3.910	23.988	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	14.0095	844835109456195	1.1124e14	host recursion	host recursion	2376190656512	11.428	1,1,0,1,1,3	ready 0.134	720027	42796016	0	0	0	0	0	558511	287	0	0	0	0	637	-	host cells:53:0.4445,host recursion:847129695734030:4.8278
+ghl-ui: bench-second	15.0019	959028626180419	499	4.316	21.921	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	15.0043	959028626180419	1.1401e14	host recursion	host recursion	2240899186688	11.636	1,1,0,1,1,3	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	686	-	host cells:53:0.4445,host recursion:961365088389390:5.1823
+ghl-ui: bench-gauges	16.0010	1072464081176899	1.1311e14	host recursion	host recursion	2400886718464	11.590	1,1,0,1,1,3	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	735	-	host cells:53:0.4445,host recursion:1074743635069198:5.5388
+ghl-ui: bench-second	16.0020	1072464081176899	496	4.147	25.900	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-milestone	50	16.4557
+ghl-ui: bench-second	17.0000	1187153666623811	499	3.020	22.008	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	17.0007	1187153666623811	1.1380e14	host recursion	host recursion	2312839888896	11.600	1,1,0,1,1,3	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	784	-	host cells:53:0.4445,host recursion:1189361279813902:5.8971
+ghl-ui: bench-second	18.0017	1303895172696387	500	4.005	22.043	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	18.0035	1303895172696387	1.1484e14	host recursion	host recursion	2001454759936	11.491	1,1,0,1,1,4	ready 0.134	720030	42796016	0	0	0	0	0	558511	287	0	0	0	0	834	-	host cells:53:0.4445,host recursion:1306220897487118:6.2624
+ghl-ui: bench-gauges	19.0003	1418059698391363	1.1358e14	host recursion	host recursion	2252710346752	11.353	1,1,0,1,1,4	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	883	-	host cells:53:0.4445,host recursion:1420496018589966:6.6202
+ghl-ui: bench-second	19.0020	1418059698391363	499	3.996	22.429	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-second	20.0017	1533830541855043	499	2.967	30.050	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	20.0042	1533830541855043	1.1071e14	host recursion	host recursion	2281701376000	11.553	1,1,0,1,1,4	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	932	-	host cells:53:0.4445,host recursion:1536269009537294:6.9837
+ghl-ui: bench-gauges	21.0016	1648216258365763	1.1299e14	host recursion	host recursion	2405181685760	11.501	1,1,0,1,1,4	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	981	-	host cells:53:0.4445,host recursion:1650520508320014:7.3394
+ghl-ui: bench-second	21.0018	1648216258365763	499	3.753	22.183	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-second	22.0018	1764708656335171	497	3.812	29.922	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	22.0064	1764708656335171	1.1267e14	host recursion	host recursion	2323577307136	11.418	1,1,0,1,1,4	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	1030	-	host cells:53:0.4445,host recursion:1767032233642254:7.7043
+ghl-ui: bench-second	23.0018	1876955479132483	498	3.223	31.758	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	23.0025	1876955479132483	1.1147e14	host recursion	host recursion	2240899186688	11.307	1,1,0,1,1,4	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	1078	-	host cells:53:0.4445,host recursion:1879237180508430:8.0586
+ghl-ui: bench-gauges	24.0012	1985407698323779	1.0898e14	host recursion	host recursion	2298881245184	11.478	1,1,0,1,1,4	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	1126	-	host cells:53:0.4445,host recursion:1987459618949390:8.3963
+ghl-ui: bench-second	24.0020	1985407698323779	497	4.453	23.597	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-second	25.0020	2100856419240259	499	3.353	32.045	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	25.0086	2100856419240259	1.1166e14	host recursion	host recursion	2075542945792	11.358	1,1,0,1,1,4	ready 0.134	720027	42796016	0	0	0	0	0	558511	287	0	0	0	0	1173	-	host cells:53:0.4445,host recursion:2103030746433806:8.7529
+ghl-ui: bench-second	26.0019	2207509047134531	498	4.142	30.113	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	26.0054	2207509047134531	1.0234e14	host recursion	host recursion	2199023255552	11.096	1,1,0,1,1,4	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	1220	-	host cells:53:0.4445,host recursion:2209708070390030:9.0832
+ghl-ui: bench-milestone	51	26.4401
+ghl-ui: bench-second	27.0004	2303411371886915	499	2.794	26.417	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	27.0086	2305365582006595	9.2062e13	host recursion	host recursion	1954210119680	9.643	1,1,0,1,1,4	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	1266	-	host cells:53:0.4445,host recursion:2307321939609870:9.3885
+ghl-ui: bench-second	28.0023	2391127488973123	500	3.662	31.920	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	28.0058	2391127488973123	8.3156e13	host recursion	host recursion	1847909679104	9.116	1,1,0,1,1,4	ready 0.134	720025	42796016	0	0	0	0	0	558511	287	0	0	0	0	1309	-	host cells:53:0.4445,host recursion:2393059150514446:9.6552
+ghl-ui: bench-gauges	29.0013	2475730828511555	8.3291e13	host recursion	host recursion	2046551916544	9.642	1,1,0,1,1,4	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	1353	-	host cells:53:0.4445,host recursion:2477623835347214:9.9206
+ghl-ui: bench-second	29.0021	2475730828511555	499	3.449	32.204	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-second	30.0002	2568148861045059	498	4.229	29.667	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	30.0089	2572224785008963	9.4796e13	host recursion	host recursion	2115271393280	9.766	1,1,0,1,1,4	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	1398	-	host cells:53:0.4445,host recursion:2574172552677646:10.2183
+ghl-ui: bench-second	31.0000	2662346083780931	499	4.239	29.860	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	31.0009	2662346083780931	9.3343e13	host recursion	host recursion	1931661541376	9.893	1,1,0,1,1,4	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	1442	-	host cells:53:0.4445,host recursion:2664419479243022:10.4960
+ghl-ui: bench-second	32.0001	2759355436353859	497	4.752	30.258	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	32.0024	2759355436353859	9.3816e13	host recursion	host recursion	1855425871872	10.139	1,1,0,1,1,4	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	1487	-	host cells:53:0.4445,host recursion:2761273139251470:10.7968
+ghl-ui: bench-second	33.0007	2856210170104131	497	4.830	32.024	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	33.0031	2856210170104131	9.7874e13	host recursion	host recursion	2188285837312	10.302	1,1,0,1,1,4	ready 0.134	720032	42796016	0	0	0	0	0	558511	287	0	0	0	0	1532	-	host cells:53:0.4445,host recursion:2858329736464654:11.0969
+ghl-ui: bench-second	34.0001	2954997639137603	496	4.172	31.831	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	34.0060	2954997639137603	9.8498e13	host recursion	host recursion	2022929596416	10.422	1,1,0,1,1,5	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	1578	-	host cells:53:0.4445,host recursion:2957047412279566:11.4067
+ghl-ui: bench-second	35.0001	3051317649459523	496	3.884	25.844	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	35.0002	3051317649459523	9.7492e13	host recursion	host recursion	2127082553344	10.446	1,1,0,1,1,5	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	1624	-	host cells:53:0.4445,host recursion:3053366348859662:11.7055
+ghl-ui: bench-second	36.0002	3150740773652803	495	4.220	35.971	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	36.0041	3150740773652803	9.8260e13	host recursion	host recursion	2049773142016	10.000	1,1,0,1,1,5	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	1669	-	host cells:53:0.4445,host recursion:3152665992743182:12.0111
+ghl-ui: bench-second	37.0003	3247386127747395	495	4.804	27.975	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	37.0041	3247386127747395	9.5897e13	host recursion	host recursion	2049773142016	10.412	1,1,0,1,1,5	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	1715	-	host cells:53:0.4445,host recursion:3249499251656974:12.3121
+ghl-ui: bench-second	38.0000	3342937338923331	499	3.561	23.937	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	38.0010	3342937338923331	9.5059e13	host recursion	host recursion	2002528501760	10.341	1,1,0,1,1,5	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	1761	-	host cells:53:0.4445,host recursion:3345025766770958:12.6095
+ghl-ui: bench-second	39.0005	3443029404272963	494	3.894	30.241	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	39.0078	3443029404272963	9.5018e13	host recursion	host recursion	2097017782272	10.281	1,1,0,1,1,5	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	1807	-	host cells:53:0.4445,host recursion:3444912747432206:12.9204
+ghl-ui: bench-second	40.0005	3538992932309315	496	4.086	25.900	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	40.0009	3538992932309315	9.8594e13	host recursion	host recursion	2174327193600	10.517	1,1,0,1,1,5	ready 0.134	720032	42796016	0	0	0	0	0	558511	287	0	0	0	0	1853	-	host cells:53:0.4445,host recursion:3541113572411662:13.2187
+ghl-ui: bench-second	41.0003	3640355234236739	498	4.249	32.039	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	41.0065	3640355234236739	1.0043e14	host recursion	host recursion	2108828942336	10.456	1,1,0,1,1,5	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	1899	-	host cells:53:0.4445,host recursion:3642371721382158:13.5322
+ghl-ui: bench-second	42.0003	3734943298996547	494	7.710	25.843	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	42.0057	3734943298996547	9.6480e13	host recursion	host recursion	2027224563712	10.231	1,1,0,1,1,5	ready 0.134	720030	42796016	0	0	0	0	0	558511	287	0	0	0	0	1945	-	host cells:53:0.4445,host recursion:3737082192709902:13.8262
+ghl-ui: bench-second	43.0003	3829647327873347	500	2.957	25.989	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	43.0011	3829647327873347	9.2778e13	host recursion	host recursion	2037961981952	10.198	1,1,0,1,1,5	ready 0.134	720030	42796016	0	0	0	0	0	558511	287	0	0	0	0	1991	-	host cells:53:0.4445,host recursion:3831576841931022:14.1222
+ghl-ui: bench-second	44.0004	3923654498306371	500	2.904	30.071	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	44.0006	3923654498306371	9.4191e13	host recursion	host recursion	2037961981952	10.154	1,1,0,1,1,5	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	2036	-	host cells:53:0.4445,host recursion:3925776212150542:14.4209
+ghl-ui: bench-second	45.0003	4017917219293507	496	4.002	35.830	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	45.0007	4017917219293507	9.5173e13	host recursion	host recursion	1765231558656	9.916	1,1,0,1,1,5	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	2081	-	host cells:53:0.4445,host recursion:4019913305344270:14.7165
+ghl-ui: bench-second	46.0008	4111848154057027	500	2.851	27.964	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	46.0025	4111848154057027	8.9433e13	host recursion	host recursion	2183990870016	10.133	1,1,0,1,1,5	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	2126	-	host cells:53:0.4445,host recursion:4113896853457166:15.0135
+ghl-ui: bench-second	47.0010	4205890757970243	499	4.043	25.828	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	47.0103	4208064011422019	9.6611e13	host recursion	host recursion	2173253451776	10.476	1,1,0,1,1,5	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	2173	-	host cells:53:0.4445,host recursion:4209893667490062:15.3147
+ghl-ui: bench-second	48.0006	4303879363086659	500	2.947	32.007	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	48.0067	4303879363086659	9.6223e13	host recursion	host recursion	2087354105856	10.264	1,1,0,1,1,5	ready 0.134	720031	42796016	0	0	0	0	0	558511	287	0	0	0	0	2218	-	host cells:53:0.4445,host recursion:4305931283712270:15.6138
+ghl-ui: bench-second	49.0006	4396565831076163	496	4.328	24.151	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	49.0055	4396565831076163	9.3296e13	host recursion	host recursion	2128156295168	10.428	1,1,0,1,1,5	ready 0.134	720027	42796016	0	0	0	0	0	558511	287	0	0	0	0	2264	-	host cells:53:0.4445,host recursion:4398631710345486:15.9072
+ghl-ui: bench-second	50.0004	4491410520131907	497	4.221	23.956	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	50.0015	4491410520131907	9.4364e13	host recursion	host recursion	2174327193600	10.288	1,1,0,1,1,6	ready 0.134	720030	42796016	0	0	0	0	0	558511	287	0	0	0	0	2310	-	host cells:53:0.4445,host recursion:4493516127848718:16.2042
+ghl-ui: bench-milestone	52	50.1065
+ghl-ui: bench-second	51.0006	4587666105944387	497	4.474	29.796	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	51.0085	4587666105944387	9.2780e13	host recursion	host recursion	2051920625664	10.271	1,1,0,1,1,6	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	2356	-	host cells:53:0.4445,host recursion:4589739501406478:16.5034
+ghl-ui: bench-second	52.0004	4683267782986051	496	3.935	24.085	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	52.0016	4683267782986051	9.6568e13	host recursion	host recursion	2030445789184	10.389	1,1,0,1,1,6	ready 0.134	720032	42796016	0	0	0	0	0	558511	287	0	0	0	0	2402	-	host cells:53:0.4445,host recursion:4685346547157262:16.8009
+ghl-ui: bench-second	53.0006	4783264285313347	498	4.598	31.971	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	53.0040	4783264285313347	9.5446e13	host recursion	host recursion	2032593272832	10.000	1,1,0,1,1,6	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	2447	-	host cells:53:0.4445,host recursion:4785325869615374:17.1079
+ghl-ui: bench-second	54.0008	4881268996557123	499	3.320	31.678	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	54.0042	4881268996557123	9.8883e13	host recursion	host recursion	2190433320960	10.503	1,1,0,1,1,6	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	2493	-	host cells:53:0.4445,host recursion:4883126569912590:17.4132
+ghl-ui: bench-second	55.0006	4978109771663683	499	3.798	33.887	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	55.0084	4978109771663683	9.6445e13	host recursion	host recursion	2089501589504	10.441	1,1,0,1,1,6	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	2539	-	host cells:53:0.4445,host recursion:4980258329053454:17.7137
+ghl-ui: bench-second	56.0010	5074742240856387	498	3.750	34.017	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	56.0028	5074742240856387	9.5541e13	host recursion	host recursion	2021855854592	10.163	1,1,0,1,1,6	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	2584	-	host cells:53:0.4445,host recursion:5076747990583566:18.0146
+ghl-ui: bench-second	57.0008	5172097338296643	496	4.389	28.159	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	57.0020	5172097338296643	9.6823e13	host recursion	host recursion	2161442291712	10.462	1,1,0,1,1,6	ready 0.134	720028	42796016	0	0	0	0	0	558511	287	0	0	0	0	2630	-	host cells:53:0.4445,host recursion:5174290992843022:18.3169
+ghl-ui: bench-gauges	58.0006	5268549418862915	9.4972e13	host recursion	host recursion	2199023255552	10.781	1,1,0,1,1,6	ready 0.134	720026	42796016	0	0	0	0	0	558511	287	0	0	0	0	2676	-	host cells:53:0.4445,host recursion:5270737704700174:18.6151
+ghl-ui: bench-second	58.0008	5268549418862915	497	3.940	26.079	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-second	59.0011	5368604976990531	499	3.610	34.117	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-gauges	59.0091	5368604976990531	9.2655e13	host recursion	host recursion	1934882766848	9.698	1,1,0,1,1,6	ready 0.134	720029	42796016	0	0	0	0	0	558511	287	0	0	0	0	2722	-	host cells:53:0.4445,host recursion:5370700921030926:18.9270
+ghl-ui: bench-second	60.0007	5464567431285059	498	3.803	30.243	host recursion	2^8 cells a pixel	golly-constructor.rle
+ghl-ui: bench-end	60.0007	5464567431285059	time
+ghl-ui: bench-gauges	60.0054	5466610761976131	9.6801e13	host recursion	host recursion	2043330691072	10.353	1,1,0,1,1,6	ready 0.134	720025	42796016	0	0	0	0	0	558511	287	0	0	0	0	2767	-	host cells:53:0.4445,host recursion:5468881725933838:19.2294
+sections (median/p99/longest ms): lock 0.016/0.060/0.271 upload 0.062/0.499/8.212 compute 0.368/0.477/1.004 draw 0.069/0.188/5.378 submit 0.399/0.885/11.394 after 0.004/0.013/0.131 poll 0.002/0.065/2.695 lock's wait 0.000/0.001/0.012 texture's wait 0.983/2.545/35.577; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.059/0.078 egui 0.043/0.043 last 0.031/0.031
+the longest gap, 216.521 ms, 0.217 s into the measured stretch: before its work 213.803, lock 0.043 (its wait 0.000), upload 0.536, compute 0.371, draw 0.095, texture's wait 0.072, submit 1.316, after 0.006, poll 0.002, the rest 0.276
+ghl-ui: the window lost the focus

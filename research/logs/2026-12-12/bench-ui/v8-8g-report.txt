@@ -1,0 +1,123 @@
+bench-ui 'v8-8g': 143 cases, 143 with Golly's run beside them (60 s, 8192 MB)
+  run-ui-20261212-084136.json: 2026-12-12T08:41:32+06:00; source d536f1d150cf + changes (tree 8306a00dd393); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro
+  run-ui-20261212-095828.json: 2026-12-12T09:58:23+06:00; source d536f1d150cf + changes (tree dcb89091fac3); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro
+  run-golly-20261212-050203.json: 2026-12-12T05:01:58+06:00; source d536f1d150cf + changes (tree 81b799cf9ae1); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro
+  run-golly-20261212-070217.json: 2026-12-12T07:02:14+06:00; source d536f1d150cf + changes (tree 8a024ed6da7d); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro
+generations in 60 s, the window against Golly: ahead or level in 130 of 143; median ratio 1
+time to the same generations (Golly's / the window's): the window faster in 78 of 143; median 1.06
+
+behind Golly, the furthest first (generations ratio; time ratio at 2^n):
+  c110 x0.357     time x0.491    at 2^34  ui 2^34.51  golly 2^36.00  RuleLoader fps  500 still   20568 ms  host recursion:59,host cells:1               Turmite_1811811210 FibonacciSpiral.rle
+  c041 x0.609     time x0.987    at 2^40  ui 2^40.28  golly 2^41.00  RuleLoader fps  499 still   14466 ms  host recursion:60                            Banks-III          Banks-III-demo.rle
+  c084 x0.667     time x0.933    at 2^35  ui 2^35.42  golly 2^36.00  RuleLoader fps  500 still   12598 ms  host recursion:60                            Worm-1525115       worm-1525115.rle
+  c111 x0.696     time x0.799    at 2^28  ui 2^28.48  golly 2^29.00  RuleLoader fps  467 still      43 ms  host cells:60                                Turmite_6110000000 DragonCurve.rle
+  c136 x0.701     time x0.595    at 2^32  ui 2^32.49  golly 2^33.00  JvN        fps  499 still    3874 ms  host recursion:32,host cells:28              Nobili32           NP-mutation.rle.gz
+  c083 x0.734     time x0.915    at 2^35  ui 2^35.55  golly 2^36.00  RuleLoader fps  500 still   11486 ms  host recursion:60                            Worm-1252121       worm-1252121.rle
+  c079 x0.772     time x0.795    at 2^28  ui 2^28.63  golly 2^29.00  RuleLoader fps  495 still    8439 ms  host recursion:60                            WireWorldMarked    MarkedPrimesComputer.rle
+  c133 x0.781     time x1.21     at 2^33  ui 2^33.64  golly 2^34.00  JvN        fps  500 still   11058 ms  host recursion:60                            JvN29              sphinx.mc.gz
+  c130 x0.818     time x0.956    at 2^32  ui 2^32.71  golly 2^33.00  JvN        fps  500 still   10222 ms  host recursion:60                            JvN29              sphinx-midpoint.mc.gz
+  c138 x0.877     time x1.05     at 2^33  ui 2^33.81  golly 2^34.00  JvN        fps  500 still   12198 ms  host recursion:60                            Nobili32           NP-replicator.rle.gz
+  c140 x0.915     time x1.04     at 2^31  ui 2^31.87  golly 2^32.00  JvN        fps  499 still   18919 ms  host recursion:60                            Nobili32           codon4-auto-retract.rle
+  c081 x0.93      time x0.811    at 2^25  ui 2^25.89  golly 2^26.00  RuleLoader fps  500 still    7775 ms  host recursion:57,host cells:3               Worm-1042015       worm-1042015.rle
+  c056 x0.991     time x0.855    at 2^38  ui 2^38.99  golly 2^39.00  RuleLoader fps  499 still   14300 ms  host recursion:60                            Codd               echo-switch-demo.rle
+
+per rule (cases, behind, median ratio):
+  Turmite_181181121010                          1  1 0.357
+  Worm-1525115                                  1  1 0.667
+  Turmite_611000000000000000000126000000000000  1  1 0.696
+  Worm-1252121                                  1  1 0.734
+  WireWorldMarked                               1  1 0.772
+  Banks-III                                     2  1 0.909
+  Worm-1042015                                  1  1 0.93
+  B13/S024V                                     1  0 1
+  B13/S13V                                      1  0 1
+  B135/S0246H                                   1  0 1
+  B135/S135H                                    1  0 1
+  B1357/S02468                                  1  0 1
+  B1357/S1357                                   1  0 1
+  B2/S23V                                       1  0 1
+  B3/S23                                        8  0 1
+  B34/S34                                       1  0 1
+  B34568/S15678                                 1  0 1
+  B3457/S4568                                   1  0 1
+  B36/S23                                       2  0 1
+  B3678/S34678                                  1  0 1
+  B368/S245                                     3  0 1
+  B37/S23                                       1  0 1
+  B38/S23                                       1  0 1
+  Banks-I                                       2  0 1
+  Banks-IV                                      2  0 1
+  Blocks_and_Walls                              5  0 1
+  Byl-Loop                                      1  0 1
+  Chou-Reggia-1                                 1  0 1
+  Chou-Reggia-2                                 1  0 1
+  Codd                                          8  1 1
+  Devore                                        4  0 1
+  Langtons-Loops                                1  0 1
+  LifeHistory                                   2  0 1
+  Perrier                                       2  0 1
+  Tempesti                                      1  0 1
+  Worm-1040512                                  1  0 1
+  WWEJ3                                         8  0 1
+  AbsoluteTurmite_0S11W11E21S21W00N0            1  0 1
+  Langtons-Ant                                  2  0 1
+  SMOSMOSMOSMOS_Rule                            1  0 1
+  SoManyShips2                                  1  0 1
+  Turmite_1202822111121111812a0281282           1  0 1
+  Turmite_121181121020                          1  0 1
+  Hutton32                                      8  0 1
+  Hutton32b                                     8  0 1
+  JvN29                                         8  2 1
+  Nobili32                                      8  3 1
+  B345/S5                                       1  0 1.09
+  B0124/S025                                    1  0 1.19
+  AbsoluteTurmite_1N10S11S30N21W01N11S20E1      1  0 1.19
+  WireWorld                                     1  0 1.35
+  Worm-1042020                                  1  0 1.37
+  Banks-II                                      1  0 1.49
+  B36/S245                                      1  0 3.1
+  Evoloop                                       1  0 3.26
+  B3578/S23                                     2  0 3.27
+  TriRep                                        1  0 3.44
+  LifeOnTheSlope                                1  0 5.08
+  B3/S45678                                     1  0 6.06
+  Ed-rep                                        1  0 6.06
+  SDSR-Loop                                     1  0 6.27
+  AbsoluteTurmite_0N21S10E00S01W11N2            1  0 7.26
+  Circle                                        1  0 8.76
+  TriTurmite_120010                             2  0 8.9
+  Turmite_180121020081                          1  0 11.8
+  LifeOnTheEdge                                 1  0 12.8
+  LangtonsAnt_LLRR                              1  0 19
+  Evoloop-finite                                1  0 42.6
+  B013468/S023                                  1  0 707
+  HPP                                           2  0 2.19e+03
+  B017/S01                                      1  0 4.39e+04
+  Codd2                                         1  0 2.68e+08
+  B013568/S01                                   1  0 3.44e+10
+  B02346/S023                                   1  0 8.8e+12
+  B026/S1                                       1  0 1.76e+13
+
+against 'v4-8g' (142 cases): further in 16, less far in 6, median ratio 1
+  c136 x0.693    2^33.02  -> 2^32.49  Nobili32           NP-mutation.rle.gz
+  c138 x0.785    2^34.16  -> 2^33.81  Nobili32           NP-replicator.rle.gz
+  c142 x0.869    2^32.52  -> 2^32.32  Nobili32           N-compressed-replicator.rle
+  c106 x0.89     2^28.24  -> 2^28.07  TriTurmite_120010  TriangularLangtonsAnt.rle
+  c079 x0.902    2^28.77  -> 2^28.63  WireWorldMarked    MarkedPrimesComputer.rle
+  c141 x0.919    2^32.38  -> 2^32.26  Nobili32           codon5-auto-retract.rle
+  c128 x1.05     2^29.50  -> 2^29.58  JvN29              sphinx-spark.mc.gz
+  c099 x1.06     2^28.17  -> 2^28.25  LangtonsAnt_LLRR   LangtonsAnt_LLRR.rle
+  c063 x1.07     2^32.24  -> 2^32.33  Devore             Devore-rep.rle
+  c078 x1.08     2^28.32  -> 2^28.44  WireWorld          primes.mc
+  c131 x1.1      2^20.56  -> 2^20.69  JvN29              JvN-loop-replicator.rle.gz
+  c133 x1.15     2^33.45  -> 2^33.64  JvN29              sphinx.mc.gz
+  c004 x1.15     2^31.22  -> 2^31.42  B017/S01           binary-counter-and-iterated-log-gun.rle
+  c042 x1.2      2^40.00  -> 2^40.27  Banks-III          Banks-III-demo.rle
+  c081 x1.25     2^25.57  -> 2^25.89  Worm-1042015       worm-1042015.rle
+  c040 x1.49     2^36.00  -> 2^36.58  Banks-II           Banks-II-demo.rle
+  c082 x1.65     2^25.73  -> 2^26.45  Worm-1042020       worm-1042020.rle
+  c119 x4.57     2^17.41  -> 2^19.61  Hutton32           Hutton-replicator.rle
+  c134 x5.2      2^19.58  -> 2^21.96  JvN29              small-JvN-self-replicator.rle
+  c110 x28.3     2^29.69  -> 2^34.51  Turmite_1811811210 FibonacciSpiral.rle
+  c084 x80.4     2^29.09  -> 2^35.42  Worm-1525115       worm-1525115.rle
+  c083 x103      2^28.86  -> 2^35.55  Worm-1252121       worm-1252121.rle

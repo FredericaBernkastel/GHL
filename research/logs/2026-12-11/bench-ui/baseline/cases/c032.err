@@ -1,0 +1,178 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: bench-start	1797005765.687921	0	Day-and-Night-gun-and-antigun.rle	B3678/S34678	1920x1080	12 pixels a cell	107x80
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-milestone	0	0.2104
+ghl-ui: bench-milestone	1	0.2104
+ghl-ui: bench-milestone	2	0.2104
+ghl-ui: bench-milestone	3	0.2104
+ghl-ui: bench-milestone	4	0.2104
+ghl-ui: bench-milestone	5	0.2104
+ghl-ui: bench-milestone	6	0.2104
+ghl-ui: bench-milestone	7	0.2104
+ghl-ui: bench-milestone	8	0.2104
+ghl-ui: bench-milestone	9	0.2104
+ghl-ui: bench-milestone	10	0.2104
+ghl-ui: bench-milestone	11	0.2104
+ghl-ui: bench-milestone	12	0.2104
+ghl-ui: bench-milestone	13	0.2104
+ghl-ui: bench-milestone	14	0.2104
+ghl-ui: bench-milestone	15	0.2104
+ghl-ui: bench-milestone	16	0.2104
+ghl-ui: bench-milestone	17	0.2104
+ghl-ui: bench-milestone	18	0.2104
+ghl-ui: bench-milestone	19	0.2104
+ghl-ui: bench-milestone	20	0.2104
+ghl-ui: bench-milestone	21	0.2104
+ghl-ui: bench-milestone	22	0.2104
+ghl-ui: bench-milestone	23	0.2104
+ghl-ui: bench-milestone	24	0.2104
+ghl-ui: bench-milestone	25	0.2104
+ghl-ui: bench-milestone	26	0.2104
+ghl-ui: bench-milestone	27	0.2104
+ghl-ui: bench-milestone	28	0.2104
+ghl-ui: bench-milestone	29	0.2104
+ghl-ui: bench-milestone	30	0.2104
+ghl-ui: bench-milestone	31	0.2104
+ghl-ui: bench-milestone	32	0.2104
+ghl-ui: bench-milestone	33	0.2104
+ghl-ui: bench-milestone	34	0.2104
+ghl-ui: bench-milestone	35	0.2104
+ghl-ui: bench-milestone	36	0.2104
+ghl-ui: bench-milestone	37	0.2104
+ghl-ui: bench-milestone	38	0.2104
+ghl-ui: bench-milestone	39	0.2104
+ghl-ui: bench-milestone	40	0.2104
+ghl-ui: bench-milestone	41	0.2104
+ghl-ui: the window has the focus
+ghl-ui: bench-milestone	42	0.3586
+ghl-ui: bench-milestone	43	0.4710
+ghl-ui: bench-second	1.0663	16595753642115	253	120.085	120.085	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-milestone	44	1.0743
+ghl-ui: bench-gauges	1.1099	19057306773635	1.7379e13	host recursion	host recursion	28991029248	2.203	2,2,0,1,0,1	ready 0.091	7145440460993	17187128	138496	0	0	0	0	197218	606	0	2	2	0	528	-	host cells:10737:0.0568,host recursion:19070728535698:0.7674
+ghl-ui: bench-gauges	2.0004	33211371497603	1.4474e13	host recursion	host recursion	30064771072	1.821	2,2,0,1,0,1	ready 0.091	12464423255113	12603832	138496	0	0	0	0	160110	606	0	4	4	0	973	-	host cells:10737:0.0568,host recursion:33243583741586:1.4724
+ghl-ui: bench-second	2.0009	33211371497603	450	7.928	9.979	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-milestone	45	2.1370
+ghl-ui: bench-second	3.0009	50095424809091	497	5.788	9.734	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	3.0015	50145890674819	1.8731e13	host recursion	host recursion	50465865728	1.961	2,2,0,1,0,1	ready 0.091	18013777357066	58222392	138496	0	0	0	0	586341	606	0	6	6	0	1476	-	host cells:10737:0.0568,host recursion:50198504013458:2.2798
+ghl-ui: bench-second	4.0011	69227356629123	500	2.815	9.676	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	4.0017	69247220852867	1.9338e13	host recursion	host recursion	19864223744	1.906	2,2,0,1,0,2	ready 0.091	27541677777523	48020920	138496	0	0	0	0	470680	606	0	9	9	0	1980	Growing { urgency: 0.018627929687500044 }	host cells:10737:0.0568,host recursion:69255810776722:3.0920
+ghl-ui: bench-milestone	46	4.0549
+ghl-ui: bench-gauges	5.0007	85998130178179	1.6765e13	host recursion	host recursion	43486543872	1.884	2,2,0,1,0,2	ready 0.091	33673950209731	50591480	138496	0	0	0	0	536048	606	0	12	12	0	2483	-	host cells:10737:0.0568,host recursion:86041616711314:3.9075
+ghl-ui: bench-second	5.0009	85998130178179	498	4.138	9.715	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	6.0009	102483825272963	500	2.786	13.430	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	6.0011	102496173303939	1.6745e13	host recursion	host recursion	12348030976	1.685	2,2,0,1,0,2	ready 0.091	38959339648466	7474936	138496	0	0	0	0	83441	606	0	16	16	0	2986	-	host cells:10737:0.0568,host recursion:102513890033298:4.7130
+ghl-ui: bench-gauges	7.0006	118833692027011	1.5921e13	host recursion	host recursion	32212254720	1.747	2,2,0,1,0,2	ready 0.091	45485609563602	9509112	138496	0	0	0	0	122839	606	0	19	19	0	3489	-	host cells:10737:0.0568,host recursion:118868051754642:5.5298
+ghl-ui: bench-second	7.0009	118833692027011	500	3.393	9.799	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	8.0009	134967736674435	499	3.851	8.212	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	8.0013	135011223218307	1.6050e13	host recursion	host recursion	43486543872	1.884	2,2,0,1,0,3	ready 0.091	52004457238315	26304184	138496	0	0	0	0	287820	606	0	22	22	0	3990	-	host cells:10737:0.0568,host recursion:135049341042322:6.3454
+ghl-ui: bench-milestone	47	8.3511
+ghl-ui: bench-second	9.0009	150325465983107	500	2.677	12.080	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	9.0012	150365194430595	1.4765e13	host recursion	host recursion	39728447488	1.897	2,2,0,1,0,3	ready 0.091	62198721834731	28664632	138496	0	0	0	0	373378	606	0	25	25	0	4493	-	host cells:10737:0.0568,host recursion:150404385996434:7.1646
+ghl-ui: bench-second	10.0012	164524627863683	499	3.182	12.173	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	10.0017	164558987602051	1.3465e13	host recursion	host recursion	34359738368	1.967	2,2,0,1,0,3	ready 0.091	66426270223692	28813368	138496	0	0	0	0	327364	606	0	28	28	0	4996	-	host cells:10737:0.0568,host recursion:164593347329682:7.9779
+ghl-ui: bench-gauges	11.0011	178610509981827	1.4559e13	host recursion	host recursion	19327352832	1.668	2,2,0,1,0,3	ready 0.091	87496820090845	23429752	138496	0	0	0	0	251153	606	0	31	31	0	5496	-	host cells:10737:0.0568,host recursion:178635742903954:8.7857
+ghl-ui: bench-second	11.0013	178591182628995	498	3.993	10.142	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	12.0010	193635379325059	500	2.580	12.120	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	12.0016	193673497159811	1.4846e13	host recursion	host recursion	38117834752	1.907	2,2,0,1,0,3	ready 0.091	94877942848397	27978488	138496	0	0	0	0	343841	606	0	34	34	0	5997	-	host cells:10737:0.0568,host recursion:193711614983826:9.6040
+ghl-ui: bench-second	13.0010	208815404361859	500	2.605	11.860	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	13.0020	208856206551171	1.5315e13	host recursion	host recursion	40802189312	1.899	2,2,0,1,0,3	ready 0.091	84409835162956	33736440	138496	0	0	0	0	447721	606	0	37	37	0	6500	-	host cells:10737:0.0568,host recursion:208899693084306:10.4300
+ghl-ui: bench-second	14.0012	223933152372867	499	3.850	9.810	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	14.0019	223964290885763	1.5735e13	host recursion	host recursion	31138512896	1.875	2,2,0,1,0,3	ready 0.091	87172092376530	46328120	138496	0	0	0	0	544847	606	0	40	40	0	7003	-	host cells:10737:0.0568,host recursion:223990060678802:11.2592
+ghl-ui: bench-gauges	15.0009	238898429044867	1.5188e13	host recursion	host recursion	11811160064	1.833	2,2,0,1,0,3	ready 0.091	99697920234916	57598200	138496	0	0	0	0	566092	606	0	43	43	0	7504	-	host cells:10737:0.0568,host recursion:238926346321554:12.0792
+ghl-ui: bench-second	15.0013	238898429044867	499	4.098	8.244	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	16.0011	254026377603203	499	3.385	9.258	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	16.0016	254070401017987	1.5668e13	host recursion	host recursion	44023414784	1.915	2,2,0,1,0,4	ready 0.091	108554961527501	62867704	138496	0	0	0	0	669156	606	0	46	46	0	8005	-	host cells:10737:0.0568,host recursion:254113887551122:12.9000
+ghl-ui: bench-second	17.0011	268814486874243	500	2.536	9.899	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	17.0022	268831129872515	1.5273e13	host recursion	host recursion	16642998272	1.809	2,2,0,1,0,4	ready 0.091	109082757978861	3549176	138496	0	0	0	0	40570	606	0	50	50	0	8506	-	host cells:10737:0.0568,host recursion:268853141569170:13.7237
+ghl-ui: bench-milestone	48	17.8352
+ghl-ui: bench-second	18.0013	283692253587587	497	4.655	11.823	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	18.0017	283717486520451	1.4810e13	host recursion	host recursion	25232932864	1.842	2,2,0,1,0,4	ready 0.091	121650853683917	4790456	138496	0	0	0	0	65352	606	0	53	53	0	9006	-	host cells:10737:0.0568,host recursion:283747014409874:14.5400
+ghl-ui: bench-second	19.0014	297286898821251	499	3.845	14.099	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	19.0015	297312131754115	1.3268e13	host recursion	host recursion	25232932864	1.821	2,2,0,1,0,4	ready 0.091	146762147705978	10240888	138496	0	0	0	0	113185	606	0	56	56	0	9508	-	host cells:10737:0.0568,host recursion:297336290934418:15.3557
+ghl-ui: bench-gauges	20.0006	311273459820675	1.3914e13	host recursion	host recursion	30064771072	1.811	2,2,0,1,0,4	ready 0.091	122057682381066	8889016	138496	0	0	0	0	101497	606	0	59	59	0	10010	-	host cells:10737:0.0568,host recursion:311302450839186:16.1723
+ghl-ui: bench-second	20.0013	311273459820675	499	3.048	9.857	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	21.0013	325146741057667	499	3.324	10.289	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	21.0018	325169289635971	1.3413e13	host recursion	host recursion	22548578304	1.813	2,2,0,1,0,4	ready 0.091	139766837833706	10751800	138496	0	0	0	0	146037	606	0	62	62	0	10508	-	host cells:10737:0.0568,host recursion:325197743783570:16.9964
+ghl-ui: bench-second	22.0014	339432339155075	499	3.535	10.080	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	22.0020	339466698893443	1.4418e13	host recursion	host recursion	34359738368	1.845	2,2,0,1,0,4	ready 0.091	142466332153252	30784312	138496	0	0	0	0	384729	606	0	65	65	0	11007	-	host cells:10737:0.0568,host recursion:339501058621074:17.8351
+ghl-ui: bench-gauges	23.0008	351404560492675	1.2094e13	host recursion	host recursion	26843545600	1.853	2,2,0,1,0,4	ready 0.091	147660692444580	31890040	138496	0	0	0	0	333839	606	0	68	68	0	11501	-	host cells:10737:0.0568,host recursion:351426035318418:18.6469
+ghl-ui: bench-second	23.0016	351404560492675	499	3.060	11.936	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	24.0001	365102284941443	1.3877e13	host recursion	host recursion	30601641984	1.882	2,2,0,1,0,4	ready 0.091	153306440376947	32318456	138496	0	0	0	0	431399	606	0	71	71	0	12000	-	host cells:10737:0.0568,host recursion:365130202218130:19.4740
+ghl-ui: bench-second	24.0016	365102284941443	500	2.640	10.025	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	25.0013	379049117493379	1.4242e13	host recursion	host recursion	37580963840	1.877	2,2,0,1,0,4	ready 0.091	159245930517924	62907512	138496	0	0	0	0	648328	606	0	74	74	0	12502	-	host cells:10737:0.0568,host recursion:379087772188306:20.3025
+ghl-ui: bench-second	25.0014	379011536529539	499	3.621	9.946	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	26.0011	391264541354115	1.2797e13	host recursion	host recursion	34359738368	1.818	2,2,0,1,0,4	ready 0.091	159544597175021	32705656	138496	0	0	0	0	436942	606	0	77	77	0	12998	-	host cells:10737:0.0568,host recursion:391294069243538:21.1053
+ghl-ui: bench-second	26.0015	391264541354115	499	3.890	10.508	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	27.0014	405329485506691	1.4265e13	host recursion	host recursion	38117834752	1.904	2,2,0,1,0,4	ready 0.091	170355964014315	39097976	138496	0	0	0	0	521148	606	0	80	80	0	13502	-	host cells:10737:0.0568,host recursion:405367603330706:21.9251
+ghl-ui: bench-second	27.0015	405291367671939	499	3.752	9.835	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	28.0013	419340205697155	499	3.753	12.011	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	28.0027	419364901759107	1.4782e13	host recursion	host recursion	24696061952	1.813	2,2,0,1,0,4	ready 0.091	171017099067585	40769336	138496	0	0	0	0	576292	606	0	83	83	0	14004	-	host cells:10737:0.0568,host recursion:419401945841298:22.7426
+ghl-ui: bench-gauges	29.0012	432682521602179	1.4049e13	host recursion	host recursion	34359738368	1.886	2,2,0,1,0,4	ready 0.091	170158041183698	32600888	138496	0	0	0	0	428633	606	0	86	86	0	14502	-	host cells:10737:0.0568,host recursion:432716881329810:23.5554
+ghl-ui: bench-second	29.0014	432682521602179	500	2.609	10.268	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	30.0015	446437154367619	499	3.840	9.783	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	30.0018	446468292880515	1.3271e13	host recursion	host recursion	31138512896	1.880	2,2,0,1,0,4	ready 0.091	175651559368970	32374776	138496	0	0	0	0	422349	606	0	89	89	0	15002	-	host cells:10737:0.0568,host recursion:446502115737234:24.3840
+ghl-ui: bench-gauges	31.0013	460267485931651	1.4314e13	host recursion	host recursion	33285996544	1.901	2,2,0,1,0,4	ready 0.091	193645524840171	38043640	138496	0	0	0	0	529839	606	0	92	92	0	15503	-	host cells:10737:0.0568,host recursion:460300771917458:25.2196
+ghl-ui: bench-second	31.0015	460267485931651	499	3.991	8.254	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	32.0005	473562020325507	1.3242e13	host recursion	host recursion	19327352832	1.875	2,2,0,1,0,5	ready 0.091	193533975144131	33585720	138496	0	0	0	0	437672	606	0	95	95	0	16003	-	host cells:10737:0.0568,host recursion:473575978958482:26.0427
+ghl-ui: bench-second	32.0019	473562020325507	500	2.597	6.148	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	33.0016	486445848471683	499	3.259	12.174	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	33.0020	486474839500931	1.3990e13	host recursion	host recursion	28991029248	1.913	2,2,0,1,0,5	ready 0.091	241138222275469	32964024	138496	0	0	0	0	394044	606	0	98	98	0	16504	-	host cells:10737:0.0568,host recursion:486510809841298:26.8588
+ghl-ui: bench-gauges	34.0002	500581122713731	1.4031e13	host recursion	host recursion	27380416512	1.930	2,2,0,1,0,5	ready 0.091	210775572403620	38592760	138496	0	0	0	0	495788	606	0	101	101	0	17006	-	host cells:10737:0.0568,host recursion:500600450055826:27.6937
+ghl-ui: bench-second	34.0018	500581122713731	500	3.051	7.785	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	35.0007	514491984914563	1.4535e13	host recursion	host recursion	5905580032	2.271	2,2,0,1,0,5	ready 0.091	221833267697048	60795128	138496	0	0	0	0	595365	606	0	104	104	0	17509	Growing { urgency: 0.008666992187500043 }	host cells:10737:0.0568,host recursion:514507017289362:28.5162
+ghl-ui: bench-second	35.0021	514491984914563	499	3.140	10.027	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	36.0010	528701347342467	1.4721e13	host recursion	host recursion	25769803776	1.999	2,2,0,1,0,5	ready 0.091	208211867501394	41274168	138496	0	0	0	0	571341	606	0	107	107	0	18007	-	host cells:10737:0.0568,host recursion:528731948973714:29.3457
+ghl-ui: bench-second	36.0016	528701347342467	499	3.586	8.118	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	37.0016	542700256372867	499	3.802	8.081	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	37.0017	542735689853059	1.4506e13	host recursion	host recursion	35433480192	1.873	2,2,0,1,0,5	ready 0.091	213794452570962	58896952	138496	0	0	0	0	588540	606	0	110	110	0	18510	-	host cells:10737:0.0568,host recursion:542768975838866:30.1732
+ghl-ui: bench-gauges	38.0005	556761442429059	1.4915e13	host recursion	host recursion	23085449216	1.783	2,2,0,1,0,5	ready 0.091	219320840677642	38792248	138496	0	0	0	0	550662	606	0	113	113	0	19011	-	host cells:10737:0.0568,host recursion:556794191543954:30.9937
+ghl-ui: bench-second	38.0016	556761442429059	500	2.573	8.378	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-milestone	49	38.4399
+ghl-ui: bench-gauges	39.0016	570430175848579	1.3658e13	host recursion	host recursion	28991029248	2.034	2,2,0,1,0,5	ready 0.091	224763463500626	41356600	138496	0	0	0	0	568980	606	0	116	116	0	19514	-	host cells:10737:0.0568,host recursion:570459703738002:31.8296
+ghl-ui: bench-second	39.0018	570430175848579	500	2.536	10.220	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	40.0000	583285549836419	499	2.406	10.243	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	40.0017	583345142507651	1.3275e13	host recursion	host recursion	27917287424	1.833	2,2,0,1,0,5	ready 0.091	246054125072107	12744376	138496	0	0	0	0	162515	606	0	120	120	0	20012	-	host cells:10737:0.0568,host recursion:583370375429778:32.6614
+ghl-ui: bench-gauges	41.0005	595049465260163	1.1282e13	host recursion	host recursion	25769803776	1.838	2,2,0,1,0,5	ready 0.091	295661308726878	12438584	138496	0	0	0	0	164054	606	0	123	123	0	20507	-	host cells:10737:0.0568,host recursion:595075771924114:33.4954
+ghl-ui: bench-second	41.0019	595049465260163	499	3.475	12.190	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	42.0016	607872626993283	1.2929e13	host recursion	host recursion	24159191040	1.904	2,2,0,1,0,5	ready 0.091	239683226940882	29189944	138496	0	0	0	0	339176	606	0	126	126	0	21006	-	host cells:10737:0.0568,host recursion:607899470528146:34.3416
+ghl-ui: bench-second	42.0018	607872626993283	499	3.693	11.936	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	43.0010	621190783707267	1.3812e13	host recursion	host recursion	34359738368	1.882	2,2,0,1,0,5	ready 0.091	268169274067255	40071864	138496	0	0	0	0	571376	606	0	129	129	0	21507	-	host cells:10737:0.0568,host recursion:621225143434898:35.1840
+ghl-ui: bench-second	43.0018	621190783707267	500	2.665	10.071	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	44.0014	634177154197635	1.3298e13	host recursion	host recursion	30601641984	1.841	2,2,0,1,0,5	ready 0.091	273949810152856	13154104	138496	0	0	0	0	175116	606	0	133	133	0	22006	-	host cells:10737:0.0568,host recursion:634207218957970:36.0103
+ghl-ui: bench-second	44.0018	634177154197635	500	2.905	10.043	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	45.0010	647066351052931	1.2655e13	host recursion	host recursion	34359738368	1.992	2,2,0,1,0,5	ready 0.091	321505254375990	32180984	138496	0	0	0	0	359259	606	0	136	136	0	22503	-	host cells:10737:0.0568,host recursion:647100710780562:36.8550
+ghl-ui: bench-second	45.0018	647066351052931	499	3.336	10.104	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	46.0001	658605854435459	499	2.916	12.047	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	46.0008	658633771722883	1.1363e13	host recursion	host recursion	27917287424	1.876	2,2,0,1,0,5	ready 0.091	269756115501249	28401464	138496	0	0	0	0	332030	606	0	139	139	0	22996	-	host cells:10737:0.0568,host recursion:658654172806802:37.6908
+ghl-ui: bench-gauges	47.0017	671777445390467	1.3701e13	host recursion	host recursion	33822867456	1.872	2,2,0,1,0,5	ready 0.091	275070842250947	40744248	138496	0	0	0	0	547459	606	0	142	142	0	23498	-	host cells:10737:0.0568,host recursion:671810731376274:38.5348
+ghl-ui: bench-second	47.0020	671777445390467	500	3.924	12.364	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	48.0010	684923266541699	1.3337e13	host recursion	host recursion	28454158336	1.862	2,2,0,1,0,6	ready 0.091	295937673765581	13863288	138496	0	0	0	0	174792	606	0	146	146	0	24000	-	host cells:10737:0.0568,host recursion:684953868172946:39.3664
+ghl-ui: bench-second	48.0020	684923266541699	500	3.122	11.986	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	49.0019	698128680364163	499	3.334	10.054	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	49.0020	698160892618883	1.2826e13	host recursion	host recursion	32212254720	1.916	2,2,0,1,0,6	ready 0.091	275466908028715	33698104	138496	0	0	0	0	412805	606	0	149	149	0	24499	-	host cells:10737:0.0568,host recursion:698193104862866:40.2125
+ghl-ui: bench-gauges	50.0004	711290607642755	1.3536e13	host recursion	host recursion	33822867456	1.903	2,2,0,1,0,6	ready 0.091	353533744893534	47871736	138496	0	0	0	0	614969	606	0	152	152	0	24996	-	host cells:10737:0.0568,host recursion:711322283015826:41.0611
+ghl-ui: bench-second	50.0019	711290607642755	500	2.653	10.365	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	51.0013	724144371017859	1.3545e13	host recursion	host recursion	33285996544	1.815	2,2,0,1,0,6	ready 0.091	312948401768759	16352120	138496	0	0	0	0	203604	606	0	156	156	0	25493	-	host cells:10737:0.0568,host recursion:724174972649106:41.8910
+ghl-ui: bench-second	51.0020	724144371017859	500	2.635	10.097	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	52.0002	736896665790595	499	2.513	10.238	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	52.0005	736927804303491	1.2342e13	host recursion	host recursion	31138512896	1.893	2,2,0,1,0,6	ready 0.091	311167359361651	33031544	138496	0	0	0	0	368081	606	0	159	159	0	25992	-	host cells:10737:0.0568,host recursion:736955184709266:42.7349
+ghl-ui: bench-second	53.0001	748575218739331	500	2.792	10.030	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	53.0021	748634811410563	1.1826e13	host recursion	host recursion	30601641984	2.084	2,2,0,1,0,6	ready 0.091	372232945336886	33119608	138496	0	0	0	0	369640	606	0	162	162	0	26487	-	host cells:10737:0.0568,host recursion:748667560525458:43.5725
+ghl-ui: bench-second	54.0003	762194560034947	499	3.593	9.762	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	54.0012	762211739904131	1.4084e13	host recursion	host recursion	17179869184	1.894	2,2,0,1,0,6	ready 0.091	300917770217738	62953400	138496	0	0	0	0	635410	606	0	165	165	0	26986	Growing { urgency: 0.0022949218750000443 }	host cells:10737:0.0568,host recursion:762227846020754:44.4195
+ghl-ui: bench-second	55.0003	775311390156931	499	3.319	10.224	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	55.0024	775311390156931	1.3017e13	host recursion	host recursion	27917287424	1.974	2,2,0,1,0,6	ready 0.091	306112278148562	24755000	138496	0	0	0	0	275430	606	0	169	169	0	27484	-	host cells:10737:0.0568,host recursion:775338233691794:45.2582
+ghl-ui: bench-gauges	56.0003	788651558578307	1.3770e13	host recursion	host recursion	30601641984	1.909	2,2,0,1,0,6	ready 0.091	311408576804306	40252728	138496	0	0	0	0	517965	606	0	172	172	0	27982	-	host cells:10737:0.0568,host recursion:788661759114898:46.1070
+ghl-ui: bench-second	56.0005	788620956936323	500	2.539	10.137	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-second	57.0002	800642570397827	499	3.394	10.017	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	57.0017	800669950814339	1.1995e13	host recursion	host recursion	27380416512	1.868	2,2,0,1,0,6	ready 0.091	338167825618340	40566904	138496	0	0	0	0	565960	606	0	175	175	0	28478	-	host cells:10737:0.0568,host recursion:800698404961938:46.9538
+ghl-ui: bench-second	58.0001	813095828072579	499	3.278	11.997	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	58.0021	813121061005443	1.3027e13	host recursion	host recursion	25232932864	1.953	2,2,0,1,0,6	ready 0.091	321114746553170	5956472	138496	0	0	0	0	74321	606	0	179	179	0	28973	-	host cells:10737:0.0568,host recursion:813150588894866:47.7823
+ghl-ui: bench-second	59.0002	826513842776195	499	3.997	10.524	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-gauges	59.0022	826522969581699	1.2915e13	host recursion	host recursion	9126805504	2.003	2,2,0,1,0,6	ready 0.091	326397261048074	33963576	138496	0	0	0	0	349185	606	0	182	182	0	29471	-	host cells:10737:0.0568,host recursion:826557329309330:48.6267
+ghl-ui: bench-second	60.0004	840200829806723	500	2.441	10.119	host recursion	12 pixels a cell	Day-and-Night-gun-and-antigun.rle
+ghl-ui: bench-end	60.0004	840200829806723	time
+ghl-ui: bench-gauges	60.0007	840204587903107	1.4092e13	host recursion	host recursion	3758096384	2.191	2,2,0,1,0,6	ready 0.091	344450643365196	64165560	138496	0	0	0	0	635415	606	0	185	185	0	29968	Growing { urgency: 0.002954101562500044 }	host cells:10737:0.0568,host recursion:840217472794258:49.4684
+sections (median/p99/longest ms): lock 0.016/0.052/0.275 upload 0.073/0.120/0.619 compute 0.005/0.012/0.362 draw 0.062/0.119/0.871 submit 0.375/0.643/3.404 after 0.002/0.009/0.169 poll 0.002/0.054/0.300 lock's wait 0.000/0.001/0.126 texture's wait 1.365/1.615/119.438; on the GPU (median/p99 ms): gather 0.004/0.006 light 0.007/0.009 egui 0.041/0.042 last 0.031/0.032
+the longest gap, 120.085 ms, 0.123 s into the measured stretch: before its work 0.005, lock 0.016 (its wait 0.000), upload 0.049, compute 0.005, draw 0.037, texture's wait 119.438, submit 0.360, after 0.003, poll 0.002, the rest 0.169
+ghl-ui: the window lost the focus
