@@ -210,6 +210,7 @@ for _start, _run in METRICS.items():
 MONO_SCALE, MONO_ADV = 0.93, 602      # monospaced spans a little smaller; the advance of the widest font of MONO
 ASCENT, DESCENT = 0.74, 0.22          # the ink of a line of text above and below its baseline, in em
 ENTITY_COLOURS = {}
+FILE_COLOUR = None                    # a colour for `name.ext` spans (file names) in ink or grey text; None: as the text
 UNMEASURED = set()                    # characters met that the tables lack; their width is a guess
 
 _TOK = re.compile(r"([_^])\{([^}]*)\}|`([^`]*)`|\[\[([^\]]*)\]\]|\*\*([^*]*)\*\*")
@@ -296,7 +297,8 @@ def rich(s, size, neutral=True):
             out.append(f'<tspan dy="{target - cur:.1f}" font-size="{round(size * 0.72, 1)}">{escape(m.group(2))}</tspan>')
             cur = target
         elif m.group(3) is not None:
-            emit(m.group(3), f' font-family="{MONO}" font-size="{round(size * MONO_SCALE, 1)}"')
+            file = FILE_COLOUR and neutral and re.search(r"\.[A-Za-z][A-Za-z0-9]*$", m.group(3))
+            emit(m.group(3), f' font-family="{MONO}" font-size="{round(size * MONO_SCALE, 1)}"' + (f' fill="{FILE_COLOUR}"' if file else ""))
         elif m.group(4) is not None:
             colour = ENTITY_COLOURS.get(m.group(4).replace("\u00a0", " "), INK)     # wrap() has made its spaces unbreakable
             emit(m.group(4), ' font-weight="bold" font-style="italic"' + (f' fill="{colour}"' if neutral else ""))
