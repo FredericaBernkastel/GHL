@@ -60,6 +60,8 @@ pub struct ReadoutWords {
   pub state: String,
   /// after it: what else is in force
   pub extras: Vec<String>,
+  /// the engine the run is held on, in its colour (sRGB), for as long as the hold lasts
+  pub held: Option<(String, [u8; 3])>,
   pub ticks: bool,
   pub pattern: String,
   pub population: bool,
@@ -121,6 +123,19 @@ pub struct Scene {
   pub saver_name: Option<(String, f32)>,
   /// the test card's labels: where each is in points, and what it says
   pub card: Vec<(egui::Rect, String)>,
+  /// the console: the overlays' lamps and legend
+  pub console: ConsoleScene,
+  /// the run's instruments' names, a line each (their values are `Slot::Instrument`)
+  pub instruments: Vec<String>,
+  /// the probe's lines' names (their values are `Slot::Probe`)
+  pub probe: Vec<String>,
+  /// a reading to hand to the clipboard (`probe.copy`)
+  pub copy: Option<String>,
+  /// the display's interval, ms: the frames' chart is drawn on it and on twice it
+  pub frame_ms: f32,
+  /// the engines' log as shown, the newest last, and each kind with whether it is shown
+  pub log: Vec<String>,
+  pub log_kinds: Vec<(&'static str, bool)>,
 }
 
 /// The settings window as drawn: the section shown, the setting focused, every section's settings.
@@ -148,6 +163,41 @@ pub enum Slot {
   Cursor,
   /// what the engines do in the background, with a spinner (`frame.background`)
   Background,
+  /// a line of the run's instruments, its value (`probe.hud`)
+  Instrument(u8),
+  /// a line of the probe's readings under the cursor (`probe.cell`, `probe.tile`, `probe.node`)
+  Probe(u8),
+  /// a number of the frame strip: 0 the last frame's time, 1 the median, 2 the 99th percentile,
+  /// 3 the worst, 4 the late ones, 5 the causes (`probe.frames`)
+  FrameStat(u8),
+  /// the frame strip's bars (`Dynamic::strip`)
+  Strip,
+  /// the engine's line of the legend of the overlay shown `n`th (`overlay.legend`)
+  Legend(u8),
+  /// what an overlay costs a frame, by its place among the lamps (`overlay.cost`)
+  Cost(u8),
+  /// the swatch of the state under the cursor (`Dynamic::swatch`)
+  Swatch,
+}
+
+impl Slot {
+  /// Whether its text follows from the frames presented: such a slot is drawn anew with the next
+  /// frame, and is never itself a reason to draw one (it would be one at every frame).
+  pub fn of_frames(self) -> bool {
+    matches!(self, Slot::FrameStat(_) | Slot::Strip)
+  }
+}
+
+/// The run's instrument whose value follows from the frames presented (`Slot::FrameStat(8)`).
+pub const FRAMES_A_SECOND: &str = "Frames a second";
+
+/// The frame strip as drawn: a bar a frame, the lateness that is late, the top of the scale (ms).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Strip {
+  /// each frame's lateness (ms), and its cause's colour where it was late and has one
+  pub bars: Vec<(f32, Option<[u8; 3]>)>,
+  pub late_ms: f32,
+  pub top_ms: f32,
 }
 
 /// What the renderer writes at every frame: the slots' texts, and where an empty view's
@@ -158,16 +208,64 @@ pub struct Dynamic {
   pub lost: Option<String>,
   /// the cell cursor's rectangle, in device pixels, and the rulers' cells
   pub cursor: Option<[f32; 4]>,
+  /// the frame strip, where the frames' panel is shown
+  pub strip: Option<Strip>,
+  /// the colour of the state under the cursor, sRGB, for its swatch
+  pub swatch: Option<[u8; 3]>,
 }
 
 impl Dynamic {
   pub fn get(&self, s: Slot) -> Option<&str> {
     self.slots.iter().find(|x| x.0 == s).map(|x| x.1.as_str())
   }
+  /// Whether two frames' readouts differ in what is a reason to draw: every slot but those that
+  /// follow from the frames presented (`Slot::of_frames`), the cursor, the lost line.
+  pub fn differs(&self, other: &Dynamic) -> bool {
+    let own = |d: &Dynamic| d.slots.iter().filter(|(s, _)| !s.of_frames()).cloned().collect::<Vec<_>>();
+    self.lost != other.lost || self.cursor != other.cursor || own(self) != own(other)
+  }
+}
+
+/// The console as drawn: a lamp for every overlay (the chrome places them as the main window's
+/// drawing does, with the visuals' lamps beside them), and the legend of those shown.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ConsoleScene {
+  pub lamps: Vec<LampScene>,
+  /// why the visuals' lamps cannot be lit yet, while they cannot ("comes with phase 4, Live visuals")
+  pub visuals_later: Option<String>,
+  /// each overlay shown: its colour, its name, the key line; the engine's line is `Slot::Legend`
+  pub legend: Vec<([u8; 3], String, String)>,
+  pub legend_on: bool,
+}
+
+/// A lamp of the console.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LampScene {
+  pub ov: super::overlays::Ov,
+  /// its action in the key table, for a built-in overlay
+  pub action: Option<&'static str>,
+  pub name: String,
+  pub word: &'static str,
+  pub icon: &'static str,
+  pub colour: [u8; 3],
+  pub on: bool,
+  /// its key, where it has one
+  pub key: Option<String>,
+  /// its place among the lamps, for its cost's slot
+  pub index: u8,
 }
 
 fn engine_name(k: EngineKind) -> &'static str {
   k.name()
+}
+
+/// An engine's colour, sRGB: the recursion's pink, the plain cells' orange, the GPU's vermilion.
+pub fn engine_colour(k: EngineKind) -> [u8; 3] {
+  match k {
+    EngineKind::Host | EngineKind::Cycle => [0xCC, 0x79, 0xA7],
+    EngineKind::HostCells => [0xE6, 0x9F, 0x00],
+    _ => [0xD5, 0x5E, 0x00],
+  }
 }
 
 impl App {
@@ -266,6 +364,17 @@ impl App {
       state.push_str(" ·");
     }
     let mut extras = Vec::new();
+    // a run held on one engine says so for as long as it lasts, in that engine's colour: the races
+    // are off, and a person who forgot it would think the program had slowed down
+    // (short, in the state line; why another engine runs it, where one does, with the extras: a
+    // state line that wraps would run into the panel under the readout)
+    let held = st.held.map(|h| (format!("held on {}", h.name()), engine_colour(h)));
+    if let Some(h) = st.held.filter(|&h| h != st.holder) {
+      extras.push(format!("{} runs it: the content suits {} not", st.holder.name(), h.name()));
+    }
+    if let Some((k, why)) = &st.hold_refused {
+      extras.push(format!("not held on {}: {why}", k.name()));
+    }
     if let Some(g) = self.gpu_words(&st) {
       extras.push(g);
     }
@@ -302,7 +411,16 @@ impl App {
     if let Some(((w, h), seed)) = d.soup {
       run.push(if w == h { format!("soup of {w} cells a side, seed {seed}") } else { format!("soup of {w}×{h} cells, seed {seed}") });
     }
-    ReadoutWords { state, extras, ticks: d.tick.is_some() && self.settings.readout.ticks, pattern, population: self.settings.readout.population, run, forms: self.forms.clone() }
+    ReadoutWords {
+      state,
+      extras,
+      held,
+      ticks: d.tick.is_some() && self.settings.readout.ticks,
+      pattern,
+      population: self.settings.readout.population,
+      run,
+      forms: self.forms.clone(),
+    }
   }
 
   /// The menus: one a group of the key table, every action a row.
@@ -480,7 +598,41 @@ impl App {
       key_shown: self.key_shown.as_ref().map(|(k, t)| (k.clone(), (1.0 - (self.now - t) / saver::KEY_SHOWN).clamp(0.0, 1.0) as f32)),
       saver_name: self.saver_name(),
       card,
+      console: self.console_scene(),
+      instruments: self.instruments().into_iter().map(|(k, _)| k).collect(),
+      probe: self.probe_lines().into_iter().map(|(k, _)| k).collect(),
+      copy: self.copy.clone(),
+      frame_ms: (self.frame_interval.as_secs_f64() * 1e3) as f32,
+      log: if matches!(self.settings.board.panel(PanelId::Log).shown, Shown::Open | Shown::Max | Shown::Undocked) {
+        self.log_lines(400).into_iter().map(|(_, l)| l).collect()
+      } else {
+        Vec::new()
+      },
+      log_kinds: super::probe::KINDS.iter().map(|&k| (super::probe::kind_name(k), !self.settings.probe.log_hidden.iter().any(|h| h == super::probe::kind_name(k)))).collect(),
     }
+  }
+
+  /// The console's lamps, island by island, and the legend of the overlays shown.
+  pub fn console_scene(&self) -> ConsoleScene {
+    let mut lamps = Vec::new();
+    for (i, ov) in self.every_overlay().into_iter().enumerate() {
+      let key = ov.action().and_then(|a| self.keymap.row(a)).and_then(|r| r.key.clone()).filter(|k| !k.is_empty());
+      lamps.push(LampScene {
+        ov,
+        action: ov.action(),
+        name: super::overlays::ov_name(self, ov),
+        word: ov.word(),
+        icon: ov.icon(),
+        colour: ov.colour(),
+        on: self.overlays.on(ov),
+        key,
+        index: i.min(255) as u8,
+      });
+    }
+    let frame = self.session.frame();
+    let legend =
+      self.overlays.list.iter().map(|o| (o.ov.colour(), super::overlays::ov_name(self, o.ov), self.legend(o.ov, &frame).into_iter().next().unwrap_or_default())).collect();
+    ConsoleScene { lamps, visuals_later: Self::later("vis.find").map(|w| format!("comes with {w}")), legend, legend_on: self.settings.overlays.legend }
   }
 
   /// What the renderer writes at this frame: the readout's numbers from the frame it is drawn
@@ -504,7 +656,7 @@ impl App {
     }
     if let (Some(c), Some((at, s))) = (self.cursor, self.under_cursor) {
       if c == at {
-        slots.push((Slot::Cursor, format!("state {s}")));
+        slots.push((Slot::Cursor, format!("state {s}{}", self.state_name(s).map_or(String::new(), |n| format!(" ({n})")))));
       }
     }
     if let Some(Message::Work { done, total, .. }) = &self.message {
@@ -518,6 +670,62 @@ impl App {
       let c = (1.0 / self.view.scale.cells_per_px()).max(1.0);
       [(px - c / 2.0) as f32, (py - c / 2.0) as f32, c as f32, c as f32]
     });
-    Dynamic { slots, lost: self.lost(), cursor }
+    let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    if shown(PanelId::Engines) {
+      for (i, (k, v)) in self.instruments().into_iter().enumerate() {
+        // the frames shown a second follow from the frames presented: never itself a reason to
+        // draw (it would be one at every frame)
+        let slot = if k == FRAMES_A_SECOND { Slot::FrameStat(8) } else { Slot::Instrument(i.min(255) as u8) };
+        slots.push((slot, v));
+      }
+    }
+    let mut swatch = None;
+    if shown(PanelId::Probe) {
+      let (v, s) = self.probe_slots();
+      slots.extend(v);
+      swatch = s;
+    }
+    let mut strip = None;
+    if shown(PanelId::Frames) || shown(PanelId::Engines) {
+      let fs = self.frame_stats();
+      let last = self.probe.log.frames.back().map_or(0.0, |p| p.late_ms);
+      slots.push((Slot::FrameStat(0), format!("{last:.2} ms")));
+      slots.push((Slot::FrameStat(1), format!("median {:.2} ms", fs.median)));
+      slots.push((Slot::FrameStat(2), format!("p99 {:.2} ms", fs.p99)));
+      slots.push((Slot::FrameStat(3), format!("worst {:.2} ms", fs.worst)));
+      // the numbers alone, for the line "99 % within … ms · worst … ms"
+      slots.push((Slot::FrameStat(6), values::four(fs.p99 as f64)));
+      slots.push((Slot::FrameStat(7), values::four(fs.worst as f64)));
+      slots.push((
+        Slot::FrameStat(4),
+        format!("{} late of {} in {:.0} s; {} shown a second", fs.late, values::group(fs.frames as u64), self.settings.probe.strip_secs, fs.shown_rate),
+      ));
+      let causes: Vec<String> = self.probe.log.causes.iter().map(|(c, n)| format!("{} {}", values::group(*n), c.words())).collect();
+      slots.push((
+        Slot::FrameStat(5),
+        if self.probe.log.late_total == 0 {
+          "no frame late yet".to_string()
+        } else {
+          format!("late since the start: {}{}", values::group(self.probe.log.late_total), if causes.is_empty() { String::new() } else { format!(": {}", causes.join(", ")) })
+        },
+      ));
+      if shown(PanelId::Frames) {
+        let late = self.late_ms();
+        // (the chart's upper line is twice the display's interval: the lateness that is late)
+        strip = Some(Strip { bars: self.frame_bars(600).into_iter().map(|(ms, c)| (ms, c.map(|c| c.colour()))).collect(), late_ms: late, top_ms: late });
+      }
+    }
+    if shown(PanelId::Console) {
+      for (i, o) in self.overlays.list.iter().enumerate() {
+        let line = self.legend(o.ov, frame).into_iter().nth(1).unwrap_or_default();
+        slots.push((Slot::Legend(i.min(255) as u8), line));
+      }
+      for (i, ov) in self.every_overlay().into_iter().enumerate() {
+        if let Some(c) = self.overlays.cost(ov).filter(|c| c.n > 0) {
+          slots.push((Slot::Cost(i.min(255) as u8), format!("{:.2} ms", c.total())));
+        }
+      }
+    }
+    Dynamic { slots, lost: self.lost(), cursor, strip, swatch }
   }
 }

@@ -35,6 +35,7 @@
 //! "Games" it joins by default (`--frames-mmcss`, the default, is taken as well);
 //! `--frames-mmcss-priority` sets its priority within that task, the task's own by default.
 
+mod own;
 mod platform;
 
 fn main() {

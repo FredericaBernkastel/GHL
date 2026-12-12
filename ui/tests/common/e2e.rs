@@ -63,13 +63,15 @@ pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
   let w = h.state();
   let placed = w.app.view.placed(pw, ph);
   let icons = w.app.icons_for(placed.cell_px).map(Arc::new);
-  let live = Live { frame: frame.clone(), placed, palette: Arc::new(app::palette_of(&w.app.doc.rule)), light, icons, dynamic: w.app.dynamic(&frame, &st) };
+  let live =
+    Live { frame: frame.clone(), placed, palette: Arc::new(app::palette_of(&w.app.doc.rule)), light, icons, dynamic: w.app.dynamic(&frame, &st), overlays: w.app.overlay_draws() };
   let mut r = rs.renderer.write();
   let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::new(&rs.device, rs.target_format, 1.0));
   res.slots = w.out_slots.clone();
   res.faces = w.faces.clone();
   res.bind_atlas(&rs.device, &r);
   res.upload(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
+  res.overlays(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale, &|| 0.0);
   r.callback_resources.insert(res);
 }
 

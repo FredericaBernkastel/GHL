@@ -35,6 +35,8 @@ pub enum Refusal {
   NoView { slot: u8 },
   /// a command that needs something not there yet (a GPU, a pattern on disk)
   Unavailable { asked: String, why: String, next: String },
+  /// the session's thread stopped (it panicked): nothing more runs in this session
+  Stopped { asked: String, why: String },
 }
 
 impl Refusal {
@@ -55,6 +57,7 @@ impl Refusal {
       Refusal::NoNeighbour { .. } => "Not linked".into(),
       Refusal::NoView { slot } => format!("Not back to view {slot}"),
       Refusal::Unavailable { asked, .. } => asked.clone(),
+      Refusal::Stopped { asked, .. } => asked.clone(),
     }
   }
 
@@ -77,6 +80,7 @@ impl Refusal {
       Refusal::NoNeighbour { side } => format!("no panel is snapped at the {side} of this one"),
       Refusal::NoView { .. } => "no view was kept under that digit for this pattern".into(),
       Refusal::Unavailable { why, .. } => why.clone(),
+      Refusal::Stopped { why, .. } => format!("the engines' thread stopped ({why})"),
     }
   }
 
@@ -97,6 +101,7 @@ impl Refusal {
       Refusal::NoNeighbour { .. } => "Snap a panel to it first (P M, then the arrows)".into(),
       Refusal::NoView { .. } => "Keep one with M and a digit".into(),
       Refusal::Unavailable { next, .. } => next.clone(),
+      Refusal::Stopped { .. } => "The last frame stays on screen; reload the pattern (Ctrl+R) or open another to run again".into(),
     }
   }
 
@@ -125,6 +130,7 @@ impl Refusal {
       Refusal::NoNeighbour { side: s("left") },
       Refusal::NoView { slot: 3 },
       Refusal::Unavailable { asked: s("Not reloaded"), why: s("the pattern came from no file"), next: s("Open a pattern (Ctrl+O)") },
+      Refusal::Stopped { asked: s("Not run"), why: s("index out of bounds") },
     ]
   }
 }

@@ -87,6 +87,14 @@ impl App {
   }
 
   /// The drawer's key and grip: away, or back with its folders as they were.
+  /// A panel opened where it was, or closed to its lamp if it is open: the key of an instrument.
+  pub(super) fn toggle_panel(&mut self, id: PanelId) {
+    match self.settings.board.panel(id).shown {
+      Shown::Closed => self.open_panel(id),
+      _ => self.close_panel(id),
+    }
+  }
+
   pub(super) fn toggle_drawer(&mut self) {
     let shown = self.settings.board.panel(PanelId::Drawer).shown;
     if matches!(shown, Shown::Open | Shown::Max | Shown::Min) && self.layout.panel(PanelId::Drawer).is_some_and(|b| b.shown != Shown::Closed) {

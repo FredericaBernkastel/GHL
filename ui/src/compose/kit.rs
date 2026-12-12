@@ -1,0 +1,114 @@
+//! The kit's pieces as the chrome draws them (ui/spec.html, The kit; The main window, drawn): the
+//! float plate with its cut corners and its bar, the readout's box with its corner marks, and the
+//! console's honeycomb as the drawing has it (`data/hive.json`, exported from the specification by
+//! ui/tools/export_hive.py).
+
+use std::sync::OnceLock;
+
+use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
+use serde::Deserialize;
+
+use super::theme::{self, Ink};
+
+/// `--k-cut`: the side of a plate's cut corner.
+pub const CUT: f32 = 12.0;
+/// `--k-bar`: the width of a plate's bar.
+pub const BAR: f32 = 4.0;
+
+/// A float plate (`.k-plate.k-float.k-s2`): the chrome at a tenth over the ground at 82 %, its
+/// corners cut where asked, a bar of the second chrome down its right edge where asked.
+pub fn float_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar_right: bool) {
+  let (tl, br) = (if cut_tl { CUT } else { 0.0 }, if cut_br { CUT } else { 0.0 });
+  let poly =
+    vec![pos2(r.min.x + tl, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, r.max.y - br), pos2(r.max.x - br, r.max.y), pos2(r.min.x, r.max.y), pos2(r.min.x, r.min.y + tl)];
+  p.add(Shape::convex_polygon(poly.clone(), theme::at(Ink::bg(), 0.82), Stroke::NONE));
+  p.add(Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength("--k-s2")), Stroke::NONE));
+  if bar_right {
+    // the bar follows the cut: its lower end is the corner's slope
+    let x0 = r.max.x - BAR;
+    let bottom = |x: f32| if br > 0.0 { r.max.y - (x - (r.max.x - br)).max(0.0) } else { r.max.y };
+    p.add(Shape::convex_polygon(vec![pos2(x0, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, bottom(r.max.x)), pos2(x0, bottom(x0))], Ink::chrome2(), Stroke::NONE));
+  }
+}
+
+/// A readout's box (`.k-readout`): the chrome at a twentieth, a square of two pixels of the second
+/// chrome at each corner.
+pub fn readout_box(p: &Painter, r: Rect) {
+  p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s1")));
+  let c = Ink::chrome2();
+  for (x, y) in [(r.min.x, r.min.y), (r.max.x - 2.0, r.min.y), (r.min.x, r.max.y - 2.0), (r.max.x - 2.0, r.max.y - 2.0)] {
+    p.rect_filled(Rect::from_min_size(pos2(x, y), egui::vec2(2.0, 2.0)), 0.0, c);
+  }
+}
+
+/// The console's honeycomb, as the main window's drawing has it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Hive {
+  pub w: f32,
+  pub h: f32,
+  pub tags: Vec<HiveTag>,
+  pub lamps: Vec<HiveLamp>,
+  /// each island's outline, a closed path, in the hive's points
+  pub outline: Vec<Vec<[f32; 2]>>,
+}
+
+/// An island's word and where it stands.
+#[derive(Clone, Debug, Deserialize)]
+pub struct HiveTag {
+  pub word: String,
+  pub x: f32,
+  pub y: f32,
+  pub w: f32,
+}
+
+/// A lamp: what it turns on (an overlay's action, or a visual's item), its family's colour, where
+/// it stands, its pictogram.
+#[derive(Clone, Debug, Deserialize)]
+pub struct HiveLamp {
+  pub key: String,
+  /// what it is called: an overlay's action's label, a visual's item's title
+  pub title: String,
+  pub action: bool,
+  pub family: String,
+  pub x: f32,
+  pub y: f32,
+  pub svg: String,
+}
+
+/// The hive of `data/hive.json`.
+pub fn hive() -> &'static Hive {
+  static H: OnceLock<Hive> = OnceLock::new();
+  H.get_or_init(|| serde_json::from_str(include_str!("../../data/hive.json")).expect("data/hive.json, exported from ui/spec.html"))
+}
+
+/// A lamp's colour by its family (`.k-lamp.is-…`).
+pub fn family_colour(family: &str) -> Color32 {
+  match family {
+    "rule" => Ink::cool(),
+    "memo" => Ink::eng("recursion"),
+    "tiles" => Ink::eng("tiles"),
+    "events" => Ink::eng("events"),
+    "gpu" => Ink::eng("gpu"),
+    "race" => Ink::holo(),
+    _ => Ink::glow(),
+  }
+}
+
+/// A lamp that is off: its colour at half the saturation and four fifths the brightness
+/// (`filter: saturate(.5) brightness(.8)`).
+pub fn off(c: Color32) -> Color32 {
+  let (r, g, b) = (c.r() as f32, c.g() as f32, c.b() as f32);
+  let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  let f = |v: f32| ((y + (v - y) * 0.5) * 0.8).round().clamp(0.0, 255.0) as u8;
+  Color32::from_rgb(f(r), f(g), f(b))
+}
+
+/// The outline of the hive's islands (`.k-hive>svg>path`: the chrome at half, a pixel wide), the
+/// hive's top left at `at`.
+pub fn hive_outline(p: &Painter, at: Pos2, h: &Hive) {
+  let stroke = Stroke::new(1.0, theme::at(Ink::chrome(), 0.5));
+  for island in &h.outline {
+    let pts: Vec<Pos2> = island.iter().map(|q| pos2(at.x + q[0], at.y + q[1])).collect();
+    p.add(Shape::closed_line(pts, stroke));
+  }
+}

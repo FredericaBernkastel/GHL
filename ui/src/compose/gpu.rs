@@ -63,6 +63,8 @@ pub struct Live {
   /// the rule's icons at the size the cells are drawn, where they are drawn
   pub icons: Option<Arc<IconUpload>>,
   pub dynamic: Dynamic,
+  /// the overlays shown, in the order they are drawn
+  pub overlays: Vec<super::overlay::OverlayDraw>,
 }
 
 /// The sparks kept at once: a ring, the oldest written over.
@@ -119,6 +121,8 @@ struct P {
   ob: u32, nb: u32, dfall: u32, cn: u32,
   // the blend's cells and generations; the icons' side; the rule's states
   nblend: u32, bgen: u32, isize: u32, states: u32,
+  // the changed cells' overlay: its colour in linear light, its strength
+  mark: vec4f,
 }
 "#;
 
@@ -234,6 +238,9 @@ struct Shared { st: Stats, sparks: array<Spark> }
 @group(0) @binding(5) var<storage, read_write> lights: array<u32>;
 // the blend: a changed cell's index and its count, two words each
 @group(0) @binding(6) var<storage, read> blend: array<u32>;
+// what changed at the last new frame, an entry a word (its share as a power of two, 0: nothing),
+// kept while the same frame is drawn again
+@group(0) @binding(7) var<storage, read_write> chg: array<u32>;
 const N_SPARKS: u32 = __SPARKS__u;
 
 // the state of a cell, four a word (cut on the host, row after row; gathered on the device, each
@@ -294,6 +301,7 @@ fn update(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_ind
     }
     let e = v16 | (fall << 16u) | (amount << 28u);
     hist[p.nb + j * p.w + i] = e;
+    if ((p.flags & 2048u) != 0u) { chg[j * p.w + i] = select(0u, max(amount, 1u), changed); }
     let a = area_of(i, j);
     // a block's colour: the mean of its live cells' (a rule of many states), else the first state's
     let m = select(pal[1].rgb, unpack9e5(host[p.cn + j * p.w + i]), p.mode == 3u);
@@ -399,6 +407,7 @@ const CELLS_WGSL: &str = r#"
 // the icons, a square of isize pixels a state, RGBA a word; the cells' states (in the history)
 @group(0) @binding(5) var<storage, read> icons: array<u32>;
 @group(0) @binding(6) var<storage, read> hist: array<u32>;
+@group(0) @binding(7) var<storage, read> chg: array<u32>;
 
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   let x = f32((i << 1u) & 2u);
@@ -483,6 +492,19 @@ fn card_at(q: vec2f) -> vec4f {
       + (entry_light(ix, jy + 1) * wx.x + entry_light(ix + 1, jy + 1) * wx.y + entry_light(ix + 2, jy + 1) * wx.z) * wy.y
       + (entry_light(ix, jy + 2) * wx.x + entry_light(ix + 1, jy + 2) * wx.y + entry_light(ix + 2, jy + 2) * wx.z) * wy.z;
     l = sum / ((b - a) * (d - c));
+  }
+  // the changed cells' overlay: the cell (zoomed out, the block) under the pixel's middle that
+  // changed at the last new frame, mixed toward the overlay's colour by its strength
+  if ((p.flags & 4096u) != 0u) {
+    let ci = i32(floor((pos.x - p.px0) / p.cell));
+    let cj = i32(floor((pos.y - p.py0) / p.cell));
+    if (ci >= 0 && cj >= 0 && u32(ci) < p.w && u32(cj) < p.h) {
+      let a = chg[u32(cj) * p.w + u32(ci)];
+      if (a != 0u) {
+        let share = select(1.0, clamp(exp2(f32(a) - 15.0) * 16.0, 0.25, 1.0), p.mode >= 2u);
+        l = mix(l, p.mark.rgb, p.mark.a * share);
+      }
+    }
   }
   // the mean limit, on the mean as last summed: a limit set now is in force now
   if (st[5] > p.limit) { l *= p.limit / st[5]; }
@@ -575,12 +597,12 @@ fn srgb_to_linear(u: u8) -> f32 {
 /// The uniform of the cells' shaders, as [`COMMON_WGSL`] lays it out: 40 words.
 #[derive(Clone, Copy)]
 struct Params {
-  w: [u32; 44],
+  w: [u32; 48],
 }
 
 impl Default for Params {
   fn default() -> Self {
-    Params { w: [0; 44] }
+    Params { w: [0; 48] }
   }
 }
 
@@ -716,6 +738,11 @@ pub struct Resources {
   flip: usize,
   /// each cell's light this frame
   lights: wgpu::Buffer,
+  /// what changed at the last new frame (`chg` in the shaders)
+  chg: wgpu::Buffer,
+  /// the overlays' rectangles as quads, and how many
+  ov_quads: wgpu::Buffer,
+  ov_n: u32,
   /// the frame's stats, then the ring of sparks
   stats: wgpu::Buffer,
   card: wgpu::Buffer,
@@ -809,6 +836,7 @@ impl Resources {
         layout_entry(4, cs, rw()),
         layout_entry(5, cs, rw()),
         layout_entry(6, cs, ro()),
+        layout_entry(7, cs, rw()),
       ],
     });
     let compute = |label: &str, src: String, layouts: &[Option<&wgpu::BindGroupLayout>], entries: &[&str]| -> Vec<wgpu::ComputePipeline> {
@@ -847,6 +875,7 @@ impl Resources {
         layout_entry(4, fs, ro()),
         layout_entry(5, fs, ro()),
         layout_entry(6, fs, ro()),
+        layout_entry(7, fs, ro()),
       ],
     });
     let src = format!("{P_WGSL}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{CELLS_WGSL}");
@@ -905,6 +934,7 @@ impl Resources {
     let host = storage("host cells", 4 * 1024 * 1024, none);
     let hist = storage("cells' history", 16 * 1024 * 1024, none);
     let lights = storage("cells' light", 16 * 1024 * 1024, none);
+    let chg = storage("cells changed", 16 * 1024 * 1024, none);
     let stats = storage("light stats and sparks", 32 + SPARKS * 32, wgpu::BufferUsages::COPY_SRC);
     let card = storage("test card", 64 * 32, none);
     let blend = storage("blend", 64 * 1024, none);
@@ -967,7 +997,7 @@ impl Resources {
       mapped_at_creation: false,
     });
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-    let quad_cap = 4096;
+    let quad_cap = 16384;
     let quads = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("slot glyphs"),
       size: (quad_cap * std::mem::size_of::<Quad>()) as u64,
@@ -997,6 +1027,14 @@ impl Resources {
       hist,
       flip: 0,
       lights,
+      chg,
+      ov_quads: device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("overlays"),
+        size: 64 * 1024,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+      }),
+      ov_n: 0,
       stats,
       card,
       blend,
@@ -1060,12 +1098,12 @@ impl Resources {
     self.compute_group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
       label: Some("light"),
       layout: &self.compute_layout,
-      entries: &[e(0, &self.params), e(1, &self.palette), e(2, &self.host), e(3, &self.hist), e(4, &self.stats), e(5, &self.lights), e(6, &self.blend)],
+      entries: &[e(0, &self.params), e(1, &self.palette), e(2, &self.host), e(3, &self.hist), e(4, &self.stats), e(5, &self.lights), e(6, &self.blend), e(7, &self.chg)],
     }));
     self.cells_group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
       label: Some("cells"),
       layout: &self.cells_layout,
-      entries: &[e(0, &self.params), e(1, &self.palette), e(2, &self.lights), e(3, &self.stats), e(4, &self.card), e(5, &self.icons), e(6, &self.hist)],
+      entries: &[e(0, &self.params), e(1, &self.palette), e(2, &self.lights), e(3, &self.stats), e(4, &self.card), e(5, &self.icons), e(6, &self.hist), e(7, &self.chg)],
     }));
     self.sparks_group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
       label: Some("sparks"),
@@ -1166,6 +1204,8 @@ impl Resources {
         (1, 0, 0)
       }
     };
+    // a frame other than the one drawn last: what changed is kept for the changed cells' overlay
+    let new_frame = !self.held.as_ref().is_some_and(|h| Arc::ptr_eq(h, f));
     if let Some(old) = self.held.replace(f.clone()) {
       let_go(old, self.let_go.as_ref());
     }
@@ -1189,6 +1229,12 @@ impl Resources {
       });
       self.lights = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("cells' light"),
+        size: cap / 2,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+      });
+      self.chg = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("cells changed"),
         size: cap / 2,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
@@ -1220,6 +1266,8 @@ impl Resources {
     let enc = if self.encoding == Encoding::Linear { 0u32 } else { 1 };
     // whole pixels a cell, or a block a pixel: else the fragment shader filters the cells' light
     let fine = !(cell >= 1.0 && cell.fract() == 0.0);
+    // the changed cells' overlay, where it is shown: its colour and its strength
+    let changed_on = live.overlays.iter().find(|d| d.ov == crate::app::overlays::Ov::Changed).map(|d| (d.colour, d.fill.max(0.2)));
     // the frame's light and what is lit are summed a frame in eight, the first among them, and
     // any frame drawn after a pause of the sums: a window that draws only what changed may draw a
     // few frames a second, and the guard against flashing reads every one of those
@@ -1236,9 +1284,17 @@ impl Resources {
       | ((lt.two as u32) << 5)
       | ((l.hdr as u32) << 6)
       | ((fine as u32) << 7)
-      | ((sums as u32) << 8);
+      | ((sums as u32) << 8)
+      | ((new_frame as u32) << 11)
+      | ((changed_on.is_some() as u32) << 12);
     let line = super::theme::Ink::line();
     let mut q = Params::default();
+    if let Some((c, a)) = changed_on {
+      q.f(44, srgb_to_linear(c[0]));
+      q.f(45, srgb_to_linear(c[1]));
+      q.f(46, srgb_to_linear(c[2]));
+      q.f(47, a);
+    }
     q.u(0, mode);
     q.u(1, w);
     q.u(2, h);
@@ -1558,7 +1614,66 @@ impl Resources {
     self.ranges.clear();
     let Some((_, [aw, ah])) = self.atlas else { return };
     let mut q: Vec<Quad> = Vec::new();
+    // the egui atlas's white texel: a quad sampled there is its colour alone
+    let white = [0.5 / aw, 0.5 / ah, 0.5 / aw, 0.5 / ah];
     for s in &self.slots {
+      if s.slot == Slot::Strip {
+        // the frames' chart (as the main window's drawing has it): a bar a frame, 1.6 points wide
+        // every 2.5, the newest at the right in the glow's colour, standing on the slot's lower
+        // edge and as tall as its lateness against twice the display's interval at its upper edge;
+        // a late one in the warm colour, the others in the second holo blue at four fifths
+        let Some(strip) = &d.strip else { continue };
+        let start = q.len() as u32;
+        let (x0, y0) = (s.rect.min.x * ppp, s.rect.min.y * ppp);
+        let (w, h) = (s.rect.width() * ppp, s.rect.height() * ppp);
+        let (pitch, bw) = (2.5 * ppp, (1.6 * ppp).max(1.0));
+        let n = ((w / pitch) as usize).min(strip.bars.len());
+        let ink = s.color.to_srgba_unmultiplied();
+        let ok = [ink[0] as f32 / 255.0, ink[1] as f32 / 255.0, ink[2] as f32 / 255.0, 0.8];
+        let hot = super::theme::Ink::hot();
+        let hot = [hot.r() as f32 / 255.0, hot.g() as f32 / 255.0, hot.b() as f32 / 255.0, 1.0];
+        // (the newest is lit: the glow's light, white at paper white)
+        let glow = [1.0, 1.0, 1.0, 1.0];
+        let bars = &strip.bars[strip.bars.len() - n..];
+        for (k, &(ms, _)) in bars.iter().enumerate() {
+          let bh = ((ms / strip.top_ms.max(0.001)).min(1.0) * h).max(1.0);
+          let c = if k + 1 == n {
+            glow
+          } else if ms > strip.late_ms {
+            hot
+          } else {
+            ok
+          };
+          // a bar of 1.6 points as an SVG draws it: its whole pixels, and the next at its share
+          let x = x0 + w - (n - k) as f32 * pitch;
+          let (top, hh) = ((y0 + h - bh).round(), bh.round().max(1.0));
+          let full = bw.floor().max(1.0);
+          if q.len() + 2 < self.quad_cap {
+            q.push(Quad { rect: [x.floor(), top, full, hh], uv: white, color: c });
+            let part = bw - full;
+            if part > 0.05 {
+              q.push(Quad { rect: [x.floor() + full, top, 1.0, hh], uv: white, color: [c[0], c[1], c[2], c[3] * part] });
+            }
+          }
+        }
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
+      if s.slot == Slot::Swatch {
+        // the state's swatch: its colour, a border of the slot's colour round it
+        let Some(sw) = d.swatch else { continue };
+        let start = q.len() as u32;
+        let (x, y, w, h) = ((s.rect.min.x * ppp).round(), (s.rect.min.y * ppp).round(), (s.rect.width() * ppp).round(), (s.rect.height() * ppp).round());
+        let ink = s.color.to_srgba_unmultiplied();
+        let b = [ink[0] as f32 / 255.0, ink[1] as f32 / 255.0, ink[2] as f32 / 255.0, 1.0];
+        let t = ppp.round().max(1.0);
+        for r in [[x, y, w, t], [x, y + h - t, w, t], [x, y, t, h], [x + w - t, y, t, h]] {
+          q.push(Quad { rect: r, uv: white, color: b });
+        }
+        q.push(Quad { rect: [x + t, y + t, w - 2.0 * t, h - 2.0 * t], uv: white, color: [sw[0] as f32 / 255.0, sw[1] as f32 / 255.0, sw[2] as f32 / 255.0, 1.0] });
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
       let Some(text) = d.get(s.slot) else { continue };
       let Some(face) = self.faces.get(s.face as usize) else { continue };
       let small = self.faces.get(1).unwrap_or(face);
@@ -1584,9 +1699,21 @@ impl Resources {
           .sum()
       };
       let mut x = if s.align == egui::Align::Max { (s.rect.max.x - width).max(s.rect.min.x) } else { s.rect.min.x };
-      let top = s.rect.min.y + face.baseline;
+      let mut top = s.rect.min.y + face.baseline;
+      // a slot two lines high or more takes a text too long for a line onto the next, at a space
+      let wraps = s.rect.height() >= face.height * 1.9;
       let mut raised = false;
-      for ch in text.chars() {
+      let chars: Vec<char> = text.chars().collect();
+      for (ci, &ch) in chars.iter().enumerate() {
+        if wraps && ch == ' ' {
+          let word: f32 = chars[ci + 1..].iter().take_while(|c| **c != ' ').filter_map(|c| face.glyph(*c).map(|g| g.advance)).sum();
+          let space = face.glyph(' ').map_or(0.0, |g| g.advance);
+          if x + space + word > s.rect.max.x + 0.5 && top + face.height <= s.rect.max.y - face.height + face.baseline + 0.5 {
+            x = s.rect.min.x;
+            top += face.height;
+            continue;
+          }
+        }
         if ch == '^' {
           raised = true;
           continue;
@@ -1662,7 +1789,86 @@ impl Resources {
         pass.draw(0..6, 0..SPARKS as u32);
       }
     }
+    // the overlays' marks, over the cells and the sparks, under the chrome
+    if let (true, Some((group, _))) = (self.ov_n > 0, &self.atlas) {
+      pass.set_pipeline(&self.text);
+      pass.set_bind_group(0, group, &[]);
+      pass.set_vertex_buffer(0, self.ov_quads.slice(..));
+      pass.draw(0..6, 0..self.ov_n);
+    }
   }
+
+  /// The overlays' marks of `live` as quads over a target of `size` pixels (`ppp` pixels a
+  /// point), into their buffer: drawn with the cells. What each overlay took to make, in seconds
+  /// of `clock`, is returned: the renderer asks no clock of its own.
+  pub fn overlays(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32, clock: &dyn Fn() -> f64) -> Vec<(crate::app::overlays::Ov, f64)> {
+    let mut times = Vec::new();
+    let frame = match &self.held {
+      Some(f) => f.clone(),
+      None => live.frame.clone(),
+    };
+    let Some((_, [aw, ah])) = self.atlas else {
+      self.ov_n = 0;
+      return times;
+    };
+    let white = [0.5 / aw, 0.5 / ah, 0.5 / aw, 0.5 / ah];
+    let mut q: Vec<Quad> = Vec::new();
+    let faces = &self.faces;
+    for d in &live.overlays {
+      let t0 = clock();
+      let mut labels: Vec<Quad> = Vec::new();
+      let rects = super::overlay::rects(&frame, &live.placed, std::slice::from_ref(d), size, &mut |text, x, y, c| {
+        if let Some(face) = faces.get(1).or(faces.first()) {
+          labels.extend(glyph_quads(face, text, x / ppp, y / ppp, c, [aw, ah], ppp));
+        }
+      });
+      for (_, rs) in rects {
+        q.extend(rs.into_iter().map(|r| Quad { rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba }));
+      }
+      q.extend(labels);
+      times.push((d.ov, clock() - t0));
+    }
+    self.ov_n = q.len() as u32;
+    if !q.is_empty() {
+      let need = (q.len() * std::mem::size_of::<Quad>()) as u64;
+      if need > self.ov_quads.size() {
+        self.ov_quads = device.create_buffer(&wgpu::BufferDescriptor {
+          label: Some("overlays"),
+          size: need.next_power_of_two(),
+          usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+          mapped_at_creation: false,
+        });
+      }
+      queue.write_buffer(&self.ov_quads, 0, bytes(&q));
+    }
+    times
+  }
+
+  /// How many quads the overlays drew (for tests).
+  pub fn overlay_quads(&self) -> u32 {
+    self.ov_n
+  }
+}
+
+/// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points.
+fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
+  let mut q = Vec::new();
+  let mut at = x;
+  let top = y + face.baseline;
+  for ch in text.chars() {
+    let Some(g) = face.glyph(ch).or_else(|| face.glyph('?')) else { continue };
+    if g.uv_max[0] > g.uv_min[0] {
+      let (px, py) = (((at + g.offset.x) * ppp).round(), ((top + g.offset.y) * ppp).round());
+      let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
+      q.push(Quad {
+        rect: [px, py, gw, gh],
+        uv: [g.uv_min[0] as f32 / atlas[0], g.uv_min[1] as f32 / atlas[1], g.uv_max[0] as f32 / atlas[0], g.uv_max[1] as f32 / atlas[1]],
+        color,
+      });
+    }
+    at += g.advance;
+  }
+  q
 }
 
 /// A slot's number, where the chrome left room for it.

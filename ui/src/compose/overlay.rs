@@ -1,0 +1,241 @@
+//! The overlays' marks as the renderer draws them (ui/spec.html, Overlays): a frame's layers, in
+//! cells, turned into rectangles of device pixels over the cells: lines first, fills at their
+//! strength, corner marks. Where a mark is smaller than two pixels, or the view is zoomed out past
+//! the overlay's scales, the marks are averaged into the pixels they fall in, like the cells.
+
+use ghl::live::{Frame, Layer, Mark};
+
+use crate::app::{
+  overlays::{id_tint, Ov},
+  view::Placed,
+};
+
+pub use crate::app::overlays::OverlayDraw;
+
+/// A rectangle of the overlays, in device pixels, with its colour (sRGB, `a` its coverage).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect4 {
+  pub x: f32,
+  pub y: f32,
+  pub w: f32,
+  pub h: f32,
+  pub rgba: [f32; 4],
+}
+
+/// The most rectangles the overlays draw in a frame; past it a layer is averaged.
+pub const MOST: usize = 200_000;
+
+/// The side, in device pixels, of the squares small marks are averaged into.
+const BLOCK: f32 = 2.0;
+
+fn rgba(c: [u8; 3], a: f32) -> [f32; 4] {
+  [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, a.clamp(0.0, 1.0)]
+}
+
+/// Where a mark of cells lies on the target: its left, top, width and height in device pixels.
+fn place(p: &Placed, m: &Mark) -> (f64, f64, f64, f64) {
+  let k = p.view.level.min(62);
+  let s = (1u64 << k) as f64;
+  let x0 = p.view.x as i128 * (1i128 << k);
+  let y0 = p.view.y as i128 * (1i128 << k);
+  let dx = (m.rect.x as i128 - x0) as f64 / s;
+  let dy = (m.rect.y as i128 - y0) as f64 / s;
+  (p.px0 + dx * p.cell_px, p.py0 + dy * p.cell_px, m.rect.w as f64 / s * p.cell_px, m.rect.h as f64 / s * p.cell_px)
+}
+
+/// The outline of a rectangle as four thin ones.
+fn outline(out: &mut Vec<Rect4>, x: f32, y: f32, w: f32, h: f32, t: f32, c: [f32; 4]) {
+  let t = t.min(w / 2.0).min(h / 2.0).max(1.0);
+  out.push(Rect4 { x, y, w, h: t, rgba: c });
+  out.push(Rect4 { x, y: y + h - t, w, h: t, rgba: c });
+  out.push(Rect4 { x, y: y + t, w: t, h: (h - 2.0 * t).max(0.0), rgba: c });
+  out.push(Rect4 { x: x + w - t, y: y + t, w: t, h: (h - 2.0 * t).max(0.0), rgba: c });
+}
+
+/// How one mark of an overlay is drawn: its fill's colour and coverage, whether it is outlined,
+/// and whether it has a corner mark.
+fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32; 4]>, bool) {
+  let c = d.colour;
+  let f = d.fill;
+  match d.ov {
+    Ov::Bbox => (None, Some(rgba(c, 1.0)), false),
+    // (the tiles are drawn by `tiles`, as the main window's drawing has them)
+    Ov::Tiles => (None, None, false),
+    Ov::Events => (Some(rgba(c, (f * 2.0).max(0.5))), None, false),
+    // a node tinted by its ID; an empty one outlined only
+    Ov::Nodes => match m.kind {
+      0 => (None, d.marks.then(|| rgba(c, 0.35)), false),
+      _ => (Some(rgba(id_tint(m.value), f)), Some(rgba(id_tint(m.value), 0.6)), false),
+    },
+    // the grid and the box of its live cells outlined; the dispatch filled faintly; a tile's flags
+    Ov::Gpu => match m.kind {
+      0 => (None, Some(rgba(c, 1.0)), false),
+      1 => (None, Some(rgba(c, 0.6)), false),
+      2 => (Some(rgba(c, f * 0.3)), None, false),
+      _ if d.marks => {
+        let changed = m.value & 1 != 0;
+        (Some(rgba(c, if changed { f } else { f * 0.5 })), None, (m.value >> 2) & 0xf != 0)
+      }
+      _ => (None, None, false),
+    },
+    // a hit outlined, a miss filled
+    Ov::Outcomes => match m.kind {
+      0 => (None, Some(rgba(c, 0.6)), false),
+      _ => (d.marks.then(|| rgba(c, f)), Some(rgba(c, 0.6)), false),
+    },
+    Ov::Changed => (Some(rgba(c, f)), None, false),
+    Ov::Own(_) | Ov::Built(_) => {
+      let col = match d.ramp {
+        Some((_, true)) => id_tint(m.value),
+        Some((r, false)) => r.at(if most == 0 { 0.0 } else { m.value as f32 / most as f32 }),
+        None => c,
+      };
+      let a = match d.ramp {
+        Some(_) => f,
+        None if most > 0 => f * (0.25 + 0.75 * m.value as f32 / most as f32),
+        None => f,
+      };
+      (Some(rgba(col, a)), None, false)
+    }
+  }
+}
+
+/// What writes an overlay's label: its text, where (device pixels), in which colour.
+pub type Label<'a> = dyn FnMut(&str, f32, f32, [f32; 4]) + 'a;
+
+/// The rectangles of every overlay shown, in the list's order, over a target of `size` pixels; and
+/// how many of them each overlay made. `text` makes the box's label at a place.
+pub fn rects(frame: &Frame, placed: &Placed, draws: &[OverlayDraw], size: [u32; 2], text: &mut Label<'_>) -> Vec<(Ov, Vec<Rect4>)> {
+  let (vw, vh) = (size[0] as f32, size[1] as f32);
+  let mut all: Vec<(Ov, Vec<Rect4>)> = Vec::new();
+  let mut total = 0usize;
+  for d in draws {
+    let Some(layer) = frame.layers.iter().find(|l| l.name == d.layer) else { continue };
+    let mut out = Vec::new();
+    one(layer, d, placed, vw, vh, &mut out, MOST.saturating_sub(total));
+    if d.ov == Ov::Bbox && d.marks {
+      if let (Some(m), Some(t)) = (layer.marks.first(), layer.text.first()) {
+        let (x, y, _, _) = place(placed, m);
+        text(t, (x as f32).clamp(0.0, vw - 8.0), (y as f32 - 18.0).clamp(0.0, vh - 18.0), rgba(d.colour, 1.0));
+      }
+    }
+    total += out.len();
+    all.push((d.ov, out));
+  }
+  all
+}
+
+/// The tiles of plain cells as the main window's drawing has them: a tile held and not stepped
+/// outlined at 22 %, a stepped one at 55 %; each strip of four rows it stepped filled at 8.5 %,
+/// and each that came out changed a bar of four pixels at its left at full strength (`value`: the
+/// strips stepped in its low 16 bits, those changed above, a bit a strip from the top); a tile on
+/// the next generation's list, where the overlay marks it, a dot at its upper right.
+fn tiles(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut Vec<Rect4>, room: usize) -> bool {
+  let c = d.colour;
+  // a tile is at least six pixels a side, or the tiles are averaged like any small marks
+  let side = 64.0 * p.cell_px / (1u64 << p.view.level.min(62)) as f64;
+  if side < 6.0 || p.view.level as i32 > d.least {
+    return false;
+  }
+  for m in &layer.marks {
+    if out.len() + 40 > room {
+      break;
+    }
+    let (x, y, w, h) = place(p, m);
+    if x + w < 0.0 || y + h < 0.0 || x > vw as f64 || y > vh as f64 {
+      continue;
+    }
+    let (x, y, s) = (x as f32, y as f32, w as f32);
+    let stepped = matches!(m.kind, 1 | 2);
+    // the outline, on the tile's edge pixels
+    outline(out, x, y, s, s, d.line, rgba(c, if stepped { 0.55 } else { 0.22 }));
+    if stepped {
+      let mask = (m.value & 0xffff) as u16;
+      let changed = (m.value >> 16) as u16;
+      let strip = s / 16.0;
+      for i in 0..16 {
+        let (sy, sh) = (y + i as f32 * strip, strip);
+        if mask >> i & 1 == 1 {
+          out.push(Rect4 { x: x + 1.0, y: sy + 1.0, w: s - 2.0, h: (sh - 2.0).max(1.0), rgba: rgba(c, 0.085) });
+        }
+        if changed >> i & 1 == 1 && sh >= 3.0 {
+          out.push(Rect4 { x: x + 1.0, y: sy + 1.0, w: 4.0f32.min(s / 4.0), h: (sh - 2.0).max(1.0), rgba: rgba(c, 1.0) });
+        }
+      }
+    }
+    if d.marks && matches!(m.kind, 2 | 3) {
+      out.push(Rect4 { x: x + s - 4.0, y: y + 2.0, w: 2.0, h: 2.0, rgba: rgba(c, 0.8) });
+    }
+  }
+  true
+}
+
+fn one(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut Vec<Rect4>, room: usize) {
+  if d.ov == Ov::Tiles && tiles(layer, d, p, vw, vh, out, room) {
+    return;
+  }
+  let most = layer.marks.iter().map(|m| m.value).max().unwrap_or(0);
+  // zoomed out past its scales, or too many marks: averaged into blocks of pixels
+  let past = p.view.level as i32 > d.least;
+  let mut grid: Vec<[f32; 4]> = Vec::new();
+  let (gw, gh) = ((vw / BLOCK).ceil() as usize, (vh / BLOCK).ceil() as usize);
+  let mut averaged = false;
+  for m in &layer.marks {
+    let (x, y, w, h) = place(p, m);
+    if x + w < 0.0 || y + h < 0.0 || x > vw as f64 || y > vh as f64 {
+      continue;
+    }
+    let (fill, line, corner) = style(d, m, most);
+    let small = w < 2.0 || h < 2.0;
+    if past || small || out.len() + 6 > room {
+      // into the blocks it covers, by the share of each it covers
+      let Some(c) = fill.or(line) else { continue };
+      if grid.is_empty() {
+        grid = vec![[0.0; 4]; gw * gh];
+      }
+      averaged = true;
+      let (bx0, by0) = (((x.max(0.0)) / BLOCK as f64) as usize, ((y.max(0.0)) / BLOCK as f64) as usize);
+      let (bx1, by1) = ((((x + w).min(vw as f64)) / BLOCK as f64).ceil() as usize, (((y + h).min(vh as f64)) / BLOCK as f64).ceil() as usize);
+      let area = (BLOCK * BLOCK) as f64;
+      for by in by0..by1.min(gh) {
+        for bx in bx0..bx1.min(gw) {
+          let ox = ((x + w).min((bx + 1) as f64 * BLOCK as f64) - x.max(bx as f64 * BLOCK as f64)).max(0.0);
+          let oy = ((y + h).min((by + 1) as f64 * BLOCK as f64) - y.max(by as f64 * BLOCK as f64)).max(0.0);
+          let share = (ox * oy / area) as f32 * c[3];
+          let g = &mut grid[by * gw + bx];
+          g[0] += c[0] * share;
+          g[1] += c[1] * share;
+          g[2] += c[2] * share;
+          g[3] += share;
+        }
+      }
+      continue;
+    }
+    let (x, y, w, h) = (x as f32, y as f32, w as f32, h as f32);
+    if let Some(c) = fill {
+      out.push(Rect4 { x, y, w, h, rgba: c });
+    }
+    if let Some(c) = line {
+      outline(out, x, y, w, h, d.line, c);
+    }
+    if corner {
+      let s = (w.min(h) / 4.0).clamp(2.0, 10.0);
+      out.push(Rect4 { x: x + w - s - d.line, y: y + d.line, w: s, h: s, rgba: rgba(d.colour, 1.0) });
+    }
+  }
+  if averaged {
+    // a block's colour is the coverage-weighted mean of the marks in it, at their summed coverage
+    // up to the overlay's strength
+    let cap = d.fill.max(0.15);
+    for by in 0..gh {
+      for bx in 0..gw {
+        let g = grid[by * gw + bx];
+        if g[3] <= 1e-4 || out.len() >= room {
+          continue;
+        }
+        let a = g[3].min(cap);
+        out.push(Rect4 { x: bx as f32 * BLOCK, y: by as f32 * BLOCK, w: BLOCK, h: BLOCK, rgba: [g[0] / g[3], g[1] / g[3], g[2] / g[3], a] });
+      }
+    }
+  }
+}

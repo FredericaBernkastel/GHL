@@ -30,34 +30,71 @@ pub const MIN_H: f32 = 360.0;
 pub enum PanelId {
   Readout,
   Drawer,
+  /// every frame's time, and why a late one was late (`probe.frames`, `probe.cause`)
+  Frames,
+  /// the run's instruments: the engines, their races, memory and kernels (`probe.hud`)
+  Engines,
+  /// the readings under the cursor: the cell, its tile, its node (`probe.cell`)
+  Probe,
+  /// the console: a lamp for every overlay, and what each one's colours mean
+  Console,
+  /// what the engines did: their trace, a line a record (`probe.log`)
+  Log,
 }
 
 impl PanelId {
-  pub const ALL: [PanelId; 2] = [PanelId::Readout, PanelId::Drawer];
+  pub const ALL: [PanelId; 7] = [PanelId::Readout, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
 
   pub fn name(self) -> &'static str {
     match self {
       PanelId::Readout => "Readout",
       PanelId::Drawer => "Patterns",
+      PanelId::Frames => "Frames",
+      PanelId::Engines => "Engines",
+      PanelId::Probe => "Under the cursor",
+      PanelId::Console => "Overlays",
+      PanelId::Log => "Log",
     }
   }
   pub fn icon(self) -> &'static str {
     match self {
       PanelId::Readout => "gauge",
       PanelId::Drawer => "library",
+      PanelId::Frames => "activity",
+      PanelId::Engines => "cpu",
+      PanelId::Probe => "crosshair-2-dot",
+      PanelId::Console => "layers",
+      PanelId::Log => "logs",
     }
   }
-  /// Whether it stands on a plate with a head (the readout has neither).
+  /// Whether it has a head of the board's (the drawer): the readout has none, and the instruments
+  /// draw their own as the main window's drawing has them (a large head, or a tag).
   pub fn has_head(self) -> bool {
-    !matches!(self, PanelId::Readout)
+    matches!(self, PanelId::Drawer)
+  }
+  /// Whether it stands on the board's plate (the drawer): the instruments draw their own, or none.
+  pub fn has_plate(self) -> bool {
+    matches!(self, PanelId::Drawer)
   }
   /// Its steps of detail: the least size each needs, in points, the smallest first.
   pub fn steps(self) -> &'static [Vec2] {
     const READOUT: [Vec2; 3] = [vec2(280.0, 92.0), vec2(320.0, 150.0), vec2(460.0, 300.0)];
     const DRAWER: [Vec2; 3] = [vec2(200.0, 140.0), vec2(280.0, 240.0), vec2(560.0, 420.0)];
+    // (the instruments' steps as the main window's drawing has them at its own sizes: Frames 256 ×
+    // 190, Under the cursor 220 × 210, the console 296 × 164)
+    const FRAMES: [Vec2; 3] = [vec2(256.0, 90.0), vec2(256.0, 190.0), vec2(560.0, 400.0)];
+    const ENGINES: [Vec2; 3] = [vec2(240.0, 90.0), vec2(330.0, 250.0), vec2(520.0, 460.0)];
+    const PROBE: [Vec2; 3] = [vec2(200.0, 100.0), vec2(220.0, 200.0), vec2(300.0, 300.0)];
+    const CONSOLE: [Vec2; 3] = [vec2(150.0, 70.0), vec2(290.0, 160.0), vec2(460.0, 330.0)];
+    const LOG: [Vec2; 3] = [vec2(300.0, 80.0), vec2(420.0, 200.0), vec2(720.0, 420.0)];
     match self {
       PanelId::Readout => &READOUT,
       PanelId::Drawer => &DRAWER,
+      PanelId::Frames => &FRAMES,
+      PanelId::Engines => &ENGINES,
+      PanelId::Probe => &PROBE,
+      PanelId::Console => &CONSOLE,
+      PanelId::Log => &LOG,
     }
   }
   pub fn min_size(self) -> Vec2 {
@@ -69,7 +106,19 @@ impl PanelId {
     match self {
       PanelId::Readout => Place { ax: Side::Start, ay: Side::Start, dx: 16.0, dy: 12.0, w: 520.0, h: 168.0 },
       PanelId::Drawer => Place { ax: Side::Start, ay: Side::Start, dx: 16.0, dy: 180.0, w: 340.0, h: 640.0 },
+      // the main window's drawing: Frames at the top right, Under the cursor at the right, the
+      // console at the lower left
+      PanelId::Frames => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 24.0, w: 256.0, h: 190.0 },
+      PanelId::Engines => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: 360.0, h: 270.0 },
+      PanelId::Probe => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 522.0, w: 220.0, h: 210.0 },
+      PanelId::Console => Place { ax: Side::Start, ay: Side::End, dx: 0.0, dy: 12.0, w: 296.0, h: 164.0 },
+      PanelId::Log => Place { ax: Side::End, ay: Side::End, dx: 0.0, dy: 16.0, w: 560.0, h: 260.0 },
     }
+  }
+  /// Whether it is on the board as shipped, or closed to its lamp: the instruments are opened by
+  /// their keys (I, Shift+I) and lamps, the readout, the drawer and the console are there.
+  pub fn shipped_open(self) -> bool {
+    matches!(self, PanelId::Readout | PanelId::Drawer | PanelId::Console)
   }
 }
 
@@ -165,7 +214,11 @@ pub struct Board {
 impl Default for Board {
   fn default() -> Self {
     Board {
-      panels: PanelId::ALL.iter().enumerate().map(|(i, &id)| Panel { id, place: id.shipped(), shown: Shown::Open, opened: i as u64 }).collect(),
+      panels: PanelId::ALL
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, opened: i as u64 })
+        .collect(),
       links: Vec::new(),
       called: None,
     }
@@ -173,6 +226,18 @@ impl Default for Board {
 }
 
 impl Board {
+  /// Every panel of this release on the board: a board kept by an earlier one gains the panels it
+  /// did not have, in their shipped places and closed to their lamps (the console open).
+  pub fn complete(&mut self) {
+    let mut next = self.panels.iter().map(|p| p.opened).max().map_or(0, |m| m + 1);
+    for id in PanelId::ALL {
+      if !self.panels.iter().any(|p| p.id == id) {
+        let shown = if id == PanelId::Console { Shown::Open } else { Shown::Closed };
+        self.panels.push(Panel { id, place: id.shipped(), shown, opened: next });
+        next += 1;
+      }
+    }
+  }
   pub fn panel(&self, id: PanelId) -> &Panel {
     self.panels.iter().find(|p| p.id == id).expect("every panel is on the board")
   }

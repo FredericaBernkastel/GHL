@@ -5,5 +5,7 @@
 pub mod chrome;
 pub mod gpu;
 pub mod icons;
+pub mod kit;
+pub mod overlay;
 pub mod post;
 pub mod theme;

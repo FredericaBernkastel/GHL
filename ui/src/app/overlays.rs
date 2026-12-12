@@ -1,0 +1,968 @@
+//! The overlays (ui/spec.html, Overlays): what an engine holds, drawn over the cells it holds it
+//! about. The state is a list, in the order they are drawn, each with the strength of its fills;
+//! the session is asked for the engine's overlays in it (`Session::set_overlays`) and hands each
+//! frame's layers back with the frame; the changed cells are the renderer's own, from the two
+//! frames it has. A set of the list is kept under a digit.
+
+use std::sync::Arc;
+
+use ghl::live::{Layer, Mark, Overlay, View};
+use serde::{Deserialize, Serialize};
+
+use super::*;
+
+/// The strength of a fill as shipped: a quarter, so that the cells under it keep their light.
+pub const FILL: f32 = 0.25;
+/// The most the fills of every overlay together take of a cell's light: the cells keep half.
+pub const FILLS_MOST: f32 = 0.5;
+/// The digits a set is kept under.
+pub const SETS: usize = 9;
+
+/// An overlay of the program: the engine's, the interface's own (the changed cells), or one a
+/// person made (by a mapping in the settings, or by a function in a build of their own).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Ov {
+  Bbox,
+  Tiles,
+  Events,
+  Nodes,
+  Gpu,
+  Outcomes,
+  Changed,
+  /// one's own: a mapping of the settings (`OverlaySettings::own`), by its index
+  Own(u8),
+  /// one's own: a function a build of one's own registered (`AppConfig::own_overlays`), by its index
+  Built(u8),
+}
+
+impl Ov {
+  pub const BUILT_IN: [Ov; 7] = [Ov::Bbox, Ov::Tiles, Ov::Events, Ov::Nodes, Ov::Gpu, Ov::Outcomes, Ov::Changed];
+
+  /// Its action in the key table.
+  pub fn action(self) -> Option<&'static str> {
+    Some(match self {
+      Ov::Bbox => "overlay.bbox",
+      Ov::Tiles => "overlay.tiles",
+      Ov::Events => "overlay.events",
+      Ov::Nodes => "overlay.nodes",
+      Ov::Gpu => "overlay.gpu",
+      Ov::Outcomes => "overlay.outcomes",
+      Ov::Changed => "overlay.changed",
+      Ov::Own(_) | Ov::Built(_) => return None,
+    })
+  }
+  pub fn of_action(a: &str) -> Option<Ov> {
+    Ov::BUILT_IN.into_iter().find(|o| o.action() == Some(a))
+  }
+  /// The name of a built-in overlay, as the table of the overlays has it.
+  pub fn builtin_name(self) -> &'static str {
+    match self {
+      Ov::Bbox => "Box of the live cells",
+      Ov::Tiles => "Tiles and strips",
+      Ov::Events => "Events",
+      Ov::Nodes => "Nodes by ID",
+      Ov::Gpu => "The GPU's grid",
+      Ov::Outcomes => "Hit or missed",
+      Ov::Changed => "Changed cells",
+      Ov::Own(_) | Ov::Built(_) => "One's own",
+    }
+  }
+  /// The lamp's word, under its pictogram.
+  pub fn word(self) -> &'static str {
+    match self {
+      Ov::Bbox => "Box",
+      Ov::Tiles => "Tiles",
+      Ov::Events => "Events",
+      Ov::Nodes => "Nodes",
+      Ov::Gpu => "Grid",
+      Ov::Outcomes => "Hits",
+      Ov::Changed => "Changed",
+      Ov::Own(_) | Ov::Built(_) => "Own",
+    }
+  }
+  pub fn icon(self) -> &'static str {
+    match self {
+      Ov::Bbox => "square-dashed",
+      Ov::Tiles => "layout-grid",
+      Ov::Events => "zap",
+      Ov::Nodes => "network",
+      Ov::Gpu => "gpu",
+      Ov::Outcomes => "target",
+      Ov::Changed => "diff",
+      Ov::Own(_) => "square-function",
+      Ov::Built(_) => "file-code",
+    }
+  }
+  /// The island of the console its lamp stands in: one word an area.
+  pub fn island(self) -> &'static str {
+    match self {
+      Ov::Bbox | Ov::Changed => "Cells",
+      Ov::Tiles | Ov::Events => "Tiles",
+      Ov::Nodes | Ov::Outcomes => "Memo",
+      Ov::Gpu => "GPU",
+      Ov::Own(_) | Ov::Built(_) => "Own",
+    }
+  }
+  /// Its colour, sRGB: an engine's overlay is in that engine's colour (ui/spec.html, Overlays: the
+  /// rules for the hard cases).
+  pub fn colour(self) -> [u8; 3] {
+    match self {
+      // the interface's own: the holo blue and the accent
+      Ov::Bbox => [0x82, 0xBE, 0xE9],
+      Ov::Changed => [0x45, 0xE6, 0xD6],
+      // the tiles' orange, the events' blue, the recursion's pink, the GPU's vermilion
+      Ov::Tiles => [0xE6, 0x9F, 0x00],
+      Ov::Events => [0x56, 0xB4, 0xE9],
+      Ov::Nodes | Ov::Outcomes => [0xCC, 0x79, 0xA7],
+      Ov::Gpu => [0xD5, 0x5E, 0x00],
+      Ov::Own(_) | Ov::Built(_) => [0xC6, 0xDB, 0xE0],
+    }
+  }
+  /// The name the session's layer has, to find a frame's layer for it.
+  pub fn layer_name(self) -> String {
+    match self {
+      Ov::Bbox => "bounding box".into(),
+      Ov::Tiles => "cell tiles".into(),
+      Ov::Events => "events".into(),
+      Ov::Nodes => "nodes".into(),
+      Ov::Gpu => "gpu tiles".into(),
+      Ov::Outcomes => "outcomes".into(),
+      Ov::Changed => "changed".into(),
+      Ov::Own(i) => format!("own {i}"),
+      Ov::Built(i) => format!("built {i}"),
+    }
+  }
+}
+
+/// An overlay in the list: what it is and the strength of its fills.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct On {
+  pub ov: Ov,
+  pub strength: f32,
+}
+
+/// How an overlay draws (its section of the settings window).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Style {
+  /// the strength a fill has when the overlay is turned on
+  pub fill: f32,
+  /// the width of its lines, in pixels
+  pub line: f32,
+  /// the scales it is drawn at: from `2^-least` cells a pixel up (0: one cell a pixel); zoomed out
+  /// further its marks are averaged into the pixels they fall in
+  pub least: i32,
+  /// marks: what it marks, where an overlay can mark more than one thing (the tiles' corner
+  /// marks for the next generation; the GPU's tiles' flags; the empty nodes)
+  pub marks: bool,
+}
+
+impl Default for Style {
+  fn default() -> Self {
+    Style { fill: FILL, line: 1.0, least: 12, marks: true }
+  }
+}
+
+/// Where an overlay of one's own reads its number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OwnField {
+  /// a tile of plain cells: its strips stepped in the last generation (of sixteen)
+  TileStrips,
+  /// a tile of plain cells: on the list for the next generation (0 or 1)
+  TileNext,
+  /// a node of the recursion: its ID (equal content, equal number)
+  NodeId,
+  /// a node of the recursion: whether it is empty (0) or not (1)
+  NodeLive,
+  /// a cell: its state
+  CellState,
+}
+
+impl OwnField {
+  pub const ALL: [OwnField; 5] = [OwnField::TileStrips, OwnField::TileNext, OwnField::NodeId, OwnField::NodeLive, OwnField::CellState];
+  pub fn name(self) -> &'static str {
+    match self {
+      OwnField::TileStrips => "a tile's strips stepped",
+      OwnField::TileNext => "a tile on the next generation's list",
+      OwnField::NodeId => "a node's ID",
+      OwnField::NodeLive => "a node live or empty",
+      OwnField::CellState => "a cell's state",
+    }
+  }
+  /// The range of its number, for the ramp: (least, most), `None` where it is an ID (hashed).
+  pub fn range(self) -> Option<(f64, f64)> {
+    match self {
+      OwnField::TileStrips => Some((0.0, 16.0)),
+      OwnField::TileNext | OwnField::NodeLive => Some((0.0, 1.0)),
+      OwnField::NodeId => None,
+      OwnField::CellState => Some((0.0, 255.0)),
+    }
+  }
+}
+
+/// A colour ramp of an overlay of one's own: from one colour to another, sRGB.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ramp {
+  /// the dark of the universe to the accent
+  Accent,
+  /// blue to orange, through grey: the paper's diverging ramp
+  Diverging,
+  /// the engines' pink to the tiles' orange
+  Engines,
+}
+
+impl Ramp {
+  pub const ALL: [Ramp; 3] = [Ramp::Accent, Ramp::Diverging, Ramp::Engines];
+  pub fn name(self) -> &'static str {
+    match self {
+      Ramp::Accent => "dark to the accent",
+      Ramp::Diverging => "blue, grey, orange",
+      Ramp::Engines => "pink to orange",
+    }
+  }
+  /// The colour at `t` in 0..=1, sRGB.
+  pub fn at(self, t: f32) -> [u8; 3] {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |a: [u8; 3], b: [u8; 3], t: f32| [0, 1, 2].map(|k| (a[k] as f32 + (b[k] as f32 - a[k] as f32) * t).round() as u8);
+    match self {
+      Ramp::Accent => mix([0x0F, 0x23, 0x30], [0x45, 0xE6, 0xD6], t),
+      Ramp::Diverging => {
+        if t < 0.5 {
+          mix([0x56, 0xB4, 0xE9], [0x8F, 0xA9, 0xC9], t * 2.0)
+        } else {
+          mix([0x8F, 0xA9, 0xC9], [0xE6, 0x9F, 0x00], t * 2.0 - 1.0)
+        }
+      }
+      Ramp::Engines => mix([0xCC, 0x79, 0xA7], [0xE6, 0x9F, 0x00], t),
+    }
+  }
+}
+
+/// An overlay of one's own, made in the settings: a field mapped to a ramp.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OwnOverlay {
+  pub name: String,
+  pub field: OwnField,
+  pub ramp: Ramp,
+  /// the level of the nodes read, for a node's field
+  pub level: u32,
+}
+
+/// The overlays' settings: each one's style, the sets kept under a digit, one's own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlaySettings {
+  pub styles: Vec<(Ov, Style)>,
+  /// the sets, under the digits 1 to 9
+  pub sets: Vec<Option<Vec<On>>>,
+  pub own: Vec<OwnOverlay>,
+  /// the level of the nodes the nodes' overlay outlines, as a power of two of cells a side
+  pub nodes_level: u32,
+  /// the legend beside the console's lamps (`overlay.legend`)
+  pub legend: bool,
+}
+
+impl Default for OverlaySettings {
+  fn default() -> Self {
+    OverlaySettings { styles: Vec::new(), sets: vec![None; SETS], own: Vec::new(), nodes_level: 6, legend: false }
+  }
+}
+
+impl OverlaySettings {
+  pub fn style(&self, ov: Ov) -> Style {
+    self.styles.iter().find(|(o, _)| *o == ov).map_or_else(Style::default, |(_, s)| *s)
+  }
+  pub fn style_mut(&mut self, ov: Ov) -> &mut Style {
+    if !self.styles.iter().any(|(o, _)| *o == ov) {
+      self.styles.push((ov, Style::default()));
+    }
+    &mut self.styles.iter_mut().find(|(o, _)| *o == ov).expect("just added").1
+  }
+}
+
+/// A function of a build of one's own that makes an overlay's layer, with its name
+/// (`Overlay::Custom` as the library has it).
+#[derive(Clone)]
+pub struct BuiltOverlay {
+  pub name: String,
+  pub f: LayerFn,
+}
+
+/// A function that makes an overlay's layer: `Overlay::Custom`'s.
+pub type LayerFn = Arc<dyn Fn(&mut ghl::Universe, &View) -> Layer + Send + Sync>;
+
+impl std::fmt::Debug for BuiltOverlay {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "BuiltOverlay({})", self.name)
+  }
+}
+
+/// What an overlay is drawn with: its place in the list and how it draws.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OverlayDraw {
+  pub ov: Ov,
+  /// the session's layer it is drawn from
+  pub layer: String,
+  /// its colour, sRGB
+  pub colour: [u8; 3],
+  /// its fills' strength, the fills of every overlay together already held to half a cell's light
+  pub fill: f32,
+  /// its lines' width in device pixels
+  pub line: f32,
+  /// the farthest zoomed out its marks are drawn one by one: `2^least` cells a pixel
+  pub least: i32,
+  /// whether it draws its secondary marks (see the overlay's settings)
+  pub marks: bool,
+  /// for one's own made in the settings: the ramp its number is drawn in, and whether the number
+  /// is an ID (hashed to a tint)
+  pub ramp: Option<(Ramp, bool)>,
+}
+
+/// What an overlay cost in the last frames that had it, measured.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Cost {
+  /// on the session's thread, to make its layer (ms)
+  pub session: f64,
+  /// on the frames' thread, to turn its marks into what is drawn (ms)
+  pub frames: f64,
+  /// the frames it was measured over
+  pub n: u32,
+  /// every measure since it was first on, summed: (session ms, its count, drawing ms, its count)
+  pub totals: (f64, u64, f64, u64),
+}
+
+impl Cost {
+  pub fn total(&self) -> f64 {
+    self.session + self.frames
+  }
+  /// A measure taken into the running mean of the last frames.
+  pub fn add(&mut self, session: f64, frames: f64) {
+    let k = (self.n.min(15) + 1) as f64;
+    self.session += (session - self.session) / k;
+    self.frames += (frames - self.frames) / k;
+    self.n = self.n.saturating_add(1);
+  }
+  /// A layer's time on the session's thread, measured with its frame.
+  pub fn add_session(&mut self, ms: f64) {
+    let f = self.frames;
+    self.add(ms, f);
+    self.totals.0 += ms;
+    self.totals.1 += 1;
+  }
+  /// What the frames' thread took to draw it, measured with a frame.
+  pub fn add_frames(&mut self, ms: f64) {
+    let s = self.session;
+    self.add(s, ms);
+    self.totals.2 += ms;
+    self.totals.3 += 1;
+  }
+  /// The means of every measure since it was first on: (session ms, drawing ms).
+  pub fn means(&self) -> (f64, f64) {
+    (self.totals.0 / self.totals.1.max(1) as f64, self.totals.2 / self.totals.3.max(1) as f64)
+  }
+}
+
+/// The overlays' state in the interface: the list shown, the costs measured.
+#[derive(Clone, Debug, Default)]
+pub struct Overlays {
+  pub list: Vec<On>,
+  pub costs: Vec<(Ov, Cost)>,
+  /// functions of a build of one's own, from the platform
+  pub built: Vec<BuiltOverlay>,
+  /// the frame whose layers' times were last taken into the costs
+  pub costed: u64,
+}
+
+impl Overlays {
+  pub fn on(&self, ov: Ov) -> bool {
+    self.list.iter().any(|o| o.ov == ov)
+  }
+  pub fn cost(&self, ov: Ov) -> Option<Cost> {
+    self.costs.iter().find(|(o, _)| *o == ov).map(|c| c.1)
+  }
+  pub fn cost_mut(&mut self, ov: Ov) -> &mut Cost {
+    if !self.costs.iter().any(|(o, _)| *o == ov) {
+      self.costs.push((ov, Cost::default()));
+    }
+    &mut self.costs.iter_mut().find(|(o, _)| *o == ov).expect("just added").1
+  }
+  /// The factor every fill is drawn with: the fills together take no more than half of a cell's
+  /// light (ui/spec.html, Overlays: over the cells, never instead of them).
+  pub fn fill_factor(&self) -> f32 {
+    let sum: f32 = self.list.iter().map(|o| o.strength.max(0.0)).sum();
+    if sum <= FILLS_MOST {
+      1.0
+    } else {
+      FILLS_MOST / sum
+    }
+  }
+}
+
+/// A tint for an ID, the same all run long and anywhere: a hue from the ID's hash, kept away from
+/// the four engines' hues and the accent's (ui/spec.html, Overlays: a tint for an ID), sRGB.
+pub fn id_tint(id: u64) -> [u8; 3] {
+  let mut h = id.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+  h ^= h >> 29;
+  // hues kept clear: the GPU's vermilion (22°), the tiles' orange (41°), the events' blue (202°),
+  // the recursion's pink (326°), the accent (174°): thirty degrees around each
+  const CLEAR: [f32; 5] = [22.0, 41.0, 202.0, 326.0, 174.0];
+  let mut hue = (h % 3600) as f32 / 10.0;
+  for _ in 0..8 {
+    let near = CLEAR.iter().any(|&c| {
+      let d = (hue - c).abs();
+      d.min(360.0 - d) < 15.0
+    });
+    if !near {
+      break;
+    }
+    hue = (hue + 31.0) % 360.0;
+  }
+  let light = 0.55 + ((h >> 12) % 4) as f32 * 0.07;
+  hsl(hue, 0.55, light)
+}
+
+fn hsl(h: f32, s: f32, l: f32) -> [u8; 3] {
+  let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+  let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+  let m = l - c / 2.0;
+  let (r, g, b) = match (h / 60.0) as u32 {
+    0 => (c, x, 0.0),
+    1 => (x, c, 0.0),
+    2 => (0.0, c, x),
+    3 => (0.0, x, c),
+    4 => (x, 0.0, c),
+    _ => (c, 0.0, x),
+  };
+  [r, g, b].map(|v| ((v + m) * 255.0).round().clamp(0.0, 255.0) as u8)
+}
+
+/// The layer of an overlay of one's own made in the settings: its field read in the view, a mark
+/// per tile, node or cell, `value` the number mapped to the ramp.
+pub fn own_layer(u: &mut ghl::Universe, view: &View, own: &OwnOverlay, key: String) -> Layer {
+  let rect = view.rect();
+  let mut marks = Vec::new();
+  let mut most = 0u64;
+  match own.field {
+    OwnField::TileStrips | OwnField::TileNext => {
+      for t in u.cell_tiles(rect) {
+        let v = match own.field {
+          // (the strips stepped are a mask, a bit a strip)
+          OwnField::TileStrips => t.stepped.map_or(0, |s| (s.0 & 0xffff).count_ones() as u64),
+          _ => t.active as u64,
+        };
+        most = most.max(v);
+        marks.push(Mark { rect: ghl::Rect::new(t.x, t.y, 64, 64), kind: 0, value: v });
+      }
+    }
+    OwnField::NodeId | OwnField::NodeLive => {
+      let level = own.level.max(u.base_tile_log2());
+      let (tx0, ty0, nx, _) = rect.tiles(level);
+      let side = 1u64 << level;
+      let ids = u.node_ids(rect, level);
+      if ids.len() <= 1 << 20 {
+        for (i, &id) in ids.iter().enumerate() {
+          let x = (tx0 + (i % nx) as i64) << level;
+          let y = (ty0 + (i / nx) as i64) << level;
+          let v = if own.field == OwnField::NodeId { id as u64 } else { (id != 0) as u64 };
+          most = most.max(v);
+          marks.push(Mark { rect: ghl::Rect::new(x, y, side, side), kind: 0, value: v });
+        }
+      }
+    }
+    OwnField::CellState => {
+      // a cell a mark only where the view is small enough to read: 512 × 512 cells at the most
+      if rect.w * rect.h <= 512 * 512 {
+        let mut cells = vec![0u8; (rect.w * rect.h) as usize];
+        u.read_region(rect, &mut cells);
+        for (i, &s) in cells.iter().enumerate() {
+          if s != 0 {
+            let x = rect.x + (i as u64 % rect.w) as i64;
+            let y = rect.y + (i as u64 / rect.w) as i64;
+            most = most.max(s as u64);
+            marks.push(Mark { rect: ghl::Rect::new(x, y, 1, 1), kind: 0, value: s as u64 });
+          }
+        }
+      }
+    }
+  }
+  let text = vec![format!("{}: {} marks in view, the most {most}; {} from the least to the most", own.name, marks.len(), own.ramp.name())];
+  Layer { name: key, marks, text, ..Default::default() }
+}
+
+impl App {
+  /// The engine's overlays the session is asked for: those of the list it makes, in its order, and
+  /// the box of the live cells where the view follows it.
+  pub fn engine_overlays(&self) -> Vec<Overlay> {
+    let mut v: Vec<Overlay> = Vec::new();
+    let level = self.settings.overlays.nodes_level;
+    for o in &self.overlays.list {
+      match o.ov {
+        Ov::Bbox => v.push(Overlay::BoundingBox),
+        Ov::Tiles => v.push(Overlay::CellTiles),
+        Ov::Events => v.push(Overlay::Events),
+        Ov::Nodes => v.push(Overlay::Nodes { level }),
+        Ov::Gpu => v.push(Overlay::GpuTiles),
+        Ov::Outcomes => v.push(Overlay::Outcomes),
+        Ov::Changed => {}
+        Ov::Own(i) => {
+          if let Some(own) = self.settings.overlays.own.get(i as usize).cloned() {
+            let key = o.ov.layer_name();
+            v.push(Overlay::Custom(Arc::new(move |u, view| own_layer(u, view, &own, key.clone()))));
+          }
+        }
+        Ov::Built(i) => {
+          if let Some(b) = self.overlays.built.get(i as usize).cloned() {
+            let key = o.ov.layer_name();
+            v.push(Overlay::Custom(Arc::new(move |u, view| {
+              let mut l = (b.f)(u, view);
+              l.name = key.clone();
+              l
+            })));
+          }
+        }
+      }
+    }
+    if self.follow.is_some() && !self.overlays.on(Ov::Bbox) {
+      v.push(Overlay::BoundingBox);
+    }
+    v
+  }
+
+  /// The overlays changed: the session asked for the engine's, the chrome made again.
+  pub fn overlays_changed(&mut self) {
+    self.session.set_overlays(self.engine_overlays());
+    self.chrome_dirty = true;
+  }
+
+  /// Turn an overlay on, at the end of the list with its style's strength, or off.
+  pub fn toggle_overlay(&mut self, ov: Ov) -> bool {
+    if let Some(i) = self.overlays.list.iter().position(|o| o.ov == ov) {
+      self.overlays.list.remove(i);
+      self.overlays_changed();
+      return true;
+    }
+    if let Err(why) = self.overlay_refusal(ov) {
+      self.refuse(Refusal::Value { asked: ov_name(self, ov), why });
+      return false;
+    }
+    // the nodes, or the hits, while another engine than the recursion holds the state: the state
+    // is brought into the quadtree for every frame, and what that costs is measured before the
+    // overlay is turned on. Measured on a thread of its own: the window never waits for the
+    // session (a timing run that turned the nodes on while the universe played once stopped
+    // answering)
+    let holder = self.session.status().holder;
+    if matches!(ov, Ov::Nodes | Ov::Outcomes) && holder != ghl::EngineKind::Host && self.overlays.cost(ov).is_none_or(|c| c.n == 0) {
+      if self.probe.quadtree_cost.as_ref().is_some_and(|(o, _)| *o == ov) {
+        return true;
+      }
+      let (w, h) = self.viewport_px();
+      let rect = self.view.placed(w, h).view.rect();
+      let level = self.settings.overlays.nodes_level;
+      let s = self.session.clone();
+      let job = crate::work::Job::spawn("what an overlay of the quadtree costs a frame", move |_| {
+        s.with(move |u| {
+          let ms = if ov == Ov::Nodes { crate::work::timed(|| u.node_ids(rect, level).len()).1 } else { crate::work::timed(|| u.outcome_tiles(rect).1.len()).1 };
+          (ms * 1e3, u.holder())
+        })
+      });
+      self.probe.quadtree_cost = Some((ov, job));
+      self.message = Some(Message::Note(format!("Measuring what {} costs a frame while {} holds the state…", ov_name(self, ov), holder.name())));
+      return true;
+    }
+    self.overlay_on(ov);
+    true
+  }
+
+  /// An overlay turned on as it is, unasked what it costs: a timing run's, which measures that.
+  pub fn overlay_on(&mut self, ov: Ov) {
+    if !self.overlays.on(ov) {
+      let strength = self.settings.overlays.style(ov).fill;
+      self.overlays.list.push(On { ov, strength });
+      self.overlays_changed();
+    }
+  }
+
+  /// Why an overlay cannot be turned on now: one that would take a frame's whole time is refused
+  /// while the universe plays, with its time, and offered for a paused one (ui/spec.html, Overlays).
+  pub fn overlay_refusal(&self, ov: Ov) -> Result<(), String> {
+    let playing = self.session.status().running;
+    let frame_ms = self.frame_interval.as_secs_f64() * 1e3;
+    if let (true, Some(c)) = (playing, self.overlays.cost(ov)) {
+      if c.n > 0 && c.total() > frame_ms {
+        return Err(format!("it took {:.1} ms a frame, more than a frame's {frame_ms:.1} ms: it is offered while the universe is paused", c.total()));
+      }
+    }
+    Ok(())
+  }
+
+  /// What an overlay of the quadtree costs a frame, once its measure is in: said, and the overlay
+  /// turned on, or refused while the universe plays where it costs more than a frame.
+  pub(super) fn poll_quadtree_cost(&mut self) {
+    let Some((ov, j)) = &mut self.probe.quadtree_cost else { return };
+    let ov = *ov;
+    let Some((ms, holder)) = j.poll() else { return };
+    self.probe.quadtree_cost = None;
+    self.overlays.cost_mut(ov).add_session(ms);
+    let frame_ms = self.frame_interval.as_secs_f64() * 1e3;
+    if self.session.status().running && ms > frame_ms {
+      self.refuse(Refusal::Value {
+        asked: ov_name(self, ov),
+        why: format!("while {} holds the state it costs {ms:.1} ms a frame, more than a frame's {frame_ms:.1} ms: it is offered while the universe is paused", holder.name()),
+      });
+      return;
+    }
+    self.message = Some(Message::Note(format!(
+      "{} costs {ms:.1} ms a frame while {} holds the state: the state is brought into the quadtree for every frame.",
+      ov_name(self, ov),
+      holder.name()
+    )));
+    self.overlay_on(ov);
+  }
+
+  pub(super) fn overlay_action(&mut self, a: &str, arg: Arg) -> bool {
+    if let Some(ov) = Ov::of_action(a) {
+      return self.toggle_overlay(ov);
+    }
+    match a {
+      "overlay.none" => {
+        self.overlays.list.clear();
+        self.overlays_changed();
+        true
+      }
+      "overlay.legend" => {
+        self.settings.overlays.legend = !self.settings.overlays.legend;
+        self.chrome_dirty = true;
+        true
+      }
+      "overlay.set" => {
+        let Arg::Digit(d) = arg else { return false };
+        self.overlay_set(d)
+      }
+      _ => false,
+    }
+  }
+
+  /// O and a digit: the set kept under it brought back, its overlays, their order and strengths;
+  /// under a digit with no set, the overlays shown are kept there.
+  pub fn overlay_set(&mut self, d: u8) -> bool {
+    let i = (d as usize).saturating_sub(1);
+    if i >= SETS {
+      return false;
+    }
+    let sets = &mut self.settings.overlays.sets;
+    sets.resize(SETS, None);
+    match sets[i].clone() {
+      Some(set) => {
+        self.overlays.list = set;
+        self.message = Some(Message::Note(format!("Overlay set {d}: {}.", overlay_words(self))));
+        self.overlays_changed();
+      }
+      None if self.overlays.list.is_empty() => {
+        self.refuse(Refusal::Value { asked: format!("overlay set {d}"), why: "nothing is kept under it, and no overlay is shown to keep".into() });
+        return false;
+      }
+      None => {
+        sets[i] = Some(self.overlays.list.clone());
+        self.message = Some(Message::Note(format!("Kept as overlay set {d}: {}. O {d} brings them back.", overlay_words(self))));
+        self.chrome_dirty = true;
+      }
+    }
+    true
+  }
+
+  /// Keep the overlays shown as the set under `d`, in place of what it had.
+  pub fn keep_overlay_set(&mut self, d: u8) {
+    let i = (d as usize).saturating_sub(1).min(SETS - 1);
+    self.settings.overlays.sets.resize(SETS, None);
+    self.settings.overlays.sets[i] = (!self.overlays.list.is_empty()).then(|| self.overlays.list.clone());
+    self.chrome_dirty = true;
+  }
+
+  /// Draw `ov` above the others: last in the list.
+  pub fn overlay_to_top(&mut self, ov: Ov) {
+    if let Some(i) = self.overlays.list.iter().position(|o| o.ov == ov) {
+      let o = self.overlays.list.remove(i);
+      self.overlays.list.push(o);
+      self.overlays_changed();
+    }
+  }
+
+  /// Every overlay a lamp is drawn for: the built-in ones, one's own mappings, a build's own.
+  pub fn every_overlay(&self) -> Vec<Ov> {
+    let mut v: Vec<Ov> = Ov::BUILT_IN.to_vec();
+    v.extend((0..self.settings.overlays.own.len().min(255)).map(|i| Ov::Own(i as u8)));
+    v.extend((0..self.overlays.built.len().min(255)).map(|i| Ov::Built(i as u8)));
+    v
+  }
+
+  /// What an overlay's colours and marks stand for, in the engine's own words where the frame
+  /// has its layer: a line of the key, then the engine's lines.
+  pub fn legend(&self, ov: Ov, frame: &ghl::live::Frame) -> Vec<String> {
+    let key = match ov {
+      Ov::Bbox => "a hairline round the live cells, their width and height in cells".to_string(),
+      Ov::Tiles => "tiles of 64 × 64 cells outlined in the tiles' orange, faint where only held, stronger where the last generation stepped them; each strip of four rows it stepped filled faintly, and a bar at its left where it came out changed; a dot at its upper right, on the next generation's list".to_string(),
+      Ov::Events => "a dot on each cell the next generation evaluates".to_string(),
+      Ov::Nodes => format!("nodes of 2^{} cells, each tinted by its ID: equal content, equal tint; outlined only, empty", self.settings.overlays.nodes_level),
+      Ov::Gpu => "the GPU's grid outlined in its vermilion; the box of its live cells dashed; the tiles of the last dispatch filled, a tile that changed brighter".to_string(),
+      Ov::Outcomes => "each tile of the last sweep: found in the memo (outlined), a miss to be computed (filled), empty (nothing)".to_string(),
+      Ov::Changed => "each cell whose state differs from the frame before, in the accent".to_string(),
+      Ov::Own(i) => self.settings.overlays.own.get(i as usize).map_or(String::new(), |o| format!("{} mapped {}", o.field.name(), o.ramp.name())),
+      Ov::Built(i) => self.overlays.built.get(i as usize).map_or(String::new(), |b| format!("{}, from a build of one's own", b.name)),
+    };
+    let mut v = vec![key];
+    let name = ov.layer_name();
+    if let Some(l) = frame.layers.iter().find(|l| l.name == name) {
+      // an overlay that cannot answer says why: the engine it reads does not hold the state
+      let holder = frame.holder;
+      let why = match ov {
+        Ov::Tiles if l.marks.is_empty() && holder != ghl::EngineKind::HostCells => {
+          Some(format!("the state is held by {}; tiles of plain cells show while the CPU's plain cells hold it", holder.name()))
+        }
+        Ov::Events if l.marks.is_empty() && holder != ghl::EngineKind::HostCells => {
+          Some(format!("the state is held by {}; the events show while the CPU's plain cells step a rule without a network", holder.name()))
+        }
+        _ => None,
+      };
+      v.push(why.unwrap_or_else(|| l.text.join("; ")));
+    } else if ov == Ov::Changed {
+      v.push("compared on the GPU, from the two frames it has".to_string());
+    } else if self.overlays.on(ov) {
+      v.push("not in this frame yet".to_string());
+    }
+    v
+  }
+}
+
+/// The overlays shown, as words.
+fn overlay_words(a: &App) -> String {
+  if a.overlays.list.is_empty() {
+    return "none".into();
+  }
+  a.overlays.list.iter().map(|o| ov_name(a, o.ov)).collect::<Vec<_>>().join(", ")
+}
+
+/// An overlay's name: a built-in one's, or the name one's own was given.
+pub fn ov_name(a: &App, ov: Ov) -> String {
+  match ov {
+    Ov::Own(i) => a.settings.overlays.own.get(i as usize).map_or("One's own".into(), |o| o.name.clone()),
+    Ov::Built(i) => a.overlays.built.get(i as usize).map_or("One's own".into(), |b| b.name.clone()),
+    o => o.builtin_name().to_string(),
+  }
+}
+
+/// The scales an overlay can be drawn from, as the settings name them: `least` 0 is one cell a
+/// pixel, `k` is 2^k cells a pixel.
+pub fn scale_words(k: i32) -> String {
+  match k {
+    0 => "one cell a pixel".into(),
+    k if k < 0 => format!("{} pixels a cell", 1u32 << (-k).min(6)),
+    k => format!("2^{k} cells a pixel"),
+  }
+}
+
+/// The scales offered for an overlay: from 64 pixels a cell to 2^24 cells a pixel.
+const LEAST: std::ops::RangeInclusive<i32> = -6..=24;
+
+impl App {
+  /// The overlays' section: the legend, the sets, one's own.
+  pub fn overlays_page(&self) -> Vec<pages::Setting> {
+    use pages::{Field, Setting};
+    let os = &self.settings.overlays;
+    let mut v = vec![Setting::new(
+      "The legend beside the lamps",
+      "Under the console's lamps, a line for each overlay shown saying what its colours and marks stand for (O L)",
+      Field::Switch(os.legend),
+    )];
+    for d in 1..=SETS {
+      let kept = os.sets.get(d - 1).cloned().flatten();
+      let about = match &kept {
+        Some(set) => format!("Holds {}. O {d} brings it back; pressed, it holds the overlays shown now", set.iter().map(|o| ov_name(self, o.ov)).collect::<Vec<_>>().join(", ")),
+        None => format!("Nothing yet. Pressed, it holds the overlays shown now; O {d} brings them back"),
+      };
+      v.push(Setting::new(format!("Set {d}"), about, Field::Button).unless(self.overlays.list.is_empty().then_some("no overlay is shown to keep")));
+    }
+    let fields: Vec<String> = OwnField::ALL.iter().map(|f| f.name().to_string()).collect();
+    let ramps: Vec<String> = Ramp::ALL.iter().map(|r| r.name().to_string()).collect();
+    for (i, own) in os.own.iter().enumerate() {
+      let n = i + 1;
+      v.push(Setting::new(format!("Own {n}: name"), "What its lamp and its legend call it", Field::Text(own.name.clone())));
+      v.push(Setting::new(
+        format!("Own {n}: field"),
+        "The number it reads, of a tile of plain cells, a node of the recursion or a cell",
+        Field::Choice { index: OwnField::ALL.iter().position(|f| *f == own.field).unwrap_or(0), options: fields.clone() },
+      ));
+      v.push(Setting::new(
+        format!("Own {n}: colours"),
+        "The ramp its number is drawn in, from the least in view to the most (an ID by its hash)",
+        Field::Choice { index: Ramp::ALL.iter().position(|r| *r == own.ramp).unwrap_or(0), options: ramps.clone() },
+      ));
+      v.push(Setting::new(
+        format!("Own {n}: level"),
+        "For a node's field: the nodes' side, as a power of two of cells",
+        Field::Number { value: own.level as f32, min: 4.0, max: 30.0, step: 1.0, unit: "" },
+      ));
+      v.push(Setting::new(format!("Own {n}: remove"), "Take it off the list, and its lamp with it", Field::Button));
+    }
+    v.push(Setting::new("Make an overlay of one's own", "A field of a tile, a node or a cell mapped onto a ramp of colours, drawn and costed like the others", Field::Button));
+    for (i, b) in self.overlays.built.iter().enumerate() {
+      v.push(Setting::new(format!("Built {}: {}", i + 1, b.name), "From a build of one's own (Overlay::Custom); its lamp turns it on", Field::Note));
+    }
+    v
+  }
+
+  pub fn set_overlays_page(&mut self, i: usize, v: pages::Value) {
+    use pages::Value;
+    if i == 0 {
+      if let Value::Bool(b) = v {
+        self.settings.overlays.legend = b;
+      }
+      return;
+    }
+    if (1..=SETS).contains(&i) {
+      self.keep_overlay_set(i as u8);
+      return;
+    }
+    let own_first = SETS + 1;
+    let n_own = self.settings.overlays.own.len();
+    if i == own_first + n_own * OWN_FIELDS {
+      let n = n_own + 1;
+      self.settings.overlays.own.push(OwnOverlay { name: format!("Mine {n}"), field: OwnField::TileStrips, ramp: Ramp::Accent, level: 8 });
+      return;
+    }
+    if i < own_first || i >= own_first + n_own * OWN_FIELDS {
+      return;
+    }
+    let (k, f) = ((i - own_first) / OWN_FIELDS, (i - own_first) % OWN_FIELDS);
+    if f == 4 {
+      self.settings.overlays.own.remove(k);
+      // the list's own overlays after it move down by one; its own is gone
+      let k = k as u8;
+      self.overlays.list.retain(|o| o.ov != Ov::Own(k));
+      for o in &mut self.overlays.list {
+        if let Ov::Own(j) = &mut o.ov {
+          if *j > k {
+            *j -= 1;
+          }
+        }
+      }
+      self.overlays_changed();
+      return;
+    }
+    let Some(own) = self.settings.overlays.own.get_mut(k) else { return };
+    match (f, v) {
+      (0, Value::Text(t)) => own.name = t,
+      (1, Value::Index(c)) => own.field = OwnField::ALL[c.min(OwnField::ALL.len() - 1)],
+      (2, Value::Index(c)) => own.ramp = Ramp::ALL[c.min(Ramp::ALL.len() - 1)],
+      (3, Value::Num(n)) => own.level = (n.round() as u32).clamp(4, 30),
+      _ => {}
+    }
+    if self.overlays.on(Ov::Own(k as u8)) {
+      self.overlays_changed();
+    }
+  }
+
+  /// An overlay's own section: what it marks and what it cost, the strength of its fills, the
+  /// width of its lines, the scales it is drawn at.
+  pub fn overlay_page(&self, ov: Ov) -> Vec<pages::Setting> {
+    use pages::{Field, Setting};
+    let st = self.settings.overlays.style(ov);
+    let cost = match self.overlays.cost(ov) {
+      Some(c) if c.n > 0 => format!("It costs {:.2} ms a frame: {:.2} on the session's thread, {:.2} to draw.", c.total(), c.session, c.frames),
+      _ => "Its cost is measured while it is shown.".into(),
+    };
+    let what = self.legend(ov, &self.session.frame()).into_iter().next().unwrap_or_default();
+    let scales: Vec<String> = LEAST.map(scale_words).collect();
+    let mut v = vec![
+      Setting::new(format!("{}: {what}", ov.builtin_name()), cost, Field::Note),
+      Setting::new(
+        "Strength of its fills",
+        "Over the cells, never instead of them: the fills of every overlay together keep half of a cell's light",
+        Field::Number { value: st.fill, min: 0.0, max: 1.0, step: 0.05, unit: "" },
+      ),
+      Setting::new("Width of its lines", "In pixels of the display", Field::Number { value: st.line, min: 1.0, max: 4.0, step: 1.0, unit: "px" }),
+      Setting::new(
+        "Drawn up to",
+        "The farthest zoomed out its marks are drawn one by one; further out they are averaged into the pixels they fall in",
+        Field::Choice { index: LEAST.clone().position(|k| k == st.least).unwrap_or(0), options: scales },
+      ),
+      Setting::new(marks_words(ov), "", Field::Switch(st.marks)),
+    ];
+    if ov == Ov::Nodes {
+      v.push(Setting::new(
+        "Level of the nodes",
+        "The nodes' side, as a power of two of cells",
+        Field::Number { value: self.settings.overlays.nodes_level as f32, min: 4.0, max: 30.0, step: 1.0, unit: "" },
+      ));
+    }
+    v.push(
+      Setting::new("Draw it above the others", "Last in the list, so drawn over every other overlay", Field::Button).unless((!self.overlays.on(ov)).then_some("it is not shown")),
+    );
+    v
+  }
+
+  pub fn set_overlay_page(&mut self, ov: Ov, i: usize, v: pages::Value) {
+    use pages::Value;
+    let nodes = ov == Ov::Nodes;
+    let top = if nodes { 6 } else { 5 };
+    match (i, v) {
+      (1, Value::Num(n)) => {
+        let n = (n * 20.0).round() / 20.0;
+        self.settings.overlays.style_mut(ov).fill = n.clamp(0.0, 1.0);
+        for o in &mut self.overlays.list {
+          if o.ov == ov {
+            o.strength = n.clamp(0.0, 1.0);
+          }
+        }
+      }
+      (2, Value::Num(n)) => self.settings.overlays.style_mut(ov).line = n.round().clamp(1.0, 4.0),
+      (3, Value::Index(k)) => self.settings.overlays.style_mut(ov).least = LEAST.clone().nth(k).unwrap_or(12),
+      (4, Value::Bool(b)) => self.settings.overlays.style_mut(ov).marks = b,
+      (5, Value::Num(n)) if nodes => {
+        self.settings.overlays.nodes_level = (n.round() as u32).clamp(4, 30);
+        if self.overlays.on(Ov::Nodes) {
+          self.overlays_changed();
+        }
+      }
+      (i, Value::Press) if i == top => self.overlay_to_top(ov),
+      _ => {}
+    }
+  }
+}
+
+/// The fields an overlay of one's own has in the settings.
+const OWN_FIELDS: usize = 5;
+
+/// What an overlay's switch of marks turns on and off.
+fn marks_words(ov: Ov) -> &'static str {
+  match ov {
+    Ov::Tiles => "A corner mark on the tiles the next generation steps",
+    Ov::Nodes => "Empty nodes outlined",
+    Ov::Gpu => "Each tile's flags of the last dispatch",
+    Ov::Outcomes => "The misses filled",
+    Ov::Bbox => "Its width and height written on it",
+    Ov::Events => "A dot on each cell",
+    Ov::Changed => "Each cell that changed marked",
+    Ov::Own(_) | Ov::Built(_) => "Its marks",
+  }
+}
+
+impl App {
+  /// The overlays shown as the renderer draws them, in the list's order; the fills together held
+  /// to half a cell's light.
+  pub fn overlay_draws(&self) -> Vec<OverlayDraw> {
+    let k = self.overlays.fill_factor();
+    self
+      .overlays
+      .list
+      .iter()
+      .map(|o| {
+        let st = self.settings.overlays.style(o.ov);
+        let ramp = match o.ov {
+          Ov::Own(i) => self.settings.overlays.own.get(i as usize).map(|own| (own.ramp, own.field.range().is_none())),
+          _ => None,
+        };
+        OverlayDraw { ov: o.ov, layer: o.ov.layer_name(), colour: o.ov.colour(), fill: o.strength * k, line: st.line, least: st.least, marks: st.marks, ramp }
+      })
+      .collect()
+  }
+}

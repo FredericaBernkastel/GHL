@@ -1,0 +1,8 @@
+C:\git\rust\hutton32-gpu\ui\target\release\ghl-ui.exe --size 1920x1080 --measure 15 --settle-at-most 2 --log C:\git\rust\hutton32-gpu\research\logs\2026-12-13\instrument-costs\v1\counter-overlay-events.tsv --overlays e
+hutton32b_8bit_counter.rle (1920x1080 px, 5 pixels a cell)	frames 240	fps 16.0	median 0.888 ms	p99 1.532 ms	worst 3.467 ms	over 3 ms 0.42 %	generations/s 2.933e17	holder host recursion	frame thread's work median 0.745 ms, p99 2.105 ms	over 20 ms 0	longest still 0.000 ms	stills over 20 ms 0	reclaims 0	holder switches 1	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	settled after 1.011 s	warm-up's longest gap 168.364 ms	warm-up's longest still 168.364 ms	idle 98.3 %	fps while drawing 955.9	overlays (session/draw ms) events 0.002/0.001	panels Readout, Patterns, Overlays	late frames 6, with a cause 5 (5 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.022/0.107/0.190 upload 0.098/0.170/0.370 compute 0.010/0.016/0.049 draw 0.083/0.126/0.374 submit 0.520/0.732/2.692 after 0.004/0.007/0.251 poll 0.002/0.002/0.085 lock's wait 0.000/0.000/0.001 texture's wait 0.045/0.071/0.271; on the GPU (median/p99 ms): gather 0.006/0.008 light 0.010/0.013 egui 0.041/0.043 last 0.031/0.031
+the longest gap, 3.467 ms, 3.006 s into the measured stretch: before its work 20.412, lock 0.111 (its wait 0.000), upload 0.118, compute 0.013, draw 0.091, texture's wait 0.071, submit 2.692, after 0.011, poll 0.085, the rest 0.000
+ghl-ui: the window lost the focus

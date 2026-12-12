@@ -239,6 +239,7 @@ impl App {
       "light.glow" => Ask::Glow,
       "light.states" => Ask::States,
       "view.scale" => Ask::Scale,
+      "probe.engine" => Ask::Engine,
       _ => return None,
     })
   }
@@ -263,6 +264,7 @@ impl App {
         rows.sort_by_key(|(s, i, _)| (*s, *i));
         rows.into_iter().map(|r| r.2).collect()
       }
+      palette::Mode::Value { ask: Ask::Engine, .. } => self.engine_rows(&p.text),
       palette::Mode::Value { ask, .. } => self
         .completions(*ask, &p.text)
         .into_iter()
@@ -393,6 +395,15 @@ impl App {
             t
           }
           Ask::Recent | Ask::Rule if pal.text.trim().is_empty() || pal.selected > 0 => chosen.unwrap_or(pal.text.clone()),
+          Ask::Engine => match rows.get(pal.selected) {
+            Some(r) if r.enabled.is_ok() => chosen.unwrap_or_default(),
+            Some(r) => {
+              let why = r.enabled.clone().err().unwrap_or_default();
+              self.refuse(Refusal::Value { asked: format!("hold the run on {}", r.label), why });
+              return;
+            }
+            None => return,
+          },
           Ask::Recent => chosen.unwrap_or(pal.text.clone()),
           _ => pal.text.clone(),
         };

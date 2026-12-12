@@ -92,8 +92,10 @@ impl Offscreen {
     let light = app.lighting(gain);
     let placed = app.view.placed(pw, ph);
     let icons = app.icons_for(placed.cell_px).map(Arc::new);
-    let live = Live { frame: frame.clone(), placed, palette: Arc::new(app::palette_of(&app.doc.rule)), light, icons, dynamic: app.dynamic(&frame, &st) };
+    let live =
+      Live { frame: frame.clone(), placed, palette: Arc::new(app::palette_of(&app.doc.rule)), light, icons, dynamic: app.dynamic(&frame, &st), overlays: app.overlay_draws() };
     self.res.upload(&self.device, &self.queue, &live, self.size, 1.0);
+    self.res.overlays(&self.device, &self.queue, &live, self.size, 1.0, &|| 0.0);
     let mut enc = self.device.create_command_encoder(&Default::default());
     self.res.encode(&mut enc);
     let view = self.target.create_view(&Default::default());

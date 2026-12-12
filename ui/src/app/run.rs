@@ -146,7 +146,9 @@ impl App {
     let Some(l) = self.long else { return };
     let st = self.session.status();
     let shown = self.session.frame().generation;
-    if st.pending_steps == 0 && shown == l.to && st.generation == l.to {
+    // (at or past it: a step asked after it may have moved the universe on before the frame of
+    // the generation itself was looked at, and the note would otherwise stay)
+    if st.pending_steps == 0 && shown >= l.to && st.generation >= l.to {
       self.long = None;
       self.clear_work();
       self.chrome_dirty = true;

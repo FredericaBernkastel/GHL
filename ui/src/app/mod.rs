@@ -9,8 +9,10 @@
 //! buttons) goes out as [`Request`]s.
 
 pub mod light;
+pub mod overlays;
 pub mod pages;
 pub mod palette;
+pub mod probe;
 pub mod refusal;
 pub mod saver;
 pub mod scene;
@@ -84,6 +86,8 @@ pub struct AppConfig {
   /// zoomed-out frames reduced on the window's device where the GPU holds the state
   /// (`SessionConfig::blocks_on_device`), not cut on the host from the state read back
   pub blocks_on_device: bool,
+  /// overlays of one's own, as functions of a build of one's own (`Overlay::Custom`)
+  pub own_overlays: Vec<overlays::BuiltOverlay>,
 }
 
 impl Default for AppConfig {
@@ -99,6 +103,7 @@ impl Default for AppConfig {
       seed: 1,
       engines: Config::default(),
       blocks_on_device: true,
+      own_overlays: Vec::new(),
     }
   }
 }
@@ -149,6 +154,16 @@ pub enum Command {
   Display(light::Display),
   /// what the renderer measured of the frame it drew
   Stats(light::LightStats),
+  /// a frame presented, as the platform measured it (`probe.frames`)
+  Presented(probe::Presented),
+  /// where the GPU's kernels came from, as the platform's device says (`probe.kernels`)
+  Kernels(Option<probe::Kernels>),
+  /// what the frames' thread took to draw each overlay's marks, ms (`overlay.cost`)
+  OverlayDrawn(Vec<(overlays::Ov, f64)>),
+  /// an overlay's lamp clicked: it is turned on or off
+  Overlay(overlays::Ov),
+  /// the chrome handed the reading to the clipboard (`probe.copy`)
+  Copied,
 }
 
 impl Command {
@@ -487,6 +502,14 @@ pub struct App {
   /// how the CPU and the GPU compute the running rule, as the universe holds it (`Universe::rule().forms()`: a choice
   /// the configuration forced included), in the readout's words
   pub forms: String,
+  /// the overlays shown, in the order they are drawn, and what each cost (ui/spec.html, Overlays)
+  pub overlays: overlays::Overlays,
+  /// the probe's readings, the frames' log, the engines' memory and kernels (ui/spec.html, Probe and instruments)
+  pub probe: probe::Probe,
+  /// a reading to hand to the clipboard, once the chrome has built (`probe.copy`)
+  pub copy: Option<String>,
+  /// the session's thread stopped, and the message row has said so (`frame.engines-stopped`)
+  pub stopped: Option<String>,
 }
 
 /// An action of the key table, and whether this release does it.
@@ -496,7 +519,6 @@ pub struct ActionInfo {
   pub later: Option<&'static str>,
 }
 
-const P3: &str = "phase 3, Instruments";
 const P4: &str = "phase 4, Live visuals";
 const P5: &str = "phase 5, Editing";
 const P6: &str = "phase 6, Making it one's own";
@@ -548,16 +570,16 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("file.soup", None),
   ("rules.open", Some(P4)),
   ("file.save", Some(P5)),
-  ("overlay.bbox", Some(P3)),
-  ("overlay.tiles", Some(P3)),
-  ("overlay.events", Some(P3)),
-  ("overlay.nodes", Some(P3)),
-  ("overlay.gpu", Some(P3)),
-  ("overlay.outcomes", Some(P3)),
-  ("overlay.changed", Some(P3)),
-  ("overlay.legend", Some(P3)),
-  ("overlay.set", Some(P3)),
-  ("overlay.none", Some(P3)),
+  ("overlay.bbox", None),
+  ("overlay.tiles", None),
+  ("overlay.events", None),
+  ("overlay.nodes", None),
+  ("overlay.gpu", None),
+  ("overlay.outcomes", None),
+  ("overlay.changed", None),
+  ("overlay.legend", None),
+  ("overlay.set", None),
+  ("overlay.none", None),
   ("vis.find", Some(P4)),
   ("vis.board", Some(P4)),
   ("vis.hold", Some(P4)),
@@ -576,11 +598,12 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("light.states", None),
   ("light.limit", None),
   ("light.flash", None),
-  ("probe.hud", Some(P3)),
-  ("probe.frames", Some(P3)),
-  ("probe.race", Some(P3)),
-  ("probe.engine", Some(P3)),
-  ("probe.log", Some(P3)),
+  ("probe.hud", None),
+  ("probe.frames", None),
+  ("probe.race", None),
+  ("probe.engine", None),
+  ("probe.log", None),
+  ("probe.copy", None),
   ("edit.draw", Some(P5)),
   ("edit.state", Some(P5)),
   ("edit.select", Some(P5)),
@@ -637,7 +660,9 @@ impl App {
   /// paused, fitted. Nothing waits for the GPU: the hook attaches it on a thread of its own.
   pub fn new(mut cfg: AppConfig) -> App {
     let keymap = Keymap::default();
-    let settings = cfg.settings;
+    let mut settings = cfg.settings;
+    // a board kept by an earlier release gains this one's panels
+    settings.board.complete();
     let path = cfg.open.clone().unwrap_or_else(patterns::preset);
     let rule_dirs = settings.rule_folders.clone();
     let progress = crate::work::Progress::default();
@@ -734,6 +759,10 @@ impl App {
       changed_at: (0, cfg.now),
       blend_note: None,
       saver_shots: None,
+      overlays: overlays::Overlays { built: cfg.own_overlays, ..Default::default() },
+      probe: probe::Probe::default(),
+      copy: None,
+      stopped: None,
     };
     app.doc.tick = app.tick_of(&opened.path);
     app.settings.opened(opened.path.clone(), opened.rule.name().to_string());
@@ -757,6 +786,10 @@ impl App {
     self.session.set_speed(self.asked.speed());
     self.session.set_palette((self.doc.rule.states() > 2).then(|| self.linear_palette()));
     self.session.set_blend(self.settings.scale.blend);
+    self.session.set_overlays(self.engine_overlays());
+    if let Some(ms) = self.settings.probe.race_pause_ms {
+      self.session.set_race_pause(Some(Duration::from_micros((ms * 1e3).round() as u64)));
+    }
     if let Some(h) = self.hooks.session.clone() {
       h(&self.session);
     }
@@ -786,6 +819,7 @@ impl App {
     self.playing = false;
     self.long = None;
     self.follow = None;
+    self.stopped = None;
     self.started = self.now;
     self.epoch += 1;
     self.gain = 0;
@@ -927,6 +961,27 @@ impl App {
         }
       }
       Command::Stats(s) => self.light_stats(s),
+      Command::Presented(p) => self.presented(p),
+      Command::Kernels(k) => {
+        if k != self.probe.kernels {
+          self.probe.kernels = k;
+        }
+      }
+      Command::Overlay(ov) => {
+        self.toggle_overlay(ov);
+      }
+      Command::Copied => {
+        if let Some(t) = self.copy.take() {
+          let first = t.lines().next().unwrap_or_default().to_string();
+          self.message = Some(Message::Note(format!("Copied: {first}{}", if t.lines().count() > 1 { " …" } else { "" })));
+          self.chrome_dirty = true;
+        }
+      }
+      Command::OverlayDrawn(v) => {
+        for (ov, ms) in v {
+          self.overlays.cost_mut(ov).add_frames(ms);
+        }
+      }
     }
   }
 
@@ -936,6 +991,16 @@ impl App {
       let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
       self.refuse(Refusal::Later { action: label, waits: w.to_string() });
       return false;
+    }
+    // with the session's thread stopped, nothing that runs the universe or waits for it: such a
+    // command would wait for a thread that is gone
+    if let Some(why) = &self.stopped {
+      let waits = action.starts_with("run.") || matches!(action, "view.fit" | "full.saver" | "probe.engine" | "probe.race");
+      if waits {
+        let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
+        self.refuse(Refusal::Stopped { asked: format!("Not run: {label}"), why: why.clone() });
+        return false;
+      }
     }
     if !matches!(action, "keys.help" | "keys.hints" | "keys.palette") {
       // a refusal stays until the next command replaces it; a note goes at once
@@ -950,6 +1015,8 @@ impl App {
       a if a.starts_with("file.") => self.file_action(a),
       a if a.starts_with("panel.") => self.panel_action(a, arg),
       a if a.starts_with("light.") => self.light_action(a),
+      a if a.starts_with("overlay.") => self.overlay_action(a, arg),
+      a if a.starts_with("probe.") => self.probe_action(a),
       "keys.palette" => {
         self.palette = Some(Palette::commands());
         true
@@ -1038,6 +1105,13 @@ impl App {
     let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
     let bad = |why: String| Refusal::Value { asked: format!("{label}, {}", text.trim()), why };
     match action {
+      "probe.engine" => match self.hold_value(text) {
+        Ok(()) => true,
+        Err(why) => {
+          self.refuse(bad(why));
+          false
+        }
+      },
       "run.step-n" => match values::count(text, self.doc.tick) {
         Ok(n) => {
           self.step_n(n);
@@ -1155,11 +1229,26 @@ impl App {
     self.poll_open();
     self.poll_library();
     self.poll_bbox(now);
+    self.poll_probe(now);
+    self.poll_log(now);
+    self.poll_quadtree_cost();
+    self.poll_engines();
     self.long_progress();
     if self.follow.is_some() {
       self.follow_step();
     }
     let st = self.session.status();
+    // the session's thread stopped: said once, in the message row, and every command that would
+    // wait for it refused from here (`App::act`); the last frame stays on screen
+    if let (Some(why), None) = (&st.stopped, &self.stopped) {
+      self.stopped = Some(why.clone());
+      self.playing = false;
+      self.long = None;
+      self.follow = None;
+      // (the screensaver reads the universe as it goes from one entry to the next)
+      self.saver = None;
+      self.refuse(Refusal::Stopped { asked: "The engines stopped".into(), why: why.clone() });
+    }
     self.note_background(&st, now);
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);
@@ -1168,6 +1257,16 @@ impl App {
     let g = frame.generation;
     if g != self.changed_at.0 {
       self.changed_at = (g, now);
+    }
+    // what each overlay's layer took on the session's thread, with the frame it came with
+    if frame.seq != self.overlays.costed {
+      self.overlays.costed = frame.seq;
+      for l in &frame.layers {
+        if let Some(o) = self.overlays.list.iter().find(|o| o.ov.layer_name() == l.name) {
+          let ov = o.ov;
+          self.overlays.cost_mut(ov).add_session(l.took.as_secs_f64() * 1e3);
+        }
+      }
     }
     // with the blend on, the state line says when a frame has none, and why
     let note = match &frame.blend {
@@ -1243,11 +1342,7 @@ impl App {
 
   /// The overlays the session is asked for: the box of the live cells while following.
   fn overlays(&self) -> Vec<Overlay> {
-    if self.follow.is_some() {
-      vec![Overlay::BoundingBox]
-    } else {
-      Vec::new()
-    }
+    self.engine_overlays()
   }
 
   fn device_lost(&mut self, why: &str) {

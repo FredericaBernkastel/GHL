@@ -26,6 +26,16 @@ pub fn rasterize(name: &str, px: u32) -> Option<Vec<u8>> {
   Some(pixmap.take())
 }
 
+/// An SVG drawn as it is, white on transparent, `px` pixels a side: the console's pictograms, whose
+/// strokes are the drawing's own (1.5 on a 24-unit grid, a pixel at 16).
+pub fn rasterize_svg(text: &str, px: u32) -> Option<Vec<u8>> {
+  let tree = resvg::usvg::Tree::from_str(text, &resvg::usvg::Options::default()).ok()?;
+  let mut pixmap = resvg::tiny_skia::Pixmap::new(px, px)?;
+  let s = px as f32 / tree.size().width();
+  resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(s, s), &mut pixmap.as_mut());
+  Some(pixmap.take())
+}
+
 /// The icons as egui textures, made for one scale.
 #[derive(Default)]
 pub struct Icons {
@@ -51,6 +61,26 @@ impl Icons {
     let t = ctx.load_texture(format!("icon {name}"), image, egui::TextureOptions::NEAREST);
     let id = t.id();
     self.loaded.insert(name.to_string(), t);
+    Some(id)
+  }
+
+  /// The texture of a pictogram given as SVG, `side` points a side, under `key`.
+  pub fn get_svg(&mut self, ctx: &egui::Context, key: &str, svg: &str, side: f32) -> Option<egui::TextureId> {
+    let ppp = ctx.pixels_per_point();
+    if (ppp - self.ppp).abs() > 1e-3 {
+      self.loaded.clear();
+      self.ppp = ppp;
+    }
+    let k = format!("svg {key} {side}");
+    if let Some(t) = self.loaded.get(&k) {
+      return Some(t.id());
+    }
+    let px = (side * ppp).round().max(4.0) as u32;
+    let rgba = rasterize_svg(svg, px)?;
+    let image = egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], &rgba);
+    let t = ctx.load_texture(k.clone(), image, egui::TextureOptions::LINEAR);
+    let id = t.id();
+    self.loaded.insert(k, t);
     Some(id)
   }
 }

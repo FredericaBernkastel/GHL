@@ -215,6 +215,26 @@ pub fn scale(text: &str) -> Result<i64, Why> {
 }
 
 /// Digits grouped by threes: 1,048,576.
+/// A time in four characters, as the frames' line has it: 2.68, 12.3, 123
+pub fn four(ms: f64) -> String {
+  if ms < 9.995 {
+    format!("{ms:.2}")
+  } else if ms < 99.95 {
+    format!("{ms:.1}")
+  } else {
+    format!("{:.0}", ms.min(9999.0))
+  }
+}
+
+/// A signed number with its thousands grouped: -1,024.
+pub fn group_signed(n: i64) -> String {
+  if n < 0 {
+    format!("-{}", group(n.unsigned_abs()))
+  } else {
+    group(n as u64)
+  }
+}
+
 pub fn group(n: u64) -> String {
   let s = n.to_string();
   let mut out = String::with_capacity(s.len() + s.len() / 3);

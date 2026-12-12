@@ -1,0 +1,13 @@
+C:\git\rust\hutton32-gpu\ui\target\release\ghl-ui.exe --size 1920x1080 --measure 15 --settle-at-most 2 --log C:\git\rust\hutton32-gpu\research\logs\2026-12-13\instrument-costs\v1\counter-overlays-all.tsv --overlays btenghd
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+
+thread 'ghl-session' (22204) panicked at C:\git\rust\hutton32-gpu\ghl\src\cpu\hl.rs:1116:25:
+index out of bounds: the len is 4 but the index is 12
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'ghl-ui the box of the live cells' (27224) panicked at C:\git\rust\hutton32-gpu\ghl\src\live.rs:783:15:
+the session's thread: RecvError
+
+HUNG: killed after 135 s (hung)

@@ -12,17 +12,56 @@ pub enum Section {
   Scale,
   Screen,
   Engines,
+  /// the overlays together: the legend, the sets, one's own
+  Overlays,
+  /// an overlay's own section: how it draws (an overlay has no gear; this is how it is reached)
+  Overlay(super::overlays::Ov),
   Panel(PanelId),
 }
 
 impl Section {
-  pub const ALL: [Section; 6] = [Section::Light, Section::Scale, Section::Screen, Section::Engines, Section::Panel(PanelId::Readout), Section::Panel(PanelId::Drawer)];
+  pub const ALL: [Section; 19] = [
+    Section::Light,
+    Section::Scale,
+    Section::Screen,
+    Section::Engines,
+    Section::Overlays,
+    Section::Overlay(super::overlays::Ov::Bbox),
+    Section::Overlay(super::overlays::Ov::Tiles),
+    Section::Overlay(super::overlays::Ov::Events),
+    Section::Overlay(super::overlays::Ov::Nodes),
+    Section::Overlay(super::overlays::Ov::Gpu),
+    Section::Overlay(super::overlays::Ov::Outcomes),
+    Section::Overlay(super::overlays::Ov::Changed),
+    Section::Panel(PanelId::Readout),
+    Section::Panel(PanelId::Drawer),
+    Section::Panel(PanelId::Frames),
+    Section::Panel(PanelId::Engines),
+    Section::Panel(PanelId::Probe),
+    Section::Panel(PanelId::Console),
+    Section::Panel(PanelId::Log),
+  ];
   pub fn name(self) -> &'static str {
     match self {
       Section::Light => "Light",
       Section::Scale => "Scale",
       Section::Screen => "Fullscreen and screensaver",
       Section::Engines => "Engines",
+      Section::Overlays => "Overlays",
+      Section::Overlay(o) => match o {
+        super::overlays::Ov::Bbox => "Overlays: box of the live cells",
+        super::overlays::Ov::Tiles => "Overlays: tiles and strips",
+        super::overlays::Ov::Events => "Overlays: events",
+        super::overlays::Ov::Nodes => "Overlays: nodes by ID",
+        super::overlays::Ov::Gpu => "Overlays: the GPU's grid",
+        super::overlays::Ov::Outcomes => "Overlays: hit or missed",
+        super::overlays::Ov::Changed => "Overlays: changed cells",
+        _ => "Overlays: one's own",
+      },
+      // (the engines' panel beside the engines' own section)
+      Section::Panel(PanelId::Engines) => "The engines' panel",
+      Section::Panel(PanelId::Console) => "The console",
+      Section::Panel(PanelId::Log) => "The engines' log",
       Section::Panel(p) => p.name(),
     }
   }
@@ -62,10 +101,10 @@ pub struct Setting {
 }
 
 impl Setting {
-  fn new(name: impl Into<String>, about: impl Into<String>, field: Field) -> Setting {
+  pub(crate) fn new(name: impl Into<String>, about: impl Into<String>, field: Field) -> Setting {
     Setting { name: name.into(), about: about.into(), field, enabled: Ok(()) }
   }
-  fn unless(mut self, why: Option<&str>) -> Setting {
+  pub(crate) fn unless(mut self, why: Option<&str>) -> Setting {
     if let Some(w) = why {
       self.enabled = Err(w.to_string());
     }
@@ -234,6 +273,9 @@ impl App {
         Setting::new("The population in the pattern's line", "", Field::Switch(self.settings.readout.population)),
       ],
       Section::Panel(PanelId::Drawer) => vec![Setting::new("Each file's rule at the right", "", Field::Switch(self.settings.drawer.rules))],
+      Section::Overlays => self.overlays_page(),
+      Section::Overlay(o) => self.overlay_page(o),
+      Section::Panel(p) => self.instrument_page(p),
     }
   }
 
@@ -345,7 +387,9 @@ impl App {
           _ => {}
         }
       }
-      Section::Panel(p) => {
+      Section::Overlays => self.set_overlays_page(i, v),
+      Section::Overlay(o) => self.set_overlay_page(o, i, v),
+      Section::Panel(p @ (PanelId::Readout | PanelId::Drawer)) => {
         let Some(b) = on(&v) else { return };
         match (p, i) {
           (PanelId::Readout, 0) => self.settings.readout.ticks = b,
@@ -354,6 +398,7 @@ impl App {
           _ => {}
         }
       }
+      Section::Panel(p) => self.set_instrument_page(p, i, v),
     }
   }
 

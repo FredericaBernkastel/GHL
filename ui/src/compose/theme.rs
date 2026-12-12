@@ -71,6 +71,76 @@ impl Ink {
   pub fn hot() -> Color32 {
     color("--c-hot")
   }
+  pub fn glow() -> Color32 {
+    color("--c-glow")
+  }
+  pub fn holo2() -> Color32 {
+    color("--c-holo2")
+  }
+  pub fn cool() -> Color32 {
+    color("--c-cool")
+  }
+  /// An engine's colour: `recursion`, `tiles`, `events`, `gpu`.
+  pub fn eng(name: &str) -> Color32 {
+    color(&format!("--c-eng-{name}"))
+  }
+  /// `--k-chrome`: the holo blue at the chrome's light (`--k-l-chrome` of paper white), mixed in
+  /// linear light toward black.
+  pub fn chrome() -> Color32 {
+    dim_linear(Ink::holo(), light("--k-l-chrome"))
+  }
+  /// `--k-chrome2`: the second holo blue at the chrome's light.
+  pub fn chrome2() -> Color32 {
+    dim_linear(Ink::holo2(), light("--k-l-chrome"))
+  }
+}
+
+/// A level of light token (`--k-l-chrome`: 0.6).
+pub fn light(name: &str) -> f32 {
+  tokens().get(name).and_then(|s| s.trim().parse().ok()).unwrap_or(1.0)
+}
+
+/// A strength token (`--k-s2`: 10%), as a fraction.
+pub fn strength(name: &str) -> f32 {
+  tokens().get(name).and_then(|s| s.trim().trim_end_matches('%').parse::<f32>().ok()).map_or(0.1, |p| p / 100.0)
+}
+
+/// `color-mix(in srgb-linear, c k*100%, #000)`: `c` toward black in linear light.
+pub fn dim_linear(c: Color32, k: f32) -> Color32 {
+  let lin = |u: u8| {
+    let x = u as f32 / 255.0;
+    if x <= 0.04045 {
+      x / 12.92
+    } else {
+      ((x + 0.055) / 1.055).powf(2.4)
+    }
+  };
+  let enc = |x: f32| {
+    let y = if x <= 0.0031308 { x * 12.92 } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 };
+    (y.clamp(0.0, 1.0) * 255.0).round() as u8
+  };
+  Color32::from_rgb(enc(lin(c.r()) * k), enc(lin(c.g()) * k), enc(lin(c.b()) * k))
+}
+
+/// `color-mix(in srgb, c p, transparent)`: `c` at the strength `p`.
+pub fn at(c: Color32, p: f32) -> Color32 {
+  Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (p.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// The kit's sizes as the main window's drawing sets them, for the instruments drawn after it: a
+/// token's size in pixels, as points (`--k-t-head` 30, `--k-t-cap` 10, `--k-t-body` 12).
+pub fn kit_font(token: &str) -> FontId {
+  FontId::new(size(token), FontFamily::Proportional)
+}
+
+/// The kit's caption (`.k-cap`: 600, ink2), its tag (`.k-tag`: 600, uppercase, letter-spaced, ink3).
+pub fn tag_job(text: &str) -> egui::text::LayoutJob {
+  let mut job = egui::text::LayoutJob::default();
+  let f = kit_font("--k-t-cap");
+  for ch in text.to_uppercase().chars() {
+    job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: f.clone(), color: Ink::ink3(), extra_letter_spacing: f.size * 0.06, ..Default::default() });
+  }
+  job
 }
 
 /// The faces: Rajdhani for words, Cascadia Mono for file names and numbers that line up.
