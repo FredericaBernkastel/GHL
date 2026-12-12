@@ -43,6 +43,10 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 # end-to-end tests of the chrome: controls found by their names in AccessKit's tree, clicked and
 # typed into, and the window rendered to images (https://docs.rs/egui_kittest)
 egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
+# the snapshots are kept as lossless WebP (`tests/snapshots/*.webp`, a sixth of the PNGs' size), and
+# compared through kittest as PNGs under target/ (https://docs.rs/zenwebp)
+zenwebp = "0.5.0"
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [workspace]
 resolver = "2"

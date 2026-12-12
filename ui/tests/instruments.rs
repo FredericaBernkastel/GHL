@@ -83,11 +83,13 @@ fn the_box_of_the_live_cells_is_a_rectangle_with_its_size_on_it() {
 fn the_tiles_of_plain_cells_are_outlined_and_the_stepped_ones_filled() {
   let mut app = app();
   key(&mut app, 't');
-  // with the recursion holding the state, the overlay says who does
+  // with the recursion holding the state, the overlay says who does (as the layer found it: the
+  // session may have handed the state on between the layer and the frame's own holder)
   let f = frame_with(&mut app, Ov::Tiles);
-  if f.holder != EngineKind::HostCells {
-    let legend = app.legend(Ov::Tiles, &f);
-    assert!(legend[1].contains("held by") && legend[1].contains(f.holder.name()), "a universe the tiles do not hold says who holds it: {legend:?}");
+  let legend = app.legend(Ov::Tiles, &f);
+  if !legend[1].contains("tiles in view") {
+    let named = [EngineKind::Host, EngineKind::GpuPlain, EngineKind::GpuSharedTile, EngineKind::GpuMemo].iter().any(|k| legend[1].contains(k.name()));
+    assert!(legend[1].contains("held by") && named, "a universe the tiles do not hold says who holds it: {legend:?}");
   }
   plain_cells(&mut app);
   let g = generation(&mut app);
