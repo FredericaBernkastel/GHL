@@ -263,26 +263,22 @@
 <text x="851.5" y="1080.1" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 851.5 1080.1)">← <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> faster in 47 · the window faster in 38 → · the median 0.83×. Most of these</text>
 <text x="861.0" y="1089.6" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 861.0 1089.6)">runs fly to the end within a second in both programs (medians: the window 0.16 s,</text>
 <text x="870.6" y="1099.1" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 870.6 1099.1)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> 0.076 s), so what is compared here is mostly how soon a run takes off.</text>
-<text x="20.0" y="916.0" font-size="10.5" fill="#555555"><tspan font-weight="bold" fill="#1a1a1a">The colour</tspan>: the engine that held the universe for most of the minute, or</text>
-<text x="20.0" y="929.3" font-size="10.5" fill="#555555">took it to the end of the count; <tspan font-weight="bold" fill="#1a1a1a">the shape</tspan>: the kind of rule.</text>
-<circle cx="25.00" cy="939.00" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="942.6" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#CC79A7">recursion</tspan> (121): the HashLife recursion: memoized squares of the</text>
-<text x="35.0" y="955.9" font-size="10.5" fill="#555555">quadtree</text>
-<circle cx="25.00" cy="965.60" r="3.6" fill="#E69F00" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="969.2" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#E69F00">CPU tiles</tspan> (2): plain cells on the CPU: 64×64 tiles, only strips that changed are</text>
-<text x="35.0" y="982.5" font-size="10.5" fill="#555555">stepped</text>
-<circle cx="25.00" cy="992.20" r="3.6" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="995.8" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#56B4E9">events</tspan> (5): plain cells on the CPU for a rule it evaluates by lookups: only cells whose</text>
-<text x="35.0" y="1009.1" font-size="10.5" fill="#555555">neighbourhood changed</text>
-<circle cx="25.00" cy="1018.80" r="3.6" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="1022.4" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#D55E00">GPU tiles</tspan> (15): plain cells on the GPU: active tiles, 16 generations per dispatch</text>
-<circle cx="25.00" cy="1032.10" r="3.6" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="1035.7" font-size="10.5" fill="#555555">Life-like rules (37)</text>
-<rect x="21.76" y="1042.16" width="6.48" height="6.48" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="1049.0" font-size="10.5" fill="#555555">von Neumann's family (32)</text>
-<path d="M25.0,1054.0L29.7,1062.2L20.3,1062.2Z" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="1062.3" font-size="10.5" fill="#555555">other rule tables (55)</text>
-<path d="M25.0,1067.1L29.9,1072.0L25.0,1076.9L20.1,1072.0Z" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
-<text x="35.0" y="1075.6" font-size="10.5" fill="#555555">rule trees (19)</text>
-<text x="20.0" y="1090.9" font-size="10.5" fill="#555555">Pink above the middle line: the window got further; grey below: <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> did.</text>
+<text x="70.0" y="645.8" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 70.0 645.8)"><tspan font-weight="bold" fill="#1a1a1a">The colour</tspan>: the engine that held the universe for most of the minute, or took it to the end of the count; <tspan font-weight="bold" fill="#1a1a1a">the shape</tspan>: the kind of rule.</text>
+<text x="70.7" y="666.3" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 70.7 666.3)"><tspan font-weight="bold" font-style="italic" fill="#CC79A7">recursion</tspan> (121): the HashLife recursion: memoized squares of the quadtree</text>
+<circle cx="66.18" cy="657.39" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<text x="60.8" y="676.2" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 60.8 676.2)"><tspan font-weight="bold" font-style="italic" fill="#E69F00">CPU tiles</tspan> (2): plain cells on the CPU: 64×64 tiles, only strips that changed are stepped</text>
+<circle cx="56.28" cy="667.29" r="3.6" fill="#E69F00" stroke="#ffffff" stroke-width="0.5"/>
+<text x="50.9" y="686.1" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 50.9 686.1)"><tspan font-weight="bold" font-style="italic" fill="#56B4E9">events</tspan> (5): plain cells on the CPU for a rule it evaluates by lookups: only cells whose neighbourhood changed</text>
+<circle cx="46.39" cy="677.19" r="3.6" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<text x="41.1" y="696.0" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 41.1 696.0)"><tspan font-weight="bold" font-style="italic" fill="#D55E00">GPU tiles</tspan> (15): plain cells on the GPU: active tiles, 16 generations per dispatch</text>
+<circle cx="36.49" cy="687.09" r="3.6" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<text x="34.2" y="708.9" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 34.2 708.9)">Life-like rules (37)</text>
+<circle cx="29.61" cy="700.01" r="3.6" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="34.2" y="728.7" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 34.2 728.7)">von Neumann's family (32)</text>
+<rect x="26.37" y="716.57" width="6.48" height="6.48" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="34.2" y="748.5" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 34.2 748.5)">other rule tables (55)</text>
+<path d="M29.6,734.9L34.3,743.1L24.9,743.1Z" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="34.2" y="768.3" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 34.2 768.3)">rule trees (19)</text>
+<path d="M29.6,754.5L34.5,759.4L29.6,764.3L24.7,759.4Z" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="23.6" y="777.5" font-size="10.5" fill="#555555" transform="rotate(45.00000000000001 23.6 777.5)">Pink above the middle line: the window got further; grey below: <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> did.</text>
 </svg>
