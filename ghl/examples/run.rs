@@ -2,7 +2,7 @@
 //! fingerprint: the GHL side of `tests/fixtures/vs_golly.py`.
 //!
 //!     cargo run --release -p ghl --example run -- <pattern> <generations> [--rule NAME|FILE]
-//!         [--config auto|auto4|cpu|host|host4|tiles|cpu:K|plain|shared|memo|memo-host] [--min-time S] [--max-runs N]
+//!         [--config auto|auto4|cpu|host|host4|tiles|cpu:K|host:K|plain|shared|memo|memo-host] [--min-time S] [--max-runs N]
 //!         [--base-tile A] [--network-on cpu,gpu|cpu|gpu|none] [--adder] [--no-state] [--memory MB]
 //!
 //! `--memory MB`: the host's memo limit (`Config::host_memory_limit`; 8 GB unless given), as Golly's
@@ -39,7 +39,7 @@ fn main() {
   // a Life-like rule on its adder tree, its embedded network set aside (measurements)
   let adder = args.iter().position(|a| a == "--adder").map(|i| args.remove(i)).is_some();
   if args.len() != 2 {
-    eprintln!("usage: run <pattern> <generations> [--rule NAME|FILE] [--config auto|auto4|cpu|host|host4|tiles|cpu:K|plain|shared|memo|memo-host] [--min-time S] [--max-runs N] [--base-tile A] [--network-on cpu,gpu|cpu|gpu|none] [--adder] [--no-state]");
+    eprintln!("usage: run <pattern> <generations> [--rule NAME|FILE] [--config auto|auto4|cpu|host|host4|tiles|cpu:K|host:K|plain|shared|memo|memo-host] [--min-time S] [--max-runs N] [--base-tile A] [--network-on cpu,gpu|cpu|gpu|none] [--adder] [--no-state]");
     std::process::exit(2);
   }
   let gens: u64 = args[1].parse().expect("generations");
@@ -64,6 +64,8 @@ fn main() {
     "memo" => gpu(Regime::Memo),
     "memo-host" => Config { gpu_miss_path: false, ..gpu(Regime::Memo) },
     c if c.starts_with("cpu:") => Config::cpu_step(c[4..].parse().expect("cpu:K")),
+    // the recursion alone with a fixed step of 2^K generations: many steps, no race
+    c if c.starts_with("host:") => Config { regime: Some(Regime::HostRecursion), ..Config::cpu_step(c[5..].parse().expect("host:K")) },
     c => panic!("unknown config {c}"),
   };
   let config = Config { base_tile_log2: base_tile.or(config.base_tile_log2), network_on: network_on.or(config.network_on), host_memory_limit: memory_mb.map_or(config.host_memory_limit, |m| m << 20), ..config };

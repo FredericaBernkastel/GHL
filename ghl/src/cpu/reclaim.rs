@@ -125,24 +125,73 @@ fn four_windows(e: &Engine, l: usize, c: [u32; 4]) -> [u32; 4] {
     g[oy + 1][ox] = cc[2];
     g[oy + 1][ox + 1] = cc[3];
   }
-  let mut centre = [[NONE; 3]; 3];
+  // (the lookups of a stage are independent: their table lines are asked for together)
+  let mut keys = [[[0u32; 4]; 3]; 3];
   for cy in 0..3 {
     for cx in 0..3 {
       let ch = |id: u32| l2.nodes[id as usize].ch;
       let (p, q, r, t) = (ch(g[cy][cx]), ch(g[cy][cx + 1]), ch(g[cy + 1][cx]), ch(g[cy + 1][cx + 1]));
-      match l2.find([p[3], q[2], r[1], t[0]]) {
+      keys[cy][cx] = [p[3], q[2], r[1], t[0]];
+      l2.prefetch(keys[cy][cx]);
+    }
+  }
+  let mut centre = [[NONE; 3]; 3];
+  for cy in 0..3 {
+    for cx in 0..3 {
+      match l2.find(keys[cy][cx]) {
         Some(x) => centre[cy][cx] = x,
         None => return [NONE; 4],
       }
     }
   }
+  let windows = [
+    [centre[0][0], centre[0][1], centre[1][0], centre[1][1]],
+    [centre[0][1], centre[0][2], centre[1][1], centre[1][2]],
+    [centre[1][0], centre[1][1], centre[2][0], centre[2][1]],
+    [centre[1][1], centre[1][2], centre[2][1], centre[2][2]],
+  ];
+  for k in windows {
+    l1.prefetch(k);
+  }
+  windows.map(|k| l1.find(k).unwrap_or(NONE))
+}
+
+/// What a computation of the full result of the level-`l` node `id` asked the results of
+/// (`Engine::result_fast`), where it exists: the five of its nine level-`(l-1)` windows that are
+/// not its children (those are kept with it), then the four centres made of the nine windows'
+/// results; `NONE` for one that does not exist, and for the centres while a window has no result.
+/// Found, never made.
+fn nine_windows(e: &Engine, l: usize, id: u32) -> [u32; 9] {
+  let l1 = &e.levels[l - 1];
+  let [nw, ne, sw, se] = e.levels[l].nodes[id as usize].ch;
+  let ch = |id: u32| l1.nodes[id as usize].ch;
+  let (cnw, cne, csw, cse) = (ch(nw), ch(ne), ch(sw), ch(se));
   let find = |k: [u32; 4]| l1.find(k).unwrap_or(NONE);
-  [
-    find([centre[0][0], centre[0][1], centre[1][0], centre[1][1]]),
-    find([centre[0][1], centre[0][2], centre[1][1], centre[1][2]]),
-    find([centre[1][0], centre[1][1], centre[2][0], centre[2][1]]),
-    find([centre[1][1], centre[1][2], centre[2][1], centre[2][2]]),
-  ]
+  // (as `Engine::nine` makes them; the lookups are independent: their table lines are asked for
+  // together)
+  let k = [[cnw[1], cne[0], cnw[3], cne[2]], [cnw[2], cnw[3], csw[0], csw[1]], [cnw[3], cne[2], csw[1], cse[0]], [cne[2], cne[3], cse[0], cse[1]], [csw[1], cse[0], csw[3], cse[2]]];
+  for k in k {
+    l1.prefetch(k);
+  }
+  let (n01, n10, n11, n12, n21) = (find(k[0]), find(k[1]), find(k[2]), find(k[3]), find(k[4]));
+  let mut out = [n01, n10, n11, n12, n21, NONE, NONE, NONE, NONE];
+  let nine = [nw, n01, ne, n10, n11, n12, sw, n21, se];
+  let mut r = [NONE; 9];
+  for i in 0..9 {
+    r[i] = if nine[i] == NONE { NONE } else { l1.nodes[nine[i] as usize].res };
+    if r[i] == NONE {
+      return out;
+    }
+  }
+  // (the computation asks for the centres once all nine windows have their results)
+  let keys = [[r[0], r[1], r[3], r[4]], [r[1], r[2], r[4], r[5]], [r[3], r[4], r[6], r[7]], [r[4], r[5], r[7], r[8]]];
+  for k in keys {
+    l1.prefetch(k);
+  }
+  for (i, k) in keys.into_iter().enumerate() {
+    out[5 + i] = find(k);
+  }
+  out
 }
 
 /// How far the job is.
@@ -259,11 +308,15 @@ pub struct Job {
   /// the nodes kept whose children are still to be looked at
   stack: Vec<(u32, u32)>,
   /// with results kept: per level, the nodes kept whose results are still to be looked at, and
-  /// the nodes the last steps asked the results of that are not looked at yet; the level the
-  /// sweep is at (from the top down: a result of a higher level stands for more work, and there
-  /// are fewer of them)
+  /// the roots of the last steps that are not looked at yet; per level and kind (full, slow), the
+  /// nodes whose results the last steps' computations began (`Engine::for_each_began`), kept
+  /// up to `began_kept` and then popped as what they asked for is kept a level below; the level
+  /// the sweep is at (from the top down: a result of a higher level stands for more work, and
+  /// there are fewer of them)
   todo: Vec<Vec<u32>>,
   asked: Vec<Vec<u32>>,
+  began: Vec<[Vec<u32>; 2]>,
+  began_kept: Vec<[usize; 2]>,
   sweep: usize,
   /// nodes and tiles kept so far, the bytes one of each takes in the rebuilt tables, and the
   /// bytes beyond which nothing more is kept for its worth ([`Job::budget`])
@@ -306,6 +359,8 @@ impl Job {
       stack: Vec::new(),
       todo: (0..top).map(|_| Vec::new()).collect(),
       asked: (0..top).map(|_| Vec::new()).collect(),
+      began: (0..top).map(|_| [Vec::new(), Vec::new()]).collect(),
+      began_kept: vec![[0; 2]; top],
       sweep: top.saturating_sub(1),
       kept_nodes: 0,
       kept_tiles: 0,
@@ -331,21 +386,23 @@ impl Job {
     }
     // with results kept, what the last steps made is kept too: the next ask for most of it again
     // (the root moved on, the content around it did not), and would make it anew: the nodes
-    // those steps took the results of, and what their computations asked the results of (the
-    // windows and centres between the quadtree's own nodes, which nothing else reaches). They
-    // are looked at after the roots' own nodes, level by level ([`Job::run`])
+    // those steps took the results of, the nodes their computations computed the results of, and
+    // what those computations asked the results of (the windows and centres between the
+    // quadtree's own nodes, which nothing else reaches). They are looked at after the roots' own
+    // nodes, level by level ([`Job::run`])
     if keep_results {
       let (a, top) = (job.a, job.top);
-      let asked = &mut job.asked;
-      let mut note = |l: usize, id: u32| {
-        if l > a && l < top {
-          asked[l].push(id);
-        }
-      };
       for &(l, id) in &e.last_steps {
-        note(l, id);
+        if l > a && l < top {
+          job.asked[l].push(id);
+        }
       }
-      e.for_each_asked(&mut note);
+      let began = &mut job.began;
+      e.for_each_began(|l, id, slow| {
+        if l > a && l < top {
+          began[l][slow as usize].push(id);
+        }
+      });
     }
     job
   }
@@ -387,7 +444,7 @@ impl Job {
   pub fn memory_bytes(&self) -> u64 {
     let kept: u64 = self.kept.iter().map(|k| k.bytes()).sum();
     let built: u64 = self.built.iter().map(|l| l.memory_bytes()).sum();
-    let lists: u64 = self.todo.iter().chain(&self.asked).map(|v| v.capacity() as u64 * 4).sum();
+    let lists: u64 = self.todo.iter().chain(&self.asked).chain(self.began.iter().flatten()).map(|v| v.capacity() as u64 * 4).sum();
     kept + lists + self.stack.capacity() as u64 * 8 + built + self.building.as_ref().map_or(0, |b| b.new.memory_bytes())
   }
 
@@ -418,19 +475,52 @@ impl Job {
           continue;
         }
         // the sweep, from the top level down, while the budget lasts: at a level, the nodes the
-        // last steps asked the results of, then the results of every node kept there (which lie a
-        // level below, with what they hold)
+        // last steps asked the results of (their roots, the nodes whose results their
+        // computations began, and the windows and centres the computations a level above asked
+        // for), then the results of every node kept there (which lie a level below, with what
+        // they hold)
         let l = self.sweep;
         if !self.keep_results || l <= a {
           break;
         }
         if self.kept_bytes() >= self.budget {
-          self.cut = self.asked[a + 1..=l].iter().chain(&self.todo[a + 1..=l]).any(|v| !v.is_empty());
+          // (what was begun at level a + 1 asked for tiles, which are kept with their parents: there
+          // only the nodes themselves are left to keep)
+          let pending = |m: usize| (0..2).any(|k| if m > a + 1 { !self.began[m][k].is_empty() } else { self.began_kept[m][k] < self.began[m][k].len() });
+          let began = (a + 1..=(l + 1).min(self.top - 1)).any(pending);
+          self.cut = began || self.asked[a + 1..=l].iter().chain(&self.todo[a + 1..=l]).any(|v| !v.is_empty());
           break;
         }
         if let Some(id) = self.asked[l].pop() {
           self.mark(l, id);
           continue;
+        }
+        if let Some(k) = (0..2).find(|&k| self.began_kept[l][k] < self.began[l][k].len()) {
+          let id = self.began[l][k][self.began_kept[l][k]];
+          self.began_kept[l][k] += 1;
+          self.mark(l, id);
+          continue;
+        }
+        // (`Engine::result_fast`: a full result asks for nine windows and four centres, four of
+        // the windows the node's children; a slow one for four windows)
+        if l + 1 < self.top && l > a {
+          if let Some(id) = self.began[l + 1][0].pop() {
+            for x in nine_windows(e, l + 1, id) {
+              if x != NONE {
+                self.mark(l, x);
+              }
+            }
+            continue;
+          }
+          if let Some(id) = self.began[l + 1][1].pop() {
+            let ch = e.levels[l + 1].nodes[id as usize].ch;
+            for x in four_windows(e, l + 1, ch) {
+              if x != NONE {
+                self.mark(l, x);
+              }
+            }
+            continue;
+          }
         }
         if let Some(id) = self.todo[l].pop() {
           let n = &e.levels[l].nodes[id as usize];
@@ -457,6 +547,7 @@ impl Job {
       }
       self.todo = Vec::new();
       self.asked = Vec::new();
+      self.began = Vec::new();
       for k in self.kept.iter_mut() {
         k.rank();
       }
@@ -569,8 +660,10 @@ mod tests {
   use crate::{io::Grid, rule::Rule};
 
   /// A reclaim that keeps results keeps the nodes the last steps' computations asked the results of
-  /// (`Engine::asked`: the windows and centres between the quadtree's nodes), with their results;
-  /// the marks start again after it, and the universe steps on as the one that never reclaimed.
+  /// (the windows and centres between the quadtree's nodes, found again from the nodes whose
+  /// computations `Engine::asked` marks), with their results, and drops what older steps made
+  /// that nothing asked for since; the marks start again after it, and the universe steps on as
+  /// the one that never reclaimed.
   #[test]
   fn a_reclaim_keeps_what_the_last_steps_asked_for() {
     let rule = Rule::named("B3/S23").unwrap();
@@ -587,12 +680,17 @@ mod tests {
     let (mut root, mut level) = e.from_grid(&g);
     let (mut troot, mut tlevel) = twin.from_grid(&g);
     let (mut x, mut y, mut tx, mut ty) = (0i64, 0i64, 0i64, 0i64);
-    for _ in 0..3 {
+    // (more steps than the marks span; what the last five asked for is noted as they ask)
+    for i in 0..20 {
+      if i == 15 {
+        e.asks = Some(Vec::new());
+      }
       (root, level, x, y) = e.step_root_fast(root, level, x, y, 0).expect("a step");
       (troot, tlevel, tx, ty) = twin.step_root_fast(troot, tlevel, tx, ty, 0).expect("a step");
     }
-    let mut asked = Vec::new();
-    e.for_each_asked(|l, id| asked.push((l, id, e.levels[l].nodes[id as usize].res)));
+    let mut asked: Vec<(usize, u32, u32)> = e.asks.take().unwrap().into_iter().map(|(l, id)| (l, id, e.levels[l].nodes[id as usize].res)).collect();
+    asked.sort_unstable();
+    asked.dedup();
     assert!(asked.len() > 100, "{} nodes asked for", asked.len());
     let before = e.total_nodes();
     let (map, stats) = reclaim(&mut e, &[(level, root)], true);
@@ -604,7 +702,7 @@ mod tests {
       }
     }
     let mut after = 0;
-    e.for_each_asked(|_, _| after += 1);
+    e.for_each_began(|_, _, _| after += 1);
     assert_eq!(after, 0, "the marks of before the reclaim are of other IDs");
     // and on: the same state as the engine that kept everything
     root = map.node(level, root);

@@ -342,17 +342,22 @@ went on to 2^28 and stood still for the rest of its minute.)
 **Memo.** M is the set of nodes of the quadtree's levels with their memoized results. B(M) is
 the bytes of its arrays. A node's children and its results are nodes of M.
 
-**Roots.** The universe's root; the kept states (the origin, snapshots, the state kept for a
-lost device); and, when a step was given up, the nodes its last steps asked the results of.
+**Roots.** The universe's root and the kept states (the origin, snapshots, the state kept for a
+lost device).
 
 **Kept set.** K₀ is the closure of the roots under *child of*: the states themselves, kept
 whatever they take. Beyond it a node is kept for its *worth*, the work it saves:
 
 * the results (full and slow) of a node kept, and the four windows a slow result was made of;
-* the nodes the last steps asked the results of (sixteen steps at most), with their results.
+* the roots of the last steps (eight to sixteen of them), the nodes whose results their
+  computations began, and the nodes those computations asked the results of, with their results.
 
 Both are closed under *child of* again. Dropping any of it never changes a state; it costs the
-time of learning a dropped result again.
+time of learning a dropped result again. A computation of a full result asks for its node's nine
+windows (four of them its children) and the four centres made of their results, one of a slow
+result for four windows; the reclaim finds these again from the node, so the recursion marks a
+node once a computation (`Asked` in `cpu/hl.rs`), not every node it asks for. A given-up step is
+among the last steps: what it asked for is kept, and it goes on from where it was.
 
 **Order of worth.** A result of level l stands for 4^l cells over 2^(l−2) generations, and a
 level holds fewer nodes the higher it is. What is kept for its worth is taken from the highest
