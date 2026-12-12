@@ -394,6 +394,83 @@ fn tab_moves_the_focus_and_the_keys_of_its_place_go_to_it() {
   assert_ne!(app.view, v, "and over the universe they pan");
 }
 
+/// spec: frame.background
+#[test]
+fn what_runs_in_the_background_is_one_line_in_the_strip_with_a_spinner_and_how_long() {
+  use ghl::{Activity, EngineKind};
+  // the strip leaves the line its place, written by the renderer, at 1920 points and more; at
+  // 1920 it has the file's name's place, and shows the name while nothing runs
+  for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0)] {
+    let (mut hh, _rs) = harness(app_sized(w, h));
+    hh.run_steps(3);
+    let place = hh.state().out_slots.iter().find(|s| s.slot == ghl_ui::app::scene::Slot::Background).cloned();
+    let place = place.unwrap_or_else(|| panic!("the strip at {w} points has the line"));
+    assert!(place.rect.width() >= 260.0 && place.rect.max.y <= ghl_ui::layout::STRIP, "a line of its own in the strip: {:?}", place.rect);
+    let adv = hh.state().faces[1].glyph('0').expect("the digits in the atlas").advance;
+    assert!(place.rect.width() / adv >= 38.0, "room for 38 signs: {} points of {adv}", place.rect.width());
+    let a = &hh.state().app;
+    let (f, st) = a.frame();
+    let shown = a.dynamic(&f, &st).get(ghl_ui::app::scene::Slot::Background).map(str::to_string);
+    if a.layout.strip.file_name {
+      assert_eq!(shown, None, "at {w} points the name has its own place, and the line is empty while nothing runs");
+    } else {
+      assert_eq!(shown.as_deref(), Some(a.doc.name.as_str()), "at {w} points the line shows the file's name while nothing runs");
+    }
+    assert!(hh.query_by_label("What the engines are doing in the background").is_some(), "named for a screen reader, with its tooltip");
+  }
+  let mut app = app();
+  let mut st = app.session.status();
+  st.background.clear();
+  app.note_background(&st, 100.0);
+  assert_eq!(app.background_words(&st), None, "nothing runs: the line is empty");
+  // how long a work has run is the app's time since it was first noted
+  let since = Instant::now();
+  let note = |app: &mut ghl_ui::app::App, st: &ghl::live::Status| {
+    app.note_background(st, 100.0);
+    app.note_background(st, 112.0);
+  };
+  st.background = vec![Activity::Growing { urgency: 0.2 }, Activity::CompilingKernels { since, gates: Some(12_345) }];
+  note(&mut app, &st);
+  let line = app.background_words(&st).expect("a line while the kernels compile");
+  assert!(['◜', '◝', '◞', '◟'].iter().any(|&c| line.starts_with(c)), "a spinner first: {line}");
+  assert!(line.ends_with("compiling GPU kernels · 12 s"), "what, and how long: {line}");
+  // and the readout's state line says how large the network being compiled is
+  st.gpu = ghl::live::GpuState::Compiling;
+  assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling (12,345 gates)"));
+  st.background = vec![Activity::CompilingKernels { since, gates: None }];
+  assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling"), "a rule of no network: no gates to count");
+  st.background = vec![Activity::Growing { urgency: 0.2 }];
+  assert_eq!(app.background_words(&st), None, "the memo's tables grown ahead of need say nothing");
+  st.background = vec![Activity::Growing { urgency: 0.75 }];
+  assert!(app.background_words(&st).is_some_and(|l| l.ends_with("growing the memo's tables · 75 %")));
+  st.background = vec![Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::GpuSharedTile] }, Activity::Reclaiming { since, turns: 3 }];
+  app.note_background(&ghl::live::Status { background: Vec::new(), ..st.clone() }, 99.0);
+  note(&mut app, &st);
+  assert!(app.background_words(&st).is_some_and(|l| l.ends_with("reclaiming memory · part 3 · 12.0 s")), "what holds the generation back first");
+  st.background = vec![Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::GpuSharedTile] }];
+  app.note_background(&ghl::live::Status { background: Vec::new(), ..st.clone() }, 99.0);
+  note(&mut app, &st);
+  assert!(app.background_words(&st).is_some_and(|l| l.ends_with("racing shared-tile kernel · 12 s")));
+  st.background = vec![Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::GpuSharedTile, EngineKind::GpuMemo] }];
+  assert!(app.background_words(&st).is_some_and(|l| l.ends_with("racing 2 engines · 12 s")));
+  // every line fits its place: 38 signs of the numbers' face
+  for a in [
+    Activity::CompilingKernels { since, gates: Some(123_456) },
+    Activity::CatchingUp { since },
+    Activity::Reclaiming { since, turns: 12 },
+    Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::GpuMemoHost] },
+    Activity::Growing { urgency: 1.0 },
+  ] {
+    st.background = vec![a];
+    let l = app.background_words(&st).expect("a line");
+    assert!(l.chars().count() <= 38, "{l:?} is longer than its place");
+  }
+  // the spinner turns a quarter an eighth of a second
+  let first = app.background_words(&st).and_then(|l| l.chars().next());
+  app.note_background(&st, 112.125);
+  assert_ne!(app.background_words(&st).and_then(|l| l.chars().next()), first, "a quarter turn later");
+}
+
 /// spec: frame.status
 #[test]
 fn the_readouts_generation_is_the_frames_it_is_drawn_over() {

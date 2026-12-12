@@ -110,6 +110,69 @@ fn the_brackets_change_the_speed_along_powers_of_two() {
   assert!(words.state.contains("128 gen/s asked"), "the state line shows the speed asked: {}", words.state);
 }
 
+/// spec: run.speed
+#[test]
+fn at_two_generations_a_second_the_universe_plays_on_while_the_window_reads_it() {
+  let mut app = app();
+  for _ in 0..5 {
+    ch(&mut app, '[');
+  }
+  assert_eq!(app.asked, Asked::PerSecond(1), "five rungs down from 64: 2 a second");
+  press(&mut app, Key::Space);
+  // the app's clock driven as the window drives it: its own reads of the universe (the box of the
+  // live cells, four times a second) go on as they do on screen
+  let (g0, t0, base) = (app.session.frame().generation, Instant::now(), app.now);
+  while t0.elapsed() < Duration::from_secs(3) {
+    app.tick(base + t0.elapsed().as_secs_f64());
+    std::thread::sleep(Duration::from_millis(2));
+  }
+  assert!(app.bbox.is_some_and(|(_, at)| at > base + 2.0), "the window read the box of the live cells in the last second");
+  let g = app.session.frame().generation - g0;
+  assert!((4..=8).contains(&g), "some 6 generations in 3 s at 2 a second, the window reading all the while: {g}");
+  // and below one a second: half a generation a second, one every 2 s
+  ch(&mut app, '[');
+  ch(&mut app, '[');
+  assert_eq!(app.asked, Asked::PerSecond(-1));
+  let (g0, t0, base) = (app.session.frame().generation, Instant::now(), app.now);
+  while t0.elapsed() < Duration::from_secs(3) {
+    app.tick(base + t0.elapsed().as_secs_f64());
+    std::thread::sleep(Duration::from_millis(2));
+  }
+  let g = app.session.frame().generation - g0;
+  assert!((1..=2).contains(&g), "one or two generations in 3 s at half a generation a second: {g}");
+}
+
+/// spec: run.slow
+#[test]
+fn the_brackets_go_on_below_one_a_second_to_a_generation_every_sixteen_seconds_and_back() {
+  let mut app = app();
+  // from 64 a second, six rungs down to 1, then four more: 1/2, 1/4, 1/8, 1/16
+  for _ in 0..10 {
+    ch(&mut app, '[');
+  }
+  assert_eq!(app.asked, Asked::PerSecond(-4), "a generation every 16 s");
+  ch(&mut app, '[');
+  assert_eq!(app.asked, Asked::PerSecond(-4), "the slowest rung: [ goes no further");
+  let words = app.readout_words();
+  assert!(words.state.contains("1/16 gen/s asked"), "the state line says the fraction, not 0: {}", words.state);
+  assert!(words.run.iter().any(|l| l == "asked: 1/16 gen/s asked, a generation every 16 s"), "and the run's step the wait between two: {:?}", words.run);
+  ch(&mut app, ']');
+  assert_eq!(app.asked, Asked::PerSecond(-3));
+  assert!(app.readout_words().state.contains("1/8 gen/s asked"));
+  for _ in 0..9 {
+    ch(&mut app, ']');
+  }
+  assert_eq!(app.asked, Asked::PerSecond(6), "back up the same rungs to 64 a second");
+  assert!(app.readout_words().run.iter().any(|l| l == "asked: 64 gen/s asked"), "no wait said at a whole number a second");
+  // a session asked for a quarter a second is told so, not a rate rounded to a whole one
+  for _ in 0..8 {
+    ch(&mut app, '[');
+  }
+  assert_eq!(app.asked.speed(), ghl::live::Speed::PerSecond(0.25));
+  settle(&mut app);
+  assert_eq!(app.session.status().speed, ghl::live::Speed::PerSecond(0.25));
+}
+
 /// spec: run.max
 #[test]
 fn backslash_lets_go_of_the_ladder() {
@@ -215,7 +278,7 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
   common::e2e::click_button(&mut h, "Settings: engines");
   common::e2e::snapshot(&mut h, &rs, "settings_engines");
   let page = h.state().app.page(Section::Engines);
-  assert_eq!((page.len(), page[0].name.as_str(), &page[0].field), (1, LEAVE_ONE, &Field::Switch(false)));
+  assert_eq!((page.len(), page[0].name.as_str(), &page[0].field), (2, LEAVE_ONE, &Field::Switch(false)));
   for said in ["up to a quarter slower on 4 processors", "a sixteenth on 16", "the recursion alone loses nothing", "when a pattern is opened or read again"] {
     assert!(page[0].about.contains(said), "said in place: {said}: {}", page[0].about);
   }
@@ -248,6 +311,47 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
   // a program started with it on has it from its first session
   let started = App::new(AppConfig { size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
   assert_eq!(started.raised_cap, RaisedCap::LeaveOne, "from the first session of a program started with it on");
+}
+
+/// spec: run.memory
+#[test]
+fn the_memory_for_the_engines_results_is_chosen_in_the_settings_and_holds_at_once() {
+  use ghl_ui::{
+    app::{
+      pages::{Field, Section, Value, HOST_MEMORY},
+      App, AppConfig, SettingCmd,
+    },
+    settings::Settings,
+  };
+  let limit = |app: &App| app.session.with(|u| u.config().host_memory_limit);
+  // under Engines, the library's own as shipped, Golly's among the choices, what it costs said in place
+  let mut app = app();
+  let page = app.page(Section::Engines);
+  assert_eq!(page[1].name, HOST_MEMORY);
+  let Field::Choice { index, options } = &page[1].field else { panic!("a choice: {:?}", page[1].field) };
+  assert_eq!(options[*index], "8 GB, as shipped");
+  assert_eq!(options[0], "512 MB, as Golly has it");
+  for said in ["dropped", "made again", "more slowly", "less for other programs", "graphics card's memory has no setting", "from the next step"] {
+    assert!(page[1].about.contains(said), "said in place: {said}: {}", page[1].about);
+  }
+  assert_eq!(limit(&app), 8 << 30, "as shipped");
+  // chosen: in force in the universe open now, and in every one made after
+  app.apply(Command::Setting(SettingCmd::Set(Section::Engines, 1, Value::Index(1))));
+  assert_eq!(app.settings.engines.host_memory_mb, Some(1024));
+  assert_eq!(limit(&app), 1 << 30, "the universe open now has it from its next step");
+  app.apply(Command::value("file.soup", "64 B3/S23 7"));
+  assert_eq!(limit(&app), 1 << 30, "a universe opened after has it");
+  ch(&mut app, '.');
+  assert_eq!(settle(&mut app).generation, 1, "and steps");
+  // kept with the other settings: a program started with it has it from its first universe, and a
+  // file from before it has the library's own
+  let kept = Settings::from_json(&app.settings.to_json());
+  assert_eq!(kept.engines.host_memory_mb, Some(1024), "kept in the settings' file");
+  let started = App::new(AppConfig { size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
+  assert_eq!(limit(&started), 1 << 30, "from the first universe of a program started with it");
+  let mut old: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).expect("the settings as JSON");
+  assert!(old["engines"].as_object_mut().expect("the engines' settings").remove("host_memory_mb").is_some());
+  assert_eq!(Settings::from_json(&old.to_string()).engines.host_memory_mb, None, "a file without it: as shipped");
 }
 
 /// A soup of Life as RLE, `side` cells a side.

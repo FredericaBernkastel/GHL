@@ -118,9 +118,20 @@ pub struct EngineSettings {
   /// one processor left for drawing: the engines' raised threads are one fewer than the
   /// machine's logical processors ([`ghl::live::RaisedCap::LeaveOne`]); off, no cap
   pub leave_one: bool,
+  /// the most the engines' memo takes of the computer's memory, in MB (`run.memory`); `None`:
+  /// as the library ships it ([`ghl::Config::host_memory_limit`], 8 GB)
+  pub host_memory_mb: Option<u64>,
 }
 
+/// The limits of the engines' memo a person can choose, in MB: Golly's own default to the
+/// library's ([`EngineSettings::host_memory_mb`]).
+pub const HOST_MEMORY_MB: [u64; 5] = [512, 1024, 2048, 4096, 8192];
+
 impl EngineSettings {
+  /// The memo's limit in bytes under these settings, `shipped` where none is chosen.
+  pub fn host_memory(&self, shipped: u64) -> u64 {
+    self.host_memory_mb.map_or(shipped, |mb| mb << 20)
+  }
   /// The cap a session made under these settings is given ([`ghl::live::SessionConfig::raised_cap`]).
   pub fn raised_cap(&self) -> ghl::live::RaisedCap {
     if self.leave_one {

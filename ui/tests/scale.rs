@@ -263,6 +263,73 @@ fn zoomed_out_a_block_of_a_rule_of_many_states_is_the_mean_of_its_cells_colours(
   assert!(seen > 500, "blocks with live cells read: {seen}");
 }
 
+/// spec: scale.device
+#[test]
+fn a_zoomed_out_view_of_the_gpus_state_is_drawn_from_the_device_as_the_host_would_cut_it() {
+  // the view's cells, the counter's, given to a universe on the GPU of the window's device
+  let mut app = sized(research("presets/hutton32b_8bit_counter.rle"), 640.0, 360.0);
+  view(&mut app, Scale::Cells(2), 95, 98);
+  let mut off = Offscreen::new(&app, F16);
+  if off.info.device_type == wgpu::DeviceType::Cpu {
+    eprintln!("no GPU, skipping");
+    return;
+  }
+  let (pw, ph) = app.viewport_px();
+  let v = app.view.placed(pw, ph).view;
+  let all = ghl::Rect::new(v.x << v.level, v.y << v.level, (v.w as u64) << v.level, (v.h as u64) << v.level);
+  let cells = app.session.with(move |u| {
+    let mut out = vec![0u8; (all.w * all.h) as usize];
+    u.read_region(all, &mut out);
+    out
+  });
+  let ctx = ghl::GpuContext::from_device(off.device.clone(), off.queue.clone(), off.info.clone());
+  let config = ghl::Config { engines: ghl::Engines::Gpu, calibrate: false, regime: Some(ghl::Regime::PlainCells), detect_cycles: false, ..ghl::Config::default() };
+  let mut u = ghl::Universe::with_gpu(app.doc.rule.clone(), config, ctx.clone()).expect("the GPU's kernels");
+  u.load(&ghl::Pattern::Cells(ghl::Grid { w: all.w as usize, h: all.h as usize, cells }), (all.x, all.y)).expect("the cells load");
+  u.step(64);
+  assert!(u.holder().on_gpu(), "the GPU holds the state: {:?}", u.holder());
+  // the view's blocks reduced on the device, and the same blocks cut on the host
+  let pal = app.linear_palette();
+  let mut store = ghl::FrameStore::new(ctx).expect("a store of frames");
+  let blocks = ghl::Blocks { bx0: v.x, by0: v.y, level: v.level, nx: v.w, ny: v.h };
+  let gf = u.device_blocks(blocks, &mut store, Some(&pal[..])).expect("a frame of blocks on the device");
+  assert_eq!(gf.layout, ghl::FrameLayout::Blocks { colours: true });
+  let frame = |pixels: ghl::live::Pixels, gpu: Option<ghl::GpuFrame>, u: &ghl::Universe| {
+    std::sync::Arc::new(ghl::live::Frame {
+      seq: 1,
+      generation: u.generation(),
+      view: v,
+      pixels,
+      layers: Vec::new(),
+      holder: u.holder(),
+      render: std::time::Duration::ZERO,
+      at: std::time::Instant::now(),
+      gpu,
+      blend: None,
+    })
+  };
+  let on_device = frame(ghl::live::Pixels::Colours { live: Vec::new(), mean: Vec::new() }, Some(gf), &u);
+  let n = (v.w * v.h) as usize;
+  let (mut live, mut mean) = (vec![0u32; n], vec![0u32; n]);
+  u.colours(v.x, v.y, v.level, v.w as usize, v.h as usize, &pal, &mut live, &mut mean);
+  assert!(live.iter().filter(|&&c| c > 0).count() > 500, "a view with live blocks");
+  let cut = frame(ghl::live::Pixels::Colours { live, mean }, None, &u);
+  // each drawn by a renderer of its own, as the first frame it draws
+  let a = off.render_frame(&mut app, on_device);
+  let b = Offscreen::new(&app, F16).render_frame(&mut app, cut);
+  let mut lit = 0;
+  for y in 0..a.h {
+    for x in 0..a.w {
+      let (p, q) = (a.at(x, y), b.at(x, y));
+      for c in 0..3 {
+        assert!((p[c] - q[c]).abs() <= q[c] * 0.02 + 0.004, "pixel {x},{y}: {p:?} from the device, {q:?} cut on the host");
+      }
+      lit += usize::from(q[0] + q[1] + q[2] > 0.01);
+    }
+  }
+  assert!(lit > 500, "pixels lit: {lit}");
+}
+
 /// spec: scale.icons
 #[test]
 fn from_sixteen_pixels_a_cell_each_state_is_drawn_with_its_icon() {

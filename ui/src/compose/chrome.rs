@@ -25,7 +25,14 @@ use crate::{
 };
 
 /// The characters a slot's text is written with: the renderer finds each in egui's atlas.
-pub const CHARSET: &str = "0123456789,.×^ -+:/·abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+pub const CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·◜◝◞◟";
+
+/// What the line of the engines' background work says, where a person asks (its tooltip).
+pub const BACKGROUND_ABOUT: &str = "What the engines are doing in the background, and for how long. GPU kernels compiling: \
+the rule's programs for the graphics card are being built, up to a minute the first time a rule is seen and moments after \
+that; the universe plays on the processor meanwhile. Racing: another engine runs beside the one playing, to find out \
+whether it is faster; the one playing goes on. Reclaiming memory, catching up on new content: the generation stands \
+still while they last. Growing the memo's tables: the memory of results made larger before a step would have to.";
 
 /// A face of the slots: its glyphs in egui's atlas, at the build's scale.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -241,13 +248,14 @@ impl Build<'_> {
   }
 
   /// A slot for a number the renderer writes, `chars` digits wide.
-  fn slot(&mut self, ui: &mut Ui, slot: Slot, face: FaceId, chars: usize, color: Color32) {
+  fn slot(&mut self, ui: &mut Ui, slot: Slot, face: FaceId, chars: usize, color: Color32) -> Rect {
     let f = &self.out.faces[face as usize];
     let size = vec2(f.digits(chars), f.height);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
     let align = if matches!(slot, Slot::Generation) { Align::Min } else { Align::Max };
     self.out.slots.push(SlotPlace { slot, rect, face, color, align });
+    rect
   }
 
   // ---- the universe ---------------------------------------------------------------------
@@ -365,6 +373,15 @@ impl Build<'_> {
         ui.add_space(8.0);
         if s.layout.strip.file_name {
           ui.label(theme::job(&s.title, theme::mono(), Ink::ink2()));
+          ui.add_space(8.0);
+        }
+        // what the engines do in the background: a line the renderer writes at every frame,
+        // empty while nothing runs, so that it never has the strip built again
+        if s.layout.strip.background {
+          let chars = (crate::layout::BACKGROUND_W / self.out.faces[FaceId::Num as usize].digits(1)).floor() as usize;
+          let rect = self.slot(ui, Slot::Background, FaceId::Num, chars, Ink::ink2());
+          let r = ui.interact(rect, Id::unique("background"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
+          r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
           ui.add_space(8.0);
         }
         let field = s.layout.field;

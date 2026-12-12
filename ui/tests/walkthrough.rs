@@ -77,7 +77,20 @@ fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
   press(&mut app, Key::Enter);
   type_text(&mut app, "2^20");
   press(&mut app, Key::Enter);
-  let f = wait(&mut app, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 1 << 20).expect("the run reaches 2^20");
+  let f = wait(&mut app, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 1 << 20).unwrap_or_else(|| {
+    let f = app.session.frame();
+    let st = app.session.status();
+    panic!(
+      "the run reaches 2^20: at {} long {} playing {} asked {:?} holder {:?} rate {:.3e} msg {:?}",
+      f.generation,
+      app.long.is_some(),
+      app.playing,
+      app.asked,
+      st.holder,
+      st.rate,
+      app.message.as_ref().map(|m| m.text())
+    )
+  });
   assert_eq!(f.generation, 1_048_576);
   std::thread::sleep(Duration::from_millis(100));
   assert_eq!(generation(&mut app), 1_048_576, "and stops there");
