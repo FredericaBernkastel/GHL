@@ -1,0 +1,144 @@
+# bench-ui's suite (research/tools/bench_ui.py suite --write): id, family, rule, pattern, the rule's patterns known
+c001	life-like	B0124/S025	golly/Patterns/Life-Like/mortality.rle	1
+c002	life-like	B013468/S023	golly/Patterns/Life-Like/waffle-rake.rle	1
+c003	life-like	B013568/S01	golly/Patterns/Life-Like/p168-knightship.rle	1
+c004	life-like	B017/S01	golly/Patterns/Life-Like/binary-counter-and-iterated-log-gun.rle	1
+c005	life-like	B02346/S023	golly/Patterns/Life-Like/knightwise-linear-replicator.rle	1
+c006	life-like	B026/S1	golly/Patterns/Life-Like/b026s1-unidimensional-spaceships.rle	1
+c007	life-like	B13/S024V	golly/Patterns/Other-Rules/fredkin-neumann.rle	1
+c008	life-like	B13/S13V	golly/Patterns/Other-Rules/replicator-neumann.rle	1
+c009	life-like	B135/S0246H	golly/Patterns/Other-Rules/fredkin-hexagonal.rle	1
+c010	life-like	B135/S135H	golly/Patterns/Other-Rules/replicator-hexagonal.rle	1
+c011	life-like	B1357/S02468	golly/Patterns/Life-Like/fredkin.rle	1
+c012	life-like	B1357/S1357	golly/Patterns/Life-Like/replicator.rle	1
+c013	life-like	B2/S23V	golly/Patterns/Other-Rules/von-neumann-merge.rle	1
+c014	life-like	B3/S23	golly/Patterns/Life/Oscillators/oscillator-stamp-collection-31January2023.rle	187
+c015	life-like	B3/S23	golly/Patterns/Life/Signal-Circuitry/high-bandwidth-telegraph.rle.gz	187
+c016	life-like	B3/S23	golly/Patterns/HashLife/Constructions/demonoid-c512-hashlife-friendly.mc.gz	187
+c017	life-like	B3/S23	golly/Patterns/Life/Miscellaneous/ordovician-radiation.rle	187
+c018	life-like	B3/S23	golly/Patterns/HashLife/Metacell/metapixel-p216-gun.mc.gz	187
+c019	life-like	B3/S23	golly/Patterns/Life/Spaceships/c4-diagonal.rle	187
+c020	life-like	B3/S23	golly/Patterns/Life/Guns/7-in-a-row-Cordership-V-gun.rle	187
+c021	life-like	B3/S23	golly/Patterns/Life/Breeders/slide-breeder.rle	187
+c022	life-like	B3/S45678	golly/Patterns/Life-Like/coral.rle	1
+c023	life-like	B34/S34	golly/Patterns/Life-Like/34-oscillators.rle	1
+c024	life-like	B345/S5	golly/Patterns/Life-Like/white-whale.rle	1
+c025	life-like	B34568/S15678	golly/Patterns/Life-Like/spiral-growth.rle	1
+c026	life-like	B3457/S4568	golly/Patterns/Life-Like/gems-c5648-spaceship.rle	1
+c027	life-like	B3578/S23	golly/Patterns/Life-Like/b3578s23-failed-2d-replicator.rle	2
+c028	life-like	B3578/S23	golly/Patterns/Life-Like/b3578s23-2d-replicator.rle	2
+c029	life-like	B36/S23	golly/Patterns/Life-Like/highlife-c98o-spaceship-p1728-gun.rle	2
+c030	life-like	B36/S23	golly/Patterns/Life-Like/HighLife-replicator-spaceship.rle	2
+c031	life-like	B36/S245	golly/Patterns/Life-Like/sqrt-replicator.rle	1
+c032	life-like	B3678/S34678	golly/Patterns/Life-Like/Day-and-Night-gun-and-antigun.rle	1
+c033	life-like	B368/S245	golly/Patterns/Life-Like/Morley/enterprise-gun.rle	3
+c034	life-like	B368/S245	golly/Patterns/Life-Like/Morley/breeder2.rle	3
+c035	life-like	B368/S245	golly/Patterns/Life-Like/Morley/growing-ship.rle	3
+c036	life-like	B37/S23	golly/Patterns/Life-Like/drylife-p480-rake-gun.rle	1
+c037	life-like	B38/S23	golly/Patterns/Life-Like/pedestrian-life-oblique-rake-gun.rle	1
+c038	table	Banks-I	golly/Patterns/Self-Rep/Banks/Banks-I-demo.rle	2
+c039	table	Banks-I	golly@8d113b24/Patterns/Self-Rep/Banks/Banks-I-demo.rle	2
+c040	table	Banks-II	golly/Patterns/Self-Rep/Banks/Banks-II-demo.rle	1
+c041	table	Banks-III	golly/Patterns/Self-Rep/Banks/Banks-III-demo.rle	2
+c042	table	Banks-III	golly@8d113b24/Patterns/Self-Rep/Banks/Banks-III-demo.rle	2
+c043	table	Banks-IV	golly/Patterns/Self-Rep/Banks/Banks-IV-constructor.rle.gz	2
+c044	table	Banks-IV	golly/Patterns/Self-Rep/Banks/Banks-IV-demo.rle	2
+c045	table	Blocks_and_Walls	ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Block Mover.rle	5
+c046	table	Blocks_and_Walls	ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Omniperiodicity.rle	5
+c047	table	Blocks_and_Walls	ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Generic Detector.rle	5
+c048	table	Blocks_and_Walls	ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/RudimentaryHeadDetector.rle	5
+c049	table	Blocks_and_Walls	ruletablerepository/downloads/Blocks_and_Walls_wconradwalden.zip/Blocks_and_Walls_wconradwalden/Evade Blocker.rle	5
+c050	table	Byl-Loop	golly/Patterns/Loops/Byl-Loop.rle	1
+c051	table	Chou-Reggia-1	golly/Patterns/Loops/Chou-Reggia-Loop-1.rle	1
+c052	table	Chou-Reggia-2	golly/Patterns/Loops/Chou-Reggia-Loop-2.rle	1
+c053	table	Circle	golly/Patterns/Other-Rules/circle-generator.rle	1
+c054	table	Codd	golly/Patterns/Self-Rep/Codd/decoder-4bit-demo.rle.gz	17
+c055	table	Codd	golly/Patterns/Self-Rep/Codd/golly-constructor.rle.gz	17
+c056	table	Codd	golly/Patterns/Self-Rep/Codd/echo-switch-demo.rle	17
+c057	table	Codd	golly/Patterns/Self-Rep/Codd/tape-reader-demo.rle	17
+c058	table	Codd	golly/Patterns/Self-Rep/Codd/crossover-unidir-demo.rle	17
+c059	table	Codd	golly/Patterns/Self-Rep/Codd/echo-discriminator.rle	17
+c060	table	Codd	golly/Patterns/Self-Rep/Codd/sheathing-problems.rle	17
+c061	table	Codd	golly/Patterns/Self-Rep/Codd/construction-arm-demo.rle	17
+c062	table	Codd2	golly/Patterns/Self-Rep/Codd/Goucher-replicator.mc.gz	1
+c063	table	Devore	golly/Patterns/Self-Rep/Devore/Devore-rep.rle	4
+c064	table	Devore	golly/Patterns/Self-Rep/Devore/Devore-body.rle	4
+c065	table	Devore	golly/Patterns/Self-Rep/Devore/crossover.rle	4
+c066	table	Devore	golly/Patterns/Self-Rep/Devore/discriminator.rle	4
+c067	table	Evoloop	golly/Patterns/Loops/Evoloop.rle	1
+c068	table	Evoloop-finite	golly/Patterns/Loops/Evoloop-finite.rle	1
+c069	table	HPP	golly/Patterns/Other-Rules/HPP-demo.rle	2
+c070	table	HPP	golly/Patterns/Other-Rules/HPP-demo-small.rle	2
+c071	table	Langtons-Loops	golly/Patterns/Loops/Langtons-Loops.rle	1
+c072	table	LifeHistory	ruletablerepository/downloads/LifeHistoryRules.zip/LifeHistoryRules/Herschel-conduits.rle	2
+c073	table	LifeHistory	golly/Patterns/Life/Syntheses/two-glider-collisions-lh.rle	2
+c074	table	Perrier	golly/Patterns/Loops/Perrier-Parenthesis-Checker.rle	2
+c075	table	Perrier	golly/Patterns/Loops/Perrier-Loop.rle	2
+c076	table	SDSR-Loop	golly/Patterns/Loops/SDSR-Loop.rle	1
+c077	table	Tempesti	golly/Patterns/Loops/Tempesti-Loop.rle	1
+c078	table	WireWorld	golly/Patterns/WireWorld/primes.mc	1
+c079	table	WireWorldMarked	ruletablerepository/downloads/WireWorldMarked.zip/MarkedPrimesComputer.rle	1
+c080	table	Worm-1040512	golly/Patterns/Patersons-Worms/worm-1040512.rle	1
+c081	table	Worm-1042015	golly/Patterns/Patersons-Worms/worm-1042015.rle	1
+c082	table	Worm-1042020	golly/Patterns/Patersons-Worms/worm-1042020.rle	1
+c083	table	Worm-1252121	golly/Patterns/Patersons-Worms/worm-1252121.rle	1
+c084	table	Worm-1525115	golly/Patterns/Patersons-Worms/worm-1525115.rle	1
+c085	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder3.rle	17
+c086	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator2.rle	17
+c087	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerTranslator.rle	17
+c088	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerBuilder2.rle	17
+c089	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3test.rle	17
+c090	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator7.rle	17
+c091	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3HaymanizerReplicator1.rle	17
+c092	table	WWEJ3	ruletablerepository/downloads/WWEJ3.zip/WWEJ3stuff.rle	17
+c093	tree	AbsoluteTurmite_0N21S10E00S01W11N2	golly/Patterns/Turmites/AlienCounter.rle	1
+c094	tree	AbsoluteTurmite_0S11W11E21S21W00N0	golly/Patterns/Turmites/Perfectionist.rle	1
+c095	tree	AbsoluteTurmite_1N10S11S30N21W01N11S20E1	golly/Patterns/Turmites/Highway2074575.rle	1
+c096	tree	Ed-rep	golly/Patterns/Other-Rules/Ed-rep.rle	1
+c097	tree	Langtons-Ant	golly/Patterns/Other-Rules/golly-ants.rle	2
+c098	tree	Langtons-Ant	golly/Patterns/Other-Rules/Langtons-Ant.rle	2
+c099	tree	LangtonsAnt_LLRR	golly/Patterns/Turmites/LangtonsAnt_LLRR.rle	1
+c100	tree	LifeOnTheEdge	golly/Patterns/Other-Rules/life-on-the-edge.rle	1
+c101	tree	LifeOnTheSlope	golly/Patterns/Other-Rules/life-on-the-slope.rle	1
+c102	tree	SMOSMOSMOSMOS_Rule	golly/Patterns/Other-Rules/smosmosmosmos.rle	1
+c103	tree	SoManyShips2	golly/Patterns/Other-Rules/so-many-ships-2.rle	1
+c104	tree	TriRep	golly/Patterns/Other-Rules/triangular-replicator-turmite.rle	1
+c105	tree	TriTurmite_120010	golly/Patterns/Turmites/TriangularAnt_period92.rle	2
+c106	tree	TriTurmite_120010	golly/Patterns/Turmites/TriangularLangtonsAnt.rle	2
+c107	tree	Turmite_1202822111121111812a0281282	golly/Patterns/Turmites/Extinction.rle	1
+c108	tree	Turmite_121181121020	golly/Patterns/Turmites/WormTrails.rle	1
+c109	tree	Turmite_180121020081	golly/Patterns/Turmites/ComputerArt.rle	1
+c110	tree	Turmite_181181121010	golly/Patterns/Turmites/FibonacciSpiral.rle	1
+c111	tree	Turmite_611000000000000000000126000000000000000000142422582612000000313042183223313144245346243124284314000000000143125285315000000000343126286316000000000	golly/Patterns/Turmites/DragonCurve.rle	1
+c112	von Neumann	Hutton32	hutton32-computer/misc/deprecated stuff.rle	17
+c113	von Neumann	Hutton32	hutton32-computer/16x16 movie/16x16 movie.mc	17
+c114	von Neumann	Hutton32	presets/hutton32_8bit_counter_old.rle	17
+c115	von Neumann	Hutton32	hutton32-computer/misc/weird designs/cpu.mc	17
+c116	von Neumann	Hutton32	golly/Patterns/Self-Rep/JvN/Boustrophedon-replicator.rle	17
+c117	von Neumann	Hutton32	hutton32-computer/misc/squares.rle	17
+c118	von Neumann	Hutton32	hutton32-computer/misc/weird designs/cpu-2.mc	17
+c119	von Neumann	Hutton32	golly/Patterns/Self-Rep/JvN/Hutton-replicator.rle	17
+c120	von Neumann	Hutton32b	hutton32-computer/32x32 movie/32x32 movie.mc	14
+c121	von Neumann	Hutton32b	presets/hutton32b_8bit_counter.rle	14
+c122	von Neumann	Hutton32b	misc/extra/lotr1.ANSI-1M.rle	14
+c123	von Neumann	Hutton32b	hutton32-computer/misc/Segmented ROM (256k).mc	14
+c124	von Neumann	Hutton32b	hutton32-computer/component-basis.rle	14
+c125	von Neumann	Hutton32b	misc/extra/lotr1.PPMd-244K.rle	14
+c126	von Neumann	Hutton32b	hutton32-computer/advanced counter v2 (synchronous ver.).rle	14
+c127	von Neumann	Hutton32b	hutton32-computer/misc/serial display (32x32).mc	14
+c128	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/sphinx-spark.mc.gz	10
+c129	von Neumann	JvN29	hutton32-computer/misc/weird designs/serial-parallel.mc	10
+c130	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/sphinx-midpoint.mc.gz	10
+c131	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/JvN-loop-replicator.rle.gz	10
+c132	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/partial-constructor.mc.gz	10
+c133	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/sphinx.mc.gz	10
+c134	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/small-JvN-self-replicator.rle	10
+c135	von Neumann	JvN29	golly/Patterns/Self-Rep/JvN/read-arm-demo.rle	10
+c136	von Neumann	Nobili32	golly/Patterns/Self-Rep/JvN/NP-mutation.rle.gz	8
+c137	von Neumann	Nobili32	hutton32-computer/misc/weird designs/xor.mc	8
+c138	von Neumann	Nobili32	golly/Patterns/Self-Rep/JvN/NP-replicator.rle.gz	8
+c139	von Neumann	Nobili32	hutton32-computer/misc/weird designs/4bit.mc	8
+c140	von Neumann	Nobili32	golly/Patterns/Self-Rep/JvN/codon4-auto-retract.rle	8
+c141	von Neumann	Nobili32	golly/Patterns/Self-Rep/JvN/codon5-auto-retract.rle	8
+c142	von Neumann	Nobili32	golly/Patterns/Self-Rep/JvN/N-compressed-replicator.rle	8
+c143	von Neumann	Nobili32	golly/Patterns/Self-Rep/JvN/construction-arm-demo.rle	8
