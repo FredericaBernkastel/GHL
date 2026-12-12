@@ -661,7 +661,7 @@ pub(super) fn crowded(limit: u64, kept: u64, least: f64) -> bool {
 fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source>, sh: Arc<Shared>) {
   let fail = |sh: &Shared, why: String| {
     if tracing() {
-      eprintln!("{:10.3} trial: the challenger gives up: {why}", trace_ms());
+      crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: the challenger gives up: {why}"));
     }
     sh.failed.store(true, SeqCst);
   };
@@ -751,8 +751,9 @@ fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source
   }
   // (its handicap: the time the copy took to become its own)
   sh.busy.fetch_add(t0.elapsed().as_nanos() as u64, SeqCst);
+  crate::trace::part(crate::trace::Part::Conversion, t0.elapsed());
   if tracing() {
-    eprintln!("{:10.3} trial: the challenger took the state of generation {f} ({blocks} blocks of 64x64) in {:.3} ms", trace_ms(), t0.elapsed().as_secs_f64() * 1e3);
+    crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: the challenger took the state of generation {f} ({blocks} blocks of 64x64) in {:.3} ms", t0.elapsed().as_secs_f64() * 1e3));
   }
   let mut at = f;
   sh.at.store(at, SeqCst);
@@ -818,7 +819,7 @@ fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source
             // whenever its 5 ms ended before the king's stride did:
             // research/logs/2026-12-12/bench-ui/v5-c006-1 to 5.)
             if tracing() {
-              eprintln!("{:10.3} trial: the challenger stands at {}: the GPU's grid outgrew a run of strides", trace_ms(), at + ran);
+              crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: the challenger stands at {}: the GPU's grid outgrew a run of strides", at + ran));
             }
             spent = true;
             sh.spent.store(true, SeqCst);
@@ -1283,7 +1284,7 @@ fn flight_reclaim(h: &mut Hold, sh: &Shared) -> bool {
   let limit = h.p.memory_limit;
   let begin = |h: &Hold, keep_results: bool| {
     if tracing() {
-      eprintln!("{:10.3} flight: reclaim begins (results {}): {} bytes held, {} nodes", trace_ms(), if keep_results { "kept" } else { "dropped" }, h.e.memory_bytes(), h.e.total_nodes());
+      crate::trace::line(crate::trace::TraceKind::Reclaim, format!("flight: reclaim begins (results {}): {} bytes held, {} nodes", if keep_results { "kept" } else { "dropped" }, h.e.memory_bytes(), h.e.total_nodes()));
     }
     ReclaimJob { job: reclaim::Job::new(&h.e, &reclaim_roots(&h.root, &h.marks), keep_results, false).budget(keep_most(limit, h.p.memory.least_room)), keep_results, began: Instant::now(), spent: Duration::ZERO, turns: 0 }
   };
@@ -1309,6 +1310,7 @@ fn flight_reclaim(h: &mut Hold, sh: &Shared) -> bool {
       let t = Instant::now();
       let done = rj.job.run(&mut h.e, Some(t + Duration::from_millis(2)));
       rj.spent += t.elapsed();
+      crate::trace::part(crate::trace::Part::Reclaim, t.elapsed());
       rj.turns += 1;
       if let Some(done) = done {
         break done;
@@ -1323,7 +1325,7 @@ fn flight_reclaim(h: &mut Hold, sh: &Shared) -> bool {
     let map_bytes = map.bytes();
     reclaim::drop_later(map, map_bytes);
     if tracing() {
-      eprintln!("{:10.3} flight: reclaim done (results {}): {:.3} ms in {} parts, nodes {} -> {}, {} bytes kept", trace_ms(), if rj.keep_results { "kept" } else { "dropped" }, rj.spent.as_secs_f64() * 1e3, rj.turns, stats.nodes_before, stats.nodes_after, h.e.memory_bytes());
+      crate::trace::line(crate::trace::TraceKind::Reclaim, format!("flight: reclaim done (results {}): {:.3} ms in {} parts, nodes {} -> {}, {} bytes kept", if rj.keep_results { "kept" } else { "dropped" }, rj.spent.as_secs_f64() * 1e3, rj.turns, stats.nodes_before, stats.nodes_after, h.e.memory_bytes()));
     }
     if rj.keep_results && crowded(limit, h.e.memory_bytes(), h.p.memory.least_room) {
       // the results keep too much alive: a pass that drops them as well (and what a step costs
@@ -1401,10 +1403,11 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
       let (id, level, x, y) = h.e.root_from_blocks(nodes, p.align);
       h.root = grown(&mut h.e, Root { id, level, x, y }, p.min_level);
       sh.busy.fetch_add(t0.elapsed().as_nanos() as u64, SeqCst);
+      crate::trace::part(crate::trace::Part::Conversion, t0.elapsed());
       sh.at.store(f, SeqCst);
       sh.running.store(true, SeqCst);
       if tracing() {
-        eprintln!("{:10.3} trial: the recursion took the state of generation {f} ({blocks} blocks of 64x64) in {:.3} ms", trace_ms(), t0.elapsed().as_secs_f64() * 1e3);
+        crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: the recursion took the state of generation {f} ({blocks} blocks of 64x64) in {:.3} ms", t0.elapsed().as_secs_f64() * 1e3));
       }
     }
     if sh.failed.load(SeqCst) {
@@ -1426,9 +1429,10 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
         let t0 = Instant::now();
         let rows = flight_copy(h, &sh, &ask);
         let took = t0.elapsed();
+        crate::trace::part(crate::trace::Part::Copy, took);
         sh.busy.fetch_add(took.as_nanos() as u64, SeqCst);
         if tracing() {
-          eprintln!("{:10.3} flight: the copy for a trial at generation {at}: {} in {:.3} ms", trace_ms(), rows.as_ref().map_or_else(|why| why.0.to_string(), |r| format!("{} blocks", r.pos.len())), took.as_secs_f64() * 1e3);
+          crate::trace::line(crate::trace::TraceKind::Flight, format!("flight: the copy for a trial at generation {at}: {} in {:.3} ms", rows.as_ref().map_or_else(|why| why.0.to_string(), |r| format!("{} blocks", r.pos.len())), took.as_secs_f64() * 1e3));
         }
         *sh.copied.lock().unwrap() = Some(Copied { at, busy: sh.busy.load(SeqCst), rows: rows.map_err(|why| why.1), took });
         sh.wake();
@@ -1600,9 +1604,8 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
           sh.cancel.store(false, SeqCst);
         }
         if (tracing() && took >= Duration::from_millis(20)) || trace_steps() {
-          eprintln!(
-            "{:10.3} flight: 2^{k} generations to {at} in {:.3} ms{}; next 2^{}; {} MB, {} nodes, {} reclaims",
-            trace_ms(),
+          let text = format!(
+            "flight: 2^{k} generations to {at} in {:.3} ms{}; next 2^{}; {} MB, {} nodes, {} reclaims",
             took.as_secs_f64() * 1e3,
             if plain { "" } else { " (not judged)" },
             h.climb.k,
@@ -1610,18 +1613,24 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
             h.e.total_nodes(),
             sh.reclaims.load(SeqCst)
           );
+          if trace_steps() && !crate::trace::printing() {
+            // (`GHL_TRACE_STEPS` prints its lines without `GHL_TRACE`)
+            eprintln!("{:10.3} {text}", trace_ms());
+          }
+          crate::trace::line_with(crate::trace::TraceKind::Flight, Some(took), Some(at), text);
         }
         drop(guard);
         sh.finish_first(at);
       }
       StepEnd::Over => {
         h.climb.gave_up(took);
+        crate::trace::part(crate::trace::Part::StepChange, took);
         sh.over.store(0, SeqCst);
         if !sh.hold.load(SeqCst) && !sh.stop.load(SeqCst) {
           sh.cancel.store(false, SeqCst);
         }
         if tracing() {
-          eprintln!("{:10.3} flight: a step of 2^{k} given up after {:.3} ms; next 2^{}", trace_ms(), took.as_secs_f64() * 1e3, h.climb.k);
+          crate::trace::line(crate::trace::TraceKind::Flight, format!("flight: a step of 2^{k} given up after {:.3} ms; next 2^{}", took.as_secs_f64() * 1e3, h.climb.k));
         }
       }
       StepEnd::Left => {
@@ -1837,7 +1846,7 @@ impl Core {
   /// The king [2]: whoever holds the state (the recursion where neither plain cells nor the GPU
   /// do), or the engine a fixed regime names.
   pub(crate) fn king(&self) -> EngineKind {
-    match self.config.regime {
+    match self.regime() {
       Some(Regime::HostRecursion) => return EngineKind::Host,
       Some(Regime::PlainCells) => return EngineKind::HostCells,
       _ => {}
@@ -1887,7 +1896,8 @@ impl Core {
       let sh = Shared::new(self.interrupt.clone());
       let slot: Arc<Mutex<Option<Box<Hold>>>> = Arc::new(Mutex::new(None));
       let (slot2, sh2) = (slot.clone(), sh.clone());
-      worker.tx.send(Box::new(move || flight_main(slot2, sh2))).expect("a thread of the pool");
+      // (the flight adds its parts to the universe's account: `trace::carried`)
+      worker.tx.send(crate::trace::carried(Box::new(move || flight_main(slot2, sh2)))).expect("a thread of the pool");
       self.race.flight = Some(Flight { sh, slot, worker, out: false, king, seen: (0, 0) });
     }
     let floor_lut = self.config.tuning.lookups.floor_lut;
@@ -2010,7 +2020,7 @@ impl Core {
     }
     let dt = t0.elapsed();
     if tracing() && dt > RACE_SLICE {
-      eprintln!("{:10.3} flight: home after {:.3} ms, at generation {at}", trace_ms(), dt.as_secs_f64() * 1e3);
+      crate::trace::line(crate::trace::TraceKind::Flight, format!("flight: home after {:.3} ms, at generation {at}", dt.as_secs_f64() * 1e3));
     }
     self.races.longest_hold = self.races.longest_hold.max(dt);
   }
@@ -2056,7 +2066,7 @@ impl Core {
       #[cfg(feature = "gpu")]
       Eng::Gpu(mut g) => {
         if let Some(err) = sh.error.lock().unwrap().take() {
-          eprintln!("ghl: GPU engine disabled after an error: {err}");
+          crate::trace::warn(format!("ghl: GPU engine disabled after an error: {err}"));
           self.gpu_error = Some(err);
           self.sched.racer = crate::sched::Racer::new(&[Regime::HostRecursion]);
           return;
@@ -2085,7 +2095,7 @@ impl Core {
           self.lane_home(eng, &l.sh, false);
         }
         if tracing() {
-          eprintln!("{:10.3} trial: the engine of {:?} is back", trace_ms(), l.kind);
+          crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: the engine of {:?} is back", l.kind));
         }
         self.race.pool.give_back(l.worker);
       } else {
@@ -2104,7 +2114,7 @@ impl Core {
         self.race.retiring.push(l);
       }
       if tracing() {
-        eprintln!("{:10.3} trial: ended from outside after {:.3} s", trace_ms(), t.began.elapsed().as_secs_f64());
+        crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: ended from outside after {:.3} s", t.began.elapsed().as_secs_f64()));
       }
       self.copy_unasked();
     }
@@ -2125,7 +2135,7 @@ impl Core {
     self.race_stop();
     self.reap(true);
     if tracing() {
-      eprintln!("{:10.3} race: every engine is home after {:.3} ms", trace_ms(), t0.elapsed().as_secs_f64() * 1e3);
+      crate::trace::line(crate::trace::TraceKind::Race, format!("race: every engine is home after {:.3} ms", t0.elapsed().as_secs_f64() * 1e3));
     }
   }
 
@@ -2249,7 +2259,7 @@ impl Core {
   /// The engine whose trial is due, if one may begin: none is in progress, every engine is
   /// home, and the caller lets it race.
   fn trial_due(&self, king: EngineKind, now: Instant) -> Option<EngineKind> {
-    if self.race.trial.is_some() || !self.race.retiring.is_empty() || self.config.regime.is_some() {
+    if self.race.trial.is_some() || !self.race.retiring.is_empty() || self.regime().is_some() {
       return None;
     }
     // (`GHL_NO_CHASE`: the king stays, for measurements without trials)
@@ -2347,7 +2357,7 @@ impl Core {
     let t0 = Instant::now();
     let trial = |copy: Copying, f: u64| Trial { x, king, f, began: t0, copy, lane: None, ran_from: None, king_busy: Duration::ZERO, king_busy0: 0, king_landings: 0, spent: Duration::ZERO, spawned: None, copy_took: Duration::ZERO };
     if tracing() {
-      eprintln!("{:10.3} trial: {x:?} against {king:?} from generation {}", trace_ms(), self.generation);
+      crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {x:?} against {king:?} from generation {}", self.generation));
     }
     match king {
       EngineKind::HostCells => {
@@ -2399,6 +2409,7 @@ impl Core {
       t.spent += dt;
     }
     self.races.longest_hold = self.races.longest_hold.max(dt);
+    crate::trace::part(crate::trace::Part::Copy, dt);
   }
 
   /// The copy is complete: the challenger leaves the universe with its engine, for a thread of
@@ -2417,7 +2428,9 @@ impl Core {
     let src = Arc::new(Source { frozen: Mutex::new(Some(frozen)), rows: OnceLock::new(), planes, keep: self.race.buffers.clone() });
     let aim = self.race.aim.max(f);
     if x == EngineKind::Host {
-      if self.rule.alternates() && f % 2 == 1 {
+      // (the recursion is out already, as the king: the trial is moot, and a second launch would
+      // lose the engine it flies with)
+      if self.rule.alternates() && f % 2 == 1 || self.host_out() {
         // (the recursion steps an alternating rule from even generations)
         self.race.trial = None;
         self.trial_rests(x, Duration::ZERO, Ended::Missed, copy);
@@ -2461,7 +2474,7 @@ impl Core {
     let slot = Arc::new(Mutex::new(Some(eng)));
     let worker = self.race.pool.take();
     let (slot2, sh2) = (slot.clone(), sh.clone());
-    worker.tx.send(Box::new(move || linear_main(slot2, p, f, src, sh2))).expect("a thread of the pool");
+    worker.tx.send(crate::trace::carried(Box::new(move || linear_main(slot2, p, f, src, sh2)))).expect("a thread of the pool");
     if let Some(t) = self.race.trial.as_mut() {
       t.lane = Some(Lane { kind: x, sh, slot, worker });
     }
@@ -2680,7 +2693,7 @@ impl Core {
     t.spent += t0.elapsed();
     if (landed || over) && a_x >= a_k && ran_x > 0 && rate_x >= (1.0 + tt.margin) * rate_k {
       if tracing() {
-        eprintln!("{:10.3} trial: {x:?} stands at {a_x} with {king:?} at {a_k}: {:.3e} generations a second against {:.3e}", trace_ms(), rate_x * 1e9, rate_k * 1e9);
+        crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {x:?} stands at {a_x} with {king:?} at {a_k}: {:.3e} generations a second against {:.3e}", rate_x * 1e9, rate_k * 1e9));
       }
       return self.trial_won(rep);
     }
@@ -2699,7 +2712,7 @@ impl Core {
     let Some(t) = self.race.trial.take() else { return };
     let took = t.ran_from.map_or(Duration::ZERO, |f| f.elapsed());
     if tracing() {
-      eprintln!("{:10.3} trial: {:?} lost against {:?} after {:.3} s: {why}", trace_ms(), t.x, t.king, took.as_secs_f64());
+      crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {:?} lost against {:?} after {:.3} s: {why}", t.x, t.king, took.as_secs_f64()));
     }
     if t.ran_from.is_some() {
       self.races.held += 1;
@@ -2856,9 +2869,10 @@ impl Core {
       self.race.pace_k = log2_floor(fit.max(1)).min(30);
     }
     if tracing() {
-      eprintln!("{:10.3} trial: {:?} is king in place of {:?} at generation {at}, {:.3} s after generation {} (handed over in {:.3} ms)", trace_ms(), t.x, t.king, t.began.elapsed().as_secs_f64(), t.f, ts.elapsed().as_secs_f64() * 1e3);
+      crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {:?} is king in place of {:?} at generation {at}, {:.3} s after generation {} (handed over in {:.3} ms)", t.x, t.king, t.began.elapsed().as_secs_f64(), t.f, ts.elapsed().as_secs_f64() * 1e3));
     }
     self.races.longest_hold = self.races.longest_hold.max(ts.elapsed());
+    crate::trace::part(crate::trace::Part::Conversion, ts.elapsed());
     true
   }
 
@@ -2881,7 +2895,7 @@ impl Core {
   fn king_stride(&mut self, king: EngineKind, gens: u64, aim: u64, hub: &Hub) -> (StepReport, bool) {
     let g0 = self.generation;
     self.trial_aim(g0, gens, aim);
-    if self.config.regime.is_none() && self.race.trial.is_none() {
+    if self.regime().is_none() && self.race.trial.is_none() {
       // a trial that is due begins with the stride: its challenger runs beside it, from here
       if let Some(x) = self.trial_due(king, Instant::now()) {
         self.trial_start(x, king);
@@ -2901,7 +2915,7 @@ impl Core {
       self.race.cap_until = Some((Instant::now(), wait));
     }
     let mut ours = self.trial_stride_over(rep.wall);
-    if self.config.regime.is_none() && self.race.trial.is_some() && self.trial_judge(&mut rep) {
+    if self.regime().is_none() && self.race.trial.is_some() && self.trial_judge(&mut rep) {
       rep.interrupted = rep.generations < gens;
       ours = true;
     }
@@ -2940,7 +2954,7 @@ impl Core {
       self.race_in_stride(gens, hub)
     } else {
       let king = self.king();
-      if king == EngineKind::Host && gens < 1 << MIN_STEP && self.config.regime.is_none() {
+      if king == EngineKind::Host && gens < 1 << MIN_STEP && self.regime().is_none() {
         // (shorter than the recursion's shortest step: plain cells take it where the content is
         // theirs, [`Core::run_cpu`])
         self.race_home();
@@ -2954,7 +2968,7 @@ impl Core {
         let mut king = king;
         loop {
           let left = aim.saturating_sub(self.generation);
-          let (r, ours) = if king == EngineKind::Host && left < 1 << MIN_STEP && self.config.regime.is_none() {
+          let (r, ours) = if king == EngineKind::Host && left < 1 << MIN_STEP && self.regime().is_none() {
             self.race_home();
             (self.run_cpu(left, None, hub), false)
           } else {
@@ -2994,7 +3008,7 @@ impl Core {
       let gen0 = self.generation;
       let fed = king == EngineKind::HostCells && self.feed_gpu(gens);
       let lent = king == EngineKind::GpuSharedTile && self.lend(None);
-      let rep = self.run_cpu(gens, self.config.regime, hub);
+      let rep = self.run_cpu(gens, self.regime(), hub);
       if lent || fed {
         // a grid still lent took no part: where the GPU held the state it is the state yet if
         // nothing ran; else it is stale, or a copy of what plain cells hold
@@ -3015,7 +3029,7 @@ impl Core {
     }
     #[cfg(not(feature = "gpu"))]
     {
-      let rep = self.run_cpu(gens, self.config.regime, hub);
+      let rep = self.run_cpu(gens, self.regime(), hub);
       self.races.held += (rep.generations > 0) as u64;
       rep
     }
@@ -3030,7 +3044,7 @@ impl Core {
       g.invalidate();
     }
     if tracing() {
-      eprintln!("{:10.3} race: the GPU's grid outgrew a run of strides: the recursion holds the state", trace_ms());
+      crate::trace::line(crate::trace::TraceKind::Race, "race: the GPU's grid outgrew a run of strides: the recursion holds the state".to_string());
     }
   }
 
@@ -3176,8 +3190,10 @@ impl Core {
       let dt = t.elapsed();
       let late = watch.disarm();
       span.end(|| format!("2^{k}: {} of {gens} generations by {:?}{}", r.generations, r.by_engine.iter().map(|e| e.0).collect::<Vec<_>>(), if late { ", past the deadline" } else { "" }));
-      if tracing() {
-        eprintln!("{:10.3} run_for: stride 2^{k}{}: {} generations in {:.3} ms by {:?}{}", trace_ms(), if fill.is_some() { " (filling)" } else { "" }, r.generations, dt.as_secs_f64() * 1e3, r.by_engine.iter().map(|e| e.0).collect::<Vec<_>>(), if late { ", past the deadline" } else { "" });
+      // (a line a stride: printed for every one, recorded for those of a millisecond or more, which
+      // would otherwise push every other record out of the ring within a second)
+      if crate::trace::printing() || (crate::trace::recording() && dt >= Duration::from_millis(1)) {
+        crate::trace::line_with(crate::trace::TraceKind::Stride, Some(dt), Some(self.generation), format!("run_for: stride 2^{k}{}: {} generations in {:.3} ms by {:?}{}", if fill.is_some() { " (filling)" } else { "" }, r.generations, dt.as_secs_f64() * 1e3, r.by_engine.iter().map(|e| e.0).collect::<Vec<_>>(), if late { ", past the deadline" } else { "" }));
       }
       merge(&mut rep, &r);
       let switched = self.king() != king;
@@ -3332,7 +3348,7 @@ impl Core {
       if sh.changed.swap(false, SeqCst) {
         self.race_due_now();
       }
-      if self.config.regime.is_none() && (self.race.trial.is_some() || !self.race.retiring.is_empty() || self.race.due.iter().any(|d| d.is_none_or(|t| now >= t))) {
+      if self.regime().is_none() && (self.race.trial.is_some() || !self.race.retiring.is_empty() || self.race.due.iter().any(|d| d.is_none_or(|t| now >= t))) {
         self.reap(false);
         if self.trial_turn(EngineKind::Host, rep) {
           return true;

@@ -144,7 +144,7 @@ fn main() {
   t.run(1, AT, 1, None);
   let last = t.last_generation();
   assert_eq!(last.len() as u64, t.tile_gens - t0);
-  assert_eq!(last.iter().map(|l| l.1 as u64).sum::<u64>(), t.strip_gens - s0);
+  assert_eq!(last.iter().map(|l| l.1.count_ones() as u64).sum::<u64>(), t.strip_gens - s0);
   assert_eq!(read_tiles(&t, fx, fy, fw, fh, planes), *at1, "the CPU's tiles end where the recursion does");
   eprintln!("CPU tiles: {} tiles held, {} stepped, {} strips of {} stepped", t.len(), last.len(), t.strip_gens - s0, 16 * last.len());
 

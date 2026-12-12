@@ -145,8 +145,9 @@ pub struct CellTile {
   /// the tile's first cell
   pub x: i64,
   pub y: i64,
-  /// stepped in the last generation: the strips of four rows stepped (of sixteen), and a bit per
-  /// strip that came out different from two generations before
+  /// stepped in the last generation: a bit per strip of four rows stepped (of sixteen, the top
+  /// strip the lowest bit; their number is its `count_ones`), and a bit per strip that came out
+  /// different from two generations before
   pub stepped: Option<(u32, u16)>,
   /// on the list for the next generation
   pub active: bool,
@@ -471,6 +472,9 @@ pub(crate) struct Hub {
   pub memo_cache: Mutex<rustc_hash::FxHashMap<u32, MemoStats>>,
   /// set from another thread to end the step in progress early ([`crate::Interrupt`])
   pub(crate) interrupt: Arc<std::sync::atomic::AtomicBool>,
+  /// the time of the work that makes strides long, by kind, on the universe's threads
+  /// ([`crate::StepReport::parts`])
+  pub(crate) parts: Arc<crate::trace::Parts>,
 }
 
 impl Hub {
@@ -485,6 +489,7 @@ impl Hub {
       level_cache: Mutex::new(Default::default()),
       memo_cache: Mutex::new(Default::default()),
       interrupt: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+      parts: Arc::default(),
     }
   }
   pub fn publish(&self, s: Sample) {

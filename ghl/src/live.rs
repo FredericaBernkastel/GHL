@@ -114,6 +114,11 @@ pub enum Overlay {
   Nodes { level: u32 },
   /// the GPU's dense grid and the flags of its active tiles (a read-back per frame)
   GpuTiles,
+  /// per tile of the last sweep's level in view, whether the window of the 2×2 tiles that ends at
+  /// it was memoized at the frame's generation: a hit, a miss (computed when it is next asked
+  /// for) or empty ([`Universe::outcome_tiles`]). Brings the state into the quadtree for every
+  /// frame, as `Nodes` does
+  Outcomes,
   /// anything else, computed on the session's thread with the universe at the frame's generation
   Custom(Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync>),
 }
@@ -126,6 +131,7 @@ impl std::fmt::Debug for Overlay {
       Overlay::Events => write!(f, "Events"),
       Overlay::Nodes { level } => write!(f, "Nodes {{ level: {level} }}"),
       Overlay::GpuTiles => write!(f, "GpuTiles"),
+      Overlay::Outcomes => write!(f, "Outcomes"),
       Overlay::Custom(_) => write!(f, "Custom"),
     }
   }
@@ -146,17 +152,23 @@ pub struct Mark {
 /// * `bounding box`: one mark.
 /// * `cell tiles`: a mark per tile of 64×64 cells; `kind` 0 exists, 1 stepped in the last
 ///   generation, 2 stepped and on the list for the next, 3 not stepped but on the list; `value`:
-///   strips stepped (of sixteen) in the low 16 bits, the mask of the strips that changed above.
+///   the mask of the strips stepped (of sixteen, the top strip the lowest bit) in the low 16 bits,
+///   the mask of the strips that changed above.
 /// * `events`: a mark per cell on the list.
 /// * `nodes`: a mark per node, `value` its ID; `kind` 0 empty, 1 not.
 /// * `gpu tiles`: kind 0 the grid, 1 where cells may be live, 2 the tiles of the last dispatch,
 ///   3 a tile with a flag (`value`: its flags).
+/// * `outcomes`: a mark per tile that is not empty; `kind` 0 a hit, 1 a miss; `value` the tiles'
+///   level.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Layer {
   pub name: String,
   pub marks: Vec<Mark>,
   /// lines for a legend
   pub text: Vec<String>,
+  /// what the layer took on the session's thread, with the frame it came with (set by the session
+  /// for every overlay, a custom one as well: what its closure returns is overwritten)
+  pub took: Duration,
 }
 
 /// A published frame.
@@ -221,6 +233,55 @@ pub struct Status {
   /// reclaim in parts, the memo's tables made larger ahead of need, the recursion catching up with
   /// content new to it ([`crate::Activity`]); empty when nothing is
   pub background: Vec<crate::Activity>,
+  /// the last [`LONG_STRIDES`] strides that took longer than a frame's interval, the oldest first,
+  /// with what they spent their time on: none is lost between two frames that read the status,
+  /// as long as fewer than that many came between them (their `seq` tells)
+  pub long_strides: Vec<LongStride>,
+  /// the engine the run is held on, while the hold is in force ([`Session::hold`])
+  pub held: Option<EngineKind>,
+  /// the last hold asked for that the universe refused, and why; cleared by the next hold or
+  /// release that takes ([`Session::hold`])
+  pub hold_refused: Option<(EngineKind, String)>,
+  /// the session's thread stopped on a panic, with its message ([`Session::stopped`]): no stride,
+  /// frame or command follows
+  pub stopped: Option<String>,
+}
+
+/// The session's thread stopped on a panic ([`Session::try_read`]); its message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped(pub String);
+
+impl std::fmt::Display for Stopped {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    write!(f, "the session's thread stopped: {}", self.0)
+  }
+}
+
+impl std::error::Error for Stopped {}
+
+/// A mutex's value whoever panicked while holding it: a session's thread that stopped on a panic
+/// leaves its locks to the front end as they were.
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+  m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The long strides a status keeps ([`Status::long_strides`]).
+pub const LONG_STRIDES: usize = 16;
+
+/// A stride that took longer than a frame's interval ([`Status::long_strides`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LongStride {
+  /// counts the session's long strides from 1
+  pub seq: u64,
+  /// the generation it ended at
+  pub generation: u64,
+  /// its time
+  pub wall: Duration,
+  /// the work of the kinds that make a stride long that ran meanwhile, the longest first
+  /// ([`crate::StepReport::parts`]); empty where the engine's own steps took the time
+  pub parts: Vec<(crate::Part, Duration)>,
+  /// when it ended
+  pub at: Instant,
 }
 
 /// Where a session's GPU engines stand.
@@ -391,6 +452,8 @@ enum Cmd {
   Speed(Speed),
   View(View),
   FrameInterval(Duration),
+  RacePause(Option<Duration>),
+  Hold(Option<EngineKind>),
   Edit(Vec<((i64, i64), u8)>),
   Paste(Box<Pattern>, (i64, i64)),
   ClearRect(Rect),
@@ -432,11 +495,20 @@ struct Shared {
   view_grace: AtomicBool,
   epoch: Instant,
   patience: Duration,
+  /// the session's thread stopped on a panic: its message ([`Session::stopped`]); set under the
+  /// queue's lock, where every command is refused from then on
+  stopped: Mutex<Option<String>>,
 }
 
 impl Shared {
   fn send(&self, cmd: Cmd, interrupt: bool) {
-    let mut q = self.queue.lock().unwrap();
+    let mut q = locked(&self.queue);
+    if locked(&self.stopped).is_some() {
+      // (nobody takes it: dropped, a call waiting for its answer hears so at once)
+      drop(q);
+      drop(cmd);
+      return;
+    }
     q.push_back(cmd);
     if interrupt {
       // under the queue's lock: the thread takes the flag down only with the commands it was raised for
@@ -450,7 +522,10 @@ impl Shared {
   /// that the note stands as long as a view waits in the queue or for its frame (the thread takes
   /// it down under the same lock: `Engine::view_shown`).
   fn send_view(&self, view: View) {
-    let mut q = self.queue.lock().unwrap();
+    let mut q = locked(&self.queue);
+    if locked(&self.stopped).is_some() {
+      return;
+    }
     let now = self.epoch.elapsed().as_nanos() as u64 + 1;
     let _ = self.view_asked.compare_exchange(0, now, SeqCst, SeqCst);
     q.push_back(Cmd::View(view));
@@ -462,7 +537,7 @@ impl Shared {
 /// A universe on a thread of its own ([module](self)).
 pub struct Session {
   shared: Arc<Shared>,
-  thread: Option<std::thread::JoinHandle<Universe>>,
+  thread: Option<std::thread::JoinHandle<Option<Universe>>>,
 }
 
 impl Session {
@@ -484,7 +559,7 @@ impl Session {
       blend: None,
     };
     let gpu = if universe.has_gpu() { GpuState::Ready { seconds: 0.0 } } else { GpuState::None };
-    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new() };
+    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new(), long_strides: Vec::new(), held: None, hold_refused: None, stopped: None };
     let shared = Arc::new(Shared {
       queue: Mutex::new(VecDeque::new()),
       wake: Condvar::new(),
@@ -499,6 +574,7 @@ impl Session {
       view_grace: AtomicBool::new(false),
       epoch: Instant::now(),
       patience: config.view_patience,
+      stopped: Mutex::new(None),
     });
     let sh = shared.clone();
     let priority = config.priority;
@@ -513,7 +589,26 @@ impl Session {
         // (where the session caps its raised threads: the first of their places, and the pools
         // of its strides as large as the places left, `prio::Places`)
         let _place = raised.filter(|_| priority.level().is_some()).map(crate::prio::Raised::hold);
-        Sim::new(universe, sh, config).run()
+        let sh2 = sh.clone();
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || Sim::new(universe, sh2, config).run())) {
+          Ok(u) => Some(u),
+          Err(payload) => {
+            // the panic was printed by the hook; what waits on the session is let go of: the
+            // commands queued are dropped with their answers' channels, later ones are refused,
+            // and the status says why
+            let why = payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic".to_string());
+            let queued: Vec<Cmd> = {
+              let mut q = locked(&sh.queue);
+              *locked(&sh.stopped) = Some(why.clone());
+              q.drain(..).collect()
+            };
+            drop(queued);
+            locked(&sh.status).stopped = Some(why);
+            sh.frame_cv.notify_all();
+            sh.wake.notify_all();
+            None
+          }
+        }
       })
       .expect("the session's thread");
     // (and from here, by its handle, before it first runs: on a busy machine a thread of normal
@@ -608,6 +703,38 @@ impl Session {
   pub fn set_frame_interval(&self, interval: Duration) {
     self.send(Cmd::FrameInterval(interval), false);
   }
+  /// The longest a race of the engines may hold a frame up, from the next stride on, kept across
+  /// changes of the frame interval ([`SessionConfig::race_pause`]); `None`: a frame's interval,
+  /// within 8 and 50 ms, as a session has it where it was given none. A race that would take
+  /// longer is not held ([`Status::races`] counts those).
+  pub fn set_race_pause(&self, pause: Option<Duration>) {
+    self.send(Cmd::RacePause(pause), false);
+  }
+  /// Hold the run on `engine` from the next stride on, or let it go (`None`): every stride goes
+  /// to that engine and no other is tried against it until then ([`Universe::hold`]). The status
+  /// says which hold is in force ([`Status::held`]), or why the universe refused it
+  /// ([`Status::hold_refused`]); [`Session::engines`] says beforehand which can hold it.
+  pub fn hold(&self, engine: Option<EngineKind>) {
+    self.send(Cmd::Hold(engine), true);
+  }
+  /// The engines a run can be held on, each with why not where it cannot ([`Universe::engines`]),
+  /// a GPU engine with where the session's GPU stands ([`Status::gpu`]): its kernels being
+  /// compiled, or why it failed.
+  pub fn engines(&self) -> Vec<(EngineKind, Result<(), String>)> {
+    let gpu = self.status().gpu;
+    self
+      .read(|u| u.engines())
+      .into_iter()
+      .map(|(k, r)| {
+        let r = match (&r, &gpu) {
+          (Err(_), GpuState::Compiling) if k.on_gpu() => Err("the GPU's kernels are being compiled".to_string()),
+          (Err(_), GpuState::Failed(why)) if k.on_gpu() => Err(format!("the GPU failed: {why}")),
+          _ => r,
+        };
+        (k, r)
+      })
+      .collect()
+  }
   /// Make frames on the front end's device from the next frame on, or cut them cell by cell
   /// again (`None`): [`SessionConfig::frame_device`].
   #[cfg(feature = "gpu")]
@@ -665,6 +792,11 @@ impl Session {
   /// clock again, and a paused session warms its engines again. To read (the bounding box,
   /// statistics, saving a file) use [`Session::read`], which is none of these.
   pub fn with<R: Send + 'static>(&self, f: impl FnOnce(&mut Universe) -> R + Send + 'static) -> R {
+    self.try_with(f).unwrap_or_else(|e| panic!("{e}"))
+  }
+
+  /// [`Session::with`], or why not: the session's thread stopped ([`Session::stopped`]).
+  pub fn try_with<R: Send + 'static>(&self, f: impl FnOnce(&mut Universe) -> R + Send + 'static) -> Result<R, Stopped> {
     let (tx, rx) = mpsc::channel();
     self.send(
       Cmd::With(Box::new(move |u| {
@@ -672,7 +804,7 @@ impl Session {
       })),
       true,
     );
-    rx.recv().expect("the session's thread")
+    rx.recv().map_err(|_| self.stopped_now())
   }
 
   /// Read the universe on the session's thread and wait for it: `f` gets it as it stands between
@@ -681,6 +813,11 @@ impl Session {
   /// second keeps its clock (a read every quarter of a second restarted a pace of 4 generations a
   /// second before it ran one, through [`Session::with`]), and the engines' pace and races go on.
   pub fn read<R: Send + 'static>(&self, f: impl FnOnce(&Universe) -> R + Send + 'static) -> R {
+    self.try_read(f).unwrap_or_else(|e| panic!("{e}"))
+  }
+
+  /// [`Session::read`], or why not: the session's thread stopped ([`Session::stopped`]).
+  pub fn try_read<R: Send + 'static>(&self, f: impl FnOnce(&Universe) -> R + Send + 'static) -> Result<R, Stopped> {
     let (tx, rx) = mpsc::channel();
     self.send(
       Cmd::Read(Box::new(move |u| {
@@ -688,7 +825,7 @@ impl Session {
       })),
       false,
     );
-    rx.recv().expect("the session's thread")
+    rx.recv().map_err(|_| self.stopped_now())
   }
 
   /// [`Session::read`] for a look that can wait: while the recursion is out in flight with the
@@ -706,28 +843,44 @@ impl Session {
       })),
       false,
     );
-    rx.recv().expect("the session's thread")
+    rx.recv().map_err(|_| self.stopped_now()).unwrap_or_else(|e| panic!("{e}"))
   }
 
   /// Wait until every command sent so far was carried out, the steps asked for were run, and a
   /// frame and the status show the result. (A playing session goes on meanwhile.)
   pub fn settle(&self) {
+    self.try_settle().unwrap_or_else(|e| panic!("{e}"))
+  }
+
+  /// [`Session::settle`], or why not: the session's thread stopped ([`Session::stopped`]).
+  pub fn try_settle(&self) -> Result<(), Stopped> {
     let (tx, rx) = mpsc::channel();
     self.send(Cmd::Settle(tx), false);
-    rx.recv().expect("the session's thread")
+    rx.recv().map_err(|_| self.stopped_now())
+  }
+
+  /// The session's thread stopped on a panic, and its message: nothing runs, every command is
+  /// refused, and a call that waits for an answer gets none ([`Session::try_read`], ...: `Err`;
+  /// [`Session::read`], ...: a panic with the message).
+  pub fn stopped(&self) -> Option<String> {
+    locked(&self.shared.stopped).clone()
+  }
+
+  fn stopped_now(&self) -> Stopped {
+    Stopped(self.stopped().unwrap_or_else(|| "it ended".to_string()))
   }
 
   /// The newest frame. Never waits for the engine; a front end calls this once per refresh.
   pub fn frame(&self) -> Arc<Frame> {
     self.nudge_for_view();
-    self.shared.frame.lock().unwrap().clone()
+    locked(&self.shared.frame).clone()
   }
 
   /// The next frame after frame `seq`, waiting for it at most `timeout`.
   pub fn frame_after(&self, seq: u64, timeout: Duration) -> Option<Arc<Frame>> {
     self.nudge_for_view();
-    let g = self.shared.frame.lock().unwrap();
-    let (g, _) = self.shared.frame_cv.wait_timeout_while(g, timeout, |f| f.seq <= seq).unwrap();
+    let g = locked(&self.shared.frame);
+    let (g, _) = self.shared.frame_cv.wait_timeout_while(g, timeout, |f| f.seq <= seq).unwrap_or_else(|e| e.into_inner());
     (g.seq > seq).then(|| g.clone())
   }
 
@@ -738,7 +891,7 @@ impl Session {
   /// between strides, so it should only note the frame and wake whoever draws (set a flag, notify
   /// a condvar), and it must not call into this session. Hooks stay for the session's life.
   pub fn on_frame(&self, f: Arc<dyn Fn() + Send + Sync>) {
-    self.shared.frame_hooks.lock().unwrap().push(f);
+    locked(&self.shared.frame_hooks).push(f);
   }
 
   /// A stride that has kept a new view waiting past the session's patience is interrupted, once.
@@ -750,19 +903,33 @@ impl Session {
     let waited = (self.shared.epoch.elapsed().as_nanos() as u64).saturating_sub(asked);
     if waited > self.shared.patience.as_nanos() as u64 && !self.shared.view_grace.swap(true, SeqCst) {
       // the queue's lock, as for every interrupt (see `send`)
-      let _q = self.shared.queue.lock().unwrap();
+      let _q = locked(&self.shared.queue);
       self.shared.interrupt.raise();
     }
   }
 
   pub fn status(&self) -> Status {
-    self.shared.status.lock().unwrap().clone()
+    locked(&self.shared.status).clone()
+  }
+
+  /// The engines' traced records since the last call, the oldest first: the strides, races,
+  /// trials, the recursion's flight and reclaims, the GPU's engines, events that took long and
+  /// late frames, with their fields ([`crate::TraceRecord`]), as `GHL_TRACE`, `GHL_GPU_TRACE` and
+  /// `GHL_SLOW` print them. The first call starts the keeping, for the whole process (records are
+  /// the process's, of every session in it); a ring keeps the last [`crate::TRACE_RING`] between
+  /// two calls. A record costs the thread that makes it its formatting and a lock; strides are
+  /// recorded from a millisecond up and the GPU's lines of every epoch not at all, so that the
+  /// ring holds seconds of the rarer kinds. [`crate::stop_records`] ends the keeping.
+  pub fn trace(&self) -> Vec<crate::TraceRecord> {
+    crate::trace::start_records();
+    crate::trace::take_records()
   }
 
   /// End the session and take the universe back.
   pub fn close(mut self) -> Universe {
     self.send(Cmd::Quit, true);
-    self.thread.take().expect("a running session").join().expect("the session's thread")
+    let u = self.thread.take().expect("a running session").join().expect("the session's thread");
+    u.unwrap_or_else(|| panic!("{}", self.stopped_now()))
   }
 }
 
@@ -829,6 +996,11 @@ struct Sim {
   advanced: VecDeque<(Instant, u64)>,
   frame_rate: f64,
   last_report: (u64, Duration, Option<EngineKind>),
+  /// the last strides longer than a frame's interval ([`Status::long_strides`]), and their count
+  long: VecDeque<LongStride>,
+  long_seq: u64,
+  /// a hold's outcome for the status: `Some(None)` a hold that took, `Some(Some(..))` one refused
+  hold_refused: Option<Option<(EngineKind, String)>>,
   population: u64,
   population_at: Instant,
   interrupts: u64,
@@ -887,6 +1059,9 @@ impl Sim {
       rate: 0.0,
       frame_rate: 0.0,
       last_report: (0, Duration::ZERO, None),
+      long: VecDeque::new(),
+      long_seq: 0,
+      hold_refused: None,
       population: 0,
       population_at: now - Duration::from_secs(1),
       interrupts: 0,
@@ -1032,6 +1207,20 @@ impl Sim {
         Cmd::FrameInterval(d) => {
           self.interval = d.max(Duration::from_micros(100));
           self.u.set_race_pause(self.race_pause.unwrap_or_else(|| race_pause_of(self.interval)));
+        }
+        Cmd::RacePause(p) => {
+          self.race_pause = p;
+          self.u.set_race_pause(p.unwrap_or_else(|| race_pause_of(self.interval)));
+        }
+        Cmd::Hold(k) => {
+          self.hold_refused = Some(match self.u.hold(k) {
+            Ok(()) => None,
+            Err(why) => k.map(|k| (k, why)),
+          });
+          // (the engines race again from a released hold, and none was tried while it lasted)
+          if k.is_none() {
+            self.u.race_soon();
+          }
         }
         Cmd::Edit(cells) => {
           self.u.set_cells(&cells);
@@ -1272,6 +1461,13 @@ impl Sim {
     let pending = self.pending;
     let rep = f(&mut Stride { u: &mut self.u, pending });
     self.sh.striding.store(false, SeqCst);
+    if rep.wall > self.interval {
+      self.long_seq += 1;
+      if self.long.len() >= LONG_STRIDES {
+        self.long.pop_front();
+      }
+      self.long.push_back(LongStride { seq: self.long_seq, generation: self.u.generation(), wall: rep.wall, parts: rep.parts.clone(), at: Instant::now() });
+    }
     if !rep.interrupted {
       // a stride ran to its end: the next one may be interrupted for a view again
       self.sh.view_grace.store(false, SeqCst);
@@ -1375,7 +1571,7 @@ impl Sim {
     self.report_slow();
     // (what is read of the universe is read before the status's lock is taken: a front end's
     // frames thread takes it every frame)
-    let (generation, holder, races) = (self.u.generation(), self.u.holder(), self.u.races());
+    let (generation, holder, races, held) = (self.u.generation(), self.u.holder(), self.u.races(), self.u.held());
     let mut background = Vec::new();
     if let Some((since, gates)) = *self.sh.compiling.lock().unwrap() {
       background.push(crate::Activity::CompilingKernels { since, gates });
@@ -1390,6 +1586,9 @@ impl Sim {
     st.engine = self.last_report.2;
     st.holder = holder;
     st.stride = (self.last_report.0, self.last_report.1);
+    if st.long_strides.last().map(|l| l.seq) != self.long.back().map(|l| l.seq) {
+      st.long_strides = self.long.iter().cloned().collect();
+    }
     st.population = self.population;
     st.pending_steps = self.pending;
     st.origin = self.origin_gen;
@@ -1397,6 +1596,10 @@ impl Sim {
     st.interrupts = self.interrupts;
     st.races = races;
     st.background = background;
+    st.held = held;
+    if let Some(r) = self.hold_refused.take() {
+      st.hold_refused = r;
+    }
   }
 
   /// The slower part of the status: what a front end shows a few times a second.
@@ -1496,7 +1699,15 @@ impl Sim {
     };
     let blend = self.blend.then(|| self.blend_of(&view));
     let overlays = self.overlays.clone();
-    let layers: Vec<Layer> = overlays.iter().map(|o| layer(&mut self.u, o, &view)).collect();
+    let layers: Vec<Layer> = overlays
+      .iter()
+      .map(|o| {
+        let t = Instant::now();
+        let mut l = layer(&mut self.u, o, &view);
+        l.took = t.elapsed();
+        l
+      })
+      .collect();
     self.seq += 1;
     let render = t.elapsed();
     self.render_avg = if self.render_avg.is_zero() { render } else { (self.render_avg * 7 + render) / 8 };
@@ -1575,7 +1786,7 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
   match overlay {
     Overlay::BoundingBox => {
       let b = u.bounding_box();
-      Layer { name: "bounding box".into(), marks: b.iter().map(|&rect| Mark { rect, kind: 0, value: 0 }).collect(), text: vec![b.map_or("empty".into(), |b| format!("{} x {} cells", b.w, b.h))] }
+      Layer { name: "bounding box".into(), marks: b.iter().map(|&rect| Mark { rect, kind: 0, value: 0 }).collect(), text: vec![b.map_or("empty".into(), |b| format!("{} x {} cells", b.w, b.h))], ..Default::default() }
     }
     Overlay::CellTiles => {
       let tiles = u.cell_tiles(rect);
@@ -1585,7 +1796,7 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
         .map(|t| {
           let (s, m) = t.stepped.unwrap_or((0, 0));
           stepped += t.stepped.is_some() as u64;
-          strips += s as u64;
+          strips += s.count_ones() as u64;
           active += t.active as u64;
           let kind = match (t.stepped.is_some(), t.active) {
             (false, false) => 0,
@@ -1596,17 +1807,17 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
           Mark { rect: Rect::new(t.x, t.y, 64, 64), kind, value: s as u64 | (m as u64) << 16 }
         })
         .collect();
-      Layer { name: "cell tiles".into(), marks, text: vec![format!("{} tiles in view; the last generation stepped {stepped} of them ({strips} strips), the next steps {active}", tiles.len())] }
+      Layer { name: "cell tiles".into(), marks, text: vec![format!("{} tiles in view; the last generation stepped {stepped} of them ({strips} strips), the next steps {active}", tiles.len())], ..Default::default() }
     }
     Overlay::Events => {
       let cells = u.events(rect);
-      Layer { name: "events".into(), text: vec![format!("{} cells in view are evaluated next", cells.len())], marks: cells.into_iter().map(|(x, y)| Mark { rect: Rect::new(x, y, 1, 1), kind: 0, value: 0 }).collect() }
+      Layer { name: "events".into(), text: vec![format!("{} cells in view are evaluated next", cells.len())], marks: cells.into_iter().map(|(x, y)| Mark { rect: Rect::new(x, y, 1, 1), kind: 0, value: 0 }).collect(), ..Default::default() }
     }
     Overlay::Nodes { level } => {
       let level = (*level).max(u.base_tile_log2());
       let (tx0, ty0, nx, ny) = rect.tiles(level);
       if nx * ny > 1 << 20 {
-        return Layer { name: "nodes".into(), marks: Vec::new(), text: vec![format!("{} nodes of 2^{level} cells in view: too many to mark", nx * ny)] };
+        return Layer { name: "nodes".into(), marks: Vec::new(), text: vec![format!("{} nodes of 2^{level} cells in view: too many to mark", nx * ny)], ..Default::default() };
       }
       let ids = u.node_ids(rect, level);
       let empty = u.observer_empty(level);
@@ -1621,7 +1832,7 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
           Mark { rect: Rect::new((tx0 + (i % nx) as i64) << level, (ty0 + (i / nx) as i64) << level, side, side), kind: (Some(id) != empty) as u32, value: id as u64 }
         })
         .collect();
-      Layer { name: "nodes".into(), marks, text: vec![format!("{} nodes of 2^{level} cells in view, {} distinct", nx * ny, distinct.len())] }
+      Layer { name: "nodes".into(), marks, text: vec![format!("{} nodes of 2^{level} cells in view, {} distinct", nx * ny, distinct.len())], ..Default::default() }
     }
     Overlay::GpuTiles => {
       #[cfg(feature = "gpu")]
@@ -1647,9 +1858,27 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
           }
         }
         let text = vec![format!("{}: a grid of {} x {} cells in {} x {} tiles of {tw} x {th}; {changed} tiles changed in the last dispatch, {live} hold live cells", g.kernel, g.w, g.h, g.nx, g.ny)];
-        return Layer { name: "gpu tiles".into(), marks, text };
+        return Layer { name: "gpu tiles".into(), marks, text, ..Default::default() };
       }
-      Layer { name: "gpu tiles".into(), marks: Vec::new(), text: vec!["the GPU does not hold the state".into()] }
+      Layer { name: "gpu tiles".into(), marks: Vec::new(), text: vec!["the GPU does not hold the state".into()], ..Default::default() }
+    }
+    Overlay::Outcomes => {
+      let (level, outcomes) = u.outcome_tiles(rect);
+      let (tx0, ty0, nx, _) = rect.tiles(level);
+      let side = 1u64 << level;
+      let (mut hits, mut misses) = (0u64, 0u64);
+      let marks = outcomes
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| **o != crate::inspect::Outcome::Empty)
+        .map(|(i, o)| {
+          let hit = *o == crate::inspect::Outcome::Hit;
+          hits += hit as u64;
+          misses += !hit as u64;
+          Mark { rect: Rect::new((tx0 + (i % nx) as i64) << level, (ty0 + (i / nx) as i64) << level, side, side), kind: !hit as u32, value: level as u64 }
+        })
+        .collect();
+      Layer { name: "outcomes".into(), marks, text: vec![format!("{} tiles of 2^{level} cells in view: {hits} hits, {misses} misses, the rest empty", outcomes.len())], ..Default::default() }
     }
     Overlay::Custom(f) => f(u, view),
   }

@@ -182,6 +182,11 @@ pub struct StepReport {
   /// from what it memoized. A session shows a frame all the same ([`crate::live::Session`]): the
   /// frames keep the display's pace while the universe stands
   pub held: bool,
+  /// the work of the kinds that make a stride long that ran while the call did, on the universe's
+  /// thread and its engines' threads, by kind, the longest first ([`crate::Part`]): what a call
+  /// that took longer than its engines' steps would spent its time on. Work of a challenger on a
+  /// thread of its own is counted as well, though the call need not have waited for it
+  pub parts: Vec<(crate::Part, std::time::Duration)>,
 }
 
 impl StepReport {

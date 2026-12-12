@@ -299,10 +299,10 @@ impl Drop for Universe {
   }
 }
 
-/// `GHL_TRACE` is set: the strides of a run and the parts of a race say on stderr how long they took.
+/// `GHL_TRACE` is set, or a front end keeps the records: the strides of a run and the parts of a
+/// race say how long they took ([`crate::trace::line`]).
 pub(crate) fn tracing() -> bool {
-  static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-  *ON.get_or_init(|| std::env::var_os("GHL_TRACE").is_some())
+  crate::trace::on()
 }
 
 /// Milliseconds since the first traced line, for the traces' lines.
@@ -366,6 +366,9 @@ pub struct Core {
   bulk: bool,
   /// active cells when Algorithm 1 last looked
   active: f64,
+  /// the engine a front end holds the run on ([`Universe::hold`]): a fixed regime set at run time,
+  /// by the engine it names, over `config.regime` ([`Core::regime`])
+  pub(crate) hold: Option<EngineKind>,
   /// plain cells on sparse tiles, where the rule and the CPU have that engine
   #[cfg(target_arch = "x86_64")]
   tiles: Option<cpu::tiles::Tiles>,
@@ -612,6 +615,7 @@ impl Universe {
       tiles: None,
       sparse: None,
       tiles_ahead: false,
+      hold: None,
       tiles_at: None,
       census: (NONE, 0, false, 0),
       host_step_cap: 62,
@@ -822,12 +826,14 @@ impl Universe {
   /// meanwhile (the report then says how far it came).
   pub fn step(&mut self, generations: u64) -> StepReport {
     let hub = self.hub.clone();
+    let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let mut c = self.core_mut();
     // (a race per call, held in the call: every engine at home)
     c.race_home();
     let mut rep = c.run(generations, None, &hub);
     rep.interrupted = rep.generations < generations;
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
+    rep.parts = hub.parts.since(&before);
     rep
   }
 
@@ -845,6 +851,7 @@ impl Universe {
   /// ends it early.
   pub fn advance(&mut self, generations: u64) -> StepReport {
     let hub = self.hub.clone();
+    let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let mut c = self.core_mut();
     c.race_tend();
     let mut rep = StepReport::default();
@@ -866,6 +873,7 @@ impl Universe {
     rep.generation = c.generation;
     rep.interrupted = rep.generations < generations;
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
+    rep.parts = hub.parts.since(&before);
     rep
   }
 
@@ -901,6 +909,7 @@ impl Universe {
   /// time. Its strides grow up to what is left, beyond the 2^30 generations of `step_for`'s.
   pub fn step_within(&mut self, budget: Duration, generations: u64) -> StepReport {
     let hub = self.hub.clone();
+    let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let watch = self.watch.get_or_insert_with(|| Watch::new(hub.interrupt.clone())).clone();
     let mut c = self.core.write().unwrap();
     #[cfg(target_arch = "x86_64")]
@@ -915,6 +924,8 @@ impl Universe {
     let rep = c.run(generations, Some(budget), &hub);
     watch.disarm();
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
+    let mut rep = rep;
+    rep.parts = hub.parts.since(&before);
     rep
   }
 
@@ -935,6 +946,52 @@ impl Universe {
   /// given up for it (8 ms unless set; a session sets a frame of its display, 8 ms at the least).
   pub fn set_race_pause(&mut self, pause: Duration) {
     self.core_as_is().race.pause = pause.min(Duration::from_secs(3600));
+  }
+
+  /// The longest a race may hold a stride up ([`Universe::set_race_pause`]).
+  pub fn race_pause(&self) -> Duration {
+    self.core.read().unwrap().race.pause
+  }
+
+  /// The engines a run can be held on ([`Universe::hold`]), in a fixed order, each with why not
+  /// where the rule, the machine or the universe's settings leave it out: the recursion; plain
+  /// cells on the host; the GPU's plain kernel, shared-tile kernel and memo, where a GPU is
+  /// attached.
+  pub fn engines(&self) -> Vec<(EngineKind, std::result::Result<(), String>)> {
+    self.core.read().unwrap().engines()
+  }
+
+  /// Hold the run on `engine` from the next stride on, or let it go (`None`): every stride goes
+  /// to that engine, no other is tried against it, until the hold is let go of and the engines
+  /// race again. The state comes home to the quadtree first (a recursion in flight lands, a trial
+  /// ends, plain cells or the GPU give their state back), and the held engine takes it from
+  /// there. Plain cells take only content that suits them (`scheduling.md`, section 4): held on
+  /// them, a universe of other content runs on the recursion, as with a fixed regime
+  /// ([`Config::regime`]). A hold on a GPU engine lapses if the GPU is given up. `Err`: why the
+  /// engine cannot hold the run ([`Universe::engines`]); the hold is then as it was.
+  pub fn hold(&mut self, engine: Option<EngineKind>) -> std::result::Result<(), String> {
+    if let Some(k) = engine {
+      match self.engines().into_iter().find(|e| e.0 == k) {
+        Some((_, Ok(()))) => {}
+        Some((_, Err(why))) => return Err(why),
+        None => return Err(format!("a run is not held on the {}", k.name())),
+      }
+    }
+    let mut c = self.core_mut();
+    c.race_stop();
+    c.sync_host();
+    // (the quadtree holds the state alone: whichever engine is held takes it from there)
+    #[cfg(feature = "gpu")]
+    if let Some(g) = c.gpu.as_mut() {
+      g.invalidate();
+    }
+    c.hold = engine;
+    Ok(())
+  }
+
+  /// The engine the run is held on, while the hold is in force ([`Universe::hold`]).
+  pub fn held(&self) -> Option<EngineKind> {
+    self.core.read().unwrap().held()
   }
 
   /// Have every engine tried against the king soon, as if their rests were over (in the
@@ -986,7 +1043,7 @@ impl Universe {
     #[cfg(target_arch = "x86_64")]
     {
       let mut c = self.core_mut();
-      if !c.cpu_bulk() || c.config.regime == Some(Regime::HostRecursion) || c.tiles_ahead {
+      if !c.cpu_bulk() || c.regime() == Some(Regime::HostRecursion) || c.tiles_ahead {
         return;
       }
       #[cfg(feature = "gpu")]
@@ -1289,9 +1346,15 @@ impl Universe {
 
   /// Hit, miss or empty per window of the last sweep in `rect` ([`Observer::outcomes`]), now.
   pub fn outcomes(&mut self, rect: Rect) -> Vec<inspect::Outcome> {
+    self.outcome_tiles(rect).1
+  }
+
+  /// [`Universe::outcomes`] with the level of the tiles they are of: one a tile of side
+  /// `2^level` that `rect` touches, row-major over [`Rect::tiles`].
+  pub fn outcome_tiles(&mut self, rect: Rect) -> (u32, Vec<inspect::Outcome>) {
     let mut c = self.core_mut();
     c.sync_host();
-    c.outcomes(rect)
+    c.outcome_tiles(rect)
   }
 
   /// The controller's regions in `rect` ([`Observer::regions`]), now.
@@ -1457,6 +1520,18 @@ impl Core {
     if self.host_out() {
       self.race_home();
     }
+    // where plain cells or the GPU hold the state, it comes to the quadtree and they are king no
+    // more: a trial against them ends. (Left on, a trial of the recursion whose copy of the GPU's
+    // grid was under way launched it as a challenger after the strides had sent it out as the
+    // king, and the engine it flew with was lost: the session thread then panicked on a root that
+    // was not in the universe's engine, and the window waited on it for good.)
+    #[cfg(feature = "gpu")]
+    let gpu_holds = self.gpu.as_ref().is_some_and(|g| g.holds_state());
+    #[cfg(not(feature = "gpu"))]
+    let gpu_holds = false;
+    if (self.tiles_ahead || gpu_holds) && self.racing() {
+      self.race_stop();
+    }
     #[cfg(target_arch = "x86_64")]
     if self.tiles_ahead {
       self.tiles_sync();
@@ -1586,7 +1661,7 @@ impl Core {
         None => format!("{cause}; the host held no state of the universe since the GPU took it: the universe is what the host held last (generation {from} is not its own)"),
       }
     };
-    eprintln!("ghl: GPU engine disabled after an error: {what}");
+    crate::trace::warn(format!("ghl: GPU engine disabled after an error: {what}"));
     self.gpu_error = Some(what);
     self.gpu = None;
     self.sched.racer = crate::sched::Racer::with_backoff(&[Regime::HostRecursion], self.config.tuning.costs.racer_backoff.unwrap_or((2, 256)));
@@ -1867,7 +1942,7 @@ impl Core {
   fn run(&mut self, generations: u64, budget: Option<Duration>, hub: &Hub) -> StepReport {
     #[cfg(target_arch = "x86_64")]
     if budget.is_none() && self.cpu_bulk() {
-      return self.run_cpu(generations, self.config.regime, hub);
+      return self.run_cpu(generations, self.regime(), hub);
     }
     let t0 = Instant::now();
     self.bulk = budget.is_none();
@@ -1955,7 +2030,7 @@ impl Core {
   }
 
   fn choose_regime(&mut self) -> Regime {
-    if let Some(r) = self.config.regime {
+    if let Some(r) = self.regime() {
       return r;
     }
     #[cfg(feature = "gpu")]
@@ -2269,7 +2344,7 @@ impl Core {
     let roots = reclaim_roots(&self.root, &self.marks);
     let job = cpu::reclaim::Job::new(&self.host, &roots, keep_results, false).budget(race::keep_most(self.config.host_memory_limit, self.config.tuning.memory.least_room));
     if tracing() {
-      eprintln!("{:10.3} reclaim in parts begins (results {}): {} bytes held, {} nodes", trace_ms(), if keep_results { "kept" } else { "dropped" }, self.host.memory_bytes(), self.host.total_nodes());
+      crate::trace::line(crate::trace::TraceKind::Reclaim, format!("reclaim in parts begins (results {}): {} bytes held, {} nodes", if keep_results { "kept" } else { "dropped" }, self.host.memory_bytes(), self.host.total_nodes()));
     }
     self.reclaim_job = Some(ReclaimJob { job, keep_results, began: Instant::now(), spent: Duration::ZERO, turns: 0 });
   }
@@ -2286,7 +2361,7 @@ impl Core {
     let roots = reclaim_roots(&self.root, &self.marks);
     if rj.job.stale(&self.host, &roots) {
       if tracing() {
-        eprintln!("{:10.3} reclaim in parts given up: the universe changed", trace_ms());
+        crate::trace::line(crate::trace::TraceKind::Reclaim, "reclaim in parts given up: the universe changed".to_string());
       }
       self.reclaim_job = None;
       return false;
@@ -2294,6 +2369,7 @@ impl Core {
     let t = Instant::now();
     let done = rj.job.run(&mut self.host, Some(t + slice));
     rj.spent += t.elapsed();
+    crate::trace::part(crate::trace::Part::Reclaim, t.elapsed());
     rj.turns += 1;
     let Some((map, stats)) = done else { return true };
     let rj = self.reclaim_job.take().unwrap();
@@ -2304,7 +2380,7 @@ impl Core {
     let map_bytes = map.bytes();
     reclaim::drop_later(map, map_bytes);
     if tracing() {
-      eprintln!("{:10.3} reclaim in parts done (results {}): {} turns, {:.3} ms of them in {:.3} ms, nodes {} -> {}, tiles {} -> {}", trace_ms(), if rj.keep_results { "kept" } else { "dropped" }, rj.turns, rj.spent.as_secs_f64() * 1e3, rj.began.elapsed().as_secs_f64() * 1e3, stats.nodes_before, stats.nodes_after, stats.tiles_before, stats.tiles_after);
+      crate::trace::line(crate::trace::TraceKind::Reclaim, format!("reclaim in parts done (results {}): {} turns, {:.3} ms of them in {:.3} ms, nodes {} -> {}, tiles {} -> {}", if rj.keep_results { "kept" } else { "dropped" }, rj.turns, rj.spent.as_secs_f64() * 1e3, rj.began.elapsed().as_secs_f64() * 1e3, stats.nodes_before, stats.nodes_after, stats.tiles_before, stats.tiles_after));
     }
     self.renumbered();
     if rj.keep_results && race::crowded(self.config.host_memory_limit, self.host.memory_bytes(), self.config.tuning.memory.least_room) {
@@ -2879,6 +2955,11 @@ impl Core {
   /// Per tile of the sweep level touched by `rect`: whether the window of the 2×2 tiles that ends
   /// at it (the harness's phase-A key) is memoized.
   pub(crate) fn outcomes(&self, rect: Rect) -> Vec<inspect::Outcome> {
+    self.outcome_tiles(rect).1
+  }
+
+  /// [`Core::outcomes`], and the level of their tiles (the GPU's grid's where it holds the state).
+  pub(crate) fn outcome_tiles(&self, rect: Rect) -> (u32, Vec<inspect::Outcome>) {
     #[cfg(feature = "gpu")]
     if let Some(g) = self.gpu.as_ref() {
       if let Some(v) = g.outcomes(rect) {
@@ -2905,7 +2986,7 @@ impl Core {
         });
       }
     }
-    out
+    (lt as u32, out)
   }
 
   pub(crate) fn regions(&self, rect: Rect) -> Vec<RegionInfo> {
@@ -3133,8 +3214,9 @@ fn reclaim_keeping(e: &mut Engine, roots: &mut [&mut Root], marks: &mut [Option<
   for m in marks.iter_mut().flatten() {
     m.root.id = map.node(m.root.level, m.root.id);
   }
+  crate::trace::part(crate::trace::Part::Reclaim, t0.elapsed());
   if tracing() {
-    eprintln!("{:10.3} reclaim (results {}): {:.3} ms, nodes {} -> {}, tiles {} -> {}", trace_ms(), if keep_results { "kept" } else { "dropped" }, t0.elapsed().as_secs_f64() * 1e3, stats.nodes_before, stats.nodes_after, stats.tiles_before, stats.tiles_after);
+    crate::trace::line(crate::trace::TraceKind::Reclaim, format!("reclaim (results {}): {:.3} ms, nodes {} -> {}, tiles {} -> {}", if keep_results { "kept" } else { "dropped" }, t0.elapsed().as_secs_f64() * 1e3, stats.nodes_before, stats.nodes_after, stats.tiles_before, stats.tiles_after));
   }
 }
 
@@ -3409,14 +3491,59 @@ fn sparse_side_run(e: &mut cpu::sparse::Sparse, gens: u64, memory_limit: u64, ca
 /// Bulk runs on the host: the recursion against plain cells on tiles.
 #[cfg(target_arch = "x86_64")]
 impl Core {
+  /// The regime the run is fixed to: the one of the engine it is held on ([`Universe::hold`]), or
+  /// the configured one. A hold on a GPU engine lapses with the GPU.
+  pub(crate) fn regime(&self) -> Option<Regime> {
+    #[cfg(feature = "gpu")]
+    let gpu = self.gpu.is_some();
+    #[cfg(not(feature = "gpu"))]
+    let gpu = false;
+    match self.hold {
+      Some(EngineKind::Host) => Some(Regime::HostRecursion),
+      Some(EngineKind::HostCells) => Some(Regime::PlainCells),
+      Some(EngineKind::GpuPlain) if gpu => Some(Regime::PlainCells),
+      Some(EngineKind::GpuSharedTile) if gpu => Some(Regime::SharedTile),
+      Some(EngineKind::GpuMemo) if gpu => Some(Regime::Memo),
+      _ => self.config.regime,
+    }
+  }
+
+  /// The engine the run is held on, while the hold is in force ([`Universe::hold`]).
+  pub(crate) fn held(&self) -> Option<EngineKind> {
+    #[cfg(feature = "gpu")]
+    let gpu = self.gpu.is_some();
+    #[cfg(not(feature = "gpu"))]
+    let gpu = false;
+    self.hold.filter(|k| !k.on_gpu() || gpu)
+  }
+
+  /// The engines a run can be held on, each with why not where it cannot ([`Universe::engines`]).
+  pub(crate) fn engines(&self) -> Vec<(EngineKind, std::result::Result<(), String>)> {
+    #[cfg(target_arch = "x86_64")]
+    let cells = if self.tiles.is_some() || self.sparse.is_some() {
+      Ok(())
+    } else if self.config.tuning.plain_cells == PlainCells::Off {
+      Err("plain cells are off in the universe's tuning".to_string())
+    } else {
+      Err(format!("no plain cells for {}: neither a gate network for the tiles nor events", self.rule.name()))
+    };
+    #[cfg(not(target_arch = "x86_64"))]
+    let cells: std::result::Result<(), String> = Err("plain cells on the host need an x86-64 processor".to_string());
+    #[cfg(feature = "gpu")]
+    let gpu: std::result::Result<(), String> = if self.gpu.is_some() { Ok(()) } else { Err("no GPU: the universe runs on the host's engines".to_string()) };
+    #[cfg(not(feature = "gpu"))]
+    let gpu: std::result::Result<(), String> = Err("built without the GPU's engines".to_string());
+    vec![(EngineKind::Host, Ok(())), (EngineKind::HostCells, cells), (EngineKind::GpuPlain, gpu.clone()), (EngineKind::GpuSharedTile, gpu.clone()), (EngineKind::GpuMemo, gpu)]
+  }
+
   /// Whether a run without a time budget goes through [`Core::run_cpu`]: no GPU, no controller,
   /// no trace, no fixed step.
   fn cpu_bulk(&self) -> bool {
     #[cfg(feature = "gpu")]
-    if self.gpu.is_some() && self.config.regime.is_some_and(|r| r != Regime::HostRecursion) {
+    if self.gpu.is_some() && self.regime().is_some_and(|r| r != Regime::HostRecursion) && self.hold != Some(EngineKind::HostCells) {
       return false;
     }
-    self.policy.is_none() && !self.config.trace && self.config.host_step_log2.is_none() && !matches!(self.config.regime, Some(Regime::Memo) | Some(Regime::SharedTile))
+    self.policy.is_none() && !self.config.trace && self.config.host_step_log2.is_none() && !matches!(self.regime(), Some(Regime::Memo) | Some(Regime::SharedTile))
   }
 
   /// Whether the host's content is for the tiles: at most 2^18 places hold a base tile, and those
@@ -3701,14 +3828,14 @@ impl Core {
     #[cfg(feature = "gpu")]
     let (g_lo, g_hi) = self.config.tuning.race.gpu_generations;
     #[cfg(feature = "gpu")]
-    let gpu_wanted = (host || twin) && (twin || (g_lo..=g_hi).contains(&gens)) && self.config.regime.is_none() && self.config.tuning.racers.gpu && self.gpu.is_some();
+    let gpu_wanted = (host || twin) && (twin || (g_lo..=g_hi).contains(&gens)) && self.regime().is_none() && self.config.tuning.racers.gpu && self.gpu.is_some();
     #[cfg(feature = "gpu")]
     if gpu_wanted && !twin && (!tiles || few) {
       let tl = Instant::now();
       let lead = host_lead(&mut self.host, &mut start, gens, min_level, &mut cap, limit, &self.config.tuning.memory, self.config.threads.unwrap_or(1), self.config.tuning.race.host_solo, &mut self.marks);
       self.host_renumbered(start, &mut epoch);
-      if std::env::var("GHL_GPU_TRACE").is_ok() {
-        eprintln!("duel: host lead {:.3} ms, finished: {}", tl.elapsed().as_secs_f64() * 1e3, lead.is_some());
+      if crate::trace::gpu_on() {
+        crate::trace::gpu_line(format!("duel: host lead {:.3} ms, finished: {}", tl.elapsed().as_secs_f64() * 1e3, lead.is_some()));
       }
       if let Some(r) = lead {
         self.host_step_cap = cap;
@@ -3741,7 +3868,7 @@ impl Core {
       match ready {
         Some(Ok(ok)) => ok,
         Some(Err(e)) => {
-          eprintln!("ghl: GPU engine disabled after an error: {e}");
+          crate::trace::warn(format!("ghl: GPU engine disabled after an error: {e}"));
           self.gpu_error = Some(e.to_string());
           self.gpu = None;
           false
@@ -3751,8 +3878,8 @@ impl Core {
     };
     #[cfg(not(feature = "gpu"))]
     let gpu_side = false;
-    if std::env::var("GHL_GPU_TRACE").is_ok() {
-      eprintln!("duel: GPU side prepared ({}) {:.3} ms", gpu_side, tp.elapsed().as_secs_f64() * 1e3);
+    if crate::trace::gpu_on() {
+      crate::trace::gpu_line(format!("duel: GPU side prepared ({}) {:.3} ms", gpu_side, tp.elapsed().as_secs_f64() * 1e3));
     }
     let tr = Instant::now();
     self.race_began = None;
@@ -3894,8 +4021,8 @@ impl Core {
             finish(1);
           }
           let tj = Instant::now();
-          if std::env::var("GHL_GPU_TRACE").is_ok() {
-            eprintln!("duel: recursion done ({done}) after {:.3} ms", tr.elapsed().as_secs_f64() * 1e3);
+          if crate::trace::gpu_on() {
+            crate::trace::gpu_line(format!("duel: recursion done ({done}) after {:.3} ms", tr.elapsed().as_secs_f64() * 1e3));
           }
           if let Some(h) = other {
             h.join().expect("the tiles' thread");
@@ -3904,8 +4031,8 @@ impl Core {
           if let Some(h) = device {
             h.join().expect("the GPU's thread");
           }
-          if std::env::var("GHL_GPU_TRACE").is_ok() {
-            eprintln!("duel: joined the other sides {:.3} ms", tj.elapsed().as_secs_f64() * 1e3);
+          if crate::trace::gpu_on() {
+            crate::trace::gpu_line(format!("duel: joined the other sides {:.3} ms", tj.elapsed().as_secs_f64() * 1e3));
           }
           let _ = (gerr, gran);
           out
@@ -3915,7 +4042,7 @@ impl Core {
           self.interrupt.store(false, SeqCst);
         }
         if let Some(err) = gpu_error.into_inner().unwrap() {
-          eprintln!("ghl: GPU engine disabled after an error: {err}");
+          crate::trace::warn(format!("ghl: GPU engine disabled after an error: {err}"));
           self.gpu_error = Some(err);
           #[cfg(feature = "gpu")]
           {
@@ -4041,8 +4168,9 @@ impl Core {
     } else {
       self.duel(gens, host, tiles, tiles_done)
     };
+    crate::trace::part(crate::trace::Part::Conversion, synced);
     if tracing() {
-      eprintln!("{:10.3} race: {gens} generations, recursion {host}, plain cells {tiles}: state to the recursion {:.3} ms, {:.3} ms in all; {ran} run by {kind:?}", trace_ms(), synced.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 1e3);
+      crate::trace::line(crate::trace::TraceKind::Race, format!("race: {gens} generations, recursion {host}, plain cells {tiles}: state to the recursion {:.3} ms, {:.3} ms in all; {ran} run by {kind:?}", synced.as_secs_f64() * 1e3, t.elapsed().as_secs_f64() * 1e3));
     }
     if ran == 0 {
       return Vec::new();
@@ -4192,7 +4320,7 @@ impl Core {
   #[cfg(feature = "gpu")]
   fn feed_gpu(&mut self, gens: u64) -> bool {
     let (lo, hi) = self.config.tuning.race.gpu_generations;
-    if !self.tiles_ahead || !(lo..=hi).contains(&gens) || self.config.regime.is_some() || !self.config.tuning.racers.gpu {
+    if !self.tiles_ahead || !(lo..=hi).contains(&gens) || self.regime().is_some() || !self.config.tuning.racers.gpu {
       return false;
     }
     let (until, generation) = (self.race_until, self.generation);
@@ -4250,7 +4378,7 @@ impl Core {
     match out {
       Ok(fed) => fed,
       Err(e) => {
-        eprintln!("ghl: GPU engine disabled after an error: {e}");
+        crate::trace::warn(format!("ghl: GPU engine disabled after an error: {e}"));
         self.gpu_error = Some(e.to_string());
         self.gpu = None;
         false
@@ -4303,7 +4431,7 @@ impl Core {
       crate::gpu::Lent::Yes(blocks) => blocks,
       crate::gpu::Lent::TooLarge(n) => {
         if tracing() {
-          eprintln!("stride: the GPU's grid has {n} live blocks of 64x64: more than come down within {:.3} ms", pause.unwrap_or_default().as_secs_f64() * 1e3);
+          crate::trace::line(crate::trace::TraceKind::Stride, format!("stride: the GPU's grid has {n} live blocks of 64x64: more than come down within {:.3} ms", pause.unwrap_or_default().as_secs_f64() * 1e3));
         }
         return false;
       }
@@ -4437,7 +4565,7 @@ impl Core {
         return rep;
       }
     }
-    self.run_cpu(gens, self.config.regime, hub)
+    self.run_cpu(gens, self.regime(), hub)
   }
 
 }

@@ -317,8 +317,8 @@ fn trace_tiles(out: &std::path::Path, name: &str, rule: &Rule, start: &Grid, ori
       if diag && g > 2 {
         need |= m(1, -1) >> 15 | m(-1, -1) >> 15 | (m(1, 1) & 1) << 15 | (m(-1, 1) & 1) << 15;
       }
-      assert_eq!(need.count_ones(), n, "{name}, generation {g}, tile {pos:?}: the strips that follow from the last changes are not the engine's");
-      stepped += n;
+      assert_eq!(need, n, "{name}, generation {g}, tile {pos:?}: the strips that follow from the last changes are not the engine's");
+      stepped += n.count_ones();
       changed += mask.count_ones();
       cur.insert(pos, mask);
       if at.contains(&g) {
