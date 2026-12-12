@@ -59,7 +59,7 @@ T_1,\dots,T_m=\text{table lines}\times\text{their symmetry images, in table orde
 C&=\{c:\forall x,\ x_0=c\Rightarrow f(\pi\tau x)=\tau f(x)\}\qquad\text{(enumerated)}\\
 O&=\bigcup\{\tau\text{-orbits}\subseteq C\text{ of length }p\},\quad O_t=\tau^tO_0,\quad\mathrm{ori}(c)=t\iff c\in O_t,\quad R=Q\setminus O\\
 &\text{first }p\in(4,6,2)\text{ and sign with }O\ne\varnothing;\ \text{of its }\tau\text{, the greatest }(|O|,|C|)\\[6pt]
-\text{lists}&:\ \ L\ \text{for}\ f,\qquad L_b\ \text{for}\ f_b\ \ (b<B)\\
+\text{lists}&:\ \ L\ \text{for}\ f,\qquad L_b\ \text{for}\ f_b\ \ (b\lt B)\\
 \text{with }\tau&:\ \ L_O\ \text{for}\ f\ \text{on}\ x_0\in O_0,\qquad L_{R,b}\ \text{for}\ f_b\ \text{on}\ x_0\in R,\qquad L_R\ \text{for}\ f\ \text{on}\ x_0\in R
 \end{aligned}
 ```
@@ -96,7 +96,7 @@ O&=\bigcup\{\tau\text{-orbits}\subseteq C\text{ of length }p\},\quad O_t=\tau^tO
 &\mathrm{cube}_T=\mathrm{ISOP}_{x_0}(S_0)\cdot\prod_{c\ge1}P_{c,S_c}\cdot\prod\mathrm{Eq}\qquad(\text{ISOP of Minato and Morreale; more than 2 cubes: }P_{0,S_0})\\[6pt]
 &e_T\in\{\mathrm{keep},\ v,\ \mathrm{copy}\ j\}\qquad(\text{of bit }b\text{ in }L_b)\\
 &\mathrm{group}(T_i)=\text{first }G\text{ with }e_G=e_i,\\
-&\qquad G\ge1+\max\{\mathrm{group}(T_j):j<i,\ e_j\ne e_i,\ T_i,T_j\text{ overlap and may differ}\}\qquad(\max\varnothing=-1)\\
+&\qquad G\ge1+\max\{\mathrm{group}(T_j):j\lt i,\ e_j\ne e_i,\ T_i,T_j\text{ overlap and may differ}\}\qquad(\max\varnothing=-1)\\
 &m_G=\sum_{T\in G}\mathrm{cube}_T,\qquad\mathrm{chain}(G_1,\dots,G_q;z)=m_{G_1}\,?\,r_{G_1}:\big(m_{G_2}\,?\,r_{G_2}:\cdots z\big)
 \end{aligned}
 ```
@@ -105,7 +105,7 @@ Styles (`--style` picks one):
 
 ```math
 \begin{array}{ll}
-\mathtt{flat} & \mathrm{fire}_i=\mathrm{match}_i\cdot\lnot\sum\{\mathrm{match}_j:j<i,\text{ overlap, may differ}\}\\
+\mathtt{flat} & \mathrm{fire}_i=\mathrm{match}_i\cdot\lnot\sum\{\mathrm{match}_j:j\lt i,\text{ overlap, may differ}\}\\
 & \mathrm{out}_b=x_{0,b}\oplus\sum_i\mathrm{fire}_i\cdot(r_{i,b}\oplus x_{0,b})\\[4pt]
 \mathtt{chain} & \mathrm{out}=\mathrm{chain}(\text{groups of }L;\ x_0)\\[4pt]
 \mathtt{bits} & \mathrm{out}_b=\mathrm{chain}(\text{groups of }L_b;\ x_{0,b})\\[4pt]
@@ -136,7 +136,7 @@ $`\mathtt{fold}`$:
 &\qquad\prod_{z'\in Z\setminus\{u\}}\lnot P_{z',\,K\text{ as seen at }z'}\ \to\ \lnot A(z,K,u)\\
 &\qquad T_1,\dots,T_q\text{ equal but for }P_{z_j,K},\ \{z_j\}=Z\setminus\{u\}\ \to\ \text{one }T\text{ with }A(z,K,u)\\[6pt]
 &\text{result first, groups }G_1,\dots,G_q\text{ of }L_O:\\
-&\qquad\mathrm{before}_g=\sum_{g'<g}m_{g'},\qquad w_r=\sum_{g:\,e_g=r}m_g\cdot\lnot\mathrm{before}_g\\
+&\qquad\mathrm{before}_g=\sum_{g'\lt g}m_{g'},\qquad w_r=\sum_{g:\,e_g=r}m_g\cdot\lnot\mathrm{before}_g\\
 &\qquad r_b:\ \ v\mapsto\big[\tau^{\mathrm{ori}(x_0)}v\big]_b\ (\text{a }P\text{ over }O),\quad\mathrm{copy}\ j\mapsto y_{j,b},\quad\mathrm{keep}\mapsto x_{0,b}\\
 &\qquad\mathrm{out}_b=\lnot\mathrm{before}_{q+1}\cdot\mathrm{chain}(\text{groups of }L_{R,b};\ x_{0,b})+\sum_{v\in\{r_b\}}v\cdot\sum_{r:\,r_b=v}w_r\\[6pt]
 &\text{offered, not outputs: }A(z,K)\text{ and }A(z,K,i)\ (i\text{ selected})\text{ for every tested }(z,K);\ \text{dropped if unused}
@@ -173,13 +173,13 @@ N>2^{30},\ \text{no }\Pi & \text{not optimised; }g\text{ as built, tested on }W\
 abc,\ a(b+c),\ a(b\oplus c),\ a\oplus bc,\ a\oplus b\oplus c,\ s\,?\,a:b\quad & \text{effort 2, 3}
 \end{array}
 \qquad\text{effort}=\begin{cases}3 & |g|\le1500\\ 2 & |g|\le6000\\ 1 & \text{else}\end{cases}\\
-&\text{accept }t\to\rho:\ |g'|<|g|;\qquad\text{sideways: }|g'|=|g|,\ g'\ne g\\[6pt]
+&\text{accept }t\to\rho:\ |g'|\lt|g|;\qquad\text{sideways: }|g'|=|g|,\ g'\ne g\\[6pt]
 \mathrm{sweep}&:\ \text{every }t\text{ once, topological order, every other sweep reversed}\\
 &\qquad\text{batches of }1,2,4,\dots,64:\ \text{check on }2^{18}\subset W\text{, then }W\text{, then }\Pi\ \ (\Pi\le\tfrac14\text{ of the time})\\
 &\qquad\text{fail: undo to the last that held }(\Pi\text{: last proven});\ x_{\mathrm{bad}}\to X\ \ (\Pi\text{: up to }256\ x_{\mathrm{bad}}\sim\mathcal U\to X,W)\\
 &\qquad\text{never ends unproven}\\
 \mathrm{descend}&:\ \text{sweep until }|g|\text{ stops falling}\\
-\mathrm{walk}&:\ \text{loop: descend};\ \ |g|<|\mathrm{best}|\Rightarrow\mathrm{best}=g;\ \ |g|>|\mathrm{best}|\Rightarrow g=\mathrm{best};\ \ \mathrm{stale}\ge600\Rightarrow\text{stop}\\
+\mathrm{walk}&:\ \text{loop: descend};\ \ |g|\lt|\mathrm{best}|\Rightarrow\mathrm{best}=g;\ \ |g|>|\mathrm{best}|\Rightarrow g=\mathrm{best};\ \ \mathrm{stale}\ge600\Rightarrow\text{stop}\\
 &\qquad p=\mathrm{restructure}/100\ (0.6):\ g=\mathrm{restructure}(g);\qquad1-p:\ \text{sideways sweep at }\tfrac13\text{ of the nodes}\\
 &\qquad\text{nodes for}\le\tfrac12\text{ of the time left; then, if }|\mathrm{best}|\le3000\text{, the same loop on}\\
 &\qquad\text{nodes + inverters (step 7)},\ \mathrm{stale}\ge400\\
