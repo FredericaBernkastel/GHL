@@ -47,8 +47,13 @@ until every folder has given one, then a second from each, and so on. A few patt
 The logs, for later analysis, are per case and per second (research/logs/DATE/bench-ui/LABEL/):
 
   cases/ID.seconds.tsv   one row a second: the generation shown and the generations of that second,
-                         frames, the longest gap between two frames and the longest the generation
-                         stood still, who held the universe, the engine of the last stride and its
+                         the frames drawn (a frame is drawn only when something new is shown), the
+                         longest late gap between two frames (from the later of the frame before and
+                         the frames thread's wake from a wait with nothing to draw; the plain gap
+                         while frames follow one another), the ms the frames thread waited with
+                         nothing new to draw (idle_ms; logs before 2026-12-12 have none, and their
+                         gap is the plain gap), the longest the generation stood still, who held
+                         the universe, the engine of the last stride and its
                          length, the races so far, the GPU's kernels (compiling, ready), the bytes of
                          the host's memo, of its plain cells and of the GPU's stores, nodes, reclaims,
                          what went on in the background, the generations each engine ran in that
@@ -550,7 +555,7 @@ def golly_results(a):
 
 # ---- the window ----------------------------------------------------------------------------------
 
-SECOND_COLS = ["second", "t", "generation", "generations", "frames", "worst_gap_ms", "longest_still_ms", "holder", "scale", "background",
+SECOND_COLS = ["second", "t", "generation", "generations", "frames", "worst_gap_ms", "longest_still_ms", "holder", "scale", "background", "idle_ms",
                "rate", "engine", "stride_generations", "stride_ms", "races", "gpu", "population", "host_bytes", "cells_bytes", "gpu_grids", "gpu_tables",
                "gpu_tile_store", "gpu_atlas", "host_nodes", "host_tiles", "gpu_entries", "reclaims", "reclaims_in_parts", "interrupts", "frames_published",
                "activities", "engine_generations", "flight", "cpu_pct", "machine_pct", "others_pct", "working_set", "private", "gpu_load", "gpu_mem_mib", "gpu_w",
@@ -595,7 +600,8 @@ def ui_run(case, a, out_dir, card, keeper):
             start = {"unix": float(f[1]), "g0": int(f[2]), "name": f[3], "rule": f[4], "viewport": f[5], "scale": f[6], "bbox": f[7]}
         elif f[0] == "bench-second":
             seconds.append({"t": float(f[1]), "generation": int(f[2]), "frames": int(f[3]), "worst_gap_ms": float(f[4]), "longest_still_ms": float(f[5]),
-                            "holder": f[6], "scale": f[7], "background": f[8] if len(f) > 8 else "-"})
+                            "holder": f[6], "scale": f[7], "background": f[8] if len(f) > 8 else "-",
+                            "idle_ms": float(f[9]) if len(f) > 9 else None})
         elif f[0] == "bench-gauges":
             gauges.append(f[1:])
         elif f[0] == "bench-milestone":
@@ -613,7 +619,8 @@ def ui_run(case, a, out_dir, card, keeper):
     for i, s in enumerate(seconds):
         row = dict.fromkeys(SECOND_COLS, "")
         row.update(second=i + 1, t=f"{s['t']:.4f}", generation=s["generation"], generations=s["generation"] - prev_g, frames=s["frames"],
-                   worst_gap_ms=s["worst_gap_ms"], longest_still_ms=s["longest_still_ms"], holder=s["holder"], scale=s["scale"], background=s["background"])
+                   worst_gap_ms=s["worst_gap_ms"], longest_still_ms=s["longest_still_ms"], holder=s["holder"], scale=s["scale"], background=s["background"],
+                   idle_ms="" if s["idle_ms"] is None else s["idle_ms"])
         prev_g = s["generation"]
         g = min(gauges, key=lambda x: abs(float(x[0]) - s["t"]), default=None)
         if g and abs(float(g[0]) - s["t"]) < 1.5 and len(g) >= 25:
@@ -653,7 +660,9 @@ def ui_run(case, a, out_dir, card, keeper):
         "id": cid, "status": status, "rule": case["rule"], "pattern": case["name"], "opened_rule": start["rule"] if start else "",
         "viewport": start["viewport"] if start else "", "scale": start["scale"] if start else "", "bbox": start["bbox"] if start else "",
         "generations": end["generation"] - start["g0"] if start and end else 0, "seconds": end["t"] if end else 0.0, "ended_by": end["why"] if end else "",
-        "frames": sum(s["frames"] for s in seconds), "worst_gap_ms": max((s["worst_gap_ms"] for s in seconds), default=0.0),
+        "frames": sum(s["frames"] for s in seconds),
+        "idle_pct": round(100 * sum(s["idle_ms"] for s in seconds) / (1000 * max(seconds[-1]["t"], 1e-9)), 1) if seconds and all(s["idle_ms"] is not None for s in seconds) else "",
+        "worst_gap_ms": max((s["worst_gap_ms"] for s in seconds), default=0.0),
         "longest_still_ms": max((s["longest_still_ms"] for s in seconds), default=0.0), "stills_over_100ms": sum(1 for s in seconds if s["longest_still_ms"] > 100),
         "holders": ",".join(f"{k}:{v}" for k, v in sorted(holders.items(), key=lambda kv: -kv[1])),
         "holder_changes": sum(1 for x, y in zip(seconds, seconds[1:]) if x["holder"] != y["holder"]),
@@ -714,7 +723,7 @@ def cmd_ui(a):
                 break
             print(f"  {c['id']} is made again: {r['display']}", flush=True)
         g = r["generations"]
-        print(f"  [{n + 1}/{len(todo)}] {c['id']} {r['status'][:30]:30} 2^{math.log2(max(g, 1)):5.1f} = {g:.3e} in {r['seconds']:5.1f} s  {r['frames'] / max(r['seconds'], 1e-9):5.0f} fps  still {r['longest_still_ms']:7.0f} ms  cpu {r['cpu_pct']} %  gpu {r['gpu_load']} %  ws {r['peak_working_set'] >> 20} MB  {r['holders']}  {c['rule']}  {os.path.basename(c['path'])}", flush=True)
+        print(f"  [{n + 1}/{len(todo)}] {c['id']} {r['status'][:30]:30} 2^{math.log2(max(g, 1)):5.1f} = {g:.3e} in {r['seconds']:5.1f} s  {r['frames'] / max(r['seconds'], 1e-9):5.0f} fps  idle {r['idle_pct'] or '-':>5} %  still {r['longest_still_ms']:7.0f} ms  cpu {r['cpu_pct']} %  gpu {r['gpu_load']} %  ws {r['peak_working_set'] >> 20} MB  {r['holders']}  {c['rule']}  {os.path.basename(c['path'])}", flush=True)
     card.close()
     keeper.close()
     write_summary(a)
@@ -768,7 +777,7 @@ def write_summary(a):
     out = log_dir(a, new=False)
     ui, golly = load_ui(out), golly_results(a)
     cols = ["id", "rule", "pattern", "status", "ui_generations", "ui_log2", "ui_seconds", "golly_generations", "golly_log2", "golly_algo", "ratio_generations",
-            "common_log2", "ui_time_to_common", "golly_time_to_common", "ratio_time", "fps", "worst_gap_ms", "longest_still_ms", "holders", "holder_changes",
+            "common_log2", "ui_time_to_common", "golly_time_to_common", "ratio_time", "fps", "idle_pct", "worst_gap_ms", "longest_still_ms", "holders", "holder_changes",
             "reclaims", "peak_host_mb", "peak_working_set_mb", "peak_private_mb", "least_avail_mb", "golly_peak_ws_mb", "golly_least_avail_mb", "cpu_pct", "others_pct", "gpu_load", "gpu_proc_load",
             "peak_gpu_proc_mb", "gpu_kernels", "seconds_compiling", "viewport", "scale", "bbox", "display", "notes"]
     lines = []
@@ -778,7 +787,7 @@ def write_summary(a):
         row = dict.fromkeys(cols, "")
         G = r["generations"]
         row.update(id=cid, rule=r["rule"], pattern=r["pattern"], status=r["status"], ui_generations=G, ui_log2=f"{math.log2(G):.2f}" if G > 0 else "",
-                   ui_seconds=r["seconds"], fps=f"{r['frames'] / max(r['seconds'], 1e-9):.0f}", worst_gap_ms=r["worst_gap_ms"], longest_still_ms=r["longest_still_ms"],
+                   ui_seconds=r["seconds"], fps=f"{r['frames'] / max(r['seconds'], 1e-9):.0f}", idle_pct=r.get("idle_pct", ""), worst_gap_ms=r["worst_gap_ms"], longest_still_ms=r["longest_still_ms"],
                    holders=r["holders"], holder_changes=r["holder_changes"], reclaims=r["reclaims"], peak_host_mb=r["peak_host_bytes"] >> 20,
                    peak_working_set_mb=r["peak_working_set"] >> 20, peak_private_mb=r["peak_private"] >> 20, cpu_pct=r["cpu_pct"], others_pct=r["others_pct"],
                    least_avail_mb=r["least_avail"] >> 20 if "least_avail" in r else "",
