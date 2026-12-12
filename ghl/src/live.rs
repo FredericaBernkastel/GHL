@@ -412,12 +412,16 @@ enum Cmd {
   Quit,
 }
 
+type FrameHook = Arc<dyn Fn() + Send + Sync>;
+
 struct Shared {
   queue: Mutex<VecDeque<Cmd>>,
   wake: Condvar,
   interrupt: Interrupt,
   frame: Mutex<Arc<Frame>>,
   frame_cv: Condvar,
+  /// called on the session's thread after each new frame ([`Session::on_frame`])
+  frame_hooks: Mutex<Vec<FrameHook>>,
   status: Mutex<Status>,
   /// the GPU's kernels being compiled ([`Session::attach_gpu`]): since when, and the rule's gates
   compiling: Mutex<Option<(Instant, Option<usize>)>>,
@@ -487,6 +491,7 @@ impl Session {
       interrupt,
       frame: Mutex::new(Arc::new(first)),
       frame_cv: Condvar::new(),
+      frame_hooks: Mutex::new(Vec::new()),
       status: Mutex::new(status),
       compiling: Mutex::new(None),
       view_asked: AtomicU64::new(0),
@@ -724,6 +729,16 @@ impl Session {
     let g = self.shared.frame.lock().unwrap();
     let (g, _) = self.shared.frame_cv.wait_timeout_while(g, timeout, |f| f.seq <= seq).unwrap();
     (g.seq > seq).then(|| g.clone())
+  }
+
+  /// Have `f` called after every new frame, on the session's thread, once the frame is out (what
+  /// [`Session::frame`] returns, and what wakes [`Session::frame_after`]). It is for a front end
+  /// that sleeps while nothing new is shown and wants a wake instead of a thread of its own
+  /// waiting in `frame_after`, which would hold the session. It runs in the session's time
+  /// between strides, so it should only note the frame and wake whoever draws (set a flag, notify
+  /// a condvar), and it must not call into this session. Hooks stay for the session's life.
+  pub fn on_frame(&self, f: Arc<dyn Fn() + Send + Sync>) {
+    self.shared.frame_hooks.lock().unwrap().push(f);
   }
 
   /// A stride that has kept a new view waiting past the session's patience is interrupted, once.
@@ -1503,6 +1518,9 @@ impl Sim {
       std::mem::replace(&mut *f, frame)
     };
     self.sh.frame_cv.notify_all();
+    for hook in self.sh.frame_hooks.lock().unwrap().iter() {
+      hook();
+    }
     // the last frame's buffer serves again once nobody holds the frame
     if let Ok(old) = Arc::try_unwrap(old) {
       if self.spare.len() < 4 {
