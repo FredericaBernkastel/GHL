@@ -67,6 +67,9 @@ pub struct Live {
 
 /// The sparks kept at once: a ring, the oldest written over.
 const SPARKS: u64 = 16384;
+/// The longest the frame's light goes without being summed, where a frame is drawn: at 500 frames
+/// a second a frame in eight comes sooner (app seconds).
+const SUMS_EVERY: f64 = 1.0 / 64.0;
 /// The most of a zoomed-out frame sent to the device in one draw: on this machine a copy goes at
 /// some 5 GB/s (`examples/uploadbench.rs`), so some 0.4 ms of the frame's 2.
 pub const PART: u64 = 2 << 20;
@@ -730,6 +733,9 @@ pub struct Resources {
   pending: Option<(u32, u32, u32)>,
   last: Option<Last>,
   frames: u32,
+  /// whether this frame's light is summed (`SUMS_EVERY`), and the app's time it last was
+  sums: bool,
+  summed_at: f64,
   /// the stats read back: buffers to copy into, which are mapped, and the newest read
   readback: Vec<(wgpu::Buffer, Arc<AtomicBool>, bool)>,
   next_readback: usize,
@@ -1004,6 +1010,8 @@ impl Resources {
       pending: None,
       last: None,
       frames: 0,
+      sums: false,
+      summed_at: f64::NEG_INFINITY,
       readback,
       next_readback: 0,
       to_map: None,
@@ -1212,8 +1220,14 @@ impl Resources {
     let enc = if self.encoding == Encoding::Linear { 0u32 } else { 1 };
     // whole pixels a cell, or a block a pixel: else the fragment shader filters the cells' light
     let fine = !(cell >= 1.0 && cell.fract() == 0.0);
-    // the frame's light and what is lit are summed a frame in eight, the first among them
-    let sums = self.frames % 8 == 1;
+    // the frame's light and what is lit are summed a frame in eight, the first among them, and
+    // any frame drawn after a pause of the sums: a window that draws only what changed may draw a
+    // few frames a second, and the guard against flashing reads every one of those
+    let sums = self.frames % 8 == 1 || now - self.summed_at >= SUMS_EVERY;
+    if sums {
+      self.summed_at = now;
+    }
+    self.sums = sums;
     let flags = (l.afterglow as u32)
       | ((reset as u32) << 1)
       | ((lt.grid as u32) << 2)
@@ -1442,7 +1456,7 @@ impl Resources {
     let h8 = (gy * 16).div_ceil(8);
     let (Some(group), Some(gather)) = (&self.compute_group, &self.gather_group) else { return };
     // the stats of this frame start from nothing; the largest change and the ring of sparks go on
-    let sums = self.frames % 8 == 1;
+    let sums = self.sums;
     if sums {
       enc.clear_buffer(&self.stats, 0, Some(16));
     }
@@ -1474,8 +1488,8 @@ impl Resources {
         pass.dispatch_workgroups(1, 1, 1);
       }
     }
-    // the stats out, into a buffer that is not being read, a frame in eight
-    if self.frames % 8 != 1 {
+    // the stats out, into a buffer that is not being read, at each frame summed
+    if !sums {
       return;
     }
     let n = self.readback.len();
@@ -1521,6 +1535,12 @@ impl Resources {
   /// The cells the last frame drew blended (for tests).
   pub fn blended(&self) -> u32 {
     self.nblend
+  }
+
+  /// Whether a zoomed-out frame too large for one draw is being sent: it is shown only after more
+  /// draws, whether or not anything else changes.
+  pub fn sending(&self) -> bool {
+    self.staged.is_some()
   }
 
   /// The stats read back since this was last asked, once.

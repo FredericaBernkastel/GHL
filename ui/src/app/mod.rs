@@ -1224,22 +1224,15 @@ impl App {
     (f, self.session.status())
   }
 
-  /// Whether the window has anything to draw: a playing universe, steps in flight, a frame not
-  /// shown yet, or the chrome changed. Paused with nothing moving, nothing is drawn.
+  /// Whether the window has anything new to draw: a frame not shown yet, the chrome changed,
+  /// something moving. A playing universe whose generation stands still is not drawn again: the
+  /// same picture 500 times a second took two thirds of a core beside the engines
+  /// (research/logs/2026-12-12/gap); its readouts are drawn when their text changes.
   pub fn wants_frame(&self, shown_seq: u64) -> bool {
-    let st = self.session.status();
     // what changed still glows, its sparks still drift
     let l = self.levels();
     let glowing = (l.afterglow || l.sparks) && self.now - self.changed_at.1 < (l.fall as f64).max(if l.sparks { 0.5 } else { 0.0 }) + 0.05;
-    st.running
-      || st.pending_steps > 0
-      || self.session.frame().seq != shown_seq
-      || self.chrome_dirty
-      || self.drag.is_some()
-      || !self.held.is_empty()
-      || self.opening.is_some()
-      || glowing
-      || self.saver.is_some()
+    self.session.frame().seq != shown_seq || self.chrome_dirty || self.drag.is_some() || !self.held.is_empty() || self.opening.is_some() || glowing || self.saver.is_some()
   }
 
   /// Where `own.shot` saves: the pictures folder, the file named by pattern and generation.

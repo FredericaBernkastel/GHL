@@ -2036,8 +2036,11 @@ a second is what the program can do, not what it asks of a display.</p>
 <p>The time of a frame is the display's interval, and everything timed by the frame is a share of it
 (<a href="#building">Budgets, in time</a>). What drawing does not use goes to the universe: at full speed
 (<span data-badge="run.max"></span>) the session fills each frame's time with generations, so a 60&nbsp;Hz display shows fewer frames of a
-run that goes no slower, each frame some eight times as many generations on from the one before. Paused with nothing
-moving on screen, no frame is drawn at all.</p>
+run that goes no slower, each frame some eight times as many generations on from the one before. With nothing new
+to show, no frame is drawn again: paused with nothing moving on screen, and as well playing while the generation
+stands (a long step of the recursion, the last generation reached), when only the readouts are drawn anew as their
+text changes. The same picture redrawn at every refresh of a 500&nbsp;Hz display took two thirds of a core beside the
+engines. A frame published wakes the drawing at once, so a new generation waits for no timer.</p>
 
 <h3>Coordinates</h3>
 <p>The universe is 2<sup>62</sup> cells a side and a cell's coordinates are two signed 64-bit numbers, <i>x</i> to the

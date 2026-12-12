@@ -15,7 +15,7 @@ use std::{
   path::PathBuf,
   sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
-    mpsc, Arc, Condvar, Mutex,
+    mpsc, Arc, Condvar, Mutex, OnceLock, Weak,
   },
   time::{Duration, Instant},
 };
@@ -66,7 +66,8 @@ pub struct Args {
   /// play, which is the first frame presented half a second after the window's first one
   /// (`BENCH_LEAD`), for research/tools/bench_ui.py: a line
   /// a second to standard error (the generation
-  /// shown, the frames, their longest gap and the longest still, who holds the universe), one
+  /// shown, the frames, their latest (`Shared::late`) and the longest still, who holds the
+  /// universe, the scale, the background's line and the ms waited with nothing new to draw), one
   /// a second of the session's and the engines' figures, and one for every power of two the
   /// generations run reach
   pub bench: bool,
@@ -328,6 +329,13 @@ struct Shared {
   presents: Mutex<Vec<Instant>>,
   shown: Mutex<Vec<u64>>,
   work: Mutex<Vec<f64>>,
+  /// each present's lateness after the first (ms): from the later of the present before and the
+  /// frame thread's waking from a wait with nothing new to draw. While frames come one after
+  /// another it is the gap between two; a picture that stands is not drawn again, and the time
+  /// it stands is no frame's lateness
+  late: Mutex<Vec<f64>>,
+  /// the measured stretch's time waited with nothing new to draw (µs)
+  idle_us: AtomicU64,
   egui_busy: AtomicBool,
   /// the device the engines share, for the hook (made anew after a loss)
   gpu: Arc<Mutex<Option<GpuContext>>>,
@@ -362,6 +370,7 @@ struct Shared {
   /// generation, the frame that settled it the last
   warm_presents: Mutex<Vec<Instant>>,
   warm_shown: Mutex<Vec<u64>>,
+  warm_late: Mutex<Vec<f64>>,
   /// the seconds the warm-up took, and whether the run settled in them (or ran out of time)
   settled: Mutex<Option<(f64, bool)>>,
   /// the longest the warm-up may take, in seconds ([`SETTLE_AT_MOST`], `--settle-at-most`)
@@ -1525,10 +1534,11 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut plan_at = 0usize;
   let mut this_second: Option<(u64, u32, u64)> = None;
   let mut measure_done = false;
-  // `--bench`: the second being counted (which, its frames, its longest gap in ms), the frame
+  // `--bench`: the second being counted (which, its frames, its latest in ms, the ms waited
+  // with nothing new to draw), the frame
   // before, since when the generation shown stands and the longest it stood in this second, and
   // the next power of two the generations run have to reach
-  let mut bench_second: Option<(u64, u32, f64)> = None;
+  let mut bench_second: Option<(u64, u32, f64, f64)> = None;
   let mut bench_prev: Option<Instant> = None;
   let mut bench_still: Option<(Instant, u64, f64)> = None;
   let mut bench_pow = 0u32;
@@ -1536,6 +1546,14 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut last_present: Option<Instant> = None;
   let mut worst_gap = 0f32;
   let mut display_check = true;
+  // what the readouts said in the frame drawn last: a playing universe whose generation stands
+  // still is drawn again when they change, and not otherwise
+  let mut said: Option<ghl_ui::app::scene::Dynamic> = None;
+  // the frame presented last, when the thread last woke from a wait with nothing new to draw
+  // since, and the time waited so (`Shared::late`, `Shared::idle_us`)
+  let mut prev_present: Option<Instant> = None;
+  let mut woke: Option<Instant> = None;
+  let mut idle = Duration::ZERO;
   loop {
     if sh.quit.load(Ordering::SeqCst) {
       if let Some(mut m) = sh.meshes.lock().expect("lock poisoned").take() {
@@ -1625,16 +1643,17 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     let mut prof = [0f32; 9];
     let have_meshes = sh.meshes.lock().expect("lock poisoned").is_some();
     // what the renderer measured of the frame before, for the guard against flashing
-    let (stats, densest, parts) = {
+    let (stats, densest, parts, sending) = {
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
       let s = res.take_stats();
       let d = res.densest;
       let n = res.parts;
+      let sending = res.sending();
       gpu.renderer.callback_resources.insert(res);
-      (s, d, n)
+      (s, d, n, sending)
     };
     // what this frame draws, taken from the app under its lock
-    let (live, wants, dirty, running, post, shot, holder, scale) = {
+    let (live, wants, dirty, running, moving, post, shot, holder, scale) = {
       let t_lock = Instant::now();
       let mut a = sh.app.lock().expect("lock poisoned");
       prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
@@ -1642,7 +1661,8 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       if let Some(s) = stats {
         a.apply(Command::Stats(s));
       }
-      let wants = a.wants_frame(shown_seq) || have_meshes;
+      // (a zoomed-out frame too large for one draw takes several to be shown)
+      let wants = a.wants_frame(shown_seq) || have_meshes || sending;
       let (frame, st) = a.frame();
       let name = a.doc.rule.name().to_string();
       if name != palette.0 {
@@ -1653,8 +1673,8 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       a.set_frame_parts(parts);
       let light = a.lighting(gain);
       let l = &light.levels;
-      // the glow spread anew a frame in four, and whenever egui built
-      let refresh = have_meshes || sh.frames.load(Ordering::Relaxed).is_multiple_of(4);
+      // the glow spread anew a frame in four, whenever egui built, and after a wait
+      let refresh = have_meshes || woke.is_some() || sh.frames.load(Ordering::Relaxed).is_multiple_of(4);
       // the last pass writes scRGB where the swapchain is, held under the peak (paper white with
       // HDR output off); else sRGB clipped at paper white
       let paper = l.paper_value();
@@ -1667,9 +1687,24 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       }
       let live = Live { frame: frame.clone(), placed, palette: palette.1.clone(), light, icons: icons.1.clone(), dynamic: a.dynamic(&frame, &st) };
       let shot = sh.shot.lock().expect("lock poisoned").take();
-      (live, wants || shot.is_some(), a.chrome_dirty, st.running, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale)
+      (live, wants || shot.is_some(), a.chrome_dirty, st.running, st.running || st.pending_steps > 0, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale)
     };
     prof[0] = t_work.elapsed().as_secs_f32() * 1e3;
+    // the timing run's next moment, whatever is shown: the end of its warm-up or of its
+    // measured stretch (a millisecond past it, the end being after it)
+    let deadline = match (measure, measure_done) {
+      (Some(secs), false) => match (*sh.bench.lock().expect("lock poisoned"), settled_at, measure_from) {
+        (Some((from, _)), ..) => after(from, secs + 1e-3),
+        (None, Some(s0), _) if !sh.bench_due.load(Ordering::SeqCst) => after(s0, secs + 1e-3),
+        (None, None, Some(t0)) => after(t0, sh.settle_at_most + 1e-3),
+        _ => None,
+      },
+      _ => None,
+    };
+    // drawn as well: a playing universe's readouts that changed, the moment the timing run has
+    // come to, and every frame of `--bench`'s lead (its play begins at one of them)
+    let wants =
+      wants || (moving && said.as_ref() != Some(&live.dynamic)) || deadline.is_some_and(|d| Instant::now() >= d) || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst));
     if dirty {
       let _ = proxy.send_event(Wake::Scene);
     }
@@ -1681,10 +1716,20 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     }
     hold_timer(running);
     if !wants {
-      // nothing to draw: sleep until something changes
+      // nothing new to draw: sleep until something changes (a frame published wakes this thread,
+      // `Session::on_frame`), the readouts are looked at again or the timing run's moment comes
+      let mut wait = LOOK_AGAIN;
+      if let Some(d) = deadline {
+        wait = wait.min(d.saturating_duration_since(Instant::now()));
+      }
+      let t = Instant::now();
       let g = sh.wake_lock.lock().expect("lock poisoned");
-      let (mut g, _) = sh.wake.wait_timeout_while(g, Duration::from_millis(20), |k| !*k).expect("lock poisoned");
+      let (mut g, _) = sh.wake.wait_timeout_while(g, wait, |k| !*k).expect("lock poisoned");
       *g = false;
+      drop(g);
+      let now = Instant::now();
+      idle += now - t;
+      woke = Some(now);
       continue;
     }
     // the swapchain follows HDR output: HDR10 (or scRGB) on, sRGB off
@@ -1797,6 +1842,11 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     let shown_generation = live.frame.generation;
     ghl_ui::compose::gpu::let_go(live.frame, Some(frames_let_go()));
     sh.frames.fetch_add(1, Ordering::Relaxed);
+    let presented = Instant::now();
+    let late = prev_present.map(|p| (presented - woke.map_or(p, |w| w.max(p))).as_secs_f64() * 1e3);
+    let idled = std::mem::take(&mut idle);
+    prev_present = Some(presented);
+    woke = None;
     if let (Some(secs), false) = (measure, measure_done) {
       let t0 = *measure_from.get_or_insert_with(|| {
         // room for every frame of the run at up to 600 a second: a vector of a million entries
@@ -1811,13 +1861,18 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         sh.warm_shown.lock().expect("lock poisoned").reserve(w);
         Instant::now()
       });
-      let now = Instant::now();
+      let now = presented;
       let el = (now - t0).as_secs_f64();
       // the warm-up, kept apart, until the run has settled (`SETTLE_AT_MOST`, `--settle-at-most`);
       // the measured stretch starts with the frame that settled it, and its gap to the frame
       // before is the warm-up's
       if settled_at.is_none() {
-        sh.warm_presents.lock().expect("lock poisoned").push(now);
+        let mut warm = sh.warm_presents.lock().expect("lock poisoned");
+        if let (false, Some(l)) = (warm.is_empty(), late) {
+          sh.warm_late.lock().expect("lock poisoned").push(l);
+        }
+        warm.push(now);
+        drop(warm);
         sh.warm_shown.lock().expect("lock poisoned").push(shown_generation);
         let settled = el >= 1.0 && shown_generation >= 1 << 31;
         if settled || el >= sh.settle_at_most {
@@ -1842,7 +1897,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         }
         measured_holder = Some(holder);
         if let Some(prev) = last_present {
-          let gap = (now - prev).as_secs_f32() * 1e3;
+          let gap = late.map_or((now - prev).as_secs_f64() * 1e3, |l| l);
+          sh.late.lock().expect("lock poisoned").push(gap);
+          sh.idle_us.fetch_add(idled.as_micros() as u64, Ordering::Relaxed);
+          let gap = gap as f32;
           if gap > worst_gap {
             worst_gap = gap;
             let before = t_work.saturating_duration_since(prev).as_secs_f32() * 1e3;
@@ -1908,7 +1966,8 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
             eprintln!("ghl-ui: bench-milestone\t{bench_pow}\t{into:.4}");
             bench_pow += 1;
           }
-          let gap = bench_prev.map_or(0.0, |p| (now - p).as_secs_f64() * 1e3);
+          let gap = if bench_prev.is_some() { late.unwrap_or(0.0) } else { 0.0 };
+          let idled = if bench_prev.is_some() { idled.as_secs_f64() * 1e3 } else { 0.0 };
           bench_prev = Some(now);
           let still = match bench_still.as_mut() {
             Some((since, g, longest)) => {
@@ -1927,17 +1986,23 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
           };
           let second = into as u64;
           match bench_second.as_mut() {
-            Some((at, frames, worst)) if *at == second => {
+            Some((at, frames, worst, waited)) if *at == second => {
               *frames += 1;
               *worst = worst.max(gap);
+              *waited += idled;
             }
             _ => {
-              if let Some((_, frames, worst)) = bench_second.take() {
+              if let Some((_, frames, worst, waited)) = bench_second.take() {
                 let worst = worst.max(gap);
+                let waited = waited + idled;
                 let background = live.dynamic.get(ghl_ui::app::scene::Slot::Background).unwrap_or("-");
-                eprintln!("ghl-ui: bench-second\t{into:.4}\t{shown_generation}\t{frames}\t{worst:.3}\t{still:.3}\t{}\t{}\t{background}", holder.name(), scale.describe());
+                eprintln!(
+                  "ghl-ui: bench-second\t{into:.4}\t{shown_generation}\t{frames}\t{worst:.3}\t{still:.3}\t{}\t{}\t{background}\t{waited:.1}",
+                  holder.name(),
+                  scale.describe()
+                );
               }
-              bench_second = Some((second, 1, 0.0));
+              bench_second = Some((second, 1, 0.0, 0.0));
               if let Some(s) = bench_still.as_mut() {
                 s.2 = 0.0;
               }
@@ -1955,11 +2020,22 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         }
       }
     }
+    said = Some(live.dynamic);
   }
 }
 
 /// `--bench`: the seconds a window shows its pattern before play begins.
 const BENCH_LEAD: f64 = 0.5;
+
+/// With nothing new to draw, the frames' thread looks at the readouts again this often (a wake
+/// comes at once for anything else). While a universe plays, the readouts' text changes some ten
+/// times a second.
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
+/// `secs` after `t`, where that is a time.
+fn after(t: Instant, secs: f64) -> Option<Instant> {
+  Duration::try_from_secs_f64(secs).ok().and_then(|d| t.checked_add(d))
+}
 
 /// `--bench`: a line a second of what the session and its engines say of themselves, from a
 /// thread of its own (the engines' figures are asked of the session, which answers between two
@@ -2167,12 +2243,23 @@ impl ApplicationHandler<Wake> for Platform {
     let ctx = GpuContext::from_device(device.clone(), queue.clone(), info);
     let gpu_slot: Arc<Mutex<Option<GpuContext>>> = Arc::new(Mutex::new(Some(ctx)));
     let hook_slot = gpu_slot.clone();
+    // every frame a session publishes wakes the frames' thread, which sleeps with nothing new to
+    // draw; the first session is made before the state they share, which is found at each frame
+    let frames_of: Arc<OnceLock<Weak<Shared>>> = Arc::new(OnceLock::new());
+    let hook_frames = frames_of.clone();
     let hooks = Hooks {
       session: Some(Arc::new(move |s: &ghl::live::Session| {
         if let Some(c) = hook_slot.lock().expect("lock poisoned").clone() {
           s.set_frame_device(Some(c.clone()));
           s.attach_gpu(Some(c));
         }
+        let to = hook_frames.clone();
+        // (on the session's thread, as it publishes: a flag set and a thread woken, no more)
+        s.on_frame(Arc::new(move || {
+          if let Some(sh) = to.get().and_then(Weak::upgrade) {
+            sh.kick();
+          }
+        }));
       })),
     };
     let started = Instant::now();
@@ -2206,6 +2293,8 @@ impl ApplicationHandler<Wake> for Platform {
       resized: Mutex::new(None),
       quit: AtomicBool::new(false),
       presents: Mutex::new(Vec::new()),
+      late: Mutex::new(Vec::new()),
+      idle_us: AtomicU64::new(0),
       shown: Mutex::new(Vec::new()),
       work: Mutex::new(Vec::new()),
       egui_busy: AtomicBool::new(false),
@@ -2226,6 +2315,7 @@ impl ApplicationHandler<Wake> for Platform {
       worst_frame: Mutex::new(None),
       warm_presents: Mutex::new(Vec::new()),
       warm_shown: Mutex::new(Vec::new()),
+      warm_late: Mutex::new(Vec::new()),
       settled: Mutex::new(None),
       settle_at_most: self.args.settle_at_most.unwrap_or(SETTLE_AT_MOST),
       zoom_plan: self.args.zoom_plan.clone(),
@@ -2233,6 +2323,7 @@ impl ApplicationHandler<Wake> for Platform {
       bench_due: AtomicBool::new(false),
     });
     watch_loss(&shared, &device);
+    let _ = frames_of.set(Arc::downgrade(&shared));
     if self.args.measure.is_some() {
       let mut a = shared.app.lock().expect("lock poisoned");
       if let Some(size) = &self.args.soup {
@@ -2521,17 +2612,22 @@ impl Platform {
     }
   }
 
-  /// The timing run's summary: frames a second, the time between frames, the late ones, how
-  /// long the generation stood still; and its warm-up, apart.
+  /// The timing run's summary: frames a second, each frame's lateness (`Shared::late`: the time
+  /// between frames, where they come one after another), the late ones, how long the generation
+  /// stood still, the share of the time with nothing new to draw; and its warm-up, apart.
   fn report(&self) {
     let sh = self.shared();
     let p = sh.presents.lock().expect("lock poisoned").clone();
-    if p.len() < 2 {
+    let mut d = sh.late.lock().expect("lock poisoned").clone();
+    if p.len() < 2 || d.is_empty() {
       return;
     }
-    let mut d: Vec<f64> = p.windows(2).map(|w| (w[1] - w[0]).as_secs_f64() * 1e3).collect();
     let secs = (p[p.len() - 1] - p[0]).as_secs_f64();
     let fps = (p.len() - 1) as f64 / secs;
+    let waited = sh.idle_us.load(Ordering::Relaxed) as f64 / 1e6;
+    let idle = waited / secs * 100.0;
+    // the rate while there was something new to draw: the display's, where the window keeps up
+    let drawing = if secs - waited > 0.0 { (p.len() - 1) as f64 / (secs - waited) } else { fps };
     let over = d.iter().filter(|&&x| x > 3.0).count() as f64 / d.len() as f64 * 100.0;
     let over_20 = d.iter().filter(|&&x| x > 20.0).count();
     // the stills: from the first frame that shows a generation to the first that shows another,
@@ -2540,7 +2636,7 @@ impl Platform {
     // the warm-up, apart: its frames count for the bound on gaps too
     let warm = {
       let at = sh.warm_presents.lock().expect("lock poisoned").clone();
-      let gap = at.windows(2).map(|w| (w[1] - w[0]).as_secs_f64() * 1e3).fold(0.0, f64::max);
+      let gap = sh.warm_late.lock().expect("lock poisoned").iter().copied().fold(0.0, f64::max);
       let (still, _) = stills(&at, &sh.warm_shown.lock().expect("lock poisoned"));
       let settled = match *sh.settled.lock().expect("lock poisoned") {
         Some((t, true)) => format!("settled after {t:.3} s"),
@@ -2583,7 +2679,7 @@ impl Platform {
     };
     let wk = |q: f64| work.get(((work.len().max(1) - 1) as f64 * q).round() as usize).copied().unwrap_or(0.0);
     let line = format!(
-      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\tzoomed-out frames {blocks}\t{warm}\n",
+      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\tzoomed-out frames {blocks}\t{warm}\tidle {idle:.1} %\tfps while drawing {drawing:.1}\n",
       d.len(),
       at(0.5),
       at(0.99),

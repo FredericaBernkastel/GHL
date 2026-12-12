@@ -84,7 +84,10 @@ fn golly(rel: &str) -> String {
 #[test]
 #[ignore = "opens a window on the display"]
 fn after_a_driver_reset_the_window_draws_again_within_a_second() {
-  let (line, said) = run(&["--size", "1600x900", "--measure", "6", "--lose-after", "3"]);
+  // a generation a frame, so that every refresh has a new one to draw (at full speed the counter
+  // reaches the last generation within seconds and stands, and a picture that stands is not
+  // drawn again), and the measured stretch from the first second on, the loss three seconds in
+  let (line, said) = run(&["--size", "1600x900", "--measure", "6", "--lose-after", "3", "--stride", "0", "--settle-at-most", "1"]);
   let ms = said
     .lines()
     .find_map(|l| l.split("drawing again after ").nth(1))
@@ -93,7 +96,8 @@ fn after_a_driver_reset_the_window_draws_again_within_a_second() {
     .unwrap_or_else(|| panic!("the device made anew: {said}"));
   assert!(ms < 1000.0, "drawing again within a second: {ms} ms");
   assert!(said.contains("the run goes on from generation"), "the message row says where the run goes on from: {said}");
-  assert!(field(&line, "frames") > 1000.0, "frames went on after the loss: {line}");
+  // some 1000 frames come before the loss, some 2000 after it
+  assert!(field(&line, "frames") > 2000.0, "frames went on after the loss: {line}");
 }
 
 /// spec: frame.stopped
@@ -139,7 +143,10 @@ fn the_display_rate_on_four_universes_with_a_view_of_the_displays_size() {
     a.extend(args.iter().copied());
     let (line, _) = run(&a);
     println!("{line}");
-    assert!(field(&line, "fps") >= 480.0, "480 frames a second or more: {line}");
+    // (a universe that stands still at its last generation is not drawn again: the rate is the
+    // one while there is something new to draw, and the lateness of each frame is from the later
+    // of the frame before and the news)
+    assert!(field(&line, "fps while drawing") >= 480.0, "480 frames a second or more: {line}");
     assert!(field(&line, "over 3 ms") <= 1.0, "every other frame within 3 ms of the one before: {line}");
   }
 }
