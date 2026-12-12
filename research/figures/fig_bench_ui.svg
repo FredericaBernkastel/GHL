@@ -1,0 +1,288 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1125" viewBox="0 0 1200 1125" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif">
+<title>bench-ui: GHL's window against bgolly, a minute a case, as a turned scatter</title>
+<defs>
+</defs>
+<rect width="1200" height="1125" fill="#ffffff"/>
+<path d="M110.0,586.0L600.0,96.0L1090.0,586.0Z" fill="#f6eef3"/>
+<path d="M110.0,586.0L600.0,1076.0L1090.0,586.0Z" fill="#f1f1f1"/>
+<path d="M118.9,594.9L608.9,104.9M118.9,577.1L608.9,1067.1M124.0,600.0L614.0,110.0M124.0,572.0L614.0,1062.0M127.7,603.7L617.7,113.7M127.7,568.3L617.7,1058.3M130.6,606.6L620.6,116.6M130.6,565.4L620.6,1055.4M132.9,608.9L622.9,118.9M132.9,563.1L622.9,1053.1M134.9,610.9L624.9,120.9M134.9,561.1L624.9,1051.1M136.6,612.6L626.6,122.6M136.6,559.4L626.6,1049.4M138.1,614.1L628.1,124.1M138.1,557.9L628.1,1047.9M148.3,624.3L638.3,134.3M148.3,547.7L638.3,1037.7M153.4,629.4L643.4,139.4M153.4,542.6L643.4,1032.6M157.1,633.1L647.1,143.1M157.1,538.9L647.1,1028.9M160.0,636.0L650.0,146.0M160.0,536.0L650.0,1026.0M162.3,638.3L652.3,148.3M162.3,533.7L652.3,1023.7M164.3,640.3L654.3,150.3M164.3,531.7L654.3,1021.7M166.0,642.0L656.0,152.0M166.0,530.0L656.0,1020.0M167.5,643.5L657.5,153.5M167.5,528.5L657.5,1018.5M177.7,653.7L667.7,163.7M177.7,518.3L667.7,1008.3M182.8,658.8L672.8,168.8M182.8,513.2L672.8,1003.2M186.5,662.5L676.5,172.5M186.5,509.5L676.5,999.5M189.4,665.4L679.4,175.4M189.4,506.6L679.4,996.6M191.7,667.7L681.7,177.7M191.7,504.3L681.7,994.3M193.7,669.7L683.7,179.7M193.7,502.3L683.7,992.3M195.4,671.4L685.4,181.4M195.4,500.6L685.4,990.6M196.9,672.9L686.9,182.9M196.9,499.1L686.9,989.1M207.1,683.1L697.1,193.1M207.1,488.9L697.1,978.9M212.2,688.2L702.2,198.2M212.2,483.8L702.2,973.8M215.9,691.9L705.9,201.9M215.9,480.1L705.9,970.1M218.8,694.8L708.8,204.8M218.8,477.2L708.8,967.2M221.1,697.1L711.1,207.1M221.1,474.9L711.1,964.9M223.1,699.1L713.1,209.1M223.1,472.9L713.1,962.9M224.8,700.8L714.8,210.8M224.8,471.2L714.8,961.2M226.3,702.3L716.3,212.3M226.3,469.7L716.3,959.7M236.5,712.5L726.5,222.5M236.5,459.5L726.5,949.5M241.6,717.6L731.6,227.6M241.6,454.4L731.6,944.4M245.3,721.3L735.3,231.3M245.3,450.7L735.3,940.7M248.2,724.2L738.2,234.2M248.2,447.8L738.2,937.8M250.5,726.5L740.5,236.5M250.5,445.5L740.5,935.5M252.5,728.5L742.5,238.5M252.5,443.5L742.5,933.5M254.2,730.2L744.2,240.2M254.2,441.8L744.2,931.8M255.7,731.7L745.7,241.7M255.7,440.3L745.7,930.3M265.9,741.9L755.9,251.9M265.9,430.1L755.9,920.1M271.1,747.1L761.1,257.1M271.1,424.9L761.1,914.9M274.7,750.7L764.7,260.7M274.7,421.3L764.7,911.3M277.6,753.6L767.6,263.6M277.6,418.4L767.6,908.4M279.9,755.9L769.9,265.9M279.9,416.1L769.9,906.1M281.9,757.9L771.9,267.9M281.9,414.1L771.9,904.1M283.6,759.6L773.6,269.6M283.6,412.4L773.6,902.4M285.1,761.1L775.1,271.1M285.1,410.9L775.1,900.9M295.3,771.3L785.3,281.3M295.3,400.7L785.3,890.7M300.5,776.5L790.5,286.5M300.5,395.5L790.5,885.5M304.1,780.1L794.1,290.1M304.1,391.9L794.1,881.9M307.0,783.0L797.0,293.0M307.0,389.0L797.0,879.0M309.3,785.3L799.3,295.3M309.3,386.7L799.3,876.7M311.3,787.3L801.3,297.3M311.3,384.7L801.3,874.7M313.0,789.0L803.0,299.0M313.0,383.0L803.0,873.0M314.5,790.5L804.5,300.5M314.5,381.5L804.5,871.5M324.7,800.7L814.7,310.7M324.7,371.3L814.7,861.3M329.9,805.9L819.9,315.9M329.9,366.1L819.9,856.1M333.5,809.5L823.5,319.5M333.5,362.5L823.5,852.5M336.4,812.4L826.4,322.4M336.4,359.6L826.4,849.6M338.7,814.7L828.7,324.7M338.7,357.3L828.7,847.3M340.7,816.7L830.7,326.7M340.7,355.3L830.7,845.3M342.4,818.4L832.4,328.4M342.4,353.6L832.4,843.6M343.9,819.9L833.9,329.9M343.9,352.1L833.9,842.1M354.1,830.1L844.1,340.1M354.1,341.9L844.1,831.9M359.3,835.3L849.3,345.3M359.3,336.7L849.3,826.7M362.9,838.9L852.9,348.9M362.9,333.1L852.9,823.1M365.8,841.8L855.8,351.8M365.8,330.2L855.8,820.2M368.1,844.1L858.1,354.1M368.1,327.9L858.1,817.9M370.1,846.1L860.1,356.1M370.1,325.9L860.1,815.9M371.8,847.8L861.8,357.8M371.8,324.2L861.8,814.2M373.3,849.3L863.3,359.3M373.3,322.7L863.3,812.7M383.5,859.5L873.5,369.5M383.5,312.5L873.5,802.5M388.7,864.7L878.7,374.7M388.7,307.3L878.7,797.3M392.3,868.3L882.3,378.3M392.3,303.7L882.3,793.7M395.2,871.2L885.2,381.2M395.2,300.8L885.2,790.8M397.5,873.5L887.5,383.5M397.5,298.5L887.5,788.5M399.5,875.5L889.5,385.5M399.5,296.5L889.5,786.5M401.2,877.2L891.2,387.2M401.2,294.8L891.2,784.8M402.7,878.7L892.7,388.7M402.7,293.3L892.7,783.3M412.9,888.9L902.9,398.9M412.9,283.1L902.9,773.1M418.1,894.1L908.1,404.1M418.1,277.9L908.1,767.9M421.8,897.8L911.8,407.8M421.8,274.2L911.8,764.2M424.6,900.6L914.6,410.6M424.6,271.4L914.6,761.4M426.9,902.9L916.9,412.9M426.9,269.1L916.9,759.1M428.9,904.9L918.9,414.9M428.9,267.1L918.9,757.1M430.6,906.6L920.6,416.6M430.6,265.4L920.6,755.4M432.1,908.1L922.1,418.1M432.1,263.9L922.1,753.9M442.3,918.3L932.3,428.3M442.3,253.7L932.3,743.7M447.5,923.5L937.5,433.5M447.5,248.5L937.5,738.5M451.2,927.2L941.2,437.2M451.2,244.8L941.2,734.8M454.0,930.0L944.0,440.0M454.0,242.0L944.0,732.0M456.3,932.3L946.3,442.3M456.3,239.7L946.3,729.7M458.3,934.3L948.3,444.3M458.3,237.7L948.3,727.7M460.0,936.0L950.0,446.0M460.0,236.0L950.0,726.0M461.5,937.5L951.5,447.5M461.5,234.5L951.5,724.5M471.7,947.7L961.7,457.7M471.7,224.3L961.7,714.3M476.9,952.9L966.9,462.9M476.9,219.1L966.9,709.1M480.6,956.6L970.6,466.6M480.6,215.4L970.6,705.4M483.4,959.4L973.4,469.4M483.4,212.6L973.4,702.6M485.7,961.7L975.7,471.7M485.7,210.3L975.7,700.3M487.7,963.7L977.7,473.7M487.7,208.3L977.7,698.3M489.4,965.4L979.4,475.4M489.4,206.6L979.4,696.6M490.9,966.9L980.9,476.9M490.9,205.1L980.9,695.1M501.1,977.1L991.1,487.1M501.1,194.9L991.1,684.9M506.3,982.3L996.3,492.3M506.3,189.7L996.3,679.7M510.0,986.0L1000.0,496.0M510.0,186.0L1000.0,676.0M512.8,988.8L1002.8,498.8M512.8,183.2L1002.8,673.2M515.1,991.1L1005.1,501.1M515.1,180.9L1005.1,670.9M517.1,993.1L1007.1,503.1M517.1,178.9L1007.1,668.9M518.8,994.8L1008.8,504.8M518.8,177.2L1008.8,667.2M520.3,996.3L1010.3,506.3M520.3,175.7L1010.3,665.7M530.5,1006.5L1020.5,516.5M530.5,165.5L1020.5,655.5M535.7,1011.7L1025.7,521.7M535.7,160.3L1025.7,650.3M539.4,1015.4L1029.4,525.4M539.4,156.6L1029.4,646.6M542.2,1018.2L1032.2,528.2M542.2,153.8L1032.2,643.8M544.6,1020.6L1034.6,530.6M544.6,151.4L1034.6,641.4M546.5,1022.5L1036.5,532.5M546.5,149.5L1036.5,639.5M548.2,1024.2L1038.2,534.2M548.2,147.8L1038.2,637.8M549.7,1025.7L1039.7,535.7M549.7,146.3L1039.7,636.3M559.9,1035.9L1049.9,545.9M559.9,136.1L1049.9,626.1M565.1,1041.1L1055.1,551.1M565.1,130.9L1055.1,620.9M568.8,1044.8L1058.8,554.8M568.8,127.2L1058.8,617.2M571.6,1047.6L1061.6,557.6M571.6,124.4L1061.6,614.4M574.0,1050.0L1064.0,560.0M574.0,122.0L1064.0,612.0M575.9,1051.9L1065.9,561.9M575.9,120.1L1065.9,610.1M577.6,1053.6L1067.6,563.6M577.6,118.4L1067.6,608.4M579.1,1055.1L1069.1,565.1M579.1,116.9L1069.1,606.9M589.3,1065.3L1079.3,575.3M589.3,106.7L1079.3,596.7M594.5,1070.5L1084.5,580.5M594.5,101.5L1084.5,591.5M598.2,1074.2L1088.2,584.2M598.2,97.8L1088.2,587.8" fill="none" stroke="#cfcfcf" stroke-width="0.5" stroke-dasharray="2 2"/>
+<path d="M139.4,615.4L629.4,125.4M139.4,556.6L629.4,1046.6M168.8,644.8L658.8,154.8M168.8,527.2L658.8,1017.2M198.2,674.2L688.2,184.2M198.2,497.8L688.2,987.8M227.6,703.6L717.6,213.6M227.6,468.4L717.6,958.4M257.0,733.0L747.0,243.0M257.0,439.0L747.0,929.0M286.4,762.4L776.4,272.4M286.4,409.6L776.4,899.6M315.8,791.8L805.8,301.8M315.8,380.2L805.8,870.2M345.2,821.2L835.2,331.2M345.2,350.8L835.2,840.8M374.6,850.6L864.6,360.6M374.6,321.4L864.6,811.4M404.0,880.0L894.0,390.0M404.0,292.0L894.0,782.0M433.5,909.5L923.5,419.5M433.5,262.5L923.5,752.5M462.9,938.9L952.9,448.9M462.9,233.1L952.9,723.1M492.3,968.3L982.3,478.3M492.3,203.7L982.3,693.7M521.7,997.7L1011.7,507.7M521.7,174.3L1011.7,664.3M551.1,1027.1L1041.1,537.1M551.1,144.9L1041.1,634.9M580.5,1056.5L1070.5,566.5M580.5,115.5L1070.5,605.5" fill="none" stroke="#ffffff" stroke-width="1.1"/>
+<path d="M110.0,586.0L600.0,96.0L1090.0,586.0L600.0,1076.0Z" fill="none" stroke="#8c8c8c" stroke-width="1.0"/>
+<line x1="600.00" y1="96.00" x2="1090.00" y2="586.00" stroke="#CC79A7" stroke-width="2.2"/>
+<line x1="1090.00" y1="586.00" x2="600.00" y2="1076.00" stroke="#1a1a1a" stroke-width="2.2"/>
+<line x1="110.00" y1="586.00" x2="1090.00" y2="586.00" stroke="#1a1a1a" stroke-width="1.4"/>
+<text x="970.0" y="582.0" font-size="10.5" fill="#1a1a1a" text-anchor="end" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">1×: as far in both</text>
+<line x1="139.40" y1="556.60" x2="1060.60" y2="556.60" stroke="#9a9a9a" stroke-width="1.0" stroke-dasharray="6 4"/>
+<text x="980.6" y="552.6" font-size="10.5" fill="#9a9a9a" text-anchor="end" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">10× as far in the window</text>
+<line x1="168.81" y1="527.19" x2="1031.19" y2="527.19" stroke="#c4c4c4" stroke-width="1.0" stroke-dasharray="6 4"/>
+<text x="991.2" y="523.2" font-size="10.5" fill="#c4c4c4" text-anchor="end" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke">100×</text>
+<text x="970.0" y="600.0" font-size="10.5" fill="#555555" text-anchor="end" stroke="#f1f1f1" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> got further</text>
+<line x1="168.81" y1="644.81" x2="165.98" y2="647.64" stroke="#8c8c8c" stroke-width="1"/>
+<text x="159.5" y="654.1" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 159.5 654.1)">10<tspan dy="-3.6" font-size="7.2">4</tspan></text>
+<line x1="227.62" y1="703.62" x2="224.79" y2="706.45" stroke="#8c8c8c" stroke-width="1"/>
+<text x="218.3" y="713.0" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 218.3 713.0)">10<tspan dy="-3.6" font-size="7.2">6</tspan></text>
+<line x1="286.43" y1="762.43" x2="283.60" y2="765.26" stroke="#8c8c8c" stroke-width="1"/>
+<text x="277.1" y="771.8" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 277.1 771.8)">10<tspan dy="-3.6" font-size="7.2">8</tspan></text>
+<line x1="345.24" y1="821.24" x2="342.41" y2="824.07" stroke="#8c8c8c" stroke-width="1"/>
+<text x="335.9" y="830.6" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 335.9 830.6)">10<tspan dy="-3.6" font-size="7.2">10</tspan></text>
+<line x1="404.05" y1="880.05" x2="401.22" y2="882.88" stroke="#8c8c8c" stroke-width="1"/>
+<text x="394.7" y="889.4" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 394.7 889.4)">10<tspan dy="-3.6" font-size="7.2">12</tspan></text>
+<line x1="462.86" y1="938.86" x2="460.03" y2="941.69" stroke="#8c8c8c" stroke-width="1"/>
+<text x="453.5" y="948.2" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 453.5 948.2)">10<tspan dy="-3.6" font-size="7.2">14</tspan></text>
+<line x1="521.67" y1="997.67" x2="518.84" y2="1000.50" stroke="#8c8c8c" stroke-width="1"/>
+<text x="512.3" y="1007.0" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(45.00000000000001 512.3 1007.0)">10<tspan dy="-3.6" font-size="7.2">16</tspan></text>
+<text x="331.8" y="854.2" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle" transform="rotate(45.00000000000001 331.8 854.2)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10.2">bgolly</tspan>: the generation it reached in the minute (a power of two: its steps double) →</text>
+<line x1="168.81" y1="527.19" x2="165.98" y2="524.36" stroke="#8c8c8c" stroke-width="1"/>
+<text x="163.6" y="522.0" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 163.6 522.0)">10<tspan dy="-3.6" font-size="7.2">4</tspan></text>
+<line x1="227.62" y1="468.38" x2="224.79" y2="465.55" stroke="#8c8c8c" stroke-width="1"/>
+<text x="222.4" y="463.1" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 222.4 463.1)">10<tspan dy="-3.6" font-size="7.2">6</tspan></text>
+<line x1="286.43" y1="409.57" x2="283.60" y2="406.74" stroke="#8c8c8c" stroke-width="1"/>
+<text x="281.2" y="404.3" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 281.2 404.3)">10<tspan dy="-3.6" font-size="7.2">8</tspan></text>
+<line x1="345.24" y1="350.76" x2="342.41" y2="347.93" stroke="#8c8c8c" stroke-width="1"/>
+<text x="340.0" y="345.5" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 340.0 345.5)">10<tspan dy="-3.6" font-size="7.2">10</tspan></text>
+<line x1="404.05" y1="291.95" x2="401.22" y2="289.12" stroke="#8c8c8c" stroke-width="1"/>
+<text x="398.8" y="286.7" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 398.8 286.7)">10<tspan dy="-3.6" font-size="7.2">12</tspan></text>
+<line x1="462.86" y1="233.14" x2="460.03" y2="230.31" stroke="#8c8c8c" stroke-width="1"/>
+<text x="457.6" y="227.9" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 457.6 227.9)">10<tspan dy="-3.6" font-size="7.2">14</tspan></text>
+<line x1="521.67" y1="174.33" x2="518.84" y2="171.50" stroke="#8c8c8c" stroke-width="1"/>
+<text x="516.4" y="169.1" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.0 516.4 169.1)">10<tspan dy="-3.6" font-size="7.2">16</tspan></text>
+<text x="336.3" y="322.3" font-size="11" fill="#1a1a1a" font-weight="bold" text-anchor="middle" transform="rotate(-45.0 336.3 322.3)">GHL's window: the generation its last frame showed in the minute →</text>
+<text x="32.0" y="315.2" font-size="16" fill="#1a1a1a" font-weight="bold" transform="rotate(-45.0 32.0 315.2)">bench-ui, 143 cases of a minute each: GHL's</text>
+<text x="32.0" y="344.9" font-size="16" fill="#1a1a1a" font-weight="bold" transform="rotate(-45.0 32.0 344.9)">window got further than <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="14.9">bgolly</tspan> in 45 and less far in 13; in</text>
+<text x="32.0" y="374.6" font-size="16" fill="#1a1a1a" font-weight="bold" transform="rotate(-45.0 32.0 374.6)">85 both ran to the end of the count (∞)</text>
+<text x="28.2" y="408.3" font-size="11" fill="#555555" transform="rotate(-45.0 28.2 408.3)">A case is one pattern under its own rule: every rule of the patterns known here, 75 of them, with at most 8</text>
+<text x="28.2" y="429.5" font-size="11" fill="#555555" transform="rotate(-45.0 28.2 429.5)">patterns each. GHL's window (<tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10.2">ghl-ui</tspan>, 1920×1080) played it at full speed for 60 s with 8 GB for its memo; the</text>
+<text x="28.2" y="450.8" font-size="11" fill="#555555" transform="rotate(-45.0 28.2 450.8)">generation counted is the one its last frame showed. <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10.2">bgolly</tspan>, Golly 5.1's command-line program, played it for the same</text>
+<text x="28.2" y="472.0" font-size="11" fill="#555555" transform="rotate(-45.0 28.2 472.0)">time with the same memory, with each of its algorithms that runs the rule, its steps doubling as in Golly's hyperspeed, and the</text>
+<text x="32.6" y="488.8" font-size="11" fill="#555555" transform="rotate(-45.0 32.6 488.8)">algorithm that got furthest is the one shown. <tspan font-weight="bold" fill="#1a1a1a">The plot is turned by 45°</tspan>: <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10.2">bgolly</tspan>'s generations rise along the lower left edge and the</text>
+<text x="43.2" y="499.4" font-size="11" fill="#555555" transform="rotate(-45.0 43.2 499.4)">window's along the upper left edge, so a case's height above the middle line is how many times further the window got, and its place</text>
+<text x="53.8" y="510.0" font-size="11" fill="#555555" transform="rotate(-45.0 53.8 510.0)">from left to right how far the two got together. Intel Core i5-6600K, 16 GB DDR4-2133 on 1 channel, RTX 5060 Ti; 2026-12-12.</text>
+<text x="64.4" y="520.6" font-size="10.5" fill="#555555" transform="rotate(-45.0 64.4 520.6)">Checked while drawing: every count equals its case's own record; every count of <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan>'s is a power of two; every run that reached the end of</text>
+<text x="74.3" y="530.5" font-size="10.5" fill="#555555" transform="rotate(-45.0 74.3 530.5)">the count ended with the recursion holding the universe, and <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> got there only where the window did too.</text>
+<text x="104.0" y="589.5" font-size="10" fill="#555555" text-anchor="end">10<tspan dy="-3.6" font-size="7.2">2</tspan></text>
+<text x="600.0" y="89.0" font-size="10" fill="#555555" text-anchor="middle">2<tspan dy="-3.6" font-size="7.2">62</tspan></text>
+<text x="600.0" y="1093.0" font-size="10" fill="#555555" text-anchor="middle">2<tspan dy="-3.6" font-size="7.2">62</tspan></text>
+<text x="914.6" y="428.2" font-size="10.5" fill="#CC79A7" font-weight="bold" text-anchor="middle" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" transform="rotate(45.0 914.6 428.2)">the window at the end of the count: 2<tspan dy="-3.8" font-size="7.6">62</tspan><tspan dy="3.8"> generations within the minute</tspan></text>
+<text x="771.9" y="895.1" font-size="10.5" fill="#1a1a1a" font-weight="bold" text-anchor="middle" stroke="#f1f1f1" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke" transform="rotate(-45.00000000000001 771.9 895.1)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> at the end of the count: only where the window got there too</text>
+<path d="M501.1,585.8L506.0,590.6L501.1,595.5L496.3,590.6Z" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="489.14" cy="584.94" r="3.6" fill="#E69F00" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="277.89" cy="583.74" r="3.6" fill="#E69F00" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="389.01" cy="578.85" r="3.6" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M273.0,566.2L277.7,574.4L268.3,574.4Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="343.06" y="565.21" width="6.48" height="6.48" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M225.6,560.4L230.4,565.2L225.6,570.1L220.7,565.2Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="262.12" cy="564.11" r="3.6" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M227.8,558.1L232.7,563.0L227.8,567.8L223.0,563.0Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="280.95" cy="562.98" r="3.6" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="313.16" y="559.70" width="6.48" height="6.48" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M263.7,557.9L268.4,566.1L259.0,566.1Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M478.0,555.8L482.8,560.7L478.0,565.5L473.1,560.7Z" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="351.67" y="556.60" width="6.48" height="6.48" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M338.8,553.6L343.4,561.8L334.1,561.8Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M466.4,549.7L471.3,554.5L466.4,559.4L461.6,554.5Z" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M219.6,548.6L224.5,553.5L219.6,558.3L214.8,553.5Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M453.3,545.1L458.1,550.0L453.3,554.8L448.4,550.0Z" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M454.9,543.5L459.7,548.4L454.9,553.3L450.0,548.4Z" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="370.07" y="538.20" width="6.48" height="6.48" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M341.3,533.4L345.9,541.6L336.6,541.6Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M329.6,474.3L334.3,482.5L324.9,482.5Z" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M616.6,594.3L621.4,599.1L616.6,604.0L611.7,599.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M711.9,587.7L716.6,595.8L707.2,595.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M624.5,586.5L629.2,594.7L619.9,594.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="568.82" y="587.30" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M625.8,585.3L630.4,593.5L621.1,593.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M502.5,584.6L507.2,592.8L497.8,592.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="587.90" y="585.92" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="570.79" y="585.33" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="589.39" y="584.43" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="554.51" y="583.90" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M451.7,582.3L456.4,590.4L447.1,590.4Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M682.7,581.4L687.4,589.6L678.0,589.6Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M541.6,580.9L546.3,589.1L536.9,589.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M472.1,579.6L476.8,587.8L467.4,587.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M437.2,578.9L442.1,583.8L437.2,588.6L432.3,583.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="557.95" y="580.46" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M702.9,578.9L707.6,587.1L698.2,587.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="558.49" y="579.92" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M561.8,578.4L566.5,586.6L557.2,586.6Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M491.9,577.5L496.6,585.7L487.3,585.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M456.7,577.3L461.4,585.5L452.0,585.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M634.8,576.2L639.5,584.4L630.1,584.4Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="507.67" y="577.64" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M404.9,575.9L409.6,584.1L400.3,584.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="626.44" cy="571.57" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="340.47" y="567.80" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M645.5,565.4L650.4,570.2L645.5,575.1L640.6,570.2Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1054.59" cy="550.59" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="324.01" cy="502.22" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="412.14" cy="449.49" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M842.2,333.5L846.8,341.7L837.5,341.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="780.19" cy="276.19" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="709.37" cy="205.37" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="700.52" cy="196.52" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="617.62" y="113.62" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="599.91" y="95.91" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<text x="332.0" y="505.7" font-size="10" fill="#1a1a1a" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">waffle-rake.rle</tspan> 707×</text>
+<text x="337.6" y="482.4" font-size="10" fill="#1a1a1a" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">HPP-demo.rle</tspan> 4,372×</text>
+<text x="420.1" y="453.0" font-size="10" fill="#1a1a1a" stroke="#f6eef3" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">binary-counter-and-iterated-log-gun.rle</tspan> 43,886×</text>
+<line x1="1054.59" y1="550.59" x2="932.62" y2="417.31" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="934.4" y="418.3" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 934.4 418.3)">∞</text>
+<text x="944.9" y="429.0" font-size="10" fill="#1a1a1a" transform="rotate(45.0 944.9 429.0)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">high-bandwidth-telegraph.rle.gz</tspan> ≥ 16×</text>
+<line x1="842.15" y1="338.15" x2="856.29" y2="316.94" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="858.1" y="318.0" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 858.1 318.0)">∞</text>
+<text x="868.6" y="328.7" font-size="10" fill="#1a1a1a" transform="rotate(45.0 868.6 328.7)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">Goucher-replicator.mc.gz</tspan> ≥ 2.6·10<tspan dy="-3.6" font-size="7.2">8</tspan><tspan dy="3.6">×</tspan></text>
+<line x1="780.19" y1="276.19" x2="806.35" y2="242.95" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="808.2" y="244.0" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 808.2 244.0)">∞</text>
+<text x="818.7" y="254.7" font-size="10" fill="#1a1a1a" transform="rotate(45.0 818.7 254.7)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">p168-knightship.rle</tspan> ≥ 3.4·10<tspan dy="-3.6" font-size="7.2">10</tspan><tspan dy="3.6">×</tspan></text>
+<line x1="709.37" y1="205.37" x2="747.56" y2="160.12" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="749.4" y="161.1" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 749.4 161.1)">∞</text>
+<text x="759.9" y="171.9" font-size="10" fill="#1a1a1a" transform="rotate(45.0 759.9 171.9)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">knightwise-linear-replicator.rle</tspan> ≥ 8.7·10<tspan dy="-3.6" font-size="7.2">12</tspan><tspan dy="3.6">×</tspan></text>
+<line x1="700.52" y1="196.52" x2="750.73" y2="139.25" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="752.5" y="140.3" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 752.5 140.3)">∞</text>
+<text x="763.0" y="151.0" font-size="10" fill="#1a1a1a" transform="rotate(45.0 763.0 151.0)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">b026s1-unidimensional-spaceships.rle</tspan> ≥ 1.7·10<tspan dy="-3.6" font-size="7.2">13</tspan><tspan dy="3.6">×</tspan></text>
+<line x1="620.86" y1="116.86" x2="683.08" y2="47.56" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="684.9" y="48.6" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 684.9 48.6)">∞</text>
+<text x="695.4" y="59.3" font-size="10" fill="#1a1a1a" transform="rotate(45.0 695.4 59.3)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">lotr1.PPMd-244K.rle</tspan> ≥ 9.0·10<tspan dy="-3.6" font-size="7.2">15</tspan><tspan dy="3.6">×</tspan></text>
+<line x1="603.15" y1="99.15" x2="685.88" y2="26.32" stroke="#CC79A7" stroke-width="0.9"/>
+<text x="687.7" y="27.3" font-size="14" fill="#CC79A7" font-weight="bold" transform="rotate(45.0 687.7 27.3)">∞</text>
+<text x="698.2" y="38.1" font-size="10" fill="#1a1a1a" transform="rotate(45.0 698.2 38.1)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.3" fill="#0072B2">lotr1.ANSI-1M.rle</tspan> ≥ 3.6·10<tspan dy="-3.6" font-size="7.2">16</tspan><tspan dy="3.6">×</tspan></text>
+<rect x="599.91" y="95.91" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="617.62" y="113.62" width="6.48" height="6.48" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="700.52" cy="196.52" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="709.37" cy="205.37" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="780.19" cy="276.19" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M842.2,333.5L846.8,341.7L837.5,341.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1054.59" cy="550.59" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<text x="826.2" y="40.2" font-size="10.5" fill="#555555" transform="rotate(45.0 826.2 40.2)"><tspan font-weight="bold" fill="#1a1a1a">∞, the end of the count.</tspan> A run that reaches 2<tspan dy="-3.8" font-size="7.6">62</tspan><tspan dy="3.8"> generations ends there: the window's counter has 64 bits,</tspan></text>
+<text x="806.4" y="40.2" font-size="10.5" fill="#555555" transform="rotate(45.0 806.4 40.2)">and <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> is stopped at the same mark. 92 of the window's runs got there inside the minute, after 5.50 ms to</text>
+<text x="786.6" y="40.2" font-size="10.5" fill="#555555" transform="rotate(45.0 786.6 40.2)">56.06 s, and every time the HashLife recursion took it there: once a pattern settles into motion the recursion has</text>
+<text x="766.8" y="40.2" font-size="10.5" fill="#555555" transform="rotate(45.0 766.8 40.2)">memoized whole, a step twice as long asks only for squares it already holds, so its steps double until the count runs out.</text>
+<text x="747.0" y="40.2" font-size="10.5" fill="#555555" transform="rotate(45.0 747.0 40.2)">Where only the window got there, how many times further it got is a lower bound (≥).</text>
+<circle cx="1090.00" cy="586.00" r="10.5" fill="#ffffff" stroke="#CC79A7" stroke-width="1.8"/>
+<text x="1090.0" y="591.4" font-size="16" fill="#CC79A7" font-weight="bold" text-anchor="middle">∞</text>
+<text x="735.0" y="963.6" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 735.0 963.6)"><tspan font-weight="bold" fill="#1a1a1a">∞, the right tip opened</tspan>: the 85 cases both programs ran to the end of the count, by</text>
+<text x="744.6" y="973.1" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 744.6 973.1)">how many times faster the window reached 2<tspan dy="-3.8" font-size="7.6">61</tspan><tspan dy="3.8"> generations (</tspan><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan>'s time over its</text>
+<text x="754.1" y="982.7" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 754.1 982.7)">own)</text>
+<path d="M1082.6,593.4L1049.3,712.2L1115.8,778.7L1097.4,593.4Z" fill="#ffffff" opacity="0.15"/>
+<path d="M1082.6,593.4L1049.3,712.2L1115.8,778.7L1097.4,593.4Z" fill="#000000" opacity="0.05"/>
+<line x1="1082.58" y1="593.42" x2="1049.34" y2="712.22" stroke="#8c8c8c" stroke-width="1"/>
+<line x1="1097.42" y1="593.42" x2="1115.81" y2="778.69" stroke="#8c8c8c" stroke-width="1"/>
+<path d="M766.5,995.1L1049.3,712.2L1115.8,778.7L833.0,1061.5Z" fill="#fbf7f9" stroke="#8c8c8c" stroke-width="1"/>
+<path d="M776.9,984.7L843.4,1051.1M782.8,978.7L849.3,1045.2M787.9,973.7L854.3,1040.2M792.2,969.3L858.7,1035.8M796.1,965.5L862.5,1032.0M822.1,939.4L888.6,1005.9M835.4,926.2L901.8,992.6M844.8,916.8L911.2,983.3M852.1,909.5L918.5,976.0M858.0,903.6L924.5,970.0M863.0,898.5L929.5,965.0M867.4,894.2L933.9,960.6M871.2,890.3L937.7,956.8M897.3,864.3L963.8,930.7M910.5,851.0L977.0,917.5M919.9,841.6L986.4,908.1M927.2,834.3L993.7,900.8M933.2,828.4L999.6,894.9M938.2,823.4L1004.7,889.8M942.6,819.0L1009.0,885.5M946.4,815.2L1012.9,881.6M972.5,789.1L1038.9,855.6M985.7,775.9L1052.2,842.3M995.1,766.5L1061.6,832.9M1002.4,759.2L1068.9,825.6M1008.3,753.2L1074.8,819.7M1013.4,748.2L1079.8,814.7M1017.7,743.8L1084.2,810.3M1021.6,740.0L1088.0,806.5" fill="none" stroke="#d9d9d9" stroke-width="0.6" stroke-dasharray="2 2"/>
+<path d="M799.5,962.0L866.0,1028.5M874.7,886.9L941.1,953.3M949.8,811.7L1016.3,878.2M1025.0,736.5L1091.5,803.0" fill="none" stroke="#e3d3dc" stroke-width="1.0"/>
+<line x1="949.85" y1="811.71" x2="1016.31" y2="878.18" stroke="#1a1a1a" stroke-width="1.2"/>
+<circle cx="1026.71" cy="836.39" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="997.31" cy="836.38" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1034.49" cy="792.41" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1025.92" cy="803.24" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1019.98" cy="806.92" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1040.53" cy="786.37" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="909.08" cy="924.61" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1019.43" cy="830.09" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="998.77" cy="810.03" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1013.35" cy="824.86" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1012.28" cy="834.98" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="971.96" cy="805.16" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="995.96" cy="853.56" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="954.30" cy="888.44" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="955.16" cy="871.74" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="976.26" cy="812.17" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="941.29" cy="885.61" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="982.85" cy="844.04" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="961.79" cy="853.80" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="937.35" cy="878.24" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="984.84" cy="826.22" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="999.35" cy="827.55" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="976.98" cy="829.55" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="989.39" cy="848.82" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<circle cx="1009.68" cy="846.63" r="3.2" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M825.5,1008.5L829.7,1015.8L821.4,1015.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M819.9,1002.9L824.0,1010.2L815.7,1010.2Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M993.7,799.6L997.9,806.9L989.6,806.9Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M840.9,981.9L845.0,989.2L836.7,989.2Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M945.6,872.6L949.8,879.9L941.5,879.9Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M948.2,879.1L952.3,886.4L944.0,886.4Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M875.2,947.6L879.3,954.8L871.0,954.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M926.2,907.8L930.4,915.1L922.1,915.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M966.5,856.2L970.7,863.5L962.4,863.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M988.3,834.4L992.5,841.7L984.1,841.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M994.9,839.1L999.1,846.4L990.8,846.4Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M972.2,850.6L976.3,857.8L968.0,857.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M957.4,860.8L961.6,868.0L953.3,868.0Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M992.1,857.8L996.2,865.1L987.9,865.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M972.8,861.3L976.9,868.5L968.6,868.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M910.5,905.4L914.7,912.7L906.4,912.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M966.6,829.0L970.7,836.3L962.4,836.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M857.7,965.0L861.9,972.3L853.6,972.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M927.5,895.2L931.7,902.5L923.4,902.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M916.7,917.4L920.9,924.6L912.5,924.6Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M969.9,871.0L974.0,878.2L965.7,878.2Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M889.8,944.2L894.0,951.5L885.7,951.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M1002.7,813.2L1006.9,820.5L998.6,820.5Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M1012.2,810.5L1016.4,817.8L1008.1,817.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M992.7,821.0L996.9,828.3L988.5,828.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M933.4,900.7L937.5,908.0L929.2,908.0Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M918.8,903.9L923.0,911.2L914.7,911.2Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M950.3,847.5L954.5,854.8L946.2,854.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M1019.1,833.0L1023.3,840.3L1015.0,840.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M978.9,866.5L983.0,873.8L974.7,873.8Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M979.2,848.0L983.4,855.3L975.1,855.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M968.2,836.4L972.4,843.7L964.1,843.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M977.9,856.2L982.1,863.4L973.7,863.4Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M935.3,887.4L939.5,894.7L931.2,894.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M990.5,827.8L994.6,835.0L986.3,835.0Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M972.8,843.0L977.1,847.3L972.8,851.6L968.5,847.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M989.8,807.9L994.1,812.2L989.8,816.5L985.5,812.2Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M909.8,912.8L914.1,917.1L909.8,921.4L905.5,917.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M1061.3,761.3L1065.6,765.6L1061.3,769.9L1057.0,765.6Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M985.3,855.4L989.6,859.7L985.3,864.0L981.0,859.7Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M882.6,930.9L886.9,935.3L882.6,939.6L878.3,935.3Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M827.8,994.8L832.1,999.1L827.8,1003.5L823.4,999.1Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<path d="M1047.5,779.6L1051.8,783.9L1047.5,788.2L1043.2,783.9Z" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="991.93" y="815.63" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="961.67" y="866.25" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="977.48" y="816.50" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="898.52" y="922.62" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="975.77" y="834.06" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="999.42" y="839.82" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="1020.04" y="853.14" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="1002.45" y="820.95" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="944.47" y="887.98" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="1002.75" y="829.70" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="959.54" y="872.91" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="938.69" y="866.61" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="1013.41" y="848.46" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="880.91" y="940.23" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="949.66" y="855.64" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="959.06" y="886.97" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<rect x="860.23" y="960.90" width="5.76" height="5.76" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<text x="873.2" y="1035.7" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.00000000000001 873.2 1035.7)">0.01×</text>
+<text x="948.4" y="960.6" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.00000000000001 948.4 960.6)">0.1×</text>
+<text x="1023.5" y="885.4" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.00000000000001 1023.5 885.4)">1×</text>
+<text x="1098.7" y="810.2" font-size="10" fill="#555555" text-anchor="middle" transform="rotate(-45.00000000000001 1098.7 810.2)">10×</text>
+<text x="851.5" y="1080.1" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 851.5 1080.1)">← <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> faster in 47 · the window faster in 38 → · the median 0.83×. Most of these</text>
+<text x="861.0" y="1089.6" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 861.0 1089.6)">runs fly to the end within a second in both programs (medians: the window 0.16 s,</text>
+<text x="870.6" y="1099.1" font-size="10.5" fill="#555555" transform="rotate(-45.00000000000001 870.6 1099.1)"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> 0.076 s), so what is compared here is mostly how soon a run takes off.</text>
+<text x="20.0" y="916.0" font-size="10.5" fill="#555555"><tspan font-weight="bold" fill="#1a1a1a">The colour</tspan>: the engine that held the universe for most of the minute, or</text>
+<text x="20.0" y="929.3" font-size="10.5" fill="#555555">took it to the end of the count; <tspan font-weight="bold" fill="#1a1a1a">the shape</tspan>: the kind of rule.</text>
+<circle cx="25.00" cy="939.00" r="3.6" fill="#CC79A7" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="942.6" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#CC79A7">recursion</tspan> (121): the HashLife recursion: memoized squares of the</text>
+<text x="35.0" y="955.9" font-size="10.5" fill="#555555">quadtree</text>
+<circle cx="25.00" cy="965.60" r="3.6" fill="#E69F00" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="969.2" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#E69F00">CPU tiles</tspan> (2): plain cells on the CPU: 64×64 tiles, only strips that changed are</text>
+<text x="35.0" y="982.5" font-size="10.5" fill="#555555">stepped</text>
+<circle cx="25.00" cy="992.20" r="3.6" fill="#56B4E9" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="995.8" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#56B4E9">events</tspan> (5): plain cells on the CPU for a rule it evaluates by lookups: only cells whose</text>
+<text x="35.0" y="1009.1" font-size="10.5" fill="#555555">neighbourhood changed</text>
+<circle cx="25.00" cy="1018.80" r="3.6" fill="#D55E00" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="1022.4" font-size="10.5" fill="#555555"><tspan font-weight="bold" font-style="italic" fill="#D55E00">GPU tiles</tspan> (15): plain cells on the GPU: active tiles, 16 generations per dispatch</text>
+<circle cx="25.00" cy="1032.10" r="3.6" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="1035.7" font-size="10.5" fill="#555555">Life-like rules (37)</text>
+<rect x="21.76" y="1042.16" width="6.48" height="6.48" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="1049.0" font-size="10.5" fill="#555555">von Neumann's family (32)</text>
+<path d="M25.0,1054.0L29.7,1062.2L20.3,1062.2Z" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="1062.3" font-size="10.5" fill="#555555">other rule tables (55)</text>
+<path d="M25.0,1067.1L29.9,1072.0L25.0,1076.9L20.1,1072.0Z" fill="#8c8c8c" stroke="#ffffff" stroke-width="0.5"/>
+<text x="35.0" y="1075.6" font-size="10.5" fill="#555555">rule trees (19)</text>
+<text x="20.0" y="1090.9" font-size="10.5" fill="#555555">Pink above the middle line: the window got further; grey below: <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="9.8">bgolly</tspan> did.</text>
+</svg>
