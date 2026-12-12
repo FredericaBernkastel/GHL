@@ -261,38 +261,65 @@ def inscribe(tt, a, b, centre, s, gap, lead, span, size=10.5, fill=GREY, weight=
     return gap + n * lead
 
 
-def inscribe_blocks(tt, a, b, centre, blocks, g_min, span):
-    """Paragraphs along the edge a -> b, outside it, lines parallel to the edge, the first line the
-    farthest out (the text's top faces outward): `blocks` are (text, size, lead, weight, fill), set
-    one after another inward; `span(gap, size)` gives the stretch (from, to) along the edge, in px
-    from a, that a line of that size whose ink begins `gap` px off the edge may take. The farthest
-    line is put as near the edge as lets the last end no nearer than `g_min`. Returns the lines'
-    gaps, outermost first."""
+def inscribe_blocks(tt, a, b, centre, blocks, g_min, span, outward_first=True, mark=None, keep_spans=False):
+    """Paragraphs along the edge a -> b, outside it, lines parallel to the edge. `blocks` are
+    (text, size, lead, weight, fill), set one after another, or with a sixth item, a key that
+    `mark(x, y, key)` draws before the block's first line (its lines are indented for it).
+    `span(gap, size)` gives the stretch (from, to) along the edge, in px from a, that a line of that
+    size whose ink begins `gap` px off the edge may take. The first line is the one a reader meets
+    first in the text's own frame: where the text's top faces outward (`outward_first`) the farthest
+    from the edge, put as near as lets the last line end no nearer than `g_min`; else the nearest,
+    at `g_min`. `keep_spans`: a file name, an entity or a term is never broken across lines.
+    Returns the lines' gaps, in reading order."""
     E = math.dist(a, b)
+    ex, ey = (b[0] - a[0]) / E, (b[1] - a[1]) / E
+    nx, ny = -ey, ex                              # square to the edge, away from the centre
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    if (mx - centre[0]) * nx + (my - centre[1]) * ny < 0:
+        nx, ny = -nx, -ny
+    INDENT = 15.0
 
-    def lay(g_out):
-        g, out = g_out, []
-        for text, size, lead, weight, fill in blocks:
-            words = text.split(" ")
+    def words_of(text):
+        if not keep_spans:
+            return text.split(" ")
+        return dd._UNIT.sub(" ", dd._SPAN.sub(lambda m: m.group(0).replace(" ", " "), text)).split(" ")
+
+    def lay(g0, step):
+        g, out = g0, []
+        for blk in blocks:
+            text, size, lead, weight, fill = blk[:5]
+            key = blk[5] if len(blk) > 5 else None
+            words, first = words_of(text), True
             while words:
                 lo_, hi_ = span(g, size)
+                if key is not None:
+                    lo_ += INDENT
                 if hi_ - lo_ < 60:
                     return None, g
                 line = words.pop(0)
                 while words and dd.text_width(line + " " + words[0], size, weight == "bold") <= hi_ - lo_:
                     line += " " + words.pop(0)
-                out.append((g, lo_, line, size, weight, fill))
-                g -= lead
+                out.append((g, lo_, line, size, weight, fill, key if first else None))
+                first = False
+                g += step * lead
         return out, g
-    g_out = g_min
-    while True:
-        out, g_end = lay(g_out)
-        assert g_out < 2000, "the paragraphs do not fit beside the edge"
-        if out is not None and g_end + (blocks[-1][2]) >= g_min:
-            break
-        g_out += 2
-    for g, lo_, line, size, weight, fill in out:
+    if outward_first:
+        g_out = g_min
+        while True:
+            out, g_end = lay(g_out, -1)
+            assert g_out < 2000, "the paragraphs do not fit beside the edge"
+            if out is not None and g_end + (blocks[-1][2]) >= g_min:
+                break
+            g_out += 2
+    else:
+        out, g_end = lay(g_min, +1)
+        assert out is not None, "the paragraphs do not fit beside the edge"
+    for g, lo_, line, size, weight, fill, key in out:
         tt.along(a, b, lo_ / E, g, line, centre, size=size, anchor="start", weight=weight, fill=fill)
+        if key is not None:
+            # the key's mark beside the line's start, at the middle of its ink
+            s, d = lo_ - INDENT + 5.5, g + 0.33 * size
+            mark(a[0] + s * ex + d * nx, a[1] + s * ey + d * ny, key)
     return [o[0] for o in out]
 
 
@@ -575,28 +602,25 @@ def build():
         tt.text(x, y, line, ang, size=10.5, fill=GREY)
     ribbon_bottom = max(Q(0, yy0 + 13.5 * len(dd.wrap(note, 10.5, Lr)))[1], Q(Lr, yy0)[1])
 
-    # ---- the key, in the corner below the lower left edge -----------------------------------------
-    def room_bottom_left(y):
-        return (L[0] + (y - L[1])) - band * SQ - 14 - Mg
+    # ---- the key, along the lower left edge beyond its ruler ----------------------------------------
+    height = max(B[1] + 34, ribbon_bottom + 16)
     counts_e = {e: sum(c["engine"] == e for c in C) for e in fr.COLOUR}
     counts_k = {k_: sum(c["kind"] == k_ for c in C) for k_ in fr.SHAPES}
-    entries = [("tint", None, f"Pink above the middle line: the window got further; grey below: `bgolly` did.")]
-    entries += [("engine", e, f"[[{e}]] ({counts_e[e]}): {fr.EXPLAIN[e]}") for e in fr.COLOUR if counts_e[e]]
-    entries += [("kind", k_, f"{fr.KIND_TEXT[k_].split(':')[0]} ({counts_k[k_]})") for k_ in fr.SHAPES if counts_k[k_]]
-    yk = max(B[1] - 250, L[1] + 330)
-    yk = fit_para(svg, Mg, yk, "**The colour**: the engine that held the universe for most of the minute, or took it to the end of the count; "
-                  "**the shape**: the kind of rule.", room_bottom_left, size=10.5)
-    for kind, key, text in entries:
-        if kind == "tint":
-            continue
-        if kind == "engine":
-            fr.mark(svg, Mg + 5, yk - 3.6, "circle", fr.COLOUR[key], r=3.6)
-        else:
-            fr.mark(svg, Mg + 5, yk - 3.6, fr.SHAPES[key], MID, r=3.6)
-        yk = fit_para(svg, Mg + 15, yk, text, lambda y: room_bottom_left(y) - 15, size=10.5)
-    yk = fit_para(svg, Mg, yk + 2, entries[0][2], room_bottom_left, size=10.5)
+    blocks = [("**The colour**: the engine that held the universe for most of the minute, or took it to the end of the count; "
+               "**the shape**: the kind of rule.", 10.5, 14.0, None, GREY)]
+    blocks += [(f"[[{e}]] ({counts_e[e]}): {fr.EXPLAIN[e]}", 10.5, 14.0, None, GREY, ("circle", fr.COLOUR[e])) for e in fr.COLOUR if counts_e[e]]
+    blocks += [(f"{fr.KIND_TEXT[k_].split(':')[0]} ({counts_k[k_]})", 10.5, 14.0, None, GREY, (fr.SHAPES[k_], MID)) for k_ in fr.SHAPES if counts_k[k_]]
+    blocks += [("Pink above the middle line: the window got further; grey below: `bgolly` did.", 10.5, 14.0, None, GREY)]
+    Ed = math.dist(L, B)
 
-    height = max(B[1] + 34, ribbon_bottom + 16, yk + 6)
+    def span_bl(g, size):
+        far = g + 1.1 * size                    # the outer side of a line's ink
+        s_from = max(14.0, far + SQ * (Mg - L[0]))
+        s_to = min(Ed - 14, SQ * (height - Mg - L[1]) - far)
+        return s_from, s_to
+    inscribe_blocks(tt, L, B, CTR, blocks, band + 12, span_bl, outward_first=False, keep_spans=True,
+                    mark=lambda x, y, key: fr.mark(svg, x, y, key[0], key[1], r=3.6))
+
     found = audit_turned(svg, tt, height)
     if found:
         msg = f"{len(found)} problem(s) of turned text:\n  " + "\n  ".join(found[:40])
