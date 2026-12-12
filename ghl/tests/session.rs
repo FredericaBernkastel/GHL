@@ -180,6 +180,36 @@ fn a_look_that_waits_is_answered() {
   assert_eq!(a.0, f.generation);
 }
 
+/// A hook given to `on_frame` is called once for every frame the session publishes, by the time
+/// the session says it has settled.
+#[test]
+fn a_frame_hook_hears_of_every_frame() {
+  use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(120, 120, 2, 35, 78);
+  let view = View::cells(0, 0, 120, 120);
+  let s = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig { view, speed: Speed::PerSecond(500.0), frame_interval: Duration::from_millis(4), ..Default::default() });
+  let before = settled(&s).seq;
+  let heard = Arc::new(AtomicU64::new(0));
+  let h = heard.clone();
+  s.on_frame(Arc::new(move || {
+    h.fetch_add(1, SeqCst);
+  }));
+  for n in [1, 7, 30] {
+    s.step(n);
+    settled(&s);
+  }
+  s.play();
+  std::thread::sleep(Duration::from_millis(100));
+  s.pause();
+  settled(&s);
+  // (paused and settled: no frame comes, and the last one's hook has had its time)
+  std::thread::sleep(Duration::from_millis(50));
+  let published = s.frame().seq - before;
+  assert!(published > 3, "the session published {published} frames");
+  assert_eq!(heard.load(SeqCst), published, "frames heard of");
+}
+
 /// Steps by keypress, playing at a pace, pausing, edits, a rewind, a change of speed: every frame
 /// on the way is the universe at its generation.
 #[test]
