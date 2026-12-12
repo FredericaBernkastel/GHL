@@ -1,0 +1,2 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+ghl config host seconds 35.508591 runs 1 engines Host reclaims 0 step 2^28 (no state)

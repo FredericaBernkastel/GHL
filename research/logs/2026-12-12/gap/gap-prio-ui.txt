@@ -1,0 +1,9 @@
+bench-ui ui: 2026-12-12T12:53:54+06:00; source 09d589fbe082 + changes (tree ed97d047430e); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-ui-20261212-125357.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+bench-ui ui 'gap-prio': 6 cases of 60 s at 8192 MB in a 1920x1080 window: about 7 min; logs in research\logs\2026-12-12\bench-ui\gap-prio
+  [1/6] c056 ok                             2^ 38.5 = 3.927e+11 in  60.0 s    499 fps  still   18523 ms  cpu 150.3 %  gpu 18.1 %  ws 5111 MB  host recursion:60  Codd  echo-switch-demo.rle
+  [2/6] c078 ok                             2^ 28.0 = 2.701e+08 in  60.0 s    497 fps  still    9794 ms  cpu 173.8 %  gpu 22.9 %  ws 3680 MB  host recursion:60  WireWorld  primes.mc
+  [3/6] c082 ok                             2^ 26.4 = 8.908e+07 in  60.0 s    500 fps  still    8710 ms  cpu 159.3 %  gpu 14.7 %  ws 4963 MB  host recursion:58,host cells:2  Worm-1042020  worm-1042020.rle
+  [4/6] c090 ok                             2^ 27.2 = 1.503e+08 in  60.0 s    456 fps  still    5760 ms  cpu 164.0 %  gpu 25.2 %  ws 5445 MB  host recursion:60  WWEJ3  WWEJ3HaymanizerReplicator7.rle
+  [5/6] c091 ok                             2^ 31.0 = 2.182e+09 in  60.0 s    498 fps  still    6211 ms  cpu 164.1 %  gpu 17.4 %  ws 4962 MB  host recursion:60  WWEJ3  WWEJ3HaymanizerReplicator1.rle
+  [6/6] c110 ok                             2^ 34.5 = 2.456e+10 in  60.0 s    499 fps  still   21007 ms  cpu 149.7 %  gpu 14.6 %  ws 6507 MB  host recursion:60  Turmite_181181121010  FibonacciSpiral.rle

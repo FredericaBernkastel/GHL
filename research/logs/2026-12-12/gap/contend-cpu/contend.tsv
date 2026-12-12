@@ -1,0 +1,3 @@
+round	mode	engine_s	wall_s	engine_cpu_s	ui_cores	machine_cores	awake
+0	alone	35.519	35.821	33.828	0.00	1.79	-
+0	ui	54.619	54.882	44.625	1.57	2.92	-

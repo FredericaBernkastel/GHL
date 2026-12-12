@@ -1,0 +1,35 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+phases: recursion 29.4%, result read 0.2%, children read 9.5%, node probe 60.5%, window kernel 0.3%, tile probe 0.0%
+10.888 s for 33554432 generations at step 2^25: 1 steps, 10887669.1 us per step; host nodes 24724199, tiles 1019
+root level 13, floor 2, base tile 2^1
+level      windows     requests       misses        finds    inserts      waves   brute wins
+    2            0            0        60496         2113      60496          0        60496
+    3            0            0       942694          529     942694          0            0
+    4            0            0      1602370          137    1602370          0            0
+    5            0            0      3451657           37    3451657          0            0
+    6            0            0      7799719           11    7799720          0            0
+    7            0            0      5660790            4    5660791          0            0
+    8            0            0      2808497            3    2808498          0            0
+    9            0            0      1247475            2    1247476          0            0
+   10            0            0       607933            2     607934          0            0
+   11            0            0       269878            2     269879          0            0
+   12            0            0       137275            6     137276          0            0
+   13            0            0        68811            7      68813          0            0
+   14            0            0        32769            7      32771          0            0
+   15            0            0        16385            7      16387          0            0
+   16            0            0         8193            7       8195          0            0
+   17            0            0         4097            7       4099          0            0
+   18            0            0         2049            7       2051          0            0
+   19            0            0         1025            7       1027          0            0
+   20            0            0          513            7        515          0            0
+   21            0            0          257            7        259          0            0
+   22            0            0          129            7        131          0            0
+   23            0            0           65            7         67          0            0
+   24            0            0           33            7         35          0            0
+   25            0            0           17            7         19          0            0
+   26            0            0            9           16         11          0            0
+   27            0            0            4            9          8          0            0
+   28            0            0            1            1          1          0            0
+total: windows 0, requests 0, misses 24723141, node finds 2963, waves 0; tile finds 68945, tile inserts 1019, atlases 0, atlas cell-updates 0.000e0
+brute force: blit 0.000 s, step 0.000 s, build 0.000 s
+per second: 2.72e2 node finds, 2.27e6 misses, 0.00e0 atlas cell-updates, 0.00e0 waves

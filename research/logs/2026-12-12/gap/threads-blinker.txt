@@ -1,0 +1,6 @@
+C:/git/rust/hutton32-gpu/ui/target/release/ghl-ui.exe C:/Users/bernkastel/AppData/Local/Temp/claude/s/221601372409/scratchpad/blinker.rle --bench 60 --memory 8192 --size 1920x1080 --stride 0
+ 0.573 cores  tid  21620  pri   9  ghl-session              ghl-ui.exe
+ 0.243 cores  tid  22268  pri   9  frames                   ghl-ui.exe
+ 0.131 cores  tid   7908  pri   0  -                        nvoglv64.dll
+ 0.003 cores  tid  26484  pri   0  frames let go            ghl-ui.exe
+total 0.953 cores over 10.0 s; 34 threads

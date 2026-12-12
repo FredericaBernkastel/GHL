@@ -1,0 +1,135 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797057583.533774	0	primes.mc	WireWorld	1920x1080	1 pixel a cell	568x903
+ghl-ui: bench-milestone	0	0.0246
+ghl-ui: bench-milestone	1	0.0246
+ghl-ui: bench-milestone	2	0.0246
+ghl-ui: bench-milestone	3	0.0246
+ghl-ui: bench-milestone	4	0.0379
+ghl-ui: bench-milestone	5	0.0696
+ghl-ui: bench-milestone	6	0.1336
+ghl-ui: bench-milestone	7	0.2616
+ghl-ui: bench-milestone	8	0.5176
+ghl-ui: bench-gauges	1.0006	499	4.9995e2	host cells	host cells	1	0.890	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	330	-	host cells:500:0.4635	-
+ghl-ui: bench-second	1.0015	499	491	21.865	24.610	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-milestone	9	1.0296
+ghl-ui: bench-gauges	2.0001	999	5.0038e2	host cells	host cells	1	0.854	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	662	-	host cells:999:0.9185	-
+ghl-ui: bench-second	2.0017	997	499	3.439	6.556	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-milestone	10	2.0536
+ghl-ui: bench-gauges	3.0010	1498	4.9821e2	host cells	host cells	1	0.943	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	988	-	host cells:1499:1.4155	-
+ghl-ui: bench-second	3.0018	1497	500	2.545	4.309	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	4.0011	1998	4.9893e2	host cells	host cells	1	1.010	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	1289	-	host cells:1998:1.9226	-
+ghl-ui: bench-second	4.0019	1997	500	2.603	6.146	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-milestone	11	4.1037
+ghl-ui: bench-gauges	5.0009	2496	4.9804e2	host cells	host cells	1	0.974	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	1601	-	host cells:2497:2.4455	-
+ghl-ui: bench-second	5.0021	2495	500	2.681	4.527	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	6.0013	2996	5.0078e2	host cells	host cells	1	1.018	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	1910	-	host cells:2997:2.9712	-
+ghl-ui: bench-second	6.0017	2995	499	3.700	6.070	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	7.0011	3496	4.9853e2	host cells	host cells	1	1.140	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	2202	-	host cells:3497:3.4790	-
+ghl-ui: bench-second	7.0018	3495	500	2.557	6.116	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	8.0005	3995	4.9992e2	host cells	host cells	1	0.990	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	2514	-	host cells:3996:4.0014	-
+ghl-ui: bench-second	8.0018	3994	499	4.022	6.284	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-milestone	12	8.2059
+ghl-ui: bench-gauges	9.0005	4494	4.9967e2	host cells	host cells	1	1.012	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	2828	-	host cells:4495:4.5138	-
+ghl-ui: bench-second	9.0018	4494	499	4.270	6.270	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	10.0000	4991	499	2.640	6.057	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	10.0006	4993	4.9821e2	host cells	host cells	1	1.011	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	3125	-	host cells:4994:5.0360	-
+ghl-ui: bench-second	11.0001	5490	500	2.545	6.222	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	11.0009	5492	4.9850e2	host cells	host cells	1	0.953	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	3433	-	host cells:5493:5.5454	-
+ghl-ui: bench-second	12.0000	5988	500	2.756	6.317	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	12.0008	5990	4.9987e2	host cells	host cells	1	1.029	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	3742	-	host cells:5991:6.0539	-
+ghl-ui: bench-second	13.0002	6488	500	2.491	6.224	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	13.0012	6489	5.0052e2	host cells	host cells	1	1.025	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	4058	-	host cells:6490:6.5592	-
+ghl-ui: bench-second	14.0001	6987	500	2.514	6.390	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	14.0004	6989	4.9857e2	host cells	host cells	1	1.037	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	4359	-	host cells:6989:7.0875	-
+ghl-ui: bench-gauges	15.0006	7488	5.0079e2	host cells	host cells	1	0.965	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	4652	-	host cells:7488:7.6088	-
+ghl-ui: bench-second	15.0021	7487	500	3.808	6.293	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	16.0000	7986	498	3.809	6.282	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	16.0008	7987	4.9969e2	host cells	host cells	1	0.950	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	4961	-	host cells:7988:8.1101	-
+ghl-ui: bench-milestone	13	16.4140
+ghl-ui: bench-gauges	17.0004	8486	5.0009e2	host cells	host cells	1	1.039	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	5273	-	host cells:8486:8.6252	-
+ghl-ui: bench-second	17.0020	8485	500	3.786	6.248	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	18.0000	8984	499	3.192	6.422	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	18.0014	8985	4.9808e2	host cells	host cells	1	1.049	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	5592	-	host cells:8986:9.1278	-
+ghl-ui: bench-second	19.0000	9481	500	2.932	6.297	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	19.0003	9484	5.0001e2	host cells	host cells	1	1.012	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	5909	-	host cells:9484:9.6445	-
+ghl-ui: bench-second	20.0001	9981	500	2.650	6.156	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	20.0007	9983	5.0043e2	host cells	host cells	1	0.908	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	6233	-	host cells:9984:10.1416	-
+ghl-ui: bench-second	21.0001	10481	500	2.448	5.887	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	21.0010	10483	4.9928e2	host cells	host cells	1	0.976	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	6555	-	host cells:10484:10.6315	-
+ghl-ui: bench-second	22.0001	10980	500	2.418	5.958	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	22.0003	10982	4.9951e2	host cells	host cells	1	0.936	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	6878	-	host cells:10983:11.1269	-
+ghl-ui: bench-second	23.0001	11480	500	2.697	6.025	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	23.0006	11481	4.9728e2	host cells	host cells	1	1.028	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	7206	-	host cells:11481:11.6242	-
+ghl-ui: bench-second	24.0001	11979	500	2.442	5.891	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	24.0011	11981	4.9901e2	host cells	host cells	1	1.030	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	7520	-	host cells:11982:12.1276	-
+ghl-ui: bench-second	25.0002	12478	500	2.551	6.278	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	25.0004	12481	4.9910e2	host cells	host cells	1	0.955	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	7832	-	host cells:12481:12.6088	-
+ghl-ui: bench-second	26.0001	12978	500	2.398	5.827	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	26.0002	12980	4.9908e2	host cells	host cells	1	1.007	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	8152	-	host cells:12980:13.1092	-
+ghl-ui: bench-gauges	27.0004	13479	4.9776e2	host cells	host cells	1	1.064	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	8451	-	host cells:13479:13.6153	-
+ghl-ui: bench-second	27.0007	13478	500	2.590	6.203	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	28.0002	13976	500	3.125	5.932	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	28.0004	13979	5.0040e2	host cells	host cells	1	1.015	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	8778	-	host cells:13979:14.1096	-
+ghl-ui: bench-second	29.0007	14476	500	2.890	5.926	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	29.0011	14477	4.9849e2	host cells	host cells	1	1.094	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	9093	-	host cells:14478:14.6071	-
+ghl-ui: bench-second	30.0004	14976	500	3.096	4.906	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	30.0004	14977	5.0017e2	host cells	host cells	1	1.014	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	9422	-	host cells:14977:15.0938	-
+ghl-ui: bench-second	31.0003	15475	500	2.445	6.135	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	31.0006	15476	4.9881e2	host cells	host cells	1	1.009	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	9750	-	host cells:15477:15.5888	-
+ghl-ui: bench-second	32.0004	15974	500	2.503	4.394	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	32.0007	15976	5.0026e2	host cells	host cells	1	1.003	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	10081	-	host cells:15977:16.0795	-
+ghl-ui: bench-milestone	14	32.8185
+ghl-ui: bench-second	33.0003	16474	500	2.715	4.401	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	33.0009	16476	5.0005e2	host cells	host cells	1	0.996	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	10409	-	host cells:16477:16.5792	-
+ghl-ui: bench-second	34.0004	16974	500	2.517	4.552	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	34.0011	16976	5.0053e2	host cells	host cells	1	0.981	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	10739	-	host cells:16977:17.0658	-
+ghl-ui: bench-second	35.0005	17473	500	2.673	6.338	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	35.0011	17474	4.9683e2	host cells	host cells	1	1.006	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	11049	-	host cells:17475:17.5665	-
+ghl-ui: bench-gauges	36.0001	17974	4.9984e2	host cells	host cells	1	0.920	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	11371	-	host cells:17974:18.0469	-
+ghl-ui: bench-second	36.0005	17971	500	2.446	5.923	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	37.0005	18472	500	2.358	6.269	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	37.0007	18473	4.9880e2	host cells	host cells	1	0.933	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	11696	-	host cells:18474:18.5400	-
+ghl-ui: bench-second	38.0005	18972	500	2.654	4.640	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	38.0011	18973	5.0029e2	host cells	host cells	1	1.041	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	12024	-	host cells:18973:19.0326	-
+ghl-ui: bench-second	39.0007	19472	499	3.792	6.377	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	39.0009	19473	5.0009e2	host cells	host cells	1	0.949	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	12351	-	host cells:19473:19.5124	-
+ghl-ui: bench-second	40.0008	19972	500	2.444	5.503	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	40.0014	19973	4.9989e2	host cells	host cells	1	0.975	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	12672	-	host cells:19973:20.0059	-
+ghl-ui: bench-second	41.0007	20471	500	2.484	6.267	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	41.0009	20472	5.0045e2	host cells	host cells	1	1.035	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	12999	-	host cells:20472:20.4995	-
+ghl-ui: bench-gauges	42.0004	20972	4.9918e2	host cells	host cells	1	1.281	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	13300	-	host cells:20972:21.0102	-
+ghl-ui: bench-second	42.0008	20969	500	2.524	5.946	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	43.0007	21470	500	2.703	4.345	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	43.0010	21471	5.0073e2	host cells	host cells	1	0.954	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	13629	-	host cells:21472:21.5054	-
+ghl-ui: bench-second	44.0007	21969	499	3.305	6.103	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	44.0009	21970	4.9994e2	host cells	host cells	1	0.987	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	13951	-	host cells:21971:21.9951	-
+ghl-ui: bench-gauges	45.0003	22469	5.0066e2	host cells	host cells	1	0.982	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	14271	-	host cells:22469:22.5011	-
+ghl-ui: bench-second	45.0007	22467	500	2.488	6.109	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	46.0006	22968	5.0002e2	host cells	host cells	1	0.998	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	14591	-	host cells:22969:22.9962	-
+ghl-ui: bench-second	46.0007	22967	500	2.406	6.032	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	47.0007	23467	500	2.381	6.136	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	47.0009	23468	4.9993e2	host cells	host cells	1	0.958	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	14912	-	host cells:23469:23.4928	-
+ghl-ui: bench-gauges	48.0005	23968	4.9997e2	host cells	host cells	1	0.999	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	15241	-	host cells:23968:23.9789	-
+ghl-ui: bench-second	48.0008	23967	499	3.347	4.579	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	49.0008	24467	500	2.430	4.374	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	49.0011	24468	4.9920e2	host cells	host cells	1	0.943	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	15573	-	host cells:24469:24.4752	-
+ghl-ui: bench-second	50.0010	24966	500	2.605	6.221	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	50.0009	24967	4.9860e2	host cells	host cells	1	1.013	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	15863	-	host cells:24967:24.9823	-
+ghl-ui: bench-second	51.0008	25464	500	2.805	6.197	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	51.0011	25466	4.9971e2	host cells	host cells	1	0.947	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	16190	-	host cells:25467:25.4810	-
+ghl-ui: bench-second	52.0008	25963	500	2.596	6.110	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	52.0009	25965	4.9923e2	host cells	host cells	1	0.920	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	16514	-	host cells:25966:25.9805	-
+ghl-ui: bench-gauges	53.0010	26463	4.9815e2	host cells	host cells	1	1.038	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	16837	-	host cells:26464:26.4875	-
+ghl-ui: bench-second	53.0010	26462	500	2.975	6.193	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	54.0009	26962	500	2.535	4.493	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	54.0011	26963	5.0053e2	host cells	host cells	1	0.978	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	17169	-	host cells:26963:26.9800	-
+ghl-ui: bench-gauges	55.0006	27462	5.0021e2	host cells	host cells	1	1.009	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	17497	-	host cells:27462:27.4675	-
+ghl-ui: bench-second	55.0010	27461	500	2.897	5.832	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	56.0005	27962	5.0060e2	host cells	host cells	1	1.101	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	17812	-	host cells:27962:27.9600	-
+ghl-ui: bench-second	56.0009	27961	500	2.756	6.501	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-second	57.0011	28460	500	2.401	6.221	host cells	1 pixel a cell	primes.mc
+ghl-ui: bench-gauges	57.0013	28461	4.9923e2	host cells	host cells	1	0.916	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	18141	-	host cells:28462:28.4507	-
+ghl-ui: bench-gauges	58.0012	28959	4.9641e2	host cells	host cells	1	1.276	0,0,0,0,0,0	ready 0.104	62037	305460	2384112	0	0	0	0	4645	111	0	0	0	0	18456	-	host cells:28960:28.9635	-
+ghl-ui: bench-second	58.0018	28958	500	3.227	6.983	host cells	1 pixel a cell	primes.mc

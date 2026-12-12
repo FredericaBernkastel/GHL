@@ -1,0 +1,8 @@
+c110 bt=default ghl config host seconds 10.272255 runs 1 engines Host reclaims 0 step 2^31 (no state)
+c110 bt=2 ghl config host seconds 10.319572 runs 1 engines Host reclaims 0 step 2^31 (no state)
+c110 bt=3 ghl config host seconds 10.988743 runs 1 engines Host reclaims 0 step 2^31 (no state)
+c110 bt=4 ghl config host seconds 115.883031 runs 1 engines Host reclaims 0 step 2^31 (no state)
+c090 bt=default ghl config host seconds 10.590874 runs 1 engines Host reclaims 0 step 2^25 (no state)
+c090 bt=2 ghl config host seconds 15.223632 runs 1 engines Host reclaims 0 step 2^25 (no state)
+c090 bt=3 timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+c090 bt=4 timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)

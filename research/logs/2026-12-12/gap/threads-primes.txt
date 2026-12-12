@@ -1,0 +1,7 @@
+C:/git/rust/hutton32-gpu/ui/target/release/ghl-ui.exe C:/git/rust/hutton32-gpu/research/out/bench-ui/stage/c078/primes.mc --bench 60 --memory 8192 --size 1920x1080
+ 0.884 cores  tid  23776  pri  -1  ghl-race                 ghl-ui.exe
+ 0.359 cores  tid  12684  pri   9  frames                   ghl-ui.exe
+ 0.263 cores  tid  15588  pri   0  -                        nvoglv64.dll
+ 0.150 cores  tid  13356  pri  -1  ghl-race                 ghl-ui.exe
+ 0.008 cores  tid  16468  pri   9  ghl-session              ghl-ui.exe
+total 1.670 cores over 25.0 s; 37 threads

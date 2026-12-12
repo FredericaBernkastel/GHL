@@ -1,0 +1,5 @@
+round	mode	engine_s	wall_s	ui	awake
+0	alone	35.220	35.524	ui_alive=None	-
+0	ui	54.590	54.872	ui_alive=True	-
+1	alone	35.770	36.072	ui_alive=None	-
+1	ui	55.408	55.694	ui_alive=True	-

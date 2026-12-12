@@ -1,0 +1,23 @@
+timed.py: display woken (2 inputs) and held on, system held awake; timer 1.000 ms (throttling opt-out ok)
+primes.mc: rule WireWorld (4 states), 568 x 903 cells; screen 1920 x 1080, the fit at level 0 (1920 x 1080 cells at whole pixels a cell); frames cut on the session's thread every 2.000 ms; cpu; the session's priority Mmcss
+     t s  level      generation      gens/s  frames/s  cut ms (median, max)  engine, last stride            holder        races held/changed  strides cut short
+    2.09      0         9287488     4.441e6       9.1     1.924     2.055               Host    1048576 in   0.808 ms          Host       1/0       0
+    4.12      0        21346112     5.942e6       5.4     1.924     1.962               Host    2097152 in  13.564 ms          Host       2/0       0
+    6.17      0        34715456     6.514e6       5.4     1.970     2.250               Host    1048576 in   6.689 ms          Host       3/0       0
+    8.23      0        49919808     7.410e6       1.9     1.956     1.969               Host     524288 in  15.755 ms          Host       3/0       0
+   10.32      0        64337728     6.885e6       2.4     1.951     2.199               Host    8388608 in   8.420 ms          Host       3/0       0
+   12.40      0        82163520     8.574e6       1.0     1.979     1.979               Host    1048576 in  13.499 ms          Host       4/0       0
+   14.42      0        96843584     7.277e6       6.9     1.960     2.108               Host    1048576 in   3.158 ms          Host       4/0       0
+   16.47      0       111523648     7.150e6       1.5     2.011     2.029               Host    8388608 in   8.481 ms          Host       4/0       0
+   18.49      0       128300864     8.314e6       0.5     2.008     2.008               Host   16777216 in   8.628 ms          Host       4/0       0
+   20.59      0       128300864     0.000e0       0.0     0.000     0.000               Host   16777216 in   8.628 ms          Host       4/0       0
+   22.70      0       128300864     0.000e0       0.0     0.000     0.000               Host   16777216 in   8.628 ms          Host       4/0       0
+   24.80      0       174962496     2.229e7       2.9     1.956     1.972               Host    8388608 in  11.036 ms          Host       4/0       0
+   26.83      0       191739712     8.272e6       0.5     1.934     1.934               Host   16777216 in   0.897 ms          Host       4/0       0
+   28.94      0       191739712     0.000e0       0.0     0.000     0.000               Host   16777216 in   0.897 ms          Host       4/0       0
+   31.04      0       191739712     0.000e0       0.0     0.000     0.000               Host   16777216 in   0.897 ms          Host       4/0       0
+   33.11      0       235779904     2.134e7       2.9     2.008     2.231               Host    2097152 in   4.396 ms          Host       4/0       0
+   35.19      0       248362816     6.050e6       2.9     1.961     2.305               Host    2097152 in  14.259 ms          Host       5/0       0
+   37.27      0       265140032     8.063e6       3.8     1.969     2.132               Host    2097152 in   4.552 ms          Host       5/0       0
+   37.54      0       269334336     1.564e7       7.5     1.930     1.930               Host    2097152 in  11.820 ms          Host       5/0       0
+generation 268435456 reached after 37.54 s; 0 reclaims

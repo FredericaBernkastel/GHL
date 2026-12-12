@@ -1,0 +1,115 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797057868.873495	0	blinker.rle	B3/S23	1920x1080	64 pixels a cell	3x1
+ghl-ui: bench-milestone	0	0.0017
+ghl-ui: bench-milestone	1	0.0051
+ghl-ui: bench-milestone	2	0.0110
+ghl-ui: bench-milestone	3	0.0188
+ghl-ui: bench-milestone	4	0.0385
+ghl-ui: bench-milestone	5	0.0666
+ghl-ui: bench-milestone	6	0.1284
+ghl-ui: bench-milestone	7	0.2563
+ghl-ui: bench-milestone	8	0.5143
+ghl-ui: bench-second	1.0004	500	499	5.856	5.856	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	1.0011	501	4.9999e2	host cells	host cells	1	0.018	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	502	-	host cells:501:0.0036	-
+ghl-ui: bench-milestone	9	1.0243
+ghl-ui: bench-gauges	2.0002	1001	5.0001e2	host cells	host cells	1	0.014	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	1000	-	host cells:1001:0.0072	-
+ghl-ui: bench-second	2.0005	1000	500	2.649	3.777	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-milestone	10	2.0484
+ghl-ui: bench-second	3.0006	1500	500	2.451	4.331	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	3.0012	1501	4.9999e2	host cells	host cells	1	0.017	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	1499	-	host cells:1501:0.0116	-
+ghl-ui: bench-second	4.0007	2000	500	2.752	4.115	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	4.0012	2001	4.9998e2	host cells	host cells	1	0.016	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	1997	-	host cells:2001:0.0162	-
+ghl-ui: bench-milestone	11	4.0987
+ghl-ui: bench-second	5.0007	2499	500	2.554	4.223	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	5.0011	2501	4.9997e2	host cells	host cells	1	0.018	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	2494	-	host cells:2501:0.0211	-
+ghl-ui: bench-second	6.0009	3000	500	2.596	4.166	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	6.0012	3001	5.0000e2	host cells	host cells	1	0.019	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	2993	-	host cells:3001:0.0265	-
+ghl-ui: bench-second	7.0012	3500	500	2.859	3.890	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	7.0012	3501	5.0001e2	host cells	host cells	1	0.017	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	3492	-	host cells:3501:0.0317	-
+ghl-ui: bench-second	8.0007	4000	500	2.689	2.689	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	8.0012	4001	5.0000e2	host cells	host cells	1	0.019	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	3992	-	host cells:4001:0.0382	-
+ghl-ui: bench-milestone	12	8.1928
+ghl-ui: bench-second	9.0008	4500	500	3.518	4.293	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	9.0012	4501	5.0003e2	host cells	host cells	1	0.018	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	4491	-	host cells:4501:0.0434	-
+ghl-ui: bench-second	10.0010	5000	500	2.849	2.849	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	10.0012	5001	5.0001e2	host cells	host cells	1	0.020	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	4991	-	host cells:5001:0.0484	-
+ghl-ui: bench-second	11.0008	5500	500	2.596	4.180	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	11.0012	5501	5.0002e2	host cells	host cells	1	0.017	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	5490	-	host cells:5501:0.0533	-
+ghl-ui: bench-second	12.0012	6000	500	2.629	2.629	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	12.0013	6001	4.9996e2	host cells	host cells	1	0.020	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	5990	-	host cells:6001:0.0581	-
+ghl-ui: bench-second	13.0008	6500	500	2.468	4.226	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	13.0012	6501	4.9998e2	host cells	host cells	1	0.017	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	6489	-	host cells:6501:0.0629	-
+ghl-ui: bench-gauges	14.0002	7000	5.0000e2	host cells	host cells	1	0.015	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	6988	-	host cells:7001:0.0677	-
+ghl-ui: bench-second	14.0010	7000	500	2.554	2.554	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-second	15.0008	7500	500	2.905	4.072	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	15.0012	7501	4.9998e2	host cells	host cells	1	0.017	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	7488	-	host cells:7501:0.0721	-
+ghl-ui: bench-second	16.0009	8000	500	3.512	4.219	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	16.0012	8001	5.0000e2	host cells	host cells	1	0.016	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	7987	-	host cells:8001:0.0766	-
+ghl-ui: bench-milestone	13	16.3850
+ghl-ui: bench-second	17.0009	8500	500	3.435	4.277	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	17.0011	8501	5.0001e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	8485	-	host cells:8501:0.0807	-
+ghl-ui: bench-second	18.0009	9000	500	2.393	2.393	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	18.0012	9001	5.0000e2	host cells	host cells	1	0.014	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	8985	-	host cells:9001:0.0845	-
+ghl-ui: bench-gauges	19.0002	9500	5.0025e2	host cells	host cells	1	0.014	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	9481	-	host cells:9500:0.0886	-
+ghl-ui: bench-second	19.0009	9500	500	2.631	4.265	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-second	20.0009	10000	500	2.378	4.038	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	20.0011	10001	5.0000e2	host cells	host cells	1	0.014	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	9980	-	host cells:10001:0.0989	-
+ghl-ui: bench-second	21.0010	10500	500	2.960	4.210	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	21.0013	10501	5.0000e2	host cells	host cells	1	0.012	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	10477	-	host cells:10501:0.1028	-
+ghl-ui: bench-second	22.0011	11000	500	2.538	4.100	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	22.0011	11001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	10976	-	host cells:11001:0.1064	-
+ghl-ui: bench-second	23.0011	11500	500	2.556	4.234	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	23.0012	11501	5.0000e2	host cells	host cells	1	0.016	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	11473	-	host cells:11501:0.1103	-
+ghl-ui: bench-second	24.0010	12000	500	2.683	3.998	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	24.0011	12001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	11971	-	host cells:12001:0.1142	-
+ghl-ui: bench-second	25.0011	12499	500	3.344	4.015	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	25.0012	12501	5.0000e2	host cells	host cells	1	0.011	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	12469	-	host cells:12501:0.1179	-
+ghl-ui: bench-second	26.0011	13000	500	2.646	4.025	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	26.0012	13001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	12968	-	host cells:13001:0.1216	-
+ghl-ui: bench-second	27.0011	13500	500	2.425	4.349	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	27.0012	13501	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	13466	-	host cells:13501:0.1251	-
+ghl-ui: bench-second	28.0011	14000	500	2.852	4.061	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	28.0012	14001	5.0000e2	host cells	host cells	1	0.014	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	13965	-	host cells:14001:0.1286	-
+ghl-ui: bench-gauges	29.0011	14501	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	14463	-	host cells:14501:0.1321	-
+ghl-ui: bench-second	29.0012	14500	500	2.318	4.331	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	30.0012	15001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	14962	-	host cells:15001:0.1360	-
+ghl-ui: bench-second	30.0012	15000	500	2.877	4.119	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	31.0011	15501	5.0000e2	host cells	host cells	1	0.012	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	15460	-	host cells:15501:0.1394	-
+ghl-ui: bench-second	31.0012	15500	500	2.403	4.015	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	32.0011	16001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	15960	-	host cells:16001:0.1429	-
+ghl-ui: bench-second	32.0013	16000	500	2.333	2.333	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-milestone	14	32.7693
+ghl-ui: bench-gauges	33.0011	16501	5.0000e2	host cells	host cells	1	0.012	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	16458	-	host cells:16501:0.1463	-
+ghl-ui: bench-second	33.0013	16500	500	2.429	4.101	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	34.0012	17001	5.0000e2	host cells	host cells	1	0.017	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	16958	-	host cells:17001:0.1498	-
+ghl-ui: bench-second	34.0017	17000	500	2.528	2.528	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	35.0012	17501	5.0000e2	host cells	host cells	1	0.014	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	17456	-	host cells:17501:0.1533	-
+ghl-ui: bench-second	35.0014	17500	500	2.408	4.161	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	36.0012	18001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	17955	-	host cells:18001:0.1570	-
+ghl-ui: bench-second	36.0014	18000	500	2.466	4.393	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	37.0012	18501	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	18454	-	host cells:18501:0.1605	-
+ghl-ui: bench-second	37.0014	18500	500	2.506	4.145	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	38.0012	19001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	18953	-	host cells:19001:0.1643	-
+ghl-ui: bench-second	38.0014	19000	500	2.479	4.251	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	39.0011	19501	5.0000e2	host cells	host cells	1	0.011	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	19452	-	host cells:19501:0.1677	-
+ghl-ui: bench-second	39.0015	19499	500	2.378	4.046	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	40.0011	20001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	19952	-	host cells:20001:0.1712	-
+ghl-ui: bench-second	40.0015	20000	500	2.450	2.450	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	41.0001	20501	5.0000e2	host cells	host cells	1	0.011	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	20451	-	host cells:20501:0.1746	-
+ghl-ui: bench-second	41.0015	20500	500	2.379	2.379	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	42.0012	21001	4.9999e2	host cells	host cells	1	0.022	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	20950	-	host cells:21001:0.1783	-
+ghl-ui: bench-second	42.0017	21000	500	2.443	4.184	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	43.0012	21501	5.0000e2	host cells	host cells	1	0.011	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	21449	-	host cells:21501:0.1819	-
+ghl-ui: bench-second	43.0015	21500	500	2.448	3.966	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	44.0011	22001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	21948	-	host cells:22001:0.1854	-
+ghl-ui: bench-second	44.0016	22000	500	2.630	4.208	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	45.0011	22501	5.0001e2	host cells	host cells	1	0.012	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	22446	-	host cells:22501:0.1895	-
+ghl-ui: bench-second	45.0016	22500	500	2.781	4.803	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	46.0011	23001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	22945	-	host cells:23001:0.1929	-
+ghl-ui: bench-second	46.0016	23000	500	2.450	4.129	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	47.0012	23501	5.0000e2	host cells	host cells	1	0.011	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	23445	-	host cells:23501:0.1965	-
+ghl-ui: bench-second	47.0016	23500	500	3.147	5.016	host cells	64 pixels a cell	blinker.rle
+ghl-ui: bench-gauges	48.0012	24001	5.0000e2	host cells	host cells	1	0.013	0,0,0,0,0,0	ready 0.084	3	24648	4384	0	0	0	0	18	2	0	0	0	0	23944	-	host cells:24001:0.1999	-
+ghl-ui: bench-second	48.0017	24000	500	2.453	4.018	host cells	64 pixels a cell	blinker.rle

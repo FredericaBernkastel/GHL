@@ -1,0 +1,169 @@
+{
+ "kind": "ui",
+ "command": [
+  "research/tools/bench_ui.py",
+  "ui",
+  "--label",
+  "gap-prio",
+  "--only",
+  "^(c078|c090|c091|c110|c082|c056)$",
+  "--memory",
+  "8192"
+ ],
+ "settings": {
+  "seconds": 60,
+  "memory_mb": 8192,
+  "size": "1920x1080",
+  "suite": "research\\tools\\bench_ui.tsv",
+  "only": "^(c078|c090|c091|c110|c082|c056)$",
+  "jobs": 2,
+  "force": false,
+  "ui_args": "",
+  "switches": {}
+ },
+ "time": {
+  "unix": 1797058434.451,
+  "local": "2026-12-12T12:53:54+06:00",
+  "utc": "2026-12-12T06:53:54+00:00"
+ },
+ "source": {
+  "commit": "09d589fbe08224d4d0c185b327fed56e572bbdae",
+  "branch": "master",
+  "commit_time": "2026-12-12T12:17:10+06:00",
+  "commit_subject": "research: bench-ui harness, machine records, logs of 2026-12-10..12",
+  "commit_tree": "ae9ef05e256876e3b80cb4aba8bc754ccd165d7a",
+  "changed_files": 1,
+  "untracked_files": 1,
+  "dirty": true,
+  "working_tree": "ed97d047430eb31fd12e64ea236a382b5af39c57",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ghl/src/race.rs",
+   "research/logs/2026-12-12/gap/"
+  ]
+ },
+ "programs": {
+  "ghl-ui": {
+   "path": "C:\\git\\rust\\hutton32-gpu\\ui\\target\\release\\ghl-ui.exe",
+   "bytes": 20383232,
+   "modified": "2026-12-12T12:52:51+06:00",
+   "sha256": "9da9739d7bbadaabbf78198196a65a6cf5a68610db899e0e06c7b9faf5ebe9a5"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 267
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}
