@@ -9,9 +9,9 @@
 </div>
 
 ## Key features
-- 🚀**Fast:** 3x-1000x faster cellular automata simulation on CPU and GPU (verified)
-- ⚛️**State-of-the-art FUI interface:** native 500Hz, 1000+ nits HDR display support 
-- ✅**Golly compatible:** `.rle`, `.mc` pattern formats; [`.rule`, `.table`](https://github.com/gollygang/ruletablerepository/wiki/TheFormat) rule formats and plain [B/S notation](https://en.wikipedia.org/wiki/Life-like_cellular_automaton) for life-like family. More coming.
+- 🚀**Fast:** 3x-1000x faster cellular automata simulation on CPU and GPU. [[bench-ui]](research/figures/fig_bench_ui.svg), [[bench-xl]](research/figures/fig_bench_xl.svg)
+- ⚛️**FUI interface:** native 500Hz, 1000+ nits HDR, state-of-the-art display support.
+- ✅**Golly compatible:** `.rle`, `.mc`, `*.gz` pattern formats; [`.rule`, `.table`](https://github.com/gollygang/ruletablerepository/wiki/TheFormat) rule formats and plain [B/S notation](https://en.wikipedia.org/wiki/Life-like_cellular_automaton) for life-like family. More coming.
 <br>
 
 ## 🌼✧˚⋆ Getting started
