@@ -1,0 +1,855 @@
+//! The visuals of phase 4 as the renderer draws them (ui/spec.html, Visuals, in general).
+//!
+//! The chrome draws a visual's plate, its head and its buttons; everything in it that moves with
+//! the run (its cells, its marks, its numbers and its foot) is drawn here, as quads in device
+//! pixels, every frame its data change, at up to the display's rate. A quad samples either egui's
+//! font atlas (a glyph, or its white texel for a flat mark) or the visuals' pictures (the rule's
+//! icons), and carries its light: a factor on its colour in linear light, past paper white on a
+//! display in HDR (ui/spec.html, Visuals, in general: Light).
+//!
+//! The layout of each step is the visuals' drawings' (`ui/tools/vis/*.js`, `vis.css`), point for
+//! point: a CSS line box of a font is laid out here as the browser lays it out, its baseline half
+//! the leading and the ascent under its top.
+
+// A mark is drawn at a place, a size and a light, and a cell, a bit or a slot is found by its
+// index in parallel rows of data: positional arguments and indexed loops are this module's nature.
+#![allow(clippy::too_many_arguments, clippy::needless_range_loop, reason = "drawing calls: a place, a size, a light")]
+
+pub mod forms;
+pub mod graph;
+pub mod inview;
+pub mod net;
+pub mod rule;
+
+use super::{
+  chrome::{Face, FaceId},
+  theme::Ink,
+};
+use crate::app::visuals::{Got, VisDraw};
+
+/// A quad of a visual, as the renderer's `vis` pipeline takes it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VQuad {
+  /// in device pixels: x, y, width, height
+  pub rect: [f32; 4],
+  /// where it samples: u0, v0, u1, v1
+  pub uv: [f32; 4],
+  /// sRGB, not premultiplied
+  pub color: [f32; 4],
+  /// what it samples (0 the font atlas's coverage, 1 the pictures' colours), and its light: the
+  /// factor on its colour in linear light
+  pub extra: [f32; 4],
+}
+
+/// The pictures the visuals draw with: the rule's icons at Golly's sizes, a row a size, each state
+/// at `state × size` across, painted as Golly paints them (an icon of greys in its state's colour).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pics {
+  /// which rule: the renderer sends them again when it changes
+  pub key: String,
+  pub w: u32,
+  pub h: u32,
+  /// RGBA, sRGB, not premultiplied
+  pub rgba: Vec<u8>,
+  /// each size and the row it starts at
+  pub rows: Vec<(u32, u32)>,
+}
+
+impl Pics {
+  /// Where state `s`'s icon of `size` lies, in pixels: x, y.
+  pub fn at(&self, size: u32, s: u8) -> Option<(u32, u32)> {
+    self.rows.iter().find(|r| r.0 == size).map(|&(z, y)| (s as u32 * z, y))
+  }
+}
+
+/// How bright a visual's light goes, as factors of paper white: what carries, lit; what changed,
+/// the peak in its own colour; and the time a change falls back over (ui/spec.html, Light).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+  pub lit: f32,
+  pub peak: f32,
+  /// seconds
+  pub fall: f64,
+}
+
+impl Light {
+  /// No light: a display without HDR, where nothing is lit and nothing is lost.
+  pub const NONE: Light = Light { lit: 1.0, peak: 1.0, fall: 0.1 };
+  /// A mark's factor: lit at `lit` (0 none, 0.5 lit, 1 the peak, as the drawings' light canvas has
+  /// it), and flashing at the peak from `at` (the app's time it changed) where it changed, falling
+  /// back over the fall.
+  pub fn factor(&self, lit: f32, changed: bool, since: f64) -> f32 {
+    let flash = if changed { (1.0 - since / self.fall).max(0.0) as f32 } else { 0.0 };
+    1.0 + (self.peak - 1.0) * lit.max(flash)
+  }
+  /// A mark lit, at three times paper white.
+  pub fn lit(&self) -> f32 {
+    self.lit
+  }
+}
+
+/// What the renderer gives a visual to draw with.
+pub struct Pen<'a> {
+  pub q: Vec<VQuad>,
+  faces: &'a [Face],
+  /// device pixels a point
+  pub ppp: f32,
+  /// egui's atlas: its size, its white texel
+  atlas: [f32; 2],
+  white: [f32; 4],
+  pics: Option<&'a Pics>,
+  pub light: Light,
+  /// the app's time now, seconds
+  pub now: f64,
+  /// the rule's colours, sRGB
+  pub palette: &'a [[u8; 4]],
+  /// a network to draw under the marks, where the visual has one
+  pub net: Option<NetReq>,
+  /// the maps drawn, in the order drawn ([`Pen::map`]), and those the renderer holds already
+  pub maps: Vec<MapUse>,
+  pub maps_have: &'a [(u64, u32, u32, u32)],
+}
+
+/// A map a visual draws ([`Pen::map`]): a picture of a pixel a cell, held by the renderer in the
+/// visual's own texture at row `y0`. Its pixels are made only where the renderer does not hold
+/// them under `key`: sRGB colour, and in the fourth byte its light ([`map_code`]).
+pub struct MapUse {
+  pub key: u64,
+  pub y0: u32,
+  pub w: u32,
+  pub h: u32,
+  pub px: Option<Vec<u8>>,
+}
+
+/// A map's pixel's fourth byte: drawn (a pixel without it is clear), lit (0 not, 1 lit, 2 at the
+/// peak), and whether it flashes, as what changed in the generation shown does.
+pub const fn map_code(lit: u8, flash: bool) -> u8 {
+  128 | (lit & 3) | (flash as u8) << 2
+}
+
+/// A network a visual asks the renderer for: its layout, where it stands, how thick its wires are,
+/// shapes beside it, and every item's style this frame. Its mesh is made again where `key` changes.
+pub struct NetReq {
+  pub key: String,
+  pub geo: std::sync::Arc<net::Geo>,
+  pub info: std::sync::Arc<crate::vis::NetInfo>,
+  pub at: (f32, f32),
+  pub sw: f32,
+  pub extra: Vec<egui::epaint::Shape>,
+  pub styles: Vec<net::Style>,
+}
+
+/// An sRGB colour of the kit as the quads take it.
+pub fn rgba(c: egui::Color32) -> [f32; 4] {
+  let [r, g, b, a] = c.to_srgba_unmultiplied();
+  [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0]
+}
+
+/// Whether the character at `i` belongs to a number (as the kit's captions set them,
+/// `theme::job`): a digit, or a comma or a point between two.
+fn numeric(chars: &[char], i: usize) -> bool {
+  let c = chars[i];
+  c.is_ascii_digit() || (matches!(c, ',' | '.') && i > 0 && i + 1 < chars.len() && chars[i - 1].is_ascii_digit() && chars[i + 1].is_ascii_digit())
+}
+
+/// A raised digit's size beside the others'.
+const RAISED: f32 = 0.62;
+
+/// The digit a raised one (`⁰`…`⁹`) stands for.
+fn raised(c: char) -> Option<char> {
+  match c {
+    '⁰' => Some('0'),
+    '¹' => Some('1'),
+    '²' => Some('2'),
+    '³' => Some('3'),
+    '⁴'..='⁹' => char::from_digit(c as u32 - '⁰' as u32, 10),
+    _ => None,
+  }
+}
+
+/// A key's words as the drawings lay them out (`.v-key`, a row of flex items six apart): the runs of
+/// words and the numbers among them (`.k-n`) are each an item, so that the spaces at a run's ends
+/// are not drawn and the items stand six apart. Each run: whether it is a number, and its text.
+pub fn key_runs(text: &str) -> Vec<(bool, String)> {
+  let chars: Vec<char> = text.chars().collect();
+  let joins = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '-'));
+  let mut out = Vec::new();
+  let mut word = String::new();
+  let put = |out: &mut Vec<(bool, String)>, word: &mut String| {
+    let t = word.trim();
+    if !t.is_empty() {
+      out.push((false, t.to_string()));
+    }
+    word.clear();
+  };
+  let mut i = 0;
+  while i < chars.len() {
+    if chars[i].is_ascii_digit() {
+      let start = i;
+      while i < chars.len() && numeric(&chars, i) {
+        i += 1;
+      }
+      if joins(start.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)) {
+        word.extend(&chars[start..i]);
+      } else {
+        put(&mut out, &mut word);
+        out.push((true, chars[start..i].iter().collect()));
+      }
+    } else {
+      word.push(chars[i]);
+      i += 1;
+    }
+  }
+  put(&mut out, &mut word);
+  out
+}
+
+impl<'a> Pen<'a> {
+  pub fn new(faces: &'a [Face], ppp: f32, atlas: [f32; 2], pics: Option<&'a Pics>, light: Light, now: f64, palette: &'a [[u8; 4]]) -> Pen<'a> {
+    let white = [0.5 / atlas[0], 0.5 / atlas[1], 0.5 / atlas[0], 0.5 / atlas[1]];
+    Pen { q: Vec::new(), faces, ppp, atlas, white, pics, light, now, palette, net: None, maps: Vec::new(), maps_have: &[] }
+  }
+
+  /// Cells as pixels (`V.raster`): each `px` points square in its state's colour, the empty clear
+  /// over the black ground; a cell whose colour changed since the generation before glows at the
+  /// peak in its own colour and falls back. `before`: the same cells then.
+  pub fn raster(&mut self, cells: &[u8], cols: usize, x: f32, y: f32, px: f32, before: Option<&[u8]>, since: f64) {
+    let rows = cells.len() / cols.max(1);
+    self.fill(x, y, cols as f32 * px, rows as f32 * px, [0.0, 0.0, 0.0, 1.0], 1.0);
+    for (i, &s) in cells.iter().enumerate() {
+      if s == 0 {
+        continue;
+      }
+      let c = self.palette.get(s as usize).copied().unwrap_or([255; 4]);
+      let changed = before.is_some_and(|b| b.get(i).is_some_and(|&o| o != s));
+      let f = self.light.factor(0.0, changed, since);
+      self.fill(x + (i % cols) as f32 * px, y + (i / cols) as f32 * px, px, px, [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0], f);
+    }
+  }
+
+  fn face(&self, f: FaceId) -> Option<&'a Face> {
+    self.faces.get(f as usize)
+  }
+
+  /// A flat rectangle, in points, at the pixels CSS would cover: its edges rounded to whole pixels.
+  pub fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4], light: f32) {
+    let s = self.ppp;
+    let (x0, y0, x1, y1) = ((x * s).round(), (y * s).round(), ((x + w) * s).round(), ((y + h) * s).round());
+    if x1 > x0 && y1 > y0 {
+      self.q.push(VQuad { rect: [x0, y0, x1 - x0, y1 - y0], uv: self.white, color, extra: [0.0, light, 0.0, 0.0] });
+    }
+  }
+
+  /// A map at `(x, y)`, `w × h` pixels of its own, each `scale` points square: its pixels are
+  /// made by `build` (four bytes a pixel, [`MapUse`]) only where the renderer does not hold them
+  /// under `key` already. What changed flashes from `since` seconds ago.
+  #[allow(clippy::too_many_arguments)]
+  pub fn map(&mut self, key: u64, w: u32, h: u32, x: f32, y: f32, scale: f32, since: f64, build: impl FnOnce(&mut [u8])) {
+    self.map_scaled(key, w, h, x, y, scale, scale, since, build)
+  }
+
+  /// [`Pen::map`] with pixels `sx × sy` points.
+  #[allow(clippy::too_many_arguments)]
+  pub fn map_scaled(&mut self, key: u64, w: u32, h: u32, x: f32, y: f32, sx: f32, sy: f32, since: f64, build: impl FnOnce(&mut [u8])) {
+    let y0 = self.maps.iter().map(|m| m.y0 + m.h).max().unwrap_or(0);
+    let px = if self.maps_have.contains(&(key, y0, w, h)) {
+      None
+    } else {
+      let mut b = vec![0u8; (w * h * 4) as usize];
+      build(&mut b);
+      Some(b)
+    };
+    self.maps.push(MapUse { key, y0, w, h, px });
+    let s = self.ppp;
+    let (x0, ya) = ((x * s).round(), (y * s).round());
+    let (x1, yb) = (((x + w as f32 * sx) * s).round(), ((y + h as f32 * sy) * s).round());
+    let flash = (1.0 - since / self.light.fall).max(0.0) as f32;
+    self.q.push(VQuad { rect: [x0, ya, x1 - x0, yb - ya], uv: [0.0, y0 as f32, w as f32, (y0 + h) as f32], color: [1.0; 4], extra: [2.0, self.light.peak - 1.0, flash, 0.0] });
+  }
+
+  /// A frame of one pixel round a rectangle of points, inside it.
+  pub fn frame(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4], light: f32) {
+    let t = 1.0 / self.ppp;
+    self.fill(x, y, w, t, color, light);
+    self.fill(x, y + h - t, w, t, color, light);
+    self.fill(x, y + t, t, h - 2.0 * t, color, light);
+    self.fill(x + w - t, y + t, t, h - 2.0 * t, color, light);
+  }
+
+  /// State `s`'s icon of `size` pixels with its top left at `(x, y)` points (snapped to a
+  /// pixel): the drawings draw them at whole pixels, one pixel a pixel.
+  pub fn icon(&mut self, size: u32, s: u8, x: f32, y: f32, light: f32, alpha: f32) {
+    let Some(p) = self.pics else { return };
+    let Some((ix, iy)) = p.at(size, s) else { return };
+    let (x0, y0) = ((x * self.ppp).round(), (y * self.ppp).round());
+    let side = size as f32 * self.ppp;
+    let (pw, ph) = (p.w as f32, p.h as f32);
+    let uv = [ix as f32 / pw, iy as f32 / ph, (ix + size) as f32 / pw, (iy + size) as f32 / ph];
+    self.q.push(VQuad { rect: [x0, y0, side, side], uv, color: [1.0, 1.0, 1.0, alpha], extra: [1.0, light, 0.0, 0.0] });
+  }
+
+  /// A run of one face from `x` on the baseline `base` (points): its glyphs, `spacing` points
+  /// after each; its width.
+  fn run(&mut self, face: FaceId, text: &str, x: f32, base: f32, color: [f32; 4], light: f32, spacing: f32) -> f32 {
+    let Some(f) = self.face(face) else { return 0.0 };
+    let s = self.ppp;
+    let mut at = x;
+    let mut last: Option<char> = None;
+    for ch in text.chars() {
+      // a raised digit (`32⁵`): the face has none, so its own digit, smaller and raised
+      let (ch, scale) = match raised(ch) {
+        Some(d) => (d, RAISED),
+        None => (ch, 1.0),
+      };
+      let Some(g) = f.glyph(ch).or_else(|| f.glyph('?')) else { continue };
+      if let Some(k) = last.and_then(|p| f.kern.get(&(p, ch))) {
+        at += k;
+      }
+      last = Some(ch);
+      if g.uv_max[0] > g.uv_min[0] {
+        let (w, h) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
+        // a glyph's offset is from the baseline's pen position, in points; its texels are pixels
+        let lift = if scale < 1.0 { f.ascent * 0.42 } else { 0.0 };
+        let gx = ((at + g.offset.x * scale) * s).round();
+        let gy = ((base - lift + g.offset.y * scale) * s).round();
+        let uv = [g.uv_min[0] as f32 / self.atlas[0], g.uv_min[1] as f32 / self.atlas[1], g.uv_max[0] as f32 / self.atlas[0], g.uv_max[1] as f32 / self.atlas[1]];
+        self.q.push(VQuad { rect: [gx, gy, (w * scale).round(), (h * scale).round()], uv, color, extra: [0.0, light, 0.0, 0.0] });
+      }
+      at += g.advance * scale + spacing;
+    }
+    at - x
+  }
+
+  /// The width of `text` in `face`.
+  pub fn width(&self, face: FaceId, text: &str, spacing: f32) -> f32 {
+    let Some(f) = self.face(face) else { return 0.0 };
+    let mut w = 0.0;
+    let mut last: Option<char> = None;
+    for c in text.chars() {
+      let (c, scale) = match raised(c) {
+        Some(d) => (d, RAISED),
+        None => (c, 1.0),
+      };
+      let Some(g) = f.glyph(c).or_else(|| f.glyph('?')) else { continue };
+      w += g.advance * scale + spacing + last.and_then(|p| f.kern.get(&(p, c))).copied().unwrap_or(0.0);
+      last = Some(c);
+    }
+    w
+  }
+
+  /// Where the baseline of a CSS line box of `face` and `line` height lies, its top at `top`: half
+  /// the leading, then the ascent.
+  pub fn baseline(&self, face: FaceId, top: f32, line: f32) -> f32 {
+    let Some(f) = self.face(face) else { return top + line * 0.8 };
+    top + (line - f.font_height) / 2.0 + f.ascent
+  }
+
+  /// A line of words with their numbers in the numbers' face (the kit's `.k-cap` with its `.k-n`,
+  /// `theme::job`): `words` and `nums` the faces, the line box `line` high from `top`; its width.
+  pub fn line(&mut self, words: FaceId, nums: FaceId, text: &str, x: f32, top: f32, line: f32, color: [f32; 4], light: f32) -> f32 {
+    let base = self.baseline(words, top, line);
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    let mut at = x;
+    while i < chars.len() {
+      let n = numeric(&chars, i);
+      let start = i;
+      while i < chars.len() && numeric(&chars, i) == n {
+        i += 1;
+      }
+      let part: String = chars[start..i].iter().collect();
+      // a run of digits that touches letters is a name's, set in the words' face
+      let joins = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '-'));
+      let in_name = n && (joins(start.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)));
+      at += self.run(if n && !in_name { nums } else { words }, &part, at, base, color, light, 0.0);
+    }
+    at - x
+  }
+
+  /// The width of [`Pen::line`]'s text.
+  pub fn line_width(&self, words: FaceId, nums: FaceId, text: &str) -> f32 {
+    let chars: Vec<char> = text.chars().collect();
+    let mut w = 0.0;
+    let mut i = 0;
+    while i < chars.len() {
+      let n = numeric(&chars, i);
+      let start = i;
+      while i < chars.len() && numeric(&chars, i) == n {
+        i += 1;
+      }
+      let part: String = chars[start..i].iter().collect();
+      w += self.width(if n { nums } else { words }, &part, 0.0);
+    }
+    w
+  }
+
+  /// A caption (`.k-cap`: Rajdhani 600 at 10 on a line of 12, its numbers in the numbers' face),
+  /// its top at `top`.
+  pub fn cap(&mut self, text: &str, x: f32, top: f32, color: egui::Color32) -> f32 {
+    self.line(FaceId::VisCap, FaceId::VisCapNum, text, x, top, CAP_LINE, rgba(color), 1.0)
+  }
+
+  /// A tag (`.k-tag`: a caption in capitals, letter-spaced by .06 em, in the third ink).
+  pub fn tag(&mut self, text: &str, x: f32, top: f32, color: egui::Color32) -> f32 {
+    let base = self.baseline(FaceId::VisCap, top, CAP_LINE);
+    self.run(FaceId::VisCap, &text.to_uppercase(), x, base, rgba(color), 1.0, CAP * 0.06)
+  }
+
+  /// A tag that wraps at its words within `width`, as a block of that width does: its height.
+  pub fn tag_in(&mut self, text: &str, x: f32, top: f32, width: f32, color: egui::Color32) -> f32 {
+    let up = text.to_uppercase();
+    let mut lines: Vec<String> = Vec::new();
+    for word in up.split(' ') {
+      match lines.last_mut() {
+        Some(l) if self.width(FaceId::VisCap, &format!("{l} {word}"), CAP * 0.06) <= width => {
+          l.push(' ');
+          l.push_str(word);
+        }
+        _ => lines.push(word.to_string()),
+      }
+    }
+    for (k, l) in lines.iter().enumerate() {
+      self.tag(l, x, top + k as f32 * CAP_LINE, color);
+    }
+    lines.len() as f32 * CAP_LINE
+  }
+
+  /// A number in one face on a CSS line, its top at `top`, right-aligned at `right` where `right`
+  /// is set; its width.
+  pub fn num(&mut self, face: FaceId, text: &str, x: f32, top: f32, line: f32, color: [f32; 4], light: f32) -> f32 {
+    let base = self.baseline(face, top, line);
+    self.run(face, text, x, base, color, light, 0.0)
+  }
+}
+
+impl<'a> Pen<'a> {
+  /// A list's heading (`.v-h`: a tag over a hairline of the chrome at half, four below it): its
+  /// height, 17.
+  pub fn h(&mut self, text: &str, x: f32, top: f32, w: f32) -> f32 {
+    self.tag(text, x, top, Ink::ink3());
+    let mut c = rgba(Ink::chrome());
+    c[3] *= 0.5;
+    self.fill(x, top + CAP_LINE + 4.0, w, 1.0, c, 1.0);
+    H
+  }
+
+  /// A row of a list of names and numbers (`.v-kv`): the name in the body's face at the left, the
+  /// number at the right of `w` in the numbers' face at 15 with its unit after it, on one baseline;
+  /// its height, the number's line.
+  pub fn kv(&mut self, name: &str, value: &str, unit: Option<&str>, x: f32, top: f32, w: f32) -> f32 {
+    let base = self.baseline(FaceId::VisLabelNum, top, KV_LINE);
+    let name_top = base - (self.baseline(FaceId::VisBody, 0.0, BODY_LINE));
+    self.line(FaceId::VisBody, FaceId::VisBodyNum, name, x, name_top, BODY_LINE, rgba(Ink::ink2()), 1.0);
+    let uw = unit.map_or(0.0, |u| 4.0 + self.width(FaceId::VisCap, u, 0.0));
+    let vw = self.width(FaceId::VisLabelNum, value, 0.0);
+    let vx = x + w - uw - vw;
+    self.num(FaceId::VisLabelNum, value, vx, top, KV_LINE, rgba(Ink::ink()), 1.0);
+    if let Some(u) = unit {
+      let ub = base - self.baseline(FaceId::VisCap, 0.0, CAP_LINE);
+      self.line(FaceId::VisCap, FaceId::VisCapNum, u, x + w - uw + 4.0, ub, CAP_LINE, rgba(Ink::ink3()), 1.0);
+    }
+    KV_LINE
+  }
+
+  /// Words that wrap at their spaces within `w`: the lines.
+  pub fn wrap(&self, words: FaceId, nums: FaceId, text: &str, w: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    // a line break (`<br>`) starts a line whatever room is left on the last
+    for para in text.split('\n') {
+      let mut cur: Option<String> = None;
+      for word in para.split(' ') {
+        match cur.as_mut() {
+          Some(l) if self.line_width(words, nums, &format!("{l} {word}")) <= w => {
+            l.push(' ');
+            l.push_str(word);
+          }
+          _ => {
+            lines.extend(cur.take());
+            cur = Some(word.to_string());
+          }
+        }
+      }
+      lines.extend(cur);
+    }
+    lines
+  }
+
+  /// Terms defined where they are used (`.v-terms`): each its name (600 at 15, the ink) and its
+  /// definition two under it (the body at 12 on lines of 15.6, the second ink), nine apart; their
+  /// height.
+  pub fn terms(&mut self, list: &[(&str, &str)], x: f32, top: f32, w: f32) -> f32 {
+    let mut y = top;
+    for (k, (t, d)) in list.iter().enumerate() {
+      if k > 0 {
+        y += 9.0;
+      }
+      self.line(FaceId::VisLabel, FaceId::VisLabelNum, t, x, y, DT_LINE, rgba(Ink::ink()), 1.0);
+      y += DT_LINE + 2.0;
+      for l in self.wrap(FaceId::VisBody, FaceId::VisBodyNum, d, w) {
+        self.line(FaceId::VisBody, FaceId::VisBodyNum, &l, x, y, DD_LINE, rgba(Ink::ink2()), 1.0);
+        y += DD_LINE;
+      }
+    }
+    y - top
+  }
+}
+
+/// How a key's swatch is drawn (`.v-key>i`): a square of 10, a line of 2, a ring, a dot of 7.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Swatch {
+  Square,
+  Line,
+  Ring,
+  Dot,
+  /// a line in the colours of the rule's first states (the fibres of a word's loads)
+  States,
+}
+
+impl<'a> Pen<'a> {
+  /// Text set as SVG sets it: its baseline at `base`, starting at `x` or (`end`) ending there.
+  pub fn text_at(&mut self, words: FaceId, nums: FaceId, text: &str, x: f32, base: f32, end: bool, color: egui::Color32) -> f32 {
+    let w = self.line_width(words, nums, text);
+    let x = if end { x - w } else { x };
+    let top = base - self.baseline(words, 0.0, CAP_LINE);
+    self.line(words, nums, text, x, top, CAP_LINE, rgba(color), 1.0)
+  }
+
+  /// A row of keys (`.v-keys`): each its swatch and its words, six apart, fourteen between keys, on
+  /// a line of 12 from `top`; the width.
+  pub fn keys(&mut self, items: &[(egui::Color32, &str, Swatch)], x: f32, top: f32) -> f32 {
+    let mut at = x;
+    for (k, (c, t, kind)) in items.iter().enumerate() {
+      if k > 0 {
+        at += 14.0;
+      }
+      let mid = top + CAP_LINE / 2.0;
+      match kind {
+        Swatch::Square => self.fill(at, mid - 5.0, 10.0, 10.0, rgba(*c), 1.0),
+        Swatch::Line => self.fill(at, mid - 1.0, 10.0, 2.0, rgba(*c), 1.0),
+        Swatch::Ring => self.frame(at, mid - 5.0, 10.0, 10.0, rgba(*c), 1.0),
+        Swatch::Dot => self.fill(at + 1.5, mid - 3.5, 7.0, 7.0, rgba(*c), 1.0),
+        Swatch::States => {
+          for s in 1..=5usize {
+            let p = self.palette.get(s).copied().unwrap_or([255; 4]);
+            self.fill(at + (s - 1) as f32 * 2.0, mid - 1.0, 2.0, 2.0, [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0], 1.0);
+          }
+        }
+      }
+      let sw = if *kind == Swatch::Dot { 7.0 } else { 10.0 };
+      at += sw + 6.0;
+      at += self.key_text(t, at, top, Ink::ink2());
+    }
+    at - x
+  }
+
+  /// The width of [`Pen::keys`].
+  pub fn keys_width(&self, items: &[(egui::Color32, &str, Swatch)]) -> f32 {
+    items.iter().enumerate().map(|(k, (_, t, kind))| if k > 0 { 14.0 } else { 0.0 } + if *kind == Swatch::Dot { 7.0 } else { 10.0 } + 6.0 + self.key_text_width(t)).sum()
+  }
+
+  /// A key's words as a caption, their runs and numbers six apart ([`key_runs`]); the width.
+  pub fn key_text(&mut self, text: &str, x: f32, top: f32, color: egui::Color32) -> f32 {
+    // the items are centred on the row (`align-items: center`): a number's line is its own face's
+    // size at the caption's leading of 1.2
+    let base = self.baseline(FaceId::VisCap, top, CAP_LINE);
+    let nl = CAP * crate::compose::theme::NUM_SCALE * 1.2;
+    let nbase = self.baseline(FaceId::VisCapNum, top + (CAP_LINE - nl) / 2.0, nl);
+    let mut at = x;
+    for (k, (num, t)) in key_runs(text).iter().enumerate() {
+      if k > 0 {
+        at += 6.0;
+      }
+      at += if *num { self.run(FaceId::VisCapNum, t, at, nbase, rgba(color), 1.0, 0.0) } else { self.run(FaceId::VisCap, t, at, base, rgba(color), 1.0, 0.0) };
+    }
+    at - x
+  }
+
+  /// The width of [`Pen::key_text`].
+  pub fn key_text_width(&self, text: &str) -> f32 {
+    key_runs(text).iter().enumerate().map(|(k, (num, t))| if k > 0 { 6.0 } else { 0.0 } + self.width(if *num { FaceId::VisCapNum } else { FaceId::VisCap }, t, 0.0)).sum()
+  }
+
+  /// The one reading of a small panel (`V.read`): its number in the numbers' face at 34 and its
+  /// words beside it, ten apart, both standing on `bottom`; the words wrap within `words_w`. The
+  /// number's box is `room` digits wide at the least. Returns the width.
+  pub fn read(&mut self, number: &str, words: &str, x: f32, bottom: f32, words_w: f32) -> f32 {
+    let nw = self.width(FaceId::VisRead, number, 0.0);
+    self.num(FaceId::VisRead, number, x, bottom - 34.0, 34.0, rgba(Ink::ink()), 1.0);
+    let lines = self.wrap(FaceId::VisCap, FaceId::VisCapNum, words, words_w);
+    let lh = 12.5;
+    let wx = x + nw + 10.0;
+    let top = bottom - 3.0 - lines.len() as f32 * lh;
+    for (k, l) in lines.iter().enumerate() {
+      self.line(FaceId::VisCap, FaceId::VisCapNum, l, wx, top + k as f32 * lh, lh, rgba(Ink::ink2()), 1.0);
+    }
+    nw + 10.0 + lines.iter().map(|l| self.line_width(FaceId::VisCap, FaceId::VisCapNum, l)).fold(0.0, f32::max)
+  }
+
+  /// Bars, one a value (`V.meter`): `bw` points a bar with a point between, `h` high at `max`,
+  /// from the left or ending at the right of `w`; the last bar in the glow's colour and lit as
+  /// `last` says (0 not, 0.5 lit, 1 the peak), the others in the second holo at 0.8.
+  #[allow(clippy::too_many_arguments)]
+  pub fn meter(&mut self, vals: &[f64], max: f64, x: f32, y: f32, w: f32, h: f32, bw: f32, last: f32, left: bool) {
+    let n = (w / bw).floor() as usize;
+    for (i, &v) in vals.iter().enumerate() {
+      let hh = ((v / max.max(1e-12) * h as f64).round() as f32).max(1.0);
+      let k = if left { i } else { (n + i).saturating_sub(vals.len()) };
+      let bx = x + k as f32 * bw;
+      if i + 1 == vals.len() {
+        let l = self.light.factor(last, false, 0.0);
+        self.fill(bx, y + h - hh, bw - 1.0, hh, rgba(Ink::glow()), l);
+      } else {
+        let mut c = rgba(Ink::holo2());
+        c[3] *= 0.8;
+        self.fill(bx, y + h - hh, bw - 1.0, hh, c, 1.0);
+      }
+    }
+  }
+
+  /// Vector marks (curves, discs, in points) drawn under the visual's others, each in its style
+  /// this frame: tessellated by the renderer again only where `key` changed.
+  pub fn shapes(&mut self, key: &str, shapes: Vec<egui::epaint::Shape>, styles: Vec<net::Style>) {
+    match &mut self.net {
+      Some(nr) => {
+        nr.key.push(' ');
+        nr.key.push_str(key);
+        nr.extra.extend(shapes);
+        nr.styles.extend(styles);
+      }
+      None => {
+        self.net = Some(NetReq {
+          key: key.to_string(),
+          geo: std::sync::Arc::new(net::Geo::default()),
+          info: std::sync::Arc::new(crate::vis::NetInfo::default()),
+          at: (0.0, 0.0),
+          sw: 1.0,
+          extra: shapes,
+          styles,
+        })
+      }
+    }
+  }
+
+  /// A spark (`V.spark`): a point of white at the peak, where something happens now.
+  pub fn spark(&mut self, cx: f32, cy: f32) {
+    let l = self.light.peak;
+    let white = [1.0, 1.0, 1.0, 1.0];
+    // a disc of radius 1.6: its middle pixel whole, the pixels about it at their cover
+    let s = self.ppp;
+    let (px, py) = ((cx * s).floor(), (cy * s).floor());
+    for (dx, dy, a) in
+      [(0.0, 0.0, 1.0), (-1.0, 0.0, 0.62), (1.0, 0.0, 0.62), (0.0, -1.0, 0.62), (0.0, 1.0, 0.62), (-1.0, -1.0, 0.2), (1.0, -1.0, 0.2), (-1.0, 1.0, 0.2), (1.0, 1.0, 0.2)]
+    {
+      self.q.push(VQuad { rect: [px + dx, py + dy, 1.0, 1.0], uv: self.white, color: [white[0], white[1], white[2], a], extra: [0.0, l, 0.0, 0.0] });
+    }
+  }
+}
+
+/// A cell of a table (`V.table`): its words, and how they are set.
+#[derive(Clone, Debug)]
+pub struct Td {
+  pub text: String,
+  /// the face: the body's, or a word as the engine holds it
+  pub mono: bool,
+  pub color: egui::Color32,
+  /// a word drawn as a row of 32 bits (`bitsCanvas(1, 3, 0)`), in place of words
+  pub bits: Option<u32>,
+  /// its numbers at the words' size (a table of numbers, `table.v-num`)
+  pub full: bool,
+}
+
+impl Td {
+  pub fn new(text: impl Into<String>) -> Td {
+    Td { text: text.into(), mono: false, color: Ink::ink(), bits: None, full: false }
+  }
+  pub fn dim(text: impl Into<String>) -> Td {
+    Td { text: text.into(), mono: false, color: Ink::ink3(), bits: None, full: false }
+  }
+  pub fn mono(text: impl Into<String>) -> Td {
+    Td { text: text.into(), mono: true, color: Ink::holo2(), bits: None, full: false }
+  }
+  pub fn bits(v: u32) -> Td {
+    Td { text: String::new(), mono: false, color: Ink::ink(), bits: Some(v), full: false }
+  }
+  /// A cell of a table of numbers: its numbers at the words' size.
+  pub fn num(text: impl Into<String>) -> Td {
+    Td { text: text.into(), mono: false, color: Ink::ink(), bits: None, full: true }
+  }
+}
+
+impl<'a> Pen<'a> {
+  /// A table of numbers (`table.v-t`): its heads as tags, right-aligned but the first, five over
+  /// the rows; a row a thing on lines of 13.8 with two above and below; twelve between columns;
+  /// as wide as `w`, the room past its content shared among its columns by their widths, as a
+  /// browser lays out a table that is stretched. Its height.
+  pub fn table(&mut self, head: &[&str], rows: &[Vec<Td>], x: f32, top: f32, w: f32) -> f32 {
+    let n = head.len();
+    let cell_w = |pen: &Pen, t: &Td| {
+      if t.bits.is_some() {
+        96.0
+      } else if t.mono {
+        pen.width(FaceId::VisMono, &t.text, 0.0)
+      } else {
+        pen.line_width(FaceId::VisBody, if t.full { FaceId::VisTdNum } else { FaceId::VisBodyNum }, &t.text)
+      }
+    };
+    let mut cw: Vec<f32> = head.iter().map(|h| self.width(FaceId::VisCap, &h.to_uppercase(), CAP * 0.06)).collect();
+    for r in rows {
+      for (k, t) in r.iter().enumerate().take(n) {
+        cw[k] = cw[k].max(cell_w(self, t));
+      }
+    }
+    for (k, c) in cw.iter_mut().enumerate() {
+      if k > 0 {
+        *c += 12.0;
+      }
+    }
+    let sum: f32 = cw.iter().sum();
+    if sum < w && sum > 0.0 {
+      let f = w / sum;
+      for c in cw.iter_mut() {
+        *c *= f;
+      }
+    }
+    let mut cx = vec![x; n];
+    for k in 1..n {
+      cx[k] = cx[k - 1] + cw[k - 1];
+    }
+    // the heads
+    for (k, h) in head.iter().enumerate() {
+      let t = h.to_uppercase();
+      let tw = self.width(FaceId::VisCap, &t, CAP * 0.06);
+      let hx = if k == 0 { cx[0] } else { cx[k] + cw[k] - tw };
+      self.tag(h, hx, top, Ink::ink3());
+    }
+    let mut y = top + CAP_LINE + 5.0;
+    for r in rows {
+      for (k, t) in r.iter().enumerate().take(n) {
+        let tw = cell_w(self, t);
+        let tx = if k == 0 { cx[0] } else { cx[k] + cw[k] - tw };
+        if let Some(v) = t.bits {
+          // a row of 32 bits three apart (`bitsCanvas(1, 3, 0)`, a canvas three high): a block,
+          // so at its cell's left after the padding, in the middle of the row
+          let (bx, by) = (cx[k] + if k > 0 { 12.0 } else { 0.0 }, y + 2.0 + (TD_LINE - 3.0) / 2.0);
+          for i in 0..32 {
+            let c = if v >> i & 1 == 1 { rgba(Ink::ink()) } else { [108.0 / 255.0, 141.0 / 255.0, 224.0 / 255.0, 0.22] };
+            self.fill(bx + i as f32 * 3.0, by, 2.0, 2.0, c, 1.0);
+          }
+        } else if t.mono {
+          // a word in the mono face, on its own line of 14 centred on the row's
+          let top = y + 2.0 + (TD_LINE - 14.0) / 2.0;
+          self.num(FaceId::VisMono, &t.text, tx, top, 14.0, rgba(t.color), 1.0);
+        } else {
+          self.line(FaceId::VisBody, if t.full { FaceId::VisTdNum } else { FaceId::VisBodyNum }, &t.text, tx, y + 2.0, TD_LINE, rgba(t.color), 1.0);
+        }
+      }
+      y += TD_LINE + 4.0;
+    }
+    y - top
+  }
+}
+
+/// A table's row's line (`table.v-t`: the body at 12 and a leading of 1.15).
+pub const TD_LINE: f32 = 13.8;
+
+/// A list's heading's height; a row of names and numbers; the lines of the body, of a term's name and
+/// of its definition (the kit's tokens at `vis.css`'s line heights).
+pub const H: f32 = 17.0;
+pub const KV_LINE: f32 = 16.5;
+pub const BODY_LINE: f32 = 14.4;
+pub const DT_LINE: f32 = 17.25;
+pub const DD_LINE: f32 = 15.6;
+
+/// The caption's size and line (`--k-t-cap` at the kit's leading of 1.2).
+pub const CAP: f32 = 10.0;
+pub const CAP_LINE: f32 = 12.0;
+
+/// A panel's paddings at a step, as `vis.css` has them: top, right, bottom, left.
+pub fn padding(step: usize) -> [f32; 4] {
+  match step {
+    0 => [10.0, 14.0, 9.0, 14.0],
+    3 => [22.0, 28.0, 18.0, 30.0],
+    _ => [14.0, 16.0, 14.0, 20.0],
+  }
+}
+
+/// The height of a panel's head at a step: at the first a tag with its lamp of 16 and the row of
+/// buttons (18, hidden until the pointer is over the panel, but laid out), the kit's head of 30
+/// after.
+pub fn head(step: usize) -> f32 {
+  if step == 0 {
+    18.0
+  } else {
+    30.0
+  }
+}
+
+/// The body's top margin and the foot's, at a step.
+fn margins(step: usize) -> (f32, f32) {
+  match step {
+    0 => (6.0, 4.0),
+    3 => (16.0, 8.0),
+    _ => (10.0, 8.0),
+  }
+}
+
+/// The body of a visual's panel: under its head, over its foot.
+pub fn body(rect: egui::Rect, step: usize) -> egui::Rect {
+  let p = padding(step);
+  let (mt, mf) = margins(step);
+  egui::Rect::from_min_max(egui::pos2(rect.min.x + p[3], rect.min.y + p[0] + head(step) + mt), egui::pos2(rect.max.x - p[1], rect.max.y - p[2] - CAP_LINE - mf))
+}
+
+/// A visual: its body as its step draws it, and its foot: the generation its data are of at the
+/// left, what fetching them costs at the right.
+pub fn draw(pen: &mut Pen, d: &VisDraw) {
+  let p = padding(d.step);
+  let b = body(d.rect, d.step);
+  let foot = d.rect.max.y - p[2] - CAP_LINE;
+  let Some(got) = &d.got else {
+    pen.cap("waiting for the engine's first frame", b.min.x, b.min.y, super::theme::Ink::ink3());
+    return;
+  };
+  match d.id {
+    crate::vis::VisId::Word => rule::word(pen, b, d.step, got),
+    crate::vis::VisId::GateRows => rule::gate_rows(pen, b, d.step, got),
+    crate::vis::VisId::BitPlanes => rule::bit_planes(pen, b, d.step, got),
+    crate::vis::VisId::Network => rule::network(pen, b, d.step, got),
+    crate::vis::VisId::Gate => inview::gate(pen, b, d.step, got),
+    crate::vis::VisId::WireShare => inview::share(pen, b, d.step, got),
+    crate::vis::VisId::Paths => forms::paths(pen, b, d.step, got),
+    crate::vis::VisId::TableLoads => forms::table(pen, b, d.step, got, d.also.as_ref()),
+    _ => {}
+  }
+  let gen = format!("generation {}{}", crate::app::values::group(got.generation), if d.frozen { " · held still" } else { "" });
+  pen.cap(&gen, d.rect.min.x + p[3], foot, super::theme::Ink::ink2());
+  let cost = cost_words(got, d.step);
+  let w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &cost);
+  pen.cap(&cost, d.rect.max.x - p[1] - w, foot, super::theme::Ink::ink3());
+}
+
+/// What fetching a visual's data costs, as its foot says it: at the first step only the part after
+/// the last ` · ` (ui/tools/mock_vis.py: the foot's short part). Data worked out beside the run say
+/// how often they come, and what they took there besides.
+pub fn cost_words(got: &Got, step: usize) -> String {
+  // (in ms at every size: the words' face has no µ)
+  let ms = |s: f64| {
+    let ms = s * 1e3;
+    if ms < 10.0 {
+      format!("{ms:.3} ms")
+    } else {
+      format!("{ms:.0} ms")
+    }
+  };
+  let t = ms(got.took);
+  match (step, got.aside) {
+    (0, _) => t,
+    // (fetched with every frame the session publishes: at full speed a frame is many generations)
+    (_, None) => format!("fetched every frame · {t}"),
+    (_, Some(a)) => {
+      let rate = got.every.filter(|e| *e > 0.0).map_or("fetched as they are ready".to_string(), |e| format!("{:.0} Hz", 1.0 / e));
+      format!("{rate} · {t}, and {} beside the run", ms(a))
+    }
+  }
+}

@@ -65,6 +65,10 @@ pub struct Live {
   pub dynamic: Dynamic,
   /// the overlays shown, in the order they are drawn
   pub overlays: Vec<super::overlay::OverlayDraw>,
+  /// the visuals open, their pictures and their light (phase 4)
+  pub visuals: Vec<crate::app::visuals::VisDraw>,
+  pub pics: Option<Arc<super::vis::Pics>>,
+  pub vis_light: super::vis::Light,
 }
 
 /// The sparks kept at once: a ring, the oldest written over.
@@ -571,6 +575,91 @@ fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92,
 }
 "#;
 
+/// The visuals' quads (`compose::vis`): a glyph or a flat mark from egui's atlas, or a picture
+/// (the rule's icons) from the visuals' own, each with its light: a factor on its colour in linear
+/// light, past paper white on a display in HDR.
+const VIS_WGSL: &str = r#"
+struct S { size: vec2f, paper: f32, encode: f32 };
+@group(0) @binding(0) var<uniform> screen: S;
+@group(0) @binding(1) var atlas: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var pics: texture_2d<f32>;
+@group(0) @binding(4) var near: sampler;
+@group(0) @binding(5) var maps: texture_2d<f32>;
+struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f, @location(2) extra: vec4f };
+@vertex fn vs(@builtin(vertex_index) i: u32, @location(0) rect: vec4f, @location(1) uvr: vec4f, @location(2) color: vec4f, @location(3) extra: vec4f) -> O {
+  let c = array<vec2f, 6>(vec2f(0., 0.), vec2f(1., 0.), vec2f(0., 1.), vec2f(1., 0.), vec2f(1., 1.), vec2f(0., 1.))[i];
+  let q = rect.xy + c * rect.zw;
+  var o: O;
+  o.pos = vec4f(q.x / screen.size.x * 2. - 1., 1. - q.y / screen.size.y * 2., 0., 1.);
+  o.uv = mix(uvr.xy, uvr.zw, c);
+  o.color = color;
+  o.extra = extra;
+  return o;
+}
+fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+@fragment fn fs(i: O) -> @location(0) vec4f {
+  var rgb = i.color.rgb;
+  var a = i.color.a;
+  var light = i.extra.y;
+  // (both textures sampled in uniform control flow: a map is read by its texel, not sampled)
+  let t = textureSample(pics, near, i.uv);
+  let g = textureSample(atlas, samp, i.uv).a;
+  if (i.extra.x > 1.5) {
+    // a map: a pixel a texel, its colour sRGB and its light in its fourth byte (`map_code`):
+    // drawn, lit (1) or at the peak (2), and flashing as what changed does
+    let m = textureLoad(maps, vec2i(floor(i.uv)), 0);
+    let code = u32(round(m.a * 255.));
+    rgb = m.rgb;
+    a = select(0., a, (code & 128u) != 0u);
+    var lvl = select(0., select(0.5, 1., (code & 3u) == 2u), (code & 3u) != 0u);
+    if ((code & 4u) != 0u) { lvl = max(lvl, i.extra.z); }
+    light = 1. + i.extra.y * lvl;
+  } else if (i.extra.x > 0.5) {
+    // a picture: its own colours, sRGB as the kit's
+    rgb = rgb * t.rgb;
+    a = a * t.a;
+  } else {
+    a = a * g;
+  }
+  if (screen.encode > 0.5) { return vec4f(rgb * a, a); }
+  return vec4f(vec3f(lin1(rgb.r), lin1(rgb.g), lin1(rgb.b)) * a * screen.paper * light, a);
+}
+"#;
+
+/// A network's mesh (`compose::vis::net`): its triangles tessellated once, each vertex's item's
+/// colour and light read from the styles the frame wrote.
+const NET_WGSL: &str = r#"
+struct S { size: vec2f, paper: f32, encode: f32 };
+@group(0) @binding(0) var<uniform> screen: S;
+@group(0) @binding(1) var<storage, read> styles: array<vec4f>;
+struct O { @builtin(position) pos: vec4f, @location(0) color: vec4f, @location(1) light: f32 };
+@vertex fn vs(@location(0) p: vec2f, @location(1) cov: f32, @location(2) item: u32) -> O {
+  let c = styles[item * 2u];
+  var o: O;
+  o.pos = vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.);
+  o.color = vec4f(c.rgb, c.a * cov);
+  o.light = styles[item * 2u + 1u].x;
+  return o;
+}
+fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+@fragment fn fs(i: O) -> @location(0) vec4f {
+  let a = i.color.a;
+  if (screen.encode > 0.5) { return vec4f(i.color.rgb * a, a); }
+  return vec4f(vec3f(lin1(i.color.r), lin1(i.color.g), lin1(i.color.b)) * a * screen.paper * i.light, a);
+}
+"#;
+
+/// A network's mesh on the device, and what it was made for.
+struct NetMesh {
+  key: String,
+  verts: wgpu::Buffer,
+  idx: wgpu::Buffer,
+  n: u32,
+  styles: wgpu::Buffer,
+  group: wgpu::BindGroup,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Quad {
@@ -813,6 +902,23 @@ pub struct Resources {
   /// how the last build placed the slots, and its faces
   pub slots: Vec<SlotPlace>,
   pub faces: Vec<Face>,
+  /// the visuals (`compose::vis`): their pipeline, their pictures, their quads and each one's range
+  vis: wgpu::RenderPipeline,
+  vis_layout: wgpu::BindGroupLayout,
+  vis_group: Option<wgpu::BindGroup>,
+  near: wgpu::Sampler,
+  /// each visual's maps, and the texture of a visual without any
+  maps: HashMap<crate::vis::VisId, VisMaps>,
+  no_maps: wgpu::Texture,
+  pics: (wgpu::Texture, String),
+  atlas_view: Option<wgpu::TextureView>,
+  vis_quads: wgpu::Buffer,
+  vis_ranges: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
+  net: wgpu::RenderPipeline,
+  net_layout: wgpu::BindGroupLayout,
+  nets: HashMap<crate::vis::VisId, NetMesh>,
+  /// the blur behind the panels
+  backdrop: Backdrop,
 }
 
 impl Resources {
@@ -990,6 +1096,79 @@ impl Resources {
       multiview_mask: None,
       cache: None,
     });
+    let vmodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("visuals"), source: wgpu::ShaderSource::Wgsl(VIS_WGSL.into()) });
+    let tex = |binding| wgpu::BindGroupLayoutEntry {
+      binding,
+      visibility: fs,
+      ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+      count: None,
+    };
+    let vis_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+      label: Some("visuals"),
+      entries: &[
+        layout_entry(0, vfs, uniform),
+        tex(1),
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        tex(3),
+        wgpu::BindGroupLayoutEntry { binding: 4, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+        tex(5),
+      ],
+    });
+    let vpl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("visuals"), bind_group_layouts: &[Some(&vis_layout)], immediate_size: 0 });
+    let vis = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+      label: Some("visuals"),
+      layout: Some(&vpl),
+      vertex: wgpu::VertexState {
+        module: &vmodule,
+        entry_point: Some("vs"),
+        compilation_options: Default::default(),
+        buffers: &[Some(wgpu::VertexBufferLayout {
+          array_stride: std::mem::size_of::<super::vis::VQuad>() as u64,
+          step_mode: wgpu::VertexStepMode::Instance,
+          attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4],
+        })],
+      },
+      primitive: wgpu::PrimitiveState::default(),
+      depth_stencil: None,
+      multisample: Default::default(),
+      fragment: Some(wgpu::FragmentState { module: &vmodule, entry_point: Some("fs"), compilation_options: Default::default(), targets: &ttarget }),
+      multiview_mask: None,
+      cache: None,
+    });
+    let near = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Nearest, min_filter: wgpu::FilterMode::Nearest, ..Default::default() });
+    let nmodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("networks"), source: wgpu::ShaderSource::Wgsl(NET_WGSL.into()) });
+    let net_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+      label: Some("networks"),
+      entries: &[layout_entry(0, vfs, uniform), layout_entry(1, wgpu::ShaderStages::VERTEX, ro())],
+    });
+    let npl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("networks"), bind_group_layouts: &[Some(&net_layout)], immediate_size: 0 });
+    let net = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+      label: Some("networks"),
+      layout: Some(&npl),
+      vertex: wgpu::VertexState {
+        module: &nmodule,
+        entry_point: Some("vs"),
+        compilation_options: Default::default(),
+        buffers: &[Some(wgpu::VertexBufferLayout {
+          array_stride: std::mem::size_of::<super::vis::net::MVert>() as u64,
+          step_mode: wgpu::VertexStepMode::Vertex,
+          attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32, 2 => Uint32],
+        })],
+      },
+      primitive: wgpu::PrimitiveState::default(),
+      depth_stencil: None,
+      multisample: Default::default(),
+      fragment: Some(wgpu::FragmentState { module: &nmodule, entry_point: Some("fs"), compilation_options: Default::default(), targets: &ttarget }),
+      multiview_mask: None,
+      cache: None,
+    });
+    let pics = (pics_texture(device, 1, 1), String::new());
+    let vis_quads = device.create_buffer(&wgpu::BufferDescriptor {
+      label: Some("visuals"),
+      size: 1 << 16,
+      usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+      mapped_at_creation: false,
+    });
     let text_uniform = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("slots"),
       size: 16,
@@ -1083,6 +1262,20 @@ impl Resources {
       ranges: HashMap::new(),
       slots: Vec::new(),
       faces: Vec::new(),
+      vis,
+      vis_layout,
+      vis_group: None,
+      near,
+      maps: HashMap::new(),
+      no_maps: maps_texture(device, 1, 1),
+      pics,
+      atlas_view: None,
+      vis_quads,
+      vis_ranges: HashMap::new(),
+      net,
+      net_layout,
+      nets: HashMap::new(),
+      backdrop: Backdrop::new(device, format),
     };
     r.make_groups(device);
     r
@@ -1131,11 +1324,187 @@ impl Resources {
       ],
     });
     self.atlas = Some((group, size));
+    self.atlas_view = Some(view);
+    self.bind_vis(device);
+  }
+
+  /// The visuals' bind group: the screen, egui's atlas, the pictures, and a visual's maps (none);
+  /// the groups of the visuals with maps made again with it.
+  fn bind_vis(&mut self, device: &wgpu::Device) {
+    self.vis_group = self.vis_bind(device, &self.no_maps);
+    let groups: Vec<_> = self.maps.iter().map(|(id, m)| (*id, self.vis_bind(device, &m.tex))).collect();
+    for (id, g) in groups {
+      if let Some(m) = self.maps.get_mut(&id) {
+        m.group = g;
+      }
+    }
+  }
+
+  fn vis_bind(&self, device: &wgpu::Device, maps: &wgpu::Texture) -> Option<wgpu::BindGroup> {
+    let view = self.atlas_view.as_ref()?;
+    let pics = self.pics.0.create_view(&Default::default());
+    let maps = maps.create_view(&Default::default());
+    Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+      label: Some("visuals"),
+      layout: &self.vis_layout,
+      entries: &[
+        wgpu::BindGroupEntry { binding: 0, resource: self.text_uniform.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view) },
+        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&pics) },
+        wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.near) },
+        wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&maps) },
+      ],
+    }))
+  }
+
+  /// A visual's maps on the device: its texture grown where they no longer fit (what it held
+  /// copied across), the maps made this frame written into it.
+  fn vis_maps(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, id: crate::vis::VisId, uses: Vec<super::vis::MapUse>) {
+    if uses.is_empty() {
+      self.maps.remove(&id);
+      return;
+    }
+    let most = device.limits().max_texture_dimension_2d;
+    let w = uses.iter().map(|u| u.w).max().unwrap_or(1).min(most);
+    let h = uses.iter().map(|u| u.y0 + u.h).max().unwrap_or(1).min(most);
+    if self.maps.get(&id).is_none_or(|m| m.size.0 < w || m.size.1 < h) {
+      let old = self.maps.remove(&id);
+      let size = (w.next_power_of_two().clamp(64, most), h.next_power_of_two().clamp(64, most));
+      let tex = maps_texture(device, size.0, size.1);
+      let mut have = Vec::new();
+      if let Some(o) = old {
+        let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("visual's maps") });
+        enc.copy_texture_to_texture(
+          wgpu::TexelCopyTextureInfo { texture: &o.tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+          wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+          wgpu::Extent3d { width: o.size.0.min(size.0), height: o.size.1.min(size.1), depth_or_array_layers: 1 },
+        );
+        queue.submit([enc.finish()]);
+        have = o.have;
+      }
+      let group = self.vis_bind(device, &tex);
+      self.maps.insert(id, VisMaps { tex, size, have, group });
+    }
+    let Some(m) = self.maps.get_mut(&id) else { return };
+    for u in &uses {
+      let Some(px) = &u.px else { continue };
+      if u.w > m.size.0 || u.y0 + u.h > m.size.1 {
+        continue;
+      }
+      queue.write_texture(
+        wgpu::TexelCopyTextureInfo { texture: &m.tex, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: u.y0, z: 0 }, aspect: wgpu::TextureAspect::All },
+        px,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * u.w), rows_per_image: Some(u.h) },
+        wgpu::Extent3d { width: u.w, height: u.h, depth_or_array_layers: 1 },
+      );
+    }
+    m.have = uses.iter().map(|u| (u.key, u.y0, u.w, u.h)).collect();
+  }
+
+  /// The visuals of `live` as quads, a range a visual, drawn by each one's [`VisCallback`]. What
+  /// each took to make, in seconds of `clock`, is returned.
+  pub fn visuals(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, ppp: f32, now: f64, clock: &dyn Fn() -> f64) -> Vec<(crate::vis::VisId, f64)> {
+    self.vis_ranges.clear();
+    let mut times = Vec::new();
+    if live.visuals.is_empty() {
+      return times;
+    }
+    // the pictures, sent again where the rule changed
+    if let Some(p) = &live.pics {
+      if p.key != self.pics.1 && p.w > 0 && p.h > 0 {
+        let t = pics_texture(device, p.w, p.h);
+        queue.write_texture(
+          wgpu::TexelCopyTextureInfo { texture: &t, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+          &p.rgba,
+          wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * p.w), rows_per_image: Some(p.h) },
+          wgpu::Extent3d { width: p.w, height: p.h, depth_or_array_layers: 1 },
+        );
+        self.pics = (t, p.key.clone());
+        self.bind_vis(device);
+      }
+    }
+    let Some((_, atlas)) = self.atlas else { return times };
+    let mut q: Vec<super::vis::VQuad> = Vec::new();
+    for d in &live.visuals {
+      let t0 = clock();
+      let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
+      let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
+      pen.maps_have = &have;
+      super::vis::draw(&mut pen, d);
+      let (marks, nr, maps) = (pen.q, pen.net, pen.maps);
+      self.vis_maps(device, queue, d.id, maps);
+      // a network: its mesh made where it is new, its styles every frame
+      match nr {
+        Some(nr) => self.net_mesh(device, queue, d.id, &nr, ppp),
+        None => {
+          self.nets.remove(&d.id);
+        }
+      }
+      let start = q.len() as u32;
+      q.extend(marks);
+      self.vis_ranges.insert(d.id, start..q.len() as u32);
+      times.push((d.id, clock() - t0));
+    }
+    if !q.is_empty() {
+      let need = (q.len() * std::mem::size_of::<super::vis::VQuad>()) as u64;
+      if need > self.vis_quads.size() {
+        self.vis_quads = device.create_buffer(&wgpu::BufferDescriptor {
+          label: Some("visuals"),
+          size: need.next_power_of_two(),
+          usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+          mapped_at_creation: false,
+        });
+      }
+      queue.write_buffer(&self.vis_quads, 0, bytes(&q));
+    }
+    times
+  }
+
+  /// A visual's network on the device: tessellated again where its key changed, its styles written.
+  fn net_mesh(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, id: crate::vis::VisId, nr: &super::vis::NetReq, ppp: f32) {
+    use wgpu::util::DeviceExt;
+    let fresh = self.nets.get(&id).is_none_or(|m| m.key != nr.key);
+    if fresh {
+      let m = super::vis::net::mesh(&nr.geo, &nr.info, nr.at, ppp, nr.sw, &nr.extra);
+      if m.idx.is_empty() {
+        self.nets.remove(&id);
+        return;
+      }
+      let verts = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("network"), contents: bytes(&m.verts), usage: wgpu::BufferUsages::VERTEX });
+      let idx = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("network"), contents: bytes(&m.idx), usage: wgpu::BufferUsages::INDEX });
+      let styles = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("network's styles"),
+        size: (m.items.max(1) * 32) as u64,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+      });
+      let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("network"),
+        layout: &self.net_layout,
+        entries: &[wgpu::BindGroupEntry { binding: 0, resource: self.text_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: styles.as_entire_binding() }],
+      });
+      self.nets.insert(id, NetMesh { key: nr.key.clone(), verts, idx, n: m.idx.len() as u32, styles, group });
+    }
+    if let Some(m) = self.nets.get(&id) {
+      let flat: Vec<[f32; 4]> = nr.styles.iter().flat_map(|(c, l)| [*c, [*l, 0.0, 0.0, 0.0]]).collect();
+      let room = (m.styles.size() / 16) as usize;
+      queue.write_buffer(&m.styles, 0, bytes(&flat[..flat.len().min(room)]));
+    }
+  }
+
+  /// How many quads a visual drew (for tests).
+  pub fn visual_quads(&self, v: crate::vis::VisId) -> u32 {
+    self.vis_ranges.get(&v).map_or(0, |r| r.end - r.start)
   }
 
   /// This frame's cells, light and numbers, into the buffers: `size` the target in pixels, `ppp`
   /// pixels a point. The compute pass is recorded by [`Resources::encode`].
   pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32) {
+    // the plates' backdrops are counted afresh at each build of egui's meshes, and the universe
+    // under them is drawn into its texture once in each frame
+    self.backdrop.frame += 1;
+    self.backdrop.due = true;
     let (Some(f), sent) = self.frame_to_draw(device, &live.frame) else {
       // the first frame is still being sent: nothing to draw yet
       self.pending = None;
@@ -1757,19 +2126,39 @@ impl Resources {
 
 /// The universe, under everything: its compute pass (where the frame's thread has not recorded
 /// it yet), its cells, its sparks.
+///
+/// egui prepares its callbacks only when it builds new meshes, and the frame's thread paints the
+/// meshes it has at every frame: what has to be done at every frame is done by that thread
+/// ([`Resources::frame_passes`]), and is done here only where nothing did it first (a window
+/// drawn once, as the tests draw it).
 pub struct CellsCallback;
 
 impl CallbackTrait for CellsCallback {
-  fn prepare(&self, _: &wgpu::Device, _: &wgpu::Queue, _: &ScreenDescriptor, enc: &mut wgpu::CommandEncoder, res: &mut CallbackResources) -> Vec<wgpu::CommandBuffer> {
+  fn prepare(&self, _: &wgpu::Device, _: &wgpu::Queue, sd: &ScreenDescriptor, enc: &mut wgpu::CommandEncoder, res: &mut CallbackResources) -> Vec<wgpu::CommandBuffer> {
     if let Some(r) = res.get_mut::<Resources>() {
       r.encode(enc);
+      // the universe's callback is prepared first: the plates of these meshes are counted from here
+      let b = &mut r.backdrop;
+      b.verts.clear();
+      b.ranges.clear();
+      b.verts_frame = b.frame;
+      b.size = sd.size_in_pixels;
+    }
+    Vec::new()
+  }
+
+  fn finish_prepare(&self, device: &wgpu::Device, _: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, res: &mut CallbackResources) -> Vec<wgpu::CommandBuffer> {
+    // the universe into its texture, and the plates' blur of it, once every plate is counted
+    if let Some(r) = res.get_mut::<Resources>() {
+      let size = r.backdrop.size;
+      r.draw_backdrop(device, enc, size);
     }
     Vec::new()
   }
 
   fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
     let Some(r) = res.get::<Resources>() else { return };
-    r.draw(pass, info.screen_size_px);
+    r.draw_universe(pass, info.screen_size_px);
   }
 }
 
@@ -1850,6 +2239,43 @@ impl Resources {
   }
 }
 
+/// The visuals' pictures: RGBA, sampled as their sRGB bytes (the shader takes them as the kit's
+/// colours).
+/// A visual's maps on the device ([`super::vis::MapUse`]): the texture, its size, the maps it
+/// holds (key, top row, width, height), its bind group.
+struct VisMaps {
+  tex: wgpu::Texture,
+  size: (u32, u32),
+  have: Vec<(u64, u32, u32, u32)>,
+  group: Option<wgpu::BindGroup>,
+}
+
+fn maps_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
+  device.create_texture(&wgpu::TextureDescriptor {
+    label: Some("visual's maps"),
+    size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    mip_level_count: 1,
+    sample_count: 1,
+    dimension: wgpu::TextureDimension::D2,
+    format: wgpu::TextureFormat::Rgba8Unorm,
+    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+    view_formats: &[],
+  })
+}
+
+fn pics_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
+  device.create_texture(&wgpu::TextureDescriptor {
+    label: Some("visuals' pictures"),
+    size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    mip_level_count: 1,
+    sample_count: 1,
+    dimension: wgpu::TextureDimension::D2,
+    format: wgpu::TextureFormat::Rgba8Unorm,
+    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+    view_formats: &[],
+  })
+}
+
 /// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points.
 fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
   let mut q = Vec::new();
@@ -1871,6 +2297,36 @@ fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: 
   q
 }
 
+/// A visual's marks, where the chrome drew its plate.
+pub struct VisCallback {
+  pub vis: crate::vis::VisId,
+}
+
+impl CallbackTrait for VisCallback {
+  fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
+    let Some(r) = res.get::<Resources>() else { return };
+    let vp = info.screen_size_px;
+    pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
+    // the network under the visual's other marks
+    if let Some(m) = r.nets.get(&self.vis) {
+      pass.set_pipeline(&r.net);
+      pass.set_bind_group(0, &m.group, &[]);
+      pass.set_vertex_buffer(0, m.verts.slice(..));
+      pass.set_index_buffer(m.idx.slice(..), wgpu::IndexFormat::Uint32);
+      pass.draw_indexed(0..m.n, 0, 0..1);
+    }
+    let group = r.maps.get(&self.vis).and_then(|m| m.group.as_ref()).or(r.vis_group.as_ref());
+    let (Some(group), Some(range)) = (group, r.vis_ranges.get(&self.vis)) else { return };
+    if range.is_empty() {
+      return;
+    }
+    pass.set_pipeline(&r.vis);
+    pass.set_bind_group(0, group, &[]);
+    pass.set_vertex_buffer(0, r.vis_quads.slice(..));
+    pass.draw(0..6, range.clone());
+  }
+}
+
 /// A slot's number, where the chrome left room for it.
 pub struct SlotCallback {
   pub slot: Slot,
@@ -1889,5 +2345,357 @@ impl CallbackTrait for SlotCallback {
     pass.set_bind_group(0, group, &[]);
     pass.set_vertex_buffer(0, r.quads.slice(..));
     pass.draw(0..6, range.clone());
+  }
+}
+
+/// The blur behind the panels (a backdrop blur): the universe is drawn into a texture of its own
+/// at the frame's size, then put on the screen from it; a copy of it at a quarter of the size is
+/// blurred (a Gaussian of some 14 pixels across the screen), and each panel's plate has that copy
+/// drawn under its own polygon before its translucent fill, so the cells behind a panel are a
+/// haze and its words read on it.
+const BLUR_WGSL: &str = r#"
+struct S { size: vec2f, paper: f32, encode: f32 };
+@group(0) @binding(0) var<uniform> screen: S;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> O {
+  let p = array<vec2f, 3>(vec2f(-1., -1.), vec2f(3., -1.), vec2f(-1., 3.))[i];
+  var o: O;
+  o.pos = vec4f(p, 0., 1.);
+  o.uv = vec2f((p.x + 1.) * .5, (1. - p.y) * .5);
+  return o;
+}
+// the universe as it was drawn, texel for pixel
+@fragment fn copy(i: O) -> @location(0) vec4f { return textureLoad(src, vec2i(i.pos.xy), 0); }
+// a quarter of the size: the mean of the 4 × 4 texels under the pixel, four filtered taps
+@fragment fn down(i: O) -> @location(0) vec4f {
+  let t = 1. / vec2f(textureDimensions(src));
+  return .25 * (textureSample(src, samp, i.uv + t * vec2f(-1., -1.)) + textureSample(src, samp, i.uv + t * vec2f(1., -1.))
+    + textureSample(src, samp, i.uv + t * vec2f(-1., 1.)) + textureSample(src, samp, i.uv + t * vec2f(1., 1.)));
+}
+// a Gaussian of sigma 3.5 texels, one direction a pass
+fn gauss(uv: vec2f, d: vec2f) -> vec4f {
+  let w = array<f32, 8>(.1140, .1060, .0853, .0594, .0358, .0187, .0084, .0033);
+  let t = d / vec2f(textureDimensions(src));
+  var c = textureSample(src, samp, uv) * w[0];
+  for (var k = 1; k < 8; k++) {
+    c += (textureSample(src, samp, uv + t * f32(k)) + textureSample(src, samp, uv - t * f32(k))) * w[k];
+  }
+  return c;
+}
+@fragment fn across(i: O) -> @location(0) vec4f { return gauss(i.uv, vec2f(1., 0.)); }
+@fragment fn down_the(i: O) -> @location(0) vec4f { return gauss(i.uv, vec2f(0., 1.)); }
+// a plate's backdrop: its polygon, in pixels, filled with the blurred universe under it
+@vertex fn pvs(@location(0) p: vec2f) -> @builtin(position) vec4f {
+  return vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.);
+}
+@fragment fn pfs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  return vec4f(textureSample(src, samp, pos.xy / screen.size).rgb, 1.);
+}
+"#;
+
+/// The blur's textures at one size: the universe, and its quarter twice (blurred across, then down).
+struct BlurTargets {
+  size: [u32; 2],
+  scene: wgpu::TextureView,
+  a: wgpu::TextureView,
+  b: wgpu::TextureView,
+  /// read from the universe, from a, from b
+  g_scene: wgpu::BindGroup,
+  g_a: wgpu::BindGroup,
+  g_b: wgpu::BindGroup,
+}
+
+/// The backdrop blur's pipelines, its textures, and this frame's plates.
+struct Backdrop {
+  format: wgpu::TextureFormat,
+  layout: wgpu::BindGroupLayout,
+  copy: wgpu::RenderPipeline,
+  down: wgpu::RenderPipeline,
+  across: wgpu::RenderPipeline,
+  down_the: wgpu::RenderPipeline,
+  plate: wgpu::RenderPipeline,
+  targets: Option<BlurTargets>,
+  /// the plates' triangles this frame (pixels), each plate's by its key, and their buffer
+  verts: Vec<[f32; 2]>,
+  ranges: HashMap<u64, std::ops::Range<u32>>,
+  buffer: Option<wgpu::Buffer>,
+  /// the frame the plates are of (`Resources::upload` counts them)
+  frame: u64,
+  verts_frame: u64,
+  /// whether the universe was drawn into its texture this frame, and whether plates were added
+  /// since the buffer was written
+  drawn: bool,
+  dirty: bool,
+  /// a frame uploaded and its universe not yet drawn into the texture: egui prepares its
+  /// callbacks only when its meshes change, while the frame's thread paints them at every frame,
+  /// so the universe is drawn here once a frame by whichever comes first
+  due: bool,
+  /// the target's size in pixels at the last build of egui's meshes
+  size: [u32; 2],
+}
+
+impl Backdrop {
+  fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Backdrop {
+    let fs = wgpu::ShaderStages::FRAGMENT;
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+      label: Some("backdrop"),
+      entries: &[
+        layout_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, wgpu::BufferBindingType::Uniform),
+        wgpu::BindGroupLayoutEntry {
+          binding: 1,
+          visibility: fs,
+          ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+          count: None,
+        },
+        wgpu::BindGroupLayoutEntry { binding: 2, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+      ],
+    });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("backdrop"), source: wgpu::ShaderSource::Wgsl(BLUR_WGSL.into()) });
+    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("backdrop"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
+    let target = [Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })];
+    let full = |entry: &str| {
+      device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("backdrop"),
+        layout: Some(&pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some(entry), compilation_options: Default::default(), targets: &target }),
+        multiview_mask: None,
+        cache: None,
+      })
+    };
+    let (copy, down, across, down_the) = (full("copy"), full("down"), full("across"), full("down_the"));
+    let plate = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+      label: Some("a plate's backdrop"),
+      layout: Some(&pl),
+      vertex: wgpu::VertexState {
+        module: &module,
+        entry_point: Some("pvs"),
+        compilation_options: Default::default(),
+        buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2] })],
+      },
+      primitive: wgpu::PrimitiveState::default(),
+      depth_stencil: None,
+      multisample: Default::default(),
+      fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("pfs"), compilation_options: Default::default(), targets: &target }),
+      multiview_mask: None,
+      cache: None,
+    });
+    Backdrop {
+      format,
+      layout,
+      copy,
+      down,
+      across,
+      down_the,
+      plate,
+      targets: None,
+      verts: Vec::new(),
+      ranges: HashMap::new(),
+      buffer: None,
+      frame: 0,
+      verts_frame: u64::MAX,
+      drawn: false,
+      due: false,
+      size: [0, 0],
+      dirty: false,
+    }
+  }
+
+  /// The textures for a frame of `size` pixels, made again where it changed.
+  fn targets(&mut self, device: &wgpu::Device, size: [u32; 2], uniform: &wgpu::Buffer, sampler: &wgpu::Sampler) -> &BlurTargets {
+    if self.targets.as_ref().is_none_or(|t| t.size != size) {
+      let tex = |w: u32, h: u32| {
+        device
+          .create_texture(&wgpu::TextureDescriptor {
+            label: Some("backdrop"),
+            size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+          })
+          .create_view(&Default::default())
+      };
+      let (qw, qh) = (size[0].div_ceil(4), size[1].div_ceil(4));
+      let (scene, a, b) = (tex(size[0], size[1]), tex(qw, qh), tex(qw, qh));
+      let group = |v: &wgpu::TextureView| {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+          label: Some("backdrop"),
+          layout: &self.layout,
+          entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(v) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
+          ],
+        })
+      };
+      let (g_scene, g_a, g_b) = (group(&scene), group(&a), group(&b));
+      self.targets = Some(BlurTargets { size, scene, a, b, g_scene, g_a, g_b });
+    }
+    self.targets.as_ref().expect("made")
+  }
+}
+
+/// A full-screen pass of `pipe` reading `group` into `target`.
+fn screen_pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup) {
+  let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+    label: Some("backdrop"),
+    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+      view: target,
+      depth_slice: None,
+      resolve_target: None,
+      ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+    })],
+    depth_stencil_attachment: None,
+    timestamp_writes: None,
+    occlusion_query_set: None,
+    multiview_mask: None,
+  });
+  pass.set_pipeline(pipe);
+  pass.set_bind_group(0, group, &[]);
+  pass.draw(0..3, 0..1);
+}
+
+impl Resources {
+  /// The universe of the frame last uploaded into its own texture, and its blurred quarter for
+  /// the plates, into `enc` before egui's pass: once a frame, by the frame's thread after
+  /// [`Resources::encode`], or by the universe's callback where egui's meshes were built anew
+  /// and nothing drew it first. Without a plate on screen, nothing: the universe is drawn
+  /// straight into egui's pass.
+  fn draw_backdrop(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, size: [u32; 2]) {
+    if !std::mem::take(&mut self.backdrop.due) {
+      return;
+    }
+    self.backdrop.drawn = false;
+    if self.cells_group.is_none() || size[0] == 0 || size[1] == 0 || self.backdrop.ranges.is_empty() {
+      return;
+    }
+    self.backdrop.targets(device, size, &self.text_uniform, &self.sampler);
+    let t = self.backdrop.targets.take().expect("made");
+    {
+      let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("the universe, for the backdrop"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+          view: &t.scene,
+          depth_slice: None,
+          resolve_target: None,
+          ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+      });
+      self.draw(&mut pass, size);
+    }
+    screen_pass(enc, &t.a, &self.backdrop.down, &t.g_scene);
+    screen_pass(enc, &t.b, &self.backdrop.across, &t.g_a);
+    screen_pass(enc, &t.a, &self.backdrop.down_the, &t.g_b);
+    self.backdrop.targets = Some(t);
+    self.backdrop.drawn = true;
+  }
+
+  /// The frame's own passes, before egui's, at every frame the window draws: the compute pass of
+  /// the frame last uploaded, and the universe under the plates, blurred. egui prepares its
+  /// callbacks only when it builds new meshes, so nothing a frame needs is left to them.
+  pub fn frame_passes(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, size: [u32; 2]) {
+    self.encode(enc);
+    self.draw_backdrop(device, enc, size);
+  }
+
+  /// The universe from its texture into `pass`, where it was drawn there; else drawn directly.
+  fn draw_universe(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
+    match (&self.backdrop.targets, self.backdrop.drawn) {
+      (Some(t), true) if t.size == size => {
+        pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
+        pass.set_pipeline(&self.backdrop.copy);
+        pass.set_bind_group(0, &t.g_scene, &[]);
+        pass.draw(0..3, 0..1);
+      }
+      _ => self.draw(pass, size),
+    }
+  }
+}
+
+/// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill.
+pub struct BackdropCallback {
+  pub poly: Vec<egui::Pos2>,
+}
+
+impl BackdropCallback {
+  fn key(&self) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    for p in &self.poly {
+      (p.x.to_bits(), p.y.to_bits()).hash(&mut h);
+    }
+    h.finish()
+  }
+}
+
+impl CallbackTrait for BackdropCallback {
+  fn prepare(&self, _: &wgpu::Device, _: &wgpu::Queue, sd: &ScreenDescriptor, _: &mut wgpu::CommandEncoder, res: &mut CallbackResources) -> Vec<wgpu::CommandBuffer> {
+    let Some(r) = res.get_mut::<Resources>() else { return Vec::new() };
+    let b = &mut r.backdrop;
+    if b.verts_frame != b.frame {
+      b.verts.clear();
+      b.ranges.clear();
+      b.verts_frame = b.frame;
+    }
+    let s = sd.pixels_per_point;
+    let start = b.verts.len() as u32;
+    for i in 1..self.poly.len().saturating_sub(1) {
+      for p in [self.poly[0], self.poly[i], self.poly[i + 1]] {
+        b.verts.push([p.x * s, p.y * s]);
+      }
+    }
+    b.ranges.insert(self.key(), start..b.verts.len() as u32);
+    b.dirty = true;
+    Vec::new()
+  }
+
+  fn finish_prepare(&self, device: &wgpu::Device, queue: &wgpu::Queue, _: &mut wgpu::CommandEncoder, res: &mut CallbackResources) -> Vec<wgpu::CommandBuffer> {
+    let Some(r) = res.get_mut::<Resources>() else { return Vec::new() };
+    let b = &mut r.backdrop;
+    // (once a frame, by the first plate to finish: every plate's triangles are in by now)
+    if !b.dirty || b.verts.is_empty() {
+      return Vec::new();
+    }
+    b.dirty = false;
+    let need = (b.verts.len() * 8) as u64;
+    if b.buffer.as_ref().is_none_or(|x| x.size() < need) {
+      b.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("plates' backdrops"),
+        size: need.next_power_of_two().max(4096),
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+      }));
+    }
+    if let Some(x) = &b.buffer {
+      queue.write_buffer(x, 0, bytes(&b.verts));
+    }
+    Vec::new()
+  }
+
+  fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
+    let Some(r) = res.get::<Resources>() else { return };
+    let b = &r.backdrop;
+    let (Some(t), Some(buf), Some(range)) = (&b.targets, &b.buffer, b.ranges.get(&self.key())) else { return };
+    if !b.drawn || range.is_empty() {
+      return;
+    }
+    let vp = info.screen_size_px;
+    pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
+    pass.set_pipeline(&b.plate);
+    pass.set_bind_group(0, &t.g_a, &[]);
+    pass.set_vertex_buffer(0, buf.slice(..));
+    pass.draw(range.clone(), 0..1);
   }
 }

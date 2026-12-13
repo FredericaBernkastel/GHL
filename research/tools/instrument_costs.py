@@ -5,6 +5,7 @@ Probe and instruments).
     python research/tools/instrument_costs.py run [--seconds 15] [--only RE] [--label NAME]
     python research/tools/instrument_costs.py report [--label NAME]
     python research/tools/instrument_costs.py causes [--minutes 5] [--label NAME]
+    python research/tools/instrument_costs.py run --set visuals [--seconds 15] [--only RE] [--label NAME]
 
 What is measured. Every case is `ghl-ui --measure SECONDS --settle-at-most 2 --size 1920x1080` on one
 of three universes, with one overlay on (`--overlays LETTER`) or one panel open (`--panels NAME`), or
@@ -31,6 +32,14 @@ program said (.err), awake.tsv (the display kept on), run-*.json (machine.py: th
 programs, the machine), and summary.tsv, the table `report` prints.
 
 Run it with nothing else on the machine: some 14 minutes for the three universes at 15 s a case.
+
+`--set visuals` measures the visuals of phase 4 (ui/spec.html, Visuals, in general: its cost and its
+rate) in place of the overlays and panels: each built visual open alone at the step it opens at and
+maximized (`--panels ITEM` and `ITEM:max`), against the same run with none, on squares.rle (the
+drawings' universe, Hutton32 on the computer of the paper's figures) and on the counter. The summary
+line's `visuals (session/aside/draw ms, data)` gives each one's means: its fetch on the session's
+thread (the run's own), its work on a thread beside the run, its drawing on the frames thread, and
+how often new data came. Some 9 minutes at 15 s a case.
 
 `causes` is the end of phase 3 (ui/spec.html, Phases): two timing runs of `--minutes` each at full
 speed (the counter, and a soup of 512 cells a side, where the recursion reclaims and races), with
@@ -67,6 +76,25 @@ CASES = (
     + [(f"panel-{p}", ["--panels", p]) for p in PANELS]
     + [("overlays-all", ["--overlays", "".join(k for _, k in OVERLAYS)]), ("panels-all", ["--panels", ",".join(PANELS)])]
 )
+
+
+# the visuals built, by their items (ui/src/vis.rs), and the universes they are measured on
+VISUALS = ["visrule.cells", "visrule.rows", "visrule.planes", "visrule.word", "visrule.gate", "visrule.share", "visrule.paths", "visrule.table"]
+SQUARES = os.path.join(ROOT, "research", "hutton32-computer", "misc", "squares.rle")
+VIS_UNIVERSES = [("squares", [SQUARES]), ("counter", [])]
+VIS_CASES = [("base", [])] + [(f"{v}{'-max' if m else ''}", ["--panels", v + (":max" if m else "")]) for v in VISUALS for m in (False, True)]
+
+
+def sets(a):
+    """The universes and the cases of the set asked for."""
+    return (VIS_UNIVERSES, VIS_CASES) if a.set == "visuals" else (UNIVERSES, CASES)
+
+
+def visual_costs(line):
+    m = re.search(r"visuals \(session/aside/draw ms, data\) ([^\t]*)", line)
+    if not m or m.group(1).strip() == "none":
+        return ""
+    return m.group(1).strip()
 
 
 def out_dir(label):
@@ -141,8 +169,9 @@ def run(a):
     rec_name, rec = machine.run_record(out, "instrument-costs", {"ghl-ui": EXE}, {"seconds": a.seconds})
     print(f"instrument-costs: {machine.line(rec)}; {rec_name}", flush=True)
     keeper = awake.Keeper(log=os.path.join(out, "awake.tsv"))
-    for uname, uargs in UNIVERSES:
-        for case, cargs in CASES:
+    universes, cases = sets(a)
+    for uname, uargs in universes:
+        for case, cargs in cases:
             name = f"{uname}-{case}"
             if a.only and not re.search(a.only, name):
                 continue
@@ -171,9 +200,10 @@ def run(a):
 def report(a):
     out = out_dir(a.label)
     rows = []
-    for uname, _ in UNIVERSES:
+    universes, cases = sets(a)
+    for uname, _ in universes:
         base = None
-        for case, _ in CASES:
+        for case, _ in cases:
             name = f"{uname}-{case}"
             log, err = os.path.join(out, name + ".tsv"), os.path.join(out, name + ".err")
             if not os.path.exists(log):
@@ -186,6 +216,7 @@ def report(a):
                 "universe": uname, "case": case, "fps": field(line, "fps"), "fps_drawing": field(line, "fps while drawing"),
                 "late_p99": field(line, "p99"), "late_worst": field(line, "worst"), "over3": field(line, "over 3 ms"),
                 "work": w, "work_p99": w99, "egui_gpu": g, "egui_gpu_p99": g99, "overlays": overlay_costs(line),
+                "gens": field(line, "generations/s"), "visuals": visual_costs(line),
             }
             if case == "base":
                 base = r
@@ -193,8 +224,10 @@ def report(a):
                 r["work_added"] = w - base["work"]
             if base and g is not None and base["egui_gpu"] is not None:
                 r["egui_added"] = g - base["egui_gpu"]
+            if base and r["gens"] and base["gens"]:
+                r["gens_lost"] = 1 - r["gens"] / base["gens"]
             rows.append(r)
-    cols = ["universe", "case", "fps", "fps_drawing", "late_p99", "late_worst", "over3", "work", "work_p99", "work_added", "egui_gpu", "egui_gpu_p99", "egui_added", "overlays"]
+    cols = ["universe", "case", "fps", "fps_drawing", "late_p99", "late_worst", "over3", "work", "work_p99", "work_added", "egui_gpu", "egui_gpu_p99", "egui_added", "gens", "gens_lost", "overlays", "visuals"]
     with open(os.path.join(out, "summary.tsv"), "w", encoding="utf-8") as f:
         f.write("\t".join(cols) + "\n")
         for r in rows:
@@ -203,7 +236,8 @@ def report(a):
         ov = "; ".join(f"{k} {s:.3f}+{d:.3f} ms" for k, (s, d) in r["overlays"].items())
         print(
             f"{r['universe']:10s} {r['case']:16s} fps {r['fps']}  work {r['work']} (+{r.get('work_added', 0) or 0:.3f})"
-            f"  egui on the GPU {r['egui_gpu']} (+{r.get('egui_added', 0) or 0:.3f})" + (f"  {ov}" if ov else "")
+            f"  egui on the GPU {r['egui_gpu']} (+{r.get('egui_added', 0) or 0:.3f})  generations/s {r['gens']} (lost {100 * (r.get('gens_lost') or 0):.1f} %)"
+            + (f"  {ov}" if ov else "") + (f"  {r['visuals']}" if r["visuals"] else "")
         )
 
 
@@ -214,6 +248,7 @@ def main():
     ap.add_argument("--seconds", type=int, default=15)
     ap.add_argument("--only")
     ap.add_argument("--label", default="v1")
+    ap.add_argument("--set", choices=["instruments", "visuals"], default="instruments")
     a = ap.parse_args()
     if a.what == "run":
         run(a)

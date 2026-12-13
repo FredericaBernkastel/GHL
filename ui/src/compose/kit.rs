@@ -16,11 +16,14 @@ pub const CUT: f32 = 12.0;
 pub const BAR: f32 = 4.0;
 
 /// A float plate (`.k-plate.k-float.k-s2`): the chrome at a tenth over the ground at 82 %, its
-/// corners cut where asked, a bar of the second chrome down its right edge where asked.
+/// corners cut where asked, a bar of the second chrome down its right edge where asked. Under it,
+/// the universe blurred (`gpu::BackdropCallback`): what lies behind a panel is a haze its words
+/// read on.
 pub fn float_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar_right: bool) {
   let (tl, br) = (if cut_tl { CUT } else { 0.0 }, if cut_br { CUT } else { 0.0 });
   let poly =
     vec![pos2(r.min.x + tl, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, r.max.y - br), pos2(r.max.x - br, r.max.y), pos2(r.min.x, r.max.y), pos2(r.min.x, r.min.y + tl)];
+  p.add(egui_wgpu::Callback::new_paint_callback(r, super::gpu::BackdropCallback { poly: poly.clone() }));
   p.add(Shape::convex_polygon(poly.clone(), theme::at(Ink::bg(), 0.82), Stroke::NONE));
   p.add(Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength("--k-s2")), Stroke::NONE));
   if bar_right {

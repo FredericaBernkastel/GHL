@@ -37,7 +37,11 @@ fn the_readouts_numbers_are_monospace_and_keep_their_places() {
   let (mut h, _rs) = harness(app());
   h.run_steps(3);
   let w = h.state();
-  for (i, f) in w.faces.iter().enumerate() {
+  // the faces numbers are set in: the readouts' four, and the visuals' faces of numbers (the
+  // visuals' faces of words, Rajdhani, have digits of their own widths)
+  use ghl_ui::compose::chrome::FaceId as F;
+  let numbers = [F::Big, F::Num, F::Read, F::Cap, F::VisCapNum, F::VisBodyNum, F::VisRead, F::VisLabelNum, F::VisKeyNum, F::VisMono, F::VisTdNum, F::VisLabel500Num];
+  for (i, f) in w.faces.iter().enumerate().filter(|(i, _)| numbers.iter().any(|&n| n as usize == *i)) {
     let adv: Vec<f32> = ('0'..='9').map(|c| f.glyph(c).expect("every digit in the atlas").advance).collect();
     assert!(adv.iter().all(|a| (a - adv[0]).abs() < 0.01), "face {i}: every digit as wide as the others: {adv:?}");
   }

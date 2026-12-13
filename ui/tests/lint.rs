@@ -36,10 +36,18 @@ fn sources(m: &str) -> Vec<(PathBuf, String)> {
   if file.exists() {
     v.push((file.clone(), std::fs::read_to_string(&file).expect("a source")));
   }
-  let dir = src().join(m);
-  if dir.is_dir() {
+  // the module's folder, and the folders in it
+  let mut dirs = vec![src().join(m)];
+  while let Some(dir) = dirs.pop() {
+    if !dir.is_dir() {
+      continue;
+    }
     for e in std::fs::read_dir(dir).expect("a module's folder").flatten() {
-      v.push((e.path(), std::fs::read_to_string(e.path()).expect("a source")));
+      if e.path().is_dir() {
+        dirs.push(e.path());
+      } else {
+        v.push((e.path(), std::fs::read_to_string(e.path()).expect("a source")));
+      }
     }
   }
   v
