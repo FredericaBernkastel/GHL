@@ -525,6 +525,8 @@ impl App {
     if self.follow.is_some() && !self.overlays.on(Ov::Bbox) {
       v.push(Overlay::BoundingBox);
     }
+    // and the visuals' fetches, which draw nothing
+    v.extend(self.visual_overlays());
     v
   }
 

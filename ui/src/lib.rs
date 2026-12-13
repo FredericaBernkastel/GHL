@@ -16,4 +16,5 @@ pub mod keys;
 pub mod layout;
 pub mod patterns;
 pub mod settings;
+pub mod vis;
 pub mod work;

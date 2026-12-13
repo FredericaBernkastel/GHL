@@ -612,3 +612,39 @@ fn the_test_card_in_the_clean_view() {
   common::e2e::snapshot(&mut h, &rs, "card_clean");
   assert!(common::e2e::has(&h, "1,000 nits") || h.state().app.scene().card.iter().any(|c| c.1 == "1,000 nits"));
 }
+
+/// The universe painted as the window's frame thread paints it: egui's callbacks prepared once,
+/// when egui built its meshes, and painted at every frame after, with a panel's plate over the
+/// cells. With nothing else happening in the window (no input, no new meshes), each frame shows
+/// the newest generation, around the plate and blurred under it.
+#[test]
+fn every_frame_shows_the_newest_cells_around_and_under_a_plate_with_the_window_left_alone() {
+  let (mut app, mut off) = glider_lit();
+  let (gx, gy) = px_of(&app, 1, 1);
+  // a plate over the glider's left half
+  let plate = egui::Rect::from_min_max(egui::pos2(gx as f32 - 60.0, gy as f32 - 50.0), egui::pos2(gx as f32 + 2.0, gy as f32 + 50.0));
+  // egui builds its meshes twice (the window opened, a pointer moved), then not again
+  off.paint(&mut app, plate, true);
+  let first = off.paint(&mut app, plate, true);
+  for k in 0..8 {
+    step_at(&mut app, 2.0 + k as f64 * 0.5);
+  }
+  let painted = off.paint(&mut app, plate, false);
+  let direct = off.render(&mut app);
+  let inside = |x: u32, y: u32| plate.contains(egui::pos2(x as f32 + 0.5, y as f32 + 0.5));
+  let (mut moved, mut under, mut wrong) = (0, 0, 0);
+  for y in 0..first.h {
+    for x in 0..first.w {
+      let (a, b, d) = (first.at(x, y), painted.at(x, y), direct.at(x, y));
+      if inside(x, y) {
+        under += usize::from(a != b);
+      } else {
+        moved += usize::from(a != b);
+        wrong += usize::from(b != d);
+      }
+    }
+  }
+  assert!(moved > 0, "around the plate, the cells are the newest frame's, not the first one's");
+  assert!(under > 0, "under the plate, the blurred cells are the newest frame's");
+  assert_eq!(wrong, 0, "around the plate, the frame painted is the frame drawn directly");
+}

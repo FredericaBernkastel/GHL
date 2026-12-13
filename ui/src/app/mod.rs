@@ -18,6 +18,7 @@ pub mod saver;
 pub mod scene;
 pub mod values;
 pub mod view;
+pub mod visuals;
 
 mod input;
 mod open;
@@ -160,6 +161,8 @@ pub enum Command {
   Kernels(Option<probe::Kernels>),
   /// what the frames' thread took to draw each overlay's marks, ms (`overlay.cost`)
   OverlayDrawn(Vec<(overlays::Ov, f64)>),
+  /// what each visual took the frames' thread to draw, in ms (`vis.cost`)
+  VisDrawn(Vec<(crate::vis::VisId, f64)>),
   /// an overlay's lamp clicked: it is turned on or off
   Overlay(overlays::Ov),
   /// the chrome handed the reading to the clipboard (`probe.copy`)
@@ -506,6 +509,8 @@ pub struct App {
   pub overlays: overlays::Overlays,
   /// the probe's readings, the frames' log, the engines' memory and kernels (ui/spec.html, Probe and instruments)
   pub probe: probe::Probe,
+  /// the visuals of phase 4: what is fetched for them, and what came back
+  pub visuals: visuals::Visuals,
   /// a reading to hand to the clipboard, once the chrome has built (`probe.copy`)
   pub copy: Option<String>,
   /// the session's thread stopped, and the message row has said so (`frame.engines-stopped`)
@@ -761,6 +766,7 @@ impl App {
       saver_shots: None,
       overlays: overlays::Overlays { built: cfg.own_overlays, ..Default::default() },
       probe: probe::Probe::default(),
+      visuals: visuals::Visuals::default(),
       copy: None,
       stopped: None,
     };
@@ -980,6 +986,12 @@ impl App {
       Command::OverlayDrawn(v) => {
         for (ov, ms) in v {
           self.overlays.cost_mut(ov).add_frames(ms);
+        }
+      }
+      Command::VisDrawn(v) => {
+        for (id, ms) in v {
+          self.visuals.drawn.insert(id, ms);
+          self.visuals.draw_costs.entry(id).or_default().add(ms);
         }
       }
     }
@@ -1258,6 +1270,10 @@ impl App {
     if g != self.changed_at.0 {
       self.changed_at = (g, now);
     }
+    // the visuals: which fetch, what they read, and what came with the frame
+    self.visuals_changed();
+    self.visual_params();
+    self.take_visuals(&frame);
     // what each overlay's layer took on the session's thread, with the frame it came with
     if frame.seq != self.overlays.costed {
       self.overlays.costed = frame.seq;

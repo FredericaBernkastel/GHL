@@ -166,6 +166,11 @@ pub fn mono() -> FontId {
   FontId::new(size("--k-t-body") + 1.0, FontFamily::Monospace)
 }
 
+/// Rajdhani SemiBold, the kit's weight 600.
+pub fn semibold() -> FontFamily {
+  FontFamily::Name("semibold".into())
+}
+
 /// The family numbers are set in: Share Tech Mono (decided 2026-12-06), every digit as wide as the
 /// others, so that a number that changes keeps the width and the place of each of its digits.
 pub fn numbers() -> FontFamily {
@@ -232,6 +237,8 @@ pub fn install(ctx: &egui::Context, cascadia: Option<Vec<u8>>) {
   fonts.font_data.insert("rajdhani".into(), egui::FontData::from_static(RAJDHANI_MEDIUM).into());
   fonts.font_data.insert("rajdhani-semibold".into(), egui::FontData::from_static(RAJDHANI_SEMIBOLD).into());
   fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "rajdhani".into());
+  // the kit's 600: captions, tags and the terms of the visuals (`.k-cap`, `.k-tag`, `dt`)
+  fonts.families.insert(semibold(), vec!["rajdhani-semibold".into(), "rajdhani".into()]);
   fonts.font_data.insert("share-tech-mono".into(), egui::FontData::from_static(SHARE_TECH_MONO).into());
   // the numbers' family: Share Tech Mono, and Rajdhani for a sign it lacks
   fonts.families.insert(numbers(), vec!["share-tech-mono".into(), "rajdhani".into()]);

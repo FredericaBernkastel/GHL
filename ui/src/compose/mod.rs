@@ -9,3 +9,4 @@ pub mod kit;
 pub mod overlay;
 pub mod post;
 pub mod theme;
+pub mod vis;

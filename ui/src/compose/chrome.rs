@@ -40,6 +40,11 @@ pub struct Face {
   /// from the top of a line to its baseline, in points
   pub baseline: f32,
   pub height: f32,
+  /// the font's ascent and its height, ascent and descent, as CSS lays a line out with them
+  pub ascent: f32,
+  pub font_height: f32,
+  /// the font's kerning, where a pair has one: what egui adds between the two (the visuals' faces)
+  pub kern: std::collections::HashMap<(char, char), f32>,
   pub glyphs: Vec<Glyph>,
 }
 
@@ -73,6 +78,58 @@ pub enum FaceId {
   Read = 2,
   /// a number among a caption's words (`.k-cap .k-n`)
   Cap = 3,
+  // the visuals' faces (`ui/tools/vis/vis.css`), drawn by the renderer
+  /// `.k-cap`, `.k-tag`: Rajdhani 600 at 10
+  VisCap = 4,
+  /// a number among a caption's words: Share Tech Mono at 0.92 of 10
+  VisCapNum = 5,
+  /// `.k-body`, a term's definition: Rajdhani 500 at 12
+  VisBody = 6,
+  /// a number among the body's words
+  VisBodyNum = 7,
+  /// the one reading of a small panel (`.v-read>b`: Share Tech Mono at 34)
+  VisRead = 8,
+  /// a term's name (`dt`: Rajdhani 600 at 15)
+  VisLabel = 9,
+  /// a number of a list (`.v-kv>b`: Share Tech Mono at 15)
+  VisLabelNum = 10,
+  /// a key's number (`.v-key>b`: Share Tech Mono at 10)
+  VisKeyNum = 11,
+  /// a word as the engine holds it, in hexadecimal (`.k-file`: Cascadia Mono at 11.5)
+  VisMono = 12,
+  /// a name of the visuals' larger lists (`.k-label`: Rajdhani 500 at 15)
+  VisLabel500 = 13,
+  /// the network's larger words (`INK` at 12: Rajdhani 600)
+  VisCap12 = 14,
+  /// a number of a table of numbers (`table.v-num .k-n`: Share Tech Mono at 12, its whole size)
+  VisTdNum = 15,
+  /// a number among a larger list's name (`.k-label .k-n`: Share Tech Mono at 0.92 of 15)
+  VisLabel500Num = 16,
+}
+
+/// Every face, in the order of [`FaceId`].
+const FACES: [FaceId; 17] = [
+  FaceId::Big,
+  FaceId::Num,
+  FaceId::Read,
+  FaceId::Cap,
+  FaceId::VisCap,
+  FaceId::VisCapNum,
+  FaceId::VisBody,
+  FaceId::VisBodyNum,
+  FaceId::VisRead,
+  FaceId::VisLabel,
+  FaceId::VisLabelNum,
+  FaceId::VisKeyNum,
+  FaceId::VisMono,
+  FaceId::VisLabel500,
+  FaceId::VisCap12,
+  FaceId::VisTdNum,
+  FaceId::VisLabel500Num,
+];
+
+fn faces(ui: &Ui) -> Vec<Face> {
+  FACES.iter().map(|&f| face(ui, font_of(f))).collect()
 }
 
 /// A slot as a build placed it. A number that changes by itself is written in a monospace face,
@@ -105,16 +162,53 @@ pub struct Chrome {
   last_pointer: Option<Pos2>,
 }
 
+/// What the visuals write: the letters, the figures and the signs of their words (Rajdhani has no
+/// spinner's quarter circles, which the chrome's numbers' faces draw from Cascadia Mono).
+const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–";
+
 fn face(ui: &Ui, font: egui::FontId) -> Face {
-  let g = ui.painter().layout_no_wrap(CHARSET.into(), font, Color32::WHITE);
+  let vis = matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font);
+  let charset = if vis { VIS_CHARSET } else { CHARSET };
+  let g = ui.painter().layout_no_wrap(charset.into(), font.clone(), Color32::WHITE);
   let mut f = Face { height: g.size().y, ..Default::default() };
   if let Some(row) = g.rows.first() {
     for gl in &row.row.glyphs {
       f.baseline = row.pos.y + gl.pos.y;
+      f.ascent = gl.font_ascent;
+      f.font_height = gl.font_height;
       f.glyphs.push(Glyph { chr: gl.chr, uv_min: gl.uv_rect.min, uv_max: gl.uv_rect.max, offset: gl.uv_rect.offset, advance: gl.advance_width });
     }
   }
+  if vis {
+    // every pair of the visuals' letters once, in one line: where egui puts the second of a pair
+    // past the first's advance is the pair's kerning
+    let chars: Vec<char> = VIS_CHARSET.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut pairs = String::with_capacity(chars.len() * chars.len() * 2);
+    for &a in &chars {
+      for &b in &chars {
+        pairs.push(a);
+        pairs.push(b);
+        pairs.push(' ');
+      }
+    }
+    let g = ui.painter().layout_no_wrap(pairs, font, Color32::WHITE);
+    if let Some(row) = g.rows.first() {
+      let gl = &row.row.glyphs;
+      for k in (0..gl.len().saturating_sub(1)).step_by(3) {
+        let (a, b) = (&gl[k], &gl[k + 1]);
+        let kern = b.pos.x - a.pos.x - a.advance_width;
+        if kern.abs() > 0.01 {
+          f.kern.insert((a.chr, b.chr), kern);
+        }
+      }
+    }
+  }
   f
+}
+
+/// Whether a font is one of the visuals' (their faces are kerned).
+fn is_vis_font(font: &egui::FontId) -> bool {
+  FACES[4..].iter().any(|&f| font_of(f) == *font)
 }
 
 fn font_of(f: FaceId) -> egui::FontId {
@@ -124,6 +218,19 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::Num => egui::FontId::new(theme::body().size * theme::NUM_SCALE, theme::numbers()),
     FaceId::Read => egui::FontId::new(24.0, theme::numbers()),
     FaceId::Cap => egui::FontId::new(theme::size("--k-t-cap") * theme::NUM_SCALE, theme::numbers()),
+    FaceId::VisCap => egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()),
+    FaceId::VisCapNum => egui::FontId::new(theme::size("--k-t-cap") * theme::NUM_SCALE, theme::numbers()),
+    FaceId::VisBody => egui::FontId::new(theme::size("--k-t-body"), egui::FontFamily::Proportional),
+    FaceId::VisBodyNum => egui::FontId::new(theme::size("--k-t-body") * theme::NUM_SCALE, theme::numbers()),
+    FaceId::VisRead => egui::FontId::new(34.0, theme::numbers()),
+    FaceId::VisLabel => egui::FontId::new(theme::size("--k-t-label"), theme::semibold()),
+    FaceId::VisLabelNum => egui::FontId::new(theme::size("--k-t-label"), theme::numbers()),
+    FaceId::VisKeyNum => egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()),
+    FaceId::VisMono => egui::FontId::new(11.5, egui::FontFamily::Monospace),
+    FaceId::VisLabel500 => egui::FontId::new(theme::size("--k-t-label"), egui::FontFamily::Proportional),
+    FaceId::VisCap12 => egui::FontId::new(12.0, theme::semibold()),
+    FaceId::VisTdNum => egui::FontId::new(theme::size("--k-t-body"), theme::numbers()),
+    FaceId::VisLabel500Num => egui::FontId::new(theme::size("--k-t-label") * theme::NUM_SCALE, theme::numbers()),
   }
 }
 
@@ -147,7 +254,7 @@ impl Chrome {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
     let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons };
-    b.out.faces = vec![face(ui, font_of(FaceId::Big)), face(ui, font_of(FaceId::Num)), face(ui, font_of(FaceId::Read)), face(ui, font_of(FaceId::Cap))];
+    b.out.faces = faces(ui);
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, Ink::plate());
     let p = PanelBox { id, rect, shown: Shown::Open, step: crate::layout::step_for(id, rect.size()) };
@@ -160,7 +267,7 @@ impl Chrome {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
     let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons };
-    b.out.faces = vec![face(ui, font_of(FaceId::Big)), face(ui, font_of(FaceId::Num)), face(ui, font_of(FaceId::Read)), face(ui, font_of(FaceId::Cap))];
+    b.out.faces = faces(ui);
     b.universe(ui);
     b.card();
     if scene.clean {
@@ -170,14 +277,18 @@ impl Chrome {
       b.settings();
       return b.out;
     }
+    // a visual maximized covers the board: the panels under it are not drawn
+    let max_vis = scene.layout.panels.iter().any(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_)));
     for p in &scene.layout.panels {
-      if matches!(p.shown, Shown::Open | Shown::Min | Shown::Max) {
+      if matches!(p.shown, Shown::Open | Shown::Min | Shown::Max) && (!max_vis || p.shown == Shown::Max) {
         b.panel(p);
       }
     }
     b.chains();
     b.strip();
-    b.lamps();
+    if !max_vis {
+      b.lamps();
+    }
     b.legend_plate();
     b.message();
     b.palette();
@@ -522,7 +633,7 @@ impl Build<'_> {
   /// What a panel shows, in `content`.
   fn content(&mut self, ui: &mut Ui, p: &PanelBox, content: Rect) {
     // the instruments draw their own plates and heads, as the main window's drawing has them
-    let own = matches!(p.id, PanelId::Frames | PanelId::Engines | PanelId::Probe | PanelId::Console | PanelId::Log);
+    let own = matches!(p.id, PanelId::Frames | PanelId::Engines | PanelId::Probe | PanelId::Console | PanelId::Log | PanelId::Vis(_));
     let area = if own { p.rect } else { content };
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(ELayout::top_down(Align::Min)));
     cui.set_clip_rect(area);
@@ -534,6 +645,7 @@ impl Build<'_> {
       PanelId::Probe => self.probe_panel(&mut cui, p.rect, p.step),
       PanelId::Console => self.console(&mut cui, p.rect, p.step),
       PanelId::Log => self.log_panel(&mut cui, p.rect, p.step),
+      PanelId::Vis(v) => self.vis_panel(&mut cui, p.rect, p.step, v),
     }
   }
 
@@ -948,15 +1060,60 @@ impl Build<'_> {
   /// for their phase, it says so and does nothing.
   fn visual_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, later: Option<&str>) {
     let rect = Rect::from_min_size(at, vec2(20.0, 20.0));
-    let col = crate::compose::kit::off(crate::compose::kit::family_colour(&h.family));
+    let base = crate::compose::kit::family_colour(&h.family);
+    // a visual that is built switches its panel; the others say what they wait for
+    let built = crate::vis::VisId::of_item(&h.key).filter(|v| crate::app::visuals::fetches(*v));
+    let on = built.is_some_and(|v| self.scene.layout.panels.iter().any(|p| p.id == PanelId::Vis(v) && matches!(p.shown, Shown::Open | Shown::Max | Shown::Min)));
+    let col = if on { lit(base) } else { crate::compose::kit::off(base) };
     if let Some(t) = self.icons.get_svg(&self.ctx, &h.key, &h.svg, 16.0) {
       egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(col).paint_at(ui, rect.shrink(2.0));
     }
-    let tip = match later {
-      Some(w) => format!("{}: {w}", h.title),
-      None => h.title.clone(),
+    if on {
+      ui.painter().rect_filled(Rect::from_min_max(pos2(rect.min.x + 5.0, rect.max.y - 2.0), pos2(rect.max.x - 5.0, rect.max.y)), 0.0, lit(base));
+    }
+    let Some(v) = built else {
+      let tip = match later {
+        Some(w) => format!("{}: {w}", h.title),
+        None => h.title.clone(),
+      };
+      let _ = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(tip);
+      return;
     };
-    let _ = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(tip);
+    let label = format!("{}{}", v.name(), if on { ": on" } else { ": off" });
+    let resp = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::click()).on_hover_text(format!("{}  ({})", h.title, label));
+    let command = if on { Command::Panel(PanelCmd::Button(PanelId::Vis(v), "close")) } else { Command::Panel(PanelCmd::Open(PanelId::Vis(v))) };
+    self.control(&resp, &label, command);
+  }
+
+  /// A visual's panel (phase 4), as its drawings have it: on a float plate cut at two corners
+  /// with its bar, its head (at its smallest a tag with a lamp of 16, else the kit's head with a
+  /// lamp of 24), and the rest drawn by the renderer (`compose::vis`): its body, its foot.
+  fn vis_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize, v: crate::vis::VisId) {
+    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    let pad = crate::compose::vis::padding(step);
+    let at = pos2(rect.min.x + pad[3], rect.min.y + pad[0]);
+    let info = v.info();
+    let base = crate::compose::kit::family_colour(info.family);
+    let hive = crate::compose::kit::hive();
+    let svg = hive.lamps.iter().find(|h| h.key == info.item).map(|h| h.svg.clone());
+    let (side, line) = if step == 0 { (16.0, 16.0) } else { (24.0, 30.0) };
+    let mid = at.y + line / 2.0;
+    if let Some(t) = svg.as_deref().and_then(|svg| self.icons.get_svg(&self.ctx, info.item, svg, side)) {
+      let r = Rect::from_min_size(pos2(at.x, mid - side / 2.0), vec2(side, side));
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(side - 4.0, side - 4.0))).tint(lit(base)).paint_at(ui, r.shrink(2.0));
+      ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x, r.max.y - 2.0), r.max), 0.0, lit(base));
+    }
+    if step == 0 {
+      let g = ui.painter().layout_job(theme::tag_job(info.name));
+      let top = css_top(&g, mid, theme::size("--k-t-cap") * 1.2);
+      ui.painter().galley(pos2(at.x + side + 8.0, top), g, Ink::ink3());
+    } else {
+      let font = theme::kit_font("--k-t-head");
+      let g = ui.painter().layout_job(theme::job(info.name, font, Ink::glow()));
+      let top = css_top(&g, mid, line);
+      ui.painter().galley(pos2(at.x + side + 10.0, top), g, Ink::glow());
+    }
+    ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::VisCallback { vis: v }));
   }
 
   /// What the engines did (`probe.log`): on a float plate, the tag head, a switch a kind; a line a

@@ -1710,7 +1710,20 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       for c in reports.drain(..) {
         a.apply(c);
       }
-      let live = Live { frame: frame.clone(), placed, palette: palette.1.clone(), light, icons: icons.1.clone(), dynamic: a.dynamic(&frame, &st), overlays: a.overlay_draws() };
+      let vis_light = a.vis_light(&light.levels);
+      let pics = a.vis_pics();
+      let live = Live {
+        frame: frame.clone(),
+        placed,
+        palette: palette.1.clone(),
+        light,
+        icons: icons.1.clone(),
+        dynamic: a.dynamic(&frame, &st),
+        overlays: a.overlay_draws(),
+        visuals: a.visual_draws(),
+        pics,
+        vis_light,
+      };
       let shot = sh.shot.lock().expect("lock poisoned").take();
       (live, wants || shot.is_some(), a.chrome_dirty, st.running, st.running || st.pending_steps > 0, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale)
     };
@@ -1782,9 +1795,14 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       if !drawn.is_empty() {
         reports.push(Command::OverlayDrawn(drawn.into_iter().map(|(o, s)| (o, s * 1e3)).collect()));
       }
+      // the visuals' marks, each one's time to make them reported to the app (`vis.cost`)
+      let drawn = res.visuals(&gpu.device, &gpu.queue, &live, gpu.ppp, sh.now(), &clock);
+      if !drawn.is_empty() {
+        reports.push(Command::VisDrawn(drawn.into_iter().map(|(v, s)| (v, s * 1e3)).collect()));
+      }
       prof[1] = t.elapsed().as_secs_f32() * 1e3;
       let t = Instant::now();
-      res.encode(&mut enc);
+      res.frame_passes(&gpu.device, &mut enc, [gpu.config.width, gpu.config.height]);
       prof[2] = t.elapsed().as_secs_f32() * 1e3;
       gpu.renderer.callback_resources.insert(res);
     }
@@ -2242,7 +2260,21 @@ fn panel_thread(
       let light = a.lighting(1.0);
       let paper = light.levels.sdr_value;
       let post = PostParams { hdr: false, paper, peak: paper, glow: light.levels.glow, chrome: vec![[0.0, 0.0, gpu.config.width as f32, gpu.config.height as f32]], refresh: true };
-      (Live { frame: frame.clone(), placed: a.view.placed(1.0, 1.0), palette: palette.clone(), light, icons: None, dynamic: a.dynamic(&frame, &st), overlays: Vec::new() }, post)
+      (
+        Live {
+          frame: frame.clone(),
+          placed: a.view.placed(1.0, 1.0),
+          palette: palette.clone(),
+          light,
+          icons: None,
+          dynamic: a.dynamic(&frame, &st),
+          overlays: Vec::new(),
+          visuals: Vec::new(),
+          pics: None,
+          vis_light: ghl_ui::compose::vis::Light::NONE,
+        },
+        post,
+      )
     };
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     let mut cmds = Vec::new();
@@ -2412,6 +2444,16 @@ impl ApplicationHandler<Wake> for Platform {
     });
     watch_loss(&shared, &device);
     let _ = frames_of.set(Arc::downgrade(&shared));
+    // a visual worked out beside the run wakes the frames' thread when it is ready, as a frame does
+    {
+      let to = Arc::downgrade(&shared);
+      let wake = shared.app.lock().expect("lock poisoned").visuals.wake.clone();
+      let _ = wake.set(Arc::new(move || {
+        if let Some(sh) = to.upgrade() {
+          sh.kick();
+        }
+      }));
+    }
     if self.args.measure.is_some() {
       let mut a = shared.app.lock().expect("lock poisoned");
       if let Some(size) = &self.args.soup {
@@ -2454,15 +2496,22 @@ impl ApplicationHandler<Wake> for Platform {
       }
       for name in self.args.panels.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         if name == "none" {
-          for id in PanelId::ALL.into_iter().filter(|&p| p != PanelId::Readout) {
+          for id in PanelId::all().filter(|&p| p != PanelId::Readout) {
             if a.settings.board.panel(id).shown != Shown::Closed {
               a.apply(Command::Panel(PanelCmd::Button(id, "close")));
             }
           }
           continue;
         }
-        match PanelId::ALL.into_iter().find(|p| p.name().eq_ignore_ascii_case(name) || (name == "console" && *p == PanelId::Console)) {
-          Some(id) => a.apply(Command::Panel(PanelCmd::Open(id))),
+        // (a visual by its item, `:max` after it maximized)
+        let (name, max) = name.strip_suffix(":max").map_or((name, false), |n| (n, true));
+        match PanelId::all().find(|p| p.name().eq_ignore_ascii_case(name) || (name == "console" && *p == PanelId::Console) || matches!(p, PanelId::Vis(v) if v.item() == name)) {
+          Some(id) => {
+            a.apply(Command::Panel(PanelCmd::Open(id)));
+            if max {
+              a.apply(Command::Panel(PanelCmd::Button(id, "max")));
+            }
+          }
           None => eprintln!("ghl-ui: --panels takes frames, engines, probe, log, console or none; '{name}' is none"),
         }
       }
@@ -2821,16 +2870,45 @@ impl Platform {
         })
         .collect();
       let panels: Vec<&str> = a.layout.panels.iter().filter(|p| matches!(p.shown, Shown::Open | Shown::Max)).map(|p| p.id.name()).collect();
+      // what each visual open cost, its means over the run: its fetches on the session's thread
+      // and beside the run, its drawing on the frames thread, and how often new data came
+      let ms = |m: Option<f64>| m.map_or("-".to_string(), |m| format!("{m:.3}"));
+      let visuals: Vec<String> = a
+        .layout
+        .panels
+        .iter()
+        .filter(|p| matches!(p.shown, Shown::Open | Shown::Max))
+        .filter_map(|p| match p.id {
+          PanelId::Vis(v) => Some((v, p.step)),
+          _ => None,
+        })
+        .map(|(v, step)| {
+          let fs: Vec<ghl_ui::app::visuals::FetchCost> =
+            ghl_ui::app::visuals::Fetch::of(v).into_iter().chain(ghl_ui::app::visuals::Fetch::also(v)).filter_map(|f| a.visuals.fetch_costs.get(&f).copied()).collect();
+          let sum = |f: &dyn Fn(&ghl_ui::app::visuals::FetchCost) -> Option<f64>| fs.iter().filter_map(f).reduce(|x, y| x + y);
+          let rate = fs.iter().filter_map(|c| c.rate()).reduce(f64::min);
+          format!(
+            "{} step {} {}/{}/{} at {}",
+            v.item(),
+            step + 1,
+            ms(sum(&|c| c.session.mean())),
+            ms(sum(&|c| c.aside.mean())),
+            ms(a.visuals.draw_costs.get(&v).and_then(|s| s.mean())),
+            rate.map_or("-".to_string(), |r| format!("{r:.0} Hz"))
+          )
+        })
+        .collect();
       // the late frames of the whole run and how many of them carried a cause (phase 3 ends when all
       // do), and the causes
       let log = &a.probe.log;
       let with: u64 = log.causes.iter().map(|c| c.1).sum();
       let causes: Vec<String> = log.causes.iter().map(|(c, n)| format!("{n} {}", c.words())).collect();
       format!(
-        "{}\toverlays (session/draw ms) {}\tpanels {}\tlate frames {}, with a cause {with}{}\n",
+        "{}\toverlays (session/draw ms) {}\tpanels {}\tvisuals (session/aside/draw ms, data) {}\tlate frames {}, with a cause {with}{}\n",
         line.trim_end(),
         if costs.is_empty() { "none".to_string() } else { costs.join(", ") },
         panels.join(", "),
+        if visuals.is_empty() { "none".to_string() } else { visuals.join(", ") },
         log.late_total,
         if causes.is_empty() { String::new() } else { format!(" ({})", causes.join(", ")) }
       )

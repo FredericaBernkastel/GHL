@@ -1,0 +1,658 @@
+//! Phase 4, the visuals (ui/spec.html, Visuals, in general, and the four sections after it): each
+//! visual's data against the engine's own, its marks against what they stand for, and its picture
+//! at every step of detail at the scene of its drawing (`ui/mock/vis`: squares.rle at generation
+//! 20,480, the word at x 544, y 300).
+
+mod common;
+
+use std::time::Duration;
+
+use common::*;
+use ghl::Rect;
+use ghl_ui::{
+  app::{
+    visuals::{word_rows, Fetch, VisDraw},
+    App, AppConfig, Command, PanelCmd,
+  },
+  compose::vis::{Light, Pen},
+  layout::{PanelId, Place, Shown, Side},
+  vis::{VisId, WordData},
+};
+
+/// A visual opened from its lamp.
+fn open(app: &mut App, v: VisId) {
+  app.apply(Command::Panel(PanelCmd::Open(PanelId::Vis(v))));
+}
+
+/// The visual's panel placed at `(x, y)` from the top left with `size`.
+fn place(app: &mut App, v: VisId, x: f32, y: f32, size: egui::Vec2) {
+  app.settings.board.panel_mut(PanelId::Vis(v)).place = Place { ax: Side::Start, ay: Side::Start, dx: x, dy: y, w: size.x, h: size.y };
+  app.relayout();
+}
+
+/// The squares of the drawings at their generation, the cursor on the word they show.
+fn squares(size: egui::Vec2) -> App {
+  let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size, engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  a.apply(Command::value("run.step-n", "20479"));
+  wait(&mut a, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 20479).expect("the drawings' generation, but one");
+  // the last a quarter of a second after the others: the session counts the population at most
+  // that often, and the readout's is then the drawings' generation's
+  std::thread::sleep(Duration::from_millis(300));
+  a.apply(Command::act("run.step"));
+  wait(&mut a, Duration::from_secs(10), |a, f| a.long.is_none() && f.generation == 20480).expect("the drawings' generation");
+  a.cursor = Some((545, 300));
+  a
+}
+
+/// Word's data of the generation shown, the word at `(x0, y)` with `up` rows round it.
+fn word_data(a: &mut App, x0: i64, y: i64, up: usize) -> WordData {
+  a.session.settle();
+  let g = a.session.status().generation;
+  wait(a, Duration::from_secs(10), |a, _| {
+    a.visuals.got.get(&Fetch::Word).is_some_and(|got| got.generation == g && got.data.downcast_ref::<WordData>().is_some_and(|d| d.x0 == x0 && d.y == y && d.up == up))
+  })
+  .expect("Word's data of this generation");
+  a.visuals.got[&Fetch::Word].data.downcast_ref::<WordData>().cloned().expect("Word's data")
+}
+
+/// What the fetches took, pinned: the foot says it, and a picture of it is not the same twice.
+fn pin(a: &mut App) {
+  a.visuals.pin = Some(20e-6);
+  for g in a.visuals.got.values_mut() {
+    g.took = 20e-6;
+    // what changed has fallen back: whether the generation before was fetched first is a matter of
+    // timing, and the drawings' still frames have no flash
+    g.at = -1e9;
+    // data worked out beside the run: what that took, and their rate, held as well
+    if g.aside.is_some() {
+      g.aside = Some(20e-6);
+      g.every = Some(1.0 / 60.0);
+    }
+  }
+}
+
+/// The cells of a rectangle as the engine holds them.
+fn cells(a: &App, r: Rect) -> Vec<u8> {
+  a.session.with(move |u| {
+    let mut out = vec![0u8; (r.w * r.h) as usize];
+    u.read_region(r, &mut out);
+    out
+  })
+}
+
+/// spec: visrule.cells
+#[test]
+fn the_word_under_the_cursor_and_its_next_generation_are_the_engines() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  assert!(!a.layout.panels.iter().any(|p| p.id == PanelId::Vis(VisId::Word) && p.shown == Shown::Open), "guard: closed at the start");
+  open(&mut a, VisId::Word);
+  assert_eq!(a.open_visuals(), vec![VisId::Word], "its lamp opened its panel");
+  let step = a.layout.panels.iter().find(|p| p.id == PanelId::Vis(VisId::Word)).map(|p| p.step).unwrap();
+  let up = word_rows(step);
+  assert_eq!(up, 1, "opened at its picture's step: a row above and below");
+  let d = word_data(&mut a, 544, 300, up);
+  // now: the engine's cells, the word in the middle row
+  assert_eq!(d.now, cells(&a, Rect::new(544, 299, 32, 3)), "the word and the rows beside it, as the engine holds them");
+  assert_eq!(d.word(), &cells(&a, Rect::new(544, 300, 32, 1))[..]);
+  // one generation on: the same cells after the engine stepped once
+  assert!(d.why.is_none(), "Hutton32 has a network: {:?}", d.why);
+  a.apply(Command::act("run.step"));
+  a.session.settle();
+  assert_eq!(d.next, cells(&a, Rect::new(544, 299, 32, 3)), "the next generation is the one the engine steps to");
+  // and it follows: the data of the new generation, of the word the cursor moved to
+  a.cursor = Some((610, 310));
+  let d2 = word_data(&mut a, 608, 310, up);
+  assert_eq!(d2.now, cells(&a, Rect::new(608, 309, 32, 3)), "the word the cursor moved to, while the universe stands");
+}
+
+/// The quads a visual draws, with no faces: its marks and its pictures, no words.
+fn marks(a: &mut App, d: &VisDraw, light: Light, now: f64) -> Vec<ghl_ui::compose::vis::VQuad> {
+  let pics = a.vis_pics();
+  let palette = ghl_ui::app::palette_of(&a.doc.rule);
+  let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), light, now, &palette);
+  ghl_ui::compose::vis::draw(&mut pen, d);
+  pen.q
+}
+
+/// spec: visrule.cells
+#[test]
+fn the_words_cells_are_drawn_as_golly_draws_them_and_a_change_is_framed_and_lit() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::Word);
+  let d = word_data(&mut a, 544, 300, 1);
+  let draw = a.visual_draws().into_iter().find(|v| v.id == VisId::Word).expect("drawn");
+  let hdr = Light { lit: 3.0, peak: 5.0, fall: 0.1 };
+  let got_at = draw.got.as_ref().unwrap().at;
+  let q = marks(&mut a, &draw, hdr, got_at + 0.5);
+  // an icon a live cell, now and next (the legend's are of 15)
+  let icons: Vec<_> = q.iter().filter(|q| q.extra[0] > 0.5 && q.rect[2] == 7.0).collect();
+  let live = d.now.iter().filter(|&&s| s != 0).count() + d.next.iter().filter(|&&s| s != 0).count();
+  assert_eq!(icons.len(), live, "an icon of 7 pixels for every live cell of the two blocks");
+  assert!(icons.iter().all(|q| q.rect[2] == 7.0 && q.rect[3] == 7.0));
+  // a cell that changes: framed in the warm colour, its next state at the peak; the word's row lit
+  let hot = ghl_ui::compose::vis::rgba(ghl_ui::compose::theme::Ink::hot());
+  let changes = (0..96).filter(|&i| d.now[i] != d.next[i]).count();
+  assert!(changes > 0, "guard: something changes around the word");
+  assert_eq!(q.iter().filter(|q| q.color == hot).count(), 4 * changes, "four sides of a frame for every cell that changes");
+  let peak = icons.iter().filter(|q| q.extra[1] == 5.0).count();
+  let next_changed = (0..96).filter(|&i| d.now[i] != d.next[i] && d.next[i] != 0).count();
+  assert_eq!(peak, next_changed, "a cell's next state glows at the peak where it changes");
+  assert!(icons.iter().any(|q| q.extra[1] == 3.0), "the word's own row is lit");
+  // without HDR nothing is lit, and nothing else changes
+  let sdr = marks(&mut a, &draw, Light::NONE, got_at + 0.5);
+  assert_eq!(sdr.len(), q.len());
+  assert!(sdr.iter().all(|q| q.extra[1] == 1.0));
+}
+
+/// spec: visrule.cells
+#[test]
+fn a_cell_that_changed_since_the_generation_before_flashes_and_falls_back_in_a_tenth_of_a_second() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::Word);
+  word_data(&mut a, 544, 300, 1);
+  a.apply(Command::act("run.step"));
+  let d = word_data(&mut a, 544, 300, 1);
+  let draw = a.visual_draws().into_iter().find(|v| v.id == VisId::Word).expect("drawn");
+  let got = draw.got.as_ref().unwrap();
+  assert!(got.before.is_some(), "the data of the generation before are kept beside the new");
+  let before = got.before.as_ref().unwrap().downcast_ref::<WordData>().unwrap().clone();
+  let flashed = (0..96).filter(|&i| before.now[i] != d.now[i] && d.now[i] != 0).count();
+  assert!(flashed > 0, "guard: the word's cells changed in that step");
+  let hdr = Light { lit: 3.0, peak: 5.0, fall: 0.1 };
+  let level = |t: f64, a: &mut App| {
+    let q = marks(a, &draw, hdr, got.at + t);
+    // the first block's icons: the cells now
+    q.iter().filter(|q| q.extra[0] > 0.5).take(d.now.iter().filter(|&&s| s != 0).count()).map(|q| q.extra[1]).fold(0.0f32, f32::max)
+  };
+  assert_eq!(level(0.0, &mut a), 5.0, "at the peak in the frame it changed");
+  let mid = level(0.05, &mut a);
+  assert!(mid > 2.9 && mid < 3.1, "half way back after half the fall: {mid}");
+  // (the word's row stays lit at three times paper white: what falls back is the flash)
+  assert_eq!(level(0.2, &mut a), 3.0, "back to its light after the fall");
+}
+
+/// A visual at each of its four steps at the drawings' scene, a snapshot a step (compared with its
+/// drawing, `ui/mock/vis/ITEM.html`, crop by crop): the first three at their sizes at 620, 120,
+/// the fourth maximized; the view away from the pattern, as the drawings' page has nothing under
+/// their plates.
+fn steps_as_drawn(v: VisId, name: &str, up: &dyn Fn(usize) -> usize) {
+  use common::e2e::*;
+  for n in 0..4 {
+    let mut a = squares(egui::vec2(2560.0, 1440.0));
+    open(&mut a, v);
+    if n < 3 {
+      place(&mut a, v, 620.0, 120.0, v.info().steps[n]);
+    } else {
+      a.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(v), "max")));
+    }
+    let step = a.layout.panels.iter().find(|p| p.id == PanelId::Vis(v)).map(|p| p.step).unwrap();
+    assert_eq!(step, n, "the panel at the step its size fits");
+    a.view.x = ghl_ui::app::view::Pos { c: -4000, f: 0.0 };
+    a.send_view();
+    word_data(&mut a, 544, 300, up(n));
+    pin(&mut a);
+    let (mut h, rs) = harness(a);
+    snapshot(&mut h, &rs, &format!("vis_{name}_step{}", n + 1));
+  }
+}
+
+/// spec: visrule.rows
+#[test]
+fn every_signal_of_the_network_is_a_row_and_the_last_rows_are_the_next_generation() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::GateRows);
+  let d = word_data(&mut a, 544, 300, 0);
+  let n = d.net.clone().expect("Hutton32 has a network");
+  let gates = a.session.with(|u| u.rule().network().map(|n| (n.inputs().len(), n.gates().len())).unwrap());
+  assert_eq!((n.n_in, n.gates.len()), gates, "a row for every input and every gate of the engine's network");
+  assert_eq!(d.trace.len(), n.n_in + n.gates.len(), "a column of 32 cells for each");
+  assert_eq!(n.names[0], "c0");
+  assert_eq!(n.names[n.n_in], "t0");
+  // the outputs' rows are the word's next generation, plane by plane, as the engine steps it
+  a.apply(Command::act("run.step"));
+  a.session.settle();
+  let next = cells(&a, Rect::new(544, 300, 32, 1));
+  for (k, &o) in n.out.iter().enumerate() {
+    let plane = d.trace[o];
+    for (i, c) in next.iter().enumerate() {
+      assert_eq!((plane >> i & 1) as u8, c >> k & 1, "plane {k} of cell {i}");
+    }
+  }
+}
+
+#[test]
+fn word_at_its_steps_as_its_drawing_has_them() {
+  steps_as_drawn(VisId::Word, "word", &word_rows);
+}
+
+#[test]
+fn gate_rows_at_their_steps_as_their_drawing_has_them() {
+  steps_as_drawn(VisId::GateRows, "rows", &|_| 0);
+}
+
+#[test]
+#[ignore]
+fn print_the_network() {
+  let a = squares(egui::vec2(1920.0, 1080.0));
+  let n = a.session.with(|u| ghl_ui::app::visuals::net_info(u.rule().name(), u.rule().network().unwrap()));
+  println!("n_in {} gates {} first {:?} at100 {:?} out {:?}", n.n_in, n.gates.len(), &n.gates[..8], &n.gates[100..104], n.out);
+}
+
+/// spec: visrule.planes
+#[test]
+fn the_word_is_its_bit_planes_and_the_network_reads_them_as_the_engine_holds_them() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::BitPlanes);
+  let d = word_data(&mut a, 544, 300, 0);
+  let p = a.session.with(|u| u.observer().read_planes(544, 300).wait());
+  assert_eq!(p.x, 544);
+  for (k, w) in p.words.iter().enumerate() {
+    // [C, N, NE, E, SE, S, SW, W, NW]: the word, the row above, the row below
+    assert_eq!(d.plane(k as u32, 0, 0), w[0], "plane {k} of the word");
+    assert_eq!(d.plane(k as u32, -1, 0), w[1], "plane {k} of the row above");
+    assert_eq!(d.plane(k as u32, 1, 0), w[5], "plane {k} of the row below");
+    // east: the word's own row moved by a cell, the bit at its end from the word beside it
+    let e = (d.plane(k as u32, 0, 0) >> 1) | (d.plane(k as u32, 0, 1) << 31);
+    assert_eq!(e, w[3], "plane {k} moved east");
+  }
+}
+
+#[test]
+fn bit_planes_at_their_steps_as_their_drawing_has_them() {
+  steps_as_drawn(VisId::BitPlanes, "planes", &|_| 0);
+}
+
+/// The layout port against the data-driven-diagram skill's own `layered` on the drawings' network
+/// (`GHL_LAYOUT_REF`: the JSON `layout_ref.py` writes): every gate at the same place.
+#[test]
+#[ignore]
+fn the_networks_layout_is_the_drawings() {
+  let Ok(path) = std::env::var("GHL_LAYOUT_REF") else { return };
+  let r: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+  let net = &r["net"];
+  let names: Vec<String> = net["names"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+  let n_in = net["n_in"].as_u64().unwrap() as usize;
+  let gates: Vec<(usize, usize)> = net["gates"].as_array().unwrap().iter().map(|g| (g[1].as_u64().unwrap() as usize, g[2].as_u64().unwrap() as usize)).collect();
+  // the nodes in the order Python's dict has them: the gates, then the inputs as first read
+  let mut order: Vec<usize> = (n_in..n_in + gates.len()).collect();
+  for &(a, b) in &gates {
+    let mut ab = vec![a, b];
+    ab.sort();
+    ab.dedup();
+    for s in ab {
+      if s < n_in && !order.contains(&s) {
+        order.push(s);
+      }
+    }
+  }
+  let node_of: std::collections::HashMap<usize, usize> = order.iter().enumerate().map(|(i, &s)| (s, i)).collect();
+  let preds: Vec<Vec<usize>> = order
+    .iter()
+    .map(|&s| {
+      if s < n_in {
+        return Vec::new();
+      }
+      let (a, b) = gates[s - n_in];
+      let mut ab = vec![a, b];
+      ab.sort();
+      ab.dedup();
+      ab.iter().map(|x| node_of[x]).collect()
+    })
+    .collect();
+  let in_y: std::collections::HashMap<usize, f64> =
+    r["in_y"].as_object().unwrap().iter().map(|(k, v)| (node_of[&names.iter().position(|n| n == k).unwrap()], v.as_f64().unwrap())).collect();
+  let outs: Vec<usize> = net["out"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect();
+  let out_y: Vec<(usize, f64)> = outs.iter().map(|&o| (node_of[&o], r["out_y"][&names[o]].as_f64().unwrap())).collect();
+  let gx = (r["gx"][0].as_f64().unwrap(), r["gx"][1].as_f64().unwrap());
+  let u = 0.62;
+  let l = ghl_ui::compose::vis::graph::layered(&preds, gx.0, gx.1, r["top"].as_f64().unwrap(), r["bottom"].as_f64().unwrap(), Some(&in_y), &out_y, 5.4 * u, 2.3 * u, 40);
+  assert_eq!(l.crossings as u64, r["crossings"].as_u64().unwrap(), "as many crossings");
+  let mut worst = 0.0f64;
+  for (name, p) in r["pos"].as_object().unwrap() {
+    let s = names.iter().position(|n| n == name).unwrap();
+    let q = l.pos[node_of[&s]];
+    worst = worst.max((q.0 - p[0].as_f64().unwrap()).abs()).max((q.1 - p[1].as_f64().unwrap()).abs());
+  }
+  assert!(worst < 1e-6, "every node where Python puts it: off by {worst}");
+}
+
+#[test]
+fn network_at_its_steps_as_its_drawing_has_them() {
+  steps_as_drawn(VisId::Network, "network", &|_| 0);
+}
+
+/// The cells in view through the network, of the generation shown (`Fetch::View`).
+fn view_data(a: &mut App, area: Rect) -> ghl_ui::vis::ViewData {
+  a.session.settle();
+  let g = a.session.status().generation;
+  let of = |d: &ghl_ui::vis::ViewData| (d.x, d.y, d.w as u64, d.h as u64) == (area.x, area.y, area.w, area.h);
+  wait(a, Duration::from_secs(20), |a, _| {
+    a.visuals.got.get(&Fetch::View).is_some_and(|got| got.generation == g && got.data.downcast_ref::<ghl_ui::vis::ViewData>().is_some_and(of))
+  })
+  .expect("the view's data of this generation");
+  a.visuals.got[&Fetch::View].data.downcast_ref::<ghl_ui::vis::ViewData>().cloned().expect("the view's data")
+}
+
+/// The frame of the drawings (`ui/tools/visdump`: the pattern's box with 64 free cells round it).
+const FRAME: Rect = Rect { x: -64, y: -64, w: 832, h: 576 };
+
+/// spec: visrule.gate
+#[test]
+fn the_gate_is_the_engines_network_on_every_word_in_view_and_one_that_lies_deep() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::Gate);
+  // the whole pattern in view, and more
+  a.apply(Command::act("view.fit"));
+  a.apply(Command::act("view.zoom-out"));
+  a.send_view();
+  // the view holds the whole pattern: the cells read are the drawings' frame, the pattern's box
+  // with 64 free cells round it
+  let d = view_data(&mut a, FRAME);
+  assert!(d.why.is_none(), "{:?}", d.why);
+  assert_eq!(d.cells, cells(&a, FRAME), "the frame's cells as the engine holds them");
+  let n = d.net.clone().unwrap();
+  let g = d.gate;
+  // the rule's own pick: zero where all is empty, three levels in or more, no output, and of
+  // those the one for the most cells
+  assert!(g >= n.n_in && n.zero[g] == 0 && n.level[g] >= 3 && n.output(g).is_none(), "{}", d.gate_text());
+  let best = (n.n_in..n.names.len()).filter(|&i| n.zero[i] == 0 && n.level[i] >= 3 && n.output(i).is_none()).map(|i| d.counts[i]).max().unwrap();
+  assert_eq!(d.counts[g], best, "the one for the most cells");
+  assert_eq!(d.count(), d.counts[g], "its words and its count agree");
+  // every word of the cursor's row: the gate's word is the engine's network's on the engine's planes
+  let row = 300 - d.y;
+  for q in 0..d.w / 32 {
+    let x = d.x + 32 * q as i64;
+    let want = a.session.with(move |u| {
+      let p = u.observer().read_planes(x, 300).wait();
+      let rule = u.rule();
+      let net = rule.network().unwrap();
+      net.trace(&net.trace_inputs(&p.words))[g]
+    });
+    assert_eq!(d.ones[row as usize * (d.w / 32) + q], want, "the gate's word at x {x}, y 300");
+  }
+  // the counts are of every cell: an input's count is its plane's cells
+  let c0 = d.cells.iter().filter(|&&s| s & 1 == 1).count() as u64;
+  assert_eq!(d.counts[n.names.iter().position(|s| s == "c0").unwrap()], c0, "c0: the cells with plane 0 set");
+}
+
+/// A visual of the cells in view at its four steps, as [`steps_as_drawn`]; the cells held on the
+/// drawings' frame while the view is away from the pattern.
+fn view_steps_as_drawn(v: VisId, name: &str) {
+  use common::e2e::*;
+  for n in 0..4 {
+    let mut a = squares(egui::vec2(2560.0, 1440.0));
+    a.visuals.params.lock().unwrap().area = Some(FRAME);
+    open(&mut a, v);
+    if n < 3 {
+      place(&mut a, v, 620.0, 120.0, v.info().steps[n]);
+    } else {
+      a.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(v), "max")));
+    }
+    let step = a.layout.panels.iter().find(|p| p.id == PanelId::Vis(v)).map(|p| p.step).unwrap();
+    assert_eq!(step, n, "the panel at the step its size fits");
+    a.view.x = ghl_ui::app::view::Pos { c: -4000, f: 0.0 };
+    a.send_view();
+    view_data(&mut a, FRAME);
+    pin(&mut a);
+    let (mut h, rs) = harness(a);
+    snapshot(&mut h, &rs, &format!("vis_{name}_step{}", n + 1));
+  }
+}
+
+#[test]
+fn gate_at_its_steps_as_its_drawing_has_them() {
+  view_steps_as_drawn(VisId::Gate, "gate");
+}
+
+/// spec: visrule.share
+#[test]
+fn every_wires_share_is_counted_over_the_cells_in_view_as_the_drawings_count_it() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  a.visuals.params.lock().unwrap().area = Some(FRAME);
+  open(&mut a, VisId::WireShare);
+  let d = view_data(&mut a, FRAME);
+  let n = d.net.clone().unwrap();
+  let n_cells = (d.w * d.h) as u64;
+  // the drawings' numbers, of the same frame and generation
+  assert_eq!(n_cells, 479_232);
+  assert_eq!(d.cells.iter().filter(|&&s| s != 0).count(), 94_849, "live cells");
+  assert_eq!(d.counts.iter().filter(|&&c| c > 0).count(), 342, "wires that carry a one");
+  assert_eq!(d.counts.iter().filter(|&&c| c as f64 / n_cells as f64 > 0.5).count(), 127, "one for more than half");
+  let mean = d.counts.iter().map(|&c| c as f64 / n_cells as f64).sum::<f64>() / n.names.len() as f64;
+  assert_eq!(format!("{:.2}", 100.0 * mean), "35.98", "the mean share");
+  // and every count as the engine's network gives it, word by word over the frame's cells
+  let (w, h) = (d.w, d.h);
+  let all = cells(&a, Rect::new(FRAME.x - 32, FRAME.y - 1, FRAME.w + 64, FRAME.h + 2));
+  let want = a.session.with(move |u| {
+    let rule = u.rule();
+    let net = rule.network().unwrap();
+    let rw = w + 64;
+    let at = |x: i64, y: i64| all[(y + 1) as usize * rw + (x + 32) as usize];
+    let mut counts = vec![0u64; net.inputs().len() + net.gates().len()];
+    for y in 0..h as i64 {
+      for q in 0..(w / 32) as i64 {
+        let mut planes = vec![[0u32; 9]; rule.planes() as usize];
+        for (k, p) in planes.iter_mut().enumerate() {
+          for (pi, pos) in ghl::Pos::ALL.iter().enumerate() {
+            let (ox, oy) = pos.offset();
+            p[pi] = (0..32).map(|i| ((at(q * 32 + i + ox as i64, y + oy as i64) >> k & 1) as u32) << i).fold(0, |a, b| a | b);
+          }
+        }
+        for (c, v) in counts.iter_mut().zip(net.trace(&net.trace_inputs(&planes))) {
+          *c += v.count_ones() as u64;
+        }
+      }
+    }
+    counts
+  });
+  assert_eq!(d.counts, want, "each wire's cells, as the engine's network gives them word by word");
+}
+
+#[test]
+fn wire_share_at_its_steps_as_its_drawing_has_them() {
+  view_steps_as_drawn(VisId::WireShare, "share");
+}
+
+/// spec: visrule.paths
+#[test]
+fn the_paths_are_the_states_of_the_words_cells_as_the_library_answers_and_are_kept_with_the_run() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::Paths);
+  let d = word_data(&mut a, 544, 300, 0);
+  let w = d.lanes.clone().expect("the library's answer for the word");
+  assert_eq!(w, a.session.with(|u| u.word(544, 300)), "Universe::word, as the library answers");
+  // a path a distinct state, in the order the lanes first take them, its lanes those in it
+  let mut seen = Vec::new();
+  for &c in d.word() {
+    if !seen.contains(&c) {
+      seen.push(c);
+    }
+  }
+  assert_eq!(w.paths.iter().map(|p| p.0).collect::<Vec<_>>(), seen);
+  for (s, lanes) in &w.paths {
+    for i in 0..32 {
+      assert_eq!(lanes >> i & 1 == 1, d.word()[i] == *s, "lane {i} on the path of state {s}");
+    }
+  }
+  // the history: a row a generation fetched, the paths and the states taken
+  for _ in 0..3 {
+    a.apply(Command::act("run.step"));
+    word_data(&mut a, 544, 300, 0);
+  }
+  let kept = a.visuals.kept.paths.clone();
+  assert!(kept.len() >= 4, "a row for each generation shown: {}", kept.len());
+  let last = kept.back().unwrap();
+  assert_eq!(last.0, 20_483);
+  let d = word_data(&mut a, 544, 300, 0);
+  let lanes = d.lanes.unwrap();
+  assert_eq!(last.1 as usize, lanes.paths.len());
+  assert_eq!(last.2, lanes.paths.iter().fold(0u32, |m, p| m | 1 << p.0));
+  assert!(kept.iter().zip(kept.iter().skip(1)).all(|(p, q)| p.0 < q.0), "once a generation, in order");
+}
+
+#[test]
+fn paths_at_their_steps_as_their_drawing_has_them() {
+  steps_as_drawn(VisId::Paths, "paths", &|_| 0);
+}
+
+/// The entries in view, as worked out beside the run (`Fetch::Lut`), of the generation shown.
+fn lut_data(a: &mut App, area: Rect) -> ghl_ui::vis::LutData {
+  a.session.settle();
+  let g = a.session.status().generation;
+  let of = |d: &ghl_ui::vis::LutData| (d.x, d.y, d.w as u64, d.h as u64) == (area.x, area.y, area.w, area.h) && d.generation == g;
+  wait(a, Duration::from_secs(20), |a, _| a.visuals.got.get(&Fetch::Lut).is_some_and(|got| got.data.downcast_ref::<ghl_ui::vis::LutData>().is_some_and(of)))
+    .expect("the entries in view of this generation");
+  a.visuals.got[&Fetch::Lut].data.downcast_ref::<ghl_ui::vis::LutData>().cloned().expect("the entries in view")
+}
+
+/// spec: visrule.table
+#[test]
+fn a_tables_loads_are_the_librarys_for_the_word_and_for_the_cells_in_view() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  a.visuals.params.lock().unwrap().area = Some(FRAME);
+  open(&mut a, VisId::TableLoads);
+  let d = word_data(&mut a, 544, 300, 0);
+  let w = d.lanes.clone().unwrap();
+  let e = w.entries.clone().expect("Hutton32's table: 25 bits an address");
+  assert_eq!(w.lut_bytes, 1 << 25);
+  // an address: the west neighbour lowest, then south, east, north, the cell's own highest
+  let row = |r: usize, i: i64| d.around[r * 96 + (32 + i) as usize] as u64;
+  for i in 0..32i64 {
+    let want = row(1, i - 1) | row(2, i) << 5 | row(1, i + 1) << 10 | row(0, i) << 15 | row(1, i) << 20;
+    assert_eq!(e[i as usize], want, "the entry of lane {i}");
+  }
+  // the cells in view: the library's footprint, with every cell counted where its entry lies
+  let l = lut_data(&mut a, FRAME);
+  let f = a.session.with(|u| u.lut_footprint(FRAME).unwrap());
+  assert_eq!((&l.entries, l.lines, l.pages, l.lut_bytes), (&f.entries, f.lines, f.pages, f.lut_bytes), "as Universe::lut_footprint answers");
+  let counted: u64 = l.bins.iter().map(|&b| b as u64).sum::<u64>() + l.empty;
+  assert_eq!(counted, FRAME.w * FRAME.h, "every cell counted once");
+  assert_eq!(l.blocks.iter().sum::<u64>() + l.empty, FRAME.w * FRAME.h);
+  // the block drawn: the state most cells in view are in, its entries addressed noted
+  let kept = a.visuals.lut_kept.clone();
+  let most = (1..l.blocks.len()).max_by_key(|&b| (l.blocks[b], std::cmp::Reverse(b))).unwrap() as u64;
+  assert_eq!(kept.block, Some(most));
+  let mine: Vec<u64> = l.entries.iter().filter(|&&x| x >> 20 == most).map(|&x| x & 0xFFFFF).collect();
+  assert!(!mine.is_empty());
+  assert!(mine.iter().all(|&i| kept.seen[(i / 64) as usize] >> (i % 64) & 1 == 1), "every entry of the block addressed now is noted");
+}
+
+#[test]
+fn table_loads_at_their_steps_as_their_drawing_has_them() {
+  use common::e2e::*;
+  for n in 0..4 {
+    let mut a = squares(egui::vec2(2560.0, 1440.0));
+    a.visuals.params.lock().unwrap().area = Some(FRAME);
+    open(&mut a, VisId::TableLoads);
+    if n < 3 {
+      place(&mut a, VisId::TableLoads, 620.0, 120.0, VisId::TableLoads.info().steps[n]);
+    } else {
+      a.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(VisId::TableLoads), "max")));
+    }
+    a.view.x = ghl_ui::app::view::Pos { c: -4000, f: 0.0 };
+    a.send_view();
+    word_data(&mut a, 544, 300, 0);
+    lut_data(&mut a, FRAME);
+    pin(&mut a);
+    let (mut h, rs) = harness(a);
+    snapshot(&mut h, &rs, &format!("vis_table_step{}", n + 1));
+  }
+}
+
+/// spec: visrule.network
+#[test]
+fn the_network_is_drawn_whole_every_gate_and_wire_in_layers_by_depth() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::Network);
+  let d = word_data(&mut a, 544, 300, 0);
+  let n = d.net.clone().unwrap();
+  for key in 0..3 {
+    let g = ghl_ui::compose::vis::net::geo(&n, &n.rule, key);
+    assert!(g.p.is_some(), "a layout for Hutton32 at step {}", key + 2);
+    // every gate placed, in a column by its depth, its operands' columns to its left
+    for (j, &(_, x, y)) in n.gates.iter().enumerate() {
+      let s = n.n_in + j;
+      assert!(g.level[s] >= 1);
+      for o in [x, y] {
+        if o != usize::MAX {
+          assert!(g.level[o] < g.level[s], "gate {s} after its operand {o}");
+        }
+      }
+    }
+    // every operand a wire into its gate, every output a wire to its row
+    let mut wired: Vec<usize> = g.wires.iter().map(|w| w.0).collect();
+    wired.sort_unstable();
+    wired.dedup();
+    let mut read: Vec<usize> = n.gates.iter().flat_map(|q| [q.1, q.2]).chain(n.out.iter().copied()).filter(|&s| s != usize::MAX).collect();
+    read.sort_unstable();
+    read.dedup();
+    assert_eq!(wired, read, "a wire for every signal that is read");
+    assert_eq!(g.in_y.len(), n.n_in, "a row of bits for every input");
+    assert_eq!(g.out_y.len(), n.out.len(), "and for every output");
+  }
+}
+
+/// spec: visrule.word
+#[test]
+fn each_gate_is_lit_by_how_many_of_the_words_cells_give_a_one_and_a_band_that_moved_glows() {
+  let mut a = squares(egui::vec2(2560.0, 1440.0));
+  open(&mut a, VisId::Network);
+  place(&mut a, VisId::Network, 620.0, 120.0, VisId::Network.info().steps[1]);
+  let d = word_data(&mut a, 544, 300, 0);
+  let n = d.net.clone().unwrap();
+  let draw = a.visual_draws().into_iter().find(|v| v.id == VisId::Network).expect("drawn");
+  let pics = a.vis_pics();
+  let palette = ghl_ui::app::palette_of(&a.doc.rule);
+  let hdr = Light { lit: 3.0, peak: 5.0, fall: 0.1 };
+  let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), hdr, draw.got.as_ref().unwrap().at, &palette);
+  ghl_ui::compose::vis::draw(&mut pen, &draw);
+  let net = pen.net.expect("the network's mesh asked for");
+  // a gate's style: the chrome where it is one for no cell, else the warm colour at its band's
+  // strength, the band of how many of the 32 cells give a one (the engine's trace)
+  let hot = ghl_ui::compose::vis::rgba(ghl_ui::compose::theme::Ink::hot());
+  for j in 0..n.gates.len() {
+    let s = n.n_in + j;
+    let band = ghl_ui::compose::vis::net::band(d.trace[s]);
+    let (c, _) = net.styles[4 * s + 2];
+    if band == 0 {
+      assert_ne!(&c[..3], &hot[..3], "gate {s} one for no cell is not warm");
+    } else {
+      assert_eq!(&c[..3], &hot[..3]);
+      assert!((c[3] - [0.0, 0.45, 0.65, 0.85, 1.0][band]).abs() < 1e-6, "gate {s} at its band's strength");
+    }
+  }
+  // a generation on, a wire whose band moved glows (white at the peak), one that did not is not lit
+  a.apply(Command::act("run.step"));
+  let d2 = word_data(&mut a, 544, 300, 0);
+  let kept = a.visuals.kept.ages.clone();
+  let moved: Vec<usize> = (0..n.names.len()).filter(|&s| ghl_ui::compose::vis::net::band(d2.trace[s]) != ghl_ui::compose::vis::net::band(d.trace[s]) && d2.trace[s] != 0).collect();
+  assert!(!moved.is_empty(), "guard: some band moved in that step");
+  assert!(moved.iter().all(|&s| kept.nu[s]), "a band that moved glows");
+  let draw = a.visual_draws().into_iter().find(|v| v.id == VisId::Network).expect("drawn");
+  let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), hdr, draw.got.as_ref().unwrap().at, &palette);
+  ghl_ui::compose::vis::draw(&mut pen, &draw);
+  let net = pen.net.unwrap();
+  for s in 0..n.names.len() {
+    let (c, l) = net.styles[4 * s + 1];
+    if kept.nu[s] {
+      assert_eq!((c[0], l), (1.0, 5.0), "signal {s}: white at the peak");
+    } else {
+      assert_eq!(l, 1.0, "signal {s}: not lit");
+    }
+  }
+}
+
+/// A panel over the cells has them blurred under its plate: the words read on a haze, not on the
+/// pattern (the backdrop blur of every panel).
+#[test]
+fn a_panel_over_the_cells_has_them_blurred_under_it() {
+  use common::e2e::*;
+  let mut a = squares(egui::vec2(2560.0, 1440.0));
+  open(&mut a, VisId::Network);
+  place(&mut a, VisId::Network, 620.0, 120.0, VisId::Network.info().steps[1]);
+  assert_eq!(a.open_visuals(), vec![VisId::Network]);
+  wait(&mut a, Duration::from_secs(10), |a, _| a.visuals.got.contains_key(&Fetch::Word)).expect("the word's data");
+  pin(&mut a);
+  let (mut h, rs) = harness(a);
+  snapshot(&mut h, &rs, "backdrop_blur");
+}

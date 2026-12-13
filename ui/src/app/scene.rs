@@ -582,7 +582,7 @@ impl App {
       drawer_rules: self.settings.drawer.rules,
       drawer_sort: self.library.sort,
       drawer_ready: self.library_ready(),
-      buttons: PanelId::ALL.into_iter().filter(|&p| self.buttons_shown(p)).collect(),
+      buttons: PanelId::all().filter(|&p| self.buttons_shown(p)).collect(),
       chains: if self.settings.pointer_off { Vec::new() } else { self.chains() },
       seams: self.drag.as_ref().map(|d| d.seams.clone()).unwrap_or_default(),
       palette,
@@ -593,7 +593,9 @@ impl App {
       settings,
       moving: self.moving.as_ref().map(|m| m.0),
       linking: self.linking,
-      closed: self.layout.panels.iter().filter(|b| b.shown == Shown::Closed).map(|b| b.id).collect(),
+      // a visual is opened from the console's lamps, not from the closed panels' (it is closed
+      // until it is first asked for)
+      closed: self.layout.panels.iter().filter(|b| b.shown == Shown::Closed && !matches!(b.id, PanelId::Vis(_))).map(|b| b.id).collect(),
       clean: self.clean,
       key_shown: self.key_shown.as_ref().map(|(k, t)| (k.clone(), (1.0 - (self.now - t) / saver::KEY_SHOWN).clamp(0.0, 1.0) as f32)),
       saver_name: self.saver_name(),

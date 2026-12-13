@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 /// The top strip's height.
 pub const STRIP: f32 = 44.0;
+/// How far under the strip the board's top panels stand (Frames' 24).
+pub const TOP_MARGIN: f32 = 24.0;
 /// How near an edge comes before it snaps: nearer than this.
 pub const SNAP: f32 = 10.0;
 /// A panel's head: its icon, its name, and the five buttons at its right.
@@ -40,10 +42,18 @@ pub enum PanelId {
   Console,
   /// what the engines did: their trace, a line a record (`probe.log`)
   Log,
+  /// a visual of phase 4, a panel of its own (ui/spec.html, Visuals, in general)
+  Vis(crate::vis::VisId),
 }
 
 impl PanelId {
+  /// The panels that are not visuals.
   pub const ALL: [PanelId; 7] = [PanelId::Readout, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
+
+  /// Every panel: those that are not visuals, then the visuals in their drawings' order.
+  pub fn all() -> impl Iterator<Item = PanelId> {
+    PanelId::ALL.into_iter().chain(crate::vis::ALL.iter().map(|i| PanelId::Vis(i.id)))
+  }
 
   pub fn name(self) -> &'static str {
     match self {
@@ -54,6 +64,7 @@ impl PanelId {
       PanelId::Probe => "Under the cursor",
       PanelId::Console => "Overlays",
       PanelId::Log => "Log",
+      PanelId::Vis(v) => v.name(),
     }
   }
   pub fn icon(self) -> &'static str {
@@ -65,6 +76,8 @@ impl PanelId {
       PanelId::Probe => "crosshair-2-dot",
       PanelId::Console => "layers",
       PanelId::Log => "logs",
+      // (a visual's head wears its lamp's pictogram; this is for the lists that name panels)
+      PanelId::Vis(_) => "layers",
     }
   }
   /// Whether it has a head of the board's (the drawer): the readout has none, and the instruments
@@ -95,6 +108,7 @@ impl PanelId {
       PanelId::Probe => &PROBE,
       PanelId::Console => &CONSOLE,
       PanelId::Log => &LOG,
+      PanelId::Vis(v) => &v.info().steps,
     }
   }
   pub fn min_size(self) -> Vec2 {
@@ -113,6 +127,12 @@ impl PanelId {
       PanelId::Probe => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 522.0, w: 220.0, h: 210.0 },
       PanelId::Console => Place { ax: Side::Start, ay: Side::End, dx: 0.0, dy: 12.0, w: 296.0, h: 164.0 },
       PanelId::Log => Place { ax: Side::End, ay: Side::End, dx: 0.0, dy: 16.0, w: 560.0, h: 260.0 },
+      // a visual opened by name stands at the right under Frames, at its picture's step; a
+      // board places it where the board says
+      PanelId::Vis(v) => {
+        let s = v.info().steps[1];
+        Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: s.x, h: s.y }
+      }
     }
   }
   /// Whether it is on the board as shipped, or closed to its lamp: the instruments are opened by
@@ -214,10 +234,9 @@ pub struct Board {
 impl Default for Board {
   fn default() -> Self {
     Board {
-      panels: PanelId::ALL
-        .iter()
+      panels: PanelId::all()
         .enumerate()
-        .map(|(i, &id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, opened: i as u64 })
+        .map(|(i, id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, opened: i as u64 })
         .collect(),
       links: Vec::new(),
       called: None,
@@ -230,7 +249,7 @@ impl Board {
   /// did not have, in their shipped places and closed to their lamps (the console open).
   pub fn complete(&mut self) {
     let mut next = self.panels.iter().map(|p| p.opened).max().map_or(0, |m| m + 1);
-    for id in PanelId::ALL {
+    for id in PanelId::all() {
       if !self.panels.iter().any(|p| p.id == id) {
         let shown = if id == PanelId::Console { Shown::Open } else { Shown::Closed };
         self.panels.push(Panel { id, place: id.shipped(), shown, opened: next });
@@ -381,6 +400,9 @@ pub fn step_for(id: PanelId, size: Vec2) -> usize {
 /// The rectangle of a panel shown as `shown` with its place at `r`.
 fn shown_rect(id: PanelId, r: Rect, shown: Shown, under: Rect) -> Rect {
   match shown {
+    // a visual maximized stands where the board's top panels do, 24 under the strip (its drawings
+    // have it 1,372 tall on a window of 1,440)
+    Shown::Max if matches!(id, PanelId::Vis(_)) => Rect::from_min_max(pos2(under.min.x, under.min.y + TOP_MARGIN), under.max),
     Shown::Max => under,
     Shown::Min => {
       let h = if id.has_head() { HEAD } else { id.min_size().y };
@@ -475,7 +497,12 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str]) -> Lay
     if matches!(shown, Shown::Open | Shown::Min) {
       placed.push((p.id, r));
     }
-    let step = if shown == Shown::Max { p.id.steps().len() - 1 } else { step_for(p.id, r.size()) };
+    // maximized, a visual has a step of its own (its fourth: the numbers it is drawn from)
+    let step = match (shown, p.id) {
+      (Shown::Max, PanelId::Vis(_)) => 3,
+      (Shown::Max, _) => p.id.steps().len() - 1,
+      _ => step_for(p.id, r.size()),
+    };
     boxes.push(PanelBox { id: p.id, rect: r, shown, step });
   }
   boxes.sort_by_key(|b| b.id);
