@@ -90,6 +90,8 @@ impl FetchCost {
 pub struct Params {
   /// the cell whose word the word's visuals show (the cursor's, or a lock's)
   pub word: (i64, i64),
+  /// no cursor names the word: the word's visuals follow the busiest word in view ([`Lively`])
+  pub follow: bool,
   /// rows above and below the word, the most any open visual of the word draws
   pub up: usize,
   /// the gate picked (`visrule.gate`), a signal of the trace; none, the one picked for the rule
@@ -99,6 +101,11 @@ pub struct Params {
   pub area: Option<ghl::Rect>,
   /// whether the universe runs: the fetches are held to `FETCH_EVERY` only while it does
   pub running: bool,
+  /// the box of the live cells as the app last had it (`App::bbox`, asked off this thread a few
+  /// times a second): the visuals frame the same cells as the rest of the window, and the session's
+  /// thread asks nothing of the universe at every frame for it (a dense grid on the GPU answers the
+  /// box from its last epoch while it is wanted, but its first ask after a while is a census)
+  pub bbox: Option<ghl::Rect>,
 }
 
 /// One visual's data as they came with a frame.
@@ -162,6 +169,117 @@ pub struct Visuals {
   /// the table's block and its entries addressed (`visrule.table`), and as last handed on
   pub lut_kept: LutKept,
   pub lut_shared: Option<Arc<LutKept>>,
+  /// the word followed where no cursor names one, picked on the session's thread
+  pub lively: Arc<Mutex<Lively>>,
+}
+
+/// How long the word followed may stand still before another is picked.
+pub const STILL_FOR: std::time::Duration = std::time::Duration::from_secs(1);
+/// The least time between two reads of the cells in view for a pick.
+pub const PICK_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The word the visuals of the word follow where no cursor names one (none is placed until a
+/// click on the cells or the cell cursor's keys): of the cells in view read twice, a generation or
+/// more apart, the word whose cells changed most ([`busiest_word`]). It is kept while its cells
+/// change, and another is picked once it has stood still for [`STILL_FOR`]; until the universe has
+/// moved, the word with the most live cells. A universe where nothing in view changes keeps the
+/// one it has.
+#[derive(Default)]
+pub struct Lively {
+  /// the word followed: its leftmost cell
+  pub word: Option<(i64, i64)>,
+  /// when its cells last changed, and as they were then
+  since: Option<crate::work::Stamp>,
+  seen: Option<Vec<u8>>,
+  /// the cells in view read last, of their generation: what the next read is weighed against
+  base: Option<(ghl::Rect, u64, Vec<u8>)>,
+  /// a read in flight, and when the last was asked
+  pending: Option<(ghl::Later<Vec<u8>>, ghl::Rect)>,
+  asked: Option<crate::work::Stamp>,
+}
+
+impl Lively {
+  /// One frame's turn on the session's thread: a read that is in weighed against the one before,
+  /// another asked where a word is wanted (read at once where the universe stands, as no frame
+  /// comes to finish it); the word to follow now.
+  pub fn turn(&mut self, u: &ghl::Universe, bbox: Option<ghl::Rect>, view: &ghl::live::View, running: bool) -> Option<(i64, i64)> {
+    if let Some((r, rect)) = self.pending.take() {
+      if r.is_ready() || !running {
+        self.weigh(rect, r.generation(), r.wait());
+      } else {
+        self.pending = Some((r, rect));
+      }
+    }
+    let wanted = self.since.is_none_or(|s| s.elapsed() >= STILL_FOR);
+    let moved = self.base.as_ref().is_none_or(|b| b.1 != u.generation());
+    if wanted && moved && self.pending.is_none() && self.asked.is_none_or(|a| a.elapsed() >= PICK_EVERY) {
+      if let Some(rect) = view_rect(bbox, view) {
+        let r = u.read_later(rect);
+        self.asked = Some(crate::work::Stamp::now());
+        if running {
+          self.pending = Some((r, rect));
+        } else {
+          self.weigh(rect, r.generation(), r.wait());
+        }
+      }
+    }
+    self.word
+  }
+  /// The cells in view as a read found them, weighed against the read before.
+  fn weigh(&mut self, rect: ghl::Rect, generation: u64, cells: Vec<u8>) {
+    if let Some((brect, bgen, b)) = &self.base {
+      if *brect == rect && *bgen != generation {
+        if let Some(w) = busiest_word(rect, b, &cells) {
+          if self.word != Some(w) {
+            self.word = Some(w);
+            self.since = Some(crate::work::Stamp::now());
+            self.seen = None;
+          }
+        }
+      }
+    }
+    // none picked yet (the universe has stood since): the fullest word, nearest the middle
+    if self.word.is_none() {
+      self.word = busiest_word(rect, &vec![0; cells.len()], &cells);
+    }
+    self.base = Some((rect, generation, cells));
+  }
+  /// The word's cells as a fetch found them: where they changed, the word is lively still.
+  pub fn saw(&mut self, cells: &[u8]) {
+    if self.seen.as_deref() != Some(cells) {
+      if self.seen.is_some() {
+        self.since = Some(crate::work::Stamp::now());
+      }
+      self.seen = Some(cells.to_vec());
+    }
+  }
+}
+
+/// Of the cells of `rect` read twice (`a`, `b`: a row after another, `rect.x` and its width on
+/// the lattice of 32), the word whose cells differ most between the two: its leftmost cell; of
+/// words that differ as much, the one nearest the middle; none where no cell differs.
+pub fn busiest_word(rect: ghl::Rect, a: &[u8], b: &[u8]) -> Option<(i64, i64)> {
+  let (w, h) = (rect.w as usize, rect.h as usize);
+  if a.len() != w * h || b.len() != w * h {
+    return None;
+  }
+  let (cx, cy) = (rect.x as f64 + rect.w as f64 / 2.0, rect.y as f64 + rect.h as f64 / 2.0);
+  let mut best: Option<(usize, f64, (i64, i64))> = None;
+  for y in 0..h {
+    for wx in 0..w / 32 {
+      let o = y * w + wx * 32;
+      let n = (0..32).filter(|&i| a[o + i] != b[o + i]).count();
+      if n == 0 {
+        continue;
+      }
+      let at = (rect.x + (wx * 32) as i64, rect.y + y as i64);
+      let d = (at.0 as f64 + 16.0 - cx).powi(2) + (at.1 as f64 + 0.5 - cy).powi(2);
+      if best.is_none_or(|(bn, bd, _)| n > bn || (n == bn && d < bd)) {
+        best = Some((n, d, at));
+      }
+    }
+  }
+  best.map(|b| b.2)
 }
 
 /// A visual as the frames' thread draws it: its panel's rectangle and step, its data, and what
@@ -404,10 +522,11 @@ fn word_of(rule: &ghl::Rule, generation: u64, x0: i64, y: i64, up: usize, cells:
 pub const VIEW_CELLS: u64 = 1 << 21;
 
 /// The cells a visual of the cells in view reads (`Part::View`): the view within the pattern's box
-/// grown by 64 free cells on the lattice of 64 (the frame the drawings show, `ui/tools/visdump`), in
-/// whole words; at most [`VIEW_CELLS`], about the view's middle. None where nothing lies in view.
-pub fn view_rect(u: &ghl::Universe, view: &ghl::live::View) -> Option<ghl::Rect> {
-  let b = u.bounding_box()?;
+/// (`bbox`, the box of the live cells) grown by 64 free cells on the lattice of 64 (the frame the
+/// drawings show, `ui/tools/visdump`), in whole words; at most [`VIEW_CELLS`], about the view's
+/// middle. None where nothing lies in view.
+pub fn view_rect(bbox: Option<ghl::Rect>, view: &ghl::live::View) -> Option<ghl::Rect> {
+  let b = bbox?;
   let lat = |v: i64, up: bool| if up { (v + 63).div_euclid(64) * 64 } else { v.div_euclid(64) * 64 };
   let (fx0, fy0) = (lat(b.x - 64, false), lat(b.y - 64, false));
   let (fx1, fy1) = (lat(b.x + b.w as i64 + 64, true), lat(b.y + b.h as i64 + 64, true));
@@ -697,6 +816,16 @@ pub fn eval_view(job: &ViewJob, threads: usize, nets: &Mutex<Option<(String, Arc
   d.gate = g;
   d.ones = ones;
   d.counts = counts;
+  d.by_state = vec![(0, 0); 256];
+  for r in 0..h {
+    for i in 0..w {
+      let s = d.cells[r * w + i] as usize;
+      let one = d.one(i, r) as u64;
+      d.by_state[s].0 += 1;
+      d.by_state[s].1 += one;
+    }
+  }
+  d.live = d.by_state[1..].iter().map(|b| b.0).sum();
   d.took = t0.elapsed().as_secs_f64();
   d
 }
@@ -725,29 +854,38 @@ impl App {
       match f {
         Fetch::Word => {
           let nets = self.visuals.nets.clone();
+          let lively = self.visuals.lively.clone();
           // a read in flight, and what the last asked was of: the data are handed on until new
           // ones are in, asked for where the word moved, or the generation did (at most every
           // `FETCH_EVERY` while the run moves)
           let state = Mutex::new((None::<(WordRead, ((i64, i64), usize))>, None::<(u64, ((i64, i64), usize), crate::work::Stamp)>, None::<Arc<dyn Any + Send + Sync>>));
-          v.push(Overlay::Custom(Arc::new(move |u, _view| {
+          v.push(Overlay::Custom(Arc::new(move |u, view| {
             let p = params.lock().expect("lock poisoned").clone();
-            let (g, here) = (u.generation(), (p.word, p.up));
+            // the cursor's word, or where none is placed, the busiest word in view
+            let word = if p.follow { lively.lock().expect("lock poisoned").turn(u, p.bbox, view, p.running).unwrap_or(p.word) } else { p.word };
+            let (g, here) = (u.generation(), (word, p.up));
             let mut st = state.lock().expect("lock poisoned");
             let (pending, asked, last) = &mut *st;
+            let took = |d: WordData| {
+              if p.follow {
+                lively.lock().expect("lock poisoned").saw(&d.now);
+              }
+              Arc::new(d) as Arc<dyn Any + Send + Sync>
+            };
             // the read asked at an earlier cut, where it is in (the universe standing, at once)
             if let Some((r, k)) = pending.take() {
               if r.ready() || !p.running {
-                *last = Some(Arc::new(r.finish(&nets)));
+                *last = Some(took(r.finish(&nets)));
               } else {
                 *pending = Some((r, k));
               }
             }
             if pending.is_none() && due(asked.as_ref().map(|(ag, ak, at)| (*ag != g, *ak != here, *at)), p.running) {
-              let r = WordRead::ask(u, p.word.0, p.word.1, p.up);
+              let r = WordRead::ask(u, word.0, word.1, p.up);
               if p.running {
                 *pending = Some((r, here));
               } else {
-                *last = Some(Arc::new(r.finish(&nets)));
+                *last = Some(took(r.finish(&nets)));
               }
               *asked = Some((g, here, crate::work::Stamp::now()));
             }
@@ -759,7 +897,7 @@ impl App {
           let state = Mutex::new((None::<ViewRead>, None::<(u64, Option<ghl::Rect>, crate::work::Stamp)>));
           v.push(Overlay::Custom(Arc::new(move |u, view| {
             let p = params.lock().expect("lock poisoned").clone();
-            let (g, r) = (u.generation(), p.area.or_else(|| view_rect(u, view)));
+            let (g, r) = (u.generation(), p.area.or_else(|| view_rect(p.bbox, view)));
             let mut st = state.lock().expect("lock poisoned");
             let (pending, asked) = &mut *st;
             // the cells read at an earlier cut go to the thread beside the run, where they are in;
@@ -792,12 +930,14 @@ impl App {
         }
         Fetch::View => {
           let Some(aside) = self.visuals.view_aside.clone() else { continue };
+          let lively = self.visuals.lively.clone();
           type Key = (Option<ghl::Rect>, (i64, i64), Option<usize>);
           let state = Mutex::new((None::<(ViewRead, Key)>, None::<(u64, Key, crate::work::Stamp)>));
           v.push(Overlay::Custom(Arc::new(move |u, view| {
             let p = params.lock().expect("lock poisoned").clone();
             let g = u.generation();
-            let here: Key = (p.area.or_else(|| view_rect(u, view)), p.word, p.gate);
+            let word = if p.follow { lively.lock().expect("lock poisoned").word.unwrap_or(p.word) } else { p.word };
+            let here: Key = (p.area.or_else(|| view_rect(p.bbox, view)), word, p.gate);
             let mut st = state.lock().expect("lock poisoned");
             let (pending, asked) = &mut *st;
             let give = |c: Option<Arc<ViewCells>>, g: u64, k: Key| aside.give(ViewJob { generation: c.as_ref().map_or(g, |c| c.generation), cells: c, word: k.1, gate: k.2 });
@@ -867,7 +1007,10 @@ impl App {
       (p.gate, p.area)
     };
     let running = self.session.status().running;
-    let want = Params { word, up, gate, area, running };
+    let bbox = self.bbox.and_then(|(b, _)| b);
+    // until a cursor is placed (a click on the cells, the cell cursor's keys), the busiest word
+    let follow = self.under_cursor.is_none();
+    let want = Params { word, follow, up, gate, area, running, bbox };
     let changed = {
       let mut g = self.visuals.params.lock().expect("lock poisoned");
       let changed = *g != want;

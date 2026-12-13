@@ -25,6 +25,14 @@ pub struct Params {
   pub right: f32,
 }
 
+impl Params {
+  /// The layout `s` times as large (a maximized network in less room than its drawing's): its
+  /// foot kept, which holds the levels' numbers under the graph.
+  pub fn scaled(self, s: f32) -> Params {
+    Params { w: self.w * s, h: self.h * s, u: self.u * s, q: self.q * s, head: self.head * s, foot: self.foot, mx: self.mx * s, right: self.right * s }
+  }
+}
+
 /// The layouts of steps 2, 3 and 4.
 pub const LAYOUTS: [Params; 3] = [
   Params { w: 756.0, h: 170.0, u: 0.62, q: 3.0, head: 30.0, foot: 10.0, mx: 44.0, right: 10.0 },
@@ -55,19 +63,56 @@ pub struct Geo {
   pub depth: usize,
 }
 
-/// A network's layout at a step, made once a rule and a step.
-pub fn geo(net: &NetInfo, rule: &str, key: usize) -> Arc<Geo> {
-  type Layouts = HashMap<(String, usize, usize), Arc<Geo>>;
+/// A network's layout at a step, `scale` times its drawing's size, made once a rule, a step and a
+/// size (the sizes other than the drawings' are forgotten when many have been made: a window
+/// resized makes one a size it passes through).
+pub fn geo(net: &NetInfo, rule: &str, key: usize, scale: f32) -> Arc<Geo> {
+  type Layouts = HashMap<(String, usize, usize, u32), Arc<Geo>>;
   static CACHE: Mutex<Option<Layouts>> = Mutex::new(None);
-  let id = (rule.to_string(), key, net.gates.len());
+  let id = (rule.to_string(), key, net.gates.len(), scale.to_bits());
   let mut c = CACHE.lock().expect("lock poisoned");
   let map = c.get_or_insert_with(HashMap::new);
   if let Some(g) = map.get(&id) {
     return g.clone();
   }
-  let g = Arc::new(lay_out(net, LAYOUTS[key]));
+  if map.len() > 24 {
+    map.retain(|k, _| k.3 == 1.0f32.to_bits());
+  }
+  // a size other than the drawing's: the drawing's layout, moved (laying it out again takes a
+  // tenth of a second, and a window resized passes through many sizes)
+  let g = if scale == 1.0 {
+    Arc::new(lay_out(net, LAYOUTS[key]))
+  } else {
+    let base = map.entry((rule.to_string(), key, net.gates.len(), 1.0f32.to_bits())).or_insert_with(|| Arc::new(lay_out(net, LAYOUTS[key]))).clone();
+    Arc::new(base.scaled(scale))
+  };
   map.insert(id, g.clone());
   g
+}
+
+impl Geo {
+  /// The layout `s` times as large as laid out: across, `s` times; down, so that the graph ends
+  /// where the scaled layout's foot begins, the foot (the levels' numbers) kept as high as it was.
+  fn scaled(&self, s: f32) -> Geo {
+    let Some(p) = self.p else { return self.clone() };
+    let q = p.scaled(s);
+    let sy = (q.h - q.foot) / (p.h - p.foot);
+    let at = |(x, y): (f32, f32)| (x * s, y * sy);
+    Geo {
+      p: Some(q),
+      pos: self.pos.iter().map(|&v| at(v)).collect(),
+      in_y: self.in_y.iter().map(|&y| y * sy).collect(),
+      out_y: self.out_y.iter().map(|&y| y * sy).collect(),
+      wires: self.wires.iter().map(|&(w, a, b)| (w, at(a), at(b))).collect(),
+      mx: self.mx * s,
+      ox: self.ox * s,
+      gx0: self.gx0 * s,
+      gx1: self.gx1 * s,
+      bottom: self.bottom * sy,
+      level: self.level.clone(),
+      depth: self.depth,
+    }
+  }
 }
 
 /// The layout itself, as `pack_net` makes it: the inputs in rows a neighbour a group, the outputs'

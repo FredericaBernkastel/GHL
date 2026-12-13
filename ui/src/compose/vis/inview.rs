@@ -34,24 +34,33 @@ fn map_key(got: &Got, part: (i64, i64, usize, usize), scale: f32) -> u64 {
   h.finish()
 }
 
-/// The colour of a cell of the gate's map (`map` of rule.js), sRGB with its alpha: the warm colour
-/// where the gate is one, its state's colour at 0.42 otherwise, clear where it is empty.
-fn gate_pixel(d: &ViewData, palette: &[[u8; 4]], hot: [u8; 3], cx: i64, cy: i64) -> Option<[u8; 3]> {
-  let (i, r) = (cx - d.x, cy - d.y);
-  if i < 0 || r < 0 || i >= d.w as i64 || r >= d.h as i64 {
-    return None;
+/// The colours of a row of the gate's map (`map` of rule.js), `out.len()` cells from `x0` on row
+/// `cy`, sRGB: the warm colour where the gate is one, its state's colour at 0.42 otherwise (`dim`,
+/// the drawings' `V.abgr` of a fraction: its whole part), clear where it is empty or not read.
+fn gate_row(d: &ViewData, dim: &[[u8; 3]], hot: [u8; 3], x0: i64, cy: i64, out: &mut [Option<[u8; 3]>]) {
+  out.fill(None);
+  let r = cy - d.y;
+  if r < 0 || r >= d.h as i64 {
+    return;
   }
-  let (i, r) = (i as usize, r as usize);
-  if d.one(i, r) {
-    return Some(hot);
+  let (r, nw) = (r as usize, d.w / 32);
+  let cells = &d.cells[r * d.w..(r + 1) * d.w];
+  let ones = d.ones.get(r * nw..(r + 1) * nw).unwrap_or(&[]);
+  for (i, o) in out.iter_mut().enumerate() {
+    let ci = x0 + i as i64 - d.x;
+    if ci < 0 || ci >= d.w as i64 {
+      continue;
+    }
+    let ci = ci as usize;
+    *o = if ones.get(ci / 32).is_some_and(|v| v >> (ci % 32) & 1 == 1) {
+      Some(hot)
+    } else {
+      match cells[ci] {
+        0 => None,
+        s => Some(dim[s as usize]),
+      }
+    };
   }
-  let s = d.cells[r * d.w + i];
-  if s == 0 {
-    return None;
-  }
-  let c = palette.get(s as usize).copied().unwrap_or([255; 4]);
-  // (the drawings' `V.abgr` of a fraction: its whole part)
-  Some([0, 1, 2].map(|k| (c[k] as f32 * 0.42) as u8))
 }
 
 /// The cells `w × h` from `(x0, y0)` (in cells of the universe) as the gate's map at `(x, y)`, a
@@ -60,31 +69,43 @@ fn gate_pixel(d: &ViewData, palette: &[[u8; 4]], hot: [u8; 3], cx: i64, cy: i64)
 /// the gate is one there.
 #[allow(clippy::too_many_arguments)]
 fn gate_map(pen: &mut Pen, d: &ViewData, before: Option<&ViewData>, got: &Got, (x0, y0, w, h): (i64, i64, usize, usize), x: f32, y: f32, scale: f32, since: f64) -> u64 {
-  let mut ones = 0u64;
-  for r in 0..h as i64 {
-    for i in 0..w as i64 {
-      let (ci, cr) = (x0 + i - d.x, y0 + r - d.y);
-      if ci >= 0 && cr >= 0 && (ci as usize) < d.w && (cr as usize) < d.h && d.one(ci as usize, cr as usize) {
-        ones += 1;
+  // (the whole frame's, counted a word at a time)
+  let ones = if (x0, y0, w, h) == (d.x, d.y, d.w, d.h) {
+    d.count()
+  } else {
+    let mut ones = 0u64;
+    for r in 0..h as i64 {
+      for i in 0..w as i64 {
+        let (ci, cr) = (x0 + i - d.x, y0 + r - d.y);
+        if ci >= 0 && cr >= 0 && (ci as usize) < d.w && (cr as usize) < d.h && d.one(ci as usize, cr as usize) {
+          ones += 1;
+        }
       }
     }
-  }
-  let palette = pen.palette;
+    ones
+  };
+  // (each state's colour at 0.42 once, not a pixel at a time)
+  let dim: Vec<[u8; 3]> = (0..256).map(|s| pen.palette.get(s).map_or([255; 3], |c| [0, 1, 2].map(|k| (c[k] as f32 * 0.42) as u8))).collect();
   let hot = Ink::hot();
   let hot = [hot.r(), hot.g(), hot.b()];
   let key = map_key(got, (x0, y0, w, h), scale);
   pen.map(key, w as u32, h as u32, x, y, scale, since, |px| {
+    let (mut now_row, mut was_row) = (vec![None; w], vec![None; w]);
     for r in 0..h {
+      let cy = y0 + r as i64;
+      gate_row(d, &dim, hot, x0, cy, &mut now_row);
+      if let Some(b) = before {
+        gate_row(b, &dim, hot, x0, cy, &mut was_row);
+      }
+      // the word under the cursor at the peak; a pixel that changed, and is drawn, flashes
+      let (wa, wb) = if cy == d.word.1 { ((d.word.0 - x0).clamp(0, w as i64) as usize, (d.word.0 + 32 - x0).clamp(0, w as i64) as usize) } else { (0, 0) };
+      let has_before = before.is_some();
       for i in 0..w {
-        let (cx, cy) = (x0 + i as i64, y0 + r as i64);
-        let now = gate_pixel(d, palette, hot, cx, cy);
-        let was = before.map(|b| gate_pixel(b, palette, hot, cx, cy));
-        // the word under the cursor at the peak; a pixel that changed, and is drawn, flashes
-        let word = cy == d.word.1 && (d.word.0..d.word.0 + 32).contains(&cx);
-        let flash = now.is_some() && was.is_some_and(|w| w != now);
+        let (now, was) = (now_row[i], was_row[i]);
+        let flash = now.is_some() && has_before && was != now;
         let c = now.unwrap_or([0, 0, 0]);
         let o = (r * w + i) * 4;
-        px[o..o + 4].copy_from_slice(&[c[0], c[1], c[2], map_code(if word { 2 } else { 0 }, flash)]);
+        px[o..o + 4].copy_from_slice(&[c[0], c[1], c[2], map_code(if i >= wa && i < wb { 2 } else { 0 }, flash)]);
       }
     }
   });
@@ -155,36 +176,45 @@ pub fn gate(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
 fn gate_max(pen: &mut Pen, b: Rect, d: &ViewData, before: Option<&ViewData>, got: &Got, since: f64) {
   let Some(n) = d.net.clone() else { return };
   let (x, y) = (b.min.x, b.min.y);
-  let (lw, rw, gap) = (300.0, 340.0, 36.0);
-  let mx = x + lw + gap;
-  let rx = b.max.x - rw;
+  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+  let (lw, rw, rx) = (parts.left.width(), parts.right.width(), parts.right.min.x);
   let g = d.gate;
   let (op, a, bb) = g.checked_sub(n.n_in).and_then(|j| n.gates.get(j)).copied().unwrap_or((0, usize::MAX, usize::MAX));
   let nm = |s: usize| n.names.get(s).cloned().unwrap_or_default();
-  // the middle: the frame, two pixels a cell
-  gate_map(pen, d, before, got, (d.x, d.y, d.w, d.h), mx, y, 2.0, since);
-  let ky = y + 2.0 * d.h as f32 + 18.0;
-  pen.keys(&keys(), mx, ky);
-  let c = format!("the frame: x {} to {}, y {} to {} · two pixels a cell", d.x, d.x + d.w as i64 - 1, d.y, d.y + d.h as i64 - 1);
+  // the middle: the frame at the most pixels a cell that fit, of two, one, a half and a quarter
+  // (whole pixels, or whole cells a pixel); the keys under it, and what it shows beside them or,
+  // where both do not fit, under them
+  pen.part(super::Part::Middle);
+  let ks = keys();
+  let kw = pen.keys_width(&ks);
+  let scales = [2.0f32, 1.0, 0.5, 0.25];
+  let words = |s: f32| match s {
+    2.0 => "two pixels a cell",
+    1.0 => "a pixel a cell",
+    0.5 => "two cells a pixel",
+    _ => "four cells a pixel",
+  };
+  let says = |s: f32| format!("the frame: x {} to {}, y {} to {} · {}", d.x, d.x + d.w as i64 - 1, d.y, d.y + d.h as i64 - 1, words(s));
+  let one_line = |s: f32| kw + 24.0 + pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &says(s)) <= (d.w as f32 * s).max(kw);
+  let size = |s: f32| egui::vec2((d.w as f32 * s).ceil(), (d.h as f32 * s).ceil() + 18.0 + if one_line(s) { CAP_LINE } else { 2.0 * CAP_LINE + 6.0 });
+  let sc = super::fitting(&scales, parts.mid.size(), size);
+  let (mw, on_one) = (size(sc).x, one_line(sc));
+  let mx = parts.centre(mw);
+  gate_map(pen, d, before, got, (d.x, d.y, d.w, d.h), mx, y, sc, since);
+  let ky = y + (d.h as f32 * sc).ceil() + 18.0;
+  pen.keys(&ks, mx, ky);
+  let c = says(sc);
   let cw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &c);
-  pen.cap(&c, mx + 2.0 * d.w as f32 - cw, ky, Ink::ink2());
-  // the left: the gate, and this generation's counts
-  let mut by = [(0u64, 0u64); 256];
-  let (mut live, mut one) = (0u64, 0u64);
-  for r in 0..d.h {
-    for i in 0..d.w {
-      let s = d.cells[r * d.w + i];
-      if s != 0 {
-        live += 1;
-      }
-      by[s as usize].0 += 1;
-      if d.one(i, r) {
-        by[s as usize].1 += 1;
-        one += 1;
-      }
-    }
+  if on_one {
+    pen.cap(&c, mx + mw - cw, ky, Ink::ink2());
+  } else {
+    pen.cap(&c, mx, ky + CAP_LINE + 6.0, Ink::ink2());
   }
+  // the left: the gate, and this generation's counts (worked out with the data)
+  let by = &d.by_state;
+  let (live, one) = (d.live, d.count());
   let uses = n.gates.iter().filter(|q| q.1 == g || q.2 == g).count();
+  pen.part(super::Part::Left);
   let mut ly = y;
   ly += pen.h("The gate", x, ly, lw) + 5.0;
   let of = if op == 0 { nm(a) } else { format!("{}, {}", nm(a), nm(bb)) };
@@ -208,11 +238,12 @@ fn gate_max(pen: &mut Pen, b: Rect, d: &ViewData, before: Option<&ViewData>, got
   }
   ly += 18.0;
   ly += pen.h("By the cell's state", x, ly, lw) + 8.0;
-  let mut states: Vec<usize> = (0..256).filter(|&s| by[s].1 > 0).collect();
+  let mut states: Vec<usize> = (0..by.len()).filter(|&s| by[s].1 > 0).collect();
   states.sort_by_key(|&s| std::cmp::Reverse(by[s].1));
   let rows: Vec<Vec<Td>> = states.iter().take(20).map(|&s| vec![Td::num(s.to_string()), Td::num(group(by[s].0)), Td::num(group(by[s].1))]).collect();
   pen.table(&["state", "cells", "where the gate is one"], &rows, x, ly, lw);
   // the right: the terms
+  pen.part(super::Part::Right);
   pen.terms(&[super::rule::GATE, super::rule::NETWORK, super::rule::LEVEL, super::rule::WORD, IN_VIEW], rx, y, rw);
 }
 
@@ -226,14 +257,15 @@ const SHARE: (&str, &str) = (
 );
 
 /// The network lit by the shares of the cells in view, at layout `key`.
-fn share_picture(pen: &mut Pen, d: &ViewData, got: &Got, key: usize, x: f32, y: f32, since: f64) {
+#[allow(clippy::too_many_arguments, reason = "the network, its layout and its place")]
+fn share_picture(pen: &mut Pen, d: &ViewData, got: &Got, key: usize, scale: f32, x: f32, y: f32, since: f64) {
   let Some(info) = d.net.clone() else { return };
   let n = (d.w * d.h).max(1) as f64;
   let shares: Vec<f32> = d.counts.iter().map(|&c| (c as f64 / n) as f32).collect();
   let ages = got.derived.as_ref().and_then(|a| a.downcast_ref::<super::net::Ages>()).filter(|a| a.at == (d.x, d.y));
   let band = |s: usize| super::net::share_band(shares.get(s).copied().unwrap_or(0.0) as f64);
   let nu = |s: usize| ages.is_some_and(|a| a.nu.get(s).copied().unwrap_or(false));
-  super::rule::draw_net(pen, &info, &info.rule, key, x, y, since, &band, &nu, super::rule::Side::Shares(&shares), None);
+  super::rule::draw_net(pen, &info, &info.rule, key, scale, x, y, since, &band, &nu, super::rule::Side::Shares(&shares), None);
 }
 
 /// `visrule.share`: the network, each wire lit by the share of the cells in view for which it
@@ -263,7 +295,7 @@ pub fn share(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       pen.meter(&hist, most, b.max.x - 100.0, y, 100.0, h, 20.0, 1.0, false);
     }
     1 => {
-      share_picture(pen, d, got, 0, x, y, since);
+      share_picture(pen, d, got, 0, 1.0, x, y, since);
       let ly = y + 170.0 + 8.0;
       pen.cap(&format!("lit by the share of the {} cells in view for which a wire carries a one", group(cells)), x, ly, Ink::ink2());
       let r = "bars: the share for each input, left, and each output, right";
@@ -271,7 +303,7 @@ pub fn share(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       pen.cap(r, b.max.x - rw, ly, Ink::ink3());
     }
     2 => {
-      share_picture(pen, d, got, 1, x, y, since);
+      share_picture(pen, d, got, 1, 1.0, x, y, since);
       let ly = y + 268.0 + 10.0;
       pen.cap(
         &format!("{carried} of {ns} wires carry a one for a cell in view · lit by the share of the {} cells in view; bars: the share for each input and output", group(cells)),
@@ -292,10 +324,8 @@ pub fn share(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
 fn share_max(pen: &mut Pen, b: Rect, d: &ViewData, got: &Got, since: f64, hist: &[f64; 5], most: f64) {
   let Some(n) = d.net.clone() else { return };
   let (x, y) = (b.min.x, b.min.y);
-  let (lw, rw, gap) = (300.0, 340.0, 36.0);
-  let mx = x + lw + gap;
-  let rx = b.max.x - rw;
-  let mw = rx - gap - mx;
+  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+  let (lw, rw, rx) = (parts.left.width(), parts.right.width(), parts.right.min.x);
   let cells = (d.w * d.h) as u64;
   let live = d.cells.iter().filter(|&&s| s != 0).count() as u64;
   let share = |c: u64| c as f64 / cells.max(1) as f64;
@@ -303,6 +333,7 @@ fn share_max(pen: &mut Pen, b: Rect, d: &ViewData, got: &Got, since: f64, hist: 
   let half = d.counts.iter().filter(|&&c| share(c) > 0.5).count();
   let mean: f64 = d.counts.iter().map(|&c| share(c)).sum::<f64>() / d.counts.len().max(1) as f64;
   // the left
+  pen.part(super::Part::Left);
   let mut ly = y;
   ly += pen.h("In view", x, ly, lw) + 5.0;
   for (nm, v) in [("generation fetched", group(got.generation)), ("cells", group(cells)), ("live cells", group(live))] {
@@ -326,23 +357,40 @@ fn share_max(pen: &mut Pen, b: Rect, d: &ViewData, got: &Got, since: f64, hist: 
   ly += 90.0 + 8.0;
   pen.cap(&SHARE_LIT.join(" · "), x, ly, Ink::ink3());
   pen.cap(&hist.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" · "), x, ly + CAP_LINE + 8.0, Ink::ink2());
-  // the middle: its caption, the network, the kinds and the bands
-  pen.cap("a wire is lit by the share of the cells in view for which it carries a one · bars: that share for each input, left, and each output, right", mx, y, Ink::ink2());
-  let py = y + CAP_LINE + 18.0;
-  share_picture(pen, d, got, 2, mx, py, since);
-  let ky = py + 1040.0 + 18.0;
+  // the middle: its caption, the network laid out for the room it has (the drawing's 1,780 ×
+  // 1,040 at most), the bands' keys at the left and the kinds at the right, the kinds under them
+  // where both do not fit
+  pen.part(super::Part::Middle);
+  let cap = "a wire is lit by the share of the cells in view for which it carries a one · bars: that share for each input, left, and each output, right";
+  let p = super::net::LAYOUTS[2];
+  let keys = super::rule::lit_keys(&SHARE_LIT);
+  let (bw, kw) = (pen.keys_width(&keys), super::rule::kind_keys_width(pen, &n));
+  let caps = |w: f32| pen.wrap(FaceId::VisCap, FaceId::VisCapNum, cap, w).len().max(1) as f32;
+  let under = |w: f32| 18.0 + if bw + 24.0 + kw <= w { CAP_LINE } else { 2.0 * CAP_LINE + 6.0 };
+  let fit = |w: f32| ((parts.mid.width() / p.w).min((parts.mid.height() - caps(w) * CAP_LINE - 18.0 - under(w)) / p.h)).min(1.0);
+  // (the caption's lines and the keys' rows as they would be at the width the room allows)
+  let scale = fit((p.w * fit(parts.mid.width())).floor());
+  let mw = (p.w * scale).floor();
+  let mx = parts.centre(mw);
+  let mut cy = y;
+  for l in pen.wrap(FaceId::VisCap, FaceId::VisCapNum, cap, mw) {
+    pen.cap(&l, mx, cy, Ink::ink2());
+    cy += CAP_LINE;
+  }
+  let py = cy + 18.0;
+  share_picture(pen, d, got, 2, scale, mx, py, since);
+  let ky = py + (p.h * scale).floor() + 18.0;
+  pen.keys(&keys, mx, ky);
+  let kinds_y = if bw + 24.0 + kw <= mw { ky } else { ky + CAP_LINE + 6.0 };
   let mut extra = Vec::new();
   let mut styles = Vec::new();
-  let kw = super::rule::kind_keys(pen, &n, mx + mw, ky, &mut extra, &mut styles);
+  super::rule::kind_keys(pen, &n, mx + mw, kinds_y, &mut extra, &mut styles);
   if let Some(nr) = pen.net.as_mut() {
     nr.extra.extend(extra);
     nr.styles.extend(styles);
   }
-  let keys = super::rule::lit_keys(&SHARE_LIT);
-  let lw2 = pen.keys_width(&keys);
-  let _ = kw;
-  pen.keys(&keys, mx + mw - lw2, ky);
   // the right: the terms, and the gates one least often
+  pen.part(super::Part::Right);
   let th = pen.terms(&[super::rule::NETWORK, super::rule::GATE, SHARE, super::rule::LEVEL], rx, y, rw);
   let ty = y + th + 18.0;
   let hy = ty + pen.h("The gates that are one least often, and are one at all", rx, ty, rw) + 8.0;

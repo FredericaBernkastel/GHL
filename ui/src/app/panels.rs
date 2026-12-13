@@ -1,10 +1,10 @@
-//! Panels (ui/spec.html, Anatomy of the window: A panel; Snapping, and groups): moved and sized
-//! by the pointer or by keys, snapped, linked into groups, minimized, maximized, closed,
-//! undocked, and set up in the settings window.
+//! Panels (ui/spec.html, Anatomy of the window: A panel; Snapping, and groups): what the
+//! chrome's grips, edges, buttons, chains and lamps ask of the board, and the panel keys. The
+//! board's own operations are [`crate::board`]'s, and a drag's arithmetic [`crate::gesture`]'s;
+//! here they are applied, the layout made again, and the focus kept.
 
-use super::pages::{Field, Section, Value};
 use super::*;
-use crate::layout::Place;
+use crate::{gesture::Snapping, layout::PanelBox};
 
 /// A key move: ten points a press, one with Shift.
 const KEY_STEP: f32 = 10.0;
@@ -18,7 +18,13 @@ impl App {
     }
   }
 
+  /// A panel as the layout draws it, if it is in its place on screen (open, or minimized).
+  fn in_place(&self, id: PanelId) -> Option<&PanelBox> {
+    self.layout.panel(id).filter(|b| b.shown.in_place())
+  }
+
   pub(super) fn panel_action(&mut self, a: &str, arg: Arg) -> bool {
+    let _ = arg;
     let Some(id) = self.focused_panel() else {
       let label = self.keymap.row(a).map_or(a.to_string(), |r| r.label.clone());
       self.refuse(Refusal::NoPanel { asked: format!("Not done: {}", label.to_lowercase()) });
@@ -31,38 +37,58 @@ impl App {
       "panel.undock" => self.toggle_shown(id, Shown::Undocked),
       "panel.close" => self.close_panel(id),
       "panel.move" => {
-        self.moving = Some((id, self.settings.board.clone()));
+        // in hand until Enter keeps it or Esc puts it back; a panel not in its place has none
+        if self.in_place(id).is_some() {
+          self.settings.board.raise(id);
+          self.relayout();
+          self.moving = Some((id, self.settings.board.clone()));
+        }
       }
-      "panel.link" => {
-        self.linking = true;
-      }
+      "panel.link" => self.linking = true,
       _ => return false,
     }
-    let _ = arg;
     self.chrome_dirty = true;
     true
   }
 
-  /// Min, Max or Undocked, or back to its place.
+  /// Minimized, maximized or undocked, or back to its place.
   fn toggle_shown(&mut self, id: PanelId, s: Shown) {
-    let p = self.settings.board.panel_mut(id);
-    p.shown = if p.shown == s { Shown::Open } else { s };
-    if p.shown == Shown::Open {
-      self.opened_count += 1;
-      let n = self.opened_count + 100;
-      self.settings.board.panel_mut(id).opened = n;
-    }
+    self.end_gesture_on(id);
+    self.settings.board.toggle(id, s);
     self.relayout();
+    self.keep_touching_links();
+  }
+
+  /// A link holds while its two panels touch: one that comes back to its place (opened, put
+  /// back from maximized or undocked) where the group has moved away from it is no longer
+  /// linked. A minimized panel touches by its place, not by its head.
+  fn keep_touching_links(&mut self) {
+    let (size, board) = (self.size, &self.settings.board);
+    let under = egui::Rect::from_min_max(pos2(0.0, layout::STRIP), pos2(size.x, size.y));
+    let apart: Vec<(PanelId, PanelId)> = board
+      .links
+      .iter()
+      .copied()
+      .filter(|&(a, b)| board.panel(a).shown.in_place() && board.panel(b).shown.in_place())
+      .filter(|&(a, b)| layout::touching(layout::in_place(board, a, size, under), layout::in_place(board, b, size, under)).is_none())
+      .collect();
+    if !apart.is_empty() {
+      for (a, b) in apart {
+        self.settings.board.set_link(a, b, false);
+      }
+      self.relayout();
+    }
   }
 
   fn close_panel(&mut self, id: PanelId) {
+    self.end_gesture_on(id);
     if self.layout.small && self.settings.board.called == Some(id) {
       // over a small window, closed to its lamp: the board keeps it open for the larger window
       self.settings.board.called = None;
       self.relayout();
       return;
     }
-    self.settings.board.panel_mut(id).shown = Shown::Closed;
+    self.settings.board.close(id);
     if self.focus == Focus::Panel(id) {
       self.focus = Focus::Universe;
     }
@@ -72,21 +98,15 @@ impl App {
     self.relayout();
   }
 
-  /// Open a panel where it was (its lamp, its menu row, the palette).
+  /// Open a panel where it was, in front (its lamp, its menu row, the palette, its key).
   pub(super) fn open_panel(&mut self, id: PanelId) {
-    self.opened_count += 1;
-    let n = self.opened_count + 100;
-    let p = self.settings.board.panel_mut(id);
-    if matches!(p.shown, Shown::Closed | Shown::Min) {
-      p.shown = Shown::Open;
-    }
-    p.opened = n;
+    self.settings.board.open(id);
     // over a small window it is the one panel open there
     self.settings.board.called = Some(id);
     self.relayout();
+    self.keep_touching_links();
   }
 
-  /// The drawer's key and grip: away, or back with its folders as they were.
   /// A panel opened where it was, or closed to its lamp if it is open: the key of an instrument.
   pub(super) fn toggle_panel(&mut self, id: PanelId) {
     match self.settings.board.panel(id).shown {
@@ -95,33 +115,23 @@ impl App {
     }
   }
 
+  /// The drawer's key and grip: away, or back with its folders as they were.
   pub(super) fn toggle_drawer(&mut self) {
-    let shown = self.settings.board.panel(PanelId::Drawer).shown;
-    if matches!(shown, Shown::Open | Shown::Max | Shown::Min) && self.layout.panel(PanelId::Drawer).is_some_and(|b| b.shown != Shown::Closed) {
+    if self.layout.panel(PanelId::Drawer).is_some_and(|b| b.shown.on_screen()) {
       self.close_panel(PanelId::Drawer);
     } else {
       self.open_panel(PanelId::Drawer);
     }
   }
 
-  fn under(&self) -> Rect {
-    Rect::from_min_max(pos2(0.0, layout::STRIP), pos2(self.size.x, self.size.y))
-  }
-
-  /// Put the panels of a group at new rectangles, anchored together to the edges the group is
-  /// nearest, so that a smaller window moves them as one.
-  fn place_group(&mut self, rects: &[(PanelId, Rect)]) {
-    let whole = rects.iter().map(|r| r.1).reduce(|a, b| a.union(b)).unwrap_or(Rect::NOTHING);
-    let anchor = Place::of(whole, self.size);
-    for &(id, r) in rects {
-      let place = if rects.len() > 1 { Place::anchored(r, self.size, anchor.ax, anchor.ay) } else { Place::of(r, self.size) };
-      self.settings.board.panel_mut(id).place = place;
+  /// A gesture on a panel that is leaving its place ends where it is.
+  fn end_gesture_on(&mut self, id: PanelId) {
+    if self.drag.as_ref().is_some_and(|g| self.settings.board.group(g.panel).contains(&id)) {
+      self.drag = None;
     }
-    self.relayout();
-  }
-
-  fn rect_of(&self, id: PanelId) -> Rect {
-    self.layout.panel(id).map_or(Rect::NOTHING, |b| b.rect)
+    if self.moving.as_ref().is_some_and(|m| m.0 == id) {
+      self.moving = None;
+    }
   }
 
   pub(super) fn panel_cmd(&mut self, c: PanelCmd) {
@@ -129,15 +139,30 @@ impl App {
     match c {
       PanelCmd::Begin(id, edges, at) => {
         self.focus = Focus::Panel(id);
-        self.drag = Some(Drag { panel: id, edges, from: at, board: self.settings.board.clone(), seams: Vec::new(), cancelled: false });
+        self.settings.board.raise(id);
+        self.relayout();
+        // moved while in its place; sized while open (a minimized panel is its head, a
+        // maximized one the window)
+        let shown = self.layout.panel(id).map(|b| b.shown);
+        let can = match edges.is_move() {
+          true => shown.is_some_and(|s| s.in_place()),
+          false => shown == Some(Shown::Open),
+        };
+        self.drag = can.then(|| Gesture::begin(&self.settings.board, &self.layout, id, edges, at));
       }
-      PanelCmd::To(at, snapping) => self.drag_to(at, snapping),
+      PanelCmd::To(at, snapping) => {
+        let Some(g) = &mut self.drag else { return };
+        if self.layout.panel(g.panel).is_none_or(|b| !b.shown.in_place()) {
+          // gone from its place while in hand (a key closed it): the gesture is over
+          self.drag = None;
+          return;
+        }
+        self.settings.board = g.to(at, snapping, self.size);
+        self.relayout();
+      }
       PanelCmd::End => {
-        if let Some(d) = self.drag.take() {
-          if d.cancelled {
-            self.settings.board = d.board;
-            self.relayout();
-          }
+        if self.drag.take().is_some() {
+          self.keep_touching_links();
         }
       }
       PanelCmd::Button(id, which) => {
@@ -151,105 +176,42 @@ impl App {
         };
         self.panel_action(a, Arg::None);
       }
-      PanelCmd::Chain(a, b) => {
-        let on = !self.settings.board.linked(a, b);
-        if layout::touching(self.rect_of(a), self.rect_of(b)).is_some() || !on {
-          self.settings.board.set_link(a, b, on);
-          let g: Vec<(PanelId, Rect)> = self.settings.board.group(a).into_iter().map(|p| (p, self.rect_of(p))).collect();
-          self.place_group(&g);
-        }
-      }
+      PanelCmd::Chain(a, b) => self.chain(a, b),
       PanelCmd::Open(id) => self.open_panel(id),
-      PanelCmd::Focus(id) => self.focus = Focus::Panel(id),
+      PanelCmd::Focus(id) => {
+        self.focus = Focus::Panel(id);
+        self.settings.board.raise(id);
+        self.relayout();
+      }
+      PanelCmd::Raise(id) => {
+        self.settings.board.raise(id);
+        self.relayout();
+      }
     }
   }
 
-  /// A drag's pointer: the panel (and its group) follows from where it was taken, snapping
-  /// unless Ctrl is held; never out of the window; Esc before letting go puts it back.
-  fn drag_to(&mut self, at: Pos2, snapping: Snapping) {
-    let Some(d) = self.drag.clone() else { return };
-    if d.cancelled {
+  /// Link two panels that touch, or unlink two that are linked. Each group then keeps where its
+  /// panels stand, anchored together to the edges it is nearest, so that a smaller window moves
+  /// it as one.
+  fn chain(&mut self, a: PanelId, b: PanelId) {
+    let on = !self.settings.board.linked(a, b);
+    let rect = |id: PanelId| self.in_place(id).map(|p| p.rect);
+    let touch = matches!((rect(a), rect(b)), (Some(ra), Some(rb)) if layout::touching(ra, rb).is_some());
+    if on && !touch {
       return;
     }
-    // every rectangle from the board as the drag began
-    let size = self.size;
-    let start = |id: PanelId| d.board.panel(id).place.rect(size);
-    let delta = at - d.from;
-    let under = self.under();
-    if d.edges == Edges::default() {
-      let group = d.board.group(d.panel);
-      let whole = group.iter().map(|&p| start(p)).reduce(|a, b| a.union(b)).unwrap();
-      let moved = whole.translate(delta);
-      let others: Vec<Rect> = d.board.panels.iter().filter(|p| matches!(p.shown, Shown::Open | Shown::Min) && !group.contains(&p.id)).map(|p| p.place.rect(size)).collect();
-      let (snapped, seams) = if snapping == Snapping::On { layout::snap_move(moved, &others, under) } else { (moved, Vec::new()) };
-      let inside = keep_in(snapped, under);
-      let shift = inside.min - whole.min;
-      let rects: Vec<(PanelId, Rect)> = group.iter().map(|&p| (p, start(p).translate(shift))).collect();
-      self.settings.board = d.board.clone();
-      self.place_group(&rects);
-      if let Some(dd) = &mut self.drag {
-        dd.seams = seams;
-      }
-    } else {
-      let r0 = start(d.panel);
-      let mut r = r0;
-      if d.edges.left {
-        r.min.x += delta.x;
-      }
-      if d.edges.right {
-        r.max.x += delta.x;
-      }
-      if d.edges.top {
-        r.min.y += delta.y;
-      }
-      if d.edges.bottom {
-        r.max.y += delta.y;
-      }
-      let others: Vec<Rect> = d.board.panels.iter().filter(|p| matches!(p.shown, Shown::Open | Shown::Min) && p.id != d.panel).map(|p| p.place.rect(size)).collect();
-      let (mut r, seams) = if snapping == Snapping::On { layout::snap_resize(r, d.edges, &others, under) } else { (r, Vec::new()) };
-      r = clamp_size(d.panel, r, d.edges, under);
-      // a seam shared with a linked panel moves that panel's edge with it
-      let mut rects = vec![(d.panel, r)];
-      for p in &d.board.panels {
-        if p.id == d.panel || !d.board.linked(d.panel, p.id) {
-          continue;
-        }
-        let o = p.place.rect(size);
-        let mut o2 = o;
-        let e = 0.75;
-        if d.edges.right && (o.min.x - r0.max.x).abs() < e {
-          o2.min.x = r.max.x;
-        }
-        if d.edges.left && (o.max.x - r0.min.x).abs() < e {
-          o2.max.x = r.min.x;
-        }
-        if d.edges.bottom && (o.min.y - r0.max.y).abs() < e {
-          o2.min.y = r.max.y;
-        }
-        if d.edges.top && (o.max.y - r0.min.y).abs() < e {
-          o2.max.y = r.min.y;
-        }
-        if o2 != o {
-          let m = p.id.min_size();
-          if o2.width() >= m.x && o2.height() >= m.y {
-            rects.push((p.id, o2));
-          } else {
-            // the neighbour at its smallest: the seam stops there
-            return;
-          }
-        }
-      }
-      self.settings.board = d.board.clone();
+    let (size, before) = (self.size, self.settings.board.clone());
+    let under = egui::Rect::from_min_max(pos2(0.0, layout::STRIP), pos2(size.x, size.y));
+    self.settings.board.set_link(a, b, on);
+    for one in [a, b] {
+      let rects: Vec<(PanelId, egui::Rect)> = self.settings.board.group(one).into_iter().map(|id| (id, layout::in_place(&before, id, size, under))).collect();
+      let whole = rects.iter().map(|r| r.1).reduce(|x, y| x.union(y)).expect("a group has its panel");
+      let anchor = crate::board::Place::of(whole, size);
       for (id, r) in rects {
-        let shown = self.settings.board.panel(id).shown;
-        let anchor = self.settings.board.panel(id).place;
-        self.settings.board.panel_mut(id).place = if shown == Shown::Open { Place::anchored(r, size, anchor.ax, anchor.ay) } else { anchor };
-      }
-      self.relayout();
-      if let Some(dd) = &mut self.drag {
-        dd.seams = seams;
+        self.settings.board.panel_mut(id).place = crate::board::Place::anchored(r, size, anchor.ax, anchor.ay);
       }
     }
+    self.relayout();
   }
 
   /// After P M: the arrows move the panel in hand and its group, snapping; Shift by one point
@@ -262,30 +224,30 @@ impl App {
       return true;
     }
     let Some(d) = Dir::of(p.key) else { return false };
+    let Some(r) = self.in_place(id).map(|b| (b.rect, b.shown)) else {
+      self.moving = None;
+      return false;
+    };
     let (dx, dy) = d.step();
     let step = if p.mods.shift { 1.0 } else { KEY_STEP };
     let v = vec2(dx as f32 * step, dy as f32 * step);
     let snapping = if p.mods.shift { Snapping::Off } else { Snapping::On };
-    let r = self.rect_of(id);
-    let (from, edges) = if p.mods.ctrl { (r.max, Edges::LOWER_RIGHT) } else { (r.center(), Edges::default()) };
-    self.drag = Some(Drag { panel: id, edges, from, board: self.settings.board.clone(), seams: Vec::new(), cancelled: false });
-    self.drag_to(from + v, snapping);
-    self.drag = None;
-    self.chrome_dirty = true;
+    let (from, edges) = match (p.mods.ctrl, r.1) {
+      (true, Shown::Open) => (r.0.max, Edges::LOWER_RIGHT),
+      (true, _) => return true,
+      (false, _) => (r.0.center(), Edges::MOVE),
+    };
+    let mut g = Gesture::begin(&self.settings.board, &self.layout, id, edges, from);
+    self.settings.board = g.to(from + v, snapping, self.size);
+    self.relayout();
     true
   }
 
   /// P L and an arrow: link the panel snapped at that side, or unlink it.
   pub(super) fn link_side(&mut self, d: Dir) {
     let Some(id) = self.focused_panel() else { return };
-    let r = self.rect_of(id);
-    let other = self
-      .layout
-      .panels
-      .iter()
-      .filter(|b| b.id != id && matches!(b.shown, Shown::Open | Shown::Min))
-      .find(|b| layout::touching(r, b.rect).is_some_and(|(side, _)| side == d))
-      .map(|b| b.id);
+    let Some(r) = self.in_place(id).map(|b| b.rect) else { return };
+    let other = self.layout.panels.iter().filter(|b| b.id != id && b.shown.in_place()).find(|b| layout::touching(r, b.rect).is_some_and(|(side, _)| side == d)).map(|b| b.id);
     match other {
       Some(o) => self.panel_cmd(PanelCmd::Chain(id, o)),
       None => {
@@ -302,7 +264,7 @@ impl App {
 
   /// The chains drawn: on the seam of every two panels that touch, lit where they are linked.
   pub fn chains(&self) -> Vec<(PanelId, PanelId, Pos2, bool)> {
-    let shown: Vec<&layout::PanelBox> = self.layout.panels.iter().filter(|b| matches!(b.shown, Shown::Open | Shown::Min)).collect();
+    let shown: Vec<&PanelBox> = self.layout.panels.iter().filter(|b| b.shown.in_place()).collect();
     let mut v = Vec::new();
     for (i, a) in shown.iter().enumerate() {
       for b in &shown[i + 1..] {
@@ -314,11 +276,13 @@ impl App {
     v
   }
 
-  /// The pointer over the window: which panels show their buttons.
+  /// The pointer over the window: the panel in front under it shows its buttons, and keeps them
+  /// for 0.3 s after the pointer leaves.
   pub(super) fn hover(&mut self, at: Option<Pos2>) {
+    let front = at.and_then(|p| self.layout.drawn().into_iter().rev().find(|b| b.rect.expand(2.0).contains(p)).map(|b| b.id));
     let mut changed = false;
     for b in &self.layout.panels {
-      let over = at.is_some_and(|p| b.rect.expand(2.0).contains(p)) && matches!(b.shown, Shown::Open | Shown::Min | Shown::Max);
+      let over = front == Some(b.id);
       let was = self.hovered.get(&b.id).copied();
       match (over, was) {
         (true, Some(t)) if t == f64::INFINITY => {}
@@ -343,189 +307,4 @@ impl App {
   pub fn buttons_shown(&self, id: PanelId) -> bool {
     !self.settings.pointer_off && self.hovered.get(&id).is_some_and(|t| *t == f64::INFINITY || self.now - *t < 0.3)
   }
-
-  // ---- the settings window ----------------------------------------------------------------
-
-  /// The settings window at a section, its first setting focused; it comes forward if it is
-  /// open.
-  /// The settings window at a section, as Windows' `/c` asks for the screensaver's.
-  pub fn settings_at(&mut self, section: Section) {
-    self.open_settings(section);
-  }
-
-  pub(super) fn open_settings(&mut self, section: Section) {
-    let before = self.settings_window.as_ref().map_or_else(|| self.settings.clone(), |w| w.before.clone());
-    let focused = self.page(section).iter().position(|s| s.field != Field::Note).unwrap_or(0);
-    self.settings_window = Some(SettingsWindow { section, focused, sub: 0, typing: None, before });
-    self.chrome_dirty = true;
-  }
-
-  pub(super) fn setting(&mut self, s: SettingCmd) {
-    self.chrome_dirty = true;
-    match s {
-      SettingCmd::Set(id, i, v) => {
-        if let Some(w) = &mut self.settings_window {
-          w.section = id;
-          w.focused = i;
-          if let Value::Toggle(st) = v {
-            w.sub = st as usize;
-          }
-        }
-        self.set(id, i, v);
-      }
-      SettingCmd::Type(id, i) => {
-        let text = match self.page(id).get(i).map(|s| s.field.clone()) {
-          Some(Field::Text(t)) => t,
-          _ => return,
-        };
-        if let Some(w) = &mut self.settings_window {
-          w.section = id;
-          w.focused = i;
-          w.typing = Some(text);
-        }
-      }
-      SettingCmd::Section(id) => {
-        let focused = self.page(id).iter().position(|s| s.field != Field::Note).unwrap_or(0);
-        if let Some(w) = &mut self.settings_window {
-          w.section = id;
-          w.focused = focused;
-          w.sub = 0;
-          w.typing = None;
-        }
-      }
-      SettingCmd::Close(keep) => {
-        if let Some(w) = self.settings_window.take() {
-          if !keep {
-            // what was changed since it opened goes back; the board stays as it is now
-            let board = self.settings.board.clone();
-            self.settings = w.before;
-            self.settings.board = board;
-          }
-        }
-      }
-    }
-  }
-
-  /// Keys in the settings window: Up and Down through its settings, Page Up and Page Down
-  /// through its sections, Left and Right a step of the focused value (a state, in a field of
-  /// states), Space or Enter its switch, its button, its state, or typing into its text.
-  pub(super) fn settings_key(&mut self, p: Press) -> bool {
-    let Some(w) = self.settings_window.clone() else { return false };
-    if let Some(t) = &w.typing {
-      match p.key {
-        Key::Enter => {
-          let t = t.clone();
-          if let Some(w) = &mut self.settings_window {
-            w.typing = None;
-          }
-          self.setting(SettingCmd::Set(w.section, w.focused, Value::Text(t)));
-        }
-        Key::Backspace => {
-          if let Some(t) = self.settings_window.as_mut().and_then(|w| w.typing.as_mut()) {
-            t.pop();
-          }
-        }
-        _ => {}
-      }
-      self.chrome_dirty = true;
-      return true;
-    }
-    let page = self.page(w.section);
-    let n = page.len();
-    let sections = Section::ALL;
-    let si = sections.iter().position(|s| *s == w.section).unwrap_or(0);
-    let cur = page.get(w.focused).cloned();
-    // a line of text takes no focus
-    let skip = |i: usize| page.get(i).is_some_and(|s| s.field == Field::Note);
-    match p.key {
-      Key::Up => {
-        let mut i = w.focused;
-        while i > 0 {
-          i -= 1;
-          if !skip(i) {
-            break;
-          }
-        }
-        if let Some(w) = &mut self.settings_window {
-          if !skip(i) {
-            w.focused = i;
-          }
-          w.sub = 0;
-        }
-      }
-      Key::Down => {
-        if let Some(w) = &mut self.settings_window {
-          w.focused = (w.focused + 1).min(n.saturating_sub(1));
-          w.sub = 0;
-        }
-      }
-      Key::PageUp | Key::PageDown => {
-        let j = if p.key == Key::PageDown { (si + 1) % sections.len() } else { (si + sections.len() - 1) % sections.len() };
-        self.setting(SettingCmd::Section(sections[j]));
-      }
-      Key::Left | Key::Right => {
-        let up = p.key == Key::Right;
-        match cur.as_ref().map(|s| &s.field) {
-          Some(Field::States(v)) => {
-            if let Some(w) = &mut self.settings_window {
-              w.sub = if up { (w.sub + 1).min(v.len().saturating_sub(1)) } else { w.sub.saturating_sub(1) };
-            }
-          }
-          _ => {
-            if let Some(v) = cur.as_ref().and_then(|s| s.step(up)) {
-              self.setting(SettingCmd::Set(w.section, w.focused, v));
-            }
-          }
-        }
-      }
-      Key::Space | Key::Enter if p.mods == crate::keys::Mods::NONE => match cur.as_ref().map(|s| &s.field) {
-        Some(Field::Switch(on)) => self.setting(SettingCmd::Set(w.section, w.focused, Value::Bool(!on))),
-        Some(Field::States(_)) => self.setting(SettingCmd::Set(w.section, w.focused, Value::Toggle(w.sub as u8))),
-        Some(Field::Button) => self.setting(SettingCmd::Set(w.section, w.focused, Value::Press)),
-        Some(Field::Text(t)) => {
-          let t = t.clone();
-          if let Some(w) = &mut self.settings_window {
-            w.typing = Some(t);
-          }
-        }
-        _ => {}
-      },
-      _ => return false,
-    }
-    self.chrome_dirty = true;
-    true
-  }
-}
-
-use egui::Rect;
-
-fn keep_in(r: Rect, bounds: Rect) -> Rect {
-  let x = r.min.x.clamp(bounds.min.x, (bounds.max.x - r.width()).max(bounds.min.x));
-  let y = r.min.y.clamp(bounds.min.y, (bounds.max.y - r.height()).max(bounds.min.y));
-  Rect::from_min_size(pos2(x, y), r.size())
-}
-
-/// A resized rectangle kept between the panel's smallest readable size and the window under the
-/// strip, the edges not dragged staying where they are.
-fn clamp_size(id: PanelId, mut r: Rect, e: Edges, under: Rect) -> Rect {
-  let m = id.min_size();
-  r.min.x = r.min.x.max(under.min.x);
-  r.min.y = r.min.y.max(under.min.y);
-  r.max.x = r.max.x.min(under.max.x);
-  r.max.y = r.max.y.min(under.max.y);
-  if r.width() < m.x {
-    if e.left {
-      r.min.x = r.max.x - m.x;
-    } else {
-      r.max.x = r.min.x + m.x;
-    }
-  }
-  if r.height() < m.y {
-    if e.top {
-      r.min.y = r.max.y - m.y;
-    } else {
-      r.max.y = r.min.y + m.y;
-    }
-  }
-  r
 }

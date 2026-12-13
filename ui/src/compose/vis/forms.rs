@@ -279,9 +279,8 @@ pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
 /// the history of the paths under it, a row a state, and the terms at the right.
 fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, since: f64, got: &Got, hist: &[(u64, u32, u32)]) {
   let (x, y) = (b.min.x, b.min.y);
-  let (lw, rw, gap) = (300.0, 340.0, 36.0);
-  let mx = x + lw + gap;
-  let rx = b.max.x - rw;
+  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+  let (lw, rw, rx) = (parts.left.width(), parts.right.width(), parts.right.min.x);
   let ns = d.states.clamp(1, 32) as usize;
   let by = by_state(d.word(), ns);
   let n = by.iter().filter(|&&c| c > 0).count();
@@ -289,6 +288,7 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
   let ones = by.iter().filter(|&&c| c == 1).count();
   let gates = d.net.as_ref().map_or(0, |n| n.gates.len());
   // the left
+  pen.part(super::Part::Left);
   let mut ly = y;
   ly += pen.h("The word", x, ly, lw) + 5.0;
   let rows: [(&str, String); 5] = [
@@ -312,19 +312,43 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
   let hi = hist.iter().map(|h| h.1).max().unwrap_or(0);
   ly += pen.kv("fewest paths", &lo.to_string(), None, x, ly, lw) + 5.0;
   pen.kv("most paths", &hi.to_string(), None, x, ly, lw);
-  // the middle: the tree, its keys, the history
-  let t = Tree { p: 52.0, size: 31, gut: 78.0, fan: 110.0, drop: 340.0, w: 1.6, counts: true, names: true, root: "the kernel: one branch, on the cell's own state" };
-  tree(pen, &t, d, before, mx, y, since);
-  let mut my = y + t.rows().3 + 18.0;
+  // the middle: the tree, its keys, the history; at the largest of its sizes that fits (the
+  // drawing's: states 52 apart in icons of 31, a generation three pixels wide), centred
+  pen.part(super::Part::Middle);
+  let hw = crate::app::visuals::PATHS_KEPT;
   let mut k = keys();
   k.push((Ink::ink3(), "under a state: its number, and the cells of the word that are in it", Swatch::Dot));
+  let kw = pen.keys_width(&k);
+  // (the states' pitch, their icons, the fan's and the fibres' heights; a generation's width, a
+  // state's height in the history, the meter's height)
+  type S = (f32, u32, f32, f32, f32, f32, f32);
+  let options: [S; 5] = [
+    (52.0, 31, 110.0, 340.0, 3.0, 12.0, 90.0),
+    (40.0, 31, 90.0, 260.0, 2.0, 10.0, 70.0),
+    (32.0, 15, 80.0, 200.0, 2.0, 8.0, 60.0),
+    (24.0, 15, 60.0, 140.0, 1.0, 6.0, 50.0),
+    (18.0, 15, 50.0, 100.0, 1.0, 5.0, 40.0),
+  ];
+  let tree_of = |o: S| Tree { p: o.0, size: o.1, gut: 78.0, fan: o.2, drop: o.3, w: 1.6, counts: true, names: true, root: "the kernel: one branch, on the cell's own state" };
+  let size = |o: S| {
+    let t = tree_of(o);
+    let w = t.width().max(78.0 + hw as f32 * o.4).max(kw);
+    let h = t.rows().3 + 18.0 + CAP_LINE + 28.0 + crate::compose::vis::H + 6.0 + o.6 + 6.0 + CAP_LINE + 14.0 + 32.0 * o.5 + 6.0 + CAP_LINE;
+    egui::vec2(w, h)
+  };
+  let o = super::fitting(&options, parts.mid.size(), size);
+  let t = tree_of(o);
+  let mw = size(o).x;
+  let mx = parts.centre(mw);
+  tree(pen, &t, d, before, mx, y, since);
+  let mut my = y + t.rows().3 + 18.0;
   pen.keys(&k, mx, my);
   my += CAP_LINE + 18.0 + 10.0;
-  my += pen.h("Paths a generation, since the visual was opened", mx, my, t.width().max(1539.0 + 78.0)) + 6.0;
-  let (hw, hq, hr) = (crate::app::visuals::PATHS_KEPT, 3.0, 12.0);
+  my += pen.h("Paths a generation, since the visual was opened", mx, my, mw) + 6.0;
+  let (hq, hr, mh) = (o.4, o.5, o.6);
   let vals: Vec<f64> = hist.iter().map(|h| h.1 as f64).collect();
-  pen.meter(&vals, 12.0, mx + 78.0, my, hw as f32 * hq, 90.0, hq, 1.0, false);
-  my += 90.0 + 6.0;
+  pen.meter(&vals, 12.0, mx + 78.0, my, hw as f32 * hq, mh, hq, 1.0, false);
+  my += mh + 6.0;
   if let (Some(first), Some(last)) = (hist.first(), hist.last()) {
     pen.cap(&format!("paths taken · generation {} to {} · the scale ends at 12 paths", group(first.0), group(last.0)), mx, my, Ink::ink2());
   }
@@ -353,6 +377,7 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
   pen.frame(hx - 1.0, my - 1.0, hw as f32 * hq + 2.0, hh + 2.0, rgba(super::rule::GRID), 1.0);
   pen.cap("the same generations, a row a state: lit where a cell of the word was in that state, and the kernel took its path", hx, my + hh + 6.0, Ink::ink2());
   // the right: the terms
+  pen.part(super::Part::Right);
   pen.terms(
     &[
       ("Path", "A kernel that branches on the cell's own state runs different code for each state: a path. In a word of 32 cells every distinct state is one path taken."),
@@ -580,15 +605,15 @@ pub fn table(pen: &mut Pen, b: Rect, step: usize, got: &Got, also: Option<&Got>)
 #[allow(clippy::too_many_arguments)]
 fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutData>, also: Option<&Got>, got: &Got, since: f64, (we, wl, wp): (usize, usize, usize)) {
   let (x, y) = (b.min.x, b.min.y);
-  let (lw, rw, gap) = (300.0, 470.0, 36.0);
-  let mx = x + lw + gap;
-  let rx = b.max.x - rw;
-  let mw = rx - gap - mx;
+  let parts = pen.wide(b, 300.0, 470.0, 36.0);
+  let (lw, rw, rx) = (parts.left.width(), parts.right.width(), parts.right.min.x);
+  let (mx, mw) = (parts.mid.min.x, parts.mid.width());
   let kept = also.and_then(|g| g.derived.as_ref()).and_then(|k| k.downcast_ref::<crate::app::visuals::LutKept>());
   let block = kept.and_then(|k| k.block).unwrap_or(1);
   let size = lut.map_or(1u64 << 25, |l| l.lut_bytes);
   let bits = (size.max(2) as f64).log2().round() as u32;
   // the left
+  pen.part(super::Part::Left);
   let mut ly = y;
   ly += pen.h("The table", x, ly, lw) + 5.0;
   for (nm, v) in [("entries, one byte each", group(size)), ("bytes", bytes(size)), ("an address", format!("{bits} bits"))] {
@@ -623,33 +648,60 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
     pen.cap(&line, x, ly, Ink::ink2());
     ly += CAP_LINE;
   }
-  // the middle: the bar, and the megabyte as a map of its entries
-  let bh = bar(pen, d, lut, mx, y, mw, 32.0, true, since);
+  // the middle: the bar across it, and under it, in its middle, the megabyte as a map of its
+  // entries with what it shows beside it: an entry a pixel where it fits, else two or four a
+  // side a pixel, lit where any of them is (a map drawn smaller would lose single entries)
+  pen.part(super::Part::Middle);
+  // (the word's cells of 32 pixels where they fit across, else of 16)
+  let q = if 32.0 * 32.0 + 1.0 <= mw { 32.0 } else { 16.0 };
+  let bh = bar(pen, d, lut, mx, y, mw, q, true, since);
   let my = y + bh + 18.0;
-  let side = 1024u32;
   let per = (size >> block_bits(lut)).max(1);
+  let says = [format!("state {block}: {} entries, 1,024 a side", group(per)), "000,000 entries addressed in this generation, drawn three entries wide".to_string()];
+  let beside = says.iter().map(|t| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t)).fold(0.0, f32::max) + 14.0;
+  let fold = super::fitting(&[1u32, 2, 4], egui::vec2(mw, parts.mid.height() - bh - 18.0), |k| egui::vec2((1024 / k) as f32 + beside, (1024 / k) as f32));
+  let side = 1024 / fold;
+  let mx = parts.centre(side as f32 + beside);
   let mut now_n = 0u64;
   if let Some(t) = lut {
     let shift = t.own_shift;
     let now: Vec<u64> = t.entries.iter().filter(|&&e| e >> shift == block).map(|&e| e & (per - 1)).collect();
     now_n = now.len() as u64;
     let mut hh = std::hash::DefaultHasher::new();
-    (std::sync::Arc::as_ptr(&also.unwrap().data) as *const u8 as usize, kept.map(|k| k.at)).hash(&mut hh);
+    (std::sync::Arc::as_ptr(&also.unwrap().data) as *const u8 as usize, kept.map(|k| k.at), fold).hash(&mut hh);
     let seen = kept.map(|k| k.seen.clone()).unwrap_or_default();
     let glow = Ink::glow();
     pen.map(hh.finish(), side, side, mx, my, 1.0, 1.0, |px| {
-      for i in 0..(side * side) as usize {
-        let on = seen.get(i / 64).is_some_and(|w| w >> (i % 64) & 1 == 1);
-        let c = if on { [60, 84, 140] } else { [0, 0, 0] };
-        px[i * 4..i * 4 + 4].copy_from_slice(&[c[0], c[1], c[2], super::map_code(0, false)]);
+      let (k, sd) = (fold as usize, side as usize);
+      let code = super::map_code(0, false);
+      let (lit, dark) = ([60, 84, 140, code], [0, 0, 0, code]);
+      if k == 1 {
+        // an entry a pixel: the noted entries' words, 64 pixels a word
+        for (wi, run) in px.as_chunks_mut::<{ 64 * 4 }>().0.iter_mut().enumerate() {
+          let v = seen.get(wi).copied().unwrap_or(0);
+          for (b, p) in run.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            *p = if v >> b & 1 == 1 { lit } else { dark };
+          }
+        }
+      } else {
+        for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+          let (qx, qy) = (i % sd * k, i / sd * k);
+          let on = (0..k).any(|dy| {
+            (0..k).any(|dx| {
+              let e = (qy + dy) * 1024 + qx + dx;
+              seen.get(e / 64).is_some_and(|w| w >> (e % 64) & 1 == 1)
+            })
+          });
+          *p = if on { lit } else { dark };
+        }
       }
       for &e in &now {
         let (cx, cy) = ((e & 1023) as i64, (e >> 10) as i64);
         for dy in -1..=1 {
           for dx in -1..=1 {
-            let (xx, yy) = (cx + dx, cy + dy);
-            if (0..1024).contains(&xx) && (0..1024).contains(&yy) {
-              let o = (yy * 1024 + xx) as usize * 4;
+            let (xx, yy) = ((cx + dx).div_euclid(k as i64), (cy + dy).div_euclid(k as i64));
+            if (0..sd as i64).contains(&xx) && (0..sd as i64).contains(&yy) && (0..1024).contains(&(cx + dx)) && (0..1024).contains(&(cy + dy)) {
+              let o = (yy as usize * sd + xx as usize) * 4;
               px[o..o + 4].copy_from_slice(&[glow.r(), glow.g(), glow.b(), super::map_code(2, false)]);
             }
           }
@@ -658,9 +710,11 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
     });
   }
   let cx = mx + side as f32 + 14.0;
-  pen.cap(&format!("{now_n} entries addressed in this generation, drawn three pixels wide"), cx, my + side as f32 - CAP_LINE, Ink::ink3());
+  let wide = if fold == 1 { "three pixels wide" } else { "three entries wide" };
+  pen.cap(&format!("{now_n} entries addressed in this generation, drawn {wide}"), cx, my + side as f32 - CAP_LINE, Ink::ink3());
   pen.cap(&format!("state {block}: {} entries, 1,024 a side", group(per)), cx, my + side as f32 - 2.0 * CAP_LINE - 6.0, Ink::ink2());
   // the right: the terms and the word's loads
+  pen.part(super::Part::Right);
   let th = pen.terms(&[LUT, LINES, super::rule::WORD, super::rule::NEIGHBOURS], rx, y, rw);
   let ty = y + th + 18.0;
   let hy = ty + pen.h("The word's 32 loads", rx, ty, rw) + 8.0;

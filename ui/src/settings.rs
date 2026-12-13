@@ -259,6 +259,17 @@ pub struct Settings {
   pub overlays: crate::app::overlays::OverlaySettings,
   /// the instruments' settings (ui/spec.html, Probe and instruments)
   pub probe: crate::app::probe::ProbeSettings,
+  /// what the panels do together (the settings' Panels)
+  pub panels: PanelSettings,
+}
+
+/// What the panels do together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PanelSettings {
+  /// where two panels come to overlap: both stay, the one handled last in front, or the other
+  /// gives way
+  pub overlap: crate::board::Overlap,
 }
 
 impl Default for Settings {
@@ -282,6 +293,7 @@ impl Default for Settings {
       engines: EngineSettings::default(),
       overlays: Default::default(),
       probe: Default::default(),
+      panels: PanelSettings::default(),
     }
   }
 }

@@ -249,6 +249,10 @@ pub struct ViewData {
   pub gate: usize,
   /// the gate's word for every word of the cells, a row of `w / 32` after another
   pub ones: Vec<u32>,
+  /// the live cells, and by each state the cells in it and of them those the gate is one for
+  /// (worked out with the rest, beside the run, not by the drawing a frame)
+  pub live: u64,
+  pub by_state: Vec<(u64, u64)>,
   /// the word under the cursor (its first cell, and its row), and its 32 cells' signals
   pub word: (i64, i64),
   pub trace: Vec<u32>,

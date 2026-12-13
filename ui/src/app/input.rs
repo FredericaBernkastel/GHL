@@ -114,13 +114,11 @@ impl App {
     if self.group.take().is_some() || std::mem::take(&mut self.linking) {
       return;
     }
-    if let Some(d) = &mut self.drag {
-      if !d.cancelled {
-        d.cancelled = true;
-        self.settings.board = d.board.clone();
-        self.relayout();
-        return;
-      }
+    if let Some(g) = self.drag.take() {
+      // the panel back where it was taken; the pointer still held moves nothing
+      self.settings.board = g.start;
+      self.relayout();
+      return;
     }
     if let Some((_, before)) = self.moving.take() {
       self.settings.board = before;

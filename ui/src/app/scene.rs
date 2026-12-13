@@ -7,7 +7,7 @@
 use super::*;
 use crate::{
   keys::{key_name, Place},
-  layout::TOOL_KINDS,
+  layout::{Seam, TOOL_KINDS},
 };
 
 /// A row of a menu.
@@ -112,6 +112,8 @@ pub struct Scene {
   pub pointer_off: bool,
   pub settings: Option<SettingsScene>,
   pub moving: Option<PanelId>,
+  /// the panel in hand of the pointer
+  pub dragging: Option<PanelId>,
   pub linking: bool,
   /// the lamps of the closed panels
   pub closed: Vec<PanelId>,
@@ -592,6 +594,7 @@ impl App {
       pointer_off: self.settings.pointer_off,
       settings,
       moving: self.moving.as_ref().map(|m| m.0),
+      dragging: self.drag.as_ref().map(|g| g.panel),
       linking: self.linking,
       // a visual is opened from the console's lamps, not from the closed panels' (it is closed
       // until it is first asked for)

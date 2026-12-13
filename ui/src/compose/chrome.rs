@@ -43,9 +43,13 @@ pub struct Face {
   /// the font's ascent and its height, ascent and descent, as CSS lays a line out with them
   pub ascent: f32,
   pub font_height: f32,
-  /// the font's kerning, where a pair has one: what egui adds between the two (the visuals' faces)
-  pub kern: std::collections::HashMap<(char, char), f32>,
+  /// the font's kerning, where a pair has one: what egui adds between the two (the visuals' faces),
+  /// a row a glyph of the first, by the second's (`glyphs.len()` square, or none where unkerned)
+  pub kern: Vec<f32>,
   pub glyphs: Vec<Glyph>,
+  /// each glyph's place in `glyphs` by its character's code (`u16::MAX` where it has none): a
+  /// letter found at once, as the visuals' many words a frame need
+  pub index: Vec<u16>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,7 +63,27 @@ pub struct Glyph {
 
 impl Face {
   pub fn glyph(&self, c: char) -> Option<&Glyph> {
-    self.glyphs.iter().find(|g| g.chr == c)
+    self.slot(c).map(|k| &self.glyphs[k])
+  }
+  /// A character's place among the glyphs.
+  pub fn slot(&self, c: char) -> Option<usize> {
+    match self.index.get(c as usize) {
+      Some(&k) if k != u16::MAX => Some(k as usize),
+      _ => None,
+    }
+  }
+  /// The kerning between the glyphs at places `a` and `b`, in points.
+  pub fn kern(&self, a: usize, b: usize) -> f32 {
+    self.kern.get(a * self.glyphs.len() + b).copied().unwrap_or(0.0)
+  }
+  /// The index of the glyphs' characters ([`Face::index`]), made once they are all in.
+  fn indexed(mut self) -> Face {
+    let top = self.glyphs.iter().map(|g| g.chr as usize + 1).max().unwrap_or(0);
+    self.index = vec![u16::MAX; top];
+    for (k, g) in self.glyphs.iter().enumerate().rev() {
+      self.index[g.chr as usize] = k as u16;
+    }
+    self
   }
   /// The width of `chars` digits.
   pub fn digits(&self, chars: usize) -> f32 {
@@ -179,6 +203,7 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
       f.glyphs.push(Glyph { chr: gl.chr, uv_min: gl.uv_rect.min, uv_max: gl.uv_rect.max, offset: gl.uv_rect.offset, advance: gl.advance_width });
     }
   }
+  let mut f = f.indexed();
   if vis {
     // every pair of the visuals' letters once, in one line: where egui puts the second of a pair
     // past the first's advance is the pair's kerning
@@ -197,8 +222,10 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
       for k in (0..gl.len().saturating_sub(1)).step_by(3) {
         let (a, b) = (&gl[k], &gl[k + 1]);
         let kern = b.pos.x - a.pos.x - a.advance_width;
-        if kern.abs() > 0.01 {
-          f.kern.insert((a.chr, b.chr), kern);
+        if let (true, Some(i), Some(j)) = (kern.abs() > 0.01, f.slot(a.chr), f.slot(b.chr)) {
+          let n = f.glyphs.len();
+          f.kern.resize(n * n, 0.0);
+          f.kern[i * n + j] = kern;
         }
       }
     }
@@ -257,7 +284,7 @@ impl Chrome {
     b.out.faces = faces(ui);
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, Ink::plate());
-    let p = PanelBox { id, rect, shown: Shown::Open, step: crate::layout::step_for(id, rect.size()) };
+    let p = PanelBox { id, rect, shown: Shown::Open, step: crate::layout::step_for(id, rect.size()), z: 0 };
     b.content(ui, &p, rect.shrink(8.0));
     b.out
   }
@@ -279,10 +306,19 @@ impl Chrome {
     }
     // a visual maximized covers the board: the panels under it are not drawn
     let max_vis = scene.layout.panels.iter().any(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_)));
-    for p in &scene.layout.panels {
-      if matches!(p.shown, Shown::Open | Shown::Min | Shown::Max) && (!max_vis || p.shown == Shown::Max) {
+    // from back to front: the panel handled last is drawn over the others and takes the pointer
+    // where they overlap
+    let mut layers = Vec::new();
+    for p in scene.layout.drawn() {
+      if !max_vis || p.shown == Shown::Max {
         b.panel(p);
+        layers.push(egui::LayerId::new(Order::Middle, panel_area(p.id)));
       }
+    }
+    stack(&ctx, &layers);
+    // a drag whose panel went from under the pointer (a key closed it) ends when the button is up
+    if scene.dragging.is_some() && !ctx.input(|i| i.pointer.any_down()) {
+      b.out.intents.push(Command::Panel(PanelCmd::End));
     }
     b.chains();
     b.strip();
@@ -307,6 +343,56 @@ impl Chrome {
     }
     b.out
   }
+}
+
+/// A panel's area: its layer among the panels.
+fn panel_area(id: PanelId) -> Id {
+  Id::unique(("panel", id))
+}
+
+/// The panels' layers put in the board's order, `want` from back to front. egui raises the layers
+/// asked for over the others at the end of a pass, keeping the order they had among themselves,
+/// so the fewest from the top of `want` are raised that make the order right; where none can in
+/// one pass (a board loaded over another), the lowest layer out of its place is put right, a pass
+/// at a time.
+fn stack(ctx: &egui::Context, want: &[egui::LayerId]) {
+  let have: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().filter(|l| want.contains(l)).collect());
+  if have == want {
+    return;
+  }
+  for k in (0..want.len()).rev() {
+    let top = &want[k..];
+    let below: Vec<egui::LayerId> = have.iter().copied().filter(|l| !top.contains(l)).collect();
+    let raised: Vec<egui::LayerId> = have.iter().copied().filter(|l| top.contains(l)).collect();
+    if below == want[..k] && raised == top {
+      for &l in top {
+        ctx.move_to_top(l);
+      }
+      return;
+    }
+  }
+  if let Some(i) = (0..want.len()).find(|&i| have.get(i) != Some(&want[i])) {
+    for &l in have.iter().filter(|l| **l != want[i] && !want[..i].contains(l)) {
+      ctx.move_to_top(l);
+    }
+    ctx.request_repaint();
+  }
+}
+
+/// Where a panel is taken to be sized by `e`: a strip `t` wide along an edge, a square `2t` wide
+/// at a corner.
+fn edge_zone(r: Rect, e: Edges, t: f32) -> Rect {
+  let x = match (e.left, e.right) {
+    (true, _) => r.min.x..=r.min.x + if e.top || e.bottom { 2.0 * t } else { t },
+    (_, true) => r.max.x - if e.top || e.bottom { 2.0 * t } else { t }..=r.max.x,
+    _ => r.min.x..=r.max.x,
+  };
+  let y = match (e.top, e.bottom) {
+    (true, _) => r.min.y..=r.min.y + if e.left || e.right { 2.0 * t } else { t },
+    (_, true) => r.max.y - if e.left || e.right { 2.0 * t } else { t }..=r.max.y,
+    _ => r.min.y..=r.max.y,
+  };
+  Rect::from_x_y_ranges(x, y)
 }
 
 /// Where a galley's top goes for its line to be centred on `mid` as CSS centres a line of height
@@ -588,7 +674,8 @@ impl Build<'_> {
     let rect = p.rect;
     let ctx = self.ctx.clone();
     let focused = s.focus == Focus::Panel(p.id);
-    self.area(("panel", p.id), rect.min, Order::Middle).show(&ctx, |ui| {
+    let name = p.id.name();
+    egui::Area::new(panel_area(p.id)).fixed_pos(rect.min).order(Order::Middle).constrain(false).interactable(true).show(&ctx, |ui| {
       ui.set_min_size(rect.size());
       ui.set_max_size(rect.size());
       let painter = ui.painter().clone();
@@ -596,38 +683,52 @@ impl Build<'_> {
         painter.rect_filled(rect, 0.0, Ink::plate().gamma_multiply(0.94));
         painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Ink::line()), StrokeKind::Inside);
       }
+      // (under the content, as the drawings have it: an instrument's own plate covers it)
       if focused {
         painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Inside);
       }
       if s.moving == Some(p.id) {
         painter.rect_stroke(rect.expand(2.0), 0.0, Stroke::new(1.0, Ink::hot()), StrokeKind::Outside);
       }
-      // moved by its head, or anywhere where it has none; sized by its edges
+      // the panel, for a reader of the screen: its name over its whole rectangle
+      let whole = ui.interact(rect, Id::unique(("panel-node", p.id)), Sense::hover());
+      whole.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Pane, true, name));
+      // moved by its head, or anywhere where it has none; a maximized panel is the window, and
+      // is not moved
       let head = if p.id.has_head() { Rect::from_min_size(rect.min, vec2(rect.width(), HEAD)) } else { rect };
-      let grip = ui.interact(head, Id::unique(("grip", p.id)), Sense::click_and_drag());
-      self.drag_intents(&grip, p.id, Edges::default());
+      let sense = if p.shown == Shown::Max { Sense::click() } else { Sense::click_and_drag() };
+      let grip = ui.interact(head, Id::unique(("grip", p.id)), sense);
+      grip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TitleBar, p.shown != Shown::Max, format!("Move {name}")));
+      self.drag_intents(&grip, p.id, Edges::MOVE);
       if grip.clicked() {
         self.out.intents.push(Command::Panel(PanelCmd::Focus(p.id)));
-      }
-      if p.shown != Shown::Max {
-        self.edges(ui, p);
       }
       if p.id.has_head() {
         let mut head_ui = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(8.0, 4.0))).layout(ELayout::left_to_right(Align::Center)));
         if let Some(t) = self.icon(p.id.icon()) {
           head_ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(SIDE, SIDE))).tint(Ink::ink2()));
         }
-        head_ui.label(theme::job(p.id.name(), theme::label(), Ink::ink()));
+        head_ui.label(theme::job(name, theme::label(), Ink::ink()));
+      }
+      if !(p.shown == Shown::Min && p.id.has_head()) {
+        let content = if p.id.has_head() { Rect::from_min_max(pos2(rect.min.x, rect.min.y + HEAD), rect.max).shrink(8.0) } else { rect.shrink(4.0) };
+        self.content(ui, p, content);
+      }
+      // over the content: the edges it is sized by (while it is open), then its buttons
+      if p.shown == Shown::Open {
+        self.edges(ui, p);
       }
       if s.buttons.contains(&p.id) {
         self.buttons(ui, p);
       }
-      if p.shown == Shown::Min && p.id.has_head() {
-        return;
-      }
-      let content = if p.id.has_head() { Rect::from_min_max(pos2(rect.min.x, rect.min.y + HEAD), rect.max).shrink(8.0) } else { rect.shrink(4.0) };
-      self.content(ui, p, content);
     });
+    // pressed anywhere where it is in front, a panel comes in front for good (egui raises its
+    // layer for the pass; the board keeps it so)
+    let layer = egui::LayerId::new(Order::Middle, panel_area(p.id));
+    let pressed = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.press_origin()).flatten());
+    if pressed.is_some_and(|at| rect.contains(at) && ctx.layer_id_at(at) == Some(layer)) && !s.layout.is_front(p.id) {
+      self.out.intents.push(Command::Panel(PanelCmd::Raise(p.id)));
+    }
   }
 
   /// What a panel shows, in `content`.
@@ -1150,8 +1251,13 @@ impl Build<'_> {
       return;
     }
     if r.drag_started() {
-      if let Some(p) = r.interact_pointer_pos() {
-        self.out.intents.push(Command::Panel(PanelCmd::Begin(id, edges, p)));
+      // taken where the button went down, then at once where the pointer is: egui starts a drag
+      // only when the pointer has moved a few points, and the panel follows from the press
+      let origin = self.ctx.input(|i| i.pointer.press_origin());
+      if let (Some(from), Some(p)) = (origin.or(r.interact_pointer_pos()), r.interact_pointer_pos()) {
+        let snapping = if self.ctx.input(|i| i.modifiers.ctrl) { Snapping::Off } else { Snapping::On };
+        self.out.intents.push(Command::Panel(PanelCmd::Begin(id, edges, from)));
+        self.out.intents.push(Command::Panel(PanelCmd::To(p, snapping)));
       }
     } else if r.dragged() {
       if let Some(p) = r.interact_pointer_pos() {
@@ -1164,30 +1270,19 @@ impl Build<'_> {
     }
   }
 
-  /// The edges and corners a panel is sized by.
+  /// The edges and corners a panel is sized by, the corners over the edges.
   fn edges(&mut self, ui: &mut Ui, p: &PanelBox) {
     const T: f32 = 5.0;
-    let r = p.rect;
-    let zones: [(Edges, Rect, egui::CursorIcon); 8] = [
-      (Edges { left: true, ..Default::default() }, Rect::from_min_max(r.min, pos2(r.min.x + T, r.max.y)), egui::CursorIcon::ResizeHorizontal),
-      (Edges { right: true, ..Default::default() }, Rect::from_min_max(pos2(r.max.x - T, r.min.y), r.max), egui::CursorIcon::ResizeHorizontal),
-      (Edges { top: true, ..Default::default() }, Rect::from_min_max(r.min, pos2(r.max.x, r.min.y + T)), egui::CursorIcon::ResizeVertical),
-      (Edges { bottom: true, ..Default::default() }, Rect::from_min_max(pos2(r.min.x, r.max.y - T), r.max), egui::CursorIcon::ResizeVertical),
-      (Edges { left: true, top: true, ..Default::default() }, Rect::from_min_size(r.min, vec2(2.0 * T, 2.0 * T)), egui::CursorIcon::ResizeNwSe),
-      (Edges { right: true, bottom: true, ..Default::default() }, Rect::from_min_max(r.max - vec2(2.0 * T, 2.0 * T), r.max), egui::CursorIcon::ResizeNwSe),
-      (
-        Edges { right: true, top: true, ..Default::default() },
-        Rect::from_min_max(pos2(r.max.x - 2.0 * T, r.min.y), pos2(r.max.x, r.min.y + 2.0 * T)),
-        egui::CursorIcon::ResizeNeSw,
-      ),
-      (
-        Edges { left: true, bottom: true, ..Default::default() },
-        Rect::from_min_max(pos2(r.min.x, r.max.y - 2.0 * T), pos2(r.min.x + 2.0 * T, r.max.y)),
-        egui::CursorIcon::ResizeNeSw,
-      ),
-    ];
-    for (i, (e, z, cursor)) in zones.into_iter().enumerate() {
-      let resp = ui.interact(z, Id::unique(("edge", p.id, i)), Sense::drag()).on_hover_cursor(cursor);
+    let name = p.id.name();
+    for (e, words) in Edges::ALL {
+      let cursor = match (e.left || e.right, e.top || e.bottom) {
+        (true, false) => egui::CursorIcon::ResizeHorizontal,
+        (false, _) => egui::CursorIcon::ResizeVertical,
+        _ if e == Edges::UPPER_LEFT || e == Edges::LOWER_RIGHT => egui::CursorIcon::ResizeNwSe,
+        _ => egui::CursorIcon::ResizeNeSw,
+      };
+      let resp = ui.interact(edge_zone(p.rect, e, T), Id::unique(("edge", p.id, words)), Sense::drag()).on_hover_cursor(cursor);
+      resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, format!("Size {name} by its {words}")));
       self.drag_intents(&resp, p.id, e);
     }
   }
