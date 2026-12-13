@@ -32,7 +32,7 @@ fn place(app: &mut App, v: VisId, x: f32, y: f32, size: egui::Vec2) {
 
 /// The squares of the drawings at their generation, the cursor on the word they show.
 fn squares(size: egui::Vec2) -> App {
-  let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size, engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size, engines: ghl::Config::cpu(), settings: apart(size), ..Default::default() });
   a.apply(Command::value("run.step-n", "20479"));
   wait(&mut a, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 20479).expect("the drawings' generation, but one");
   // the last a quarter of a second after the others: the session counts the population at most
@@ -675,7 +675,7 @@ fn with_no_cursor_the_word_visuals_follow_the_busiest_word_in_view_and_a_cursor_
   assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), Some((-64, 10)), "two at x -64, y 10 too: the one nearer the middle");
   // squares at its start, no cursor placed: the word (0, 0) is empty, and is not the one shown
   let mut a =
-    App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: egui::vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+    App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: egui::vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings: apart(egui::vec2(1920.0, 1080.0)), ..Default::default() });
   open(&mut a, VisId::GateRows);
   assert!(a.cursor.is_none() && a.under_cursor.is_none(), "guard: no cursor");
   let word = |a: &mut App| {

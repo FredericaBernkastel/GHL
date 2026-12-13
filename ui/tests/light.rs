@@ -206,7 +206,7 @@ fn a_cell_that_changed_glows_five_times_as_bright_and_falls_back_in_the_fall() {
 /// spec: light.activity
 #[test]
 fn in_a_rule_of_many_states_a_changed_cell_glows_in_its_own_colour() {
-  let mut app = App::new(ghl_ui::app::AppConfig { size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  let mut app = App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
   app.apply(Command::Display(Display::hdr(1000.0, 200.0)));
   assert!(app.doc.rule.states() > 2, "the default preset's rule has many states");
   // the whole counter in view, a pixel a cell

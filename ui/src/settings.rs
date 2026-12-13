@@ -179,7 +179,7 @@ impl EntryView {
 /// An entry of the screensaver's playlist.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
-  /// a path, or a soup as the palette takes one ("soup 512 B3/S23 7"); empty: the default preset
+  /// a path, or a soup as the palette takes one ("soup 512 B3/S23 7"); empty: the 8-bit counter, at its tick
   pub pattern: String,
   /// a speed as the palette takes one ("4,096", "2^10 a frame"); empty: the pattern's tick
   /// sixteen times a second where it has one, else 64 generations a second
@@ -196,7 +196,7 @@ impl Default for Entry {
 }
 
 impl Entry {
-  /// The playlist as shipped: the default preset, then a universe of each kind the library
+  /// The playlist as shipped: the 8-bit counter, then a universe of each kind the library
   /// holds — the two movies of Hutton32's computers, Life's metapixels far zoomed out, and a
   /// soup that plays until it settles. Paths are in the library's folders (`research/patterns`,
   /// `research/hutton32-computer`, then Golly's collection, `research/golly/Patterns`).
@@ -241,6 +241,11 @@ pub struct Settings {
   pub recent: Vec<Recent>,
   pub patterns: BTreeMap<String, Notes>,
   pub board: Board,
+  /// the board as shipped that `board` was laid out from (`board::SHIPPED`); 0, a board not yet
+  /// laid out for a window (none kept, or one kept from an older board as shipped): the program
+  /// lays it out as shipped for the window it starts in
+  #[serde(default)]
+  pub board_as_shipped: u32,
   /// the folders of rules, looked in after the pattern's own folder
   pub rule_folders: Vec<PathBuf>,
   pub last_folder: Option<PathBuf>,
@@ -280,6 +285,7 @@ impl Default for Settings {
       recent: Vec::new(),
       patterns: BTreeMap::new(),
       board: Board::default(),
+      board_as_shipped: 0,
       rule_folders: rules,
       last_folder: None,
       pointer_off: false,

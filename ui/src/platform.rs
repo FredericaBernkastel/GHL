@@ -440,6 +440,8 @@ pub fn run(args: Args) {
     jobs: None,
     mods: ModifiersState::empty(),
     cursor: None,
+    on_border: false,
+    egui_cursor: egui::CursorIcon::Default,
     dirty: true,
     next_build: None,
     frame_thread: None,
@@ -461,6 +463,10 @@ struct Platform {
   jobs: Option<mpsc::Sender<Job>>,
   mods: ModifiersState,
   cursor: Option<PhysicalPosition<f64>>,
+  /// the pointer on the window's own border, which sizes the window
+  on_border: bool,
+  /// the cursor egui asked for last, put back when the pointer comes off the border
+  egui_cursor: egui::CursorIcon,
   /// input egui has not seen yet
   dirty: bool,
   next_build: Option<Instant>,
@@ -2553,8 +2559,14 @@ impl ApplicationHandler<Wake> for Platform {
         let Built { target, platform, intents, controls, repaint } = *b;
         match target {
           None => {
+            let border = self.window.as_ref().and_then(|w| self.edge(w));
+            self.egui_cursor = platform.cursor_icon;
             if let (Some(w), Some(s)) = (self.window.clone(), self.state.as_mut()) {
               s.handle_platform_output(&w, platform);
+              // egui sets its cursor only when it changes: on the border, the border's stays
+              if let Some(d) = border {
+                w.set_cursor(border_icon(d));
+              }
             }
           }
           Some(id) => {
@@ -2638,6 +2650,8 @@ impl ApplicationHandler<Wake> for Platform {
     let to_egui = match &event {
       WindowEvent::KeyboardInput { event: k, .. } => matches!(k.logical_key, WKey::Named(NamedKey::Escape)),
       WindowEvent::RedrawRequested => false,
+      // a press on the window's own border sizes the window, and nothing under it
+      WindowEvent::MouseInput { state: ElementState::Pressed, .. } => self.edge(&w).is_none(),
       _ => true,
     };
     if to_egui {
@@ -2687,13 +2701,11 @@ impl ApplicationHandler<Wake> for Platform {
       WindowEvent::Focused(f) if self.args.measure.is_some() => eprintln!("ghl-ui: the window {} the focus", if f { "has" } else { "lost" }),
       WindowEvent::CursorMoved { position, .. } => {
         self.cursor = Some(position);
-        w.set_cursor(match self.edge(&w) {
-          Some(ResizeDirection::East | ResizeDirection::West) => CursorIcon::EwResize,
-          Some(ResizeDirection::North | ResizeDirection::South) => CursorIcon::NsResize,
-          Some(ResizeDirection::NorthWest | ResizeDirection::SouthEast) => CursorIcon::NwseResize,
-          Some(_) => CursorIcon::NeswResize,
-          None => CursorIcon::Default,
-        });
+        let edge = self.edge(&w);
+        if let Some(c) = window_cursor(edge, self.on_border, self.egui_cursor) {
+          w.set_cursor(c);
+        }
+        self.on_border = edge.is_some();
       }
       WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
         if let Some(d) = self.edge(&w) {
@@ -2944,9 +2956,66 @@ impl Platform {
   }
 }
 
+/// The cursor the window is given as the pointer moves, if any: on the window's own border, the
+/// border's; coming off it, the one egui asked for last; anywhere else none, egui's own staying.
+/// (egui sets its cursor only when the one it wants changes, so a cursor set here at every move
+/// would hide egui's after its first frame.)
+fn window_cursor(edge: Option<ResizeDirection>, was_on_border: bool, egui: egui::CursorIcon) -> Option<CursorIcon> {
+  match (edge, was_on_border) {
+    (Some(d), _) => Some(border_icon(d)),
+    (None, true) => Some(winit_icon(egui)),
+    (None, false) => None,
+  }
+}
+
+/// The cursor of the window's border at a side or corner.
+fn border_icon(d: ResizeDirection) -> CursorIcon {
+  match d {
+    ResizeDirection::East | ResizeDirection::West => CursorIcon::EwResize,
+    ResizeDirection::North | ResizeDirection::South => CursorIcon::NsResize,
+    ResizeDirection::NorthWest | ResizeDirection::SouthEast => CursorIcon::NwseResize,
+    ResizeDirection::NorthEast | ResizeDirection::SouthWest => CursorIcon::NeswResize,
+  }
+}
+
+/// egui's cursor as winit names it: those the chrome asks for, the arrow for the rest.
+fn winit_icon(c: egui::CursorIcon) -> CursorIcon {
+  use egui::CursorIcon as E;
+  match c {
+    E::PointingHand => CursorIcon::Pointer,
+    E::Text => CursorIcon::Text,
+    E::Grab => CursorIcon::Grab,
+    E::Grabbing => CursorIcon::Grabbing,
+    E::Move | E::AllScroll => CursorIcon::Move,
+    E::NotAllowed | E::NoDrop => CursorIcon::NotAllowed,
+    E::Crosshair => CursorIcon::Crosshair,
+    E::Wait => CursorIcon::Wait,
+    E::Progress => CursorIcon::Progress,
+    E::ResizeHorizontal | E::ResizeEast | E::ResizeWest | E::ResizeColumn => CursorIcon::EwResize,
+    E::ResizeVertical | E::ResizeNorth | E::ResizeSouth | E::ResizeRow => CursorIcon::NsResize,
+    E::ResizeNwSe | E::ResizeNorthWest | E::ResizeSouthEast => CursorIcon::NwseResize,
+    E::ResizeNeSw | E::ResizeNorthEast | E::ResizeSouthWest => CursorIcon::NeswResize,
+    _ => CursorIcon::Default,
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::stills;
+
+  /// spec: frame.panel-resize
+  #[test]
+  fn the_window_sets_the_cursor_only_on_its_border_and_gives_egui_its_own_back() {
+    use super::{window_cursor, CursorIcon, ResizeDirection};
+    let (h, d) = (egui::CursorIcon::ResizeHorizontal, egui::CursorIcon::Default);
+    // over a panel's edge, moving: egui's resize cursor stays, frame after frame
+    assert_eq!(window_cursor(None, false, h), None, "nothing set over the window's inside: egui's own stays");
+    // onto the border, along it, and off it again
+    assert_eq!(window_cursor(Some(ResizeDirection::East), false, d), Some(CursorIcon::EwResize));
+    assert_eq!(window_cursor(Some(ResizeDirection::SouthEast), true, d), Some(CursorIcon::NwseResize));
+    assert_eq!(window_cursor(None, true, h), Some(CursorIcon::EwResize), "off the border, the cursor egui asked for");
+    assert_eq!(window_cursor(None, true, d), Some(CursorIcon::Default));
+  }
   use std::time::{Duration, Instant};
 
   #[test]

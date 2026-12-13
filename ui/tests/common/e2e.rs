@@ -23,6 +23,8 @@ pub struct World {
   pub chrome: Chrome,
   pub out_slots: Vec<ghl_ui::compose::chrome::SlotPlace>,
   pub faces: Vec<ghl_ui::compose::chrome::Face>,
+  /// the panel whose edges the chrome lit at its last build, and which
+  pub lit_edges: Option<(ghl_ui::board::PanelId, ghl_ui::board::Edges)>,
   pub t: f64,
 }
 
@@ -32,7 +34,7 @@ pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
   let size = app.size;
   let ppp = app.scale;
-  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), t: 0.0 };
+  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, t: 0.0 };
   let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(egui_kittest::wgpu::WgpuTestRenderer::from_render_state(rs.clone())).build_ui_state(
     |ui, w: &mut World| {
       w.t += 1.0 / 60.0;
@@ -42,6 +44,7 @@ pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
       w.app.controls = out.controls;
       w.out_slots = out.slots;
       w.faces = out.faces;
+      w.lit_edges = out.lit_edges;
       w.app.chrome_dirty = false;
       for c in out.intents {
         w.app.apply(c);

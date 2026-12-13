@@ -22,10 +22,27 @@ use ghl_ui::{
 #[test]
 fn the_default_preset_at_generation_zero_paused_and_fitted_within_a_second() {
   let t = Instant::now();
-  let mut app = app();
+  let mut app = app_default();
   assert!(t.elapsed() < Duration::from_secs(1), "the window's app is ready within a second: {:?}", t.elapsed());
-  assert_eq!(app.doc.name, "hutton32b_8bit_counter.rle");
-  assert_eq!(app.doc.size, (191, 197), "the 8-bit counter of Hutton32b, 191 × 197 cells");
+  assert_eq!(app.doc.name, "squares.rle", "the pattern the main window's drawing shows");
+  assert_eq!(app.doc.size, (650, 423), "the squares of Hutton32's computer, 650 × 423 cells");
+  assert_eq!(app.doc.rule.name(), "Hutton32");
+  // the panels the drawing has, open; the rest closed
+  let open: Vec<PanelId> = PanelId::all().filter(|&id| app.settings.board.panel(id).shown == Shown::Open).collect();
+  use ghl_ui::vis::VisId;
+  let drawn = [
+    PanelId::Readout,
+    PanelId::Drawer,
+    PanelId::Frames,
+    PanelId::Engines,
+    PanelId::Probe,
+    PanelId::Console,
+    PanelId::Vis(VisId::Network),
+    PanelId::Vis(VisId::Strips),
+    PanelId::Vis(VisId::Selection),
+    PanelId::Vis(VisId::Tiles),
+  ];
+  assert_eq!(open, drawn, "the panels of the main window's drawing, and no others");
   let f = settle(&mut app);
   assert_eq!(f.generation, 0);
   assert!(!app.session.status().running, "paused");
@@ -35,6 +52,96 @@ fn the_default_preset_at_generation_zero_paused_and_fitted_within_a_second() {
   let z = app.view.pixel_of(w, h, b.x + b.w as i64 - 1, b.y + b.h as i64 - 1);
   let free = app.layout.free;
   assert!(free.contains(pos2(a.0 as f32, a.1 as f32)) && free.contains(pos2(z.0 as f32, z.1 as f32)), "fitted to the viewport where no panel covers it");
+}
+
+/// spec: frame.start
+#[test]
+fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_its_order_and_detail() {
+  use ghl_ui::board::{Place, AS_DRAWN};
+  let drawn: Vec<(PanelId, egui::Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
+  assert_eq!(drawn.len(), 10, "guard: the drawing's ten panels");
+  let at = |w: f32, h: f32| -> Vec<(egui::Rect, usize)> {
+    let app = app_shipped(w, h);
+    drawn.iter().map(|&(id, _)| app.layout.panel(id).map(|p| (p.rect, p.step)).expect("open")).collect()
+  };
+  // in the drawing's own window, where the drawing has them
+  let full = at(AS_DRAWN.x, AS_DRAWN.y);
+  for (k, &(id, r)) in drawn.iter().enumerate() {
+    assert_eq!(full[k].0, r, "{id:?} where the drawing has it");
+  }
+  for (w, h) in [(3840.0, 2160.0), (1920.0, 1080.0), (1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0)] {
+    let got = at(w, h);
+    for (k, &(a, ra)) in drawn.iter().enumerate() {
+      let r = got[k].0;
+      assert!(r.min.x >= 0.0 && r.max.x <= w && r.min.y >= ghl_ui::layout::STRIP && r.max.y <= h, "{a:?} inside the {w} × {h} window, under the strip: {r:?}");
+      if w > AS_DRAWN.x {
+        // a larger window: as large, as far from the edges it is nearest
+        assert_eq!(Place::of(r, vec2(w, h)), Place::of(ra, AS_DRAWN), "{a:?} in {w} × {h}");
+      }
+      if w >= 1600.0 {
+        // down to 1600 × 900, as much detail as the drawing has
+        assert_eq!(got[k].1, full[k].1, "{a:?} at the drawing's step of detail in {w} × {h}");
+      }
+      for (j, &(b, rb)) in drawn.iter().enumerate().skip(k + 1) {
+        let s = got[j].0;
+        let apart = r.max.x <= s.min.x || s.max.x <= r.min.x || r.max.y <= s.min.y || s.max.y <= r.min.y;
+        assert!(apart, "{a:?} and {b:?} do not meet in {w} × {h}: {r:?} {s:?}");
+        // and stand as the drawing has them: what is beside another, left of it or above it,
+        // still is
+        let (side, stacked) = (ra.y_range().intersects(rb.y_range()), ra.x_range().intersects(rb.x_range()));
+        for (before, after, x, y, p, q) in [(ra, rb, r, s, a, b), (rb, ra, s, r, b, a)] {
+          if side && before.max.x <= after.min.x {
+            assert!(x.max.x <= y.min.x, "{p:?} left of {q:?} in {w} × {h}");
+          }
+          if stacked && before.max.y <= after.min.y {
+            assert!(x.max.y <= y.min.y, "{p:?} above {q:?} in {w} × {h}");
+          }
+        }
+      }
+    }
+  }
+}
+
+/// spec: frame.start
+#[test]
+fn a_board_kept_from_before_the_board_as_shipped_is_laid_out_as_shipped_once_and_the_rest_is_kept() {
+  use ghl_ui::{board::Board, settings::Settings};
+  // a file kept before: Frames closed, the drawer moved, the pointer turned off, and no word of
+  // which board as shipped its board began from
+  let mut kept = settings();
+  kept.board.close(PanelId::Frames);
+  kept.board.panels.iter_mut().find(|p| p.id == PanelId::Drawer).unwrap().place.dx = 500.0;
+  kept.pointer_off = true;
+  let mut json: serde_json::Value = serde_json::from_str(&kept.to_json()).unwrap();
+  json.as_object_mut().unwrap().remove("board_as_shipped").expect("guard: the field is written");
+  let read = Settings::from_json(&json.to_string());
+  assert!(read.pointer_off && read.board.panel(PanelId::Frames).shown != Shown::Open, "guard: read as kept");
+  let size = vec2(1920.0, 1080.0);
+  let app = ghl_ui::app::App::new(ghl_ui::app::AppConfig {
+    open: Some(ghl_ui::patterns::counter()),
+    size,
+    engines: ghl::Config::cpu(),
+    settings: read,
+    ..Default::default()
+  });
+  let shipped = Board::shipped_in(size);
+  for id in PanelId::all() {
+    assert_eq!(app.settings.board.panel(id).place, shipped.panel(id).place, "{id:?} where the board as shipped has it");
+    assert_eq!(app.settings.board.panel(id).shown, shipped.panel(id).shown, "{id:?} shown as shipped");
+  }
+  assert!(app.settings.pointer_off, "the other settings kept");
+  assert_eq!(app.settings.board_as_shipped, ghl_ui::board::SHIPPED);
+  // once: a board laid out from this board as shipped is the person's, kept as they left it
+  let mut mine = app.settings.clone();
+  mine.board.close(PanelId::Frames);
+  let again = ghl_ui::app::App::new(ghl_ui::app::AppConfig {
+    open: Some(ghl_ui::patterns::counter()),
+    size,
+    engines: ghl::Config::cpu(),
+    settings: Settings::from_json(&mine.to_json()),
+    ..Default::default()
+  });
+  assert_ne!(again.settings.board.panel(PanelId::Frames).shown, Shown::Open, "kept closed");
 }
 
 /// spec: frame.resize
@@ -213,6 +320,10 @@ fn the_gear_opens_the_settings_at_the_panels_section_and_a_change_shows_at_once(
 #[test]
 fn p_m_and_the_arrows_move_the_panel_snapping_and_enter_keeps_it() {
   let mut app = app();
+  // the drawer in the open, no edge within reach of it
+  let r = app.layout.panel(PanelId::Drawer).unwrap().rect;
+  app.settings.board.panel_mut(PanelId::Drawer).place = ghl_ui::board::Place::of(egui::Rect::from_min_size(pos2(800.0, 300.0), r.size()), app.size);
+  app.relayout();
   focus_panel(&mut app, PanelId::Drawer);
   let r = app.layout.panel(PanelId::Drawer).unwrap().rect;
   ch(&mut app, 'p');
@@ -376,7 +487,7 @@ fn the_readout_says_how_the_cpu_and_the_gpu_compute_the_rule() {
   assert_eq!(lut.scene().readout.forms, "FormTable · CPU: LUT · GPU: LUT");
   // a choice the configuration forces, the network on neither platform: the readout follows it, and ghl says why
   let off = ghl::rule::Platforms { cpu: false, gpu: false };
-  let forced = ghl_ui::app::App::new(ghl_ui::app::AppConfig { engines: ghl::Config { network_on: Some(off), ..ghl::Config::cpu() }, settings: settings(), ..Default::default() });
+  let forced = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), engines: ghl::Config { network_on: Some(off), ..ghl::Config::cpu() }, settings: settings(), ..Default::default() });
   let ff = forced.session.with(|u| u.rule().forms());
   assert!(!matches!(ff.cpu, ghl::rule::Form::Network { .. }) && !matches!(ff.gpu, ghl::rule::Form::Network { .. }), "{ff:?}");
   assert_eq!(ff.cpu_reason, Some("set by the configuration (Config::network_on)"));
@@ -422,7 +533,7 @@ fn at_640_by_360_the_universe_strip_and_readout_are_whole() {
 #[test]
 fn the_gpus_engines_arrive_while_the_universe_plays_on_the_host() {
   let hooks = ghl_ui::app::Hooks { session: Some(std::sync::Arc::new(|s: &ghl::live::Session| s.attach_gpu(None))) };
-  let mut app = ghl_ui::app::App::new(ghl_ui::app::AppConfig { size: vec2(1280.0, 720.0), hooks, settings: settings(), ..Default::default() });
+  let mut app = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(1280.0, 720.0), hooks, settings: settings(), ..Default::default() });
   press(&mut app, Key::Space);
   let f = wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("plays on the host from the first frame");
   assert!(f.generation > 0);

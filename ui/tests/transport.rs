@@ -45,7 +45,7 @@ fn a_dot_steps_exactly_one_generation() {
 #[test]
 fn t_steps_the_counters_tick_and_the_tick_is_shown() {
   let mut app = app();
-  assert_eq!(app.doc.tick, Some(272), "the default preset has its tick");
+  assert_eq!(app.doc.tick, Some(272), "the counter has its tick");
   for _ in 0..3 {
     ch(&mut app, 't');
   }
@@ -321,7 +321,7 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
   app.apply(Command::value("file.soup", "64 B3/S23 8"));
   assert_eq!(app.raised_cap, RaisedCap::Off, "and the next has every processor again");
   // a program started with it on has it from its first session
-  let started = App::new(AppConfig { size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
+  let started = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
   assert_eq!(started.raised_cap, RaisedCap::LeaveOne, "from the first session of a program started with it on");
 }
 
@@ -359,7 +359,7 @@ fn the_memory_for_the_engines_results_is_chosen_in_the_settings_and_holds_at_onc
   // file from before it has the library's own
   let kept = Settings::from_json(&app.settings.to_json());
   assert_eq!(kept.engines.host_memory_mb, Some(1024), "kept in the settings' file");
-  let started = App::new(AppConfig { size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
+  let started = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
   assert_eq!(limit(&started), 1 << 30, "from the first universe of a program started with it");
   let mut old: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).expect("the settings as JSON");
   assert!(old["engines"].as_object_mut().expect("the engines' settings").remove("host_memory_mb").is_some());

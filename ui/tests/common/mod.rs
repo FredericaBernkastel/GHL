@@ -22,18 +22,49 @@ use ghl_ui::{
   settings::Settings,
 };
 
-/// An app at 1920 × 1080 points, a point a pixel, on the host's engines.
+/// An app at 1920 × 1080 points, a point a pixel, on the host's engines, with Hutton32b's 8-bit
+/// counter open: the universe the tests were written for, a tick of 272 generations. Its board is
+/// the board as shipped with the readout, the drawer and the console open (`apart`).
 pub fn app() -> App {
   app_sized(1920.0, 1080.0)
 }
 
 pub fn app_sized(w: f32, h: f32) -> App {
-  App::new(AppConfig { size: vec2(w, h), engines: Config::cpu(), settings: settings(), ..Default::default() })
+  let size = vec2(w, h);
+  App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: Config::cpu(), settings: apart(size), ..Default::default() })
 }
 
-/// An app with a pattern of its own.
+/// The counter on the whole board as shipped, laid out for `w` × `h`.
+pub fn app_shipped(w: f32, h: f32) -> App {
+  App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(w, h), engines: Config::cpu(), settings: settings(), ..Default::default() })
+}
+
+/// An app as the program starts with nothing named: the default preset, on the whole board as
+/// shipped.
+pub fn app_default() -> App {
+  App::new(AppConfig { size: vec2(1920.0, 1080.0), engines: Config::cpu(), settings: settings(), ..Default::default() })
+}
+
+/// An app with a pattern of its own, on the board of [`app`].
 pub fn app_with(path: PathBuf) -> App {
-  App::new(AppConfig { open: Some(path), size: vec2(1920.0, 1080.0), engines: Config::cpu(), settings: settings(), ..Default::default() })
+  let size = vec2(1920.0, 1080.0);
+  App::new(AppConfig { open: Some(path), size, engines: Config::cpu(), settings: apart(size), ..Default::default() })
+}
+
+/// The settings as shipped with the board as shipped laid out for a window of `size`, but for the
+/// readout, the drawer and the console its panels closed: the board the scenarios of the panels,
+/// the strip and the universe were written on, nothing else in their way.
+pub fn apart(size: egui::Vec2) -> Settings {
+  use ghl_ui::board::{Board, PanelId, Shown, SHIPPED};
+  let mut s = settings();
+  s.board = Board::shipped_in(size);
+  s.board_as_shipped = SHIPPED;
+  for p in &mut s.board.panels {
+    if !matches!(p.id, PanelId::Readout | PanelId::Drawer | PanelId::Console) {
+      p.shown = Shown::Closed;
+    }
+  }
+  s
 }
 
 /// The settings as shipped, with nothing a person kept.

@@ -233,7 +233,7 @@ impl App {
           let n = i + 1;
           v.push(Setting::new(
             format!("{n}: pattern"),
-            "A path, in the library or anywhere, or a soup: soup 512 B3/S23 7; empty, the default preset",
+            "A path, in the library or anywhere, or a soup: soup 512 B3/S23 7; empty, the 8-bit counter",
             Field::Text(e.pattern.clone()),
           ));
           v.push(Setting::new(format!("{n}: speed"), "As the palette takes one: 4,096; 2^10 a frame; max; empty, the tick sixteen times a second", Field::Text(e.speed.clone())));

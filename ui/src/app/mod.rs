@@ -653,6 +653,12 @@ impl App {
   pub fn new(mut cfg: AppConfig) -> App {
     let keymap = Keymap::default();
     let mut settings = cfg.settings;
+    // a board not yet laid out for a window (a first start, or one kept from an older board as
+    // shipped) is laid out as shipped for this one; the rest of the settings are kept
+    if settings.board_as_shipped < crate::board::SHIPPED {
+      settings.board = crate::board::Board::shipped_in(cfg.size);
+      settings.board_as_shipped = crate::board::SHIPPED;
+    }
     // a board kept by an earlier release gains this one's panels
     settings.board.complete();
     let path = cfg.open.clone().unwrap_or_else(patterns::preset);
@@ -764,10 +770,10 @@ impl App {
     app
   }
 
-  /// The pattern's tick: what the person set for its path, the preset's own.
+  /// The pattern's tick: what the person set for its path, or the counter's own.
   fn tick_of(&self, path: &std::path::Path) -> Option<u64> {
     let key = path.display().to_string();
-    self.settings.notes(&key).and_then(|n| n.tick).or_else(|| (path == patterns::preset()).then_some(patterns::PRESET_TICK))
+    self.settings.notes(&key).and_then(|n| n.tick).or_else(|| (path == patterns::counter()).then_some(patterns::COUNTER_TICK))
   }
 
   /// A new session: the view and the speed given, the hook run; a rule of more than two states
@@ -834,6 +840,8 @@ impl App {
       // nothing but the universe: the whole window is free
       self.layout.free = egui::Rect::from_min_size(Pos2::ZERO, self.size);
     }
+    // a panel opened, moved or sized under a pointer that stays still is under it all the same
+    self.hover(self.pointer);
     self.chrome_dirty = true;
   }
 
