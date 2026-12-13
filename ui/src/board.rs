@@ -106,32 +106,168 @@ impl PanelId {
       self.min_size().y
     }
   }
-  /// Where it stands on the board as shipped, at 2560 × 1440 (anchored to the nearest edges, so
-  /// that any window keeps the distances).
-  pub fn shipped(self) -> Place {
+  /// Where the main window's drawing has it (ui/spec.html, The main window, drawn), in a window of
+  /// [`AS_DRAWN`]; none for a panel the drawing has not.
+  pub fn drawn(self) -> Option<Rect> {
+    use crate::vis::VisId;
+    let r = |x: f32, y: f32, w: f32, h: f32| Some(Rect::from_min_size(pos2(x, y), vec2(w, h)));
     match self {
-      PanelId::Readout => Place { ax: Side::Start, ay: Side::Start, dx: 16.0, dy: 12.0, w: 520.0, h: 168.0 },
-      PanelId::Drawer => Place { ax: Side::Start, ay: Side::Start, dx: 16.0, dy: 180.0, w: 340.0, h: 640.0 },
-      // the main window's drawing: Frames at the top right, Under the cursor at the right, the
-      // console at the lower left
-      PanelId::Frames => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 24.0, w: 256.0, h: 190.0 },
-      PanelId::Engines => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: 360.0, h: 270.0 },
-      PanelId::Probe => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 522.0, w: 220.0, h: 210.0 },
-      PanelId::Console => Place { ax: Side::Start, ay: Side::End, dx: 0.0, dy: 12.0, w: 296.0, h: 164.0 },
-      PanelId::Log => Place { ax: Side::End, ay: Side::End, dx: 0.0, dy: 16.0, w: 560.0, h: 260.0 },
+      // (the drawing's readout is as tall as its four lines; this one has room for six, the
+      // rule's forms and the cursor's line among them, and is still 44 points above the drawer)
+      PanelId::Readout => r(24.0, 68.0, 364.0, 190.0),
+      PanelId::Drawer => r(0.0, 302.0, 288.0, 601.0),
+      PanelId::Frames => r(2304.0, 68.0, 256.0, 190.0),
+      PanelId::Engines => r(2305.0, 432.0, 255.0, 114.0),
+      PanelId::Probe => r(2340.0, 566.0, 220.0, 210.0),
+      PanelId::Console => r(0.0, 1264.0, 296.0, 164.0),
+      PanelId::Vis(VisId::Tiles) => r(0.0, 903.0, 288.0, 334.0),
+      // (the drawing's tile is 266 wide; a visual is no narrower than its one reading)
+      PanelId::Vis(VisId::Selection) => r(2272.0, 804.0, 288.0, 256.0),
+      PanelId::Vis(VisId::Network) => r(988.0, 1128.0, 1204.0, 300.0),
+      PanelId::Vis(VisId::Strips) => r(2208.0, 1128.0, 352.0, 300.0),
+      _ => None,
+    }
+  }
+  /// Where it stands on the board as shipped, in a window of [`AS_DRAWN`]: where the drawing has
+  /// it, anchored to the edges it is nearest there, so that a larger window keeps the distances
+  /// ([`Board::shipped_in`] fits a smaller one). A panel the drawing has not stands where it did.
+  pub fn shipped(self) -> Place {
+    if let Some(r) = self.drawn() {
+      return Place::of(r, AS_DRAWN);
+    }
+    match self {
       // a visual opened by name stands at the right under Frames, at its picture's step; a
       // board places it where the board says
       PanelId::Vis(v) => {
         let s = v.info().steps[1];
         Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: s.x, h: s.y }
       }
+      _ => Place { ax: Side::End, ay: Side::End, dx: 0.0, dy: 16.0, w: 560.0, h: 260.0 },
     }
   }
-  /// Whether it is on the board as shipped, or closed to its lamp: the instruments are opened by
-  /// their keys (I, Shift+I) and lamps, the readout, the drawer and the console are there.
+  /// Whether it is on the board as shipped, or closed to its lamp: open, the panels the main
+  /// window's drawing has (the readout, the drawer, Tiles, Frames, the engines, Under the cursor,
+  /// Selection, the network, Strips and the console); the rest are opened by their keys and lamps.
   pub fn shipped_open(self) -> bool {
-    matches!(self, PanelId::Readout | PanelId::Drawer | PanelId::Console)
+    use crate::vis::VisId;
+    matches!(
+      self,
+      PanelId::Readout
+        | PanelId::Drawer
+        | PanelId::Frames
+        | PanelId::Engines
+        | PanelId::Probe
+        | PanelId::Console
+        | PanelId::Vis(VisId::Tiles | VisId::Selection | VisId::Network | VisId::Strips)
+    )
   }
+}
+
+/// The window the board as shipped is drawn for.
+pub const AS_DRAWN: Vec2 = vec2(2560.0, 1440.0);
+
+/// What the board as shipped is: a board kept from an older one, or none, is laid out as shipped
+/// for the window the program starts in, once (`Settings::board_as_shipped`).
+pub const SHIPPED: u32 = 1;
+
+/// One panel of the drawing along one axis: where it begins and ends there (from the strip, down),
+/// the least it may shrink to, and whether it keeps its distance from the axis's start.
+#[derive(Clone, Copy)]
+struct Span {
+  lo: f32,
+  hi: f32,
+  keep: f32,
+  start: bool,
+}
+
+/// The spans of a drawing `drawn` long laid along `len`, `before(i, j)` where span i lies before
+/// span j with nothing between them taken (the two face each other across the other axis): each
+/// span's place and length. Where `len` holds the drawing, every span keeps its length and its
+/// distance from the edge it is nearest. Where it does not, in each group of spans that face each
+/// other (one after another), by as little as the group needs: first the room between the spans
+/// kept near the start and those kept near the end gives way, as on any board; then the rest of
+/// the room, between them and from the edges, all alike; then what each has beyond its `keep`,
+/// all alike. The spans nearer the start stack from it, the others from the end. Where even that
+/// does not fit: None.
+fn fit_spans(spans: &[Span], before: &dyn Fn(usize, usize) -> bool, drawn: f32, len: f32) -> Option<Vec<(f32, f32)>> {
+  let n = spans.len();
+  let mut order: Vec<usize> = (0..n).collect();
+  order.sort_by(|&a, &b| spans[a].lo.total_cmp(&spans[b].lo));
+  // the groups: spans joined by facing each other
+  let mut group: Vec<usize> = (0..n).collect();
+  let root = |group: &Vec<usize>, mut i: usize| {
+    while group[i] != i {
+      i = group[i];
+    }
+    i
+  };
+  for i in 0..n {
+    for j in 0..n {
+      if before(i, j) {
+        let (a, b) = (root(&group, i), root(&group, j));
+        group[a] = b;
+      }
+    }
+  }
+  let group: Vec<usize> = (0..n).map(|i| root(&group, i)).collect();
+  // t in 0..=3 for each group: the room between the start's spans and the end's left at 1 - t,
+  // the rest of the room at 2 - t, the lengths beyond keep at 3 - t; each span's place and
+  // length, and which groups fit
+  // (`slack`: how much room a group must have left to fit)
+  let place = |t: &[f32], slack: f32| -> (Vec<(f32, f32)>, Vec<bool>) {
+    let left = |i: usize, phase: f32| (phase - t[group[i]]).clamp(0.0, 1.0);
+    // the room between a span kept near the start (or the start) and one kept near the end (or
+    // the end) is the middle's
+    let room = |i: usize, from_start: bool, to_end: bool| left(i, if from_start && to_end { 1.0 } else { 2.0 });
+    let size: Vec<f32> = (0..n).map(|i| spans[i].keep + (spans[i].hi - spans[i].lo - spans[i].keep) * left(i, 3.0)).collect();
+    // the soonest each may begin, from the start, and the latest, from the end
+    let mut first = vec![0.0f32; n];
+    for &i in &order {
+      first[i] = spans[i].lo * room(i, true, !spans[i].start);
+      for &j in &order {
+        if before(j, i) {
+          first[i] = first[i].max(first[j] + size[j] + (spans[i].lo - spans[j].hi) * room(i, spans[j].start, !spans[i].start));
+        }
+      }
+    }
+    let mut last = vec![0.0f32; n];
+    for &i in order.iter().rev() {
+      let mut end = len - (drawn - spans[i].hi) * room(i, spans[i].start, true);
+      for &j in &order {
+        if before(i, j) {
+          end = end.min(last[j] - (spans[j].lo - spans[i].hi) * room(i, spans[i].start, !spans[j].start));
+        }
+      }
+      last[i] = end - size[i];
+    }
+    let mut fits = vec![true; n];
+    for i in 0..n {
+      fits[group[i]] &= first[i] + slack <= last[i] + 0.01;
+    }
+    ((0..n).map(|i| (if spans[i].start { first[i] } else { last[i] }, size[i])).collect(), fits)
+  };
+  let at = |t: f32| place(&vec![t; n], 0.0).1;
+  let (most, none) = (at(3.0), at(0.0));
+  if (0..n).any(|g| group[g] == g && !most[g]) {
+    return None;
+  }
+  // the least giving way that fits, group by group (they do not meet, so each is tried alone),
+  // with half a point to spare, so that two spans whose edges are rounded to whole points do not
+  // meet by one
+  let mut lo = vec![0.0f32; n];
+  let mut hi: Vec<f32> = (0..n).map(|g| if none[g] { 0.0 } else { 3.0 }).collect();
+  for _ in 0..48 {
+    let mid: Vec<f32> = (0..n).map(|g| (lo[g] + hi[g]) / 2.0).collect();
+    let fits = place(&mid, 0.5).1;
+    for g in 0..n {
+      if fits[g] {
+        hi[g] = mid[g];
+      } else {
+        lo[g] = mid[g];
+      }
+    }
+  }
+  Some(place(&hi, 0.0).0)
 }
 
 /// Which edge a panel keeps its distance from, on one axis.
@@ -261,6 +397,56 @@ impl Default for Board {
 }
 
 impl Board {
+  /// The board as shipped, laid out for a window of `window` points: the drawing's panels where it
+  /// has them, in a window smaller than the drawing on an axis fitted along it ([`fit_spans`]),
+  /// each first at the step of detail it has in the drawing, else at its least, so that no two of
+  /// them meet; any that are left meet as little as their least sizes let them.
+  pub fn shipped_in(window: Vec2) -> Board {
+    let mut board = Board::default();
+    let drawn: Vec<(PanelId, Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
+    let anchors: Vec<Place> = drawn.iter().map(|&(_, r)| Place::of(r, AS_DRAWN)).collect();
+    // what each keeps: the least size of the step the drawing has it at, or of its least step;
+    // the readout, lines of text on no plate, all of its size, which is its text's
+    let at_step = |id: PanelId, r: Rect, least: bool| -> Vec2 {
+      if id == PanelId::Readout {
+        return r.size();
+      }
+      let steps = id.steps();
+      let k = if least { 0 } else { steps.iter().rposition(|s| s.x <= r.width() + 0.5 && s.y <= r.height() + 0.5).unwrap_or(0) };
+      steps[k].min(r.size())
+    };
+    let overlap = |a: (f32, f32), b: (f32, f32)| a.0 < b.1 - 0.5 && b.0 < a.1 - 0.5;
+    let axis = |a: usize| -> Vec<(f32, f32)> {
+      let (origin, drawn_len, len) = if a == 0 { (0.0, AS_DRAWN.x, window.x) } else { (STRIP, AS_DRAWN.y - STRIP, window.y - STRIP) };
+      let range = |r: Rect, a: usize| if a == 0 { (r.min.x, r.max.x) } else { (r.min.y, r.max.y) };
+      let before = |i: usize, j: usize| overlap(range(drawn[i].1, 1 - a), range(drawn[j].1, 1 - a)) && range(drawn[i].1, a).1 <= range(drawn[j].1, a).0 + 0.5;
+      let spans = |least: bool| -> Vec<Span> {
+        drawn
+          .iter()
+          .zip(&anchors)
+          .map(|(&(id, r), p)| {
+            let (lo, hi) = range(r, a);
+            Span { lo: lo - origin, hi: hi - origin, keep: at_step(id, r, least)[a], start: (if a == 0 { p.ax } else { p.ay }) == Side::Start }
+          })
+          .collect()
+      };
+      let fitted = fit_spans(&spans(false), &before, drawn_len, len).or_else(|| fit_spans(&spans(true), &before, drawn_len, len));
+      // too small for even the least sizes: each at its least, from the edge it is nearest
+      let fitted = fitted.unwrap_or_else(|| spans(true).iter().map(|s| (if s.start { 0.0 } else { len - s.keep }, s.keep)).collect());
+      fitted.into_iter().map(|(at, size)| (at + origin, size)).collect()
+    };
+    let (xs, ys) = (axis(0), axis(1));
+    for (k, &(id, _)) in drawn.iter().enumerate() {
+      // (edges on whole points: two panels that touch share an edge, rounded once)
+      let r = Rect::from_min_max(pos2(xs[k].0.round(), ys[k].0.round()), pos2((xs[k].0 + xs[k].1).round(), (ys[k].0 + ys[k].1).round()));
+      let p = &anchors[k];
+      if let Some(panel) = board.panels.iter_mut().find(|q| q.id == id) {
+        panel.place = Place::anchored(r, window, p.ax, p.ay);
+      }
+    }
+    board
+  }
+
   /// Every panel of this release on the board: a board kept by an earlier one gains the panels it
   /// did not have, in their shipped places and closed to their lamps (the console open).
   pub fn complete(&mut self) {

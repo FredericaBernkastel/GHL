@@ -175,6 +175,9 @@ pub struct Out {
   pub controls: Vec<Control>,
   pub slots: Vec<SlotPlace>,
   pub faces: Vec<Face>,
+  /// the panel whose edges are lit, and which: the pointer on the band that takes them, or
+  /// holding it
+  pub lit_edges: Option<(PanelId, Edges)>,
 }
 
 /// The chrome's own state between builds.
@@ -205,8 +208,12 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
   }
   let mut f = f.indexed();
   if vis {
-    // every pair of the visuals' letters once, in one line: where egui puts the second of a pair
-    // past the first's advance is the pair's kerning
+    // every pair of the visuals' letters once, in one line, a space after each pair. The shaper
+    // kerns by the advance of a pair's first: what that is past the letter's own advance (its
+    // advance before a space, as the charset's line runs letters into each other) is the pair's
+    // kerning. Where egui puts the second is a whole pixel, not the kerning: read as kerning, its
+    // rounding moved each digit by up to a point by its neighbours, and a number shifted as it
+    // changed
     let chars: Vec<char> = VIS_CHARSET.chars().filter(|c| !c.is_whitespace()).collect();
     let mut pairs = String::with_capacity(chars.len() * chars.len() * 2);
     for &a in &chars {
@@ -219,11 +226,17 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
     let g = ui.painter().layout_no_wrap(pairs, font, Color32::WHITE);
     if let Some(row) = g.rows.first() {
       let gl = &row.row.glyphs;
-      for k in (0..gl.len().saturating_sub(1)).step_by(3) {
-        let (a, b) = (&gl[k], &gl[k + 1]);
-        let kern = b.pos.x - a.pos.x - a.advance_width;
-        if let (true, Some(i), Some(j)) = (kern.abs() > 0.01, f.slot(a.chr), f.slot(b.chr)) {
-          let n = f.glyphs.len();
+      let triples = || (0..gl.len().saturating_sub(1)).step_by(3).map(|k| (&gl[k], &gl[k + 1]));
+      for (_, b) in triples() {
+        if let Some(j) = f.slot(b.chr) {
+          f.glyphs[j].advance = b.advance_width;
+        }
+      }
+      let n = f.glyphs.len();
+      for (a, b) in triples() {
+        let (Some(i), Some(j)) = (f.slot(a.chr), f.slot(b.chr)) else { continue };
+        let kern = a.advance_width - f.glyphs[i].advance;
+        if kern.abs() > 0.01 {
           f.kern.resize(n * n, 0.0);
           f.kern[i * n + j] = kern;
         }
@@ -377,22 +390,6 @@ fn stack(ctx: &egui::Context, want: &[egui::LayerId]) {
     }
     ctx.request_repaint();
   }
-}
-
-/// Where a panel is taken to be sized by `e`: a strip `t` wide along an edge, a square `2t` wide
-/// at a corner.
-fn edge_zone(r: Rect, e: Edges, t: f32) -> Rect {
-  let x = match (e.left, e.right) {
-    (true, _) => r.min.x..=r.min.x + if e.top || e.bottom { 2.0 * t } else { t },
-    (_, true) => r.max.x - if e.top || e.bottom { 2.0 * t } else { t }..=r.max.x,
-    _ => r.min.x..=r.max.x,
-  };
-  let y = match (e.top, e.bottom) {
-    (true, _) => r.min.y..=r.min.y + if e.left || e.right { 2.0 * t } else { t },
-    (_, true) => r.max.y - if e.left || e.right { 2.0 * t } else { t }..=r.max.y,
-    _ => r.min.y..=r.max.y,
-  };
-  Rect::from_x_y_ranges(x, y)
 }
 
 /// Where a galley's top goes for its line to be centred on `mid` as CSS centres a line of height
@@ -771,7 +768,8 @@ impl Build<'_> {
         ReadoutBit::Num(slot, chars) => {
           let w = face.digits(*chars);
           let r = Rect::from_min_size(pos2(x, at.y + base - face.baseline), vec2(w, face.height));
-          self.slot_at(ui, r, *slot, FaceId::Cap, color, Align::Min);
+          // its last digit in place as it grows and shrinks, against the words after it
+          self.slot_at(ui, r, *slot, FaceId::Cap, color, Align::Max);
           x += w;
         }
       }
@@ -1270,10 +1268,15 @@ impl Build<'_> {
     }
   }
 
-  /// The edges and corners a panel is sized by, the corners over the edges.
+  /// The edges and corners a panel is sized by, the corners over the edges: each a band across
+  /// the line drawn (`layout::grab_zones`), and the edges it takes lit while the pointer is on it
+  /// or holds it. The cursor says how it sizes the panel the whole time the pointer holds it,
+  /// whether or not the pointer is still on the band.
   fn edges(&mut self, ui: &mut Ui, p: &PanelBox) {
-    const T: f32 = 5.0;
+    let size = self.scene.size;
+    let under = Rect::from_min_max(pos2(0.0, crate::layout::STRIP), pos2(size.x, size.y));
     let name = p.id.name();
+    let mut lit = None;
     for (e, words) in Edges::ALL {
       let cursor = match (e.left || e.right, e.top || e.bottom) {
         (true, false) => egui::CursorIcon::ResizeHorizontal,
@@ -1281,33 +1284,88 @@ impl Build<'_> {
         _ if e == Edges::UPPER_LEFT || e == Edges::LOWER_RIGHT => egui::CursorIcon::ResizeNwSe,
         _ => egui::CursorIcon::ResizeNeSw,
       };
-      let resp = ui.interact(edge_zone(p.rect, e, T), Id::unique(("edge", p.id, words)), Sense::drag()).on_hover_cursor(cursor);
-      resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, format!("Size {name} by its {words}")));
-      self.drag_intents(&resp, p.id, e);
+      for (i, zone) in crate::layout::grab_zones(p.rect, e, under).into_iter().enumerate() {
+        let resp = ui.interact(zone, Id::unique(("edge", p.id, words, i)), Sense::drag()).on_hover_cursor(cursor);
+        if i == 0 {
+          resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, format!("Size {name} by its {words}")));
+        }
+        if resp.dragged() {
+          ui.ctx().set_cursor_icon(cursor);
+        }
+        if resp.hovered() || resp.dragged() {
+          lit = Some(e);
+        }
+        self.drag_intents(&resp, p.id, e);
+      }
+    }
+    if let Some(e) = lit {
+      self.out.lit_edges = Some((p.id, e));
+      let r = p.rect;
+      let painter = ui.painter();
+      let lines = [
+        (e.left, [r.left_top(), r.left_bottom()]),
+        (e.right, [r.right_top(), r.right_bottom()]),
+        (e.top, [r.left_top(), r.right_top()]),
+        (e.bottom, [r.left_bottom(), r.right_bottom()]),
+      ];
+      for (on, line) in lines {
+        if on {
+          painter.line_segment(line, Stroke::new(6.0, Ink::accent().gamma_multiply(0.22)));
+          painter.line_segment(line, Stroke::new(2.0, Ink::accent()));
+        }
+      }
     }
   }
 
-  /// The five buttons: at the right of the head, or in the corner where it has none; the gear
-  /// first. They take no room of their own.
+  /// The five small buttons (`.k-ctl`: squares of 18 points two apart, an icon of 12 in the third
+  /// ink on the chrome's tenth), the gear first: at the right of the head, within the plate's
+  /// padding, or in the readout's lower right corner, where it has no head. They take no room of
+  /// their own, and lie inside the panel, clear of the bands that size it.
   fn buttons(&mut self, ui: &mut Ui, p: &PanelBox) {
+    use crate::layout::{CTL, CTL_GAP};
     let names: [(&str, &str, &'static str, &str); 5] = [
       ("settings", "The panel's settings", "settings", "P S"),
+      ("external-link", "Undock the panel into a window of its own, or dock it", "undock", "P U"),
       ("minus", "Minimize the panel to its head, or open it", "min", "P ↓"),
       ("square", "Maximize the panel, or put it back", "max", "P ↑"),
-      ("external-link", "Undock the panel into a window of its own, or dock it", "undock", "P U"),
       ("x", "Close the panel", "close", "P X"),
     ];
-    let w = names.len() as f32 * (crate::layout::BUTTON + 2.0);
-    let at = pos2(p.rect.max.x - w - 4.0, p.rect.min.y + 3.0);
-    let mut bui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(w, crate::layout::BUTTON))).layout(ELayout::left_to_right(Align::Center)));
-    bui.spacing_mut().item_spacing.x = 2.0;
-    for (icon, label, which, key) in names {
+    let row = Self::buttons_row(p, names.len());
+    let bg = Ink::chrome().gamma_multiply(theme::strength("--k-s2"));
+    let bg_on = Ink::chrome().gamma_multiply(theme::strength("--k-s4"));
+    for (i, (icon, label, which, key)) in names.into_iter().enumerate() {
+      let b = Rect::from_min_size(pos2(row.min.x + i as f32 * (CTL + CTL_GAP), row.min.y), vec2(CTL, CTL));
       let id = p.id;
-      self.icon_button(
-        &mut bui,
-        Btn { icon, label: &format!("{label} ({})", id.name()), key: Some(key), on: false, enabled: Ok(()), command: Command::Panel(PanelCmd::Button(id, which)) },
-      );
+      let label = format!("{label} ({})", id.name());
+      let resp = ui.interact(b, Id::unique(("ctl", id, which)), Sense::click()).on_hover_text(format!("{label}  {key}"));
+      let over = resp.hovered();
+      ui.painter().rect_filled(b, 0.0, if over { bg_on } else { bg });
+      if let Some(t) = self.icon(icon) {
+        egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+      }
+      self.control(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
     }
+  }
+
+  /// Where a panel's `n` small buttons stand.
+  fn buttons_row(p: &PanelBox, n: usize) -> Rect {
+    use crate::layout::{CTL, CTL_GAP, GRAB_IN, HEAD};
+    let r = p.rect;
+    let w = n as f32 * CTL + (n.max(1) - 1) as f32 * CTL_GAP;
+    // the row's right end and its top, never on the band inside an edge that sizes the panel
+    let (right, top) = match p.id {
+      PanelId::Readout => (r.max.x - 8.0, r.max.y - 8.0 - CTL),
+      PanelId::Drawer => (r.max.x - 8.0, r.min.y + ((HEAD - CTL) / 2.0).max(GRAB_IN)),
+      // the console's plate is its hive's: its head ten in
+      PanelId::Console => (r.max.x - 8.0, r.min.y + 10.0),
+      PanelId::Vis(_) => {
+        let pad = crate::compose::vis::padding(p.step);
+        (r.max.x - pad[1], r.min.y + pad[0])
+      }
+      // the instruments' plates (`.k-panel`: 14 16 14 20)
+      _ => (r.max.x - 16.0, r.min.y + 14.0),
+    };
+    Rect::from_min_size(pos2(right - w, top), vec2(w, CTL))
   }
 
   fn chains(&mut self) {

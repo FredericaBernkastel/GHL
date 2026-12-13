@@ -18,8 +18,21 @@ pub const TOP_MARGIN: f32 = 24.0;
 pub const SNAP: f32 = 10.0;
 /// A panel's head: its icon, its name, and the five buttons at its right.
 pub const HEAD: f32 = 28.0;
-/// The size of a panel's button and of a chain.
+/// The size of a chain on a seam.
 pub const BUTTON: f32 = 22.0;
+/// A panel's small button (`.k-ctl > i`): a square of 18 points, its icon of 12, two apart.
+pub const CTL: f32 = 18.0;
+pub const CTL_GAP: f32 = 2.0;
+/// How far outside a panel's edge the pointer takes the edge to size the panel, and how far
+/// inside: the line drawn lies in the middle of what takes it, so a pointer aimed at the line
+/// takes it on either side.
+pub const GRAB_OUT: f32 = 7.5;
+pub const GRAB_IN: f32 = 6.0;
+/// How far from a corner, along each of its two edges, the pointer takes the corner.
+pub const GRAB_CORNER: f32 = 24.0;
+/// The window's own border, where it has no frame of Windows' own and is not maximized: the
+/// pointer there sizes the window, and a panel's edge on the window's edge is taken inside it.
+pub const WINDOW_BORDER: f32 = 6.0;
 /// Under these the window is small: one menu button, panels one at a time.
 pub const SMALL_W: f32 = 1280.0;
 pub const SMALL_H: f32 = 720.0;
@@ -389,6 +402,37 @@ pub fn snap_move(r: Rect, others: &[Rect], bounds: Rect) -> (Rect, Vec<Seam>) {
     seams.push(Seam { a: pos2(x0, y), b: pos2(x1, y) });
   }
   (out, seams)
+}
+
+/// Where the pointer takes a panel drawn at `r` to size it by `e`, in a window whose area under the
+/// strip is `under`: a band along an edge, [`GRAB_OUT`] outside the line and [`GRAB_IN`] inside
+/// it; at a corner, the two bands' ends for [`GRAB_CORNER`] from it, an L that leaves the panel's
+/// buttons alone. On the window's edge the band reaches [`WINDOW_BORDER`] further in, past the
+/// border that sizes the window; it never reaches over the strip.
+pub fn grab_zones(r: Rect, e: Edges, under: Rect) -> Vec<Rect> {
+  let depth = |on_window: bool| GRAB_IN + if on_window { WINDOW_BORDER } else { 0.0 };
+  let (dl, dr) = (depth(r.min.x <= under.min.x + 0.5), depth(r.max.x >= under.max.x - 0.5));
+  let (dt, db) = (depth(r.min.y <= under.min.y + 0.5), depth(r.max.y >= under.max.y - 0.5));
+  // the band across an edge: from outside the line to inside it
+  let xl = r.min.x - GRAB_OUT..=r.min.x + dl;
+  let xr = r.max.x - dr..=r.max.x + GRAB_OUT;
+  let yt = r.min.y - GRAB_OUT..=r.min.y + dt;
+  let yb = r.max.y - db..=r.max.y + GRAB_OUT;
+  let along_x = r.min.x - GRAB_OUT..=r.max.x + GRAB_OUT;
+  let along_y = r.min.y - GRAB_OUT..=r.max.y + GRAB_OUT;
+  let zones = match (e.left, e.right, e.top, e.bottom) {
+    (true, false, false, false) => vec![Rect::from_x_y_ranges(xl, along_y)],
+    (false, true, false, false) => vec![Rect::from_x_y_ranges(xr, along_y)],
+    (false, false, true, false) => vec![Rect::from_x_y_ranges(along_x, yt)],
+    (false, false, false, true) => vec![Rect::from_x_y_ranges(along_x, yb)],
+    (l, _, t, _) => {
+      // a corner: along its horizontal edge, then along its vertical one
+      let x_end = if l { r.min.x - GRAB_OUT..=r.min.x + GRAB_CORNER } else { r.max.x - GRAB_CORNER..=r.max.x + GRAB_OUT };
+      let y_end = if t { r.min.y - GRAB_OUT..=r.min.y + GRAB_CORNER } else { r.max.y - GRAB_CORNER..=r.max.y + GRAB_OUT };
+      vec![Rect::from_x_y_ranges(x_end, if t { yt } else { yb }), Rect::from_x_y_ranges(if l { xl } else { xr }, y_end)]
+    }
+  };
+  zones.into_iter().map(|z| Rect::from_min_max(pos2(z.min.x, z.min.y.max(under.min.y)), z.max)).filter(|z| z.is_positive()).collect()
 }
 
 /// Snap the edges being dragged in a resize, as [`snap_move`] snaps a move.

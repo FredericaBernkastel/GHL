@@ -15,7 +15,7 @@ use ghl_ui::{
 /// spec: frame.start, run.play, run.tick, view.cursor, view.zoom, run.goto, run.max, keys.palette
 #[test]
 fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
-  // 1 · start with no arguments: the 8-bit counter of Hutton32b, generation 0, paused, fitted
+  // 1 · start with the 8-bit counter of Hutton32b named: generation 0, paused, fitted
   let mut app = app();
   assert_eq!(app.doc.name, "hutton32b_8bit_counter.rle");
   assert_eq!(app.doc.size, (191, 197));

@@ -446,11 +446,17 @@ pub fn known_folders() -> (Vec<PathBuf>, Vec<PathBuf>) {
   (patterns, rules)
 }
 
-/// The default preset: Hutton32b's 8-bit counter, a tick of 272 generations.
+/// The default preset: the squares of the Hutton32 computer (650 × 423 cells), the pattern the
+/// main window's drawing shows.
 pub fn preset() -> PathBuf {
+  files::repo().join("research").join("hutton32-computer").join("misc").join("squares.rle")
+}
+
+/// Hutton32b's 8-bit counter, a tick of [`COUNTER_TICK`] generations.
+pub fn counter() -> PathBuf {
   files::repo().join("research").join("patterns").join("presets").join("hutton32b_8bit_counter.rle")
 }
-pub const PRESET_TICK: u64 = 272;
+pub const COUNTER_TICK: u64 = 272;
 
 /// A path as a playlist entry gives it: as typed, or, where it is relative, in the first of the library's folders
 /// that holds it (`research/patterns`, `research/hutton32-computer`, then Golly's collection, `research/golly/Patterns`).

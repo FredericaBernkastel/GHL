@@ -277,9 +277,11 @@ impl App {
   }
 
   /// The pointer over the window: the panel in front under it shows its buttons, and keeps them
-  /// for 0.3 s after the pointer leaves.
+  /// for 0.3 s after the pointer leaves; on the band outside its edge that sizes it, it is still
+  /// over it.
   pub(super) fn hover(&mut self, at: Option<Pos2>) {
-    let front = at.and_then(|p| self.layout.drawn().into_iter().rev().find(|b| b.rect.expand(2.0).contains(p)).map(|b| b.id));
+    let near = |b: &layout::PanelBox| b.rect.expand(if b.shown == Shown::Open { layout::GRAB_OUT } else { 0.0 });
+    let front = at.and_then(|p| self.layout.drawn().into_iter().rev().find(|b| near(b).contains(p)).map(|b| b.id));
     let mut changed = false;
     for b in &self.layout.panels {
       let over = front == Some(b.id);

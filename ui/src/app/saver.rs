@@ -79,7 +79,7 @@ impl Saver {
 /// An entry's name, as the screensaver shows it for five seconds.
 pub fn entry_name(e: &Entry) -> String {
   if e.pattern.trim().is_empty() {
-    patterns::file_name(&patterns::preset())
+    patterns::file_name(&patterns::counter())
   } else if e.pattern.trim().to_lowercase().starts_with("soup") {
     e.pattern.trim().to_string()
   } else {
@@ -190,13 +190,13 @@ impl App {
     let e = s.entry().clone();
     let p = e.pattern.trim();
     if p.is_empty() {
-      self.open_path(patterns::preset());
+      self.open_path(patterns::counter());
     } else if p.to_lowercase().starts_with("soup") {
       match values::soup(p[4..].trim()) {
         Ok((size, rule, seed)) => {
           self.make_soup(size, rule.as_deref(), seed);
         }
-        Err(_) => self.open_path(patterns::preset()),
+        Err(_) => self.open_path(patterns::counter()),
       }
     } else {
       self.open_path(patterns::library_path(p));
@@ -209,7 +209,7 @@ impl App {
   fn entry_opened(&self, e: &Entry) -> bool {
     let p = e.pattern.trim();
     if p.is_empty() {
-      self.doc.soup.is_none() && self.doc.path.as_deref() == Some(patterns::preset().as_path())
+      self.doc.soup.is_none() && self.doc.path.as_deref() == Some(patterns::counter().as_path())
     } else if p.to_lowercase().starts_with("soup") {
       self.doc.soup.is_some()
     } else {

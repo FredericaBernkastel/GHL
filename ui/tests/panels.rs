@@ -226,9 +226,10 @@ fn an_edge_brought_within_ten_points_snaps_onto_the_edge_it_faces_unless_ctrl_is
   let (mut h, _rs) = harness(app());
   let readout = pane(&h, PanelId::Readout);
   let drawer = pane(&h, PanelId::Drawer);
-  // the drawer's top brought within 7 points under the readout's bottom, 4 to the right
+  // the drawer's top brought within 7 points under the readout's bottom, its left 4 to the right of
+  // the readout's
   let from = h.get_by_label(&grip(PanelId::Drawer)).rect().center();
-  let to = from + vec2(4.0, readout.max.y + 7.0 - drawer.min.y);
+  let to = from + vec2(readout.min.x + 4.0 - drawer.min.x, readout.max.y + 7.0 - drawer.min.y);
   press(&mut h, from, Modifiers::NONE);
   move_to(&mut h, from, to);
   assert!(!h.state().app.drag.as_ref().expect("in hand").seams.is_empty(), "the seam is lit while the pointer holds it");
@@ -356,6 +357,7 @@ fn the_minimize_button_leaves_the_head_in_its_place_which_moves_and_opens_at_its
 fn the_maximize_button_fills_the_window_under_the_strip_where_the_head_moves_nothing() {
   let (mut h, _rs) = harness(app());
   let before = pane(&h, PanelId::Readout);
+  let place = h.state().app.settings.board.panel(PanelId::Readout).place;
   h.hover_at(before.center());
   h.run_steps(3);
   click_button(&mut h, "Maximize the panel, or put it back (Readout)");
@@ -364,7 +366,7 @@ fn the_maximize_button_fills_the_window_under_the_strip_where_the_head_moves_not
   assert!(h.query_by_label(&edge(PanelId::Readout, "right edge")).is_none(), "maximized, it has no edges to size");
   drag_at(&mut h, &grip(PanelId::Readout), vec2(0.5, 0.9), vec2(-200.0, -100.0), Modifiers::CTRL);
   assert_eq!(pane(&h, PanelId::Readout), under(), "the head of a maximized panel moves nothing");
-  assert_eq!(h.state().app.settings.board.panel(PanelId::Readout).place, PanelId::Readout.shipped(), "nor the place it goes back to");
+  assert_eq!(h.state().app.settings.board.panel(PanelId::Readout).place, place, "nor the place it goes back to");
   click_button(&mut h, "Maximize the panel, or put it back (Readout)");
   assert_eq!(pane(&h, PanelId::Readout), before, "where it was, as large as it was");
 }
@@ -404,7 +406,7 @@ fn panels_overlap_the_one_handled_last_in_front_or_by_the_setting_the_other_give
   click_button(&mut h, "Open the engines");
   click_button(&mut h, "Open the under the cursor");
   let (engines, probe) = (pane(&h, PanelId::Engines), pane(&h, PanelId::Probe));
-  assert!(!engines.intersects(probe), "guard: apart");
+  assert!(engines.max.y <= probe.min.y, "guard: apart, the engines above");
   // the lower one made taller, up over the other's lower half
   let up = (probe.min.y - engines.center().y).round();
   drag_at(&mut h, &edge(PanelId::Probe, "top edge"), vec2(0.5, 0.5), vec2(0.0, -up), Modifiers::CTRL);
@@ -431,7 +433,8 @@ fn panels_overlap_the_one_handled_last_in_front_or_by_the_setting_the_other_give
   assert_eq!(shown(&h, PanelId::Engines), Shown::Open, "the one handled last stays whole");
   assert_ne!(shown(&h, PanelId::Probe), Shown::Open, "the other gives way");
   assert!(h.state().app.settings.board.panel(PanelId::Probe).shown == Shown::Open, "on the board it is open still");
-  drag_at(&mut h, &grip(PanelId::Engines), vec2(0.5, 0.05), vec2(-600.0, 0.0), Modifiers::CTRL);
+  // (held by its body, clear of its top edge's band)
+  drag_at(&mut h, &grip(PanelId::Engines), vec2(0.5, 0.25), vec2(-600.0, 0.0), Modifiers::CTRL);
   assert_eq!(shown(&h, PanelId::Probe), Shown::Open, "uncovered, it is back");
   assert_eq!(pane(&h, PanelId::Probe), probe2, "as it was");
 }
