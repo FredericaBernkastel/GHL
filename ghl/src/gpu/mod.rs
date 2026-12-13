@@ -1033,7 +1033,9 @@ impl GpuCore {
 
   pub fn bounding_box(&self) -> Option<Rect> {
     self.ctx.quietly(None, || match &self.state {
-      State::Dense(d) => d.census(&self.ctx, &self.kernels).bbox.map(|(a, b, c, e)| Rect::from_corners(a, b, c, e)),
+      // (known without a read where the last epoch read it with its record: a front end that asks at
+      // every frame makes the epochs do so)
+      State::Dense(d) => d.known_box().unwrap_or_else(|| d.census(&self.ctx, &self.kernels).bbox).map(|(a, b, c, e)| Rect::from_corners(a, b, c, e)),
       State::Sharded(s) => s.last.bbox.map(|(a, b, c, e)| Rect::from_corners(a, b, c, e)),
       State::Ids(_) => {
         let mut e = Engine::new(&self.rule, self.a as usize, 1);

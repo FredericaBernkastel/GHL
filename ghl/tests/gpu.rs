@@ -729,46 +729,74 @@ fn a_read_later_is_the_read_of_its_generation() {
   if !has_gpu() {
     return;
   }
-  let rule = Rule::named("B3/S23").unwrap();
-  let g = random(600, 500, 2, 41);
-  let mut u = Universe::new(rule.clone(), gpu_config(Regime::SharedTile)).unwrap();
-  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
-  u.step(512);
-  assert!(u.gpu_epoch().is_some(), "the GPU holds the state");
-  let at = u.generation();
-  let rects = [Rect::new(37, 21, 300, 200), Rect::new(-90, -70, 220, 150), Rect::new(5, 400, 1, 1)];
-  let now: Vec<Vec<u8>> = rects
-    .iter()
-    .map(|r| {
-      let mut v = vec![0u8; (r.w * r.h) as usize];
-      u.read_region(*r, &mut v);
-      v
-    })
-    .collect();
-  assert!(now[0].iter().any(|&c| c != 0), "a live rectangle");
-  let foot_rect = Rect::new(64, 64, 100, 80);
-  let (word_now, foot_now) = (u.word(101, 50), u.lut_footprint(foot_rect));
-  let reads: Vec<_> = rects.iter().map(|r| u.read_later(*r)).collect();
-  let (word, foot) = (u.word_later(101, 50), u.lut_footprint_later(foot_rect));
-  assert!(reads.iter().all(|r| r.generation() == at) && word.generation() == at && foot.generation() == at);
-  // the GPU steps on before the reads are taken
-  u.step(512);
-  assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), 1024), "the state after the strides");
-  assert!(u.gpu_epoch().is_some(), "the GPU still holds the state");
-  for (i, mut r) in reads.into_iter().enumerate() {
-    let cells = loop {
-      match r.finish() {
-        Ok(c) => break c,
-        Err(again) => {
-          r = again;
-          std::thread::yield_now();
+  // a soup of one plane, and the computer of many states the window's visuals are drawn on
+  let (squares, hutton) = load("hutton32-computer/misc/squares.rle");
+  for (rule, g, word_at, foot_rect) in [(Rule::named("B3/S23").unwrap(), random(600, 500, 2, 41), (101, 50), Rect::new(64, 64, 100, 80)), (hutton, squares, (300, 200), Rect::new(250, 150, 120, 90))] {
+    let name = rule.name().to_string();
+    let mut u = Universe::new(rule.clone(), gpu_config(Regime::SharedTile)).unwrap();
+    u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+    u.step(512);
+    assert!(u.gpu_epoch().is_some(), "{name}: the GPU holds the state");
+    let at = u.generation();
+    let (w, h) = (g.w as u64, g.h as u64);
+    let rects = [Rect::new(37, 21, w / 2, h / 2), Rect::new(-90, -70, w + 180, h + 140), Rect::new(5, h as i64 - 100, 1, 1)];
+    let now: Vec<Vec<u8>> = rects
+      .iter()
+      .map(|r| {
+        let mut v = vec![0u8; (r.w * r.h) as usize];
+        u.read_region(*r, &mut v);
+        v
+      })
+      .collect();
+    assert!(now[0].iter().any(|&c| c != 0) && now[1].iter().any(|&c| c > 1 || name == "B3/S23"), "{name}: live rectangles");
+    let (word_now, foot_now) = (u.word(word_at.0, word_at.1), u.lut_footprint(foot_rect));
+    let reads: Vec<_> = rects.iter().map(|r| u.read_later(*r)).collect();
+    let (word, foot) = (u.word_later(word_at.0, word_at.1), u.lut_footprint_later(foot_rect));
+    assert!(reads.iter().all(|r| r.generation() == at) && word.generation() == at && foot.generation() == at);
+    // the GPU steps on before the reads are taken, which come by polling alone
+    u.step(512);
+    assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), at + 512), "{name}: the state after the strides");
+    assert!(u.gpu_epoch().is_some(), "{name}: the GPU still holds the state");
+    for (i, mut r) in reads.into_iter().enumerate() {
+      let t = std::time::Instant::now();
+      let cells = loop {
+        match r.finish() {
+          Ok(c) => break c,
+          Err(again) => {
+            assert!(t.elapsed().as_secs() < 5, "{name}: rectangle {:?} never came by polling", rects[i]);
+            r = again;
+            std::thread::yield_now();
+          }
         }
-      }
-    };
-    assert_eq!(cells, now[i], "rectangle {:?}", rects[i]);
+      };
+      assert_eq!(cells, now[i], "{name}: rectangle {:?}", rects[i]);
+    }
+    assert_eq!(word.wait(), word_now, "{name}: the word");
+    assert_eq!(foot.wait(), foot_now, "{name}: the footprint");
   }
-  assert_eq!(word.wait(), word_now);
-  assert_eq!(foot.wait(), foot_now);
+}
+
+/// The bounding box of a universe the GPU holds is exact at every generation it is asked at,
+/// whether it comes from a census or with the epochs' records (asked for at every stride, as a
+/// front end asks at every frame).
+#[test]
+fn the_gpus_bounding_box_is_exact_at_every_stride() {
+  if !has_gpu() {
+    return;
+  }
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(500, 400, 2, 57);
+  let mut u = Universe::new(rule.clone(), gpu_config(Regime::SharedTile)).unwrap();
+  let mut host = Universe::new(rule.clone(), Config::cpu()).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (-30, 20)).unwrap();
+  host.load(&Pattern::Cells(g.clone()), (-30, 20)).unwrap();
+  for (i, n) in [64u64, 256, 32, 512, 128, 1024, 64].into_iter().enumerate() {
+    u.step(n);
+    host.step(n);
+    assert_eq!(u.generation(), host.generation());
+    assert!(i == 0 || u.gpu_epoch().is_some(), "stride {i}: the GPU holds the state");
+    assert_eq!(u.bounding_box(), host.bounding_box(), "stride {i}, generation {}", u.generation());
+  }
 }
 
 #[test]
