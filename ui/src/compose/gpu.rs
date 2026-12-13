@@ -914,6 +914,10 @@ pub struct Resources {
   atlas_view: Option<wgpu::TextureView>,
   vis_quads: wgpu::Buffer,
   vis_ranges: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
+  /// the visuals' quads of the last frame, and a visual's own: kept for their room, as a frame's
+  /// tens of thousands of quads in fresh vectors cost their pages' first touches every frame
+  vis_q: Vec<super::vis::VQuad>,
+  pen_q: Vec<super::vis::VQuad>,
   net: wgpu::RenderPipeline,
   net_layout: wgpu::BindGroupLayout,
   nets: HashMap<crate::vis::VisId, NetMesh>,
@@ -1272,6 +1276,8 @@ impl Resources {
       atlas_view: None,
       vis_quads,
       vis_ranges: HashMap::new(),
+      vis_q: Vec::new(),
+      pen_q: Vec::new(),
       net,
       net_layout,
       nets: HashMap::new(),
@@ -1400,6 +1406,12 @@ impl Resources {
       );
     }
     m.have = uses.iter().map(|u| (u.key, u.y0, u.w, u.h)).collect();
+    // the pixels, written to the queue, for the next maps to be built in
+    for u in uses {
+      if let Some(px) = u.px {
+        super::vis::give_back(px);
+      }
+    }
   }
 
   /// The visuals of `live` as quads, a range a visual, drawn by each one's [`VisCallback`]. What
@@ -1425,14 +1437,17 @@ impl Resources {
       }
     }
     let Some((_, atlas)) = self.atlas else { return times };
-    let mut q: Vec<super::vis::VQuad> = Vec::new();
+    let mut q = std::mem::take(&mut self.vis_q);
+    q.clear();
     for d in &live.visuals {
       let t0 = clock();
       let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
       let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
+      pen.q = std::mem::take(&mut self.pen_q);
+      pen.q.clear();
       pen.maps_have = &have;
       super::vis::draw(&mut pen, d);
-      let (marks, nr, maps) = (pen.q, pen.net, pen.maps);
+      let (mut marks, nr, maps) = (pen.q, pen.net, pen.maps);
       self.vis_maps(device, queue, d.id, maps);
       // a network: its mesh made where it is new, its styles every frame
       match nr {
@@ -1442,7 +1457,8 @@ impl Resources {
         }
       }
       let start = q.len() as u32;
-      q.extend(marks);
+      q.append(&mut marks);
+      self.pen_q = marks;
       self.vis_ranges.insert(d.id, start..q.len() as u32);
       times.push((d.id, clock() - t0));
     }
@@ -1458,6 +1474,7 @@ impl Resources {
       }
       queue.write_buffer(&self.vis_quads, 0, bytes(&q));
     }
+    self.vis_q = q;
     times
   }
 

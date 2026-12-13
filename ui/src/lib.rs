@@ -10,8 +10,10 @@
 //! code's shape"; `tests/lint.rs` holds the never column over the modules' imports.
 
 pub mod app;
+pub mod board;
 pub mod compose;
 pub mod files;
+pub mod gesture;
 pub mod keys;
 pub mod layout;
 pub mod patterns;

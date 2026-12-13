@@ -1,0 +1,183 @@
+{
+ "kind": "instrument-costs",
+ "command": [
+  "research/tools/instrument_costs.py",
+  "run",
+  "--set",
+  "visuals",
+  "--seconds",
+  "15",
+  "--label",
+  "vis-rule-4"
+ ],
+ "settings": {
+  "seconds": 15
+ },
+ "time": {
+  "unix": 1797139469.479,
+  "local": "2026-12-13T11:24:29+06:00",
+  "utc": "2026-12-13T05:24:29+00:00"
+ },
+ "source": {
+  "commit": "e22fa8d84d9ff150f30cd674be42d92f49364922",
+  "branch": "master",
+  "commit_time": "2026-12-13T09:25:35+06:00",
+  "commit_subject": "ui: phase 4, the rule as a circuit, and a backdrop blur under the panels",
+  "commit_tree": "ae4230ffc9f96d3535e654bc3174c82dc69af637",
+  "changed_files": 18,
+  "untracked_files": 6,
+  "dirty": true,
+  "working_tree": "7ce0d9c99354c80931b6d7df72ec5c42ccdf0486",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ghl/tests/gpu.rs",
+   "ui/spec.html",
+   "ui/src/app/input.rs",
+   "ui/src/app/mod.rs",
+   "ui/src/app/pages.rs",
+   "ui/src/app/panels.rs",
+   "ui/src/app/scene.rs",
+   "ui/src/app/visuals.rs",
+   "ui/src/compose/chrome.rs",
+   "ui/src/layout.rs",
+   "ui/src/lib.rs",
+   "ui/src/settings.rs",
+   "ui/tests/frame.rs",
+   "ui/tests/layout.rs",
+   "ui/tests/snapshots/settings_engines.webp",
+   "ui/tests/snapshots/settings_light.webp",
+   "ui/tests/snapshots/settings_readout.webp",
+   "ui/tests/visuals.rs",
+   "research/logs/2026-12-13/instrument-costs/vis-rule-3/",
+   "ui/mock/tmp-compare/",
+   "ui/src/app/settings_window.rs",
+   "ui/src/board.rs",
+   "ui/src/gesture.rs",
+   "ui/tests/panels.rs"
+  ]
+ },
+ "programs": {
+  "ghl-ui": {
+   "path": "C:\\git\\rust\\hutton32-gpu\\ui\\target\\release\\ghl-ui.exe",
+   "bytes": 22199296,
+   "modified": "2026-12-13T11:19:48+06:00",
+   "sha256": "abe25f3f68d06db54d820de8f8a600f0deaaa99ecd2a6d5628d640ca549cadf8"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 717
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

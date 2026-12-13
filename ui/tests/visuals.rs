@@ -567,7 +567,7 @@ fn the_network_is_drawn_whole_every_gate_and_wire_in_layers_by_depth() {
   let d = word_data(&mut a, 544, 300, 0);
   let n = d.net.clone().unwrap();
   for key in 0..3 {
-    let g = ghl_ui::compose::vis::net::geo(&n, &n.rule, key);
+    let g = ghl_ui::compose::vis::net::geo(&n, &n.rule, key, 1.0);
     assert!(g.p.is_some(), "a layout for Hutton32 at step {}", key + 2);
     // every gate placed, in a column by its depth, its operands' columns to its left
     for (j, &(_, x, y)) in n.gates.iter().enumerate() {
@@ -655,4 +655,158 @@ fn a_panel_over_the_cells_has_them_blurred_under_it() {
   pin(&mut a);
   let (mut h, rs) = harness(a);
   snapshot(&mut h, &rs, "backdrop_blur");
+}
+
+/// spec: vis.live
+#[test]
+fn with_no_cursor_the_word_visuals_follow_the_busiest_word_in_view_and_a_cursor_takes_over() {
+  // the pure part: of two reads, the word with the most cells changed, the nearest the middle of
+  // those that tie
+  let r = Rect::new(-64, 10, 128, 3);
+  let a = vec![0u8; 128 * 3];
+  let mut b = a.clone();
+  assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), None, "nothing changed, none");
+  b[128 + 3] = 1;
+  b[128 * 2 + 100] = 1;
+  b[128 * 2 + 101] = 2;
+  assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), Some((32, 12)), "two cells of the word at x 32, y 12");
+  b[3] = 1;
+  b[4] = 1;
+  assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), Some((-64, 10)), "two at x -64, y 10 too: the one nearer the middle");
+  // squares at its start, no cursor placed: the word (0, 0) is empty, and is not the one shown
+  let mut a =
+    App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: egui::vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  open(&mut a, VisId::GateRows);
+  assert!(a.cursor.is_none() && a.under_cursor.is_none(), "guard: no cursor");
+  let word = |a: &mut App| {
+    run_for(a, 0.05);
+    a.visuals.got.get(&Fetch::Word).and_then(|g| g.data.downcast_ref::<WordData>().cloned())
+  };
+  let mut still = None;
+  for _ in 0..100 {
+    still = word(&mut a).filter(|d| d.now.iter().any(|&s| s != 0));
+    if still.is_some() {
+      break;
+    }
+  }
+  let still = still.expect("standing, the word with the most live cells in view");
+  assert_ne!((still.x0, still.y), (0, 0));
+  // running: a word whose cells change, kept while they do
+  a.apply(Command::act("run.play"));
+  let seen: Vec<WordData> = (0..60).filter_map(|_| word(&mut a)).collect();
+  let distinct: std::collections::HashSet<&Vec<u8>> = seen.iter().map(|d| &d.now).collect();
+  assert!(distinct.len() > 3, "the word's cells change as the run goes: {} different of {}", distinct.len(), seen.len());
+  let followed = a.visuals.lively.lock().unwrap().word.expect("a word followed");
+  assert!(seen.last().is_some_and(|d| (d.x0, d.y) == followed), "the visual shows the word followed");
+  // a cursor placed takes over
+  a.cursor = Some((545, 300));
+  let mut on = None;
+  for _ in 0..100 {
+    on = word(&mut a).filter(|d| (d.x0, d.y) == (544, 300));
+    if on.is_some() {
+      break;
+    }
+  }
+  assert!(on.is_some(), "the cursor's word, once a cursor is placed");
+  assert!(!a.visuals.params.lock().unwrap().follow);
+}
+
+/// Each visual maximized at the two windows of the drawings, drawn with the program's faces: its
+/// panel inside the window, every mark inside the panel, and each of its three parts' marks inside
+/// that part ([`ghl_ui::compose::vis::Wide`]), the middle's (the network's mesh with them) in the
+/// middle of the room between the sides.
+/// spec: vis.detail
+#[test]
+fn maximized_each_visual_fits_its_middle_between_its_sides_and_stays_in_the_window() {
+  use common::e2e::*;
+  use ghl_ui::compose::vis::Part;
+  for size in [egui::vec2(1920.0, 1080.0), egui::vec2(2560.0, 1440.0)] {
+    for v in [VisId::Word, VisId::GateRows, VisId::BitPlanes, VisId::Network, VisId::Gate, VisId::WireShare, VisId::Paths, VisId::TableLoads] {
+      let mut a = squares(size);
+      let view = matches!(v, VisId::Gate | VisId::WireShare | VisId::TableLoads);
+      if view {
+        a.visuals.params.lock().unwrap().area = Some(FRAME);
+      }
+      open(&mut a, v);
+      a.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(v), "max")));
+      a.view.x = ghl_ui::app::view::Pos { c: -4000, f: 0.0 };
+      a.send_view();
+      match v {
+        VisId::Gate | VisId::WireShare => drop(view_data(&mut a, FRAME)),
+        VisId::TableLoads => {
+          word_data(&mut a, 544, 300, 0);
+          lut_data(&mut a, FRAME);
+        }
+        _ => {
+          a.session.settle();
+          let g = a.session.status().generation;
+          wait(&mut a, Duration::from_secs(20), |a, _| {
+            a.visuals.got.get(&Fetch::Word).is_some_and(|got| got.generation == g && got.data.downcast_ref::<WordData>().is_some_and(|d| d.x0 == 544))
+          })
+          .expect("Word's data of this generation");
+        }
+      }
+      let (mut h, _rs) = harness(a);
+      for _ in 0..3000 {
+        if h.state().app.library_ready() {
+          break;
+        }
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(10));
+      }
+      h.run_steps(2);
+      let pics = h.state_mut().app.vis_pics();
+      let w = h.state();
+      let at = format!("{v:?} at {} × {}", size.x, size.y);
+      let d = w.app.visual_draws().into_iter().find(|d| d.id == v).expect("drawn");
+      assert_eq!(d.step, 3, "{at}: maximized");
+      let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+      assert!(window.contains_rect(d.rect), "{at}: the panel {:?} inside the window", d.rect);
+      let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+      let ppp = w.app.scale;
+      let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, 0.0, &palette);
+      ghl_ui::compose::vis::draw(&mut pen, &d);
+      let wide = pen.wide.unwrap_or_else(|| panic!("{at}: drawn in its three parts"));
+      assert!(pen.parts.iter().any(|p| p.0 == Part::Middle), "{at}: a middle drawn");
+      let rect_of = |q: &ghl_ui::compose::vis::VQuad| egui::Rect::from_min_size(egui::pos2(q.rect[0], q.rect[1]) / ppp, egui::vec2(q.rect[2], q.rect[3]) / ppp);
+      let inside = |r: egui::Rect, room: egui::Rect| room.expand(1.0).contains_rect(r);
+      for q in &pen.q {
+        assert!(inside(rect_of(q), d.rect), "{at}: a mark at {:?} inside the panel {:?}", rect_of(q), d.rect);
+      }
+      let mut mid = egui::Rect::NOTHING;
+      for (k, &(part, from)) in pen.parts.iter().enumerate() {
+        let to = pen.parts.get(k + 1).map_or(pen.q.len(), |p| p.1);
+        let room = match part {
+          Part::Left => wide.left,
+          Part::Middle => wide.mid,
+          Part::Right => wide.right,
+          Part::Panel => d.rect,
+        };
+        for q in &pen.q[from..to] {
+          let r = rect_of(q);
+          assert!(inside(r, room), "{at}: a mark of the {part:?} at {r:?} inside it, {room:?}");
+          if part == Part::Middle {
+            mid = mid.union(r);
+          }
+        }
+      }
+      if let Some(nr) = &pen.net {
+        // a network's mesh, and the curves drawn with it (or alone, as the paths' are)
+        if let Some(p) = nr.geo.p {
+          let r = egui::Rect::from_min_size(egui::pos2(nr.at.0, nr.at.1), egui::vec2(p.w, p.h));
+          assert!(inside(r, wide.mid), "{at}: the network {r:?} inside the middle {:?}", wide.mid);
+          mid = mid.union(r);
+        }
+        for s in &nr.extra {
+          let r = s.visual_bounding_rect();
+          assert!(inside(r, wide.mid), "{at}: a curve or a key's gate {r:?} inside the middle {:?}", wide.mid);
+          mid = mid.union(r);
+        }
+      }
+      // in the middle of its room: as far from the one side as from the other
+      let (l, r) = (mid.min.x - wide.mid.min.x, wide.mid.max.x - mid.max.x);
+      eprintln!("{at}: middle {mid:?} in {:?}, {l:.0} | {r:.0}", wide.mid);
+      assert!((l - r).abs() <= 24.0, "{at}: the middle {mid:?} centred in {:?} ({l:.0} | {r:.0})", wide.mid);
+    }
+  }
 }

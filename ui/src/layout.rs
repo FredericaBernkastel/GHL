@@ -1,12 +1,14 @@
 //! The one function from the window's size and scale factor and the board to every region's
 //! rectangle and state (ui/spec.html, Anatomy of the window: Sizes, and what gives way), and the
-//! geometry of panels: where a panel stands, how it snaps, which panels touch.
+//! geometry of panels: how an edge snaps, which panels touch. The board itself is
+//! [`crate::board`]'s, and a drag's arithmetic [`crate::gesture`]'s.
 //!
 //! Everything here is in points, the unit egui lays out in; a point is `scale` device pixels.
 //! Nothing here reads anything but its arguments.
 
 use egui::{pos2, vec2, Pos2, Rect, Vec2};
-use serde::{Deserialize, Serialize};
+
+pub use crate::board::{Board, Edges, Overlap, Panel, PanelId, Place, Shown, Side};
 
 /// The top strip's height.
 pub const STRIP: f32 = 44.0;
@@ -26,282 +28,6 @@ pub const FULL_W: f32 = 1920.0;
 /// The smallest window Windows is allowed to make.
 pub const MIN_W: f32 = 640.0;
 pub const MIN_H: f32 = 360.0;
-
-/// The panels of this release.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum PanelId {
-  Readout,
-  Drawer,
-  /// every frame's time, and why a late one was late (`probe.frames`, `probe.cause`)
-  Frames,
-  /// the run's instruments: the engines, their races, memory and kernels (`probe.hud`)
-  Engines,
-  /// the readings under the cursor: the cell, its tile, its node (`probe.cell`)
-  Probe,
-  /// the console: a lamp for every overlay, and what each one's colours mean
-  Console,
-  /// what the engines did: their trace, a line a record (`probe.log`)
-  Log,
-  /// a visual of phase 4, a panel of its own (ui/spec.html, Visuals, in general)
-  Vis(crate::vis::VisId),
-}
-
-impl PanelId {
-  /// The panels that are not visuals.
-  pub const ALL: [PanelId; 7] = [PanelId::Readout, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
-
-  /// Every panel: those that are not visuals, then the visuals in their drawings' order.
-  pub fn all() -> impl Iterator<Item = PanelId> {
-    PanelId::ALL.into_iter().chain(crate::vis::ALL.iter().map(|i| PanelId::Vis(i.id)))
-  }
-
-  pub fn name(self) -> &'static str {
-    match self {
-      PanelId::Readout => "Readout",
-      PanelId::Drawer => "Patterns",
-      PanelId::Frames => "Frames",
-      PanelId::Engines => "Engines",
-      PanelId::Probe => "Under the cursor",
-      PanelId::Console => "Overlays",
-      PanelId::Log => "Log",
-      PanelId::Vis(v) => v.name(),
-    }
-  }
-  pub fn icon(self) -> &'static str {
-    match self {
-      PanelId::Readout => "gauge",
-      PanelId::Drawer => "library",
-      PanelId::Frames => "activity",
-      PanelId::Engines => "cpu",
-      PanelId::Probe => "crosshair-2-dot",
-      PanelId::Console => "layers",
-      PanelId::Log => "logs",
-      // (a visual's head wears its lamp's pictogram; this is for the lists that name panels)
-      PanelId::Vis(_) => "layers",
-    }
-  }
-  /// Whether it has a head of the board's (the drawer): the readout has none, and the instruments
-  /// draw their own as the main window's drawing has them (a large head, or a tag).
-  pub fn has_head(self) -> bool {
-    matches!(self, PanelId::Drawer)
-  }
-  /// Whether it stands on the board's plate (the drawer): the instruments draw their own, or none.
-  pub fn has_plate(self) -> bool {
-    matches!(self, PanelId::Drawer)
-  }
-  /// Its steps of detail: the least size each needs, in points, the smallest first.
-  pub fn steps(self) -> &'static [Vec2] {
-    const READOUT: [Vec2; 3] = [vec2(280.0, 92.0), vec2(320.0, 150.0), vec2(460.0, 300.0)];
-    const DRAWER: [Vec2; 3] = [vec2(200.0, 140.0), vec2(280.0, 240.0), vec2(560.0, 420.0)];
-    // (the instruments' steps as the main window's drawing has them at its own sizes: Frames 256 ×
-    // 190, Under the cursor 220 × 210, the console 296 × 164)
-    const FRAMES: [Vec2; 3] = [vec2(256.0, 90.0), vec2(256.0, 190.0), vec2(560.0, 400.0)];
-    const ENGINES: [Vec2; 3] = [vec2(240.0, 90.0), vec2(330.0, 250.0), vec2(520.0, 460.0)];
-    const PROBE: [Vec2; 3] = [vec2(200.0, 100.0), vec2(220.0, 200.0), vec2(300.0, 300.0)];
-    const CONSOLE: [Vec2; 3] = [vec2(150.0, 70.0), vec2(290.0, 160.0), vec2(460.0, 330.0)];
-    const LOG: [Vec2; 3] = [vec2(300.0, 80.0), vec2(420.0, 200.0), vec2(720.0, 420.0)];
-    match self {
-      PanelId::Readout => &READOUT,
-      PanelId::Drawer => &DRAWER,
-      PanelId::Frames => &FRAMES,
-      PanelId::Engines => &ENGINES,
-      PanelId::Probe => &PROBE,
-      PanelId::Console => &CONSOLE,
-      PanelId::Log => &LOG,
-      PanelId::Vis(v) => &v.info().steps,
-    }
-  }
-  pub fn min_size(self) -> Vec2 {
-    self.steps()[0]
-  }
-  /// Where it stands on the board as shipped, at 2560 × 1440 (anchored to the nearest edges, so
-  /// that any window keeps the distances).
-  pub fn shipped(self) -> Place {
-    match self {
-      PanelId::Readout => Place { ax: Side::Start, ay: Side::Start, dx: 16.0, dy: 12.0, w: 520.0, h: 168.0 },
-      PanelId::Drawer => Place { ax: Side::Start, ay: Side::Start, dx: 16.0, dy: 180.0, w: 340.0, h: 640.0 },
-      // the main window's drawing: Frames at the top right, Under the cursor at the right, the
-      // console at the lower left
-      PanelId::Frames => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 24.0, w: 256.0, h: 190.0 },
-      PanelId::Engines => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: 360.0, h: 270.0 },
-      PanelId::Probe => Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 522.0, w: 220.0, h: 210.0 },
-      PanelId::Console => Place { ax: Side::Start, ay: Side::End, dx: 0.0, dy: 12.0, w: 296.0, h: 164.0 },
-      PanelId::Log => Place { ax: Side::End, ay: Side::End, dx: 0.0, dy: 16.0, w: 560.0, h: 260.0 },
-      // a visual opened by name stands at the right under Frames, at its picture's step; a
-      // board places it where the board says
-      PanelId::Vis(v) => {
-        let s = v.info().steps[1];
-        Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: s.x, h: s.y }
-      }
-    }
-  }
-  /// Whether it is on the board as shipped, or closed to its lamp: the instruments are opened by
-  /// their keys (I, Shift+I) and lamps, the readout, the drawer and the console are there.
-  pub fn shipped_open(self) -> bool {
-    matches!(self, PanelId::Readout | PanelId::Drawer | PanelId::Console)
-  }
-}
-
-/// Which edge a panel keeps its distance from, on one axis.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Side {
-  /// the left, or the strip's lower edge
-  Start,
-  /// the right, or the window's bottom
-  End,
-}
-
-/// Where a panel stands: its size, and its distance from the edges it is nearest.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Place {
-  pub ax: Side,
-  pub ay: Side,
-  pub dx: f32,
-  pub dy: f32,
-  pub w: f32,
-  pub h: f32,
-}
-
-impl Place {
-  /// Its rectangle in a window of `size` points.
-  pub fn rect(&self, size: Vec2) -> Rect {
-    let x = match self.ax {
-      Side::Start => self.dx,
-      Side::End => size.x - self.dx - self.w,
-    };
-    let y = match self.ay {
-      Side::Start => STRIP + self.dy,
-      Side::End => size.y - self.dy - self.h,
-    };
-    Rect::from_min_size(pos2(x, y), vec2(self.w, self.h))
-  }
-  /// The place of `r` in a window of `size`, anchored to the edges `r` is nearest.
-  pub fn of(r: Rect, size: Vec2) -> Place {
-    let (left, right) = (r.min.x, size.x - r.max.x);
-    let (top, bottom) = (r.min.y - STRIP, size.y - r.max.y);
-    let ax = if left <= right { Side::Start } else { Side::End };
-    let ay = if top <= bottom { Side::Start } else { Side::End };
-    Place { ax, ay, dx: if ax == Side::Start { left } else { right }, dy: if ay == Side::Start { top } else { bottom }, w: r.width(), h: r.height() }
-  }
-  /// The place of `r` anchored to given edges.
-  pub fn anchored(r: Rect, size: Vec2, ax: Side, ay: Side) -> Place {
-    Place {
-      ax,
-      ay,
-      dx: if ax == Side::Start { r.min.x } else { size.x - r.max.x },
-      dy: if ay == Side::Start { r.min.y - STRIP } else { size.y - r.max.y },
-      w: r.width(),
-      h: r.height(),
-    }
-  }
-}
-
-/// What a panel is on the board.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Shown {
-  Open,
-  /// its head alone, in its place
-  Min,
-  /// the window under the strip
-  Max,
-  /// gone from the board; its lamp, its menu row or the palette opens it again
-  Closed,
-  /// a window of its own
-  Undocked,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Panel {
-  pub id: PanelId,
-  pub place: Place,
-  pub shown: Shown,
-  /// when it was last opened (a count): the later of two that would overlap gives way
-  pub opened: u64,
-}
-
-/// A board: the panels with their places, and which are linked.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Board {
-  pub panels: Vec<Panel>,
-  /// pairs of linked panels, the lower id first
-  pub links: Vec<(PanelId, PanelId)>,
-  /// the panel opened over a small window, where every panel but the readout is closed to its
-  /// lamp and one is open at a time
-  #[serde(default)]
-  pub called: Option<PanelId>,
-}
-
-impl Default for Board {
-  fn default() -> Self {
-    Board {
-      panels: PanelId::all()
-        .enumerate()
-        .map(|(i, id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, opened: i as u64 })
-        .collect(),
-      links: Vec::new(),
-      called: None,
-    }
-  }
-}
-
-impl Board {
-  /// Every panel of this release on the board: a board kept by an earlier one gains the panels it
-  /// did not have, in their shipped places and closed to their lamps (the console open).
-  pub fn complete(&mut self) {
-    let mut next = self.panels.iter().map(|p| p.opened).max().map_or(0, |m| m + 1);
-    for id in PanelId::all() {
-      if !self.panels.iter().any(|p| p.id == id) {
-        let shown = if id == PanelId::Console { Shown::Open } else { Shown::Closed };
-        self.panels.push(Panel { id, place: id.shipped(), shown, opened: next });
-        next += 1;
-      }
-    }
-  }
-  pub fn panel(&self, id: PanelId) -> &Panel {
-    self.panels.iter().find(|p| p.id == id).expect("every panel is on the board")
-  }
-  pub fn panel_mut(&mut self, id: PanelId) -> &mut Panel {
-    self.panels.iter_mut().find(|p| p.id == id).expect("every panel is on the board")
-  }
-  pub fn linked(&self, a: PanelId, b: PanelId) -> bool {
-    let k = if a < b { (a, b) } else { (b, a) };
-    self.links.contains(&k)
-  }
-  pub fn set_link(&mut self, a: PanelId, b: PanelId, on: bool) {
-    let k = if a < b { (a, b) } else { (b, a) };
-    self.links.retain(|l| *l != k);
-    if on && a != b {
-      self.links.push(k);
-    }
-  }
-  /// `id` and every panel joined to it by links, of those on the board in their places (a
-  /// maximized, closed or undocked panel is out of its group while it is so).
-  pub fn group(&self, id: PanelId) -> Vec<PanelId> {
-    let in_place = |p: PanelId| matches!(self.panel(p).shown, Shown::Open | Shown::Min);
-    let mut out = vec![id];
-    if !in_place(id) {
-      return out;
-    }
-    let mut i = 0;
-    while i < out.len() {
-      let a = out[i];
-      for &(x, y) in &self.links {
-        let other = if x == a {
-          y
-        } else if y == a {
-          x
-        } else {
-          continue;
-        };
-        if in_place(other) && !out.contains(&other) {
-          out.push(other);
-        }
-      }
-      i += 1;
-    }
-    out
-  }
-}
 
 /// How much of the top strip there is room for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,11 +75,13 @@ fn tools_width(kinds: usize) -> f32 {
 pub struct PanelBox {
   pub id: PanelId,
   pub rect: Rect,
-  /// what it is drawn as: the board's, or given way (minimized where it would overlap, closed in
-  /// a small window)
+  /// what it is drawn as: the board's, or given way (minimized where it would overlap and panels
+  /// give way, closed in a small window)
   pub shown: Shown,
   /// the step of detail that fits it whole
   pub step: usize,
+  /// its place from back to front: drawn after every panel of a lower one, and over it
+  pub z: usize,
 }
 
 /// Every region of the window.
@@ -387,7 +115,21 @@ impl Layout {
   }
   /// The panels that cover cells: on the board in their places or maximized.
   pub fn covering(&self) -> impl Iterator<Item = &PanelBox> {
-    self.panels.iter().filter(|p| matches!(p.shown, Shown::Open | Shown::Min | Shown::Max))
+    self.panels.iter().filter(|p| p.shown.on_screen())
+  }
+  /// The panels drawn, from back to front.
+  pub fn drawn(&self) -> Vec<&PanelBox> {
+    let mut v: Vec<&PanelBox> = self.covering().collect();
+    v.sort_by_key(|p| p.z);
+    v
+  }
+  /// Whether `id` is drawn over every other panel.
+  pub fn is_front(&self, id: PanelId) -> bool {
+    self.drawn().last().is_some_and(|p| p.id == id)
+  }
+  /// The panel in front at a point, if any.
+  pub fn panel_at(&self, at: Pos2) -> Option<&PanelBox> {
+    self.drawn().into_iter().rev().find(|p| p.rect.contains(at))
   }
 }
 
@@ -404,16 +146,26 @@ fn shown_rect(id: PanelId, r: Rect, shown: Shown, under: Rect) -> Rect {
     // have it 1,372 tall on a window of 1,440)
     Shown::Max if matches!(id, PanelId::Vis(_)) => Rect::from_min_max(pos2(under.min.x, under.min.y + TOP_MARGIN), under.max),
     Shown::Max => under,
-    Shown::Min => {
-      let h = if id.has_head() { HEAD } else { id.min_size().y };
-      Rect::from_min_size(r.min, vec2(r.width(), h))
-    }
+    Shown::Min => Rect::from_min_size(r.min, vec2(r.width(), id.min_height())),
     _ => r,
   }
 }
 
+/// Where `id` stands in a window of `size`, `under` the strip: its place kept inside, and a group
+/// moved as one, its members keeping their offsets from the group's own rectangle.
+pub fn in_place(board: &Board, id: PanelId, size: Vec2, under: Rect) -> Rect {
+  let own = board.panel(id).place.rect(size);
+  let g = board.group(id);
+  if g.len() < 2 {
+    return keep_inside(own, under);
+  }
+  let whole = g.iter().map(|&q| board.panel(q).place.rect(size)).reduce(|a, b| a.union(b)).expect("a group of two or more");
+  let d = keep_inside(whole, under).min - whole.min;
+  keep_inside(own.translate(d), under)
+}
+
 /// Keep `r` inside `bounds` by moving it, and shrink it only where it is larger.
-fn keep_inside(r: Rect, bounds: Rect) -> Rect {
+pub fn keep_inside(r: Rect, bounds: Rect) -> Rect {
   let w = r.width().min(bounds.width());
   let h = r.height().min(bounds.height());
   let x = r.min.x.clamp(bounds.min.x, bounds.max.x - w);
@@ -421,9 +173,9 @@ fn keep_inside(r: Rect, bounds: Rect) -> Rect {
   Rect::from_min_size(pos2(x, y), vec2(w, h))
 }
 
-/// The layout of the window: `size` in points at `scale` pixels a point, the board, and the
-/// panel opened over a small window (the one that is open there, if any).
-pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str]) -> Layout {
+/// The layout of the window: `size` in points at `scale` pixels a point, the board, the menus'
+/// names, and what panels do where they come to overlap.
+pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overlap: Overlap) -> Layout {
   let size = vec2(size.x.max(1.0), size.y.max(STRIP + 1.0));
   let small = size.x < SMALL_W || size.y < SMALL_H;
   let strip_rect = Rect::from_min_size(Pos2::ZERO, vec2(size.x, STRIP));
@@ -452,62 +204,53 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str]) -> Lay
   let field = Rect::from_min_size(pos2(field_x.min(size.x - WINDOW_BUTTONS_W - FIELD_W), 8.0), vec2(FIELD_W, STRIP - 16.0));
   let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - 520.0).max(0.0), STRIP), vec2(520.0f32.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
 
-  // the panels: each at its place, kept inside the window under the strip, a group as one
-  let mut boxes: Vec<PanelBox> = Vec::new();
-  let mut order: Vec<&Panel> = board.panels.iter().collect();
-  order.sort_by_key(|p| p.opened);
+  // the panels: each at its place, kept inside the window under the strip, a group as one; from
+  // the front back, so that where panels give way, the one behind is the one that does
+  let order = board.back_to_front();
+  let z_of = |id: PanelId| order.iter().position(|&p| p == id).unwrap_or(0);
   // in a small window: the readout, and the one panel called over the universe
   let small_open = if small { board.called.filter(|&c| c != PanelId::Readout && matches!(board.panel(c).shown, Shown::Open | Shown::Max)) } else { None };
+  let mut boxes: Vec<PanelBox> = Vec::new();
   let mut placed: Vec<(PanelId, Rect)> = Vec::new();
-  for p in &order {
+  for &id in order.iter().rev() {
+    let p = board.panel(id);
     let mut shown = p.shown;
-    if small && p.id != PanelId::Readout && Some(p.id) != small_open && shown != Shown::Undocked {
+    if small && id != PanelId::Readout && Some(id) != small_open && shown != Shown::Undocked {
       shown = Shown::Closed;
     }
-    let rect = keep_inside(p.place.rect(size), under);
-    // a group moves as one: members keep their offsets from the group's own rectangle
-    let rect = {
-      let g = board.group(p.id);
-      if g.len() > 1 {
-        let whole = g.iter().map(|&q| board.panel(q).place.rect(size)).reduce(|a, b| a.union(b)).unwrap();
-        let moved = keep_inside(whole, under);
-        let d = moved.min - whole.min;
-        keep_inside(p.place.rect(size).translate(d), under)
-      } else {
-        rect
-      }
-    };
-    let mut r = shown_rect(p.id, rect, shown, under);
-    if small && p.id == PanelId::Readout && shown == Shown::Open {
+    let rect = in_place(board, id, size, under);
+    let mut r = shown_rect(id, rect, shown, under);
+    if small && id == PanelId::Readout && shown == Shown::Open {
       // the readout's generation and state line, whole, in any window
-      let m = p.id.min_size();
+      let m = id.min_size();
       r = keep_inside(Rect::from_min_size(r.min, vec2(r.width().max(m.x), r.height().max(m.y))), under);
     }
-    if matches!(shown, Shown::Open) && !small {
-      // the one opened later gives way: minimized, in its place
-      let g = board.group(p.id);
-      if placed.iter().any(|(q, o)| !g.contains(q) && o.intersects(r) && o.intersect(r).area() > 0.5) {
+    if overlap == Overlap::GiveWay && shown == Shown::Open && !small {
+      // behind a panel it would overlap: minimized, in its place; closed where its head is covered too
+      let g = board.group(id);
+      let covered = |r: Rect| placed.iter().any(|(q, o)| !g.contains(q) && o.intersect(r).area() > 0.5);
+      if covered(r) {
         shown = Shown::Min;
-        r = shown_rect(p.id, rect, shown, under);
-        if placed.iter().any(|(q, o)| !g.contains(q) && o.intersect(r).area() > 0.5) {
+        r = shown_rect(id, rect, shown, under);
+        if covered(r) {
           shown = Shown::Closed;
         }
       }
     }
-    if matches!(shown, Shown::Open | Shown::Min) {
-      placed.push((p.id, r));
+    if shown.in_place() {
+      placed.push((id, r));
     }
     // maximized, a visual has a step of its own (its fourth: the numbers it is drawn from)
-    let step = match (shown, p.id) {
+    let step = match (shown, id) {
       (Shown::Max, PanelId::Vis(_)) => 3,
-      (Shown::Max, _) => p.id.steps().len() - 1,
-      _ => step_for(p.id, r.size()),
+      (Shown::Max, _) => id.steps().len() - 1,
+      _ => step_for(id, r.size()),
     };
-    boxes.push(PanelBox { id: p.id, rect: r, shown, step });
+    boxes.push(PanelBox { id, rect: r, shown, step, z: z_of(id) });
   }
   boxes.sort_by_key(|b| b.id);
 
-  let covered: Vec<Rect> = boxes.iter().filter(|b| matches!(b.shown, Shown::Open | Shown::Min | Shown::Max)).map(|b| b.rect).collect();
+  let covered: Vec<Rect> = boxes.iter().filter(|b| b.shown.on_screen()).map(|b| b.rect).collect();
   let free = largest_free(under, &covered);
   let mw = (size.x - 2.0 * 24.0).min(960.0);
   let message = Rect::from_min_size(pos2((size.x - mw) / 2.0, STRIP + 6.0), vec2(mw, 34.0));
@@ -646,19 +389,6 @@ pub fn snap_move(r: Rect, others: &[Rect], bounds: Rect) -> (Rect, Vec<Seam>) {
     seams.push(Seam { a: pos2(x0, y), b: pos2(x1, y) });
   }
   (out, seams)
-}
-
-/// The edges a resize drags.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub struct Edges {
-  pub left: bool,
-  pub right: bool,
-  pub top: bool,
-  pub bottom: bool,
-}
-
-impl Edges {
-  pub const LOWER_RIGHT: Edges = Edges { left: false, right: true, top: false, bottom: true };
 }
 
 /// Snap the edges being dragged in a resize, as [`snap_move`] snaps a move.

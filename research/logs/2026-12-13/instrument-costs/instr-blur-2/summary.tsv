@@ -1,0 +1,4 @@
+universe	case	fps	fps_drawing	late_p99	late_worst	over3	work	work_p99	work_added	egui_gpu	egui_gpu_p99	egui_added	gens	gens_lost	overlays	visuals
+counter	base	21.100	637.500	4.106	32.239	2.530	0.788	1.411	0.000	0.041	0.042	0.000	297400000000000000.000	0.000	{}	
+soup512	base	15.400	814.100	2.568	3.399	0.870	0.824	1.965	0.000	0.041	0.042	0.000	284200000000000000.000	0.000	{}	
+soupframe	base	499.900	499.900	2.356	4.247	0.010	0.558	0.876	0.000	0.042	0.042	0.000	500.000	0.000	{}	

@@ -1,0 +1,70 @@
+instrument-costs: 2026-12-13T12:34:41+06:00; source e22fa8d84d9f + changes (tree 66f0670c2cf6); Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz (4 cores, 4 threads); 16 GB DDR4 in 1 modules at 2133 MHz, 1 channels; NVIDIA GeForce RTX 5060 Ti; Microsoft Windows 11 Pro; run-instrument-costs-20261213-123444.json
+awake: keeper started: execution state set, power requests held: display, system, execution; display on
+  squares-base                  18.4 s  exit 0  fps 489.3  work (0.652, 1.16)
+  squares-visrule.cells         18.1 s  exit 0  fps 494.0  work (0.837, 1.425)
+  squares-visrule.cells-max     18.2 s  exit 0  fps 491.8  work (0.946, 1.491)
+  squares-visrule.rows          18.2 s  exit 0  fps 464.4  work (1.629, 2.54)
+  squares-visrule.rows-max      18.0 s  exit 0  fps 418.3  work (1.971, 2.735)
+  squares-visrule.planes        18.1 s  exit 0  fps 494.0  work (0.809, 1.391)
+  squares-visrule.planes-max    18.0 s  exit 0  fps 493.2  work (1.191, 1.838)
+  squares-visrule.word          18.1 s  exit 0  fps 495.0  work (0.862, 1.417)
+  squares-visrule.word-max      18.0 s  exit 0  fps 494.4  work (1.297, 1.953)
+  squares-visrule.gate          18.0 s  exit 0  fps 495.6  work (0.892, 1.929)
+  squares-visrule.gate-max      18.0 s  exit 0  fps 461.3  work (1.038, 5.426)
+  squares-visrule.share         17.9 s  exit 0  fps 495.6  work (0.836, 1.357)
+  squares-visrule.share-max     18.0 s  exit 0  fps 483.3  work (1.588, 2.322)
+  squares-visrule.paths         18.0 s  exit 0  fps 495.1  work (0.854, 1.545)
+  squares-visrule.paths-max     18.0 s  exit 0  fps 493.9  work (1.149, 2.082)
+  squares-visrule.table         17.9 s  exit 0  fps 496.0  work (0.92, 1.657)
+  squares-visrule.table-max     18.0 s  exit 0  fps 437.9  work (1.567, 4.303)
+  counter-base                  17.2 s  exit 0  fps 20.7  work (0.74, 0.973)
+  counter-visrule.cells         17.2 s  exit 0  fps 21.3  work (0.883, 1.162)
+  counter-visrule.cells-max     17.3 s  exit 0  fps 20.8  work (1.052, 1.489)
+  counter-visrule.rows          17.3 s  exit 0  fps 21.1  work (1.589, 2.442)
+  counter-visrule.rows-max      17.4 s  exit 0  fps 19.6  work (2.029, 2.521)
+  counter-visrule.planes        17.5 s  exit 0  fps 20.9  work (0.916, 1.265)
+  counter-visrule.planes-max    17.3 s  exit 0  fps 21.1  work (1.278, 1.775)
+  counter-visrule.word          17.2 s  exit 0  fps 21.1  work (0.978, 1.398)
+  counter-visrule.word-max      17.4 s  exit 0  fps 21.1  work (1.362, 1.912)
+  counter-visrule.gate          16.9 s  exit 0  fps 16.0  work (0.935, 1.372)
+  counter-visrule.gate-max      17.6 s  exit 0  fps 20.7  work (1.068, 1.409)
+  counter-visrule.share         17.4 s  exit 0  fps 20.7  work (0.913, 1.142)
+  counter-visrule.share-max     16.9 s  exit 0  fps 20.5  work (1.438, 1.92)
+  counter-visrule.paths         17.4 s  exit 0  fps 15.9  work (0.925, 1.22)
+  counter-visrule.paths-max     17.7 s  exit 0  fps 20.9  work (1.148, 1.422)
+  counter-visrule.table         17.3 s  exit 0  fps 21.1  work (0.915, 1.136)
+  counter-visrule.table-max     17.4 s  exit 0  fps 20.3  work (1.496, 2.032)
+squares    base             fps 489.3  work 0.652 (+0.000)  egui on the GPU 0.041 (+0.000)  generations/s 244100.0 (lost 0.0 %)
+squares    visrule.cells    fps 494.0  work 0.837 (+0.185)  egui on the GPU 0.047 (+0.006)  generations/s 196700.0 (lost 19.4 %)  visrule.cells step 2 0.046/-/0.064 at 55 Hz
+squares    visrule.cells-max fps 491.8  work 0.946 (+0.294)  egui on the GPU 0.132 (+0.091)  generations/s 223500.0 (lost 8.4 %)  visrule.cells step 4 0.049/-/0.335 at 55 Hz
+squares    visrule.rows     fps 464.4  work 1.629 (+0.977)  egui on the GPU 0.052 (+0.011)  generations/s 232100.0 (lost 4.9 %)  visrule.rows step 2 0.047/-/0.749 at 56 Hz
+squares    visrule.rows-max fps 418.3  work 1.971 (+1.319)  egui on the GPU 0.14 (+0.099)  generations/s 220600.0 (lost 9.6 %)  visrule.rows step 4 0.039/-/1.266 at 56 Hz
+squares    visrule.planes   fps 494.0  work 0.809 (+0.157)  egui on the GPU 0.046 (+0.005)  generations/s 241300.0 (lost 1.1 %)  visrule.planes step 2 0.039/-/0.109 at 55 Hz
+squares    visrule.planes-max fps 493.2  work 1.191 (+0.539)  egui on the GPU 0.133 (+0.092)  generations/s 242200.0 (lost 0.8 %)  visrule.planes step 4 0.040/-/0.587 at 56 Hz
+squares    visrule.word     fps 495.0  work 0.862 (+0.210)  egui on the GPU 0.063 (+0.022)  generations/s 250900.0 (lost -2.8 %)  visrule.word step 2 0.040/-/0.193 at 54 Hz
+squares    visrule.word-max fps 494.4  work 1.297 (+0.645)  egui on the GPU 0.147 (+0.106)  generations/s 216800.0 (lost 11.2 %)  visrule.word step 4 0.040/-/0.726 at 55 Hz
+squares    visrule.gate     fps 495.6  work 0.892 (+0.240)  egui on the GPU 0.048 (+0.007)  generations/s 211000.0 (lost 13.6 %)  visrule.gate step 2 0.116/22.662/0.211 at 44 Hz
+squares    visrule.gate-max fps 461.3  work 1.038 (+0.386)  egui on the GPU 0.131 (+0.090)  generations/s 205700.0 (lost 15.7 %)  visrule.gate step 4 0.110/22.431/0.785 at 40 Hz
+squares    visrule.share    fps 495.6  work 0.836 (+0.184)  egui on the GPU 0.062 (+0.021)  generations/s 218000.0 (lost 10.7 %)  visrule.share step 2 0.120/22.069/0.144 at 45 Hz
+squares    visrule.share-max fps 483.3  work 1.588 (+0.936)  egui on the GPU 0.146 (+0.105)  generations/s 205800.0 (lost 15.7 %)  visrule.share step 4 0.108/23.651/1.045 at 42 Hz
+squares    visrule.paths    fps 495.1  work 0.854 (+0.202)  egui on the GPU 0.047 (+0.006)  generations/s 256200.0 (lost -5.0 %)  visrule.paths step 2 0.039/-/0.159 at 55 Hz
+squares    visrule.paths-max fps 493.9  work 1.149 (+0.497)  egui on the GPU 0.138 (+0.097)  generations/s 225400.0 (lost 7.7 %)  visrule.paths step 4 0.042/-/0.570 at 55 Hz
+squares    visrule.table    fps 496.0  work 0.92 (+0.268)  egui on the GPU 0.046 (+0.005)  generations/s 209200.0 (lost 14.3 %)  visrule.table step 2 0.166/9.060/0.122 at 53 Hz
+squares    visrule.table-max fps 437.9  work 1.567 (+0.915)  egui on the GPU 0.132 (+0.091)  generations/s 197800.0 (lost 19.0 %)  visrule.table step 4 0.172/9.253/1.131 at 51 Hz
+counter    base             fps 20.7  work 0.74 (+0.000)  egui on the GPU 0.041 (+0.000)  generations/s 2.975e+17 (lost 0.0 %)
+counter    visrule.cells    fps 21.3  work 0.883 (+0.143)  egui on the GPU 0.046 (+0.005)  generations/s 2.975e+17 (lost 0.0 %)  visrule.cells step 2 0.045/-/0.063 at 53 Hz
+counter    visrule.cells-max fps 20.8  work 1.052 (+0.312)  egui on the GPU 0.133 (+0.092)  generations/s 2.975e+17 (lost 0.0 %)  visrule.cells step 4 0.058/-/0.366 at 45 Hz
+counter    visrule.rows     fps 21.1  work 1.589 (+0.849)  egui on the GPU 0.051 (+0.010)  generations/s 2.975e+17 (lost 0.0 %)  visrule.rows step 2 0.047/-/0.704 at 54 Hz
+counter    visrule.rows-max fps 19.6  work 2.029 (+1.289)  egui on the GPU 0.138 (+0.097)  generations/s 2.975e+17 (lost 0.0 %)  visrule.rows step 4 0.041/-/1.264 at 54 Hz
+counter    visrule.planes   fps 20.9  work 0.916 (+0.176)  egui on the GPU 0.045 (+0.004)  generations/s 2.975e+17 (lost 0.0 %)  visrule.planes step 2 0.043/-/0.113 at 53 Hz
+counter    visrule.planes-max fps 21.1  work 1.278 (+0.538)  egui on the GPU 0.132 (+0.091)  generations/s 2.975e+17 (lost 0.0 %)  visrule.planes step 4 0.045/-/0.610 at 54 Hz
+counter    visrule.word     fps 21.1  work 0.978 (+0.238)  egui on the GPU 0.062 (+0.021)  generations/s 2.975e+17 (lost 0.0 %)  visrule.word step 2 0.049/-/0.418 at 43 Hz
+counter    visrule.word-max fps 21.1  work 1.362 (+0.622)  egui on the GPU 0.146 (+0.105)  generations/s 2.975e+17 (lost 0.0 %)  visrule.word step 4 0.042/-/1.015 at 47 Hz
+counter    visrule.gate     fps 16.0  work 0.935 (+0.195)  egui on the GPU 0.048 (+0.007)  generations/s 2.915e+17 (lost 2.0 %)  visrule.gate step 2 0.083/15.878/0.127 at 17 Hz
+counter    visrule.gate-max fps 20.7  work 1.068 (+0.328)  egui on the GPU 0.128 (+0.087)  generations/s 2.974e+17 (lost 0.0 %)  visrule.gate step 4 0.043/12.480/0.451 at 50 Hz
+counter    visrule.share    fps 20.7  work 0.913 (+0.173)  egui on the GPU 0.061 (+0.020)  generations/s 2.975e+17 (lost 0.0 %)  visrule.share step 2 0.046/16.368/0.356 at 39 Hz
+counter    visrule.share-max fps 20.5  work 1.438 (+0.698)  egui on the GPU 0.146 (+0.105)  generations/s 2.973e+17 (lost 0.1 %)  visrule.share step 4 0.044/53.677/1.137 at 18 Hz
+counter    visrule.paths    fps 15.9  work 0.925 (+0.185)  egui on the GPU 0.047 (+0.006)  generations/s 2.891e+17 (lost 2.8 %)  visrule.paths step 2 0.039/-/0.132 at 47 Hz
+counter    visrule.paths-max fps 20.9  work 1.148 (+0.408)  egui on the GPU 0.134 (+0.093)  generations/s 2.975e+17 (lost 0.0 %)  visrule.paths step 4 0.052/-/0.548 at 53 Hz
+counter    visrule.table    fps 21.1  work 0.915 (+0.175)  egui on the GPU 0.045 (+0.004)  generations/s 2.975e+17 (lost 0.0 %)  visrule.table step 2 0.093/1.653/0.122 at 54 Hz
+counter    visrule.table-max fps 20.3  work 1.496 (+0.756)  egui on the GPU 0.132 (+0.091)  generations/s 2.974e+17 (lost 0.0 %)  visrule.table step 4 0.090/1.800/1.052 at 53 Hz

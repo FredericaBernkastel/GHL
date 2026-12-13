@@ -31,54 +31,63 @@ pub fn size(name: &str) -> f32 {
 /// The kit's colours by role.
 pub struct Ink;
 
+/// A colour worked out once: the tokens are the build's, and the visuals ask for their colours
+/// thousands of times a frame.
+macro_rules! once {
+  ($e:expr) => {{
+    static C: OnceLock<Color32> = OnceLock::new();
+    *C.get_or_init(|| $e)
+  }};
+}
+
 impl Ink {
   pub fn bg() -> Color32 {
-    color("--c-bg")
+    once!(color("--c-bg"))
   }
   pub fn plate() -> Color32 {
-    color("--c-bg2")
+    once!(color("--c-bg2"))
   }
   pub fn raised() -> Color32 {
-    color("--c-bg3")
+    once!(color("--c-bg3"))
   }
   pub fn line() -> Color32 {
-    color("--c-line")
+    once!(color("--c-line"))
   }
   pub fn ink() -> Color32 {
-    color("--c-ink")
+    once!(color("--c-ink"))
   }
   pub fn ink2() -> Color32 {
-    color("--c-ink2")
+    once!(color("--c-ink2"))
   }
   pub fn ink3() -> Color32 {
-    color("--c-ink3")
+    once!(color("--c-ink3"))
   }
   pub fn holo() -> Color32 {
-    color("--c-holo")
+    once!(color("--c-holo"))
   }
   pub fn accent() -> Color32 {
-    color("--c-accent")
+    once!(color("--c-accent"))
   }
   pub fn on_accent() -> Color32 {
-    color("--c-on-accent")
+    once!(color("--c-on-accent"))
   }
   pub fn warn() -> Color32 {
-    color("--c-warn")
+    once!(color("--c-warn"))
   }
   pub fn good() -> Color32 {
-    color("--c-good")
+    once!(color("--c-good"))
   }
   pub fn hot() -> Color32 {
-    color("--c-hot")
+    once!(color("--c-hot"))
   }
   pub fn glow() -> Color32 {
-    color("--c-glow")
+    once!(color("--c-glow"))
   }
   pub fn holo2() -> Color32 {
-    color("--c-holo2")
+    once!(color("--c-holo2"))
   }
   pub fn cool() -> Color32 {
-    color("--c-cool")
+    once!(color("--c-cool"))
   }
   /// An engine's colour: `recursion`, `tiles`, `events`, `gpu`.
   pub fn eng(name: &str) -> Color32 {
@@ -87,11 +96,11 @@ impl Ink {
   /// `--k-chrome`: the holo blue at the chrome's light (`--k-l-chrome` of paper white), mixed in
   /// linear light toward black.
   pub fn chrome() -> Color32 {
-    dim_linear(Ink::holo(), light("--k-l-chrome"))
+    once!(dim_linear(Ink::holo(), light("--k-l-chrome")))
   }
   /// `--k-chrome2`: the second holo blue at the chrome's light.
   pub fn chrome2() -> Color32 {
-    dim_linear(Ink::holo2(), light("--k-l-chrome"))
+    once!(dim_linear(Ink::holo2(), light("--k-l-chrome")))
   }
 }
 

@@ -12,10 +12,10 @@ use ghl_ui::{
   app::{
     mid,
     pages::{Section, Value},
-    Command, Focus, Message, PanelCmd, Refusal, SettingCmd, Snapping,
+    Command, Focus, Message, PanelCmd, Refusal, SettingCmd,
   },
   keys::{Key, Mods, Press},
-  layout::{Edges, PanelId, Shown, HEAD},
+  layout::{PanelId, Shown, HEAD},
 };
 
 /// spec: frame.start
@@ -188,142 +188,6 @@ fn a_panels_buttons_are_there_while_the_pointer_is_over_it() {
     h.step();
   }
   assert!(h.query_by_label(label).is_none(), "and not otherwise");
-}
-
-/// spec: frame.panel-move
-#[test]
-fn a_panel_follows_the_pointer_by_its_head_and_esc_puts_it_back() {
-  let mut app = app();
-  let r = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  let grab = pos2(r.center().x, r.min.y + 10.0);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(grab + vec2(400.0, 120.0), Snapping::Off)));
-  app.apply(Command::Panel(PanelCmd::End));
-  let moved = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  assert_eq!(moved.min, r.min + vec2(400.0, 120.0), "where it was let go");
-  // never out of the window
-  let grab = pos2(moved.center().x, moved.min.y + 10.0);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(grab + vec2(5000.0, 5000.0), Snapping::Off)));
-  let out = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  assert!(out.max.x <= 1920.0 && out.max.y <= 1080.0, "inside the window: {out:?}");
-  press(&mut app, Key::Escape);
-  app.apply(Command::Panel(PanelCmd::End));
-  assert_eq!(app.layout.panel(PanelId::Drawer).unwrap().rect, moved, "Esc before letting go puts it back");
-}
-
-/// spec: frame.panel-resize
-#[test]
-fn a_panel_is_the_size_it_was_let_go_at_between_its_smallest_and_the_window() {
-  let mut app = app();
-  let r = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::LOWER_RIGHT, r.max)));
-  app.apply(Command::Panel(PanelCmd::To(r.max + vec2(200.0, -100.0), Snapping::Off)));
-  app.apply(Command::Panel(PanelCmd::End));
-  let r2 = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  assert_eq!(r2.size(), r.size() + vec2(200.0, -100.0));
-  assert_eq!(r2.min, r.min, "the edges not dragged stay");
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::LOWER_RIGHT, r2.max)));
-  app.apply(Command::Panel(PanelCmd::To(r2.min, Snapping::Off)));
-  app.apply(Command::Panel(PanelCmd::End));
-  assert_eq!(app.layout.panel(PanelId::Drawer).unwrap().rect.size(), PanelId::Drawer.min_size(), "no smaller than its content can be read at");
-
-  // an edge shared with a linked panel moves that panel's edge with it
-  let mut app = ghl_ui_app_stacked();
-  let (readout, drawer) = (app.layout.panel(PanelId::Readout).unwrap().rect, app.layout.panel(PanelId::Drawer).unwrap().rect);
-  assert_eq!(readout.max.y, drawer.min.y, "guard: the two are stacked, their seam shared");
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Readout, Edges { bottom: true, ..Default::default() }, pos2(readout.center().x, readout.max.y))));
-  app.apply(Command::Panel(PanelCmd::To(pos2(readout.center().x, readout.max.y + 40.0), Snapping::Off)));
-  app.apply(Command::Panel(PanelCmd::End));
-  let (r2, d2) = (app.layout.panel(PanelId::Readout).unwrap().rect, app.layout.panel(PanelId::Drawer).unwrap().rect);
-  assert_eq!(r2.max.y, readout.max.y + 40.0, "the readout is taller");
-  assert_eq!(d2.min.y, r2.max.y, "the seam stayed shut");
-  assert_eq!(d2.max.y, drawer.max.y, "the drawer's far edge stayed: it is shorter by as much");
-}
-
-/// The readout and the drawer stacked, their seam shared, and linked.
-fn ghl_ui_app_stacked() -> ghl_ui::app::App {
-  let mut app = app();
-  let readout = app.layout.panel(PanelId::Readout).unwrap().rect;
-  let drawer = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  let grab = pos2(drawer.center().x, drawer.min.y + 10.0);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(grab + vec2(readout.min.x - drawer.min.x, readout.max.y - drawer.min.y), Snapping::On)));
-  app.apply(Command::Panel(PanelCmd::End));
-  app.apply(Command::Panel(PanelCmd::Chain(PanelId::Readout, PanelId::Drawer)));
-  app
-}
-
-/// spec: frame.panel-detail
-#[test]
-fn a_larger_panel_draws_more_detail_and_gives_it_back_when_smaller() {
-  let mut app = app();
-  let steps: Vec<usize> = [vec2(200.0, 140.0), vec2(300.0, 300.0), vec2(600.0, 500.0)]
-    .into_iter()
-    .map(|s| {
-      let r = app.layout.panel(PanelId::Drawer).unwrap().rect;
-      app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::LOWER_RIGHT, r.max)));
-      app.apply(Command::Panel(PanelCmd::To(r.min + s, Snapping::Off)));
-      app.apply(Command::Panel(PanelCmd::End));
-      app.layout.panel(PanelId::Drawer).unwrap().step
-    })
-    .collect();
-  assert_eq!(steps, vec![0, 1, 2], "the most detailed step that fits whole");
-  let (mut h, rs) = harness(app);
-  snapshot(&mut h, &rs, "drawer_last_step");
-  assert!(has(&h, "Sort by date"), "at its last step every column, sortable");
-}
-
-/// spec: frame.panel-snap
-#[test]
-fn an_edge_within_ten_points_snaps_onto_the_edge_it_faces() {
-  let mut app = app();
-  let readout = app.layout.panel(PanelId::Readout).unwrap().rect;
-  let drawer = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  // the drawer's top brought within 7 points under the readout's bottom
-  let grab = pos2(drawer.center().x, drawer.min.y + 10.0);
-  let to = grab + vec2(4.0, readout.max.y + 7.0 - drawer.min.y);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(to, Snapping::On)));
-  assert!(!app.drag.as_ref().unwrap().seams.is_empty(), "the seam is lit while the pointer holds it");
-  app.apply(Command::Panel(PanelCmd::End));
-  let d = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  assert_eq!(d.min.y, readout.max.y, "the two touch with no gap");
-  assert_eq!(d.min.x, readout.min.x, "and an end within reach lines up");
-  assert_eq!(app.layout.panel(PanelId::Readout).unwrap().rect, readout, "the panel snapped to never moves");
-  // with Ctrl held nothing snaps
-  let grab = pos2(d.center().x, d.min.y + 10.0);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(grab + vec2(3.0, 5.0), Snapping::Off)));
-  app.apply(Command::Panel(PanelCmd::End));
-  assert_eq!(app.layout.panel(PanelId::Drawer).unwrap().rect.min, d.min + vec2(3.0, 5.0));
-}
-
-/// spec: frame.panel-link
-#[test]
-fn a_lit_chain_moves_both_panels_as_one() {
-  let mut app = app();
-  let readout = app.layout.panel(PanelId::Readout).unwrap().rect;
-  let drawer = app.layout.panel(PanelId::Drawer).unwrap().rect;
-  let grab = pos2(drawer.center().x, drawer.min.y + 10.0);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Drawer, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(grab + vec2(0.0, readout.max.y - drawer.min.y), Snapping::On)));
-  app.apply(Command::Panel(PanelCmd::End));
-  let chains = app.chains();
-  assert_eq!(chains.len(), 1, "a chain on their seam");
-  let (a, b, _, lit) = chains[0];
-  assert!(!lit);
-  app.apply(Command::Panel(PanelCmd::Chain(a, b)));
-  assert!(app.chains()[0].3, "the chain is lit");
-  let (r0, d0) = (app.layout.panel(PanelId::Readout).unwrap().rect, app.layout.panel(PanelId::Drawer).unwrap().rect);
-  let grab = pos2(r0.center().x, r0.center().y);
-  app.apply(Command::Panel(PanelCmd::Begin(PanelId::Readout, Edges::default(), grab)));
-  app.apply(Command::Panel(PanelCmd::To(grab + vec2(500.0, 30.0), Snapping::Off)));
-  app.apply(Command::Panel(PanelCmd::End));
-  assert_eq!(app.layout.panel(PanelId::Readout).unwrap().rect.min, r0.min + vec2(500.0, 30.0));
-  assert_eq!(app.layout.panel(PanelId::Drawer).unwrap().rect.min, d0.min + vec2(500.0, 30.0), "the group moved as one, its seam shut");
-  app.apply(Command::Panel(PanelCmd::Chain(a, b)));
-  assert!(!app.settings.board.linked(a, b), "a click on a lit chain unlinks them");
 }
 
 /// spec: frame.panel-settings

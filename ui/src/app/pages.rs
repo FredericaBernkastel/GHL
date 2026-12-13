@@ -5,6 +5,10 @@
 use super::*;
 use crate::settings::{Entry, EntryView};
 
+/// The setting of what two panels do where they come to overlap, and its choices.
+pub const OVERLAP: &str = "Where panels overlap";
+pub const OVERLAP_CHOICES: [&str; 2] = ["Both stay, the last handled in front", "The one handled longer ago gives way"];
+
 /// A section of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -16,11 +20,13 @@ pub enum Section {
   Overlays,
   /// an overlay's own section: how it draws (an overlay has no gear; this is how it is reached)
   Overlay(super::overlays::Ov),
+  /// what the panels do together
+  Panels,
   Panel(PanelId),
 }
 
 impl Section {
-  pub const ALL: [Section; 19] = [
+  pub const ALL: [Section; 20] = [
     Section::Light,
     Section::Scale,
     Section::Screen,
@@ -33,6 +39,7 @@ impl Section {
     Section::Overlay(super::overlays::Ov::Gpu),
     Section::Overlay(super::overlays::Ov::Outcomes),
     Section::Overlay(super::overlays::Ov::Changed),
+    Section::Panels,
     Section::Panel(PanelId::Readout),
     Section::Panel(PanelId::Drawer),
     Section::Panel(PanelId::Frames),
@@ -58,6 +65,7 @@ impl Section {
         super::overlays::Ov::Changed => "Overlays: changed cells",
         _ => "Overlays: one's own",
       },
+      Section::Panels => "Panels",
       // (the engines' panel beside the engines' own section)
       Section::Panel(PanelId::Engines) => "The engines' panel",
       Section::Panel(PanelId::Console) => "The console",
@@ -275,6 +283,17 @@ impl App {
       Section::Panel(PanelId::Drawer) => vec![Setting::new("Each file's rule at the right", "", Field::Switch(self.settings.drawer.rules))],
       Section::Overlays => self.overlays_page(),
       Section::Overlay(o) => self.overlay_page(o),
+      Section::Panels => {
+        let index = match self.settings.panels.overlap {
+          crate::board::Overlap::Overlap => 0,
+          crate::board::Overlap::GiveWay => 1,
+        };
+        vec![Setting::new(
+          OVERLAP,
+          "Both stay, the one handled last in front; or the one handled longer ago gives way, minimized to its head, or closed where even its head would be covered",
+          Field::Choice { index, options: OVERLAP_CHOICES.iter().map(|c| c.to_string()).collect() },
+        )]
+      }
       Section::Panel(p) => self.instrument_page(p),
     }
   }
@@ -389,6 +408,12 @@ impl App {
       }
       Section::Overlays => self.set_overlays_page(i, v),
       Section::Overlay(o) => self.set_overlay_page(o, i, v),
+      Section::Panels => {
+        if let (0, Value::Index(k)) = (i, v) {
+          self.settings.panels.overlap = if k == 0 { crate::board::Overlap::Overlap } else { crate::board::Overlap::GiveWay };
+          self.relayout();
+        }
+      }
       Section::Panel(p @ (PanelId::Readout | PanelId::Drawer)) => {
         let Some(b) = on(&v) else { return };
         match (p, i) {

@@ -109,6 +109,84 @@ pub struct Pen<'a> {
   /// the maps drawn, in the order drawn ([`Pen::map`]), and those the renderer holds already
   pub maps: Vec<MapUse>,
   pub maps_have: &'a [(u64, u32, u32, u32)],
+  /// a visual maximized: its parts ([`Pen::wide`]), and where each begins among the marks
+  /// ([`Pen::part`]); a test holds each part's marks inside it
+  pub wide: Option<Wide>,
+  pub parts: Vec<(Part, usize)>,
+}
+
+/// Pixels of maps the renderer has written to its queue, kept for the next maps to be built in: a
+/// map of megabytes allocated afresh at every fetch costs the first touch of each of its pages,
+/// a millisecond and more on the frames thread.
+static SPARE: std::sync::Mutex<Vec<Vec<u8>>> = std::sync::Mutex::new(Vec::new());
+
+/// A map's pixels, `len` bytes of zeros, in a spare buffer where one is large enough.
+pub fn spare(len: usize) -> Vec<u8> {
+  let mut s = SPARE.lock().expect("lock poisoned");
+  let mut b = match s.iter().position(|b| b.capacity() >= len) {
+    Some(k) => s.swap_remove(k),
+    None => Vec::with_capacity(len),
+  };
+  drop(s);
+  b.clear();
+  b.resize(len, 0);
+  b
+}
+
+/// A map's pixels back, once written: a few are kept.
+pub fn give_back(b: Vec<u8>) {
+  let mut s = SPARE.lock().expect("lock poisoned");
+  if s.len() < 4 {
+    s.push(b);
+  }
+}
+
+/// The parts of a visual maximized ([`Wide`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+  Left,
+  Middle,
+  Right,
+  /// the panel's own after the body: its foot
+  Panel,
+}
+
+/// A visual maximized (step 4) in three parts: its numbers at the left, `lw` wide, its terms at
+/// the right, `rw` wide, and between them, `gap` from each, the middle, which takes what is left of
+/// the body. A middle is laid out for the room it has, at the largest of its sizes that fits, and
+/// stands in the middle of it (ui/spec.html, A layout for every size).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wide {
+  pub left: egui::Rect,
+  pub mid: egui::Rect,
+  pub right: egui::Rect,
+}
+
+impl Wide {
+  pub fn of(b: egui::Rect, lw: f32, rw: f32, gap: f32) -> Wide {
+    let left = egui::Rect::from_min_max(b.min, egui::pos2(b.min.x + lw, b.max.y));
+    let right = egui::Rect::from_min_max(egui::pos2(b.max.x - rw, b.min.y), b.max);
+    let (m0, m1) = (left.max.x + gap, right.min.x - gap);
+    let mid = egui::Rect::from_min_max(egui::pos2(m0, b.min.y), egui::pos2(m1.max(m0), b.max.y));
+    Wide { left, mid, right }
+  }
+  /// The left of a middle `w` wide, in the middle of the room (at its left where it is wider).
+  pub fn centre(&self, w: f32) -> f32 {
+    self.mid.min.x + ((self.mid.width() - w) / 2.0).max(0.0).floor()
+  }
+}
+
+/// The first of `options`, largest first, whose size fits `room`; else the last.
+pub fn fitting<T: Copy>(options: &[T], room: egui::Vec2, size: impl Fn(T) -> egui::Vec2) -> T {
+  let last = *options.last().expect("an option");
+  options
+    .iter()
+    .copied()
+    .find(|&o| {
+      let s = size(o);
+      s.x <= room.x + 0.5 && s.y <= room.y + 0.5
+    })
+    .unwrap_or(last)
 }
 
 /// A map a visual draws ([`Pen::map`]): a picture of a pixel a cell, held by the renderer in the
@@ -208,7 +286,19 @@ pub fn key_runs(text: &str) -> Vec<(bool, String)> {
 impl<'a> Pen<'a> {
   pub fn new(faces: &'a [Face], ppp: f32, atlas: [f32; 2], pics: Option<&'a Pics>, light: Light, now: f64, palette: &'a [[u8; 4]]) -> Pen<'a> {
     let white = [0.5 / atlas[0], 0.5 / atlas[1], 0.5 / atlas[0], 0.5 / atlas[1]];
-    Pen { q: Vec::new(), faces, ppp, atlas, white, pics, light, now, palette, net: None, maps: Vec::new(), maps_have: &[] }
+    Pen { q: Vec::new(), faces, ppp, atlas, white, pics, light, now, palette, net: None, maps: Vec::new(), maps_have: &[], wide: None, parts: Vec::new() }
+  }
+
+  /// A visual maximized in its three parts ([`Wide::of`]), kept for a test to see.
+  pub fn wide(&mut self, b: egui::Rect, lw: f32, rw: f32, gap: f32) -> Wide {
+    let w = Wide::of(b, lw, rw, gap);
+    self.wide = Some(w);
+    w
+  }
+
+  /// The marks from here on are of `part`.
+  pub fn part(&mut self, part: Part) {
+    self.parts.push((part, self.q.len()));
   }
 
   /// Cells as pixels (`V.raster`): each `px` points square in its state's colour, the empty clear
@@ -256,7 +346,7 @@ impl<'a> Pen<'a> {
     let px = if self.maps_have.contains(&(key, y0, w, h)) {
       None
     } else {
-      let mut b = vec![0u8; (w * h * 4) as usize];
+      let mut b = spare((w * h * 4) as usize);
       build(&mut b);
       Some(b)
     };
@@ -295,18 +385,19 @@ impl<'a> Pen<'a> {
     let Some(f) = self.face(face) else { return 0.0 };
     let s = self.ppp;
     let mut at = x;
-    let mut last: Option<char> = None;
+    let mut last: Option<usize> = None;
     for ch in text.chars() {
       // a raised digit (`32⁵`): the face has none, so its own digit, smaller and raised
       let (ch, scale) = match raised(ch) {
         Some(d) => (d, RAISED),
         None => (ch, 1.0),
       };
-      let Some(g) = f.glyph(ch).or_else(|| f.glyph('?')) else { continue };
-      if let Some(k) = last.and_then(|p| f.kern.get(&(p, ch))) {
-        at += k;
+      let Some(k) = f.slot(ch).or_else(|| f.slot('?')) else { continue };
+      let g = &f.glyphs[k];
+      if let Some(p) = last {
+        at += f.kern(p, k);
       }
-      last = Some(ch);
+      last = Some(k);
       if g.uv_max[0] > g.uv_min[0] {
         let (w, h) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
         // a glyph's offset is from the baseline's pen position, in points; its texels are pixels
@@ -325,15 +416,15 @@ impl<'a> Pen<'a> {
   pub fn width(&self, face: FaceId, text: &str, spacing: f32) -> f32 {
     let Some(f) = self.face(face) else { return 0.0 };
     let mut w = 0.0;
-    let mut last: Option<char> = None;
+    let mut last: Option<usize> = None;
     for c in text.chars() {
       let (c, scale) = match raised(c) {
         Some(d) => (d, RAISED),
         None => (c, 1.0),
       };
-      let Some(g) = f.glyph(c).or_else(|| f.glyph('?')) else { continue };
-      w += g.advance * scale + spacing + last.and_then(|p| f.kern.get(&(p, c))).copied().unwrap_or(0.0);
-      last = Some(c);
+      let Some(k) = f.slot(c).or_else(|| f.slot('?')) else { continue };
+      w += f.glyphs[k].advance * scale + spacing + last.map_or(0.0, |p| f.kern(p, k));
+      last = Some(k);
     }
     w
   }
@@ -350,6 +441,7 @@ impl<'a> Pen<'a> {
   pub fn line(&mut self, words: FaceId, nums: FaceId, text: &str, x: f32, top: f32, line: f32, color: [f32; 4], light: f32) -> f32 {
     let base = self.baseline(words, top, line);
     let chars: Vec<char> = text.chars().collect();
+    let bytes: Vec<usize> = text.char_indices().map(|(b, _)| b).chain([text.len()]).collect();
     let mut i = 0;
     let mut at = x;
     while i < chars.len() {
@@ -358,11 +450,11 @@ impl<'a> Pen<'a> {
       while i < chars.len() && numeric(&chars, i) == n {
         i += 1;
       }
-      let part: String = chars[start..i].iter().collect();
+      let part = &text[bytes[start]..bytes[i]];
       // a run of digits that touches letters is a name's, set in the words' face
       let joins = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '-'));
       let in_name = n && (joins(start.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)));
-      at += self.run(if n && !in_name { nums } else { words }, &part, at, base, color, light, 0.0);
+      at += self.run(if n && !in_name { nums } else { words }, part, at, base, color, light, 0.0);
     }
     at - x
   }
@@ -370,6 +462,7 @@ impl<'a> Pen<'a> {
   /// The width of [`Pen::line`]'s text.
   pub fn line_width(&self, words: FaceId, nums: FaceId, text: &str) -> f32 {
     let chars: Vec<char> = text.chars().collect();
+    let bytes: Vec<usize> = text.char_indices().map(|(b, _)| b).chain([text.len()]).collect();
     let mut w = 0.0;
     let mut i = 0;
     while i < chars.len() {
@@ -378,8 +471,7 @@ impl<'a> Pen<'a> {
       while i < chars.len() && numeric(&chars, i) == n {
         i += 1;
       }
-      let part: String = chars[start..i].iter().collect();
-      w += self.width(if n { nums } else { words }, &part, 0.0);
+      w += self.width(if n { nums } else { words }, &text[bytes[start]..bytes[i]], 0.0);
     }
     w
   }
@@ -823,6 +915,9 @@ pub fn draw(pen: &mut Pen, d: &VisDraw) {
     _ => {}
   }
   let gen = format!("generation {}{}", crate::app::values::group(got.generation), if d.frozen { " · held still" } else { "" });
+  if !pen.parts.is_empty() {
+    pen.part(Part::Panel);
+  }
   pen.cap(&gen, d.rect.min.x + p[3], foot, super::theme::Ink::ink2());
   let cost = cost_words(got, d.step);
   let w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &cost);

@@ -24,6 +24,9 @@ const NEVER: &[(&str, &str, &str)] = &[
   ("settings", "std::fs", "settings are written by the files module"),
   ("patterns", "std::fs", "patterns read through the files module"),
   ("work", "std::fs", "work names no file"),
+  // where a dense grid on the GPU holds the state, the box is a count that drains the GPU's queue:
+  // asked at every frame on the session's thread it took a third of the run's generations
+  ("app/visuals", "bounding_box(", "the visuals' fetches frame the cells by the app's box of the live cells (`Params::bbox`), the one the rest of the window uses, not one of their own"),
 ];
 
 fn src() -> PathBuf {

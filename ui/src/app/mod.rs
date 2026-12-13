@@ -24,6 +24,7 @@ mod input;
 mod open;
 mod panels;
 mod run;
+mod settings_window;
 
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
 
@@ -33,9 +34,11 @@ use ghl::{
   Config, EngineKind, Pattern, Rule, Universe,
 };
 
+pub use crate::gesture::Snapping;
 use crate::{
+  gesture::Gesture,
   keys::{Arg, Dir, Group, Key, Keymap, Press},
-  layout::{self, Board, Edges, Layout, PanelId, Seam, Shown},
+  layout::{self, Board, Edges, Layout, PanelId, Shown},
   patterns::{self, Folder, Header, Opened},
   settings::Settings,
   work::Job,
@@ -216,13 +219,8 @@ pub enum PanelCmd {
   Open(PanelId),
   /// a panel focused by a click
   Focus(PanelId),
-}
-
-/// Whether a drag snaps: Ctrl held while dragging snaps nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Snapping {
-  On,
-  Off,
+  /// a panel pressed where it is in front: in front of every other
+  Raise(PanelId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -355,17 +353,6 @@ pub struct Follow {
   pub moved: (i128, i128),
 }
 
-/// A panel being dragged.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Drag {
-  pub panel: PanelId,
-  pub edges: Edges,
-  pub from: Pos2,
-  pub board: Board,
-  pub seams: Vec<Seam>,
-  pub cancelled: bool,
-}
-
 /// The drawer's list: the folders, which are open, the field that narrows it, the chosen row.
 #[derive(Clone, Debug, Default)]
 pub struct Library {
@@ -439,7 +426,8 @@ pub struct App {
   pub settings: Settings,
   pub library: Library,
   pub settings_window: Option<SettingsWindow>,
-  pub drag: Option<Drag>,
+  /// a panel in hand: moved or sized by the pointer
+  pub drag: Option<Gesture>,
   /// when the pointer was last over each panel
   pub hovered: HashMap<PanelId, f64>,
   pub requests: Vec<Request>,
@@ -474,7 +462,6 @@ pub struct App {
   background: Vec<(std::mem::Discriminant<ghl::Activity>, f64)>,
   background_now: f64,
   seed: u64,
-  opened_count: u64,
   /// the run so far, for the readout's last step: (seconds, generation, rate, holder)
   pub history: Vec<(f64, u64, f64, EngineKind)>,
   /// the holder of the state, and since when
@@ -687,7 +674,7 @@ impl App {
     cfg.engines.host_memory_limit = settings.engines.host_memory(cfg.engines.host_memory_limit);
     let u = universe(&opened, &cfg.engines).unwrap_or_else(|_| Universe::new(Rule::named("B3/S23").unwrap(), Config::cpu()).unwrap());
     let menu_names: Vec<&str> = keymap.menus().iter().map(|m| m.0).collect();
-    let layout = layout::layout(cfg.size, cfg.scale, &settings.board, &menu_names);
+    let layout = layout::layout(cfg.size, cfg.scale, &settings.board, &menu_names, settings.panels.overlap);
     let bb = u.bounding_box();
     let doc =
       Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()) };
@@ -749,7 +736,6 @@ impl App {
       background: Vec::new(),
       background_now: 0.0,
       seed: cfg.seed,
-      opened_count: 0,
       history: Vec::new(),
       holder: (EngineKind::Host, cfg.now),
       display: light::Display::default(),
@@ -821,6 +807,8 @@ impl App {
     ));
     let old = std::mem::replace(&mut self.session, session);
     drop(old);
+    // the word followed was of the old pattern: another is picked in the new one
+    *self.visuals.lively.lock().expect("lock poisoned") = visuals::Lively::default();
     self.doc = doc;
     self.playing = false;
     self.long = None;
@@ -841,7 +829,7 @@ impl App {
   pub fn relayout(&mut self) {
     let names: Vec<String> = self.menu_names().iter().map(|s| s.to_string()).collect();
     let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
-    self.layout = layout::layout(self.size, self.scale, &self.settings.board, &names);
+    self.layout = layout::layout(self.size, self.scale, &self.settings.board, &names, self.settings.panels.overlap);
     if self.clean {
       // nothing but the universe: the whole window is free
       self.layout.free = egui::Rect::from_min_size(Pos2::ZERO, self.size);
