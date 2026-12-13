@@ -136,3 +136,121 @@ fn rule_files() {
   assert_eq!(t.table(), life.table());
   std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A rule's table as its rows: the row a neighbourhood takes gives the state the rule's own table
+/// gives it (its new state, or the state of the position its bound variable names), and a
+/// neighbourhood no row holds keeps its state. JvN29 has the 102 rows of its file.
+#[test]
+fn a_rules_rows_give_its_table() {
+  use ghl::rule::Next;
+  let wire = "@RULE WireWorldP\n@TABLE\nn_states:4\nneighborhood:Moore\nsymmetries:permute\nvar a={0,1,2,3}\nvar b={0,1,2,3}\nvar c={0,1,2,3}\nvar d={0,1,2,3}\nvar e={0,1,2,3}\nvar f={0,1,2,3}\nvar g={0,1,2,3}\nvar h={0,2,3}\nvar i={0,2,3}\nvar j={0,2,3}\nvar k={0,2,3}\nvar l={0,2,3}\nvar m={0,2,3}\nvar n={0,2,3}\n1,a,b,c,d,e,f,g,h,2\n2,a,b,c,d,e,f,g,h,3\n3,1,h,i,j,k,l,m,n,1\n3,1,1,i,j,k,l,m,n,1\n";
+  let turn = "@RULE Turn\n@TABLE\nn_states:3\nneighborhood:vonNeumann\nsymmetries:rotate4\nvar a={0,1,2}\nvar b={0,1,2}\n0,1,a,b,a,2\n2,a,a,b,0,a\n1,0,0,0,0,0\n";
+  let rules = [
+    (Rule::named("JvN29").unwrap(), 102),
+    (Rule::named("Hutton32b").unwrap(), 0),
+    (Rule::named("Nobili32").unwrap(), 0),
+    (Rule::from_rule_text(wire, "w", "rule").unwrap(), 4),
+    (Rule::from_rule_text(turn, "t", "rule").unwrap(), 3),
+  ];
+  assert!(Rule::named("B3/S23").unwrap().transitions().is_none(), "a Life-like rule has no rows");
+  for (rule, rows) in rules {
+    let t = rule.transitions().unwrap_or_else(|| panic!("{}: its rows", rule.name()));
+    if rows > 0 {
+      assert_eq!(t.rows.len(), rows, "{}", rule.name());
+    }
+    assert_eq!(t.states, rule.states());
+    let order = t.order();
+    let fields = rule.neighbourhood().fields();
+    let n = order.len();
+    let (mut r, mut matched) = (0x9E37_79B9_7F4A_7C15u64, 0);
+    let total = 200_000;
+    for i in 0..total {
+      // random neighbourhoods, half of them made from a random row's own states so that rows match
+      let mut cells: Vec<u8> = (0..n).map(|_| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % rule.states() as u64) as u8 }).collect();
+      if i % 2 == 0 {
+        let row = &t.rows[(r % t.rows.len() as u64) as usize];
+        for (j, f) in row.cells.iter().enumerate() {
+          let states: Vec<u8> = f.states.iter().collect();
+          r ^= r << 13; r ^= r >> 7; r ^= r << 17;
+          cells[j] = states[(r % states.len() as u64) as usize];
+        }
+      }
+      let by_fields: Vec<u8> = fields.iter().map(|p| cells[order.iter().position(|q| q == p).unwrap()]).collect();
+      let want = rule.next(&by_fields);
+      let got = match t.row_of(&cells) {
+        Some(k) => {
+          matched += 1;
+          match t.rows[k].next {
+            Next::State(s) => s,
+            // (the bound variable's state: under a symmetry it may sit elsewhere, so it is the one
+            // the matching found; the rule's table says which)
+            Next::Same(p) if t.symmetries == "none" => cells[p],
+            Next::Same(_) => want,
+          }
+        }
+        None => cells[0],
+      };
+      assert_eq!(got, want, "{}: neighbourhood {cells:?} (table order), row {:?}", rule.name(), t.row_of(&cells));
+    }
+    assert!(matched > total / 10, "{}: {matched} of {total} neighbourhoods took a row", rule.name());
+  }
+}
+
+/// A word of the counter: its cells and their next states as the universe has them a generation
+/// later, the paths of a branching kernel partitioning its lanes, each lane's row of the table and
+/// its LUT entry (W, S, E, N, C at five bits each); the LUT footprint of a rectangle holds them.
+#[test]
+fn a_word_as_a_kernel_takes_it() {
+  let (g, rule) = load("presets/hutton32b_8bit_counter.rle");
+  let mut u = Universe::new(rule, Config::cpu()).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.step(40);
+  // the first word of the pattern with the most distinct states
+  let mut best = (0, 0, 0);
+  for y in 0..g.h as i64 {
+    for x0 in (0..g.w as i64 - 32).step_by(32) {
+      let w = u.word(x0, y);
+      if w.paths.len() > best.0 {
+        best = (w.paths.len(), x0, y);
+      }
+    }
+  }
+  let (paths, x, y) = best;
+  assert!(paths >= 3, "a word of several states: {best:?}");
+  let w = u.word(x, y);
+  let mut row = vec![0u8; 32];
+  u.read_region(Rect::new(x, y, 32, 1), &mut row);
+  assert_eq!(w.cells, row);
+  let lanes = w.paths.iter().fold(0u32, |m, p| {
+    assert_eq!(m & p.1, 0, "paths share no lane");
+    assert!((0..32).filter(|i| p.1 >> i & 1 == 1).all(|i| w.cells[i] == p.0));
+    m | p.1
+  });
+  assert_eq!(lanes, u32::MAX);
+  assert_eq!(w.rows.as_ref().map(|r| r.len()), Some(32));
+  assert_eq!(w.lut_bytes, 32 << 20);
+  let mut around = vec![0u8; 34 * 3];
+  u.read_region(Rect::new(x - 1, y - 1, 34, 3), &mut around);
+  let at = |dx: i64, dy: i64| around[((dy + 1) * 34 + dx + 1) as usize] as u64;
+  let entries = w.entries.clone().unwrap();
+  for (i, &e) in entries.iter().enumerate() {
+    let i = i as i64;
+    assert_eq!(e, at(i - 1, 0) | at(i, 1) << 5 | at(i + 1, 0) << 10 | at(i, -1) << 15 | at(i, 0) << 20);
+  }
+  let rect = Rect::new(x - 8, y - 4, 64, 9);
+  let f = u.lut_footprint(rect).unwrap();
+  assert!(entries.iter().all(|e| f.entries.binary_search(e).is_ok()));
+  assert!(f.entries.windows(2).all(|p| p[0] < p[1]) && f.lines <= f.entries.len() as u64 && f.pages <= f.lines && f.lut_bytes == 32 << 20);
+  // the reads that do not wait: on the host they are read at once, and are the same reads
+  let (read, word, foot) = (u.read_later(Rect::new(x, y, 32, 1)), u.word_later(x, y), u.lut_footprint_later(rect));
+  assert!(read.is_ready() && word.is_ready() && foot.is_ready(), "nothing waits on the host");
+  assert_eq!((read.generation(), read.rect()), (u.generation(), Rect::new(x, y, 32, 1)));
+  assert_eq!(word.rect(), Rect::new(x - 1, y - 1, 34, 3));
+  assert_eq!(read.finish().ok(), Some(row.clone()));
+  assert_eq!(word.finish().ok(), Some(w.clone()));
+  assert_eq!(foot.wait(), Some(f));
+  assert_eq!(u.lut_footprint_later(Rect::new(x, y, 0, 3)).wait(), None, "an empty rectangle has no footprint");
+  u.step(1);
+  u.read_region(Rect::new(x, y, 32, 1), &mut row);
+  assert_eq!(w.next, row, "the word's next states are the next generation's");
+}

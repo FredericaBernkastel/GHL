@@ -29,6 +29,7 @@ mod bs;
 pub(crate) mod hutton;
 mod icons;
 mod network;
+mod rows;
 mod table;
 #[path = "generated/tables.rs"]
 mod tables;
@@ -49,6 +50,7 @@ use crate::{Error, Result};
 /// The cells of a radius-1 neighbourhood and the neighbourhoods of Golly's HashLife family, shared
 /// with the other crates of the workspace.
 pub use ca_rule::{Neighbourhood, Pos};
+pub use rows::{Field, Next, StateSet, Transition, Transitions};
 
 /// What computes a generation of a rule on one platform.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -159,6 +161,10 @@ struct Inner {
   /// the forms a caller chose on the CPU and on the GPU, with the reason to report
   forced: [Option<(Use, &'static str)>; 2],
   source: Source,
+  /// the text of the rule table the rule was read from, and its rows once asked for
+  /// ([`Rule::transitions`])
+  rows_text: Option<Arc<str>>,
+  rows: std::sync::OnceLock<Option<Arc<Transitions>>>,
 }
 
 /// A rule file's icons and state names.
@@ -292,6 +298,10 @@ impl Rule {
       looks: Looks::default(),
       forced: [None; 2],
       source: Source::LifeLike,
+
+      rows_text: None,
+
+      rows: Default::default(),
     }));
     // an embedded network of these B and S sets, where it outran the adder tree or the LUT
     if nbhd == Neighbourhood::Moore {
@@ -330,6 +340,10 @@ impl Rule {
       looks: Looks::default(),
       forced: [None; 2],
       source: Source::Custom,
+
+      rows_text: None,
+
+      rows: Default::default(),
     })))
   }
 
@@ -361,6 +375,10 @@ impl Rule {
       looks: Looks::default(),
       forced: [None; 2],
       source: Source::Tree,
+
+      rows_text: None,
+
+      rows: Default::default(),
     })))
   }
 
@@ -385,6 +403,10 @@ impl Rule {
       looks: self.0.looks.clone(),
       forced: self.0.forced,
       source: self.0.source.clone(),
+
+      rows_text: self.0.rows_text.clone(),
+
+      rows: self.0.rows.clone(),
     };
     inner.source = if inner.source == Source::Canonical { Source::Canonical } else { inner.source };
     Ok(Rule(Arc::new(inner)))
@@ -431,6 +453,7 @@ impl Rule {
         inner.network = Some(net);
       }
       inner.looks = Looks::from_sections(&sections, inner.states, &inner.palette);
+      inner.rows_text = Some(Arc::from(text));
       return Ok(r);
     }
     if let Some((_, body)) = first {
@@ -665,6 +688,10 @@ impl Rule {
       looks: self.0.looks.clone(),
       forced: self.0.forced,
       source: self.0.source.clone(),
+
+      rows_text: self.0.rows_text.clone(),
+
+      rows: self.0.rows.clone(),
     };
     for (slot, f) in inner.forced.iter_mut().zip(forced) {
       if f.is_some() {
@@ -731,6 +758,14 @@ impl Rule {
   }
   pub fn source(&self) -> &Source {
     &self.0.source
+  }
+
+  /// The rows of the rule table the rule was read from, as the file wrote them: a row a
+  /// transition, with the states each cell of the neighbourhood may have ([`Transitions`]; 102 rows
+  /// for JvN29). `None` for a rule of another kind (Life-like, a rule tree, a table built in
+  /// code). Read once, when first asked for.
+  pub fn transitions(&self) -> Option<Arc<Transitions>> {
+    self.0.rows.get_or_init(|| self.0.rows_text.as_deref().and_then(|t| Transitions::parse(self.name(), t).ok()).map(Arc::new)).clone()
   }
 
   /// Index of a neighbourhood in the table: `cells[i]` is the state of [`Neighbourhood::fields`]`[i]`.

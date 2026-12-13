@@ -85,6 +85,11 @@ pub fn rule(v: Variant) -> Rule {
         looks: Looks::from_sections(&split_sections(HUTTON32B_RULE, "rule"), 32, &HUTTON32_COLORS),
         forced: [None; 2],
         source: Source::Canonical,
+        rows_text: Some(Arc::from(match v {
+          Variant::Hutton32 => HUTTON32_TABLE,
+          Variant::Hutton32b => HUTTON32B_RULE,
+        })),
+        rows: Default::default(),
       }))
     })
     .clone()
@@ -112,6 +117,7 @@ fn from_file(name: &str, table: &str, netlist: &str, kind: NetworkKind) -> Rule 
   let inner = Arc::get_mut(&mut r.0).expect("a new rule");
   inner.network = Some(Arc::new(net));
   inner.source = Source::Canonical;
+  inner.rows_text = Some(Arc::from(table));
   r
 }
 

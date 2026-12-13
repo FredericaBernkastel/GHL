@@ -105,6 +105,12 @@ pub struct GpuCore {
   /// the box of live cells grew in the last epoch: the grid is made larger as soon as an epoch
   /// does not fit, rather than the epochs shorter
   expanding: bool,
+  /// the dispatches of the dense grid's kernels, and the tiles the active-tile kernel stepped
+  /// summed over its dispatches, in this engine's life ([`crate::Work`])
+  pub(crate) dispatches: u64,
+  pub(crate) tiles_stepped: u64,
+  /// the last epoch on the dense grid: its generations, the generation it ended at, its time
+  last_epoch: Option<(u64, u64, Duration)>,
 }
 
 /// The buffers a UI on the same device draws from, with their layouts.
@@ -197,6 +203,9 @@ impl GpuCore {
       trials: 0,
       changed_share: 0.0,
       expanding: true,
+      dispatches: 0,
+      tiles_stepped: 0,
+      last_epoch: None,
     };
     core.self_test()?;
     // what the driver compiled is kept for the next run from here on (a run that ends without
@@ -340,6 +349,7 @@ impl GpuCore {
   /// and counted first, and more of them than plain cells take in the time left (two
   /// microseconds a block or so) are not read back.
   pub(crate) fn lend(&mut self, host: &Engine, generation: u64, pause: Option<Duration>) -> Lent {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     // (the state taken between the GPU's grid and the host's quadtree)
     let _part = crate::trace::timed(crate::trace::Part::Conversion);
     if self.lent.is_some() {
@@ -375,6 +385,7 @@ impl GpuCore {
   /// The quadtree over the blocks of a grid that was lent, where its nodes are made by `until`
   /// (by what a block cost in the copies before, and then by the clock).
   pub(crate) fn lend_root(&mut self, host: &mut Engine, blocks: &Blocks, align: usize, until: Option<Instant>) -> Option<Root> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     // (the state taken between the GPU's grid and the host's quadtree)
     let _part = crate::trace::timed(crate::trace::Part::Conversion);
     let t = Instant::now();
@@ -419,6 +430,7 @@ impl GpuCore {
   /// on meanwhile, the queue keeping them in order. `false` where the GPU holds no dense grid the
   /// host can take block by block.
   pub(crate) fn snap_start(&mut self) -> bool {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     self.snap = None;
     if self.lent.is_some() || self.ctx.is_lost() {
       return false;
@@ -442,6 +454,7 @@ impl GpuCore {
   }
   /// What became of [`GpuCore::snap_start`], without a wait.
   pub(crate) fn snap_poll(&mut self) -> Snapped {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     let planes = self.rule.planes() as usize;
     let out = match &self.snap {
       None => Snapped::Failed,
@@ -465,6 +478,7 @@ impl GpuCore {
   /// the cell at `x`), as the state of `generation`: the GPU holds it from here on. `false` where
   /// the grid would not fit what a run of strides keeps on the GPU.
   pub(crate) fn load_rows(&mut self, pos: &[(i32, i32)], rows: &[u64], generation: u64) -> Result<bool> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     let mut bbox = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
     for &(bx, by) in pos {
       bbox = (bbox.0.min(bx as i64 * 64), bbox.1.min(by as i64 * 64), bbox.2.max(bx as i64 * 64 + 64), bbox.3.max(by as i64 * 64 + 64));
@@ -560,6 +574,7 @@ impl GpuCore {
   /// flag is set: the grid then holds no state any more (an epoch may still run on the GPU).
   #[allow(clippy::type_complexity)]
   fn dense_advance(&mut self, left: u64, gen0: u64, cancel: Option<&std::sync::atomic::AtomicBool>) -> Result<Option<(u64, Option<(i64, i64, i64, i64)>, Option<(i64, i64, i64, i64)>, Duration)>> {
+    let _for = crate::link::purpose(crate::link::Purpose::Steps);
     let nvar = self.kernels.variants();
     let plain = nvar - 1;
     let dense = self.changed_share >= self.tuning.plain_share;
@@ -637,6 +652,9 @@ impl GpuCore {
     }
     let t1 = Instant::now();
     d.refresh(&self.ctx, &self.kernels);
+    self.dispatches += d.last_dispatches;
+    self.tiles_stepped += d.epoch_stepped;
+    self.last_epoch = Some((gens, gen0 + gens, t.elapsed()));
     // (lines an epoch: printed, not recorded, as there are hundreds a second)
     if crate::trace::gpu_printing() {
       crate::trace::gpu_line(format!("gpu: {gens} generations, last region {:?} of {}x{} tiles: record {:.3} ms, wait and flags {:.3} ms; {:?}", d.region(), d.ntx, d.nty, (t1 - t).as_secs_f64() * 1e3, t1.elapsed().as_secs_f64() * 1e3, d.activity));
@@ -688,6 +706,7 @@ impl GpuCore {
   }
 
   fn prepare_dense_in(&mut self, host: &Engine, root: Root, gens: u64, until: Option<Instant>) -> Result<bool> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     // a universe beyond one binding is not taken (its upload alone would cost more than the host's
     // run)
     let Some((x0, y0, x1, y1)) = host.bbox(root.id, root.level, root.x, root.y) else { return Ok(false) };
@@ -727,6 +746,7 @@ impl GpuCore {
   }
 
   fn feed_dense_in(&mut self, bbox: (i64, i64, i64, i64), gens: u64, generation: u64, until: Option<Instant>, fill: &mut dyn FnMut(&mut [u32], usize, usize, i64)) -> Result<bool> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     let (x0, y0, x1, y1) = bbox;
     let planes = self.rule.planes() as usize;
     let (bw, bh) = ((x1 - x0) as u64, (y1 - y0) as u64);
@@ -791,6 +811,7 @@ impl GpuCore {
   /// from the host's base tiles as the bit-planes they are; a grid beyond one binding goes in
   /// shards, from cells.
   fn upload_dense(&mut self, host: &Engine, root: Root, left: u64, gens: u64) -> Result<()> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     // (the state taken between the GPU's grid and the host's quadtree)
     let _part = crate::trace::timed(crate::trace::Part::Conversion);
     self.lent = None;
@@ -935,6 +956,7 @@ impl GpuCore {
   /// device is lost (or wgpu raised an error): the GPU keeps what it held, and the host's quadtree
   /// holds what it did (the nodes made of what came back are of no harm until the next reclaim).
   pub fn download(&mut self, host: &mut Engine, align: usize) -> Result<Root> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     self.ctx.check()?;
     let w = self.ctx.watch();
     let state = std::mem::replace(&mut self.state, State::None);
@@ -962,6 +984,7 @@ impl GpuCore {
   /// A copy of the GPU's state in a fresh host engine `e`; `Err` where the device is lost (or
   /// wgpu raised an error).
   pub fn download_copy(&self, e: &mut Engine, align: usize) -> Result<Root> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
     self.ctx.watched(|| {
       Ok(match &self.state {
         State::None => Root { id: e.empty(align + 2), level: align + 2, x: 0, y: 0 },
@@ -1032,6 +1055,21 @@ impl GpuCore {
       }
       State::None => {}
     })
+  }
+
+  /// [`GpuCore::read_region`] without the wait, where a dense grid holds the state: the copy is
+  /// on the queue, and the cells come when the GPU reaches it ([`brute::PendingRect::poll`]).
+  /// `None` for the other layouts (read by a copy into the host's engine, which waits) and where
+  /// the device is lost or wgpu raised an error: the caller reads as it always did then.
+  pub fn read_region_later(&self, rect: Rect) -> Option<brute::PendingRect> {
+    self.ctx.quietly(None, || match &self.state {
+      State::Dense(d) => Some(d.read_rect_submit(&self.ctx, rect)),
+      _ => None,
+    })
+  }
+  /// The context the GPU's work runs on (a read in flight polls it).
+  pub fn context(&self) -> &GpuContext {
+    &self.ctx
   }
 
   /// IDs at the sweep level, read from VRAM (`None` for other levels or a dense state).
@@ -1230,6 +1268,36 @@ impl GpuCore {
     })
   }
 
+  /// The dense grid's last epoch: each dispatch's rectangle, and per tile the dispatches that
+  /// stepped it (a read-back of a word per tile), while the GPU holds the state.
+  pub fn epoch(&self) -> Option<crate::inspect::GpuEpoch> {
+    self.ctx.quietly(None, || self.epoch_in())
+  }
+
+  fn epoch_in(&self) -> Option<crate::inspect::GpuEpoch> {
+    let State::Dense(d) = &self.state else { return None };
+    let (generations, generation, took) = self.last_epoch?;
+    let (w, h) = d.cells();
+    let (tw, th) = d.tile_cells();
+    Some(crate::inspect::GpuEpoch {
+      x: d.x0,
+      y: d.y0,
+      w,
+      h,
+      tile: (tw as u32, th as u32),
+      nx: d.ntx,
+      ny: d.nty,
+      k: d.epoch_k,
+      generations,
+      generation,
+      took,
+      dispatches: d.epoch_regions.clone(),
+      stepped: if d.epoch_regions.is_empty() { Vec::new() } else { d.epoch_counts(&self.ctx) },
+      tiles_stepped: d.epoch_stepped,
+      kernel: self.kernels.variant_name(d.variant()).to_string(),
+    })
+  }
+
   pub fn view(&self) -> Option<GpuView> {
     match &self.state {
       State::Dense(d) => Some(GpuView::Cells { buffer: d.bufs[d.cur].clone(), ww: d.ww, h: d.h, planes: d.b, x0: d.x0, y0: d.y0 }),
@@ -1244,6 +1312,7 @@ impl GpuCore {
 }
 
 fn sharded_to_host(ctx: &GpuContext, s: &shard::ShardedGrid, host: &mut Engine, align: usize) -> Root {
+  let _for = crate::link::purpose(crate::link::Purpose::State);
   let _part = crate::trace::timed(crate::trace::Part::Conversion);
   let g = s.download(ctx);
   let al = 1i64 << align;
@@ -1362,6 +1431,7 @@ pub(crate) enum Lent {
 }
 
 fn dense_to_host(ctx: &GpuContext, k: &DenseKernels, bufs: &mut Option<brute::Gather>, d: &DenseGrid, host: &mut Engine, align: usize) -> Root {
+  let _for = crate::link::purpose(crate::link::Purpose::State);
   let _part = crate::trace::timed(crate::trace::Part::Conversion);
   // the rectangle where cells may be live, not the grid with the room around it
   let Some((x0, y0, x1, y1)) = d.live_box() else {
@@ -1615,6 +1685,7 @@ impl Core {
   /// table is not lost: the grid as it was before the burst goes to the host, the tables are made
   /// twice as large, and the burst runs again.
   fn memo_epoch(&mut self, left: u64, hub: &Hub) -> Result<Option<(u64, EngineKind, f64, Duration)>> {
+    let _for = crate::link::purpose(crate::link::Purpose::Memo);
     loop {
       match self.memo_burst(left, hub) {
         Err(e) if e.is_table_full() => {
@@ -1656,6 +1727,7 @@ impl Core {
   }
 
   fn memo_burst(&mut self, left: u64, hub: &Hub) -> Result<Option<(u64, EngineKind, f64, Duration)>> {
+    let _for = crate::link::purpose(crate::link::Purpose::Memo);
     let a = self.host.a;
     let lt = (self.sched.sweep.lt as usize).max(a);
     let per_sweep = 1u64 << (lt - 1);

@@ -274,11 +274,122 @@ impl PendingGather {
       }
     };
     self.staging.unmap();
+    crate::link::received(self.staging.size());
     if count > self.cap {
       return Some(Err(count));
     }
     let pos = ids.iter().map(|&i| ((self.bx0 + (i as u64 % self.nbx) as i64) as i32, (self.by0 + (i as u64 / self.nbx) as i64) as i32)).collect();
     Some(Ok((pos, words)))
+  }
+}
+
+/// How the words read for a rectangle become its cells ([`DenseGrid::read_rect`]).
+#[derive(Clone, Copy, Debug)]
+struct RectShape {
+  /// the rectangle asked for (absolute)
+  rect: Rect,
+  /// its part within the grid
+  inner: Rect,
+  /// the grid's first cell
+  x0: i64,
+  /// planes
+  b: usize,
+  /// words from one row to the next
+  stride: usize,
+  /// the first group, and the groups of a row
+  gx0: u64,
+  gw: usize,
+}
+
+impl RectShape {
+  /// The cells of `inner` from `words` into `out`, the rectangle's own (row-major); a group of 32
+  /// cells at a time: its planes' bits as bytes, eight cells per lookup.
+  fn cells(&self, words: &[u32], out: &mut [u8]) {
+    let (b, gw, rect, inner) = (self.b, self.gw, self.rect, self.inner);
+    let (x_in, x_end) = ((inner.x - self.x0) as usize, (inner.x1() - self.x0) as usize);
+    let mut cells = vec![0u8; gw * 32];
+    for r in 0..inner.h as usize {
+      let row = &words[r * self.stride..r * self.stride + gw * b];
+      for (gi, planes) in row.chunks_exact(b).enumerate() {
+        if planes.iter().all(|&p| p == 0) {
+          cells[gi * 32..gi * 32 + 32].fill(0);
+          continue;
+        }
+        for j in 0..4 {
+          let mut v = 0u64;
+          for (k, &pk) in planes.iter().enumerate() {
+            v |= crate::tile::SPREAD[(pk >> (8 * j)) as usize & 0xFF] << k;
+          }
+          cells[gi * 32 + 8 * j..gi * 32 + 8 * j + 8].copy_from_slice(&v.to_le_bytes());
+        }
+      }
+      let at = ((inner.y + r as i64 - rect.y) as u64 * rect.w + (inner.x - rect.x) as u64) as usize;
+      let from = x_in - self.gx0 as usize * 32;
+      out[at..at + (x_end - x_in)].copy_from_slice(&cells[from..from + (x_end - x_in)]);
+    }
+  }
+}
+
+/// A read of a rectangle's cells in flight ([`DenseGrid::read_rect_submit`]).
+pub struct PendingRect {
+  /// `None`: nothing to read (the rectangle lies outside the grid, or the device was lost), or
+  /// taken
+  staging: Option<wgpu::Buffer>,
+  /// 0 while the GPU works, 1 mapped, 2 failed
+  done: std::sync::Arc<std::sync::atomic::AtomicU8>,
+  shape: RectShape,
+}
+
+impl PendingRect {
+  /// Whether the GPU is done with the copy (a poll of the device that does not wait).
+  pub fn is_done(&self, ctx: &GpuContext) -> bool {
+    if self.staging.is_none() || ctx.is_lost() {
+      return true;
+    }
+    let _ = ctx.device.poll(wgpu::PollType::Poll);
+    self.done.load(std::sync::atomic::Ordering::Acquire) != 0
+  }
+
+  /// Without waiting: `None` while the GPU is not done; then the cells of the rectangle,
+  /// row-major, 0 outside the grid, and all 0 where the device was lost (the context then knows
+  /// it is). The cells come once: the buffer goes with them.
+  pub fn poll(&mut self, ctx: &GpuContext) -> Option<Vec<u8>> {
+    let rect = self.shape.rect;
+    let mut out = vec![0u8; (rect.w * rect.h) as usize];
+    if !self.is_done(ctx) {
+      return None;
+    }
+    let Some(staging) = self.staging.take() else { return Some(out) };
+    if ctx.is_lost() {
+      return Some(out);
+    }
+    if self.done.load(std::sync::atomic::Ordering::Acquire) == 2 {
+      // the mapping fails on a lost device
+      ctx.set_lost();
+      return Some(out);
+    }
+    let Some(words) = ctx.take_mapped(&staging, &staging.slice(..)) else { return Some(out) };
+    crate::link::received(staging.size());
+    self.shape.cells(&words, &mut out);
+    Some(out)
+  }
+
+  /// [`PendingRect::poll`] until the cells come: the wait a synchronous read has, for whoever needs
+  /// the cells now after all. A device that never answers (a minute) counts as lost.
+  pub fn wait(&mut self, ctx: &GpuContext) -> Vec<u8> {
+    let t = std::time::Instant::now();
+    loop {
+      if let Some(cells) = self.poll(ctx) {
+        return cells;
+      }
+      if t.elapsed().as_secs() >= 60 {
+        ctx.set_lost();
+        let rect = self.shape.rect;
+        return vec![0u8; (rect.w * rect.h) as usize];
+      }
+      let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+      std::thread::yield_now();
+    }
   }
 }
 
@@ -329,6 +440,14 @@ pub struct DenseGrid {
   small_staging: wgpu::Buffer,
   bound_bg: [wgpu::BindGroup; 2],
   epoch_dispatches: u32,
+  /// the last epoch of the active-tile kernel: each dispatch's rectangle of tiles (first, and one
+  /// past the last, each way) and whether it went over the scan's list, the generations a dispatch
+  /// advances, and the tiles stepped summed over its dispatches (from the record, once read)
+  pub epoch_regions: Vec<((u32, u32, u32, u32), bool)>,
+  pub epoch_k: u32,
+  pub epoch_stepped: u64,
+  /// dispatches of every kernel on this grid in the last call of [`DenseGrid::step`]
+  pub last_dispatches: u64,
   /// dispatches recorded in one pass at most ([`DenseKernels::max_dispatches`])
   max_dispatches: u64,
   /// the tiles the last dispatch covered (first, and one past the last, each way): a flag may be
@@ -428,7 +547,8 @@ impl DenseGrid {
     let stride = (ctx.limits.min_uniform_buffer_offset_alignment as u64).max(RECORD);
     let tile_uni = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("tiles"), size: k.max_dispatches * stride, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let list = ctx.storage("active tiles", tiles * 4);
-    let acc = ctx.storage("epoch record", 32);
+    // (the record's eight words, and a word per tile: the dispatches of the epoch that stepped it)
+    let acc = ctx.storage("epoch record", (8 + tiles) * 4);
     let bound_out = ctx.storage("bound", 16);
     let small_staging = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("small read"), size: 32, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let bound_bg = [ctx.bind(&k.bound, &[&uni[0], &bufs[0], &bound_out]), ctx.bind(&k.bound, &[&uni[0], &bufs[1], &bound_out])];
@@ -476,7 +596,7 @@ impl DenseGrid {
     let plain_r_bg = [pb(0), pb(1)];
     let live = cells.and_then(|g| g.bbox()).map(|(a, b, c, d)| (x0 + a as i64, y0 + b as i64, x0 + c as i64, y0 + d as i64));
     let census = cells.map(|c| Census { population: c.population() as u64, bbox: live });
-    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), live, activity: Activity::default() })
+    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), live, activity: Activity::default() })
   }
 
   /// Base tiles into the grid made empty: `words`, their bit-planes one tile after another
@@ -557,6 +677,13 @@ impl DenseGrid {
   /// and the kernel is launched for those alone, by an indirect dispatch whose counts the scan
   /// wrote (`kernels::scan_tiles`).
   pub fn step(&mut self, ctx: &GpuContext, k: &DenseKernels, gens: u64, gen0: u64, active: bool) {
+    self.last_dispatches = 0;
+    if active {
+      self.epoch_dispatches = 0;
+      self.epoch_regions.clear();
+      self.epoch_stepped = 0;
+      self.epoch_k = 0;
+    }
     if active && self.variant >= k.tiles.len() {
       self.step_plain_region(ctx, k, gens, gen0);
       return;
@@ -564,9 +691,11 @@ impl DenseGrid {
     let v = if active { self.variant } else { 0 };
     let (tile, kk) = (&k.tiles[v], k.k_of(v));
     self.start_live = self.live;
+    // (the tiles' words of the record are cleared on the device, with the first pass)
+    let mut clear = active;
     if active {
-      ctx.queue.write_buffer(&self.acc, 0, bytemuck::cast_slice(&[u32::MAX, u32::MAX, 0, 0, 0, 0, 0, 0]));
-      self.epoch_dispatches = 0;
+      ctx.put(&self.acc, 0, bytemuck::cast_slice(&[u32::MAX, u32::MAX, 0, 0, 0, 0, 0, 0]));
+      self.epoch_k = kk as u32;
     }
     let mut g = 0u64;
     let mut dispatches = if active { gens / kk } else { 0 };
@@ -601,14 +730,17 @@ impl DenseGrid {
         regions.push((r, listed));
       }
       if n > 0 {
-        ctx.queue.write_buffer(&self.tile_uni, 0, &records);
+        ctx.put(&self.tile_uni, 0, &records);
       }
       if any_list {
         // no tile listed yet, and the third count of every dispatch
         let zero: Vec<u32> = (0..n).flat_map(|_| [0u32, 0, 1, 0]).collect();
-        ctx.queue.write_buffer(&self.args, 0, bytemuck::cast_slice(&zero));
+        ctx.put(&self.args, 0, bytemuck::cast_slice(&zero));
       }
       let mut enc = ctx.device.create_command_encoder(&Default::default());
+      if std::mem::take(&mut clear) {
+        enc.clear_buffer(&self.acc, 32, None);
+      }
       {
         let mut pass = enc.begin_compute_pass(&Default::default());
         if n > 0 {
@@ -633,8 +765,10 @@ impl DenseGrid {
             }
             self.fresh = if self.force && i == 0 { 1 } else { self.fresh.saturating_add(1) };
             self.epoch_dispatches += 1;
+            self.last_dispatches += 1;
             self.cur ^= 1;
           }
+          self.epoch_regions.extend_from_slice(&regions);
           self.force = false;
           self.flagged = regions.last().map(|&(r, _)| r);
           g += n * kk;
@@ -647,6 +781,7 @@ impl DenseGrid {
             pass.set_bind_group(0, &self.plain_bg[self.cur][((gen0 + g) & 1) as usize], &[]);
             pass.dispatch_workgroups((self.ww - 2).div_ceil(8), (self.h - 2).div_ceil(8), 1);
             self.cur ^= 1;
+            self.last_dispatches += 1;
             g += 1;
           }
           self.force = true;
@@ -707,7 +842,7 @@ impl DenseGrid {
         records[at..at + 32].copy_from_slice(bytemuck::cast_slice(&rec));
         rects.push(r);
       }
-      ctx.queue.write_buffer(&self.tile_uni, 0, &records);
+      ctx.put(&self.tile_uni, 0, &records);
       let mut enc = ctx.device.create_command_encoder(&Default::default());
       {
         let mut pass = enc.begin_compute_pass(&Default::default());
@@ -719,6 +854,7 @@ impl DenseGrid {
         }
       }
       ctx.queue.submit(Some(enc.finish()));
+      self.last_dispatches += n;
       g += n;
     }
     self.force = true;
@@ -734,11 +870,17 @@ impl DenseGrid {
       // (or none), which the next steps must not leave outside their rectangles
       self.live = union(self.bound(ctx, k, self.cur), self.bound(ctx, k, self.cur ^ 1));
       self.activity = Activity::default();
+      if self.epoch_dispatches > 0 && self.epoch_stepped == 0 {
+        // (dispatches of the active tile before the plain kernel's tail: what they stepped)
+        self.epoch_stepped = self.read_small(ctx, &self.acc, 7)[6] as u64;
+      }
       return;
     }
     // the epoch's record: the box of every tile flagged in any of its dispatches (which holds the
-    // tiles flagged in either buffer now) and the changed and live tiles summed over them
-    let r = self.read_small(ctx, &self.acc, 6);
+    // tiles flagged in either buffer now), the changed and live tiles summed over them, and the
+    // tiles stepped
+    let r = self.read_small(ctx, &self.acc, 7);
+    self.epoch_stepped = r[6] as u64;
     let (x0, y0, x1, y1) = (r[0], r[1], r[2], r[3]);
     let per = self.epoch_dispatches.max(1);
     let (changed, live) = (r[4] / per, r[5] / per);
@@ -771,7 +913,7 @@ impl DenseGrid {
 
   /// The bounding box of buffer `which`'s live cells (absolute), reduced on the GPU.
   fn bound(&self, ctx: &GpuContext, k: &DenseKernels, which: usize) -> Option<(i64, i64, i64, i64)> {
-    ctx.queue.write_buffer(&self.bound_out, 0, bytemuck::cast_slice(&[u32::MAX, u32::MAX, 0, 0]));
+    ctx.put(&self.bound_out, 0, bytemuck::cast_slice(&[u32::MAX, u32::MAX, 0, 0]));
     let mut enc = ctx.device.create_command_encoder(&Default::default());
     {
       let mut pass = enc.begin_compute_pass(&Default::default());
@@ -817,6 +959,12 @@ impl DenseGrid {
       }
     }
     Census { population: pop, bbox: (pop > 0).then(|| (self.x0 + x0 as i64, self.y0 + y0 as i64, self.x0 + x1 as i64, self.y0 + y1 as i64)) }
+  }
+
+  /// Per tile, row by row: the dispatches of the active-tile kernel's last epoch that stepped it
+  /// (a read-back of a word per tile; blocks).
+  pub fn epoch_counts(&self, ctx: &GpuContext) -> Vec<u32> {
+    ctx.read_u32(&self.acc, 8, self.ntx as u64 * self.nty as u64)
   }
 
   /// The tiles the last dispatch of the active-tile kernel covered: the first, and one past the
@@ -879,31 +1027,41 @@ impl DenseGrid {
     if inner.is_empty() {
       return;
     }
+    let (words, stride, gx0, gw) = self.read_groups(ctx, &inner);
+    let shape = RectShape { rect, inner, x0: self.x0, b: self.b as usize, stride, gx0, gw };
+    shape.cells(&words, out);
+  }
+
+  /// [`DenseGrid::read_rect`] without the wait: the copy of the groups that hold `rect` into a
+  /// buffer the host can map is submitted, and the buffer is mapped when the GPU is done
+  /// ([`PendingRect::poll`]). What it reads is the grid as it is now: whatever is submitted after
+  /// it (the next epochs) comes after it on the queue, so the GPU goes on stepping while the copy
+  /// waits its turn, and nobody waits for the queue to drain.
+  pub fn read_rect_submit(&self, ctx: &GpuContext, rect: Rect) -> PendingRect {
+    let (w, h) = self.cells();
+    let inner = Rect::new(self.x0, self.y0, w, h).intersect(&rect);
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+    if inner.is_empty() || ctx.is_lost() {
+      return PendingRect { staging: None, done, shape: RectShape { rect, inner, x0: self.x0, b: self.b as usize, stride: 0, gx0: 0, gw: 0 } };
+    }
     let b = self.b as usize;
     let rows = inner.h as usize;
-    let (words, stride, gx0, gw) = self.read_groups(ctx, &inner);
-    // a group of 32 cells at a time: its planes' bits as bytes, eight cells per lookup
-    let (x_in, x_end) = ((inner.x - self.x0) as usize, (inner.x1() - self.x0) as usize);
-    let mut cells = vec![0u8; gw * 32];
-    for r in 0..rows {
-      let row = &words[r * stride..r * stride + gw * b];
-      for (gi, planes) in row.chunks_exact(b).enumerate() {
-        if planes.iter().all(|&p| p == 0) {
-          cells[gi * 32..gi * 32 + 32].fill(0);
-          continue;
-        }
-        for j in 0..4 {
-          let mut v = 0u64;
-          for (k, &pk) in planes.iter().enumerate() {
-            v |= crate::tile::SPREAD[(pk >> (8 * j)) as usize & 0xFF] << k;
-          }
-          cells[gi * 32 + 8 * j..gi * 32 + 8 * j + 8].copy_from_slice(&v.to_le_bytes());
-        }
+    let (first, row_words, gx0, gw, one_copy) = self.groups_of(&inner);
+    let whole = (rows - 1) * row_words + gw * b;
+    let (words, stride) = if one_copy { (whole, row_words) } else { (rows * gw * b, gw * b) };
+    let staging = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("read rect, mapped later"), size: (words * 4) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let mut enc = ctx.device.create_command_encoder(&Default::default());
+    if one_copy {
+      enc.copy_buffer_to_buffer(&self.bufs[self.cur], first * 4, &staging, 0, (whole * 4) as u64);
+    } else {
+      for r in 0..rows {
+        enc.copy_buffer_to_buffer(&self.bufs[self.cur], (first + (r * row_words) as u64) * 4, &staging, (r * gw * b * 4) as u64, (gw * b * 4) as u64);
       }
-      let at = ((inner.y + r as i64 - rect.y) as u64 * rect.w + (inner.x - rect.x) as u64) as usize;
-      let from = x_in - gx0 as usize * 32;
-      out[at..at + (x_end - x_in)].copy_from_slice(&cells[from..from + (x_end - x_in)]);
     }
+    ctx.queue.submit(Some(enc.finish()));
+    let flag = done.clone();
+    staging.slice(..).map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, std::sync::atomic::Ordering::Release));
+    PendingRect { staging: Some(staging), done, shape: RectShape { rect, inner, x0: self.x0, b, stride, gx0, gw } }
   }
 
   /// The live blocks of 64×64 cells on the lattice of 64 cells that meet `inner`, a rectangle
@@ -1027,16 +1185,9 @@ impl DenseGrid {
   /// to the next, the first group and the groups of a row.
   pub fn read_groups(&self, ctx: &GpuContext, inner: &Rect) -> (Vec<u32>, usize, u64, usize) {
     let b = self.b as usize;
-    let gx0 = (inner.x - self.x0) as u64 / 32;
-    let gx1 = ((inner.x1() - 1 - self.x0) as u64) / 32 + 1;
-    let gw = (gx1 - gx0) as usize;
     let rows = inner.h as usize;
-    let row_words = self.ww as usize * b;
-    let first = ((inner.y - self.y0) as u64 + 1) * row_words as u64 + (1 + gx0) * b as u64;
-    // the rows whole, in one copy, unless the grid is much wider than the rectangle (a copy per
-    // row is a command each: five hundred of them cost more than the megabyte they spare)
+    let (first, row_words, gx0, gw, one_copy) = self.groups_of(inner);
     let whole = (rows - 1) * row_words + gw * b;
-    let one_copy = whole <= 8 * rows * gw * b || whole <= 1 << 20;
     if one_copy {
       (ctx.read_u32(&self.bufs[self.cur], first, whole as u64), row_words, gx0, gw)
     } else {
@@ -1054,6 +1205,22 @@ impl DenseGrid {
       let words = ctx.take_mapped(&staging, &slice).unwrap_or_else(|| vec![0; rows * gw * b]);
       (words, gw * b, gx0, gw)
     }
+  }
+
+  /// Where the groups that hold `inner` (within the grid) lie in the buffer: the first one's word,
+  /// the words from one row to the next, the first group, the groups of a row, and whether the
+  /// rows are copied whole, in one copy: unless the grid is much wider than the rectangle (a copy
+  /// per row is a command each: five hundred of them cost more than the megabyte they spare).
+  fn groups_of(&self, inner: &Rect) -> (u64, usize, u64, usize, bool) {
+    let b = self.b as usize;
+    let gx0 = (inner.x - self.x0) as u64 / 32;
+    let gx1 = ((inner.x1() - 1 - self.x0) as u64) / 32 + 1;
+    let gw = (gx1 - gx0) as usize;
+    let rows = inner.h as usize;
+    let row_words = self.ww as usize * b;
+    let first = ((inner.y - self.y0) as u64 + 1) * row_words as u64 + (1 + gx0) * b as u64;
+    let whole = (rows - 1) * row_words + gw * b;
+    (first, row_words, gx0, gw, whole <= 8 * rows * gw * b || whole <= 1 << 20)
   }
 
   /// The whole interior as cells.

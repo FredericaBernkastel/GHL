@@ -81,6 +81,44 @@ pub struct Depth {
   pub raced: Vec<(Regime, f64)>,
 }
 
+/// What the engines did, each counted by itself, summed over a universe's life
+/// ([`crate::Universe::work`], and in every [`Sample`] as it was at its epoch's end): what a front
+/// end shows of the work behind the generations, and the traffic it implies (a tile the GPU steps
+/// loads and stores its cells and their ring once; a strip of plain cells is 4 rows of 64 cells a
+/// plane; a node of the recursion is an entry of a level's table).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Work {
+  /// generations plain cells ran, those with nothing to step included
+  pub generations: u64,
+  /// tiles of 64×64 plain cells stepped, summed over those generations
+  pub tiles: u64,
+  /// strips of 64×4 plain cells stepped (16 to a tile), summed over those generations
+  pub strips: u64,
+  /// cells the events evaluated, summed over those generations
+  pub events: u64,
+  /// nodes the recursion made (new entries of its levels' tables), those reclaimed since included
+  pub nodes: u64,
+  /// dispatches of the GPU's kernels on its dense grid (the active tile's and the plain one's)
+  pub dispatches: u64,
+  /// tiles the GPU's active-tile kernel stepped, summed over its dispatches
+  pub gpu_tiles: u64,
+}
+
+impl Work {
+  /// What was done after `before`, an earlier count of the same universe.
+  pub fn since(&self, before: &Work) -> Work {
+    Work {
+      generations: self.generations.saturating_sub(before.generations),
+      tiles: self.tiles.saturating_sub(before.tiles),
+      strips: self.strips.saturating_sub(before.strips),
+      events: self.events.saturating_sub(before.events),
+      nodes: self.nodes.saturating_sub(before.nodes),
+      dispatches: self.dispatches.saturating_sub(before.dispatches),
+      gpu_tiles: self.gpu_tiles.saturating_sub(before.gpu_tiles),
+    }
+  }
+}
+
 /// The counters of one epoch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sample {
@@ -99,6 +137,16 @@ pub struct Sample {
   pub memory: Memory,
   pub population: u64,
   pub micros: f64,
+  /// what the engines did in the universe's life up to the epoch's end ([`crate::Universe::work`]):
+  /// the work of a span of samples is `last.work.since(&first.work)`, which a history thinned out
+  /// keeps exact. Work a race's challenger did on a thread of its own counts once it comes back
+  pub work: Work,
+  /// the bytes the library moved over the link to the GPU and back, by purpose, in the process's
+  /// life up to the epoch's end ([`crate::link_bytes`]; every universe of the process counts in it)
+  pub link: crate::LinkBytes,
+  /// the events' grid, where they hold a grid (a rule without a gate network): its first cell and
+  /// its cells across and down. It grows by half again at a border a change nears
+  pub events_grid: Option<crate::Rect>,
 }
 
 impl Default for Sample {
@@ -117,6 +165,9 @@ impl Default for Sample {
       memory: Memory::default(),
       population: 0,
       micros: 0.0,
+      work: Work::default(),
+      link: crate::LinkBytes::default(),
+      events_grid: None,
     }
   }
 }
@@ -176,6 +227,82 @@ pub struct GpuTiles {
   pub live: Option<(i64, i64, i64, i64)>,
   /// the kernel in use
   pub kernel: String,
+}
+
+/// The GPU's last epoch on its dense grid ([`crate::Universe::gpu_epoch`]): the dispatches of the
+/// active-tile kernel it was made of, each over the tiles that cells could have reached by its end
+/// (the box of the live cells at the epoch's start, wider by the generations of a dispatch on every
+/// side, dispatch by dispatch), and per tile how many of them stepped it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GpuEpoch {
+  /// the grid's first cell and its cells across and down, a tile's cells across and down, and the
+  /// tiles across and down
+  pub x: i64,
+  pub y: i64,
+  pub w: u64,
+  pub h: u64,
+  pub tile: (u32, u32),
+  pub nx: u32,
+  pub ny: u32,
+  /// the generations a dispatch advances a tile (0: the epoch ran on the plain kernel alone, and
+  /// `dispatches` and `stepped` are empty)
+  pub k: u32,
+  /// the epoch's generations, the generation it ended at, and its time on the session's thread
+  /// (recording, the GPU's work and the read-back of its record)
+  pub generations: u64,
+  pub generation: u64,
+  pub took: std::time::Duration,
+  /// each dispatch's rectangle of tiles: the first, and one past the last, each way; and whether
+  /// the dispatch went over a list of the tiles to step (a scan made it), else over every tile of
+  /// the rectangle, each testing its own activity. A run's last generations below a dispatch go
+  /// to the plain kernel and are not among them
+  pub dispatches: Vec<((u32, u32, u32, u32), bool)>,
+  /// per tile, row by row: the dispatches that stepped it
+  pub stepped: Vec<u32>,
+  /// the tiles stepped, summed over the dispatches (the sum of `stepped`)
+  pub tiles_stepped: u64,
+  /// the kernel's variant
+  pub kernel: String,
+}
+
+/// A word of 32 cells in a row, and how each way of computing a rule takes it
+/// ([`crate::Universe::word`]): a kernel that branches, a lookup table, and the rule table's rows.
+/// (The gate network's signals for a word are [`crate::Network::trace`] of
+/// [`crate::Network::trace_inputs`] on [`Observer::read_planes`].)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Word {
+  /// the first cell; the word runs to the right from it
+  pub x: i64,
+  pub y: i64,
+  /// lane by lane: the cell's state, and its next state by the rule of the universe's generation
+  pub cells: Vec<u8>,
+  pub next: Vec<u8>,
+  /// a kernel that branches on a cell's own state: the paths it takes for the word, in the order
+  /// its lanes first take them, each a state and its lanes (bit `i`: lane `i`). The 32 threads of a
+  /// warp run them one after another, each thread waiting through the others' paths
+  pub paths: Vec<(u8, u32)>,
+  /// each lane's row of the rule's table ([`crate::Rule::transitions`]; `None`: no row holds its
+  /// neighbourhood, and the cell keeps its state); `None` for a rule without the rows of a table
+  pub rows: Option<Vec<Option<usize>>>,
+  /// each lane's entry of a lookup table of a byte per neighbourhood ([`crate::Rule::index`]: the
+  /// states of [`crate::Neighbourhood::fields`], `planes` bits each), and the table's bytes;
+  /// `None` for an index of more than 63 bits
+  pub entries: Option<Vec<u64>>,
+  pub lut_bytes: u64,
+}
+
+/// The entries of a lookup table that the cells of a rectangle address in one generation
+/// ([`crate::Universe::lut_footprint`]): what a kernel that looks the rule up keeps in its caches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Footprint {
+  pub rect: crate::Rect,
+  /// the entries addressed, each once and in order ([`Word::entries`]), and the cache lines of 64
+  /// entries and the pages of 4,096 they lie on
+  pub entries: Vec<u64>,
+  pub lines: u64,
+  pub pages: u64,
+  /// the table's bytes, a byte an entry
+  pub lut_bytes: u64,
 }
 
 /// A level of the universe's quadtree: its side, non-empty and distinct tiles.

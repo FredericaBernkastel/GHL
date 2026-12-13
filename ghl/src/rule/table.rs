@@ -51,7 +51,7 @@ pub struct Table {
 }
 
 /// Permutations of the Golly table order (index 0, the centre, stays) for a symmetry.
-fn symmetry_group(nbhd: Neighbourhood, name: &str) -> std::result::Result<Vec<Vec<usize>>, String> {
+pub(super) fn symmetry_group(nbhd: Neighbourhood, name: &str) -> std::result::Result<Vec<Vec<usize>>, String> {
   let n = nbhd.cells();
   let m = n - 1; // neighbours, in cyclic order clockwise from north
   let rot = |k: usize| -> Vec<usize> { (0..n).map(|i| if i == 0 { 0 } else { 1 + (i - 1 + k) % m }).collect() };

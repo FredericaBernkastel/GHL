@@ -431,7 +431,7 @@ impl FrameStore {
   #[allow(clippy::too_many_arguments)]
   fn finish(&mut self, i: usize, generation: u64, rect: Rect, layout: FrameLayout, holder: EngineKind, params: [u32; 16], origin: (i64, i64), store: wgpu::Buffer, nodes: [wgpu::Buffer; 4], sent: u64, copied: u64, tiles: (u32, u32)) -> GpuFrame {
     let s = &self.slots[i];
-    self.ctx.queue.write_buffer(&s.uniform, 0, bytemuck::cast_slice(&params));
+    self.ctx.put(&s.uniform, 0, bytemuck::cast_slice(&params));
     let [n0, n1, n2, n3] = nodes;
     GpuFrame { generation, rect, layout, holder, buffers: [s.uniform.clone(), s.grid.clone(), store, n0, n1, n2, n3], params, origin, bytes_sent: sent + 64, bytes_copied: copied, tiles_sent: tiles.0, tiles_kept: tiles.1, _lease: s.lease.clone() }
   }
@@ -570,7 +570,7 @@ impl FrameStore {
     let rx = (blocks.bx0 + i_lo) * s - x0;
     let ry = (blocks.by0 + j_lo) * s - y0;
     let q: [u32; 16] = [*planes, *ww, rows as u32, level, blocks.nx, ni, nj, colours as u32, i_lo as u32, j_lo as u32, rx as i32 as u32, ry as i32 as u32, 0, 0, 0, 0];
-    self.ctx.queue.write_buffer(&self.blocks_uniform, 0, bytemuck::cast_slice(&q));
+    self.ctx.put(&self.blocks_uniform, 0, bytemuck::cast_slice(&q));
     let mut enc = self.ctx.device.create_command_encoder(&Default::default());
     enc.clear_buffer(&self.slots[i].grid, 0, Some(n.max(1) * 4));
     if colours {
@@ -741,7 +741,7 @@ impl FrameStore {
         self.upload = self.ctx.storage("frame: tiles sent", total.next_power_of_two());
       }
       new_slots.resize(head, 0);
-      self.ctx.queue.write_buffer(&self.upload, 0, bytemuck::cast_slice(&new_slots));
+      self.ctx.put(&self.upload, 0, bytemuck::cast_slice(&new_slots));
       // the tiles' rows straight into the queue's staging memory, a tile at a time
       let size = wgpu::BufferSize::new(total - head as u64 * 4).expect("tiles");
       let mut view = self.ctx.queue.write_buffer_with(&self.upload, head as u64 * 4, size).ok_or_else(|| Error::Gpu("no staging memory for the frame's tiles".into()))?;
@@ -750,7 +750,7 @@ impl FrameStore {
         view.slice(j * tile_bytes..(j + 1) * tile_bytes).copy_from_slice(bytemuck::cast_slice(&self.rows));
       }
       drop(view);
-      self.ctx.queue.write_buffer(&self.scatter_uniform, 0, bytemuck::cast_slice(&[sent_tiles, tile_words as u32, head as u32, head as u32]));
+      self.ctx.put(&self.scatter_uniform, 0, bytemuck::cast_slice(&[sent_tiles, tile_words as u32, head as u32, head as u32]));
       let bg = self.ctx.bind(&self.scatter, &[&self.scatter_uniform, &self.upload, &self.store]);
       let (gx, gy) = self.ctx.grid64(sent_tiles as u64 * tile_words as u64);
       let mut enc = self.ctx.device.create_command_encoder(&Default::default());
@@ -763,7 +763,7 @@ impl FrameStore {
       self.ctx.queue.submit(Some(enc.finish()));
       sent += total;
     }
-    self.ctx.queue.write_buffer(&self.slots[i].grid, 0, bytemuck::cast_slice(&grid));
+    self.ctx.put(&self.slots[i].grid, 0, bytemuck::cast_slice(&grid));
     // (the slots this frame keeps from other tiles while it is held)
     let uses: Vec<u32> = grid.iter().copied().filter(|&s| s != EMPTY).collect();
     self.slots[i].uses = uses;

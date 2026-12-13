@@ -33,6 +33,30 @@ fn soup(w: usize, h: usize, states: u32, density: u64, seed: u64) -> Grid {
   g
 }
 
+/// The universe's race records are whole: numbered in order, every held race with its contenders
+/// (a duel two or more, the king first where it ran), every winner among them or the king.
+fn records_are_whole(u: &Universe, name: &str) -> Vec<ghl::RaceRecord> {
+  let records = u.race_records(None);
+  for w in records.windows(2) {
+    assert!(w[0].seq < w[1].seq && w[0].at <= w[1].at, "{name}: records in order: {:?}", &w);
+  }
+  for r in &records {
+    assert!(!r.contenders.is_empty() && (!r.duel || r.contenders.len() >= 2), "{name}: {r:?}");
+    assert!(r.held || (!r.duel && r.winner.is_none_or(|w| w == r.king)), "{name}: a race not held leaves the king: {r:?}");
+    if r.contenders.iter().any(|c| c.engine == r.king) {
+      assert_eq!(r.contenders[0].engine, r.king, "{name}: the king first: {r:?}");
+    }
+    if let Some(w) = r.winner {
+      assert!(w == r.king || r.contenders.iter().any(|c| c.engine == w), "{name}: the winner took part: {r:?}");
+    }
+  }
+  if let Some(last) = records.last() {
+    assert!(u.race_records(Some(last.seq)).is_empty());
+    assert_eq!(u.race_records(Some(last.seq - 1)).len(), 1);
+  }
+  records
+}
+
 fn patterns() -> PathBuf {
   PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/patterns")
 }
@@ -369,6 +393,8 @@ fn a_chase_ends_in_the_exact_state() {
     eprintln!("{name}: after {n} strides {races:?}, the state held by {:?}", u.holder());
     assert!(!u.chasing() && races.chased >= 1, "{name}: the chase ended: {races:?}");
     assert!(races.longest_hold <= hold_bound(), "{name}: a chase held a stride up for {:?}", races.longest_hold);
+    let records = records_are_whole(&u, name);
+    assert!(records.iter().any(|r| !r.duel && r.held && r.king == EngineKind::HostCells), "{name}: the chase of plain cells is recorded: {records:#?}");
     if name == "a glider gun" {
       // (the challenger runs on what the others leave over: on a machine busy with the tests
       // beside this one it may be dropped once; the next race is asked for)
@@ -427,6 +453,13 @@ fn the_recursion_leaps_ahead_of_plain_cells() {
   eprintln!("after {frames} frames, generation {}: {races:?}, the state held by {:?}", u.generation(), u.holder());
   assert!(races.leapt >= 1 && u.holder() == EngineKind::Host, "the recursion leapt ahead of plain cells and took their place: {races:?}");
   assert!(races.longest_hold <= hold_bound(), "a chase held a stride up for {:?}", races.longest_hold);
+  // the record of that race: the recursion won it from a copy of plain cells, further on than they
+  let records = records_are_whole(&u, "the counter");
+  let won = records.iter().rev().find(|r| !r.duel && r.winner == Some(EngineKind::Host)).unwrap_or_else(|| panic!("the recursion's win is recorded: {records:#?}"));
+  assert_eq!((won.king, won.contenders.len()), (EngineKind::HostCells, 2), "{won:?}");
+  let (king, x) = (won.contenders[0], won.contenders[1]);
+  assert!(x.engine == EngineKind::Host && x.generations >= king.generations && x.generations > 0 && x.ran > Duration::ZERO, "{won:?}");
+  assert!(won.why.starts_with("won"), "{won:?}");
   // and runs on from there, its strides growing
   for _ in 0..20 {
     let rep = u.step_within(Duration::from_millis(2), 1 << 24);
@@ -741,9 +774,18 @@ fn strides_stay_with_the_engine_of_the_last_duel() {
   let rule = Rule::named("B3/S23").unwrap();
   let mut u = Universe::new(rule, Config { detect_cycles: false, ..Config::cpu() }).unwrap();
   u.load(&Pattern::Cells(soup(700, 700, 2, 35, 41)), (0, 0)).unwrap();
+  u.race_again();
   let first = u.advance(256);
   let winner = first.by_engine.iter().max_by_key(|e| e.1.generations).unwrap().0;
   assert!(matches!(winner, EngineKind::Host | EngineKind::HostCells));
+  // the duel's record: both sides, how far each got and in what time, and who took the state
+  let records = records_are_whole(&u, "a soup of Life");
+  let duel = records.iter().find(|r| r.duel).unwrap_or_else(|| panic!("the duel is recorded: {records:#?}"));
+  assert_eq!(duel.winner, Some(winner), "{duel:?}");
+  let engines: Vec<EngineKind> = duel.contenders.iter().map(|c| c.engine).collect();
+  assert!(engines.contains(&EngineKind::Host) && engines.contains(&EngineKind::HostCells), "{duel:?}");
+  let w = duel.contenders.iter().find(|c| c.engine == winner).unwrap();
+  assert!(w.generations > 0 && duel.contenders.iter().all(|c| c.generations <= w.generations) && w.ran > Duration::ZERO, "{duel:?}");
   for _ in 0..5 {
     let rep = u.advance(256);
     assert_eq!(rep.by_engine.len(), 1);
