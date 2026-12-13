@@ -613,6 +613,85 @@ fn overlays_come_with_the_frames() {
   assert!(f.layers[0].marks.iter().all(|m| Rect::new(0, 0, 90, 80).contains(m.rect.x, m.rect.y)));
 }
 
+/// A custom overlay that fetches data for a visual: no marks, a payload computed at the frame's
+/// generation, timed like any layer and shared by every copy of the frame.
+#[test]
+fn a_custom_overlay_carries_data() {
+  #[derive(Debug, PartialEq)]
+  struct Probe {
+    generation: u64,
+    population: u64,
+  }
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(200, 200, 2, 35, 73);
+  let probe = Overlay::Custom(Arc::new(|u: &mut Universe, _: &View| Layer::of("probe", Probe { generation: u.generation(), population: u.population() })));
+  let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view: View::cells(0, 0, 200, 200), overlays: vec![probe], ..Default::default() });
+  for n in [3, 7] {
+    s.step(n);
+    let f = settled(&s);
+    let layer = &f.layers[0];
+    assert!(layer.marks.is_empty());
+    let p = layer.data::<Probe>().expect("the probe's payload");
+    assert_eq!(p.generation, f.generation);
+    assert_eq!(p.population, s.read(|u| u.population()));
+    assert!(layer.data::<u64>().is_none(), "a payload of another type");
+    assert!(layer.took > Duration::ZERO);
+    // a copy of the layer shares the payload and is equal to it
+    let copy = layer.clone();
+    assert_eq!(&copy, layer);
+    assert!(std::ptr::eq(copy.data::<Probe>().unwrap(), p));
+  }
+}
+
+/// The engines count what they do: plain cells the tiles and strips of a rule with a gate network
+/// and the cells the events evaluate of one without, the recursion the nodes it makes; summed over
+/// the universe's life and carried by every sample, with the events' grid.
+#[test]
+fn the_engines_count_their_work() {
+  let everywhere = Rect::new(-1 << 20, -1 << 20, 2 << 20, 2 << 20);
+  // Life on tiles: a generation's tiles and strips are those the tiles report for it
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(300, 200, 2, 35, 74);
+  let mut u = universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() });
+  u.hold(Some(EngineKind::HostCells)).unwrap();
+  let obs = u.observer();
+  u.step(20);
+  let w0 = u.work();
+  assert!(w0.generations >= 20 && w0.tiles > 0 && w0.strips > 0 && w0.strips <= 16 * w0.tiles && w0.events == 0, "{w0:?}");
+  u.step(1);
+  let w1 = u.work();
+  let d = w1.since(&w0);
+  let stepped: Vec<(u32, u16)> = u.cell_tiles(everywhere).iter().filter_map(|t| t.stepped).collect();
+  assert_eq!(d.generations, 1, "{d:?}");
+  assert_eq!(d.tiles, stepped.len() as u64);
+  assert_eq!(d.strips, stepped.iter().map(|s| s.0.count_ones() as u64).sum::<u64>());
+  let s = obs.sample();
+  assert_eq!(s.work, w1);
+  assert!(s.events_grid.is_none());
+  // a rule without a network on events: a generation evaluates the cells listed before it
+  let (rule, g) = rules().remove(2);
+  let mut u = universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() });
+  u.hold(Some(EngineKind::HostCells)).unwrap();
+  let obs = u.observer();
+  u.step(5);
+  let w0 = u.work();
+  assert!(w0.generations >= 5 && w0.events > 0 && w0.tiles == 0, "{w0:?}");
+  let listed = u.events(everywhere).len() as u64;
+  u.step(1);
+  let d = u.work().since(&w0);
+  assert_eq!((d.generations, d.events), (1, listed));
+  let grid = obs.sample().events_grid.expect("the events' grid");
+  assert!(grid.w >= 90 && grid.h >= 80 && grid.contains(0, 0), "{grid:?}");
+  // the recursion counts the nodes it makes
+  let rule = Rule::named("B3/S23").unwrap();
+  let mut u = universe(&rule, &soup(200, 200, 2, 35, 75), Config { regime: Some(Regime::HostRecursion), detect_cycles: false, ..Config::cpu() });
+  u.step(256);
+  let n0 = u.work().nodes;
+  u.step(256);
+  let w = u.work();
+  assert!(n0 > 0 && w.nodes > n0 && w.tiles == 0, "{n0} nodes, then {w:?}");
+}
+
 /// The GPU's grid and the flags of its tiles, once a long stride left the state there.
 #[cfg(feature = "gpu")]
 #[test]

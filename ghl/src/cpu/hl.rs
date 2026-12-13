@@ -713,6 +713,8 @@ pub struct Engine {
   pub prof_ns: [u64; 4],
   /// nodes created since the engine or its last reclaim
   node_count: u64,
+  /// nodes created in the engine's life, reclaims or not ([`Engine::nodes_made`])
+  made: u64,
   /// the reclaims the engine has had: what a reclaim in parts began with is stale after another
   reclaims: u64,
   /// the colour sums of nodes ([`Engine::colours`])
@@ -783,6 +785,7 @@ impl Engine {
       atlas_tmp: PlaneGrid::new(rule.planes() as usize, 64, 1),
       prof_ns: [0; 4],
       node_count: 0,
+      made: 0,
       reclaims: 0,
       colour_memo: ColourMemo::default(),
       node_budget: u64::MAX,
@@ -1003,6 +1006,7 @@ impl Engine {
     lv.stats.inserts += new as u64;
     let look = lv.grew || (lv.short && !self.short);
     self.node_count += new as u64;
+    self.made += new as u64;
     if look {
       self.after_growth(l);
     }
@@ -1338,6 +1342,7 @@ impl Engine {
       lv.stats.inserts += 1;
       let look = lv.grew || (lv.short && !self.short);
       self.node_count += 1;
+      self.made += 1;
       if look {
         self.after_growth(l);
       }
@@ -2026,11 +2031,17 @@ impl Engine {
   }
   pub(super) fn add_node_count(&mut self, n: u64) {
     self.node_count += n;
+    self.made += n;
   }
   pub(crate) fn set_node_count(&mut self, n: u64) {
     self.node_count = n;
     self.node_budget = u64::MAX;
   }
+  /// Nodes created in the engine's life, those reclaimed since included.
+  pub fn nodes_made(&self) -> u64 {
+    self.made
+  }
+
   /// Nodes that exist (created and not reclaimed).
   pub fn nodes_created(&self) -> u64 {
     self.node_count

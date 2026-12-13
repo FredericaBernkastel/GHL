@@ -717,3 +717,93 @@ fn a_racing_universe_synced_every_frame_keeps_its_engine() {
   let fp = s.with(|u| u.fingerprint());
   assert_eq!(fp, host_run(&rule, &g, (0, 0), at), "the state at generation {at}");
 }
+
+/// The GPU's last epoch as the visuals see it: each dispatch over the light cone of the box the
+/// live cells had at the epoch's start, one wider than the last, and per tile the dispatches that
+/// stepped it, which add up to the tiles stepped; the work and the link's bytes count the strides.
+/// A read that does not wait (`read_later`, `word_later`, `lut_footprint_later`) is the read that
+/// waits, of the generation it was asked at, though the GPU stepped on before it was taken; a
+/// rectangle partly outside the grid reads 0 there, as `read_region` reads.
+#[test]
+fn a_read_later_is_the_read_of_its_generation() {
+  if !has_gpu() {
+    return;
+  }
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(600, 500, 2, 41);
+  let mut u = Universe::new(rule.clone(), gpu_config(Regime::SharedTile)).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.step(512);
+  assert!(u.gpu_epoch().is_some(), "the GPU holds the state");
+  let at = u.generation();
+  let rects = [Rect::new(37, 21, 300, 200), Rect::new(-90, -70, 220, 150), Rect::new(5, 400, 1, 1)];
+  let now: Vec<Vec<u8>> = rects
+    .iter()
+    .map(|r| {
+      let mut v = vec![0u8; (r.w * r.h) as usize];
+      u.read_region(*r, &mut v);
+      v
+    })
+    .collect();
+  assert!(now[0].iter().any(|&c| c != 0), "a live rectangle");
+  let foot_rect = Rect::new(64, 64, 100, 80);
+  let (word_now, foot_now) = (u.word(101, 50), u.lut_footprint(foot_rect));
+  let reads: Vec<_> = rects.iter().map(|r| u.read_later(*r)).collect();
+  let (word, foot) = (u.word_later(101, 50), u.lut_footprint_later(foot_rect));
+  assert!(reads.iter().all(|r| r.generation() == at) && word.generation() == at && foot.generation() == at);
+  // the GPU steps on before the reads are taken
+  u.step(512);
+  assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), 1024), "the state after the strides");
+  assert!(u.gpu_epoch().is_some(), "the GPU still holds the state");
+  for (i, mut r) in reads.into_iter().enumerate() {
+    let cells = loop {
+      match r.finish() {
+        Ok(c) => break c,
+        Err(again) => {
+          r = again;
+          std::thread::yield_now();
+        }
+      }
+    };
+    assert_eq!(cells, now[i], "rectangle {:?}", rects[i]);
+  }
+  assert_eq!(word.wait(), word_now);
+  assert_eq!(foot.wait(), foot_now);
+}
+
+#[test]
+fn the_gpus_epoch_and_traffic_are_counted() {
+  if !has_gpu() {
+    return;
+  }
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(600, 500, 2, 93);
+  let link0 = ghl::link_bytes();
+  let mut u = Universe::new(rule.clone(), gpu_config(Regime::SharedTile)).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.step(2048);
+  assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), 2048), "the state after the strides");
+  let e = u.gpu_epoch().expect("the GPU holds the state");
+  assert!(e.k > 0 && !e.dispatches.is_empty() && e.generations >= e.k as u64 * e.dispatches.len() as u64, "{} dispatches of k {} in {} generations", e.dispatches.len(), e.k, e.generations);
+  assert_eq!(e.generation, u.generation());
+  assert_eq!(e.stepped.len(), (e.nx * e.ny) as usize);
+  assert_eq!(e.stepped.iter().map(|&n| n as u64).sum::<u64>(), e.tiles_stepped);
+  assert!(e.tiles_stepped > 0 && e.stepped.iter().all(|&n| n as usize <= e.dispatches.len()));
+  // the cones: each dispatch's rectangle holds the one before, and every tile stepped lies in the last
+  for w in e.dispatches.windows(2) {
+    let (a, b) = (w[0].0, w[1].0);
+    assert!(b.0 <= a.0 && b.1 <= a.1 && b.2 >= a.2 && b.3 >= a.3, "{a:?} then {b:?}");
+  }
+  let last = e.dispatches.last().unwrap().0;
+  for (i, &n) in e.stepped.iter().enumerate() {
+    let (tx, ty) = (i as u32 % e.nx, i as u32 / e.nx);
+    assert!(n == 0 || (tx >= last.0 && tx < last.2 && ty >= last.1 && ty < last.3), "tile ({tx}, {ty}) stepped {n} times outside {last:?}");
+  }
+  // the work: the dispatches and tiles of every epoch, the last among them
+  let w = u.work();
+  assert!(w.dispatches >= e.dispatches.len() as u64 && w.gpu_tiles >= e.tiles_stepped, "{w:?}");
+  // the link: the soup uploaded, the dispatches' parameters sent and their records read back
+  let d = ghl::link_bytes().since(&link0);
+  use ghl::link::Purpose;
+  assert!(d.to(Purpose::State) > 0 && d.to(Purpose::Steps) > 0 && d.from(Purpose::Steps) > 0, "{d:?}");
+}

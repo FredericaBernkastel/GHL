@@ -13,9 +13,10 @@ use rustc_hash::FxHashSet;
 
 use crate::{
   cpu::{self, reclaim, BruteWave, Engine, LevelStats},
-  inspect::{self, Calibration, Depth, EngineUse, Hub, LevelCounters, LevelInfo, MemoEntry, MemoStats, Observer, Planes, RegionEngine, RegionInfo, Sample, Slot, SlotState, StepTrace, Taps, Tile, Wave},
+  inspect::{self, Calibration, Depth, EngineUse, Hub, LevelCounters, LevelInfo, MemoEntry, MemoStats, Observer, Planes, RegionEngine, RegionInfo, Sample, Slot, SlotState, StepTrace, Taps, Tile, Wave, Work},
   io::{write_rle, Format, Grid, Pattern},
-  query::{EngineKind, EngineTime, Fingerprint, Memory, Rect, Stats, StepReport, TileSummary},
+  later::{Later, Pending},
+  query::{Contender, EngineKind, EngineTime, Fingerprint, Memory, RaceRecord, Rect, Stats, StepReport, TileSummary},
   rule::Rule,
   sched::{cost, Controller, KernelClass, Mode, Policy, PolicyKind, Rates, Regime, Scheduler},
   tile::{self, TileId, NONE},
@@ -27,7 +28,7 @@ use crate::{
 /// for the engines' fields.
 #[path = "race.rs"]
 mod race;
-pub use race::RACE_SLICE;
+pub use race::{RACE_RECORDS, RACE_SLICE};
 
 /// Which engines a universe may use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -374,6 +375,11 @@ pub struct Core {
   tiles: Option<cpu::tiles::Tiles>,
   /// plain cells by events, for a rule without a network (which has no tiles)
   sparse: Option<cpu::sparse::Sparse>,
+  /// the engines' own counters as last read (the tiles' generations, tiles and strips, the events'
+  /// generations and cells, the recursion's nodes, the GPU's dispatches and tiles stepped), and
+  /// what they add up to in the universe's life ([`Core::work`])
+  work_raw: [u64; 8],
+  work_total: [u64; 8],
   /// the tiles (or the events' grid) hold the state of `generation`, newer than the host's quadtree
   tiles_ahead: bool,
   /// the host root and generation whose state the tiles hold as well, while they do
@@ -424,6 +430,9 @@ pub struct Core {
   reclaims_in_parts: u64,
   sample_pop: std::sync::Mutex<(u64, Option<Instant>)>,
   races: crate::query::Races,
+  /// the last races, oldest first ([`Universe::race_records`]), and the races recorded
+  race_log: std::collections::VecDeque<crate::query::RaceRecord>,
+  race_seq: u64,
   /// plain cells that ran alone stopped because they outgrew what they are for
   plain_outgrown: bool,
   /// the schedule of the engines' race, the recursion's flight, and the engines that are out
@@ -614,6 +623,8 @@ impl Universe {
       #[cfg(target_arch = "x86_64")]
       tiles: None,
       sparse: None,
+      work_raw: [0; 8],
+      work_total: [0; 8],
       tiles_ahead: false,
       hold: None,
       tiles_at: None,
@@ -640,6 +651,8 @@ impl Universe {
       reclaims_in_parts: 0,
       sample_pop: std::sync::Mutex::new((0, None)),
       races: Default::default(),
+      race_log: Default::default(),
+      race_seq: 0,
       plain_outgrown: false,
       race: Default::default(),
       #[cfg(feature = "gpu")]
@@ -994,6 +1007,13 @@ impl Universe {
     self.core.read().unwrap().held()
   }
 
+  /// What the engines did in the universe's life, each by its own counters ([`Work`]: plain cells'
+  /// tiles, strips and events, the recursion's nodes, the GPU's dispatches and tiles). Each
+  /// [`Sample`] carries it as it was at its epoch's end.
+  pub fn work(&self) -> Work {
+    self.core.write().unwrap().work()
+  }
+
   /// Have every engine tried against the king soon, as if their rests were over (in the
   /// background, unlike [`Universe::race_again`]). What a front end calls when the strides'
   /// length changes at once (another speed): the engine for long strides is seldom the one for
@@ -1005,6 +1025,13 @@ impl Universe {
   /// The races held so far among the engines of a run of strides.
   pub fn races(&self) -> crate::query::Races {
     self.peek().races
+  }
+
+  /// The last [`RACE_RECORDS`] races, oldest first, those after `seq` alone where it is given (a
+  /// front end that keeps its own list asks for what it has not seen).
+  pub fn race_records(&self, after: Option<u64>) -> Vec<crate::query::RaceRecord> {
+    let c = self.core.read().unwrap();
+    c.race_log.iter().filter(|r| after.is_none_or(|s| r.seq > s)).cloned().collect()
   }
 
   /// The recursion is out in flight with the state: a read of the quadtree would bring it home,
@@ -1174,6 +1201,53 @@ impl Universe {
   pub fn read_region(&self, rect: Rect, out: &mut [u8]) {
     self.ask(false, |c| c.read_region(rect, out))
   }
+  /// [`Universe::read_region`] without waiting for the GPU: where a dense grid on the GPU holds the
+  /// state, the copy goes on the GPU's queue behind the epochs already submitted and the cells come
+  /// when it reaches them, while the next epochs go on ([`Later`]); anywhere else they are read at
+  /// once. Ask at one frame's cut and take at a later one ([`Later::finish`]): a front end that reads
+  /// at every frame with [`Universe::read_region`] makes the queue drain every frame, and the GPU
+  /// never runs ahead.
+  pub fn read_later(&self, rect: Rect) -> Later<Vec<u8>> {
+    let (generation, cells) = self.ask(false, |c| (c.generation, c.read_later(rect)));
+    Later::cells(rect, generation, cells)
+  }
+  /// The word of 32 cells from `(x, y)` to the right, and how a kernel that branches, a lookup table
+  /// and the rule's table take it ([`inspect::Word`]), by the rule of the universe's generation. Reads
+  /// the 34 × 3 cells around it from whatever holds the state.
+  pub fn word(&self, x: i64, y: i64) -> inspect::Word {
+    self.word_later(x, y).wait()
+  }
+  /// [`Universe::word`] without waiting for the GPU ([`Universe::read_later`]): the word by the rule
+  /// of the generation it was asked at.
+  pub fn word_later(&self, x: i64, y: i64) -> Later<inspect::Word> {
+    let all = self.rule();
+    let read = self.read_later(Rect::new(x - 1, y - 1, 34, 3));
+    let rule = all.for_generation(read.generation()).clone();
+    read.map(move |buf| word_of(&rule, x, y, &buf))
+  }
+
+  /// The entries of a lookup table of a byte per neighbourhood that the cells of `rect` address in
+  /// the universe's generation, by the rule of that generation ([`inspect::Footprint`]); `None` for
+  /// an index of more than 63 bits. Reads the cells of `rect` and its ring from whatever holds the
+  /// state: some 10 ns a cell.
+  pub fn lut_footprint(&self, rect: Rect) -> Option<inspect::Footprint> {
+    self.lut_footprint_later(rect).wait()
+  }
+  /// [`Universe::lut_footprint`] without waiting for the GPU ([`Universe::read_later`]): the
+  /// footprint by the rule of the generation it was asked at. `None` comes at once where the index
+  /// has more than 63 bits or `rect` is empty (nothing is read then).
+  pub fn lut_footprint_later(&self, rect: Rect) -> Later<Option<inspect::Footprint>> {
+    let all = self.rule();
+    let generation = self.generation();
+    let rule = all.for_generation(generation);
+    if rule.planes() as usize * rule.neighbourhood().cells() > 63 || rect.is_empty() {
+      return Later::cells(rect, generation, Pending::Ready(Vec::new())).map(|_| None);
+    }
+    let read = self.read_later(Rect::new(rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2));
+    let rule = all.for_generation(read.generation()).clone();
+    read.map(move |buf| footprint_of(&rule, rect, &buf))
+  }
+
   /// Live cells per block of `2^level` cells a side, for a zoomed-out view: block `(i, j)` of
   /// `nx × ny`, row-major in `out`, starts at cell `((bx0 + i) << level, (by0 + j) << level)`.
   /// From the tiles of plain cells while they hold the state (their counts are kept from frame to
@@ -1368,6 +1442,14 @@ impl Universe {
   #[cfg(feature = "gpu")]
   pub fn gpu_tiles(&self) -> Option<inspect::GpuTiles> {
     self.ask(false, |c| c.gpu.as_ref().and_then(|g| g.tiles()))
+  }
+
+  /// The GPU's last epoch on its dense grid, while it holds the state: each dispatch's rectangle
+  /// and per tile the dispatches that stepped it ([`inspect::GpuEpoch`]; a read-back of a word per
+  /// tile).
+  #[cfg(feature = "gpu")]
+  pub fn gpu_epoch(&self) -> Option<inspect::GpuEpoch> {
+    self.ask(false, |c| c.gpu.as_ref().and_then(|g| g.epoch()))
   }
 
   /// The ID of the empty node of side `2^level`, where the quadtree has made one.
@@ -2453,6 +2535,16 @@ impl Core {
     }
   }
 
+  /// A race is over: it joins the last ones, under the next number.
+  pub(crate) fn race_record(&mut self, mut r: crate::query::RaceRecord) {
+    self.race_seq += 1;
+    r.seq = self.race_seq;
+    if self.race_log.len() == RACE_RECORDS {
+      self.race_log.pop_front();
+    }
+    self.race_log.push_back(r);
+  }
+
   pub(crate) fn account(&mut self, e: EngineKind, gens: u64, cu: f64, wall: Duration) {
     self.last_engine = Some(e);
     self.epoch += 1;
@@ -2466,13 +2558,53 @@ impl Core {
     }
   }
 
-  fn publish_simple(&self, hub: &Hub, regime: Regime, gens: u64, e: EngineKind, cu: f64, wall: Duration) {
+  fn publish_simple(&mut self, hub: &Hub, regime: Regime, gens: u64, e: EngineKind, cu: f64, wall: Duration) {
     let engines = vec![EngineUse { engine: e, kernel: e.name().into(), tile: (1, 1), k: 1, generations: gens, cell_updates: cu, micros: wall.as_secs_f64() * 1e6 }];
     hub.publish(self.sample(regime, gens, engines, Vec::new(), wall));
   }
 
-  pub(crate) fn sample(&self, regime: Regime, gens: u64, engines: Vec<EngineUse>, levels: Vec<LevelCounters>, wall: Duration) -> Sample {
+  /// What the engines did in the universe's life, each by its own counters. An engine that is out
+  /// on a race's thread counts as it was when it left, and its work there is added when it comes
+  /// back; an engine made anew (the GPU's, attached again) counts from zero.
+  pub fn work(&mut self) -> Work {
+    // each engine's counters as they are now, where it is home (an engine out on a race's thread
+    // is counted when it comes back; the recursion's stand-in is not counted at all)
+    let mut now: [Option<u64>; 8] = [None; 8];
+    #[cfg(target_arch = "x86_64")]
+    if let Some(t) = &self.tiles {
+      (now[0], now[1], now[2]) = (Some(t.gens), Some(t.tile_gens), Some(t.strip_gens));
+    }
+    if let Some(e) = &self.sparse {
+      (now[3], now[4]) = (Some(e.gens), Some(e.events));
+    }
+    if !self.host_out() {
+      now[5] = Some(self.host.nodes_made());
+    }
+    #[cfg(feature = "gpu")]
+    if let Some(g) = &self.gpu {
+      (now[6], now[7]) = (Some(g.dispatches), Some(g.tiles_stepped));
+    }
+    for (i, v) in now.into_iter().enumerate() {
+      let Some(v) = v else { continue };
+      // (a count below the last one is of an engine made since: it counts from zero)
+      let last = self.work_raw[i];
+      self.work_total[i] += if v >= last { v - last } else { v };
+      self.work_raw[i] = v;
+    }
+    let [tg, tiles, strips, eg, events, nodes, dispatches, gpu_tiles] = self.work_total;
+    Work { generations: tg + eg, tiles, strips, events, nodes, dispatches, gpu_tiles }
+  }
+
+  pub(crate) fn sample(&mut self, regime: Regime, gens: u64, engines: Vec<EngineUse>, levels: Vec<LevelCounters>, wall: Duration) -> Sample {
+    let work = self.work();
+    let events_grid = self.sparse.as_ref().filter(|e| e.area() > 0).map(|e| {
+      let (x0, y0, w, h, _) = e.grid();
+      Rect::new(x0, y0, w as u64, h as u64)
+    });
     Sample {
+      work,
+      link: crate::link_bytes(),
+      events_grid,
       epoch: self.epoch,
       generation: self.generation,
       generations: gens,
@@ -2591,6 +2723,22 @@ impl Core {
     }
     let r = self.root;
     self.host.read_rect(r.id, r.level, r.x, r.y, rect.x, rect.y, rect.w as usize, rect.h as usize, out);
+  }
+
+  /// [`Universe::read_later`]: from the GPU's queue where a dense grid there holds the state, else
+  /// read at once ([`Core::read_region`]).
+  pub(crate) fn read_later(&self, rect: Rect) -> Pending {
+    #[cfg(feature = "gpu")]
+    if !self.tiles_ahead {
+      if let Some(g) = self.gpu.as_ref().filter(|g| g.holds_state()) {
+        if let Some(p) = g.read_region_later(rect) {
+          return Pending::Gpu(Box::new((g.context().clone(), p)));
+        }
+      }
+    }
+    let mut out = vec![0u8; (rect.w * rect.h) as usize];
+    self.read_region(rect, &mut out);
+    Pending::Ready(out)
   }
 
   /// Live cells per block of `2^level` cells a side ([`Universe::coverage`]).
@@ -3799,7 +3947,7 @@ impl Core {
   /// them. Returns the engine and the generations run: all of them, unless the universe's
   /// interrupt was raised. The recursion then gave up its step (none were run, and the host holds
   /// the state the run began with); plain cells that ran alone stopped after a generation.
-  fn duel(&mut self, gens: u64, host: bool, tiles: bool, tiles_done: u64) -> (EngineKind, u64) {
+  fn duel(&mut self, gens: u64, host: bool, tiles: bool, tiles_done: u64, before: Duration) -> (EngineKind, u64) {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
     debug_assert!(host || tiles);
     let t0 = Instant::now();
@@ -3888,6 +4036,8 @@ impl Core {
     let winner = AtomicUsize::new(0);
     // generations the GPU ran, epoch by epoch
     let gpu_ran = std::sync::atomic::AtomicU64::new(0);
+    // when each side was done, from `tr` in nanoseconds: the recursion, plain cells, the GPU
+    let side_took: [std::sync::atomic::AtomicU64; 3] = Default::default();
     // generations the plain cells ran where they ran alone, and beside the others in a duel
     let mut cells_ran = gens;
     let cells_beside = std::sync::atomic::AtomicU64::new(0);
@@ -3967,6 +4117,7 @@ impl Core {
         let stayed_done = AtomicBool::new(false);
         let out = crate::prio::scope(|sc| {
           let (flag, busy, win, gerr, beside, over, gran, stayed_done) = (&*cancel, &tiles_busy, &winner, &gpu_error, &cells_beside, &over, &gpu_ran, &stayed_done);
+          let took = &side_took;
           let finish = move |who: usize| {
             if stayed != 0 && stayed != who && !stayed_done.load(SeqCst) {
               // whoever is stayed with keeps its place if it is done within a quarter more of the
@@ -4000,6 +4151,7 @@ impl Core {
                 (None, Some(ev)) => sparse_side(ev, gens - tiles_done, limit, flag, few, knobs, t0, beside),
                 (None, None) => false,
               };
+              took[1].store(tr.elapsed().as_nanos() as u64, SeqCst);
               if done {
                 finish(2);
               }
@@ -4008,7 +4160,9 @@ impl Core {
           #[cfg(feature = "gpu")]
           let device = gpu.take().map(|g| {
             sc.spawn(move || {
-              match g.dense_side(gens, generation, flag, gran) {
+              let r = g.dense_side(gens, generation, flag, gran);
+              took[2].store(tr.elapsed().as_nanos() as u64, SeqCst);
+              match r {
                 Ok(true) => finish(3),
                 Ok(false) => {}
                 Err(err) => *gerr.lock().unwrap() = Some(err.to_string()),
@@ -4016,6 +4170,7 @@ impl Core {
             })
           });
           let out = host.then(|| host_run(e, &mut start, gens, min_level, &mut cap, limit, mem, host_threads, Some(busy), Some(flag), marks));
+          took[0].store(tr.elapsed().as_nanos() as u64, SeqCst);
           let done = out.is_some_and(|o| o.1 == gens);
           if done {
             finish(1);
@@ -4070,7 +4225,32 @@ impl Core {
       }
     }
     let _ = (twin, plain_held);
-    match (who, host_out) {
+    // the record of a duel of two sides or more: how far each got, and what holds the state
+    let sides = self.race_sides;
+    let record = (sides >= 2).then(|| {
+      let ns = |i: usize| Duration::from_nanos(side_took[i].load(SeqCst));
+      let mut contenders = Vec::new();
+      if host {
+        contenders.push(Contender { engine: EngineKind::Host, generations: host_out.as_ref().map_or(0, |o| o.1), ran: ns(0) });
+      }
+      if tiles {
+        contenders.push(Contender { engine: EngineKind::HostCells, generations: tiles_done + cells_beside.load(SeqCst), ran: ns(1) });
+      }
+      if gpu_side {
+        contenders.push(Contender { engine: EngineKind::GpuSharedTile, generations: gpu_ran.load(SeqCst), ran: ns(2) });
+      }
+      let king = if plain_held {
+        EngineKind::HostCells
+      } else if twin {
+        EngineKind::GpuSharedTile
+      } else {
+        EngineKind::Host
+      };
+      // (the king first, where it ran)
+      contenders.sort_by_key(|c| c.engine != king);
+      (king, contenders, before + tr.duration_since(tp))
+    });
+    let result = match (who, host_out) {
       (0, _) if gpu_keeps => {
         let ran = gpu_ran.load(SeqCst);
         self.generation += ran;
@@ -4123,7 +4303,19 @@ impl Core {
         }
         (EngineKind::HostCells, cells_ran)
       }
+    };
+    if let Some((king, contenders, copy)) = record {
+      let winner = match who {
+        0 if result.1 == 0 => None,
+        _ => Some(result.0),
+      };
+      let why = match who {
+        0 => "cut short: an interrupt".to_string(),
+        _ => format!("{} finished first", result.0.name()),
+      };
+      self.race_record(RaceRecord { seq: 0, at: Instant::now(), duel: true, from: generation, king, contenders, copy, winner, held: true, why });
     }
+    result
   }
 
   /// `gens` generations on the host's engines: a duel of the recursion and the tiles
@@ -4166,7 +4358,8 @@ impl Core {
       self.tiles_at = None;
       (EngineKind::HostCells, gens)
     } else {
-      self.duel(gens, host, tiles, tiles_done)
+      let before = t.elapsed();
+      self.duel(gens, host, tiles, tiles_done, before)
     };
     crate::trace::part(crate::trace::Part::Conversion, synced);
     if tracing() {
@@ -4609,6 +4802,68 @@ impl HostView<'_> {
       HostView::Borrowed(_, r) | HostView::Owned(_, r) => *r,
     }
   }
+}
+
+/// The word of 32 cells from `(x, y)` to the right ([`Universe::word`]) from `buf`, the 34 × 3
+/// cells around it (row-major, from `(x - 1, y - 1)`), by `rule`, the rule of their generation.
+fn word_of(rule: &Rule, x: i64, y: i64, buf: &[u8]) -> inspect::Word {
+  let at = |dx: i64, dy: i64| buf[((dy + 1) * 34 + dx + 1) as usize];
+  let nbhd = rule.neighbourhood();
+  let index_bits = rule.planes() as usize * nbhd.cells();
+  let rows = rule.transitions();
+  let (mut cells, mut next, mut lanes_rows, mut entries) = (Vec::with_capacity(32), Vec::with_capacity(32), Vec::with_capacity(32), Vec::with_capacity(32));
+  let mut paths: Vec<(u8, u32)> = Vec::new();
+  for lane in 0..32i64 {
+    let fields: Vec<u8> = nbhd.fields().iter().map(|p| { let (ox, oy) = p.offset(); at(lane + ox as i64, oy as i64) }).collect();
+    let c = at(lane, 0);
+    cells.push(c);
+    next.push(rule.next(&fields));
+    entries.push(rule.index(&fields) as u64);
+    match paths.iter_mut().find(|p| p.0 == c) {
+      Some(p) => p.1 |= 1 << lane,
+      None => paths.push((c, 1 << lane)),
+    }
+    if let Some(t) = &rows {
+      let ordered: Vec<u8> = t.order().iter().map(|p| { let (ox, oy) = p.offset(); at(lane + ox as i64, oy as i64) }).collect();
+      lanes_rows.push(t.row_of(&ordered));
+    }
+  }
+  inspect::Word {
+    x,
+    y,
+    cells,
+    next,
+    paths,
+    rows: rows.map(|_| lanes_rows),
+    entries: (index_bits <= 63).then_some(entries),
+    lut_bytes: if index_bits <= 63 { 1 << index_bits } else { u64::MAX },
+  }
+}
+
+/// The footprint of `rect` in a lookup table ([`Universe::lut_footprint`]) from `buf`, the cells of
+/// `rect` and its ring (row-major, from `(rect.x - 1, rect.y - 1)`), by `rule`, the rule of their
+/// generation; `None` for an index of more than 63 bits or an empty `rect`.
+fn footprint_of(rule: &Rule, rect: Rect, buf: &[u8]) -> Option<inspect::Footprint> {
+  let nbhd = rule.neighbourhood();
+  let bits = rule.planes() as usize;
+  if bits * nbhd.cells() > 63 || rect.is_empty() {
+    return None;
+  }
+  let (w, h) = (rect.w as usize + 2, rect.h as usize + 2);
+  // the fields' offsets in the buffer, and their shifts in the index
+  let offs: Vec<(isize, usize)> = nbhd.fields().iter().enumerate().map(|(f, p)| { let (ox, oy) = p.offset(); (oy as isize * w as isize + ox as isize, bits * f) }).collect();
+  let mut entries = Vec::with_capacity(rect.w as usize * rect.h as usize);
+  for y in 1..h - 1 {
+    for x in 1..w - 1 {
+      let at = (y * w + x) as isize;
+      entries.push(offs.iter().fold(0u64, |i, &(o, sh)| i | (buf[(at + o) as usize] as u64) << sh));
+    }
+  }
+  entries.sort_unstable();
+  entries.dedup();
+  let count = |shift: u32| entries.iter().map(|e| e >> shift).fold((0u64, u64::MAX), |(n, last), v| (n + (v != last) as u64, v)).0;
+  let (lines, pages) = (count(6), count(12));
+  Some(inspect::Footprint { rect, entries, lines, pages, lut_bytes: 1 << (bits * nbhd.cells()) })
 }
 
 fn leaf_name(rule: &Rule) -> String {

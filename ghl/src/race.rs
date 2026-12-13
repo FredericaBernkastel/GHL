@@ -32,6 +32,9 @@ use super::*;
 /// [`crate::query::Races::longest_hold`].
 pub const RACE_SLICE: Duration = Duration::from_millis(1);
 
+/// The races a universe keeps the records of ([`Universe::race_records`]).
+pub const RACE_RECORDS: usize = 256;
+
 /// Nanoseconds since the process first asked: the clock the threads share in their atomics.
 fn ns() -> u64 {
   static EPOCH: OnceLock<Instant> = OnceLock::new();
@@ -1656,6 +1659,13 @@ enum Copying {
   Done,
 }
 
+/// The record of a trial that is over, from where each side stood at its last judgement.
+fn trial_record(t: &Trial, winner: EngineKind, why: String) -> RaceRecord {
+  let [(gk, bk), (gx, bx)] = t.standing.unwrap_or_default();
+  let contenders = vec![Contender { engine: t.king, generations: gk, ran: Duration::from_nanos(bk) }, Contender { engine: t.x, generations: gx, ran: Duration::from_nanos(bx) }];
+  RaceRecord { seq: 0, at: Instant::now(), duel: false, from: t.f, king: t.king, contenders, copy: t.copy_took, winner: Some(winner), held: t.ran_from.is_some(), why }
+}
+
 /// A trial in progress [3].
 struct Trial {
   x: EngineKind,
@@ -1678,6 +1688,9 @@ struct Trial {
   /// when the challenger was given the copy, and the time the copy took the king's thread
   spawned: Option<Instant>,
   copy_took: Duration,
+  /// at the last judgement: the generations the king and the challenger had made from the copy,
+  /// and the nanoseconds each ran for them
+  standing: Option<[(u64, u64); 2]>,
 }
 
 /// The race of a universe: its schedule [2] and the engines that are out.
@@ -2109,6 +2122,9 @@ impl Core {
   /// home at once, a king with the state. The trial counts as neither won nor lost.
   pub(crate) fn race_stop(&mut self) {
     if let Some(t) = self.race.trial.take() {
+      let mut rec = trial_record(&t, t.king, "cut short from outside: an edit, a read or a pause".into());
+      rec.winner = None;
+      self.race_record(rec);
       if let Some(l) = t.lane {
         l.stop();
         self.race.retiring.push(l);
@@ -2297,6 +2313,20 @@ impl Core {
       .min_by_key(|&e| self.race.due[idx(e)])
   }
 
+  /// A trial of `x` that was due did not come about (`why`: the challenger refused a state of
+  /// that size, or the moment passed; `copy`: what the attempt took the king's thread): it is
+  /// counted and recorded, and the next one waits ([`Core::trial_rests`]).
+  fn trial_unheld(&mut self, x: EngineKind, why: Ended, copy: Duration) {
+    self.races.not_held += 1;
+    self.trial_rests(x, Duration::ZERO, why, copy);
+    let text = match why {
+      Ended::Refused => "not held: the challenger does not take a state of that size",
+      _ => "not held: the state did not reach the challenger in time",
+    };
+    let king = self.king();
+    self.race_record(RaceRecord { seq: 0, at: Instant::now(), duel: false, from: self.generation, king, contenders: vec![Contender { engine: x, generations: 0, ran: Duration::ZERO }], copy, winner: Some(king), held: false, why: text.into() });
+  }
+
   /// The trial of `x` is over without a new king [3]: its next one waits `m` times what it cost
   /// (`took`: the time the challenger ran; `copy`: the time its copy took the king's thread;
   /// the first length at the least), and is twice as long. Where the challenger did not take the
@@ -2355,7 +2385,7 @@ impl Core {
       return;
     }
     let t0 = Instant::now();
-    let trial = |copy: Copying, f: u64| Trial { x, king, f, began: t0, copy, lane: None, ran_from: None, king_busy: Duration::ZERO, king_busy0: 0, king_landings: 0, spent: Duration::ZERO, spawned: None, copy_took: Duration::ZERO };
+    let trial = |copy: Copying, f: u64| Trial { x, king, f, began: t0, copy, lane: None, ran_from: None, king_busy: Duration::ZERO, king_busy0: 0, king_landings: 0, spent: Duration::ZERO, spawned: None, copy_took: Duration::ZERO, standing: None };
     if tracing() {
       crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {x:?} against {king:?} from generation {}", self.generation));
     }
@@ -2373,8 +2403,7 @@ impl Core {
         if self.gpu.as_mut().is_some_and(|g| g.holds_dense() && g.snap_start()) {
           self.race.trial = Some(trial(Copying::Gpu, self.generation));
         } else {
-          self.races.not_held += 1;
-          self.trial_rests(x, Duration::ZERO, Ended::Missed, Duration::ZERO);
+          self.trial_unheld(x, Ended::Missed, Duration::ZERO);
         }
       }
       _ => {
@@ -2397,8 +2426,7 @@ impl Core {
               self.trial_spawn(Frozen::Rows(rows));
             }
             None => {
-              self.races.not_held += 1;
-              self.trial_rests(x, Duration::ZERO, Ended::Refused, t0.elapsed());
+              self.trial_unheld(x, Ended::Refused, t0.elapsed());
             }
           }
         }
@@ -2506,8 +2534,7 @@ impl Core {
             Err(why) => {
               // a state the challenger does not take, or a copy the universe did not wait for
               self.race.trial = None;
-              self.races.not_held += 1;
-              self.trial_rests(x, Duration::ZERO, why, c.took);
+              self.trial_unheld(x, why, c.took);
             }
           }
           return;
@@ -2530,8 +2557,7 @@ impl Core {
             }
             None => {
               self.race.trial = None;
-              self.races.not_held += 1;
-              self.trial_rests(x, Duration::ZERO, Ended::Refused, t0.elapsed());
+              self.trial_unheld(x, Ended::Refused, t0.elapsed());
             }
           }
         }
@@ -2547,8 +2573,7 @@ impl Core {
           crate::gpu::Snapped::Waiting => {
             if began.elapsed() > Duration::from_secs(1) {
               self.race.trial = None;
-              self.races.not_held += 1;
-              self.trial_rests(x, Duration::ZERO, Ended::Missed, Duration::ZERO);
+              self.trial_unheld(x, Ended::Missed, Duration::ZERO);
             }
           }
           crate::gpu::Snapped::Ready(b) => {
@@ -2566,14 +2591,12 @@ impl Core {
               }
             } else {
               self.race.trial = None;
-              self.races.not_held += 1;
-              self.trial_rests(x, Duration::ZERO, Ended::Missed, Duration::ZERO);
+              self.trial_unheld(x, Ended::Missed, Duration::ZERO);
             }
           }
           _ => {
             self.race.trial = None;
-            self.races.not_held += 1;
-            self.trial_rests(x, Duration::ZERO, Ended::Missed, Duration::ZERO);
+            self.trial_unheld(x, Ended::Missed, Duration::ZERO);
           }
         }
       }
@@ -2690,6 +2713,7 @@ impl Core {
     let rate_x = ran_x as f64 / b_x as f64;
     // (a king that has not landed since the copy is credited the pace of its last step)
     let rate_k = if ran_k > 0 { ran_k as f64 / b_k as f64 } else { credit };
+    t.standing = Some([(ran_k, b_k), (ran_x, b_x)]);
     t.spent += t0.elapsed();
     if (landed || over) && a_x >= a_k && ran_x > 0 && rate_x >= (1.0 + tt.margin) * rate_k {
       if tracing() {
@@ -2721,6 +2745,8 @@ impl Core {
     } else {
       self.races.not_held += 1;
     }
+    let rec = trial_record(&t, t.king, if t.ran_from.is_some() { format!("lost: {why}") } else { format!("not held: {why}") });
+    self.race_record(rec);
     // (a challenger that failed before its first judgement ran all the same, unless it says
     // that the state was not of its size)
     let ended = match t.lane.as_ref() {
@@ -2752,6 +2778,7 @@ impl Core {
     let Some(t) = self.race.trial.take() else { return false };
     let tt = self.config.tuning.trials;
     let took = t.ran_from.map_or(Duration::ZERO, |f| f.elapsed());
+    let mut rec = trial_record(&t, t.x, format!("won: ahead, and faster by {} % or more", (tt.margin * 100.0).round()));
     let gen = self.generation;
     let at;
     let pace;
@@ -2777,6 +2804,8 @@ impl Core {
             self.race.retiring.push(l);
             self.reap(false);
             self.trial_rests(t.x, took, Ended::Ran, t.copy_took);
+            (rec.winner, rec.why) = (Some(t.king), "lost: it failed as it was to take the state".into());
+            self.race_record(rec);
             return false;
           }
         };
@@ -2868,6 +2897,7 @@ impl Core {
       let fit = (self.race.budget.as_secs_f64() * 0.5 / pace) as u64;
       self.race.pace_k = log2_floor(fit.max(1)).min(30);
     }
+    self.race_record(rec);
     if tracing() {
       crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {:?} is king in place of {:?} at generation {at}, {:.3} s after generation {} (handed over in {:.3} ms)", t.x, t.king, t.began.elapsed().as_secs_f64(), t.f, ts.elapsed().as_secs_f64() * 1e3));
     }

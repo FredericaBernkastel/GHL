@@ -305,8 +305,10 @@ ACTIVE_FN@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) i
 
 /// What a tile's flag adds to the epoch's record `acc`: the box of the tiles with a flag (first
 /// and one past the last, each way), and the tiles that changed and that hold a live cell, summed
-/// over the dispatches. The host reads these eight words at the end of an epoch instead of every
-/// tile's flags.
+/// over the dispatches. The host reads these words at the end of an epoch instead of every tile's
+/// flags. A tile the active-tile kernel stepped adds one to word 6 (the tiles stepped, summed over
+/// the dispatches) and one to its own word `8 + tile` (the dispatches that stepped it), which the
+/// host reads only when asked ([`crate::Universe::gpu_epoch`]).
 const NOTE_FN: &str = "fn note(tx: u32, ty: u32, f: u32) {
   if (f == 0u) { return; }
   atomicMin(&acc[0], tx);
@@ -580,6 +582,8 @@ fn flag(x: i32, y: i32) -> u32 {{
     let fl = atomicLoad(&chg);
     fout[fi] = fl;
     note(u32(tx), u32(ty), fl);
+    atomicAdd(&acc[6], 1u);
+    atomicAdd(&acc[8u + fi], 1u);
   }}
 }}
 ",

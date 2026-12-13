@@ -30,6 +30,7 @@
 //! show of themselves ([`Overlay`]).
 
 use std::{
+  any::Any,
   collections::VecDeque,
   sync::{
     atomic::{AtomicBool, AtomicU64, Ordering::SeqCst},
@@ -119,7 +120,8 @@ pub enum Overlay {
   /// for) or empty ([`Universe::outcome_tiles`]). Brings the state into the quadtree for every
   /// frame, as `Nodes` does
   Outcomes,
-  /// anything else, computed on the session's thread with the universe at the frame's generation
+  /// anything else, computed on the session's thread with the universe at the frame's generation:
+  /// marks, or data for a front end's visual in [`Layer::payload`] ([`Layer::of`])
   Custom(Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync>),
 }
 
@@ -160,7 +162,11 @@ pub struct Mark {
 ///   3 a tile with a flag (`value`: its flags).
 /// * `outcomes`: a mark per tile that is not empty; `kind` 0 a hit, 1 a miss; `value` the tiles'
 ///   level.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+///
+/// An [`Overlay::Custom`] layer may carry anything else in `payload`: what a front end's visual
+/// fetches from the universe, computed on the session's thread at the frame's generation and
+/// handed over with the frame (no marks needed). Read it back with [`Layer::data`].
+#[derive(Clone, Default)]
 pub struct Layer {
   pub name: String,
   pub marks: Vec<Mark>,
@@ -169,7 +175,52 @@ pub struct Layer {
   /// what the layer took on the session's thread, with the frame it came with (set by the session
   /// for every overlay, a custom one as well: what its closure returns is overwritten)
   pub took: Duration,
+  /// a payload of a custom overlay, shared by every copy of the frame; the built-in overlays carry
+  /// none
+  pub payload: Option<Arc<dyn Any + Send + Sync>>,
 }
+
+impl Layer {
+  /// A layer that carries `value` and nothing else, for a custom overlay that fetches data.
+  pub fn of<T: Any + Send + Sync>(name: impl Into<String>, value: T) -> Layer {
+    Layer { name: name.into(), payload: Some(Arc::new(value)), ..Default::default() }
+  }
+
+  /// The payload as a `T`, if there is one of that type.
+  pub fn data<T: Any + Send + Sync>(&self) -> Option<&T> {
+    self.payload.as_deref()?.downcast_ref()
+  }
+}
+
+impl std::fmt::Debug for Layer {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Layer")
+      .field("name", &self.name)
+      .field("marks", &self.marks)
+      .field("text", &self.text)
+      .field("took", &self.took)
+      .field("payload", &self.payload.as_ref().map(|_| ".."))
+      .finish()
+  }
+}
+
+/// Two layers are equal when their marks, text and time are and they share one payload (or carry
+/// none): a payload is compared by identity, not by value.
+impl PartialEq for Layer {
+  fn eq(&self, o: &Layer) -> bool {
+    self.name == o.name
+      && self.marks == o.marks
+      && self.text == o.text
+      && self.took == o.took
+      && match (&self.payload, &o.payload) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+      }
+  }
+}
+
+impl Eq for Layer {}
 
 /// A published frame.
 #[derive(Clone, Debug)]
@@ -1639,6 +1690,8 @@ impl Sim {
   fn publish(&mut self) {
     let t = Instant::now();
     let span = crate::trace::begin("cut");
+    // (what a frame reads from the GPU or sends to a front end's device is the link's frames)
+    let _for = crate::link::purpose(crate::link::Purpose::Frames);
     let view = self.view;
     let n = view.pixels().min(1 << 26);
     // on the front end's device, where it gave one: nothing is cut cell by cell

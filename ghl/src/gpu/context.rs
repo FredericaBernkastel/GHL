@@ -320,6 +320,7 @@ impl GpuContext {
     let flag = done.clone();
     slice.map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, Ordering::Release));
     if mapped(&self.device, &done) {
+      crate::link::received(slice.size());
       return true;
     }
     self.set_lost();
@@ -392,8 +393,15 @@ impl GpuContext {
       usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
       mapped_at_creation: false,
     });
-    self.queue.write_buffer(&b, 0, bytemuck::cast_slice(words));
+    self.put(&b, 0, bytemuck::cast_slice(words));
     b
+  }
+
+  /// Write `data` into `buf` at byte `offset` through the queue, counted as the link's traffic
+  /// ([`crate::link`]).
+  pub(crate) fn put(&self, buf: &wgpu::Buffer, offset: u64, data: &[u8]) {
+    crate::link::sent(data.len() as u64);
+    self.queue.write_buffer(buf, offset, data);
   }
 
   /// A storage buffer with `data`, uploaded in chunks.
@@ -409,7 +417,7 @@ impl GpuContext {
     let mut off = 0usize;
     while off < data.len() {
       let end = (off + CHUNK).min(data.len());
-      self.queue.write_buffer(buf, (offset_words + off as u64) * 4, bytemuck::cast_slice(&data[off..end]));
+      self.put(buf, (offset_words + off as u64) * 4, bytemuck::cast_slice(&data[off..end]));
       off = end;
       if data.len() > CHUNK {
         self.queue.submit(None);

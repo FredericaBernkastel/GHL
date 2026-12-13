@@ -131,6 +131,45 @@ pub struct Races {
   pub longest_hold: std::time::Duration,
 }
 
+/// One race of the engines, as [`crate::Universe::race_records`] keeps it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RaceRecord {
+  /// counts the races of a universe from 1
+  pub seq: u64,
+  /// when it was over
+  pub at: std::time::Instant,
+  /// a duel: the engines ran one stride side by side from one state, and the first to finish took
+  /// it. Else a trial: one challenger ran after the engine that held the state, from a copy, for
+  /// the trial's length
+  pub duel: bool,
+  /// the generation the contenders ran from
+  pub from: u64,
+  /// what held the state when the race began
+  pub king: EngineKind,
+  /// the engines that took part, the king first where it ran: how far each got and in what time
+  pub contenders: Vec<Contender>,
+  /// what the state's way to the others took on the king's thread (the copy, a conversion, an
+  /// upload to the GPU)
+  pub copy: std::time::Duration,
+  /// what holds the state after it: the king where nobody took its place; `None` where the race
+  /// was cut short undecided (a trial ended from outside, a duel interrupted before anyone ran a
+  /// generation) and the state stayed where it was
+  pub winner: Option<EngineKind>,
+  /// the contenders ran; else the race was due and did not come about, and `why` says why
+  pub held: bool,
+  /// how it ended, in words
+  pub why: String,
+}
+
+/// An engine in a race: the generations it made from the race's start and the time it ran for
+/// them (the recursion makes whole steps: a step in progress at the end counts for nothing).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Contender {
+  pub engine: EngineKind,
+  pub generations: u64,
+  pub ran: std::time::Duration,
+}
+
 /// Something a universe or a session does beside its strides that takes a time a front end
 /// should show (a spinner with its text): [`crate::live::Status::background`], or
 /// [`crate::Universe::background`] for the universe's own.
