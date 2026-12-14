@@ -4,6 +4,18 @@
 /// The universe is 2^62 cells a side: a count is at most that, a coordinate within half of it.
 pub const MAX_COUNT: u128 = 1 << 62;
 pub const HALF: i128 = 1 << 61;
+/// The end of the count: the last generation a universe runs to. The readout says ∞ there, and
+/// nothing steps past it.
+pub const END: u64 = 1 << 62;
+
+/// A generation as the readout writes it: grouped digits, or ∞ at the end of the count.
+pub fn generation(g: u64) -> String {
+  if g >= END {
+    "∞".into()
+  } else {
+    group(g)
+  }
+}
 
 /// Why a value was not taken: the sentence's middle part.
 pub type Why = String;
@@ -110,12 +122,26 @@ pub fn count(text: &str, tick: Option<u64>) -> Result<u64, Why> {
 
 fn coordinate(s: &str) -> Result<i64, Why> {
   let s = s.trim();
-  let (neg, rest) = match s.strip_prefix('-') {
-    Some(r) => (true, r),
-    None => (false, s.strip_prefix('+').unwrap_or(s)),
-  };
-  let v = count(rest, None).map_err(|w| w.replace("is past 2^62", "is outside the universe"))? as i128;
-  let v = if neg { -v } else { v };
+  // terms added and taken away, as the readout writes a cell near the edge: `2^61-1`, `-2^61+5`
+  let mut v: i128 = 0;
+  let mut rest = s;
+  let mut first = true;
+  while !rest.is_empty() {
+    let (neg, r) = match rest.strip_prefix(['-', '\u{2212}']) {
+      Some(r) => (true, r),
+      None => match rest.strip_prefix('+') {
+        Some(r) => (false, r),
+        None if first => (false, rest),
+        None => return Err(format!("{s} is not a coordinate")),
+      },
+    };
+    first = false;
+    // (an exponent's own sign is not a term's: `1e6` has none, and a count takes no negative)
+    let end = r.char_indices().skip(1).find(|&(_, c)| c == '+' || c == '-' || c == '\u{2212}').map_or(r.len(), |(i, _)| i);
+    let t = count(&r[..end], None).map_err(|w| w.replace("is past 2^62", "is outside the universe"))? as i128;
+    v += if neg { -t } else { t };
+    rest = r[end..].trim_start();
+  }
   if !(-HALF..HALF).contains(&v) {
     return Err(format!("{s} is outside the universe, whose cells run from -2^61 to 2^61"));
   }
@@ -227,6 +253,38 @@ pub fn four(ms: f64) -> String {
 }
 
 /// A signed number with its thousands grouped: -1,024.
+/// `n` as a power of two and what it lies off it, `2^61-1`, `-2^61`, where it is far out (2^32
+/// or more) and near one (within 2^16): exact, as a coordinate is typed, and a third as long as
+/// its digits. `minus` is the sign written.
+pub fn near_power(n: i128, minus: char) -> Option<String> {
+  let a = n.unsigned_abs();
+  if a < 1 << 32 {
+    return None;
+  }
+  let k = 128 - a.leading_zeros();
+  for e in [k - 1, k] {
+    let d = a as i128 - (1i128 << e);
+    if d.unsigned_abs() <= 1 << 16 {
+      let sign = if n < 0 { minus.to_string() } else { String::new() };
+      // the offset as it adds to the signed power
+      let d = if n < 0 { -d } else { d };
+      let off = match d.cmp(&0) {
+        std::cmp::Ordering::Equal => String::new(),
+        std::cmp::Ordering::Greater => format!("+{d}"),
+        std::cmp::Ordering::Less => format!("{minus}{}", d.unsigned_abs()),
+      };
+      return Some(format!("{sign}2^{e}{off}"));
+    }
+  }
+  None
+}
+
+/// A coordinate as the readout writes it: near a power of two far out, as one ([`near_power`]),
+/// else its digits.
+pub fn coord(n: i64) -> String {
+  near_power(n as i128, '-').unwrap_or_else(|| n.to_string())
+}
+
 pub fn group_signed(n: i64) -> String {
   if n < 0 {
     format!("-{}", group(n.unsigned_abs()))
@@ -235,8 +293,10 @@ pub fn group_signed(n: i64) -> String {
   }
 }
 
-pub fn group(n: u64) -> String {
-  let s = n.to_string();
+/// A number in groups of three digits, `4,611,686,018,427,387,904`: a count or a population (a
+/// universe full of live cells holds 2^124 of them).
+pub fn group(n: impl Into<u128>) -> String {
+  let s = n.into().to_string();
   let mut out = String::with_capacity(s.len() + s.len() / 3);
   for (i, c) in s.chars().enumerate() {
     if i > 0 && (s.len() - i).is_multiple_of(3) {
@@ -305,12 +365,33 @@ mod tests {
     assert_eq!(cell("-2^40, 3"), Ok((-(1 << 40), 3)));
     assert!(cell("2^61,0").is_err());
     assert!(cell("12").is_err());
+    // terms, as the readout writes a cell near the edge
+    assert_eq!(cell("2^61-1,-2^61"), Ok((HALF as i64 - 1, -HALF as i64)));
+    assert_eq!(cell("-2^61+5, 2^40 - 3"), Ok((-HALF as i64 + 5, (1 << 40) - 3)));
+    assert_eq!(cell("\u{2212}7,1+2"), Ok((-7, 3)));
+    assert!(cell("2^61-1+1,0").is_err(), "outside, however it is summed");
+    assert!(cell("1--,0").is_err());
+  }
+
+  /// spec: view.goto
+  #[test]
+  fn near_powers_are_written_short_and_read_back() {
+    assert_eq!(near_power(5, '-'), None, "small numbers keep their digits");
+    assert_eq!(near_power((1 << 40) + (1 << 20), '-'), None, "and those far from a power");
+    for (n, t) in [(HALF - 1, "2^61-1"), (-HALF, "-2^61"), (-HALF + 5, "-2^61+5"), ((1 << 40) - 3, "2^40-3"), ((1 << 32) + 65536, "2^32+65536"), ((1 << 62) - 1, "2^62-1")] {
+      assert_eq!(near_power(n, '-').as_deref(), Some(t), "{n}");
+      if n.abs() < HALF || n == -HALF {
+        assert_eq!(cell(&format!("{t},0")).map(|c| c.0 as i128), Ok(n), "{t} read back");
+      }
+    }
+    assert_eq!(coord(-3), "-3");
+    assert_eq!(coord(HALF as i64 - 1), "2^61-1");
   }
 
   #[test]
   fn rates() {
     assert_eq!(rate(1310.2), "1,310");
     assert_eq!(rate(1.4e14), "1.4 × 10^14");
-    assert_eq!(group(1048576), "1,048,576");
+    assert_eq!(group(1048576u64), "1,048,576");
   }
 }

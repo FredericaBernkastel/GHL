@@ -127,6 +127,8 @@ struct P {
   nblend: u32, bgen: u32, isize: u32, states: u32,
   // the changed cells' overlay: its colour in linear light, its strength
   mark: vec4f,
+  // the universe's edges, in device pixels: left, top, right, bottom
+  edge: vec4f,
 }
 "#;
 
@@ -435,6 +437,11 @@ fn card_at(q: vec2f) -> vec4f {
   return out(vec3f(v));
 }
 
+// whether a device pixel's middle lies in the universe
+fn inside(q: vec2f) -> bool {
+  return q.x >= p.edge.x && q.y >= p.edge.y && q.x < p.edge.z && q.y < p.edge.w;
+}
+
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   if ((p.flags & 8u) != 0u) { return card_at(pos.xy); }
   // nothing uploaded yet
@@ -468,7 +475,7 @@ fn card_at(q: vec2f) -> vec4f {
         l = mix(pal[0].rgb, c * k, rgba.a);
       }
     }
-    if ((p.flags & 4u) != 0u && p.cell >= 8.0) {
+    if ((p.flags & 4u) != 0u && p.cell >= 8.0 && inside(pos.xy)) {
       // the lattice on the first pixel of a cell, mixed in so that no pixel of a cell is lost
       let lx = pos.x - (p.px0 + f32(i) * p.cell);
       let ly = pos.y - (p.py0 + f32(j) * p.cell);
@@ -496,6 +503,11 @@ fn card_at(q: vec2f) -> vec4f {
       + (entry_light(ix, jy + 1) * wx.x + entry_light(ix + 1, jy + 1) * wx.y + entry_light(ix + 2, jy + 1) * wx.z) * wy.y
       + (entry_light(ix, jy + 2) * wx.x + entry_light(ix + 1, jy + 2) * wx.y + entry_light(ix + 2, jy + 2) * wx.z) * wy.z;
     l = sum / ((b - a) * (d - c));
+  }
+  // past the universe's edge there is no cell: no lattice, a faint hatch where cells would be
+  if (!inside(pos.xy)) {
+    let hatch = (i32(floor(pos.x)) + i32(floor(pos.y))) % 12 == 0;
+    return out(select(vec3f(0.0), p.line.rgb * 0.18, hatch));
   }
   // the changed cells' overlay: the cell (zoomed out, the block) under the pixel's middle that
   // changed at the last new frame, mixed toward the overlay's colour by its strength
@@ -686,15 +698,15 @@ fn srgb_to_linear(u: u8) -> f32 {
   }
 }
 
-/// The uniform of the cells' shaders, as [`COMMON_WGSL`] lays it out: 40 words.
+/// The uniform of the cells' shaders, as [`P_WGSL`] lays it out: 52 words.
 #[derive(Clone, Copy)]
 struct Params {
-  w: [u32; 48],
+  w: [u32; 52],
 }
 
 impl Default for Params {
   fn default() -> Self {
-    Params { w: [0; 48] }
+    Params { w: [0; 52] }
   }
 }
 
@@ -1599,11 +1611,10 @@ impl Resources {
       let_go(old, self.let_go.as_ref());
     }
     let p = &live.placed;
-    // the frame's view may lag the placed one by a frame: draw the frame where its own view lies
-    let (dx, dy) = ((v.x as i128 - p.view.x as i128) as f64, (v.y as i128 - p.view.y as i128) as f64);
-    let same_level = v.level == p.view.level;
-    let (px0, py0) = if same_level { (p.px0 + dx * p.cell_px, p.py0 + dy * p.cell_px) } else { (p.px0, p.py0) };
-    let cell = p.cell_px;
+    // the frame's view may lag the placed one by a frame: draw the frame where its own view lies,
+    // at its own blocks' size where the view has gone past a power of two meanwhile (drawn at the
+    // view's, it stood shifted and at half or twice its size until the next frame came)
+    let (px0, py0, cell) = place_frame(&v, p);
 
     // the history: grown to twice the frame's cells, compared with the frame before where it can be
     // a word a cell, in two halves
@@ -1774,6 +1785,9 @@ impl Resources {
     }
     q.u(9, flags | icons);
     q.u(43, live.palette.len().min(256) as u32);
+    for (i, e) in universe_edges(&live.placed).into_iter().enumerate() {
+      q.f(48 + i, e);
+    }
     queue.write_buffer(&self.params, 0, bytes(&q.w));
     // the palette, where it changed
     let pal: Vec<f32> = (0..256)
@@ -2306,9 +2320,32 @@ fn pics_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
   })
 }
 
+/// The universe's edges in device pixels, for a window placed as `p`: the left of its first
+/// cell, the top, and the right and bottom of its last; within ±2^24 pixels, far past any window.
+fn universe_edges(p: &crate::app::view::Placed) -> [f32; 4] {
+  const HALF: i128 = 1 << 61;
+  let l = p.view.level.min(62) as i32;
+  let at = |n: i128, first: i64, px0: f64| {
+    let blocks = (n - (first as i128) * (1i128 << l)) as f64 / (2f64).powi(l);
+    (px0 + blocks * p.cell_px).clamp(-16_777_216.0, 16_777_216.0) as f32
+  };
+  [at(-HALF, p.view.x, p.px0), at(-HALF, p.view.y, p.py0), at(HALF, p.view.x, p.px0), at(HALF, p.view.y, p.py0)]
+}
+
+/// Where a frame of view `v` is drawn over a window placed as `p`: the device pixel of its first
+/// block's corner, and the pixels a block of it is drawn with. A block of a level other than the
+/// placed view's is as many of the view's blocks as it holds cells.
+fn place_frame(v: &ghl::live::View, p: &crate::app::view::Placed) -> (f64, f64, f64) {
+  let (lv, lp) = (v.level.min(62) as i32, p.view.level.min(62) as i32);
+  // the frame's corner less the view's, in cells, then in the view's blocks
+  let off = |f: i64, q: i64| ((f as i128) * (1i128 << lv) - (q as i128) * (1i128 << lp)) as f64 / (2f64).powi(lp);
+  (p.px0 + off(v.x, p.view.x) * p.cell_px, p.py0 + off(v.y, p.view.y) * p.cell_px, p.cell_px * (2f64).powi(lv - lp))
+}
+
 /// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points; `whole`, each
 /// letter a whole number of pixels on from the last (figures of a monospace face too small for a
 /// fraction of a pixel to go unseen: each the same distance from the next).
+#[allow(clippy::too_many_arguments, reason = "a line of text and where and how it is set")]
 fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32, whole: bool) -> Vec<Quad> {
   let mut q = Vec::new();
   let mut at = x;
@@ -2753,5 +2790,50 @@ impl CallbackTrait for BackdropCallback {
     pass.set_bind_group(0, &t.g_a, &[]);
     pass.set_vertex_buffer(0, buf.slice(..));
     pass.draw(range.clone(), 0..1);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{place_frame, universe_edges};
+  use crate::app::view::Placed;
+  use ghl::live::View;
+
+  /// spec: view.zoom
+  #[test]
+  fn a_frame_a_level_behind_the_view_is_drawn_where_its_cells_are_at_their_size() {
+    // the view: blocks of 8 cells from cell 80, its first block's edge at -3.5 px, 2 px a block
+    let p = Placed { view: View { x: 10, y: -4, w: 100, h: 50, level: 3 }, px0: -3.5, py0: 1.0, cell_px: 2.0 };
+    // a frame of the same view: where the view says
+    assert_eq!(place_frame(&p.view, &p), (-3.5, 1.0, 2.0));
+    // a frame a block to the right, of the same level: a block over
+    assert_eq!(place_frame(&View { x: 11, ..p.view }, &p), (-1.5, 1.0, 2.0));
+    // a frame of blocks of 4 from cell 76 (the view before a zoom out): half a block left, at
+    // half the size
+    assert_eq!(place_frame(&View { x: 19, y: -8, w: 200, h: 100, level: 2 }, &p), (-4.5, 1.0, 1.0));
+    // and of blocks of 16 from cell 64 (before a zoom in): two blocks left, at twice the size
+    assert_eq!(place_frame(&View { x: 4, y: -2, w: 50, h: 25, level: 4 }, &p), (-7.5, 1.0, 4.0));
+    // at the universe's corner and the top level, exactly
+    let far = Placed { view: View { x: -(1 << 61), y: (1 << 61) - 1, w: 4, h: 4, level: 0 }, px0: 0.0, py0: 0.0, cell_px: 64.0 };
+    assert_eq!(place_frame(&far.view, &far), (0.0, 0.0, 64.0));
+    let top = View { x: -1, y: 0, w: 1, h: 1, level: 62 };
+    let (x, _, c) = place_frame(&top, &far);
+    assert_eq!((x, c), (-(1i128 << 61) as f64 * 64.0, 64.0 * (2f64).powi(62)));
+  }
+
+  /// spec: view.edge
+  #[test]
+  fn the_universe_ends_where_its_edge_cells_are_drawn() {
+    // the view's first cell is the universe's first, its last cell 4 cells on at 64 px a cell
+    let low = Placed { view: View { x: -(1 << 61), y: -(1 << 61), w: 30, h: 17, level: 0 }, px0: 10.0, py0: -20.0, cell_px: 64.0 };
+    assert_eq!(&universe_edges(&low)[..2], &[10.0, -20.0]);
+    let high = Placed { view: View { x: (1 << 61) - 4, y: 0, w: 30, h: 17, level: 0 }, px0: -8.0, py0: 0.0, cell_px: 64.0 };
+    assert_eq!(universe_edges(&high)[2], -8.0 + 4.0 * 64.0);
+    // the whole universe in a block of 2^62 cells, 1 px: one pixel wide
+    let all = Placed { view: View { x: -1, y: -1, w: 2, h: 2, level: 62 }, px0: 960.0, py0: 540.0, cell_px: 1.0 };
+    assert_eq!(universe_edges(&all), [960.5, 540.5, 961.5, 541.5]);
+    // and far off, held a long way past any window
+    let origin = Placed { view: View { x: 0, y: 0, w: 30, h: 17, level: 0 }, px0: 0.0, py0: 0.0, cell_px: 8.0 };
+    assert_eq!(universe_edges(&origin), [-16_777_216.0, -16_777_216.0, 16_777_216.0, 16_777_216.0]);
   }
 }

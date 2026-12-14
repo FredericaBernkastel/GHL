@@ -16,7 +16,7 @@ pub const KEY_SHOWN: f64 = 1.0;
 const SAMPLE: f64 = 0.25;
 
 /// What the screensaver watches of a universe: its population and the box of its live cells.
-type Seen = (u64, Option<(i64, i64, u64, u64)>);
+type Seen = (u128, Option<(i64, i64, u64, u64)>);
 
 /// What was on screen before the screensaver, to come back to.
 #[derive(Clone, Debug)]
@@ -255,7 +255,13 @@ impl App {
       let e = s.entry().clone();
       self.asked = self.entry_speed(&e);
       self.session.set_speed(self.asked.speed());
-      let b = self.session.read(|u| u.bounding_box());
+      let b = match self.session.try_read(|u| u.bounding_box()) {
+        Ok(b) => b,
+        Err(e) => {
+          self.session_stopped(&e.0);
+          return;
+        }
+      };
       self.bbox = Some((b, self.now));
       match e.view {
         EntryView::Fitted => self.fit_now(b),

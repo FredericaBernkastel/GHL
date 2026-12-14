@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use ghl_ui::{
-  app::{Asked, Command, Message, Refusal},
+  app::{App, Asked, Command, Message, Refusal},
   keys::Key,
 };
 
@@ -192,7 +192,9 @@ fn backslash_lets_go_of_the_ladder() {
   ch(&mut app, '\\');
   assert_eq!(app.asked, Asked::Max);
   press(&mut app, Key::Space);
-  let f = wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().rate > 1e4).expect("every frame's time filled with generations");
+  // (the counter at full speed comes to the end of the count, 2^62, in about two seconds, and
+  // pauses there: under load the rate may be read only then)
+  let f = wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().rate > 1e4 || a.session.status().end).expect("every frame's time filled with generations");
   let d = app.dynamic(&f, &app.session.status());
   assert!(d.get(ghl_ui::app::scene::Slot::Had).is_some_and(|s| s.ends_with("had")), "the dial shows the generations a second");
   assert!(app.session.status().engine.is_some(), "and the engine");
@@ -370,4 +372,74 @@ fn the_memory_for_the_engines_results_is_chosen_in_the_settings_and_holds_at_onc
 pub fn soup_rle(side: usize) -> String {
   let g = ghl_ui::patterns::soup((side as u32, side as u32), 2, 0x5EED);
   ghl::io::write_rle(&g, "B3/S23", true)
+}
+
+/// The readout's generation as the renderer writes it at this frame.
+fn readout_generation(app: &App) -> String {
+  let f = app.session.frame();
+  let d = app.dynamic(&f, &app.session.status());
+  d.slots.iter().find(|(s, _)| *s == ghl_ui::app::scene::Slot::Generation).map(|(_, t)| t.clone()).expect("a generation slot")
+}
+
+/// spec: run.end
+#[test]
+fn the_count_ends_at_2_62_where_the_readout_says_infinity_and_nothing_runs_past_it() {
+  const END: u64 = 1 << 62;
+  let mut app = app_with(scratch("end-glider.rle", GLIDER.as_bytes()));
+  // played toward it at full speed, and at 2^16 generations a frame, the universe stops at the
+  // end exactly, paused, and the readout says ∞ (each run from the start: a rewind between)
+  for (from, stride) in [(END - (1 << 40), None), (END - (1 << 20), Some("2^16"))] {
+    app.apply(Command::value("run.goto", &from.to_string()));
+    wait(&mut app, Duration::from_secs(20), |a, f| a.long.is_none() && f.generation == from).expect("short of the end");
+    assert_ne!(readout_generation(&app), "∞");
+    match stride {
+      None => app.apply(Command::act("run.max")),
+      Some(k) => app.apply(Command::value("run.stride", k)),
+    }
+    press(&mut app, Key::Space);
+    let f = wait(&mut app, Duration::from_secs(30), |a, f| a.long.is_none() && !a.playing && f.generation == END && !a.session.status().running).expect("it stops at the end");
+    assert_eq!(f.generation, END, "from {from} at {stride:?}: no generation past the end");
+    assert_eq!(readout_generation(&app), "∞");
+  }
+  // at the end, play, a step and a step of a number are refused, with why and what to do
+  for (what, asked) in [("play", "Not played"), ("step", "Not stepped")] {
+    if what == "play" {
+      press(&mut app, Key::Space);
+    } else {
+      ch(&mut app, '.');
+    }
+    match &app.message {
+      Some(Message::Refusal(r @ Refusal::End { left: 0, .. })) => {
+        let s = r.sentence();
+        assert!(s.starts_with(&format!("{asked}: the count of generations ends at 2^62 (∞ in the readout)")), "{s}");
+        assert!(s.contains("Rewind (Home)"), "what can be done next: {s}");
+      }
+      m => panic!("{what}: {:?}", m.as_ref().map(|m| m.text())),
+    }
+  }
+  app.apply(Command::value("run.step-n", "1"));
+  assert!(matches!(&app.message, Some(Message::Refusal(Refusal::End { left: 0, .. }))));
+  std::thread::sleep(Duration::from_millis(100));
+  let st = app.session.status();
+  assert!(!st.running && st.generation == END, "nothing ran: {}", st.generation);
+  assert!(!app.playing);
+  // short of it, a step of more than is left is refused and says how many are left; a step of as
+  // many as are left ends there
+  app.apply(Command::value("run.goto", &(END - 12).to_string()));
+  wait(&mut app, Duration::from_secs(20), |a, f| a.long.is_none() && f.generation == END - 12).expect("back short of the end");
+  assert_eq!(readout_generation(&app), "4,611,686,018,427,387,892");
+  app.apply(Command::value("run.step-n", "1000"));
+  match &app.message {
+    Some(Message::Refusal(r @ Refusal::End { left: 12, .. })) => assert_eq!(r.stopped(), "the count of generations ends at 2^62, and 12 generations are left to it"),
+    m => panic!("{:?}", m.as_ref().map(|m| m.text())),
+  }
+  assert_eq!(settle(&mut app).generation, END - 12, "nothing ran");
+  app.apply(Command::value("run.step-n", "12"));
+  wait(&mut app, Duration::from_secs(20), |a, f| a.long.is_none() && f.generation == END).expect("a step to the end");
+  assert_eq!(readout_generation(&app), "∞");
+  // and back: rewound, it plays again
+  press(&mut app, Key::Home);
+  wait(&mut app, Duration::from_secs(20), |_, f| f.generation == 0).expect("rewound");
+  press(&mut app, Key::Space);
+  wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("it plays again");
 }

@@ -22,6 +22,14 @@ impl App {
           self.pause_long();
           return true;
         }
+        if !self.playing && self.left() == 0 {
+          self.refuse(Refusal::End { asked: "Not played".into(), left: 0 });
+          return false;
+        }
+        if let (false, Some(at)) = (self.playing, self.at_edge()) {
+          self.refuse(Refusal::Edge { asked: "Not played".into(), at });
+          return false;
+        }
         self.playing = !self.playing;
         if self.playing {
           self.session.play();
@@ -31,11 +39,28 @@ impl App {
         true
       }
       "run.step" => {
+        if self.left() == 0 {
+          self.refuse(Refusal::End { asked: "Not stepped".into(), left: 0 });
+          return false;
+        }
+        if let Some(at) = self.at_edge() {
+          self.refuse(Refusal::Edge { asked: "Not stepped".into(), at });
+          return false;
+        }
         self.playing = false;
         self.session.step(1);
         true
       }
       "run.tick" => match self.doc.tick {
+        Some(_) if self.at_edge().is_some() => {
+          let at = self.at_edge().unwrap_or_default();
+          self.refuse(Refusal::Edge { asked: "Not stepped by a tick".into(), at });
+          false
+        }
+        Some(t) if t > self.left() => {
+          self.refuse(Refusal::End { asked: "Not stepped by a tick".into(), left: self.left() });
+          false
+        }
         Some(t) => {
           self.playing = false;
           self.session.step(t);
@@ -94,18 +119,63 @@ impl App {
 
   /// The generation the session stands at once every command sent so far is done.
   fn settled_generation(&self) -> u64 {
-    self.session.settle();
+    // (a session whose thread stopped stands where it stopped)
+    let _ = self.session.try_settle();
     self.session.status().generation
   }
 
   /// Step exactly `n` generations and stay paused; a long step says how far it is.
-  pub(super) fn step_n(&mut self, n: u64) {
+  pub(super) fn step_n(&mut self, n: u64) -> bool {
     self.playing = false;
     self.session.pause();
     let from = self.settled_generation();
+    let left = values::END.saturating_sub(from);
+    if n > left {
+      self.refuse(Refusal::End { asked: format!("Not run: Step {}", values::group(n)), left });
+      return false;
+    }
+    if let Some(at) = self.at_edge() {
+      self.refuse(Refusal::Edge { asked: format!("Not run: Step {}", values::group(n)), at });
+      return false;
+    }
     self.session.step(n);
     self.long = Some(Long { from, to: from + n });
     self.long_progress();
+    true
+  }
+
+  /// A run that stopped at the universe's edge (the session paused itself there and dropped the
+  /// steps asked for): said once, and the run and the step in flight end with it.
+  pub(super) fn at_the_edge(&mut self, st: &Status) {
+    match (st.edge, self.edge) {
+      (Some(at), said) if said != Some(at) => {
+        self.edge = Some(at);
+        self.playing = false;
+        self.long = None;
+        self.refuse(Refusal::Edge { asked: format!("Stopped at generation {}", values::group(at)), at });
+      }
+      (None, Some(_)) => self.edge = None,
+      _ => {}
+    }
+  }
+
+  /// The generation the run stopped at the universe's edge, while the universe stands there.
+  pub(super) fn at_edge(&self) -> Option<u64> {
+    self.session.status().edge
+  }
+
+  /// The generations left to the end of the count, from where the session stands.
+  pub(super) fn left(&self) -> u64 {
+    values::END.saturating_sub(self.session.status().generation)
+  }
+
+  /// The universe at the end of the count: the session paused itself there ([`Status::end`]), and
+  /// the play key shows it paused; the readout says ∞.
+  pub(super) fn near_the_end(&mut self, st: &Status) {
+    if st.end && self.playing {
+      self.playing = false;
+      self.chrome_dirty = true;
+    }
   }
 
   /// Run to generation `g` and stop there: on from here, or from the start again.
@@ -206,8 +276,13 @@ impl App {
         self.view.zoom_to(Scale::Px(1), w, h, px, py);
       }
       "view.fit" => {
-        let session = self.session.clone();
-        let b = session.read(|u| u.bounding_box());
+        let b = match self.session.try_read(|u| u.bounding_box()) {
+          Ok(b) => b,
+          Err(e) => {
+            self.session_stopped(&e.0);
+            return false;
+          }
+        };
         self.bbox = Some((b, self.now));
         if b.is_none() {
           self.refuse(Refusal::Empty { asked: "Not fitted".into() });
@@ -400,13 +475,23 @@ impl App {
   /// The box of the live cells, asked of the session off this thread, a few times a second.
   pub(super) fn poll_bbox(&mut self, now: f64) {
     if let Some(j) = &mut self.bbox_job {
-      if let Some((b, under)) = j.poll() {
-        self.bbox = Some((b, now));
-        if under != self.under_cursor {
-          self.under_cursor = under;
+      match j.poll() {
+        Some(Ok((b, under))) => {
+          self.bbox = Some((b, now));
+          if under != self.under_cursor {
+            self.under_cursor = under;
+          }
+          self.bbox_job = None;
         }
-        self.bbox_job = None;
+        Some(Err(e)) => {
+          self.bbox_job = None;
+          self.session_stopped(&e.0);
+        }
+        None => {}
       }
+      return;
+    }
+    if self.stopped.is_some() {
       return;
     }
     let stale = self.bbox.is_none_or(|(_, t)| now - t >= BBOX_EVERY);
@@ -418,7 +503,7 @@ impl App {
         // a read, not an edit: the stride goes on and a slow pace keeps its clock (`run.slow`);
         // and one that waits for a recursion in flight to land: asked every quarter of a second,
         // it would else cost every step longer than that
-        s.read_when_home(move |u| {
+        s.try_read_when_home(move |u| {
           // and the state of the cell under the cursor, where there is one
           let under = cursor.map(|(x, y)| {
             let mut out = [0u8; 1];

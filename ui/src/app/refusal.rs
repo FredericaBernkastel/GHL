@@ -37,6 +37,11 @@ pub enum Refusal {
   Unavailable { asked: String, why: String, next: String },
   /// the session's thread stopped (it panicked): nothing more runs in this session
   Stopped { asked: String, why: String },
+  /// a run, a step or a play past the end of the count (2^62): `left` generations are left to it
+  End { asked: String, left: u64 },
+  /// a run that stopped where a live cell reached the universe's edge, at generation `at`, or a
+  /// run asked for from there
+  Edge { asked: String, at: u64 },
 }
 
 impl Refusal {
@@ -58,6 +63,8 @@ impl Refusal {
       Refusal::NoView { slot } => format!("Not back to view {slot}"),
       Refusal::Unavailable { asked, .. } => asked.clone(),
       Refusal::Stopped { asked, .. } => asked.clone(),
+      Refusal::End { asked, .. } => asked.clone(),
+      Refusal::Edge { asked, .. } => asked.clone(),
     }
   }
 
@@ -81,6 +88,18 @@ impl Refusal {
       Refusal::NoView { .. } => "no view was kept under that digit for this pattern".into(),
       Refusal::Unavailable { why, .. } => why.clone(),
       Refusal::Stopped { why, .. } => format!("the engines' thread stopped ({why})"),
+      Refusal::End { left: 0, .. } => {
+        "the count of generations ends at 2^62 (∞ in the readout), and the universe stands there: no engine counts past it".into()
+      }
+      Refusal::Edge { at, .. } => format!(
+        "a live cell reached the universe's edge, 2^61 cells from the origin, at generation {}, and no cell lives past it",
+        super::values::group(*at)
+      ),
+      Refusal::End { left, .. } => format!(
+        "the count of generations ends at 2^62, and {} {} left to it",
+        super::values::group(*left),
+        if *left == 1 { "generation is" } else { "generations are" }
+      ),
     }
   }
 
@@ -102,6 +121,8 @@ impl Refusal {
       Refusal::NoView { .. } => "Keep one with M and a digit".into(),
       Refusal::Unavailable { next, .. } => next.clone(),
       Refusal::Stopped { .. } => "The last frame stays on screen; reload the pattern (Ctrl+R) or open another to run again".into(),
+      Refusal::End { .. } => "Rewind (Home), or run to an earlier generation from the palette (Ctrl+K)".into(),
+      Refusal::Edge { .. } => "The universe stays as it is there; rewind (Home), or run to an earlier generation from the palette (Ctrl+K)".into(),
     }
   }
 
@@ -131,6 +152,9 @@ impl Refusal {
       Refusal::NoView { slot: 3 },
       Refusal::Unavailable { asked: s("Not reloaded"), why: s("the pattern came from no file"), next: s("Open a pattern (Ctrl+O)") },
       Refusal::Stopped { asked: s("Not run"), why: s("index out of bounds") },
+      Refusal::End { asked: s("Not played"), left: 0 },
+      Refusal::End { asked: s("Not run: Step 1,000"), left: 12 },
+      Refusal::Edge { asked: s("Stopped at generation 2,305,843,009,213,693,824"), at: 2305843009213693824 },
     ]
   }
 }

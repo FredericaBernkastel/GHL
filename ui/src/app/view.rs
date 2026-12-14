@@ -235,18 +235,19 @@ impl ViewState {
 
   /// Change the scale, keeping the universe's point under device pixel `(px, py)` under it.
   pub fn zoom_to(&mut self, scale: Scale, w: f64, h: f64, px: f64, py: f64) {
-    let ux = Self::at(self.x, self.scale, w, px);
-    let uy = Self::at(self.y, self.scale, h, py);
     let old = self.scale;
-    self.scale = scale;
-    // the centre is the point, less the pixel's distance at the new scale
-    let back = |u: Pos, d: f64| -> Pos {
-      let (w, f) = cells_of(scale, d);
-      u.add(-w, -f)
+    // the centre moves by the pixel's distance at the old scale less that at the new: summed
+    // first and clamped once (the point under the pixel, clamped to the universe on its own, lost
+    // the anchor where a pixel is a quarter of the universe, and 80 zooms out drifted the centre
+    // to the corner)
+    let by = |p: Pos, d: f64| -> Pos {
+      let (w0, f0) = cells_of(old, d);
+      let (w1, f1) = cells_of(scale, d);
+      p.add(w0 - w1, f0 - f1)
     };
-    self.x = back(ux, px - w / 2.0);
-    self.y = back(uy, py - h / 2.0);
-    let _ = old;
+    self.x = by(self.x, px - w / 2.0);
+    self.y = by(self.y, py - h / 2.0);
+    self.scale = scale;
   }
 
   /// Move by device pixels: the cells move with them.
@@ -277,14 +278,23 @@ impl ViewState {
     while (step as f64) / cpp < least && step < 1 << MAX_LEVEL {
       step <<= 1;
     }
-    let fine = if step >= 4 { step / 4 } else { step };
-    let edge = |px: f64| Self::at(p, self.scale, size, px).c as i128;
-    let (first, last) = (edge(0.0), edge(size));
-    let mut out = Vec::new();
+    // the step at its cap and still closer than `least` (the universe a few pixels wide): the
+    // long ticks only, each at least `least` from the last (four to a pixel crowded the ruler)
+    let crowded = (step as f64) / cpp < least;
+    let fine = if step >= 4 && !crowded { step / 4 } else { step };
+    // the cells at the viewport's ends, unclamped, then within the universe: a ruler counts no
+    // cell outside it
+    let edge = |px: f64| {
+      let (w, f) = cells_of(self.scale, px - size / 2.0);
+      p.c as i128 + w + (p.f + f).floor() as i128
+    };
+    let (first, last) = (edge(0.0).max(-HALF), edge(size).min(HALF));
+    let mut out: Vec<(i128, f64, bool)> = Vec::new();
     let mut n = first.div_euclid(fine) * fine;
     while n <= last && out.len() < 4096 {
       let px = size / 2.0 + ((n - p.c as i128) as f64 - p.f) / cpp;
-      if (-1.0..=size).contains(&px) {
+      let close = crowded && out.last().is_some_and(|&(_, q, _)| px - q < least);
+      if (-1.0..=size).contains(&px) && n >= -HALF && !close {
         out.push((n, px, n.rem_euclid(step) == 0));
       }
       n += fine;
@@ -353,6 +363,48 @@ mod tests {
     v.zoom_to(Scale::Cells(3), w, h, 123.0, 456.0);
     let c3 = v.cell_at(w, h, 123.0, 456.0);
     assert!((c3.0 - c.0).abs() <= 8 && (c3.1 - c.1).abs() <= 8);
+  }
+
+  /// spec: view.zoom
+  #[test]
+  fn zooming_all_the_way_out_and_back_in_about_the_cursor_returns_to_it() {
+    let (w, h) = (1919.0, 1080.0);
+    for c in [(0i64, 0i64), (12345, -678), ((1 << 61) - 1, -(1 << 61)), (-(1 << 60), 1 << 60)] {
+      let mut v = ViewState::centred(c.0, c.1, Scale::Px(4));
+      for inward in [false, true] {
+        for _ in 0..80 {
+          let (px, py) = v.pixel_of(w, h, c.0, c.1);
+          let s = if inward { v.scale.zoom_in() } else { v.scale.zoom_out() };
+          v.zoom_to(s, w, h, px, py);
+        }
+      }
+      assert_eq!(v.scale, Scale::Px(MAX_PX));
+      let (px, py) = v.pixel_of(w, h, c.0, c.1);
+      assert!((px - w / 2.0).abs() <= 32.0 && (py - h / 2.0).abs() <= 32.0, "{c:?}: the cursor's cell is in the middle again, not at {px},{py}");
+    }
+  }
+
+  /// spec: view.rulers
+  #[test]
+  fn rulers_at_every_scale_are_never_crowded_and_count_no_cell_outside_the_universe() {
+    let (w, least) = (1920.0, 128.0);
+    let mut scales = vec![Scale::Px(64), Scale::Px(7), Scale::Px(1)];
+    scales.extend((1..=62).map(Scale::Cells));
+    for scale in scales {
+      for c in [0i64, -(1 << 61), (1 << 61) - 1, 1 << 60] {
+        let v = ViewState::centred(c, 0, scale);
+        let (step, t) = v.ticks(w, false, least);
+        assert!(t.iter().all(|&(n, _, _)| (-HALF..=HALF).contains(&n)), "{scale:?} at {c}: a tick outside the universe");
+        for p in t.windows(2) {
+          assert!(p[1].1 - p[0].1 >= least / 4.0 - 1e-6, "{scale:?} at {c}: ticks {:?} and {:?} closer than a quarter step", p[0], p[1]);
+        }
+        let long: Vec<_> = t.iter().filter(|x| x.2).collect();
+        for p in long.windows(2) {
+          assert!(p[1].1 - p[0].1 >= least - 1e-6, "{scale:?} at {c}: long ticks closer than {least} px");
+        }
+        assert!(step > 0);
+      }
+    }
   }
 
   #[test]

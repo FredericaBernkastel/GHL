@@ -1420,6 +1420,15 @@ impl Build<'_> {
         }
       }
     });
+    // a line drawn whole or not at all: one whose glyphs the panel's foot would cut through is
+    // left out (19 digits of a coordinate wrapped the state line, and the line under it was cut in
+    // half); the room under its glyphs, before the next row, may be cut
+    let whole = |ui: &mut Ui, text: &str| {
+      let g = ui.painter().layout_job(theme::job(text, theme::body(), Ink::ink3()));
+      if g.mesh_bounds.max.y <= ui.available_height() + 0.5 {
+        ui.label(g);
+      }
+    };
     if step >= 1 {
       ui.horizontal_wrapped(|ui| {
         ui.label(theme::job(&w.pattern, theme::body(), Ink::ink3()));
@@ -1428,12 +1437,12 @@ impl Build<'_> {
         }
       });
       // how the CPU and the GPU compute the rule, as the engine chose
-      ui.label(theme::job(&w.forms, theme::body(), Ink::ink3()));
+      whole(ui, &w.forms);
     }
     if step >= 2 {
       ui.separator();
       for l in &w.run {
-        ui.label(theme::job(l, theme::body(), Ink::ink3()));
+        whole(ui, l);
       }
       ui.horizontal(|ui| {
         self.slot(ui, Slot::RunTime, FaceId::Num, 24, Ink::ink3());
