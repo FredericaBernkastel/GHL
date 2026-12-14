@@ -6,6 +6,7 @@
 <div align="center">
   <a href="https://doi.org/10.5281/zenodo.24947676"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24947676.svg" alt="DOI"></a>
   <img alt="GitHub License" src="https://img.shields.io/github/license/FredericaBernkastel/GHL">
+  <a href="tools/coverage/README.md"><img alt="Line coverage" src="tools/coverage/badge.svg"></a>
 </div>
 
 ## Key features
