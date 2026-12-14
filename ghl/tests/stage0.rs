@@ -114,7 +114,7 @@ fn universe_matches_the_oracle() {
     for (i, c) in configs.into_iter().enumerate() {
       let mut u = Universe::new(rule.clone(), c).unwrap();
       u.load(&Pattern::Cells(pat.clone()), (-37, 1011)).unwrap();
-      assert_eq!(u.population(), pat.population() as u64);
+      assert_eq!(u.population(), pat.population() as u128);
       // in uneven pieces, so that steps of every size occur
       let mut left = gens;
       for piece in [1u64, 2, 61, 128, 300, u64::MAX] {
@@ -257,9 +257,9 @@ fn edits_queries_and_files() {
   let mut one = [0u8; 1];
   u.read_region(Rect::new(-100_000, 77, 1, 1), &mut one);
   assert_eq!(one[0], 5);
-  assert_eq!(u.population(), pat.population() as u64 + 2);
+  assert_eq!(u.population(), pat.population() as u128 + 2);
   u.set_cells(&[((-100_000, 77), 0), ((3_000_000, -9), 0)]);
-  assert_eq!(u.population(), pat.population() as u64);
+  assert_eq!(u.population(), pat.population() as u128);
   u.step(100);
   let fp = u.fingerprint();
   // RLE and macrocell round trips
@@ -280,7 +280,7 @@ fn edits_queries_and_files() {
   let (_, _, nx, ny) = bb.tiles(6);
   let mut tiles = vec![ghl::TileSummary::default(); nx * ny];
   u.tile_summary(bb, 6, &mut tiles);
-  assert_eq!(tiles.iter().map(|t| t.population).sum::<u64>(), u.population());
+  assert_eq!(tiles.iter().map(|t| t.population).sum::<u128>(), u.population());
   u.clear();
   assert_eq!((u.population(), u.generation(), u.bounding_box()), (0, 0, None));
 }

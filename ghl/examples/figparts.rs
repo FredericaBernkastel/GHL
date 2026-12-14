@@ -197,7 +197,7 @@ fn main() {
   let mut want = vec![0u8; w * h];
   u.read_region(Rect::new(x0, y0, w as u64, h as u64), &mut want);
   assert_eq!(want, cells, "the events end where the recursion does");
-  assert_eq!(u.population(), ev.population(), "no live cell outside the events' grid");
+  assert_eq!(u.population(), ev.population() as u128, "no live cell outside the events' grid");
   eprintln!("events: {file} under {}, {RUN} generations, {} cells evaluated in all, grid {w}x{h}, population {}", loaded.rule, ev.events, ev.population());
   write!(
     json,
@@ -353,7 +353,7 @@ fn trace_tiles(out: &std::path::Path, name: &str, rule: &Rule, start: &Grid, ori
       let mut want = vec![0u8; fw * fh];
       u.read_region(Rect::new(fx, fy, fw as u64, fh as u64), &mut want);
       assert_eq!(cells, want, "{name}, generation {g}: the tiles' cells in the frame are the recursion's");
-      assert_eq!(t.population(), u.population(), "{name}, generation {g}: the same number of live cells");
+      assert_eq!(t.population() as u128, u.population(), "{name}, generation {g}: the same number of live cells");
       fs::write(out.join(format!("{name}_{g}.bin")), &cells).unwrap();
       fs::write(out.join(format!("{name}_{g}_before.bin")), before.take().expect("the cells two generations before")).unwrap();
       let bbox = u.bounding_box().map(|b| format!("[{},{},{},{}]", b.x, b.y, b.w, b.h)).unwrap_or_else(|| "null".into());

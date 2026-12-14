@@ -704,17 +704,9 @@ impl Engine {
   ///
   /// With a `slice`, the step is stopped ([`ParStep::Paused`]) after that long.
   #[allow(clippy::too_many_arguments)]
-  pub fn step_root_par(&mut self, mut root: u32, mut level: usize, mut ox: i64, mut oy: i64, min_level: usize, threads: usize, cancel: Option<&AtomicBool>, slice: Option<std::time::Duration>) -> ParStep {
+  pub fn step_root_par(&mut self, root: u32, level: usize, ox: i64, oy: i64, min_level: usize, threads: usize, cancel: Option<&AtomicBool>, slice: Option<std::time::Duration>) -> ParStep {
     debug_assert!(threads >= 2 && self.can_step_on_threads());
-    let mut pads = 0;
-    while pads < 2 || level < self.step_log2() + 3 || level < self.a + 3 || level < min_level + 1 {
-      let sh = 1i64 << (level - 1);
-      ox -= sh;
-      oy -= sh;
-      root = self.pushroot(root, level);
-      level += 1;
-      pads += 1;
-    }
+    let (level, root, ox, oy) = self.padded(root, level, ox, oy, min_level);
     self.stepping(level, root);
     let (res, full, paused) = self.par_result(level, root, threads, cancel, slice.map_or(0.0, |d| d.as_secs_f64()));
     if res == NONE {
@@ -728,8 +720,8 @@ impl Engine {
         ParStep::Cancelled
       };
     }
-    let c = 1i64 << (level - 2);
-    let (id, l, x, y) = self.strip(res, level - 1, ox + c, oy + c, min_level);
+    let (x, y) = super::hl::centre_of(level, ox, oy);
+    let (id, l, x, y) = self.strip(res, level - 1, x, y, min_level);
     ParStep::Done(id, l, x, y)
   }
 }

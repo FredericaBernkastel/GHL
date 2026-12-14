@@ -135,7 +135,7 @@ pub struct Sample {
   pub depth: Depth,
   pub overflows: u32,
   pub memory: Memory,
-  pub population: u64,
+  pub population: u128,
   pub micros: f64,
   /// what the engines did in the universe's life up to the epoch's end ([`crate::Universe::work`]):
   /// the work of a span of samples is `last.work.since(&first.work)`, which a history thinned out
@@ -323,7 +323,7 @@ pub struct LevelInfo {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tile {
   Cells { side: u32, cells: Vec<u8> },
-  Node { level: u32, children: [TileId; 4], population: u64 },
+  Node { level: u32, children: [TileId; 4], population: u128 },
 }
 
 /// What the last sweep did at a tile.
