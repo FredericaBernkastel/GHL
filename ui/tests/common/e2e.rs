@@ -71,15 +71,31 @@ pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
   let w = h.state();
   let placed = w.app.view.placed(pw, ph);
   let icons = w.app.icons_for(placed.cell_px).map(Arc::new);
+  // the reticle's rings turn with the clock, and the harness's clock runs as far as the library
+  // took to read: pinned where they start
+  let mut dynamic = w.app.dynamic(&frame, &st);
+  if let Some(c) = &mut dynamic.cursor {
+    c.turn = 0.0;
+  }
+  // and what a visual's data took to fetch is this machine's time, under whatever else it runs:
+  // pinned as tests/visuals.rs pins it
+  let mut visuals = w.app.visual_draws();
+  for g in visuals.iter_mut().flat_map(|d| d.got.iter_mut().chain(d.also.iter_mut())) {
+    g.took = 20e-6;
+    if g.aside.is_some() {
+      g.aside = Some(20e-6);
+      g.every = Some(1.0 / 60.0);
+    }
+  }
   let live = Live {
     frame: frame.clone(),
     placed,
     palette: Arc::new(app::palette_of(&w.app.doc.rule)),
     light,
     icons,
-    dynamic: w.app.dynamic(&frame, &st),
+    dynamic,
     overlays: w.app.overlay_draws(),
-    visuals: w.app.visual_draws(),
+    visuals,
     pics,
     vis_light,
   };

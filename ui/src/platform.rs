@@ -1749,6 +1749,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     // come to, and every frame of `--bench`'s lead (its play begins at one of them)
     let wants = wants
       || (moving && said.as_ref().is_none_or(|s| s.differs(&live.dynamic)))
+      || said.as_ref().is_some_and(|s| s.cursor != live.dynamic.cursor || s.rulers != live.dynamic.rulers)
       || deadline.is_some_and(|d| Instant::now() >= d)
       || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst));
     if dirty {

@@ -8,5 +8,6 @@ pub mod icons;
 pub mod kit;
 pub mod overlay;
 pub mod post;
+pub mod reticle;
 pub mod theme;
 pub mod vis;

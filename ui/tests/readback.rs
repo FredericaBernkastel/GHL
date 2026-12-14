@@ -9,12 +9,14 @@ use common::{e2e::*, *};
 use ghl::Rect;
 use ghl_ui::app::{palette_of, Command};
 
-/// The pixels where no chrome lies over the universe, every seventh.
+/// The pixels where no chrome lies over the universe and no ruler, every seventh.
 fn sample(app: &ghl_ui::app::App) -> Vec<(u32, u32)> {
   let s = app.scale;
   let f = app.layout.free.shrink(4.0);
+  // the rulers' ticks and numbers: 16 points under the strip, 16 in from the left edge
+  let ruler = ghl_ui::layout::STRIP + 16.0;
   let mut v = Vec::new();
-  let (x0, y0, x1, y1) = ((f.min.x * s) as u32, (f.min.y * s) as u32, (f.max.x * s) as u32, (f.max.y * s) as u32);
+  let (x0, y0, x1, y1) = ((f.min.x.max(16.0) * s) as u32, (f.min.y.max(ruler) * s) as u32, (f.max.x * s) as u32, (f.max.y * s) as u32);
   for y in (y0..y1).step_by(7) {
     for x in (x0..x1).step_by(7) {
       v.push((x, y));

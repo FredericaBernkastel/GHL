@@ -266,6 +266,32 @@ impl ViewState {
     self.y = self.y.add(dy, 0.0);
   }
 
+  /// A ruler's ticks along one axis of a viewport `size` device pixels long (`vertical`: down
+  /// its left edge): the cells a power of two of cells apart, the fewest that lie at least `least`
+  /// pixels apart, as long ticks, and four to a step between where that is whole cells; each with
+  /// the device pixel of the cell's left (top) edge. Returned with the long ticks' step in cells.
+  pub fn ticks(&self, size: f64, vertical: bool, least: f64) -> (i128, Vec<(i128, f64, bool)>) {
+    let cpp = self.scale.cells_per_px();
+    let p = if vertical { self.y } else { self.x };
+    let mut step: i128 = 1;
+    while (step as f64) / cpp < least && step < 1 << MAX_LEVEL {
+      step <<= 1;
+    }
+    let fine = if step >= 4 { step / 4 } else { step };
+    let edge = |px: f64| Self::at(p, self.scale, size, px).c as i128;
+    let (first, last) = (edge(0.0), edge(size));
+    let mut out = Vec::new();
+    let mut n = first.div_euclid(fine) * fine;
+    while n <= last && out.len() < 4096 {
+      let px = size / 2.0 + ((n - p.c as i128) as f64 - p.f) / cpp;
+      if (-1.0..=size).contains(&px) {
+        out.push((n, px, n.rem_euclid(step) == 0));
+      }
+      n += fine;
+    }
+    (step, out)
+  }
+
   /// Whole cells a viewport of `px` device pixels shows along one axis, at least one.
   pub fn cells_across(&self, px: f64) -> i128 {
     let (k, b) = self.scale.level();
