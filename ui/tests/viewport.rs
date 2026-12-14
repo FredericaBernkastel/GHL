@@ -132,10 +132,13 @@ fn c_puts_a_cell_cursor_that_the_arrows_move_cell_by_cell() {
   // the readings under the cursor give its coordinates
   let words = app.readout_words();
   assert!(words.extras.iter().any(|e| e.contains("cursor")), "the readout says the cursor is on");
-  let d = app.dynamic(&app.session.frame(), &app.session.status());
-  assert!(d.cursor.is_some(), "the reticle is drawn");
-  // the view follows the cursor at the edge
+  // (that the cell, its word and the rulers are marked where a person sees them: tests/reticle.rs)
   let (w, h) = app.viewport_px();
+  let (cx, cy) = app.view.pixel_of(w, h, c0.0 + 1, c0.1 + 1);
+  let d = app.dynamic(&app.session.frame(), &app.session.status());
+  let m = d.cursor.expect("the cursor is handed to the renderer");
+  assert!((m.cell[0] + m.cell[2] / 2.0 - cx as f32).abs() < 0.5 && (m.cell[1] + m.cell[3] / 2.0 - cy as f32).abs() < 0.5, "on the cell it went to: {m:?}");
+  // the view follows the cursor at the edge
   let before = app.view;
   for _ in 0..(w as i64) {
     press(&mut app, Key::Right);

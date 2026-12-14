@@ -129,10 +129,13 @@ pub enum FaceId {
   VisTdNum = 15,
   /// a number among a larger list's name (`.k-label .k-n`: Share Tech Mono at 0.92 of 15)
   VisLabel500Num = 16,
+  /// a ruler's number (the main window's drawing: Share Tech Mono at 0.92 of 9), drawn by the
+  /// renderer
+  Ruler = 17,
 }
 
 /// Every face, in the order of [`FaceId`].
-const FACES: [FaceId; 17] = [
+const FACES: [FaceId; 18] = [
   FaceId::Big,
   FaceId::Num,
   FaceId::Read,
@@ -150,6 +153,7 @@ const FACES: [FaceId; 17] = [
   FaceId::VisCap12,
   FaceId::VisTdNum,
   FaceId::VisLabel500Num,
+  FaceId::Ruler,
 ];
 
 fn faces(ui: &Ui) -> Vec<Face> {
@@ -189,9 +193,10 @@ pub struct Chrome {
   last_pointer: Option<Pos2>,
 }
 
-/// What the visuals write: the letters, the figures and the signs of their words (Rajdhani has no
-/// spinner's quarter circles, which the chrome's numbers' faces draw from Cascadia Mono).
-const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–";
+/// What the visuals and the rulers write: the letters, the figures and the signs of their words
+/// (Rajdhani has no spinner's quarter circles, which the chrome's numbers' faces draw from
+/// Cascadia Mono).
+const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−";
 
 fn face(ui: &Ui, font: egui::FontId) -> Face {
   let vis = matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font);
@@ -271,6 +276,7 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::VisCap12 => egui::FontId::new(12.0, theme::semibold()),
     FaceId::VisTdNum => egui::FontId::new(theme::size("--k-t-body"), theme::numbers()),
     FaceId::VisLabel500Num => egui::FontId::new(theme::size("--k-t-label") * theme::NUM_SCALE, theme::numbers()),
+    FaceId::Ruler => egui::FontId::new(9.0 * theme::NUM_SCALE, theme::numbers()),
   }
 }
 

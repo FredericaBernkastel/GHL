@@ -208,12 +208,65 @@ pub struct Strip {
 pub struct Dynamic {
   pub slots: Vec<(Slot, String)>,
   pub lost: Option<String>,
-  /// the cell cursor's rectangle, in device pixels, and the rulers' cells
-  pub cursor: Option<[f32; 4]>,
+  /// the cell cursor, where one is on
+  pub cursor: Option<CursorMark>,
+  /// the rulers along the window's top and left edges, where they are shown
+  pub rulers: Option<Rulers>,
   /// the frame strip, where the frames' panel is shown
   pub strip: Option<Strip>,
   /// the colour of the state under the cursor, sRGB, for its swatch
   pub swatch: Option<[u8; 3]>,
+}
+
+/// The cell cursor as the renderer draws it (ui/spec.html, the main window's drawing, its
+/// callout 3): the cell framed, the word of 32 cells it lies in framed, a reticle about it, a mark
+/// on each ruler.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CursorMark {
+  /// the cell: its left, top, width and height, in device pixels
+  pub cell: [f32; 4],
+  /// the word it lies in, the same way
+  pub word: [f32; 4],
+  /// where the reticle's rings have turned to: the app's seconds, an eighth at a time (a step of
+  /// its outer ring under a point), within 360 (both rings come round in it)
+  pub turn: f32,
+}
+
+/// The rulers: a tick at the left (top) edge of every cell a power of two of cells apart, the
+/// fewest that lie at least 128 points apart, numbered; and four shorter ones between, where
+/// they fall on whole cells.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rulers {
+  pub top: Vec<Tick>,
+  pub left: Vec<Tick>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tick {
+  /// the device pixel of the cell's left (top) edge
+  pub px: f32,
+  /// a long tick, numbered
+  pub label: Option<String>,
+}
+
+/// The fewest points the rulers' numbered ticks lie apart.
+pub const RULER_STEP: f64 = 128.0;
+
+/// A ruler's number for cell `n`, its numbered ticks `step` cells apart: the cell as the readout
+/// writes a coordinate, with no thousands marked (a comma there parts x from y), and a minus sign;
+/// where the ticks lie 2^16 cells apart or more, the step's power of two times a whole number
+/// (3·2^40).
+pub fn ruler_label(n: i128, step: i128) -> String {
+  let sign = if n < 0 { "\u{2212}" } else { "" };
+  if step >= 1 << 16 {
+    let e = step.trailing_zeros();
+    return match n / step {
+      0 => "0".into(),
+      1 | -1 => format!("{sign}2^{e}"),
+      k => format!("{sign}{}\u{b7}2^{e}", k.unsigned_abs()),
+    };
+  }
+  format!("{sign}{}", n.unsigned_abs())
 }
 
 impl Dynamic {
@@ -670,10 +723,29 @@ impl App {
       }
     }
     let (w, h) = self.viewport_px();
-    let cursor = self.cursor.map(|(x, y)| {
+    let cursor = self.cursor.filter(|_| !self.card).map(|(x, y)| {
       let (px, py) = self.view.pixel_of(w, h, x, y);
       let c = (1.0 / self.view.scale.cells_per_px()).max(1.0);
-      [(px - c / 2.0) as f32, (py - c / 2.0) as f32, c as f32, c as f32]
+      // the word: the 32 cells of the row the engines hold as one, the cursor's among them
+      let x0 = x.div_euclid(32) * 32;
+      let (wl, _) = self.view.pixel_of(w, h, x0, y);
+      let (wr, _) = self.view.pixel_of(w, h, x0.saturating_add(31), y);
+      let left = (wl - c / 2.0).min(px - c / 2.0);
+      let right = (wr + c / 2.0).max(px + c / 2.0);
+      let turn = ((self.now.max(0.0) * 8.0).floor() / 8.0).rem_euclid(360.0) as f32;
+      CursorMark {
+        cell: [(px - c / 2.0) as f32, (py - c / 2.0) as f32, c as f32, c as f32],
+        word: [left as f32, (py - c / 2.0) as f32, (right - left) as f32, c as f32],
+        turn,
+      }
+    });
+    let rulers = (!self.clean && !self.card).then(|| {
+      let least = RULER_STEP * self.scale as f64;
+      let ticks = |vertical: bool| {
+        let (step, ticks) = self.view.ticks(if vertical { h } else { w }, vertical, least);
+        ticks.into_iter().map(|(n, px, long)| Tick { px: px as f32, label: long.then(|| ruler_label(n, step)) }).collect()
+      };
+      Rulers { top: ticks(false), left: ticks(true) }
     });
     let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
     if shown(PanelId::Engines) {
@@ -731,6 +803,6 @@ impl App {
         }
       }
     }
-    Dynamic { slots, lost: self.lost(), cursor, strip, swatch }
+    Dynamic { slots, lost: self.lost(), cursor, rulers, strip, swatch }
   }
 }

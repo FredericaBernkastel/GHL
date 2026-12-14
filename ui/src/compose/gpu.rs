@@ -25,7 +25,7 @@ use egui::{PaintCallbackInfo, Rect};
 use egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor};
 use ghl::live::{Frame, Pixels};
 
-use super::chrome::{Face, SlotPlace};
+use super::chrome::{Face, FaceId, SlotPlace};
 use crate::app::{
   light::{IconUpload, LightStats, Lighting, LIT},
   scene::{Dynamic, Slot},
@@ -556,9 +556,12 @@ struct S { size: vec2f, paper: f32, encode: f32 };
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f };
+// a quad of negative width is a glyph turned a quarter against the clock (a ruler's number down
+// the left edge): its texture's rows run up the screen, its box `rect.w` wide and `-rect.z` high
 @vertex fn vs(@builtin(vertex_index) i: u32, @location(0) rect: vec4f, @location(1) uvr: vec4f, @location(2) color: vec4f) -> O {
   let c = array<vec2f, 6>(vec2f(0., 0.), vec2f(1., 0.), vec2f(0., 1.), vec2f(1., 0.), vec2f(1., 1.), vec2f(0., 1.))[i];
-  let q = rect.xy + c * rect.zw;
+  var q = rect.xy + c * rect.zw;
+  if (rect.z < 0.) { q = rect.xy + vec2f(c.y * rect.w, (1. - c.x) * -rect.z); }
   var o: O;
   o.pos = vec4f(q.x / screen.size.x * 2. - 1., 1. - q.y / screen.size.y * 2., 0., 1.);
   o.uv = mix(uvr.xy, uvr.zw, c);
@@ -2225,7 +2228,7 @@ impl Resources {
       let mut labels: Vec<Quad> = Vec::new();
       let rects = super::overlay::rects(&frame, &live.placed, std::slice::from_ref(d), size, &mut |text, x, y, c| {
         if let Some(face) = faces.get(1).or(faces.first()) {
-          labels.extend(glyph_quads(face, text, x / ppp, y / ppp, c, [aw, ah], ppp));
+          labels.extend(glyph_quads(face, text, x / ppp, y / ppp, c, [aw, ah], ppp, false));
         }
       });
       for (_, rs) in rects {
@@ -2234,6 +2237,16 @@ impl Resources {
       q.extend(labels);
       times.push((d.ov, clock() - t0));
     }
+    // over the overlays, the rulers and the cell cursor
+    let m = super::reticle::marks(&live.dynamic, size, ppp);
+    let flat = |r: super::overlay::Rect4| Quad { rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
+    q.extend(m.rulers.into_iter().map(flat));
+    if let Some(face) = faces.get(FaceId::Ruler as usize) {
+      for l in m.labels {
+        q.extend(if l.up { glyph_quads_up(face, &l.text, l.x, l.y, l.rgba, [aw, ah], ppp) } else { glyph_quads(face, &l.text, l.x, l.y - face.baseline, l.rgba, [aw, ah], ppp, true) });
+      }
+    }
+    q.extend(m.cursor.into_iter().map(flat));
     self.ov_n = q.len() as u32;
     if !q.is_empty() {
       let need = (q.len() * std::mem::size_of::<Quad>()) as u64;
@@ -2293,8 +2306,10 @@ fn pics_texture(device: &wgpu::Device, w: u32, h: u32) -> wgpu::Texture {
   })
 }
 
-/// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points.
-fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
+/// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points; `whole`, each
+/// letter a whole number of pixels on from the last (figures of a monospace face too small for a
+/// fraction of a pixel to go unseen: each the same distance from the next).
+fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32, whole: bool) -> Vec<Quad> {
   let mut q = Vec::new();
   let mut at = x;
   let top = y + face.baseline;
@@ -2309,7 +2324,31 @@ fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: 
         color,
       });
     }
-    at += g.advance;
+    at += if whole { (g.advance * ppp).round() / ppp } else { g.advance };
+  }
+  q
+}
+
+/// A line of text turned a quarter against the clock, as glyph quads (the text shader's quads of
+/// negative width): its baseline from `(x, y)` points up the screen, each letter a whole number of
+/// pixels on from the last.
+fn glyph_quads_up(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
+  let mut q = Vec::new();
+  let mut at = 0.0;
+  for ch in text.chars() {
+    let Some(g) = face.glyph(ch).or_else(|| face.glyph('?')) else { continue };
+    if g.uv_max[0] > g.uv_min[0] {
+      let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
+      // along the baseline `at + offset.x`, across it `offset.y`: turned, across is to the right
+      // and along is up
+      let (px, py) = (((x + g.offset.y) * ppp).round(), ((y - at - g.offset.x) * ppp).round() - gw);
+      q.push(Quad {
+        rect: [px, py, -gw, gh],
+        uv: [g.uv_min[0] as f32 / atlas[0], g.uv_min[1] as f32 / atlas[1], g.uv_max[0] as f32 / atlas[0], g.uv_max[1] as f32 / atlas[1]],
+        color,
+      });
+    }
+    at += (g.advance * ppp).round() / ppp;
   }
   q
 }
