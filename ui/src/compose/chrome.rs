@@ -24,8 +24,9 @@ use crate::{
   layout::{Edges, PanelBox, PanelId, Shown, HEAD},
 };
 
-/// The characters a slot's text is written with: the renderer finds each in egui's atlas.
-pub const CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·◜◝◞◟";
+/// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
+/// draws one that is not here as `?` (∞, the generation at the end of the count, was).
+pub const CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·◜◝◞◟∞";
 
 /// What the line of the engines' background work says, where a person asks (its tooltip).
 pub const BACKGROUND_ABOUT: &str = "What the engines are doing in the background, and for how long. GPU kernels compiling: \

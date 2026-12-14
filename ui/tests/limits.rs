@@ -112,3 +112,29 @@ fn a_universe_filled_to_its_edge_stops_there_says_so_and_fits() {
   press(a, ghl_ui::keys::Key::Space);
   wait(a, Duration::from_secs(5), |_, f| f.generation > 0).expect("it plays again");
 }
+
+/// spec: run.end
+#[test]
+fn at_the_end_of_the_count_the_readout_draws_infinity_and_no_question_mark() {
+  use ghl_ui::compose::chrome::{FaceId, CHARSET};
+  let mut app = app_with(scratch("end.rle", GLIDER.as_bytes()));
+  app.apply(Command::value("run.goto", "2^62"));
+  wait(&mut app, Duration::from_secs(20), |a, f| a.long.is_none() && f.generation == ghl_ui::app::values::END).expect("the end of the count");
+  let (mut h, rs) = harness(app);
+  h.run_steps(3);
+  prepare(&mut h, &rs);
+  h.render().expect("drawn");
+  // the generation's slot says ∞, and the faces the readout's numbers are drawn with have its
+  // glyph: the renderer draws a character its face lacks as `?`
+  let w = h.state();
+  let (f, st) = w.app.frame();
+  let text = w.app.dynamic(&f, &st).get(ghl_ui::app::scene::Slot::Generation).map(str::to_string).expect("the generation's slot");
+  assert_eq!(text, "∞");
+  for c in text.chars() {
+    assert!(CHARSET.contains(c), "{c:?} is in the slots' characters");
+    for id in [FaceId::Big, FaceId::Num, FaceId::Read] {
+      let g = w.faces.get(id as usize).and_then(|face| face.glyph(c)).unwrap_or_else(|| panic!("{id:?} has no glyph for {c:?}: drawn as ?"));
+      assert!(g.uv_max[0] > g.uv_min[0] && g.uv_max[1] > g.uv_min[1], "{id:?}: the glyph of {c:?} has ink");
+    }
+  }
+}
