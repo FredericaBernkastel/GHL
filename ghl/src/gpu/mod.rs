@@ -1084,6 +1084,9 @@ impl GpuCore {
     if level != g.lt {
       return None;
     }
+    if !crate::query::tiles_fit(&rect, level) {
+      return Some(Vec::new());
+    }
     let all = g.read_a(&self.ctx);
     let (tx0, ty0, nx, ny) = rect.tiles(level);
     let s = 1i64 << level;
@@ -1127,7 +1130,7 @@ impl GpuCore {
     if e[5] & memo::COMMITTED == 0 || e[6] & 0xFF != level {
       return Some(None);
     }
-    Some(Some(crate::inspect::Tile::Node { level, children: [e[0], e[1], e[2], e[3]], population: e[7] as u64 }))
+    Some(Some(crate::inspect::Tile::Node { level, children: [e[0], e[1], e[2], e[3]], population: e[7] as u128 }))
   }
 
   /// The outcome of the windows of the sweep that would run now, from the GPU's tables.
@@ -1139,6 +1142,9 @@ impl GpuCore {
   fn outcomes_in(&self, rect: Rect) -> Option<(u32, Vec<crate::inspect::Outcome>)> {
     let State::Ids(g) = &self.state else { return None };
     let memo = self.memo.as_ref()?;
+    if !crate::query::tiles_fit(&rect, g.lt) {
+      return Some((g.lt, Vec::new()));
+    }
     let all = g.read_a(&self.ctx);
     let (tx0, ty0, nx, ny) = rect.tiles(g.lt);
     let s = 1i64 << g.lt;

@@ -1462,7 +1462,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
       continue;
     }
     sh.parked.store(false, SeqCst);
-    let most = log2_floor(left).min(62);
+    let most = log2_floor(left).min(cpu::hl::MAX_STEP_LOG2 as u32);
     h.climb.watch(sh.king.load(SeqCst));
     let mut k = h.climb.next(most, now, &t);
     // (a step after a reclaim, or one taken again, may take what it takes: the memo holds less
@@ -1587,7 +1587,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
         let at = at + (1u64 << k);
         let now = Instant::now();
         let left = target.saturating_sub(at);
-        let most = if left >= 1 << MIN_STEP { log2_floor(left).min(62) } else { MIN_STEP };
+        let most = if left >= 1 << MIN_STEP { log2_floor(left).min(cpu::hl::MAX_STEP_LOG2 as u32) } else { MIN_STEP };
         let part = h.e.memory_bytes().saturating_sub(mark);
         h.climb.fill(part);
         h.climb.rented(made + part, reclaiming);
@@ -1737,7 +1737,7 @@ pub(crate) struct Race {
   /// a king's flight goes on when a run within a budget returns ([`Universe::set_flight_across_calls`])
   pub(super) across: bool,
   /// the population last counted (shown while the recursion is in flight)
-  pub(super) population: u64,
+  pub(super) population: u128,
   /// when the longest step of a stride on the universe's thread was last lowered for the memory,
   /// and for how long it stays so
   cap_until: Option<(Instant, Duration)>,
@@ -3103,7 +3103,8 @@ impl Core {
     }
   }
 
-  /// A run within a time budget, `cap` generations at most ([`Universe::step_within`]).
+  /// A run within a time budget, `cap` generations at most ([`Universe::step_within`]); `unending`:
+  /// the caller set no end (a cap is then the universe's edge alone).
   ///
   /// A linear king runs strides on this thread [4]: a power of two that grows while one takes
   /// less than three tenths of the budget and shrinks when one takes more than three quarters,
@@ -3113,11 +3114,11 @@ impl Core {
   /// The recursion as king flies [5]: this thread waits for it to park at a landing once the
   /// budget is over, brings it home with what it landed, and reports that; while its step goes
   /// on past the budget the call returns with nothing run, and the flight goes on [7].
-  pub(super) fn run_for(&mut self, budget: Duration, cap: u64, hub: &Hub, watch: &Watch) -> StepReport {
+  pub(super) fn run_for(&mut self, budget: Duration, cap: u64, unending: bool, hub: &Hub, watch: &Watch) -> StepReport {
     let t0 = Instant::now();
     let mut rep = StepReport::default();
     let tb = self.config.tuning.budget;
-    let mut target = self.generation.saturating_add(cap).min(1 << 62);
+    let mut target = self.generation.saturating_add(cap).min(crate::END);
     if self.race.flight.as_ref().is_some_and(|f| f.out && f.king && f.sh.target.load(SeqCst) > target) {
       // the run ends sooner than the flight was sent for: it comes home, and the run goes on from
       // where it stands
@@ -3125,7 +3126,7 @@ impl Core {
       self.land(patience, Some(&mut rep));
       target = target.max(self.generation);
     }
-    let max_pace = if cap >= UNENDING { tb.max_pace_log2 } else { 62 };
+    let max_pace = if unending || cap >= UNENDING { tb.max_pace_log2 } else { 62 };
     let gpu_pace = tb.min_pace_log2.0;
     self.race.budget = budget;
     self.race.observed = hub.observers.load(std::sync::atomic::Ordering::Relaxed) > 0;

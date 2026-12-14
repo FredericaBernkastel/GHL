@@ -76,10 +76,14 @@ impl View {
   pub fn cells(x: i64, y: i64, w: u32, h: u32) -> View {
     View { x, y, w, h, level: 0 }
   }
-  /// The cells in view (saturating far out).
+  /// The cells in view, cut at the coordinates' ends (a view of 2^62 cells a pixel reaches past
+  /// them).
   pub fn rect(&self) -> Rect {
-    let l = self.level.min(40);
-    Rect::new(self.x << l, self.y << l, (self.w as u64) << l, (self.h as u64) << l)
+    let l = self.level.min(63);
+    let cut = |v: i128| v.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+    let (x0, y0) = (cut((self.x as i128) << l), cut((self.y as i128) << l));
+    let (x1, y1) = (cut((self.x as i128 + self.w as i128) << l), cut((self.y as i128 + self.h as i128) << l));
+    Rect::from_corners(x0, y0, x1, y1)
   }
   pub fn pixels(&self) -> usize {
     self.w as usize * self.h as usize
@@ -266,7 +270,7 @@ pub struct Status {
   /// the last stride: generations and time
   pub stride: (u64, Duration),
   /// live cells; refreshed a few times a second
-  pub population: u64,
+  pub population: u128,
   /// generations still to run of the steps asked for, falling stride by stride (a pause drops them)
   pub pending_steps: u64,
   /// the generation a rewind goes back to
@@ -296,6 +300,14 @@ pub struct Status {
   /// the session's thread stopped on a panic, with its message ([`Session::stopped`]): no stride,
   /// frame or command follows
   pub stopped: Option<String>,
+  /// the generation at which the run stopped at the universe's edge ([`crate::Universe::edge`]): a
+  /// live cell came to it, the run paused and the steps asked for were dropped. Cleared by an edit,
+  /// a rewind, a restore or a load, and once a stride runs again
+  pub edge: Option<u64>,
+  /// the universe stands at the end of the count, generation 2^62 ([`crate::END`]): a run that
+  /// came to it paused there and dropped the steps asked for, and play and steps run nothing more
+  /// (a rewind goes back from there)
+  pub end: bool,
 }
 
 /// The session's thread stopped on a panic ([`Session::try_read`]); its message.
@@ -610,7 +622,7 @@ impl Session {
       blend: None,
     };
     let gpu = if universe.has_gpu() { GpuState::Ready { seconds: 0.0 } } else { GpuState::None };
-    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new(), long_strides: Vec::new(), held: None, hold_refused: None, stopped: None };
+    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new(), long_strides: Vec::new(), held: None, hold_refused: None, stopped: None, edge: None, end: universe.generation() >= crate::END };
     let shared = Arc::new(Shared {
       queue: Mutex::new(VecDeque::new()),
       wake: Condvar::new(),
@@ -887,6 +899,11 @@ impl Session {
   /// what its attempts left in the memo. What a front end asks again and again goes through
   /// here; the caller's thread waits for as long as the step takes.
   pub fn read_when_home<R: Send + 'static>(&self, f: impl FnOnce(&Universe) -> R + Send + 'static) -> R {
+    self.try_read_when_home(f).unwrap_or_else(|e| panic!("{e}"))
+  }
+
+  /// [`Session::read_when_home`], or why not: the session's thread stopped ([`Session::stopped`]).
+  pub fn try_read_when_home<R: Send + 'static>(&self, f: impl FnOnce(&Universe) -> R + Send + 'static) -> Result<R, Stopped> {
     let (tx, rx) = mpsc::channel();
     self.send(
       Cmd::ReadHome(Box::new(move |u| {
@@ -894,7 +911,7 @@ impl Session {
       })),
       false,
     );
-    rx.recv().map_err(|_| self.stopped_now()).unwrap_or_else(|e| panic!("{e}"))
+    rx.recv().map_err(|_| self.stopped_now())
   }
 
   /// Wait until every command sent so far was carried out, the steps asked for were run, and a
@@ -1052,7 +1069,9 @@ struct Sim {
   long_seq: u64,
   /// a hold's outcome for the status: `Some(None)` a hold that took, `Some(Some(..))` one refused
   hold_refused: Option<Option<(EngineKind, String)>>,
-  population: u64,
+  /// the generation at which the run stopped at the universe's edge ([`Status::edge`])
+  edge: Option<u64>,
+  population: u128,
   population_at: Instant,
   interrupts: u64,
   /// callers of [`Session::settle`]
@@ -1113,6 +1132,7 @@ impl Sim {
       long: VecDeque::new(),
       long_seq: 0,
       hold_refused: None,
+      edge: None,
       population: 0,
       population_at: now - Duration::from_secs(1),
       interrupts: 0,
@@ -1296,6 +1316,7 @@ impl Sim {
           self.dirty = true;
         }
         Cmd::Rewind => {
+          self.edge = None;
           // edits made at the origin and not yet kept are the origin: nothing to go back from
           if !(self.origin_dirty && self.u.generation() == self.origin_gen) {
             self.u.restore(&self.origin).expect("the session's kept state");
@@ -1361,6 +1382,8 @@ impl Sim {
 
   fn edited(&mut self) {
     self.dirty = true;
+    // (an edit may take the cell at the edge back)
+    self.edge = None;
     self.clock_reset();
     if self.u.generation() == self.origin_gen {
       self.origin_dirty = true;
@@ -1482,6 +1505,21 @@ impl Sim {
     }
     if rep.interrupted {
       self.interrupts += 1;
+    }
+    if rep.edge {
+      // a live cell at the universe's edge: the run stops there, as a pause stops it
+      self.edge = Some(self.u.generation());
+      self.running = false;
+      self.pending = 0;
+      self.dirty = true;
+    } else if rep.generations > 0 {
+      self.edge = None;
+    }
+    if rep.end {
+      // the end of the count: the run stops there too
+      self.running = false;
+      self.pending = 0;
+      self.dirty = true;
     }
     true
   }
@@ -1648,6 +1686,9 @@ impl Sim {
     st.races = races;
     st.background = background;
     st.held = held;
+    // (a rewind, a restore or a load leaves the generation the run stopped at)
+    st.edge = self.edge.filter(|&g| g == generation);
+    st.end = generation >= crate::END;
     if let Some(r) = self.hold_refused.take() {
       st.hold_refused = r;
     }
@@ -1869,8 +1910,8 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
     Overlay::Nodes { level } => {
       let level = (*level).max(u.base_tile_log2());
       let (tx0, ty0, nx, ny) = rect.tiles(level);
-      if nx * ny > 1 << 20 {
-        return Layer { name: "nodes".into(), marks: Vec::new(), text: vec![format!("{} nodes of 2^{level} cells in view: too many to mark", nx * ny)], ..Default::default() };
+      if !crate::query::tiles_fit(&rect, level) {
+        return Layer { name: "nodes".into(), marks: Vec::new(), text: vec![format!("{} nodes of 2^{level} cells in view: too many to mark", nx as u128 * ny as u128)], ..Default::default() };
       }
       let ids = u.node_ids(rect, level);
       let empty = u.observer_empty(level);
@@ -1917,7 +1958,10 @@ fn layer(u: &mut Universe, overlay: &Overlay, view: &View) -> Layer {
     }
     Overlay::Outcomes => {
       let (level, outcomes) = u.outcome_tiles(rect);
-      let (tx0, ty0, nx, _) = rect.tiles(level);
+      let (tx0, ty0, nx, ny) = rect.tiles(level);
+      if !crate::query::tiles_fit(&rect, level) {
+        return Layer { name: "outcomes".into(), marks: Vec::new(), text: vec![format!("{} tiles of 2^{level} cells in view: too many to mark", nx as u128 * ny as u128)], ..Default::default() };
+      }
       let side = 1u64 << level;
       let (mut hits, mut misses) = (0u64, 0u64);
       let marks = outcomes

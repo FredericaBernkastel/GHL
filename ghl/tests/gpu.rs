@@ -79,7 +79,7 @@ fn dense_kernels_equal_the_host() {
       u.step(gens);
       assert_eq!(u.fingerprint(), want, "{} under {regime:?}", rule.name());
       // queries while the GPU holds the state
-      assert_eq!(u.population(), want.population);
+      assert_eq!(u.population(), want.population as u128);
       let bb = u.bounding_box().unwrap();
       assert_eq!((bb.w as i64, bb.h as i64), (want.w, want.h));
     }
@@ -117,7 +117,7 @@ fn memo_engine_equals_the_host() {
       u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
       u.step(gens);
       assert_eq!(u.fingerprint(), want, "{file}: memo engine, GPU miss path {gpu_miss}");
-      assert_eq!(u.population(), want.population);
+      assert_eq!(u.population(), want.population as u128);
       // the engine that ran is the one asked for
       let engines: Vec<ghl::EngineKind> = u.stats().engines.iter().map(|e| e.0).collect();
       let want_engine = if gpu_miss { ghl::EngineKind::GpuMemo } else { ghl::EngineKind::GpuMemoHost };
@@ -262,7 +262,7 @@ fn sharded_memo_table_equals_the_host() {
     u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
     u.step(1024);
     assert_eq!(u.fingerprint(), want, "GPU miss path {gpu_miss}");
-    assert_eq!(u.population(), want.population);
+    assert_eq!(u.population(), want.population as u128);
     match u.gpu_view() {
       Some(ghl::GpuView::Ids { nodes, .. }) => assert_eq!(nodes.len(), 4),
       other => panic!("expected an ID grid: {other:?}"),
@@ -282,7 +282,7 @@ fn sharded_dense_regime_equals_the_host() {
   let mut u = Universe::new(rule, c).unwrap();
   u.load(&Pattern::Cells(g), (0, 0)).unwrap();
   u.step(700);
-  assert_eq!(u.population(), want.population);
+  assert_eq!(u.population(), want.population as u128);
   assert_eq!(u.fingerprint(), want);
 }
 

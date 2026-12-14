@@ -122,8 +122,11 @@ fn script(u: &mut Universe, v: &mut Universe, states: u32, origin: (i64, i64), s
       }
       2 => {
         let n = 1 + r.below(200);
+        let at = u.generation();
         let rep = u.advance(n);
-        assert!(!rep.interrupted && rep.generations == n);
+        // (a universe at rest leaps to the end of the count within a budget, and stands there)
+        let ended = rep.end && u.generation() == ghl::END;
+        assert!(!rep.interrupted && (rep.generations == n || ended), "{name}: advance({n}) from {at}: {rep:?}");
         v.step(n);
         what = format!("advance({n})");
       }

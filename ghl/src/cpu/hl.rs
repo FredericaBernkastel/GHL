@@ -101,6 +101,27 @@ pub struct Node {
 }
 
 const POP_UNKNOWN: u64 = u64::MAX;
+/// The highest level of a root: 2^62 cells a side, the universe's (`Universe::edge`). Padded for
+/// a step, it is a node of level 64; every coordinate of a root and of a node under it is an
+/// `i64`, and its side as well.
+pub const MAX_ROOT_LEVEL: usize = 62;
+/// The longest step of the recursion, 2^61 generations: its root, padded, is of level 64 at most.
+pub const MAX_STEP_LOG2: usize = 61;
+
+/// The corner of the RESULT of a padded root of `level` at `(ox, oy)`, a quarter of its side in.
+pub(super) fn centre_of(level: usize, ox: i128, oy: i128) -> (i64, i64) {
+  let c = 1i128 << (level - 2);
+  let within = |v: i128| i64::try_from(v).expect("a step's result within the coordinates (the universe keeps its root within its edge)");
+  (within(ox + c), within(oy + c))
+}
+
+/// What a node holds on either side of the borders of a zoomed-out view's blocks, by level, node
+/// and the borders' place in it ([`Engine::split_population`]), for one view.
+type SplitMemo<T> = FxHashMap<(usize, u32, u64, u64), [T; 4]>;
+
+/// A node's count of live cells kept as this for this many or more: a node of level 32 and above
+/// can hold more than a `u64` counts ([`Engine::population_exact`] counts them all).
+pub const POP_MANY: u64 = u64::MAX - 1;
 
 /// The colour sums of nodes for one palette, by `level << 32 | id`; the IDs are of the engine's
 /// current reclaim epoch.
@@ -1113,6 +1134,9 @@ impl Engine {
     self.levels[l].nodes.iter().filter(|n| self.node_result(l, n) != NONE).count()
   }
   /// Live cells of node `id` at level `l` (a tile at `l == a`); counted on first use and kept.
+  /// [`POP_MANY`] for that many or more (a node of level 32 and above can hold more than a `u64`
+  /// counts): what the engine asks (whether a node is empty, a count capped for the GPU) needs no
+  /// more; [`Engine::population_exact`] counts them all.
   pub fn population(&self, l: usize, id: u32) -> u64 {
     if l == self.a {
       return self.tile_pop[id as usize] as u64;
@@ -1123,9 +1147,28 @@ impl Engine {
       return p;
     }
     let ch = n.ch;
-    let p = ch.iter().map(|&c| self.population(l - 1, c)).sum();
+    let p = ch.iter().fold(0u64, |s, &c| s.saturating_add(self.population(l - 1, c))).min(POP_MANY);
     n.pop.store(p, Ordering::Relaxed);
     p
+  }
+
+  /// Live cells of node `id` at level `l`, all of them: a node of level 62 holds up to 2^124. The
+  /// nodes whose count reached [`POP_MANY`] are counted from their children, each distinct one
+  /// once a call.
+  pub fn population_exact(&self, l: usize, id: u32) -> u128 {
+    fn count(e: &Engine, l: usize, id: u32, memo: &mut FxHashMap<(usize, u32), u128>) -> u128 {
+      let p = e.population(l, id);
+      if p < POP_MANY {
+        return p as u128;
+      }
+      if let Some(&v) = memo.get(&(l, id)) {
+        return v;
+      }
+      let v = e.ch(l, id).iter().map(|&c| count(e, l - 1, c, memo)).sum();
+      memo.insert((l, id), v);
+      v
+    }
+    count(self, l, id, &mut FxHashMap::default())
   }
   pub fn total_nodes(&self) -> usize {
     self.levels.iter().map(|l| l.nodes.len()).sum::<usize>() + self.num_tiles()
@@ -2141,28 +2184,20 @@ impl Engine {
 
   /// Like [`Engine::step_root_abs`], through the depth-first recursion. `None` when the node
   /// budget ran out before the step was done.
-  pub fn step_root_fast(&mut self, mut root: u32, mut level: usize, mut ox: i64, mut oy: i64, min_level: usize) -> Option<(u32, usize, i64, i64)> {
+  pub fn step_root_fast(&mut self, root: u32, level: usize, ox: i64, oy: i64, min_level: usize) -> Option<(u32, usize, i64, i64)> {
     if self.short {
       // (no room since the last reclaim: the step would give up at its first node, and the
       // root's padding would fill tables that cannot grow)
       return None;
     }
-    let mut pads = 0;
-    while pads < 2 || level < self.step_log2 + 3 || level < self.a + 3 || level < min_level + 1 {
-      let sh = 1i64 << (level - 1);
-      ox -= sh;
-      oy -= sh;
-      root = self.pushroot(root, level);
-      level += 1;
-      pads += 1;
-    }
+    let (level, root, ox, oy) = self.padded(root, level, ox, oy, min_level);
     self.stepping(level, root);
     let res = self.result_fast(level, root);
     if res == NONE {
       return None;
     }
-    let c = 1i64 << (level - 2);
-    Some(self.strip(res, level - 1, ox + c, oy + c, min_level))
+    let (x, y) = centre_of(level, ox, oy);
+    Some(self.strip(res, level - 1, x, y, min_level))
   }
 
   // ---- adaptive subdivision: depth-first, position-aware, per-place floors --------------------------
@@ -2257,41 +2292,47 @@ impl Engine {
   /// top-left cell; returns the new root, level and position. The root is never shrunk below
   /// `min_level`, so that nodes of level `min_level - 2` stay aligned to an absolute grid.
   #[allow(clippy::too_many_arguments)]
-  pub fn step_root_at(&mut self, mut root: u32, mut level: usize, mut ox: i64, mut oy: i64, min_level: usize, pol: &mut dyn FloorPolicy) -> (u32, usize, i64, i64) {
-    let mut pads = 0;
-    while pads < 2 || level < self.step_log2 + 3 || level < self.a + 3 || level < min_level + 1 {
-      let sh = 1i64 << (level - 1);
-      ox -= sh;
-      oy -= sh;
-      root = self.pushroot(root, level);
-      level += 1;
-      pads += 1;
-    }
+  pub fn step_root_at(&mut self, root: u32, level: usize, ox: i64, oy: i64, min_level: usize, pol: &mut dyn FloorPolicy) -> (u32, usize, i64, i64) {
+    let (level, root, ox, oy) = self.padded(root, level, ox, oy, min_level);
     self.stepping(level, root);
-    let res = self.result_at(level, root, ox, oy, pol);
-    let c = 1i64 << (level - 2);
-    let (n, l, x, y) = self.strip(res, level - 1, ox + c, oy + c, min_level);
-    (n, l, x, y)
+    // (the policy places the nodes it is asked about: a root padded to level 63 and above has
+    // its corner outside the coordinates, which the universe keeps from it)
+    let (ox64, oy64) = (i64::try_from(ox).expect("a root within the policy's coordinates"), i64::try_from(oy).expect("a root within the policy's coordinates"));
+    let res = self.result_at(level, root, ox64, oy64, pol);
+    let (x, y) = centre_of(level, ox, oy);
+    self.strip(res, level - 1, x, y, min_level)
   }
 
   /// Advance `(root, level)` at `(ox, oy)` by `2^k` generations through the level-synchronous
   /// recursion; returns the new root, level and position.
-  pub fn step_root_abs(&mut self, mut root: u32, mut level: usize, mut ox: i64, mut oy: i64, min_level: usize) -> (u32, usize, i64, i64) {
+  pub fn step_root_abs(&mut self, root: u32, level: usize, ox: i64, oy: i64, min_level: usize) -> (u32, usize, i64, i64) {
+    let (level, root, ox, oy) = self.padded(root, level, ox, oy, min_level);
+    self.stepping(level, root);
+    let mut q = vec![root];
+    self.solve(level, &mut q);
+    let res = self.result(level, root);
+    let (x, y) = centre_of(level, ox, oy);
+    self.strip(res, level - 1, x, y, min_level)
+  }
+
+  /// The root `(root, level)` at `(ox, oy)` padded for a step of `2^k` (`k` the step's): two rings
+  /// of empty nodes at least, and as many as the step and the floors need. Its corner as wide
+  /// numbers: a root of level 62 padded to 64 has its corner up to 3 x 2^61 cells off its own,
+  /// outside the coordinates where the root's centre lies far from the origin; the result's
+  /// corner, a quarter of the way in, is within them (`MAX_ROOT_LEVEL`).
+  pub(super) fn padded(&mut self, mut root: u32, mut level: usize, ox: i64, oy: i64, min_level: usize) -> (usize, u32, i128, i128) {
+    debug_assert!(level <= MAX_ROOT_LEVEL && self.step_log2 <= MAX_STEP_LOG2, "a root of level {level}, a step of 2^{}: the universe keeps both within its edge", self.step_log2);
+    let (mut ox, mut oy) = (ox as i128, oy as i128);
     let mut pads = 0;
     while pads < 2 || level < self.step_log2 + 3 || level < self.a + 3 || level < min_level + 1 {
-      let sh = 1i64 << (level - 1);
+      let sh = 1i128 << (level - 1);
       ox -= sh;
       oy -= sh;
       root = self.pushroot(root, level);
       level += 1;
       pads += 1;
     }
-    self.stepping(level, root);
-    let mut q = vec![root];
-    self.solve(level, &mut q);
-    let res = self.result(level, root);
-    let c = 1i64 << (level - 2);
-    self.strip(res, level - 1, ox + c, oy + c, min_level)
+    (level, root, ox, oy)
   }
 
   /// Strip empty borders down to `min_level` (and `a + 2`), keeping track of the position.
@@ -2363,7 +2404,7 @@ impl Engine {
   #[allow(clippy::too_many_arguments)]
   pub fn read_rect(&self, id: u32, l: usize, nx: i64, ny: i64, x0: i64, y0: i64, w: usize, h: usize, out: &mut [u8]) {
     let side = 1i64 << l;
-    if nx >= x0 + w as i64 || ny >= y0 + h as i64 || nx + side <= x0 || ny + side <= y0 || self.is_empty(l, id) {
+    if nx >= x0.saturating_add(w as i64) || ny >= y0.saturating_add(h as i64) || nx + side <= x0 || ny + side <= y0 || self.is_empty(l, id) {
       return;
     }
     if l == self.a {
@@ -2371,11 +2412,11 @@ impl Engine {
       let s = self.geom.side;
       let planes = self.geom.planes as usize;
       let words = self.tile_words(id);
-      let (xa, xb) = (x0.max(nx), (x0 + w as i64).min(nx + s as i64));
+      let (xa, xb) = (x0.max(nx), (x0.saturating_add(w as i64)).min(nx + s as i64));
       let mut row = [0u8; 64];
       for yy in 0..s {
         let ay = ny + yy as i64;
-        if ay < y0 || ay >= y0 + h as i64 {
+        if ay < y0 || ay >= y0.saturating_add(h as i64) {
           continue;
         }
         let mut p = [0u64; 8];
@@ -2412,11 +2453,11 @@ impl Engine {
     if w == 0 || h == 0 {
       return;
     }
-    self.coverage_at(id, l, nx, ny, bx0, by0, lb, w, h, out);
+    self.coverage_at(id, l, nx, ny, bx0, by0, lb, w, h, out, &mut FxHashMap::default());
   }
 
   #[allow(clippy::too_many_arguments)]
-  fn coverage_at(&self, id: u32, l: usize, nx: i64, ny: i64, bx0: i64, by0: i64, lb: usize, w: usize, h: usize, out: &mut [u32]) {
+  fn coverage_at(&self, id: u32, l: usize, nx: i64, ny: i64, bx0: i64, by0: i64, lb: usize, w: usize, h: usize, out: &mut [u32], split: &mut SplitMemo<u64>) {
     if self.is_empty(l, id) {
       return;
     }
@@ -2435,8 +2476,25 @@ impl Engine {
       out[j * w + i] = out[j * w + i].saturating_add(p);
       return;
     }
+    if l <= lb {
+      // a node across the borders of two or four blocks (a root off the blocks' lattice: every
+      // node smaller than a block is, a universe full of cells all of them): its cells counted on
+      // either side of the borders, which cross every node of its level at the same cell, once a
+      // node
+      let (i0, j0) = (ox >> lb, oy >> lb);
+      let (dx, dy) = ((((i0 + 1) << lb) - ox).min(side) as u64, (((j0 + 1) << lb) - oy).min(side) as u64);
+      let parts = self.split_population(l, id, dx, dy, split);
+      for (k, &n) in parts.iter().enumerate() {
+        let (i, j) = (i0 + (k & 1) as i128, j0 + (k >> 1) as i128);
+        if n > 0 && i >= 0 && j >= 0 && (i as usize) < w && (j as usize) < h {
+          let at = j as usize * w + i as usize;
+          out[at] = out[at].saturating_add(n.min(u32::MAX as u64) as u32);
+        }
+      }
+      return;
+    }
     if l == self.a {
-      // blocks smaller than the base tile, or a tile across blocks: its cells
+      // blocks smaller than the base tile: its cells
       self.for_each_tile_cell(id, nx, ny, &mut |x, y, _| {
         let (i, j) = ((x as i128 - vx0) >> lb, (y as i128 - vy0) >> lb);
         if i >= 0 && j >= 0 && (i as usize) < w && (j as usize) < h {
@@ -2447,10 +2505,80 @@ impl Engine {
     }
     let ch = self.ch(l, id);
     let hs = 1i64 << (l - 1);
-    self.coverage_at(ch[0], l - 1, nx, ny, bx0, by0, lb, w, h, out);
-    self.coverage_at(ch[1], l - 1, nx + hs, ny, bx0, by0, lb, w, h, out);
-    self.coverage_at(ch[2], l - 1, nx, ny + hs, bx0, by0, lb, w, h, out);
-    self.coverage_at(ch[3], l - 1, nx + hs, ny + hs, bx0, by0, lb, w, h, out);
+    self.coverage_at(ch[0], l - 1, nx, ny, bx0, by0, lb, w, h, out, split);
+    self.coverage_at(ch[1], l - 1, nx + hs, ny, bx0, by0, lb, w, h, out, split);
+    self.coverage_at(ch[2], l - 1, nx, ny + hs, bx0, by0, lb, w, h, out, split);
+    self.coverage_at(ch[3], l - 1, nx + hs, ny + hs, bx0, by0, lb, w, h, out, split);
+  }
+
+  /// The live cells of node `(l, id)` on either side of a vertical border `dx` cells in and a
+  /// horizontal one `dy` cells down (each `0 ..= 2^l`): left top, right top, left bottom, right
+  /// bottom; saturating. Memoized by node and borders: the nodes it descends into are those the
+  /// borders cross.
+  fn split_population(&self, l: usize, id: u32, dx: u64, dy: u64, memo: &mut SplitMemo<u64>) -> [u64; 4] {
+    let side = 1u64 << l;
+    if self.is_empty(l, id) {
+      return [0; 4];
+    }
+    if (dx == 0 || dx == side) && (dy == 0 || dy == side) {
+      let mut out = [0; 4];
+      out[(dx == 0) as usize | ((dy == 0) as usize) << 1] = self.population(l, id);
+      return out;
+    }
+    if let Some(&v) = memo.get(&(l, id, dx, dy)) {
+      return v;
+    }
+    let mut out = [0u64; 4];
+    if l == self.a {
+      self.for_each_tile_cell(id, 0, 0, &mut |x, y, _| out[(x as u64 >= dx) as usize | ((y as u64 >= dy) as usize) << 1] += 1);
+    } else {
+      let h = side / 2;
+      for (q, c) in self.ch(l, id).into_iter().enumerate() {
+        let (cx, cy) = ((q & 1) as u64 * h, (q >> 1) as u64 * h);
+        let p = self.split_population(l - 1, c, dx.saturating_sub(cx).min(h), dy.saturating_sub(cy).min(h), memo);
+        for (o, v) in out.iter_mut().zip(p) {
+          *o = o.saturating_add(v);
+        }
+      }
+    }
+    memo.insert((l, id, dx, dy), out);
+    out
+  }
+
+  /// [`Engine::split_population`] with the sums of the cells' colours in `pal`.
+  #[allow(clippy::too_many_arguments)]
+  fn split_colours(&self, l: usize, id: u32, dx: u64, dy: u64, pal: &Palette, colours: &mut FxHashMap<u64, [f32; 3]>, memo: &mut SplitMemo<(u64, [f32; 3])>) -> [(u64, [f32; 3]); 4] {
+    let side = 1u64 << l;
+    if self.is_empty(l, id) {
+      return [(0, [0.0; 3]); 4];
+    }
+    if (dx == 0 || dx == side) && (dy == 0 || dy == side) {
+      let mut out = [(0, [0.0; 3]); 4];
+      out[(dx == 0) as usize | ((dy == 0) as usize) << 1] = (self.population(l, id), self.node_colour(l, id, pal, colours));
+      return out;
+    }
+    if let Some(&v) = memo.get(&(l, id, dx, dy)) {
+      return v;
+    }
+    let mut out = [(0u64, [0f32; 3]); 4];
+    if l == self.a {
+      self.for_each_tile_cell(id, 0, 0, &mut |x, y, st| {
+        let o = &mut out[(x as u64 >= dx) as usize | ((y as u64 >= dy) as usize) << 1];
+        let c = pal.of(st);
+        *o = (o.0 + 1, [o.1[0] + c[0], o.1[1] + c[1], o.1[2] + c[2]]);
+      });
+    } else {
+      let h = side / 2;
+      for (q, c) in self.ch(l, id).into_iter().enumerate() {
+        let (cx, cy) = ((q & 1) as u64 * h, (q >> 1) as u64 * h);
+        let p = self.split_colours(l - 1, c, dx.saturating_sub(cx).min(h), dy.saturating_sub(cy).min(h), pal, colours, memo);
+        for (o, v) in out.iter_mut().zip(p) {
+          *o = (o.0.saturating_add(v.0), [o.1[0] + v.1[0], o.1[1] + v.1[1], o.1[2] + v.1[2]]);
+        }
+      }
+    }
+    memo.insert((l, id, dx, dy), out);
+    out
   }
 
   /// [`Engine::coverage`] with colours: per block, the live cells and the sum of their colours in
@@ -2467,12 +2595,12 @@ impl Engine {
       memo = ColourMemo { pal: Some(pal.clone()), nodes: FxHashMap::default() };
     }
     let view = Blocks { bx0, by0, lb, w: out.nx(), h };
-    self.colours_at(id, l, nx, ny, &view, pal, &mut memo.nodes, out);
+    self.colours_at(id, l, nx, ny, &view, pal, &mut memo.nodes, out, &mut FxHashMap::default());
     self.colour_memo = memo;
   }
 
   #[allow(clippy::too_many_arguments)]
-  fn colours_at(&self, id: u32, l: usize, nx: i64, ny: i64, v: &Blocks, pal: &Palette, memo: &mut FxHashMap<u64, [f32; 3]>, out: &mut Sums) {
+  fn colours_at(&self, id: u32, l: usize, nx: i64, ny: i64, v: &Blocks, pal: &Palette, memo: &mut FxHashMap<u64, [f32; 3]>, out: &mut Sums, split: &mut SplitMemo<(u64, [f32; 3])>) {
     if self.is_empty(l, id) {
       return;
     }
@@ -2491,6 +2619,19 @@ impl Engine {
       let p = self.population(l, id).min(u32::MAX as u64) as u32;
       let c = self.node_colour(l, id, pal, memo);
       out.add(j * w + i, p, c);
+      return;
+    }
+    if l <= lb {
+      // a node across the borders of blocks: as in `coverage_at`
+      let (i0, j0) = (ox >> lb, oy >> lb);
+      let (dx, dy) = ((((i0 + 1) << lb) - ox).min(side) as u64, (((j0 + 1) << lb) - oy).min(side) as u64);
+      let parts = self.split_colours(l, id, dx, dy, pal, memo, split);
+      for (k, &(n, c)) in parts.iter().enumerate() {
+        let (i, j) = (i0 + (k & 1) as i128, j0 + (k >> 1) as i128);
+        if n > 0 && i >= 0 && j >= 0 && (i as usize) < w && (j as usize) < h {
+          out.add(j as usize * w + i as usize, n.min(u32::MAX as u64) as u32, c);
+        }
+      }
       return;
     }
     if l == self.a {
@@ -2527,10 +2668,10 @@ impl Engine {
     }
     let ch = self.ch(l, id);
     let hs = 1i64 << (l - 1);
-    self.colours_at(ch[0], l - 1, nx, ny, v, pal, memo, out);
-    self.colours_at(ch[1], l - 1, nx + hs, ny, v, pal, memo, out);
-    self.colours_at(ch[2], l - 1, nx, ny + hs, v, pal, memo, out);
-    self.colours_at(ch[3], l - 1, nx + hs, ny + hs, v, pal, memo, out);
+    self.colours_at(ch[0], l - 1, nx, ny, v, pal, memo, out, split);
+    self.colours_at(ch[1], l - 1, nx + hs, ny, v, pal, memo, out, split);
+    self.colours_at(ch[2], l - 1, nx, ny + hs, v, pal, memo, out, split);
+    self.colours_at(ch[3], l - 1, nx + hs, ny + hs, v, pal, memo, out, split);
   }
 
   /// The sum of the colours of node `(l, id)`'s cells in `pal`, memoized by node.

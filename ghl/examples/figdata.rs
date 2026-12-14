@@ -620,7 +620,7 @@ fn candidates(out: &std::path::Path) {
     if let Some((g, p)) = known {
       let mut v = host();
       v.step(g);
-      if v.stats().population != p {
+      if v.stats().population != p as u128 {
         eprintln!("candidate {name}: population {} at generation {g}, not {p}: not the pattern of that name", v.stats().population);
         continue;
       }

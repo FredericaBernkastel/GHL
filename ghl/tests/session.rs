@@ -288,7 +288,9 @@ fn a_session_shows_the_universe_it_drives() {
     std::thread::sleep(Duration::from_millis(100));
     s.pause();
     let f = settled(&s);
-    assert!(reached > 0 && f.generation > reached, "{name}: it ran at full speed ({reached}) and in strides ({})", f.generation);
+    // (a soup whose ash is left with gliders leaps to the end of the count in a few steps of the
+    // recursion, and stands there)
+    assert!(reached > 0 && (f.generation > reached || f.generation == ghl::END), "{name}: it ran at full speed ({reached}) and in strides ({})", f.generation);
     check(&f, &mut reference, &format!("{name}: after a run at two speeds"));
     // a zoomed-out view of the same state: live cells per block
     s.set_view(View { x: -8, y: -8, w: 60, h: 50, level: 3 });
@@ -620,7 +622,7 @@ fn a_custom_overlay_carries_data() {
   #[derive(Debug, PartialEq)]
   struct Probe {
     generation: u64,
-    population: u64,
+    population: u128,
   }
   let rule = Rule::named("B3/S23").unwrap();
   let g = soup(200, 200, 2, 35, 73);

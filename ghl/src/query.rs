@@ -18,13 +18,15 @@ impl Rect {
   }
   /// The rectangle `[x0, x1) x [y0, y1)`.
   pub fn from_corners(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
-    Rect { x: x0, y: y0, w: (x1 - x0).max(0) as u64, h: (y1 - y0).max(0) as u64 }
+    Rect { x: x0, y: y0, w: (x1 as i128 - x0 as i128).max(0) as u64, h: (y1 as i128 - y0 as i128).max(0) as u64 }
   }
+  /// One past the right edge (`i64::MAX` for a rectangle that reaches past the coordinates).
   pub fn x1(&self) -> i64 {
-    self.x + self.w as i64
+    (self.x as i128 + self.w as i128).min(i64::MAX as i128) as i64
   }
+  /// One past the bottom edge (`i64::MAX` for a rectangle that reaches past the coordinates).
   pub fn y1(&self) -> i64 {
-    self.y + self.h as i64
+    (self.y as i128 + self.h as i128).min(i64::MAX as i128) as i64
   }
   /// Cells in the rectangle, `u64::MAX` for one of more.
   pub fn area(&self) -> u64 {
@@ -49,7 +51,7 @@ impl Rect {
     Rect::from_corners(self.x.min(o.x), self.y.min(o.y), self.x1().max(o.x1()), self.y1().max(o.y1()))
   }
   /// The tiles of side `2^level` (on the absolute lattice) that the rectangle touches: their
-  /// columns and rows, `(tx0, ty0, nx, ny)`.
+  /// columns and rows, `(tx0, ty0, nx, ny)`. (A map of them holds [`TILES_MOST`] at most.)
   pub fn tiles(&self, level: u32) -> (i64, i64, usize, usize) {
     let s = 1i64 << level;
     let (tx0, ty0) = (self.x.div_euclid(s), self.y.div_euclid(s));
@@ -57,15 +59,27 @@ impl Rect {
     if self.is_empty() {
       return (tx0, ty0, 0, 0);
     }
-    (tx0, ty0, (tx1 - tx0) as usize, (ty1 - ty0) as usize)
+    (tx0, ty0, (tx1 as i128 - tx0 as i128) as usize, (ty1 as i128 - ty0 as i128) as usize)
   }
+}
+
+/// The most tiles a map of tiles holds (the nodes' IDs, the sweep's outcomes): a rectangle that
+/// touches more, a view of the universe far zoomed out, gets an empty map, which a front end says
+/// is too many to mark. Its cost stays that of a million tiles at any scale.
+pub const TILES_MOST: usize = 1 << 20;
+
+/// Whether a map of the tiles of side `2^level` that `rect` touches holds them ([`TILES_MOST`]).
+pub(crate) fn tiles_fit(rect: &Rect, level: u32) -> bool {
+  let (_, _, nx, ny) = rect.tiles(level);
+  nx.saturating_mul(ny) <= TILES_MOST
 }
 
 /// One tile of a zoomed-out view: its live cells and the mean colour of its cells (dead cells in
 /// the colour of state 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct TileSummary {
-  pub population: u64,
+  /// up to 2^124 for a tile of side 2^62
+  pub population: u128,
   pub color: [u8; 3],
 }
 
@@ -216,6 +230,13 @@ pub struct StepReport {
   pub by_engine: Vec<(EngineKind, EngineTime)>,
   /// the call ended before it had run what it was asked for, on an [`crate::Interrupt`]
   pub interrupted: bool,
+  /// the call ran fewer generations than it was asked for, and stopped at the universe's edge: a
+  /// live cell stands on its outermost cells, and the next generation could take it out
+  /// ([`crate::Universe::edge`]). Calls run nothing more until an edit takes it back.
+  pub edge: bool,
+  /// the call ran fewer generations than it was asked for, and stopped at the end of the count,
+  /// generation 2^62 ([`crate::END`]): calls run nothing more (a rewind goes back from there)
+  pub end: bool,
   /// the call's time went to the memo, and what it ran (nothing, mostly) is all it could: a turn of
   /// a reclaim in parts, or a stride given up at its deadline, which the next call takes up again
   /// from what it memoized. A session shows a frame all the same ([`crate::live::Session`]): the
@@ -235,12 +256,23 @@ impl StepReport {
   pub fn gens_per_s(&self) -> f64 {
     self.generations as f64 / self.wall.as_secs_f64().max(1e-12)
   }
+  /// The report of a later run of the same call added to this one (its generations are its
+  /// engines').
+  pub(crate) fn then(&mut self, r: StepReport) {
+    for (e, et) in r.by_engine {
+      self.add(e, et.generations, et.cell_updates, et.wall);
+    }
+    self.generation = r.generation;
+    self.wall += r.wall;
+    self.epochs += r.epochs;
+    self.held |= r.held;
+  }
   pub(crate) fn add(&mut self, e: EngineKind, gens: u64, cu: f64, wall: std::time::Duration) {
-    self.generations += gens;
+    self.generations = self.generations.saturating_add(gens);
     self.cell_updates += cu;
     match self.by_engine.iter_mut().find(|x| x.0 == e) {
       Some(x) => {
-        x.1.generations += gens;
+        x.1.generations = x.1.generations.saturating_add(gens);
         x.1.cell_updates += cu;
         x.1.wall += wall;
       }
@@ -303,7 +335,7 @@ pub struct Flight {
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
   pub generation: u64,
-  pub population: u64,
+  pub population: u128,
   pub engine: Option<EngineKind>,
   /// generations, cell-updates and time per engine since the universe was made
   pub engines: Vec<(EngineKind, EngineTime)>,

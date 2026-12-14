@@ -317,6 +317,10 @@ pub(crate) fn trace_ms() -> f64 {
 /// ([`Universe::step_for`]): more than any run reaches.
 const UNENDING: u64 = u64::MAX >> 2;
 
+/// The end of the count: generation 2^62. A run stops there ([`StepReport::end`]); no call runs
+/// past it.
+pub const END: u64 = 1 << 62;
+
 
 /// The last host step, as recorded (waves and the windows of every brute-force wave).
 #[derive(Clone, Debug)]
@@ -394,6 +398,11 @@ pub struct Core {
   paced_step: bool,
   /// the bounding box's cells, for the cell-updates of the reports: `(root, level, epoch, cells)`
   bbox_cache: (u32, usize, u64, f64),
+  /// how far the universe may run with every cell within its edge ([`Core::room`]): from the state
+  /// of generation `.0`, to generation `.1`, within the edge `.2`; reckoned again once a run would
+  /// pass it, the edge moves (a root made again about another centre), after an edit, a load, a
+  /// restore
+  edge_until: Option<(u64, u64, Rect)>,
   /// the states kept for a rewind, by the slot of their handle
   marks: Vec<Option<Mark>>,
   mark_serial: u64,
@@ -428,7 +437,7 @@ pub struct Core {
   reclaim_job: Option<ReclaimJob>,
   held_after_reclaim: u64,
   reclaims_in_parts: u64,
-  sample_pop: std::sync::Mutex<(u64, Option<Instant>)>,
+  sample_pop: std::sync::Mutex<(u128, Option<Instant>)>,
   races: crate::query::Races,
   /// the last races, oldest first ([`Universe::race_records`]), and the races recorded
   race_log: std::collections::VecDeque<crate::query::RaceRecord>,
@@ -632,6 +641,7 @@ impl Universe {
       host_step_cap: 62,
       paced_step: false,
       bbox_cache: (NONE, 0, 0, 0.0),
+      edge_until: None,
       marks: Vec::new(),
       mark_serial: 0,
       interrupt: hub.interrupt.clone(),
@@ -787,6 +797,8 @@ impl Universe {
   // ---- content ------------------------------------------------------------------------------
 
   /// Paste a pattern with its top-left cell at `origin`; its live cells replace those under them.
+  /// `Err` where a live cell of it lies outside the universe's edge ([`Universe::edge`]); nothing
+  /// is pasted then.
   pub fn load(&mut self, pattern: &Pattern, origin: (i64, i64)) -> Result<()> {
     let hub = self.hub.clone();
     let mut c = self.core_mut();
@@ -800,10 +812,18 @@ impl Universe {
   /// Set cells: `((x, y), state)`. An edit costs the cells it sets: where plain cells hold the
   /// state it is made in their tiles (the ones around it are stepped in full for two generations,
   /// no other), else in the quadtree, whose untouched nodes keep their IDs and their results.
+  ///
+  /// A cell outside the universe's edge is left out ([`Universe::edge`]).
   pub fn set_cells(&mut self, cells: &[((i64, i64), u8)]) {
     let hub = self.hub.clone();
     let mut c = self.core_mut();
-    c.edit(cells, &hub);
+    let e = c.edge();
+    if cells.iter().all(|&((x, y), _)| e.contains(x, y)) {
+      c.edit(cells, &hub);
+    } else {
+      let inside: Vec<((i64, i64), u8)> = cells.iter().copied().filter(|&((x, y), _)| e.contains(x, y)).collect();
+      c.edit(&inside, &hub);
+    }
   }
 
   /// Empty the rectangle.
@@ -836,15 +856,36 @@ impl Universe {
   // ---- time -----------------------------------------------------------------------------------
 
   /// Advance exactly `generations` generations, unless the universe's [`Interrupt`] is raised
-  /// meanwhile (the report then says how far it came).
+  /// meanwhile, or a live cell comes to the universe's edge ([`Universe::edge`]): the report then
+  /// says how far it came, and which stopped it.
   pub fn step(&mut self, generations: u64) -> StepReport {
     let hub = self.hub.clone();
     let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let mut c = self.core_mut();
     // (a race per call, held in the call: every engine at home)
     c.race_home();
-    let mut rep = c.run(generations, None, &hub);
-    rep.interrupted = rep.generations < generations;
+    // (as many generations as the edge leaves room for at a time: the room is reckoned again after
+    // each run, from the cells where they then are)
+    // (a call of none, or one at the edge, runs none: the observers' questions are answered all
+    // the same, at its end)
+    let mut rep = StepReport { generation: c.generation, ..Default::default() };
+    let mut left = generations;
+    loop {
+      let room = c.room(left);
+      let r = c.run(room, None, &hub);
+      let ran = r.generations;
+      rep.then(r);
+      left -= ran.min(left);
+      if ran < room {
+        rep.interrupted = true;
+      }
+      if left == 0 || room == 0 || ran < room {
+        break;
+      }
+    }
+    rep.edge = !rep.interrupted && c.stopped_at_edge(generations, rep.generations, rep.generations);
+    rep.end = c.stopped_at_end(generations, rep.generations);
+    rep.interrupted &= !rep.end;
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
     rep.parts = hub.parts.since(&before);
     rep
@@ -871,8 +912,12 @@ impl Universe {
     let t0 = Instant::now();
     let mut left = generations;
     while left > 0 {
-      // powers of two, the largest first
-      let r = c.stride(1u64 << log2_floor(left), &hub);
+      // powers of two, the largest first, as many as the edge leaves room for
+      let room = c.room(left);
+      if room == 0 {
+        break;
+      }
+      let r = c.stride(1u64 << log2_floor(room), &hub);
       for (e, et) in &r.by_engine {
         rep.add(*e, et.generations, et.cell_updates, et.wall);
       }
@@ -884,7 +929,9 @@ impl Universe {
     }
     rep.wall = t0.elapsed();
     rep.generation = c.generation;
-    rep.interrupted = rep.generations < generations;
+    rep.interrupted = rep.generations < generations && c.room(1) > 0;
+    rep.edge = c.stopped_at_edge(generations, rep.generations, rep.generations);
+    rep.end = c.stopped_at_end(generations, rep.generations);
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
     rep.parts = hub.parts.since(&before);
     rep
@@ -925,19 +972,22 @@ impl Universe {
     let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let watch = self.watch.get_or_insert_with(|| Watch::new(hub.interrupt.clone())).clone();
     let mut c = self.core.write().unwrap();
+    let room = c.room(generations);
     #[cfg(target_arch = "x86_64")]
     let rep = if c.cpu_bulk() {
       c.race_tend();
-      c.run_for(budget, generations, &hub, &watch)
+      c.run_for(budget, room, generations >= UNENDING, &hub, &watch)
     } else {
       c.race_home();
-      c.run(generations, Some(budget), &hub)
+      c.run(room, Some(budget), &hub)
     };
     #[cfg(not(target_arch = "x86_64"))]
-    let rep = c.run(generations, Some(budget), &hub);
+    let rep = c.run(room, Some(budget), &hub);
     watch.disarm();
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
     let mut rep = rep;
+    rep.edge = c.stopped_at_edge(generations, room, rep.generations);
+    rep.end = c.stopped_at_end(generations, rep.generations);
     rep.parts = hub.parts.since(&before);
     rep
   }
@@ -1188,7 +1238,20 @@ impl Universe {
     self.core_mut().config.host_memory_limit = bytes.max(16 << 20);
   }
 
-  pub fn population(&self) -> u64 {
+  /// The square the live cells stay within: 2^62 cells a side about the origin, `[-2^61, 2^61)` on
+  /// either axis, as far as the recursion's root, which grows about its own centre, reaches (the
+  /// two are one but for a pattern made far from the origin, a root made again about another
+  /// centre, which take off a side what the root leaves out). A run stops where a live cell
+  /// comes to the edge: a cell moves a cell a generation at most, so a call runs no more
+  /// generations than there are free cells between the live ones and the edge, and at the edge,
+  /// none ([`StepReport::edge`]). An edit or a pattern outside is refused ([`Universe::set_cells`],
+  /// [`Universe::load`]).
+  pub fn edge(&self) -> Rect {
+    self.core.read().unwrap().edge()
+  }
+
+  /// The live cells: up to 2^124 in a universe 2^62 cells a side ([`Universe::edge`]).
+  pub fn population(&self) -> u128 {
     self.ask(false, |c| c.population())
   }
   /// The bounding box of the live cells, `None` for an empty universe.
@@ -1295,7 +1358,7 @@ impl Universe {
   ///
   /// While the recursion flies with the state, the population of its last time home: a count
   /// would bring it home.
-  pub fn population_tracked(&mut self) -> u64 {
+  pub fn population_tracked(&mut self) -> u128 {
     let mut c = self.core_as_is();
     c.settle_gpu();
     if c.flying() {
@@ -1304,7 +1367,7 @@ impl Universe {
     #[cfg(target_arch = "x86_64")]
     if c.tiles_ahead {
       if let Some(t) = c.tiles.as_mut() {
-        return t.population_cached();
+        return t.population_cached() as u128;
       }
     }
     let mut n = c.population();
@@ -1582,6 +1645,89 @@ impl Core {
 
   fn is_empty(&self) -> bool {
     self.host.is_empty(self.root.level, self.root.id)
+  }
+
+  /// The square the live cells stay within ([`Universe::edge`]): 2^62 cells a side about the
+  /// origin, and within the square of the root's highest level about the root's centre, which
+  /// a root grows about (the root as it is when it reaches its least level, where it is
+  /// smaller). The two are one where the root was first made about the origin; where it was made
+  /// about a pattern far from it, the root's square takes off a side what it leaves out.
+  pub(crate) fn edge(&self) -> Rect {
+    let half = 1i64 << (cpu::hl::MAX_ROOT_LEVEL - 1);
+    let (cx, cy) = {
+      let r = self.root;
+      // (a root below its least level grows to it about its corner first: `normalise`)
+      let l = r.level.max(self.min_level());
+      let h = 1i64 << (l - 1);
+      (r.x + h, r.y + h)
+    };
+    let (x0, y0) = ((-half).max(cx - half), (-half).max(cy - half));
+    let (x1, y1) = (half.min(cx + half), half.min(cy + half));
+    Rect::new(x0, y0, (x1 - x0).max(0) as u64, (y1 - y0).max(0) as u64)
+  }
+
+  /// A call asked for `asked` generations, ran `ran` of the `room` its edge left: whether it stopped
+  /// at the edge, a live cell on its outermost cells ([`StepReport::edge`]). (A run cut short by a
+  /// room reckoned for a while is not at the edge: the room is reckoned again.)
+  fn stopped_at_edge(&mut self, asked: u64, room: u64, ran: u64) -> bool {
+    room < asked && ran >= room && self.generation < END && self.edge_room(1) == 0
+  }
+
+  /// A call asked for `asked` generations and ran `ran`: whether it stopped at the end of the count
+  /// ([`StepReport::end`]).
+  fn stopped_at_end(&self, asked: u64, ran: u64) -> bool {
+    ran < asked && self.generation >= END
+  }
+
+  /// Of `n` generations asked for, how many the universe can run: as many as its edge leaves room
+  /// for ([`Core::edge_room`]), and none past the end of the count ([`END`]).
+  pub(crate) fn room(&mut self, n: u64) -> u64 {
+    let end = END.saturating_sub(self.generation);
+    if end == 0 {
+      return 0;
+    }
+    self.edge_room(n.min(end))
+  }
+
+  /// Of `n` generations asked for, how many the universe can run with every live cell still within
+  /// its edge ([`Core::edge`]): a cell moves a cell a generation at most (each neighbourhood
+  /// reaches one cell), so a run of as many generations as there are free cells between the live
+  /// ones and the edge keeps them all within it, and the root within its highest level. At the
+  /// edge, none. Reckoned from the root's square while it is well within the edge, from the live
+  /// cells' box near it (the GPU's or plain cells' box, where they hold the state), and kept as a
+  /// generation to run to until a run reaches it: a call of a run within a time budget asks for
+  /// generations without end, and a recursion in flight across calls is not brought home for it.
+  pub(crate) fn edge_room(&mut self, n: u64) -> u64 {
+    if let Some((from, until, e)) = self.edge_until {
+      if self.generation >= from && until > self.generation && e == self.edge() {
+        return (until - self.generation).min(n);
+      }
+    }
+    let e = self.edge();
+    let free = |b: Rect| -> u64 {
+      let d = [b.x as i128 - e.x as i128, (e.x as i128 + e.w as i128) - (b.x as i128 + b.w as i128), b.y as i128 - e.y as i128, (e.y as i128 + e.h as i128) - (b.y as i128 + b.h as i128)];
+      d.into_iter().min().unwrap().clamp(0, u64::MAX as i128) as u64
+    };
+    #[allow(unused_mut)]
+    let mut host_holds = !self.tiles_ahead;
+    #[cfg(feature = "gpu")]
+    {
+      host_holds &= !self.gpu.as_ref().is_some_and(|g| g.holds_state());
+    }
+    let mut room = None;
+    if host_holds && self.root.level <= cpu::hl::MAX_ROOT_LEVEL {
+      let side = 1u64 << self.root.level;
+      let by_root = free(Rect::new(self.root.x, self.root.y, side, side));
+      // (while the recursion flies with the state, the root of its last time home is the room's
+      // measure, its square alone: its nodes went along, and a box would bring it home. Its run
+      // is reckoned from that generation)
+      if by_root >= n || self.host_out() {
+        room = Some(by_root);
+      }
+    }
+    let room = room.unwrap_or_else(|| self.bounding_box().map_or(u64::MAX, free));
+    self.edge_until = Some((self.generation, self.generation.saturating_add(room), e));
+    room.min(n)
   }
 
   /// Make the host's quadtree hold the state (the GPU's state is read back). Where the GPU's
@@ -1879,6 +2025,7 @@ impl Core {
     self.gave_up_at = None;
     self.census = (NONE, 0, false, 0);
     self.bbox_cache = (NONE, 0, 0, 0.0);
+    self.edge_until = None;
     self.sched.cycles.reset();
     self.sched.racer.reset();
     if let Some(p) = self.policy.as_mut() {
@@ -1928,8 +2075,28 @@ impl Core {
 
   fn load(&mut self, pattern: &Pattern, origin: (i64, i64)) -> Result<()> {
     let states = self.rule.states();
+    // where its cells may lie: a pattern in an empty universe makes the root about itself, one in
+    // another goes into the root that is (`Core::edge`)
+    let room = if self.is_empty() {
+      let half = 1i64 << (cpu::hl::MAX_ROOT_LEVEL - 1);
+      Rect::new(-half, -half, 1 << cpu::hl::MAX_ROOT_LEVEL, 1 << cpu::hl::MAX_ROOT_LEVEL)
+    } else {
+      self.edge()
+    };
+    let outside = |what: &str, (x0, y0, x1, y1): (i128, i128, i128, i128)| -> Result<()> {
+      let (ex0, ey0) = (room.x as i128, room.y as i128);
+      let (ex1, ey1) = (ex0 + room.w as i128, ey0 + room.h as i128);
+      if x0 < ex0 || y0 < ey0 || x1 > ex1 || y1 > ey1 {
+        return Err(Error::Pattern(format!("{what} reaches from ({x0}, {y0}) to ({}, {}), beyond the universe's edge ({ex0}, {ey0}) to ({}, {})", x1 - 1, y1 - 1, ex1 - 1, ey1 - 1)));
+      }
+      Ok(())
+    };
     match pattern {
       Pattern::Cells(g) => {
+        if let Some((x0, y0, x1, y1)) = g.bbox() {
+          let (ox, oy) = (origin.0 as i128, origin.1 as i128);
+          outside("the pattern", (ox + x0 as i128, oy + y0 as i128, ox + x1 as i128, oy + y1 as i128))?;
+        }
         if let Some(&bad) = g.cells.iter().find(|&&c| c as u32 >= states) {
           return Err(Error::Pattern(format!("the pattern has state {bad}, the rule {}", states)));
         }
@@ -1958,11 +2125,36 @@ impl Core {
         if let Some(bad) = list.iter().find(|c| c.1 as u32 >= states) {
           return Err(Error::Pattern(format!("the pattern has state {}, the rule {}", bad.1, states)));
         }
+        let live = list.iter().filter(|c| c.1 != 0).map(|&((x, y), _)| (origin.0 as i128 + x as i128, origin.1 as i128 + y as i128));
+        if let Some(b) = live.fold(None, |b: Option<(i128, i128, i128, i128)>, (x, y)| Some(b.map_or((x, y, x + 1, y + 1), |(x0, y0, x1, y1)| (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1))))) {
+          outside("the pattern", b)?;
+        }
         let cells: Vec<((i64, i64), u8)> = list.iter().map(|&((x, y), s)| ((origin.0 + x, origin.1 + y), s)).collect();
         self.set_cells(&cells);
       }
       Pattern::Macrocell(m) => {
-        let (id, level) = self.host.from_mc(m);
+        let (mut id, mut level) = self.host.from_mc(m);
+        // a root above the highest one that holds its cells in one quadrant is that quadrant
+        let (mut ox, mut oy) = (origin.0 as i128, origin.1 as i128);
+        while level > cpu::hl::MAX_ROOT_LEVEL {
+          let ch = self.host.ch(level, id);
+          let live: Vec<usize> = (0..4).filter(|&i| !self.host.is_empty(level - 1, ch[i])).collect();
+          match live[..] {
+            [] => return Ok(()),
+            [i] => {
+              let h = 1i128 << (level - 1);
+              ox += (i & 1) as i128 * h;
+              oy += (i >> 1) as i128 * h;
+              (id, level) = (ch[i], level - 1);
+            }
+            _ => return Err(Error::Pattern(format!("the macrocell is wider than the universe: 2^{level} cells a side, the universe 2^{}", cpu::hl::MAX_ROOT_LEVEL))),
+          }
+        }
+        let Some((x0, y0, x1, y1)) = self.host.bbox(id, level, 0, 0) else {
+          return Ok(());
+        };
+        outside("the macrocell", (ox + x0 as i128, oy + y0 as i128, ox + x1 as i128, oy + y1 as i128))?;
+        let origin = (i64::try_from(ox).expect("within the edge"), i64::try_from(oy).expect("within the edge"));
         let al = 1i64 << self.config.align_log2;
         if self.is_empty() && origin.0 % al == 0 && origin.1 % al == 0 {
           self.root = self.normalise(Root { id, level, x: origin.0, y: origin.1 });
@@ -2215,13 +2407,13 @@ impl Core {
     let k = if with_policy {
       self.sched.step.step_log2
     } else if free_step || paced {
-      self.host_step_cap.min(62)
+      self.host_step_cap.min(cpu::hl::MAX_STEP_LOG2 as u32)
     } else if self.bulk && self.config.host_step_log2.is_none() {
       self.sched.host_step_log2.max(10)
     } else {
       self.sched.host_step_log2
     };
-    let mut k = k.min(log2_floor(left)) as usize;
+    let mut k = (k.min(log2_floor(left)) as usize).min(cpu::hl::MAX_STEP_LOG2);
     let mut gens = 1u64 << k;
     let mut mem_limit = self.config.host_memory_limit;
     self.host.set_step(k);
@@ -2236,7 +2428,9 @@ impl Core {
     let r = self.root;
     let min_level = self.min_level();
     let mut nonempty: FxHashSet<(i64, i64)> = Default::default();
-    let (id, level, x, y) = match self.policy.as_mut() {
+    // (the policy places the nodes it is asked about: a root it pads past level 62 has corners
+    // outside the coordinates, and goes through the uniform recursion)
+    let (id, level, x, y) = match self.policy.as_mut().filter(|_| r.level + 2 <= cpu::hl::MAX_ROOT_LEVEL) {
       Some(p) => {
         let rl = p.rl;
         let mut cells = Vec::new();
@@ -2550,7 +2744,8 @@ impl Core {
     self.epoch += 1;
     match self.totals.iter_mut().find(|x| x.0 == e) {
       Some(x) => {
-        x.1.generations += gens;
+        // (saturating: a universe run to the end of the count and back again counts past 2^64)
+        x.1.generations = x.1.generations.saturating_add(gens);
         x.1.cell_updates += cu;
         x.1.wall += wall;
       }
@@ -2631,7 +2826,7 @@ impl Core {
   /// The population a sample carries. Counted for every step; in a run of strides, which
   /// publishes a sample per stride, counted four times a second at most where a count costs the
   /// state's size or a trip to the GPU (plain cells, the GPU's grid), and the last count else.
-  fn sample_population(&self) -> u64 {
+  fn sample_population(&self) -> u128 {
     #[allow(unused_mut)]
     let mut costly = self.tiles_ahead;
     #[cfg(feature = "gpu")]
@@ -2664,22 +2859,22 @@ impl Core {
 
   // ---- queries --------------------------------------------------------------------------------
 
-  pub(crate) fn population(&self) -> u64 {
+  pub(crate) fn population(&self) -> u128 {
     #[cfg(target_arch = "x86_64")]
     if self.tiles_ahead {
       return match (&self.tiles, &self.sparse) {
         (Some(t), _) => t.population(),
         (None, Some(e)) => e.population(),
         (None, None) => 0,
-      };
+      } as u128;
     }
     #[cfg(feature = "gpu")]
     if let Some(g) = self.gpu.as_ref() {
       if g.holds_state() {
-        return g.population();
+        return g.population() as u128;
       }
     }
-    self.host.population(self.root.level, self.root.id)
+    self.host.population_exact(self.root.level, self.root.id)
   }
 
   pub(crate) fn bounding_box(&self) -> Option<Rect> {
@@ -2984,16 +3179,17 @@ impl Core {
     let s = 1i64 << level;
     let view = self.host_view();
     let (e, r) = (view.engine(), view.root());
-    let mut memo: rustc_hash::FxHashMap<(usize, u32), (u64, [u64; 3])> = Default::default();
+    let mut memo: rustc_hash::FxHashMap<(usize, u32), (u128, [u128; 3])> = Default::default();
     let dead = palette.first().copied().unwrap_or([0, 0, 0]);
+    // (in u128: a tile of side 2^62 has 2^124 cells)
+    let cells = 1u128 << (2 * level);
     for j in 0..ny {
       for i in 0..nx {
         let (x, y) = ((tx0 + i as i64) * s, (ty0 + j as i64) * s);
         let (pop, sum) = sum_rect(e, r, x, y, s, &palette, &mut memo);
-        let cells = (s * s) as u64;
         let mut color = [0u8; 3];
         for ch in 0..3 {
-          let total = sum[ch] + (cells - pop) * dead[ch] as u64;
+          let total = sum[ch] + (cells - pop) * dead[ch] as u128;
           color[ch] = ((total + cells / 2) / cells) as u8;
         }
         out[j * nx + i] = TileSummary { population: pop, color };
@@ -3049,6 +3245,9 @@ impl Core {
         }
       }
     }
+    if !crate::query::tiles_fit(&rect, level) {
+      return Vec::new();
+    }
     let (tx0, ty0, nx, ny) = rect.tiles(level);
     let mut out = vec![NONE; nx * ny];
     let l = level as usize;
@@ -3097,7 +3296,7 @@ impl Core {
     }
     let lv = self.host.levels.get(l)?;
     let ch = lv.nodes.get(id as usize)?.ch;
-    Some(Tile::Node { level, children: ch, population: self.host.population(l, id) })
+    Some(Tile::Node { level, children: ch, population: self.host.population_exact(l, id) })
   }
 
   /// Per tile of the sweep level touched by `rect`: whether the window of the 2×2 tiles that ends
@@ -3115,6 +3314,9 @@ impl Core {
       }
     }
     let lt = self.sched.sweep.lt as usize;
+    if !crate::query::tiles_fit(&rect, lt as u32) {
+      return (lt as u32, Vec::new());
+    }
     let (tx0, ty0, nx, ny) = rect.tiles(lt as u32);
     let s = 1i64 << lt;
     let z = self.host.empty_ids().get(lt).copied().unwrap_or(NONE);
@@ -3401,7 +3603,7 @@ fn host_run(e: &mut Engine, start: &mut Root, mut left: u64, min_level: usize, c
     if ran > 0 && cancel.is_some_and(|c| c.load(Relaxed)) {
       break;
     }
-    let mut k = log2_floor(left).min(*cap).min(62) as usize;
+    let mut k = log2_floor(left).min(*cap).min(cpu::hl::MAX_STEP_LOG2 as u32) as usize;
     // the times this step did not fit, and the lengths in a row that did not
     let mut tries = 0u32;
     let mut shorter = 0u32;
@@ -4876,8 +5078,8 @@ fn leaf_name(rule: &Rule) -> String {
 }
 
 /// Population and summed palette colours of the live cells in the square `[x, x + s)²`.
-fn sum_rect(e: &Engine, r: Root, x: i64, y: i64, s: i64, palette: &[[u8; 3]], memo: &mut rustc_hash::FxHashMap<(usize, u32), (u64, [u64; 3])>) -> (u64, [u64; 3]) {
-  fn node_sum(e: &Engine, l: usize, id: u32, palette: &[[u8; 3]], memo: &mut rustc_hash::FxHashMap<(usize, u32), (u64, [u64; 3])>) -> (u64, [u64; 3]) {
+fn sum_rect(e: &Engine, r: Root, x: i64, y: i64, s: i64, palette: &[[u8; 3]], memo: &mut rustc_hash::FxHashMap<(usize, u32), (u128, [u128; 3])>) -> (u128, [u128; 3]) {
+  fn node_sum(e: &Engine, l: usize, id: u32, palette: &[[u8; 3]], memo: &mut rustc_hash::FxHashMap<(usize, u32), (u128, [u128; 3])>) -> (u128, [u128; 3]) {
     if e.is_empty(l, id) {
       return (0, [0; 3]);
     }
@@ -4885,17 +5087,17 @@ fn sum_rect(e: &Engine, r: Root, x: i64, y: i64, s: i64, palette: &[[u8; 3]], me
       return v;
     }
     let v = if l == e.a {
-      let (mut pop, mut sum) = (0u64, [0u64; 3]);
+      let (mut pop, mut sum) = (0u128, [0u128; 3]);
       e.for_each_tile_cell(id, 0, 0, &mut |_, _, st| {
         pop += 1;
         let c = palette.get(st as usize).copied().unwrap_or([255, 0, 255]);
         for i in 0..3 {
-          sum[i] += c[i] as u64;
+          sum[i] += c[i] as u128;
         }
       });
       (pop, sum)
     } else {
-      let mut acc = (0u64, [0u64; 3]);
+      let mut acc = (0u128, [0u128; 3]);
       for c in e.ch(l, id) {
         let (p, s) = node_sum(e, l - 1, c, palette, memo);
         acc.0 += p;
@@ -4924,19 +5126,19 @@ fn sum_rect(e: &Engine, r: Root, x: i64, y: i64, s: i64, palette: &[[u8; 3]], me
     }
     return node_sum(e, lvl, id, palette, memo);
   }
-  let (w, h) = (s as usize, s as usize);
-  if w * h > 1 << 24 {
+  if s > 1 << 12 {
     return (0, [0; 3]);
   }
+  let (w, h) = (s as usize, s as usize);
   let mut cells = vec![0u8; w * h];
   e.read_rect(r.id, r.level, r.x, r.y, x, y, w, h, &mut cells);
-  let (mut pop, mut sum) = (0u64, [0u64; 3]);
+  let (mut pop, mut sum) = (0u128, [0u128; 3]);
   for &st in &cells {
     if st != 0 {
       pop += 1;
       let c = palette.get(st as usize).copied().unwrap_or([255, 0, 255]);
       for i in 0..3 {
-        sum[i] += c[i] as u64;
+        sum[i] += c[i] as u128;
       }
     }
   }
