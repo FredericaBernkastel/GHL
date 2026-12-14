@@ -140,10 +140,16 @@ impl App {
         return false;
       }
     };
-    let saved = self.session.read(|u| {
+    let saved = match self.session.try_read(|u| {
       let mut out = Vec::new();
       u.save(ghl::Format::Macrocell, &mut out).map(|_| out)
-    });
+    }) {
+      Ok(s) => s,
+      Err(e) => {
+        self.session_stopped(&e.0);
+        return false;
+      }
+    };
     let pattern =
       match saved.map_err(|e| e.to_string()).and_then(|b| String::from_utf8(b).map_err(|e| e.to_string())).and_then(|t| ghl::Macrocell::parse(&t).map_err(|e| e.to_string())) {
         Ok(m) => Pattern::Macrocell(m),

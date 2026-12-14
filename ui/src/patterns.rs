@@ -357,7 +357,7 @@ pub fn soup((w, h): (u32, u32), states: u32, seed: u64) -> Grid {
 pub struct Header {
   pub rule: Option<String>,
   pub size: Option<(u64, u64)>,
-  pub population: Option<u64>,
+  pub population: Option<u128>,
 }
 
 /// A file's header, read from its text: the rule, the box and the population (an RLE's cells
@@ -368,7 +368,7 @@ pub fn header(path: &Path) -> Header {
   match kind(path).0 {
     Kind::Rle => {
       let (rule, size) = rle_header(&t);
-      let population = rle_cells(&t).ok().map(|r| r.cells.len() as u64);
+      let population = rle_cells(&t).ok().map(|r| r.cells.len() as u128);
       Header { rule: Some(rule.unwrap_or_else(|| "B3/S23".into())), size, population }
     }
     Kind::Macrocell => {
@@ -382,7 +382,7 @@ pub fn header(path: &Path) -> Header {
 }
 
 /// A macrocell's box and population, from its tree.
-fn mc_facts(m: &Macrocell) -> (Option<(u64, u64)>, Option<u64>) {
+fn mc_facts(m: &Macrocell) -> (Option<(u64, u64)>, Option<u128>) {
   // the box and the population need no rule but one with states enough: Hutton32's 32
   let mut u = match ghl::Universe::new(Rule::named("Hutton32").unwrap(), ghl::Config::cpu()) {
     Ok(u) => u,

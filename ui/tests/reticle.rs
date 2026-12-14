@@ -131,6 +131,33 @@ fn the_cell_cursor_frames_its_cell_and_its_word_marks_both_rulers_and_goes_with_
 
 /// spec: view.cursor
 #[test]
+fn at_sixty_four_pixels_a_cell_the_reticle_rings_the_cell_and_crosses_none_of_it() {
+  let (mut h, rs) = far(4096, 4096);
+  h.state_mut().app.apply(Command::value("view.scale", "64 px"));
+  let s = h.state().app.scale as f64;
+  let img = shot(&mut h, &rs);
+  let (cx, cy, c) = cell_px(&h);
+  assert_eq!(c, 64.0, "guard: 64 pixels a cell");
+  // nothing of it inside the cell, short of the frame and the lattice at the cell's edges (the
+  // drawing's rings, 24 to 46 points across, lay inside a cell this large)
+  let inner = (c / 2.0 - 4.0 * s) as i64;
+  let inside = (-inner..=inner).flat_map(|dy| (-inner..=inner).map(move |dx| (dx, dy))).filter(|&(dx, dy)| accent(px(&img, cx + dx as f64, cy + dy as f64))).count();
+  assert_eq!(inside, 0, "no mark of the reticle inside the cell");
+  // and its rings about the cell, past its corners
+  let (r0, r1) = (c / 2.0 * std::f64::consts::SQRT_2 + 4.0 * s, c / 2.0 * std::f64::consts::SQRT_2 + 60.0 * s);
+  let r = r1 as i64;
+  let ring = (-r..=r)
+    .flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)))
+    .filter(|&(dx, dy)| {
+      let d = ((dx * dx + dy * dy) as f64).sqrt();
+      (r0..=r1).contains(&d) && (dx.abs() as f64 > c / 2.0 + 6.0 * s || dy.abs() as f64 > c / 2.0 + 6.0 * s) && accent(px(&img, cx + dx as f64, cy + dy as f64))
+    })
+    .count();
+  assert!(ring >= 200, "the rings about the cell: {ring} pixels of them");
+}
+
+/// spec: view.cursor
+#[test]
 fn the_reticle_about_the_cursor_turns_with_the_clock_and_comes_round_again() {
   let at = |turn: f32| {
     let d = Dynamic { cursor: Some(CursorMark { cell: [1000.0, 600.0, 5.0, 5.0], word: [1000.0, 600.0, 160.0, 5.0], turn }), ..Default::default() };
@@ -251,4 +278,33 @@ fn the_rulers_number_the_cells_along_the_top_and_the_left_edge_and_go_with_them(
   let a = &h.state().app;
   assert!(a.clean, "guard: the clean view");
   assert!(a.dynamic(&a.session.frame(), &a.session.status()).rulers.is_none(), "the clean view keeps the universe alone, with no rulers");
+}
+
+/// spec: view.edge
+#[test]
+fn past_the_universes_edge_there_is_no_lattice_but_a_faint_hatch() {
+  // the last column of cells, 64 pixels a cell: the universe ends a cell to the right of the
+  // cursor's middle and a half
+  let (mut h, rs) = far((1 << 61) - 1, 0);
+  h.state_mut().app.apply(Command::value("view.scale", "64 px"));
+  let img = shot(&mut h, &rs);
+  let (cx, cy, c) = cell_px(&h);
+  let edge = cx + c / 2.0;
+  // rows clear of the cursor's marks and of the word's frame
+  let rows: Vec<f64> = (0..120).map(|i| cy - 3.0 * c - i as f64).collect();
+  let lit = |p: [u8; 4]| p[0].max(p[1]).max(p[2]) > 8;
+  let line = |x: f64| rows.iter().filter(|&&y| lit(px(&img, x, y))).count() as f64 >= 0.9 * rows.len() as f64;
+  let inside = ((edge - 400.0) as i64..(edge - 4.0) as i64).filter(|&x| line(x as f64)).count();
+  let outside = ((edge + 4.0) as i64..(edge + 400.0) as i64).filter(|&x| line(x as f64)).count();
+  assert!(inside >= 5, "the lattice inside: {inside} lines");
+  assert_eq!(outside, 0, "none past the edge");
+  let (mut n, mut on) = (0, 0);
+  for &y in &rows {
+    for x in (edge + 4.0) as i64..(edge + 400.0) as i64 {
+      n += 1;
+      on += lit(px(&img, x as f64, y)) as usize;
+    }
+  }
+  let share = on as f64 / n as f64;
+  assert!((0.04..0.2).contains(&share), "a faint hatch past it: {share:.3} of its pixels lit");
 }

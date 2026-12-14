@@ -48,7 +48,7 @@ pub struct DrawerLine {
   pub row: DrawerRow,
   pub rule: Option<String>,
   pub size: Option<(u64, u64)>,
-  pub population: Option<u64>,
+  pub population: Option<u128>,
   /// the pattern that is open
   pub current: bool,
 }
@@ -258,6 +258,12 @@ pub const RULER_STEP: f64 = 128.0;
 /// (3·2^40).
 pub fn ruler_label(n: i128, step: i128) -> String {
   let sign = if n < 0 { "\u{2212}" } else { "" };
+  // near the universe's edge, the power and the cells off it: 2^61−14, not 19 digits
+  if step < 1 << 16 {
+    if let Some(t) = values::near_power(n, '\u{2212}') {
+      return t;
+    }
+  }
   if step >= 1 << 16 {
     let e = step.trailing_zeros();
     return match n / step {
@@ -437,7 +443,7 @@ impl App {
       extras.push("following".into());
     }
     if let Some((x, y)) = self.cursor {
-      extras.push(format!("cursor {x},{y}"));
+      extras.push(format!("cursor {},{}", values::coord(x), values::coord(y)));
     }
     if let Some(n) = self.blend_note {
       extras.push(n.to_string());
@@ -696,7 +702,7 @@ impl App {
   /// What the renderer writes at this frame: the readout's numbers from the frame it is drawn
   /// over and the status of that moment.
   pub fn dynamic(&self, frame: &Frame, st: &Status) -> Dynamic {
-    let mut slots = vec![(Slot::Generation, values::group(frame.generation))];
+    let mut slots = vec![(Slot::Generation, values::generation(frame.generation))];
     if let Some(t) = self.doc.tick {
       let since = frame.generation.saturating_sub(st.origin);
       slots.push((Slot::Ticks, format!("{} ticks + {}", values::group(since / t), since % t)));

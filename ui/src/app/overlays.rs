@@ -562,7 +562,7 @@ impl App {
       let level = self.settings.overlays.nodes_level;
       let s = self.session.clone();
       let job = crate::work::Job::spawn("what an overlay of the quadtree costs a frame", move |_| {
-        s.with(move |u| {
+        s.try_with(move |u| {
           let ms = if ov == Ov::Nodes { crate::work::timed(|| u.node_ids(rect, level).len()).1 } else { crate::work::timed(|| u.outcome_tiles(rect).1.len()).1 };
           (ms * 1e3, u.holder())
         })
@@ -602,8 +602,15 @@ impl App {
   pub(super) fn poll_quadtree_cost(&mut self) {
     let Some((ov, j)) = &mut self.probe.quadtree_cost else { return };
     let ov = *ov;
-    let Some((ms, holder)) = j.poll() else { return };
+    let Some(got) = j.poll() else { return };
     self.probe.quadtree_cost = None;
+    let (ms, holder) = match got {
+      Ok(g) => g,
+      Err(e) => {
+        self.session_stopped(&e.0);
+        return;
+      }
+    };
     self.overlays.cost_mut(ov).add_session(ms);
     let frame_ms = self.frame_interval.as_secs_f64() * 1e3;
     if self.session.status().running && ms > frame_ms {

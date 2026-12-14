@@ -228,7 +228,7 @@ pub struct NodeReading {
   pub x: i64,
   pub y: i64,
   pub id: u32,
-  pub population: u64,
+  pub population: u128,
   pub children: [u32; 4],
   /// its result for the step in use, memoized: `None` where the step's level is not its own
   pub memoized: Option<bool>,
@@ -275,10 +275,10 @@ pub struct Probe {
   pub kernels: Option<Kernels>,
   /// when the probe last asked, for which cell and at which generation
   pub asked: Option<Asked>,
-  pub job: Option<crate::work::Job<Read>>,
+  pub job: Option<crate::work::Job<Result<Read, ghl::live::Stopped>>>,
   /// what an overlay of the quadtree (the nodes, the hits) costs a frame while another engine
   /// holds the state, being measured before it is turned on, and who held the state then
-  pub quadtree_cost: Option<(super::overlays::Ov, crate::work::Job<(f64, ghl::EngineKind)>)>,
+  pub quadtree_cost: Option<(super::overlays::Ov, crate::work::Job<Cost>)>,
   /// the engines a run can be held on, as last read, and the read in flight (`probe.engine`)
   pub engines: Option<Engines>,
   pub engines_job: Option<crate::work::Job<Engines>>,
@@ -293,6 +293,9 @@ pub const HOLDABLE: [ghl::EngineKind; 5] = [ghl::EngineKind::Host, ghl::EngineKi
 /// When the probe last asked: the app's time, the cell under the cursor, the generation.
 pub type Asked = (f64, Option<(i64, i64)>, u64);
 /// What a read of the probe brings back: the tile, the node, the engines' memory.
+/// What an overlay of the quadtree costs a frame, in ms, and the engine that held the state; or
+/// that the session's thread had stopped.
+pub type Cost = Result<(f64, ghl::EngineKind), ghl::live::Stopped>;
 pub type Read = (Option<TileReading>, Option<NodeReading>, MemoryReading);
 
 impl std::fmt::Debug for Probe {
@@ -386,16 +389,24 @@ impl App {
   /// to land, so that the run gives nothing up for it.
   pub(super) fn poll_probe(&mut self, now: f64) {
     if let Some(j) = &mut self.probe.job {
-      if let Some((tile, node, mem)) = j.poll() {
-        self.probe.tile = tile;
-        self.probe.node = node;
-        self.probe.memory = Some(mem);
-        self.probe.job = None;
+      match j.poll() {
+        Some(Ok((tile, node, mem))) => {
+          self.probe.tile = tile;
+          self.probe.node = node;
+          self.probe.memory = Some(mem);
+          self.probe.job = None;
+        }
+        Some(Err(e)) => {
+          self.probe.job = None;
+          self.session_stopped(&e.0);
+        }
+        None => {}
       }
       return;
     }
     let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
-    if !(shown(PanelId::Probe) || shown(PanelId::Engines)) {
+    // (a session whose thread stopped answers nothing: the readings stay as they last were)
+    if !(shown(PanelId::Probe) || shown(PanelId::Engines)) || self.stopped.is_some() {
       return;
     }
     let generation = self.session.frame().generation;
@@ -412,7 +423,7 @@ impl App {
     let level = self.settings.overlays.nodes_level;
     let probe = shown(PanelId::Probe);
     self.probe.job = Some(crate::work::Job::spawn("the probe's readings", move |_| {
-      s.read_when_home(move |u| {
+      s.try_read_when_home(move |u| {
         let g = u.generation();
         let gauges = u.gauges();
         let mem = MemoryReading {
@@ -725,7 +736,7 @@ fn read_node(u: &ghl::Universe, x: i64, y: i64, level: u32, g: u64) -> Option<No
   }
   let (children, population) = match o.tile(level, id).wait_timeout(wait).flatten() {
     Some(ghl::inspect::Tile::Node { children, population, .. }) => (children, population),
-    Some(ghl::inspect::Tile::Cells { cells, .. }) => ([ghl::NONE; 4], cells.iter().filter(|&&c| c != 0).count() as u64),
+    Some(ghl::inspect::Tile::Cells { cells, .. }) => ([ghl::NONE; 4], cells.iter().filter(|&&c| c != 0).count() as u128),
     None => ([ghl::NONE; 4], 0),
   };
   let memoized = (children[0] != ghl::NONE).then(|| o.memo_lookup(level, children).wait_timeout(wait).flatten().is_some_and(|e| e.result.is_some()));
@@ -817,7 +828,8 @@ impl App {
     let mut v = Vec::new();
     let mut swatch = None;
     if let Some(((x, y), st)) = self.under_cursor {
-      v.push((Probe(0), format!("{}, {}", values::group_signed(x), values::group_signed(y))));
+      let c = |n: i64| values::near_power(n as i128, '-').unwrap_or_else(|| values::group_signed(n));
+      v.push((Probe(0), format!("{}, {}", c(x), c(y))));
       v.push((Probe(1), st.to_string()));
       v.push((Probe(2), self.state_name(st).unwrap_or_default()));
       let c = super::palette_of(&self.doc.rule)[st as usize];

@@ -405,6 +405,39 @@ fn an_overlay_of_ones_own_is_drawn_like_the_built_in_ones() {
 
 /// spec: frame.engines-stopped
 #[test]
+fn a_command_that_finds_the_thread_stopped_before_the_tick_does_says_so_and_returns() {
+  let failing = BuiltOverlay {
+    name: "Fails at generation 3".into(),
+    f: Arc::new(|u: &mut ghl::Universe, _: &ghl::live::View| {
+      assert!(u.generation() < 3, "a fault of the overlay's own, at generation {}", u.generation());
+      Layer::default()
+    }),
+  };
+  let path = scratch("stopped-early.rle", GLIDER.as_bytes());
+  let mut app = App::new(AppConfig { open: Some(path), engines: ghl::Config::cpu(), settings: settings(), own_overlays: vec![failing], ..Default::default() });
+  app.apply(Command::Overlay(Ov::Built(0)));
+  app.apply(Command::value("run.step-n", "8"));
+  // the thread stops; no tick of the app has seen it yet
+  let t = std::time::Instant::now();
+  while app.session.stopped().is_none() {
+    assert!(t.elapsed() < Duration::from_secs(10), "the thread stops");
+    std::thread::sleep(Duration::from_millis(5));
+  }
+  assert!(app.stopped.is_none(), "guard: the app has not been told");
+  // a fit reads the universe: it finds the thread gone, says so once, and returns (it panicked)
+  app.apply(Command::act("view.fit"));
+  assert!(app.stopped.is_some(), "the stop is known");
+  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  assert!(said.starts_with("The engines stopped: the engines' thread stopped (") && said.contains("a fault of the overlay's own"), "{said}");
+  // and from there on every command that waits for the thread is refused, as when a tick found it
+  app.apply(Command::act("view.fit"));
+  assert!(matches!(&app.message, Some(Message::Refusal(Refusal::Stopped { .. }))));
+  app.tick(app.now + 0.1);
+  assert!(app.long.is_none() && !app.playing);
+}
+
+/// spec: frame.engines-stopped
+#[test]
 fn a_session_whose_thread_stopped_is_said_and_waited_for_by_nothing() {
   // a function of one's own that fails at generation 3, on the session's thread
   let failing = BuiltOverlay {
@@ -509,7 +542,7 @@ fn the_tile_and_the_node_under_the_cursor_are_read_from_their_engines() {
     u.read_region(Rect::new(nx, ny, side, side), &mut c);
     c.iter().filter(|&&s| s != 0).count() as u64
   });
-  assert_eq!(n.population, pop, "the node's population");
+  assert_eq!(n.population, pop as u128, "the node's population");
   assert!(n.children.iter().all(|&c| c != ghl::NONE), "its four children's IDs");
   assert!(n.memoized.is_some(), "whether its result is memoized");
   let lines = app.probe_lines();

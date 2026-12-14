@@ -555,7 +555,8 @@ fn a_quit_leaves_no_stride_in_flight_and_the_kernels_in_the_cache() {
   let mut app = app();
   ch(&mut app, '\\');
   press(&mut app, Key::Space);
-  wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().rate > 1e3).unwrap();
+  // (or at the end of the count, where the counter at full speed comes in about two seconds)
+  wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().rate > 1e3 || a.session.status().end).unwrap();
   let t = Instant::now();
   let settings = app.close();
   assert!(t.elapsed() < Duration::from_millis(500), "the session's thread is joined at once: {:?}", t.elapsed());

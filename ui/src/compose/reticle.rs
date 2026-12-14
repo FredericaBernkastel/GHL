@@ -108,10 +108,19 @@ fn rings() -> [Ring; 3] {
   ]
 }
 
-/// The reticle about `(cx, cy)`, every pixel its rings cross at the share of it they cover.
-fn reticle(out: &mut Vec<Rect4>, cx: f32, cy: f32, turn: f32, size: [u32; 2], ppp: f32) {
+/// How much larger than drawn the reticle is about a cell `cell` device pixels a side: as drawn
+/// while its inner ring clears the cell's corners by 8 points, else as much larger as it takes
+/// (at 64 pixels a cell the drawing's rings would lie inside the cell).
+fn grown(cell: f32, ppp: f32) -> f32 {
+  ((cell * std::f32::consts::FRAC_1_SQRT_2 + 8.0 * ppp) / (24.0 * ppp)).max(1.0)
+}
+
+/// The reticle about `(cx, cy)` (a cell `cell` device pixels a side), every pixel its rings cross
+/// at the share of it they cover.
+fn reticle(out: &mut Vec<Rect4>, cx: f32, cy: f32, cell: f32, turn: f32, size: [u32; 2], ppp: f32) {
   let rings = rings();
-  let reach = (46.0 + 1.0) * ppp + 1.0;
+  let g = grown(cell, ppp);
+  let reach = (46.0 * g + 1.0) * ppp + 1.0;
   let (x0, x1) = ((cx - reach).floor().max(0.0) as i32, ((cx + reach).ceil() as i32).min(size[0] as i32));
   let (y0, y1) = ((cy - reach).floor().max(0.0) as i32, ((cy + reach).ceil() as i32).min(size[1] as i32));
   let tau = std::f32::consts::TAU;
@@ -121,7 +130,7 @@ fn reticle(out: &mut Vec<Rect4>, cx: f32, cy: f32, turn: f32, size: [u32; 2], pp
       let (dx, dy) = (i as f32 + 0.5 - cx, j as f32 + 0.5 - cy);
       let d = (dx * dx + dy * dy).sqrt();
       for (ring, &a) in rings.iter().zip(&turned) {
-        let (r, w) = (ring.r * ppp, ring.width * ppp);
+        let (r, w) = (ring.r * g * ppp, ring.width * ppp);
         let radial = overlap(d - 0.5, d + 0.5, r - w / 2.0, r + w / 2.0);
         if radial <= 0.0 {
           continue;
@@ -199,7 +208,7 @@ fn cursor(out: &mut Vec<Rect4>, m: &CursorMark, on_rulers: bool, size: [u32; 2],
     fill(out, cx - ppp, top, cx + ppp, top + 13.0 * ppp, a);
     fill(out, 0.0, cy - ppp, 13.0 * ppp, cy + ppp, a);
   }
-  reticle(out, cx, cy, m.turn, size, ppp);
+  reticle(out, cx, cy, w.max(h), m.turn, size, ppp);
   // the word framed 3.5 points out at its ends and 4 above and below, a line of a point
   let [wx, wy, ww, wh] = m.word;
   stroke(out, wx - 3.5 * ppp, wy - 4.0 * ppp, wx + ww + 3.5 * ppp, wy + wh + 4.0 * ppp, ppp, a);

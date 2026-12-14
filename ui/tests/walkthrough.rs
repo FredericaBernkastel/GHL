@@ -99,9 +99,13 @@ fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
   ch(&mut app, '\\');
   press(&mut app, Key::Space);
   assert_eq!(app.asked, Asked::Max);
-  let ok = wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().rate > 1e12).is_some();
+  // (the recursion leaps: the counter comes to the end of the count, 2^62, in about two seconds
+  // and pauses there, where the rate may be read last under load)
+  let ok = wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().rate > 1e12 || a.session.status().end).is_some();
   let st = app.session.status();
   assert!(ok, "every frame's time filled with generations: {:.3e} a second", st.rate);
   assert_eq!(st.holder, EngineKind::Host, "on the recursion");
-  assert!(app.readout_words().state.starts_with("playing · max"), "{}", app.readout_words().state);
+  let state = app.readout_words().state;
+  let at_end = st.end && state.starts_with("paused · max");
+  assert!(state.starts_with("playing · max") || at_end, "{state}");
 }

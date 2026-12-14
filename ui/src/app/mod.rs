@@ -444,7 +444,7 @@ pub struct App {
   opening: Option<Opening>,
   scanning: Option<Job<Vec<Folder>>>,
   heading: Option<Job<Headers>>,
-  bbox_job: Option<Job<Watch>>,
+  bbox_job: Option<Job<Result<Watch, ghl::live::Stopped>>>,
   /// the state under the cell cursor, as last read, and of which cell
   pub under_cursor: Option<((i64, i64), u8)>,
   hooks: Hooks,
@@ -502,6 +502,9 @@ pub struct App {
   pub copy: Option<String>,
   /// the session's thread stopped, and the message row has said so (`frame.engines-stopped`)
   pub stopped: Option<String>,
+  /// the generation the run stopped at the universe's edge, once the message row has said so
+  /// (`run.edge`)
+  pub edge: Option<u64>,
 }
 
 /// An action of the key table, and whether this release does it.
@@ -761,6 +764,7 @@ impl App {
       visuals: visuals::Visuals::default(),
       copy: None,
       stopped: None,
+      edge: None,
     };
     app.doc.tick = app.tick_of(&opened.path);
     app.settings.opened(opened.path.clone(), opened.rule.name().to_string());
@@ -820,6 +824,7 @@ impl App {
     self.long = None;
     self.follow = None;
     self.stopped = None;
+    self.edge = None;
     self.started = self.now;
     self.epoch += 1;
     self.gain = 0;
@@ -848,6 +853,22 @@ impl App {
   /// The viewport in device pixels.
   pub fn viewport_px(&self) -> (f64, f64) {
     ((self.size.x * self.scale).round().max(1.0) as f64, (self.size.y * self.scale).round().max(1.0) as f64)
+  }
+
+  /// The session's thread stopped: said once, in the message row, and every command that would
+  /// wait for it refused from here (`App::act`); the last frame stays on screen. Found by the
+  /// status at a tick, or by a call that waited for an answer and got none.
+  pub(crate) fn session_stopped(&mut self, why: &str) {
+    if self.stopped.is_some() {
+      return;
+    }
+    self.stopped = Some(why.to_string());
+    self.playing = false;
+    self.long = None;
+    self.follow = None;
+    // (the screensaver reads the universe as it goes from one entry to the next)
+    self.saver = None;
+    self.refuse(Refusal::Stopped { asked: "The engines stopped".into(), why: why.to_string() });
   }
 
   /// The view as the session takes it, sent.
@@ -1121,10 +1142,7 @@ impl App {
         }
       },
       "run.step-n" => match values::count(text, self.doc.tick) {
-        Ok(n) => {
-          self.step_n(n);
-          true
-        }
+        Ok(n) => self.step_n(n),
         Err(w) => {
           self.refuse(bad(w));
           false
@@ -1246,17 +1264,11 @@ impl App {
       self.follow_step();
     }
     let st = self.session.status();
-    // the session's thread stopped: said once, in the message row, and every command that would
-    // wait for it refused from here (`App::act`); the last frame stays on screen
-    if let (Some(why), None) = (&st.stopped, &self.stopped) {
-      self.stopped = Some(why.clone());
-      self.playing = false;
-      self.long = None;
-      self.follow = None;
-      // (the screensaver reads the universe as it goes from one entry to the next)
-      self.saver = None;
-      self.refuse(Refusal::Stopped { asked: "The engines stopped".into(), why: why.clone() });
+    if let Some(why) = &st.stopped {
+      self.session_stopped(why);
     }
+    self.near_the_end(&st);
+    self.at_the_edge(&st);
     self.note_background(&st, now);
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);

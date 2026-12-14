@@ -1659,7 +1659,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         // the engines and the frames onto the new device, before a frame is drawn from it
         let mut a = sh.app.lock().expect("lock poisoned");
         a.apply(Command::DeviceLost(why.clone()));
-        a.session.settle();
+        let _ = a.session.try_settle();
         if let Some(m) = &a.message {
           eprintln!("ghl-ui: {}", m.text());
         }
@@ -1986,8 +1986,9 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
           let s = sh.app.lock().expect("lock poisoned").session.clone();
           let sh2 = sh.clone();
           std::thread::spawn(move || {
-            let r = s.read(|u| u.stats().reclaims);
-            *sh2.reclaims_from.lock().expect("lock poisoned") = Some(r);
+            if let Ok(r) = s.try_read(|u| u.stats().reclaims) {
+              *sh2.reclaims_from.lock().expect("lock poisoned") = Some(r);
+            }
           });
         }
         if measured_holder.is_some_and(|h| h != holder) {
@@ -2167,7 +2168,7 @@ fn bench_monitor(session: Arc<ghl::live::Session>, sh: Arc<Shared>, from: Instan
       std::thread::sleep(next.saturating_duration_since(Instant::now()));
       next += Duration::from_secs(1);
       let st = session.status();
-      let g = session.read(|u| u.gauges());
+      let Ok(g) = session.try_read(|u| u.gauges()) else { break };
       let t = from.elapsed().as_secs_f64();
       let gpu = match &st.gpu {
         ghl::live::GpuState::None => "none".to_string(),
@@ -2824,8 +2825,10 @@ impl Platform {
     // the reclaims in the measured stretch: the session answers when its stride ends
     let reclaims = {
       let s = sh.app.lock().expect("lock poisoned").session.clone();
-      let end = s.read(|u| u.stats().reclaims);
-      sh.reclaims_from.lock().expect("lock poisoned").map_or_else(|| "unknown".to_string(), |from| end.saturating_sub(from).to_string())
+      match (s.try_read(|u| u.stats().reclaims), *sh.reclaims_from.lock().expect("lock poisoned")) {
+        (Ok(end), Some(from)) => end.saturating_sub(from).to_string(),
+        _ => "unknown".to_string(),
+      }
     };
     d.sort_by(f64::total_cmp);
     let at = |q: f64| d[((d.len() - 1) as f64 * q).round() as usize];
