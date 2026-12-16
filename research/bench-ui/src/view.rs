@@ -85,7 +85,7 @@ fn batch(f: &mut Frame, app: &App) {
   let [head, body, foot] = Layout::vertical([Constraint::Length(3), Constraint::Min(8), Constraint::Length(3)]).areas(f.area());
   header(f, app, head);
   let marks: Vec<&figure::Mark> = app.cases.iter().filter_map(|c| c.mark.as_ref()).collect();
-  let title = format!(" GHL-UI against bgolly: {} of {} cases ", marks.len(), app.cases.len());
+  let title = format!(" GHL-UI against bgolly: {} of {} cases ", marks.len(), app.measurable());
   if app.figure_only {
     figure::render(f, body, &marks, title);
   } else {
@@ -113,8 +113,8 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
     l1,
   );
   f.render_widget(Paragraph::new(Span::styled(format!("{badge} "), style)).alignment(Alignment::Right), right);
-  let n = app.cases.len();
-  let done = app.cases.iter().filter(|c| c.ui_done).count();
+  let n = app.measurable();
+  let done = app.cases.iter().filter(|c| c.ui_done && c.refused.is_none()).count();
   let ratio = if n == 0 { 1.0 } else { done as f64 / n as f64 };
   f.render_widget(
     LineGauge::default()
@@ -239,7 +239,9 @@ mod tests {
         {"id": "c002", "family": "table", "rule": "Codd", "name": "golly/Patterns/Loops/codd.rle", "key": "k2",
          "algos": ["RuleLoader"], "golly_done": ["RuleLoader"], "ui_done": false, "point": null},
         {"id": "c003", "family": "life-like", "rule": "B36/S23", "name": "golly/Patterns/Life-Like/replicator.rle", "key": "k3",
-         "algos": ["HashLife", "QuickLife"], "golly_done": [], "ui_done": false, "point": null}
+         "algos": ["HashLife", "QuickLife"], "golly_done": [], "ui_done": false, "point": null},
+        {"id": "c004", "family": "life-like", "rule": "B3/S23", "name": "golly/Patterns/Life/odd.rle", "key": "k4",
+         "algos": ["HashLife", "QuickLife"], "golly_done": [], "ui_done": false, "point": null, "refused": "Not opened: odd.rle: line 9: no"}
       ]
     });
     let args = Args { label: "t1".into(), seconds: None, memory: None, size: None, display: None, only: None, jobs: 2, check: false, python: "python".into() };
@@ -253,7 +255,7 @@ mod tests {
     let rows: Vec<String> = (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()).collect();
     println!("{}", rows.join("\n"));
     let text = rows.join("\n");
-    for want in ["RUNNING", "patterns 1 of 3 measured, 2 left", "runs 0 of 7", "time left", "bench-ui-test-", "1920x1080 on \\\\.\\DISPLAY2", "Next: 7 runs", "1 of 3 cases", "codd.rle"] {
+    for want in ["RUNNING", "patterns 1 of 3 measured, 2 left", "runs 0 of 7", "time left", "bench-ui-test-", "1920x1080 on \\\\.\\DISPLAY2", "Next: 7 runs", "1 of 3 cases", "codd.rle", "c004 not scheduled"] {
       assert!(text.contains(want), "no {want:?}");
     }
     // the order they start in: c002's kernels and window (its bgolly run is made), then c003's

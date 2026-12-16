@@ -650,6 +650,14 @@ fn universe(opened: &Opened, engines: &Config) -> Result<Universe, Refusal> {
   Ok(u)
 }
 
+/// Whether the window opens the pattern at `path` as its start opens it (the file read, its rule
+/// found, its universe made and the pattern loaded into it), or the refusal it would show
+/// (`ghl-ui --opens`: research/tools/bench_ui.py schedules only what opens).
+pub fn opens(path: &std::path::Path, rule_dirs: &[PathBuf], engines: &Config) -> Result<(), Refusal> {
+  let opened = patterns::open(path, rule_dirs, &crate::work::Progress::default())?;
+  universe(&opened, engines).map(|_| ())
+}
+
 impl App {
   /// The interface at its start: the pattern named, or the default preset, at generation 0,
   /// paused, fitted. Nothing waits for the GPU: the hook attaches it on a thread of its own.
