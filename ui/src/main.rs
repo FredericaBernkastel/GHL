@@ -1,6 +1,6 @@
 //! The program: the window and its threads (the platform), around the interface (`ghl_ui`).
 //!
-//!     ghl-ui [PATTERN] [--fullscreen] [--size WxH] [--measure SECONDS --log PATH]
+//!     ghl-ui [PATTERN] [--fullscreen] [--size WxH] [--display NAME] [--measure SECONDS --log PATH]
 //!            [--settle-at-most SECONDS] [--zoom-plan SECONDS:K,...] [--bench SECONDS]
 //!            [--soup N|WxH] [--one] [--memory MB] [--recursion] [--leave-one] [--frames-highest]
 //!            [--frames-mmcss-priority low|normal|high|critical]
@@ -11,7 +11,14 @@
 //! generation shown, the frames, their longest gap, the longest still, who holds the universe),
 //! a line a second of the session's and the engines' figures (rate, strides, races, memory,
 //! reclaims, the work in the background, the generations and time of each engine), and the time
-//! every power of two of generations was first shown.
+//! every power of two of generations was first shown. Its window shows the readout alone: every
+//! other panel is closed, and the visuals with them, which would ask the engines for their data
+//! between strides (`--panels` and `--overlays` add to that, for a diagnostic run).
+//!
+//! `--size WxH` puts the window wholly on one display, centred: the one `--display` names (by its
+//! name as `ghl-ui --displays` lists the displays, or `primary`), else the primary one. A window
+//! the system places may lie across two displays, and its frames then follow the timing of either.
+//! A timing run says where its window lies (`ghl-ui: placed NAME whole|across`).
 //!
 //! A pattern named opens in place of the default preset. `--measure` is the timing run of the
 //! specification (How it is built and held: the instruments): the universe plays as fast as the

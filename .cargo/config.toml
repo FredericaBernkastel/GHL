@@ -1,0 +1,5 @@
+# `cargo bench-ui [LABEL] [options]`, from the repository's root: bench-ui's whole batch, GHL-UI
+# against bgolly on every pattern GHL supports, under its terminal interface
+# (research/bench-ui/README.md). The runner is a workspace of its own; this builds and starts it.
+[alias]
+bench-ui = "run --release --quiet --manifest-path research/bench-ui/Cargo.toml --"

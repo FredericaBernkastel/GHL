@@ -160,6 +160,9 @@ pub struct Batch {
   pub seconds: u32,
   pub memory: u32,
   pub size: String,
+  /// the display every window of the batch runs on, by its name (none in a batch made before
+  /// batches had one: the primary display)
+  pub display: Option<String>,
   pub only: Option<String>,
   pub created: String,
 }
@@ -204,6 +207,11 @@ pub fn check_args(a: &Args, json: bool) -> Vec<String> {
   if let Some(m) = a.memory {
     v.extend(["--memory".into(), m.to_string()]);
   }
+  for (k, x) in [("--size", &a.size), ("--display", &a.display)] {
+    if let Some(x) = x {
+      v.extend([k.to_string(), x.clone()]);
+    }
+  }
   if json {
     v.push("--json".into());
   }
@@ -212,7 +220,7 @@ pub fn check_args(a: &Args, json: bool) -> Vec<String> {
 
 fn plan_args(a: &Args) -> Vec<String> {
   let mut v: Vec<String> = vec!["plan".into(), "--label".into(), a.label.clone(), "--jobs".into(), a.jobs.to_string()];
-  for (k, x) in [("--seconds", a.seconds.map(|s| s.to_string())), ("--memory", a.memory.map(|m| m.to_string())), ("--size", a.size.clone()), ("--only", a.only.clone())] {
+  for (k, x) in [("--seconds", a.seconds.map(|s| s.to_string())), ("--memory", a.memory.map(|m| m.to_string())), ("--size", a.size.clone()), ("--display", a.display.clone()), ("--only", a.only.clone())] {
     if let Some(x) = x {
       v.extend([k.to_string(), x]);
     }
@@ -311,6 +319,7 @@ impl App {
       seconds: s["seconds"].as_u64().unwrap_or(60) as u32,
       memory: s["memory"].as_u64().unwrap_or(0) as u32,
       size: str_of(s, "size"),
+      display: s["display"].as_str().map(str::to_string),
       only: s["only"].as_str().map(str::to_string),
       created: str_of(&v, "created"),
     };

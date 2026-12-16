@@ -26,6 +26,9 @@ usage, from the repository's root:  cargo bench-ui [LABEL] [options]
   --seconds S     each run's time                     (default 60)        a new batch's settings;
   --memory MB     each program's memory budget        (default 8192)      a batch keeps those it
   --size WxH      the window's size                   (default 1920x1080) was made with
+  --display D     the display every window runs on, wholly: primary (the default), a number
+                  as --check lists the displays, or a name such as \\\\.\\DISPLAY2. A batch keeps
+                  the one it was made with, by name
   --only RE       only the cases whose id, rule or pattern matches RE (a new batch's too)
   --jobs N        runs of bgolly at a time            (default 2)
   --check         check what a batch needs, print it, and exit (1 where something required is missing)
@@ -40,6 +43,7 @@ pub struct Args {
   pub seconds: Option<u32>,
   pub memory: Option<u32>,
   pub size: Option<String>,
+  pub display: Option<String>,
   pub only: Option<String>,
   pub jobs: usize,
   pub check: bool,
@@ -62,6 +66,7 @@ fn parse() -> Result<Option<Args>, String> {
     seconds: None,
     memory: None,
     size: None,
+    display: None,
     only: None,
     jobs: 2,
     check: false,
@@ -84,6 +89,7 @@ fn parse() -> Result<Option<Args>, String> {
         a.size = Some(v);
       }
       "--only" => a.only = Some(value(&mut it, "--only")?),
+      "--display" => a.display = Some(value(&mut it, "--display")?),
       "--python" => a.python = value(&mut it, "--python")?,
       "--check" => a.check = true,
       _ if s.starts_with('-') => return Err(format!("no option {s}")),

@@ -108,7 +108,7 @@ fn header(f: &mut Frame, app: &App, area: Rect) {
       Span::styled(" bench-ui ", Style::new().add_modifier(Modifier::BOLD)),
       Span::styled(b.label.clone(), Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)),
       Span::styled(format!("  {}, made {}", app.batch_path(), b.created.get(..16).unwrap_or(&b.created).replace('T', " ")), DIM),
-      Span::raw(format!("  {} s a run, {} MB, {}{only}", b.seconds, b.memory, b.size)),
+      Span::raw(format!("  {} s a run, {} MB, {} on {}{only}", b.seconds, b.memory, b.size, b.display.as_deref().unwrap_or("the primary display"))),
     ])),
     l1,
   );
@@ -231,7 +231,7 @@ mod tests {
     std::fs::create_dir_all(&dir).unwrap();
     let plan = serde_json::json!({
       "batch": dir, "label": "t1", "created": "2026-12-16T15:40:00+06:00", "zip": null, "warm_done": ["B3/S23"],
-      "settings": {"seconds": 60, "memory": 8192, "size": "1920x1080", "only": null},
+      "settings": {"seconds": 60, "memory": 8192, "size": "1920x1080", "display": "\\\\.\\DISPLAY2", "only": null},
       "cases": [
         {"id": "c001", "family": "life-like", "rule": "B3/S23", "name": "golly/Patterns/Life/gun.rle", "key": "k1",
          "algos": ["HashLife", "QuickLife"], "golly_done": ["HashLife", "QuickLife"], "ui_done": true, "ui_status": "ok",
@@ -242,7 +242,7 @@ mod tests {
          "algos": ["HashLife", "QuickLife"], "golly_done": [], "ui_done": false, "point": null}
       ]
     });
-    let args = Args { label: "t1".into(), seconds: None, memory: None, size: None, only: None, jobs: 2, check: false, python: "python".into() };
+    let args = Args { label: "t1".into(), seconds: None, memory: None, size: None, display: None, only: None, jobs: 2, check: false, python: "python".into() };
     let mut app = App::idle(args, std::env::temp_dir());
     app.load_plan(plan);
     // warm for Codd and B36/S23, the window for c002 and c003, bgolly twice for c003, the end
@@ -253,7 +253,7 @@ mod tests {
     let rows: Vec<String> = (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()).collect();
     println!("{}", rows.join("\n"));
     let text = rows.join("\n");
-    for want in ["RUNNING", "patterns 1 of 3 measured, 2 left", "runs 0 of 7", "time left", "bench-ui-test-", "Next: 7 runs", "1 of 3 cases", "codd.rle"] {
+    for want in ["RUNNING", "patterns 1 of 3 measured, 2 left", "runs 0 of 7", "time left", "bench-ui-test-", "1920x1080 on \\\\.\\DISPLAY2", "Next: 7 runs", "1 of 3 cases", "codd.rle"] {
       assert!(text.contains(want), "no {want:?}");
     }
     // the order they start in: c002's kernels and window (its bgolly run is made), then c003's

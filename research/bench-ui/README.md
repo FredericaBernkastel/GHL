@@ -25,6 +25,7 @@ item is missing. `cargo bench-ui --check` prints the same list without starting 
 | git, and the submodules | `git submodule update --init` (the patterns and rules come from them) |
 | `bgolly` 5.1 | Golly 5.1 in `C:\Program Files\golly` on Windows, `bgolly` on the PATH elsewhere; `BGOLLY` points to another |
 | `ghl-ui` | `cd ui && cargo build --release`; the check warns when the binary is older than its sources; `GHL_UI` points to another |
+| the display | the batch's display is connected and the window fits on it entirely (`--display`) |
 | memory | `--memory` per program, and `--jobs` bgolly runs at once, plus 4 GB for everything else (a warning) |
 | `nvidia-smi` | optional: the GPU's load, memory and power go into the logs |
 | a usable display | a run made while the display was off is thrown away and made again (Windows) |
@@ -32,7 +33,7 @@ item is missing. `cargo bench-ui --check` prints the same list without starting 
 ## Running a batch
 
 ```text
-cargo bench-ui [LABEL] [--seconds 60] [--memory 8192] [--size 1920x1080] [--only RE] [--jobs 2]
+cargo bench-ui [LABEL] [--seconds 60] [--memory 8192] [--size 1920x1080] [--display D] [--only RE] [--jobs 2]
 ```
 
 - **LABEL** names the batch (default `run`). If a batch with that label already exists, from any
@@ -41,6 +42,16 @@ cargo bench-ui [LABEL] [--seconds 60] [--memory 8192] [--size 1920x1080] [--only
 - **--seconds, --memory, --size** take effect when a batch is created; the batch keeps them from
   then on. If you pass different values to an existing batch, the runner refuses them and suggests a
   new label rather than mixing settings within one batch.
+- **--display D** sets the display that every window run uses. D is `primary` (the default), a number
+  from the list that `--check` prints, or a name such as `\\.\DISPLAY2`. The window is centred on
+  that display and must fit on it entirely; the check refuses a `--size` larger than the display.
+  The batch stores the display by name when it is created and uses it in every later session. If
+  you pass a different `--display` to an existing batch, the runner refuses it. The check also
+  warns if the display's resolution, refresh rate or scaling has changed since the batch was made.
+  ghl-ui reports where each window ended up. A run whose window was not entirely on the batch's
+  display is recorded with a status saying where it was, and is not counted. Otherwise, with two
+  displays, Windows might place a window across both, and its frames would follow either
+  display's timing.
 - **--only RE** restricts a new batch to the cases whose id, rule or pattern matches the regular
   expression, e.g. `--only "^c00[1-9]$"` for a short trial or `--only Hutton32` for one rule.
 - **--jobs N** sets how many bgolly runs go side by side (each uses one thread).
@@ -126,7 +137,7 @@ When every run has finished, the runner runs `bench_ui.py finish`, which writes:
 
 ```text
 research/logs/<day>/bench-ui/<LABEL>/
-  batch.json, suite.tsv   settings and suite, fixed when the batch was made
+  batch.json, suite.tsv   settings (the display by name, and its mode then) and suite, fixed when the batch was made
   session.json            the run records of the latest session (machine, source, programs)
   run-ui-<time>.json      one run record per session
   cases/<id>.*            each window run: .json (the result), .seconds.tsv, .err, .out
