@@ -143,8 +143,26 @@ def _channels(modules):
     return sorted(seen)
 
 
+def _cpu_name():
+    """The processor's name where the system says it without PowerShell (Linux, macOS)."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
+            hit = re.search(r"^model name\s*:\s*(.+)$", f.read(), re.M)
+            if hit:
+                return hit.group(1).strip()
+    except OSError:
+        pass
+    return _run(["sysctl", "-n", "machdep.cpu.brand_string"]) or platform.processor() or "?"
+
+
 def hardware():
     info = {"python": platform.python_version(), "platform": platform.platform()}
+    if os.name != "nt":
+        # what every system says (PowerShell's CIM below is Windows'): the processor, the memory
+        import sysprobe
+        info["processor"] = [{"name": _cpu_name(), "threads": os.cpu_count()}]
+        info["memory"] = {"bytes": sysprobe.memory()[0]}
+        info["system"] = [{"name": platform.platform()}]
     ps = shutil.which("powershell") or shutil.which("pwsh")
     raw = _run([ps, "-NoProfile", "-NonInteractive", "-Command", _PS], timeout=120) if ps else None
     try:

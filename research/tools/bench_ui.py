@@ -1,24 +1,56 @@
 """bench-ui: how far the window gets in a fixed time, pattern by pattern, against Golly.
 
+A whole batch is one command, from the repository's root (research/bench-ui/README.md):
+
+    cargo bench-ui [LABEL] [--seconds 60] [--memory 8192] [--size 1920x1080] [--only RE] [--jobs 2]
+
+It checks first what the batch needs, then runs it as jobs of this script in a terminal interface
+(pause and resume, a batch continued where an interruption left it, the time left, the figure as it
+fills) and packs the batch into one ZIP at its end. The commands it runs, which run by hand as well:
+
+    python research/tools/bench_ui.py check  [--json]
+    python research/tools/bench_ui.py plan   --label NAME [--seconds S] [--memory MB] [--size WxH] [--only RE]
+    python research/tools/bench_ui.py job    ui|golly|warm --batch DIR --case ID [--algo ALGO] [--lifeline]
+    python research/tools/bench_ui.py finish --batch DIR
+
+and the commands of before, each a loop over the jobs of one kind:
+
     python research/tools/bench_ui.py suite [--write]
     python research/tools/bench_ui.py golly  [--only RE] [--jobs N] [--force]
     python research/tools/bench_ui.py warm   [--only RE]
     python research/tools/bench_ui.py ui     --label NAME [--only RE] [--force]
     python research/tools/bench_ui.py report --label NAME [--against NAME]
 
-    common: [--seconds 60] [--memory 512] [--size 1920x1080] [--suite FILE]
+    common: [--seconds 60] [--memory 8192] [--size 1920x1080] [--suite FILE]
+
+`check` says, for each thing a batch needs, whether it is there and what to do where it is not
+(the submodules, git, the suite's patterns and rules, bgolly, a built ghl-ui newer than its sources,
+nvidia-smi, room on the disk, a usable display). `plan` makes the batch of a label, or opens it on any
+later day, and says as JSON what is done and what is left. `job` runs one case's run of one kind;
+`finish` writes summary.tsv, report.txt and the batch's own figure, and packs the batch. Lines of
+these four that a program reads begin with `@result ` and hold JSON. Under the runner a job has a
+lifeline (--lifeline): its standard input, whose end ends the job and every program it started.
+
+On every system. Nothing here is one system's: what is read of a running program and of the
+machine comes from sysprobe.py, and the display is kept on by awake.py, each with its Windows,
+Linux and macOS ways (the standard library only; what one system cannot read stays blank, NaN in
+the logs, and `check` says what is read where). bgolly is Golly 5.1's in C:\\Program Files\\golly
+on Windows and the one on the PATH elsewhere (BGOLLY names another); ghl-ui is ui/'s build (GHL_UI
+another). A batch runs wherever ghl-ui's --bench does: on Windows today, as the window is Windows'
+only.
 
 What is measured. Every case is one pattern played for a fixed time (60 s) with a fixed memory
-budget (512 MB: Golly's own default for its hash tables, and the window's setting "as Golly has
-it"), and the figure is the generations reached in that time:
+budget (8 GB since 2026-12-16, for both programs; the batches before took 512 MB, Golly's own
+default for its hash tables and the window's setting "as Golly has it", unless --memory said
+otherwise, as v8-8g's 8192), and the figure is the generations reached in that time:
 
-  the window   `ghl-ui PATTERN --bench 60 --memory 512`: the real program, its window on the
+  the window   `ghl-ui PATTERN --bench 60 --memory 8192`: the real program, its window on the
                display, the pattern fitted to it as after File > Open, play at the highest speed.
                Play is asked for half a second after the window's first frame, and the clock
                starts with it (the window's start is no more the run's than Golly's load is);
                the generation counted is the one a frame showed. The window is as shipped (a
                timing run does not read a person's settings).
-  Golly        `bgolly -b -q -2 -M 512`: Golly 5.1's command-line program with each algorithm that
+  Golly        `bgolly -b -q -2 -M 8192`: Golly 5.1's command-line program with each algorithm that
                runs the rule (HashLife and QuickLife for a Life-like rule, JvN for the von Neumann
                family built into Golly, RuleLoader for a rule file), its steps doubling as in
                Golly's hyperspeed (1, 1, 2, 4, ...: the policy that reaches the furthest where
@@ -37,12 +69,16 @@ A run that reaches 2^62 generations ends there (the window's counter has 64 bits
 equal work is taken at 2^61 at the most (`TIME_LOG2`): the last power of two that both programs
 pass in full flight. The window meets the end of its time exactly only by ever shorter steps.
 
-The suite (research/tools/bench_ui.tsv, written by `suite --write`): every rule of the patterns known
-here (those of bench-xl: Golly's collection, the repositories research/patterns/external.tsv names,
-research/patterns), and for each rule at most eight patterns. Where a rule has more, the choice is by
-size and spread: the patterns in the order of their files' sizes, the largest first, one a folder
-until every folder has given one, then a second from each, and so on. A few patterns are always in
-(MUST: the ones a person named).
+The suite (research/tools/bench_ui.tsv, written by `suite --write`): every pattern known here that
+both programs run, which is every one GHL supports (those of bench-xl: Golly's collection, the
+repositories research/patterns/external.tsv names, research/patterns; each counted once, by content,
+and kept where its rule is one GHL and Golly both run unbounded: bench_xl_suite.patterns), ordered by
+kind of rule, rule, and file size, the largest first. Left out are only the patterns of bounded
+grids, of non-totalistic rules and of rules no rule file is found for, which GHL does not run. Until
+2026-12-16 the suite held at most eight patterns a rule (144 cases), chosen by size and folder.
+
+A case's key is a hash of its pattern's content and of its rule file's: Golly's runs are kept under
+it, so that a suite written again, whose ids name other patterns, never takes another pattern's run.
 
 The logs, for later analysis, are per case and per second (research/logs/DATE/bench-ui/LABEL/):
 
@@ -66,6 +102,16 @@ The logs, for later analysis, are per case and per second (research/logs/DATE/be
   cases/ID.err, .out     everything the program wrote
   summary.tsv            one row a case
   awake.tsv              what the display's keeper saw (awake.py)
+  batch.json, suite.tsv  a runner's batch (`plan`): its settings, made once, and its suite as it was
+                         then, which the batch keeps to its end whatever becomes of bench_ui.tsv
+  session.json           the run records of the runner's latest session (`plan`), which its jobs carry
+  warm/RULE.json         a rule's kernels compiled (`job warm`)
+  jobs/, runner.json     the runner's: every job's output, and its times and attempts (for the
+                         time left, after an interruption too)
+  report.txt, fig_bench_ui.svg
+                         `finish`: the report, and the batch's own figure (fig_bench_ui.py; where it
+                         cannot be laid out, figure.err says why)
+  ../LABEL.zip           `finish`: this folder, Golly's runs of the batch's cases and their records
   run-KIND-TIME.json     one a batch (machine.py): the time, the command line, the source (the commit
                          checked out, whether the working tree differs, and the tree hash of the
                          working tree: the hash a commit of exactly that state has), the program
@@ -74,8 +120,9 @@ The logs, for later analysis, are per case and per second (research/logs/DATE/be
                          display mode, system, power plan, compiler. Every case's JSON names its
                          batch's record, commit and tree, and when it started.
 
-Golly's runs are kept per budget in research/out/bench-ui/golly/M<MB>-T<S>/ (the rows it printed,
-its memory and CPU a second), and made once: Golly does not change. They run two at a time by
+Golly's runs are kept per budget in research/out/bench-ui/golly/M<MB>-T<S>/ as KEY.ALGO.json and
+.tsv (the rows it printed, its memory and CPU a second; files named by case id, written before
+2026-12-16, are not read), and made once: Golly does not change. They run two at a time by
 default on this machine of four processors (each is one thread); `--jobs 1` for one at a time.
 
 The display is kept on and watched for the whole batch (awake.py); a case during which it was off or
@@ -83,10 +130,13 @@ dimmed, a screensaver ran or the session was locked is made again. No builds or 
 runs.
 """
 import argparse
-import ctypes
+import contextlib
+import hashlib
+import io
 import json
 import math
 import os
+import platform
 import re
 import shutil
 import statistics
@@ -94,24 +144,29 @@ import subprocess
 import sys
 import threading
 import time
-from collections import defaultdict
-from ctypes import wintypes
+import zipfile
+from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 RESEARCH = os.path.join(ROOT, "research")
 sys.path.insert(0, HERE)
 import bench_xl_suite as xl  # noqa: E402
+import fig_bench_ui as fb  # noqa: E402
 import sources  # noqa: E402
 import awake  # noqa: E402
 import machine  # noqa: E402
+import sysprobe  # noqa: E402
 
 SUITE = os.path.join(HERE, "bench_ui.tsv")
 OUT = os.path.join(RESEARCH, "out", "bench-ui")
 STAGE = os.path.join(OUT, "stage")
-_WIN = r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe"
-BGOLLY = os.environ.get("BGOLLY") or (_WIN if os.path.exists(_WIN) else shutil.which("bgolly") or "bgolly")
-GHL_UI = os.environ.get("GHL_UI") or os.path.join(ROOT, "ui", "target", "release", "ghl-ui.exe")
+# where each system has the programs: Golly 5.1's folder on Windows (as its installer names it, or as
+# its zip unpacks), else bgolly on the PATH (a build of Golly's cmdline/ folder); BGOLLY names another.
+# The window as cargo builds it in ui/
+_WIN = [r"C:\Program Files\golly\bgolly.exe", r"C:\Program Files\golly-5.1-win-64bit\bgolly.exe"]
+BGOLLY = os.environ.get("BGOLLY") or next((p for p in _WIN if os.name == "nt" and os.path.exists(p)), None) or shutil.which("bgolly") or "bgolly"
+GHL_UI = os.environ.get("GHL_UI") or os.path.join(ROOT, "ui", "target", "release", "ghl-ui" + (".exe" if os.name == "nt" else ""))
 CAP_LOG2 = 62
 # The longest run that is timed: 2^61 generations. The window flies to the end of its time, 2^62,
 # by steps of its own choice and meets it exactly only by shorter and shorter ones, each a pass
@@ -119,12 +174,8 @@ CAP_LOG2 = 62
 # after 16 s); bgolly's doubling steps land on every power of two. The last power of two that
 # both pass in full flight is the one before.
 TIME_LOG2 = 61
-PER_RULE = 8
-MUST = [
-    "golly/Patterns/WireWorld/primes.mc",
-    "hutton32-computer/32x32 movie/32x32 movie.mc",
-    "presets/hutton32b_8bit_counter.rle",
-]
+# the settings of a batch, where none are given
+DEFAULTS = {"seconds": 60, "memory": 8192, "size": "1920x1080"}
 
 # ---- the suite ---------------------------------------------------------------------------------
 
@@ -172,44 +223,22 @@ def start_generation(path):
     return 0
 
 
-def folder_of(name):
-    """A pattern's folder, the same for every commit of a repository it is taken from."""
-    top, _, rest = name.partition("/")
-    return os.path.dirname(top.split("@")[0] + "/" + rest)
-
-
 def build_suite():
+    """Every pattern both programs run (bench_xl_suite.patterns), as (family, rule, name, the rule's
+    patterns): by kind of rule, rule, and file size, the largest first."""
     seen, _ = xl.patterns(xl.GOLLY)
     dirs = xl.rule_dirs()
-    by = defaultdict(list)
+    pats = []
     for name, _, _ in seen.values():
         path = xl.suite_path(name)
         named = header_rule(path)
         rule = canon(named) if named else "B3/S23"
         fam = xl.family(rule, dirs)
-        if fam is None:
-            continue
-        by[(fam, rule)].append((os.path.getsize(path), name))
-    rows = []
-    for (fam, rule), pats in sorted(by.items(), key=lambda kv: (kv[0][0], kv[0][1].lower())):
-        pats.sort(key=lambda p: (-p[0], p[1]))
-        chosen = [n for _, n in pats if n in MUST]
-        rounds = defaultdict(int)
-        while len(chosen) < min(PER_RULE, len(pats)):
-            took = set()
-            least = min(rounds[folder_of(n)] for _, n in pats if n not in chosen)
-            for _, n in pats:
-                f = folder_of(n)
-                if n in chosen or f in took or rounds[f] != least:
-                    continue
-                chosen.append(n)
-                took.add(f)
-                rounds[f] += 1
-                if len(chosen) >= PER_RULE:
-                    break
-        for n in chosen:
-            rows.append((fam, rule, n, len(pats)))
-    return rows
+        if fam is not None:
+            pats.append((fam, rule, os.path.getsize(path), name))
+    pats.sort(key=lambda p: (p[0], p[1].lower(), -p[2], p[3]))
+    count = Counter((fam, rule) for fam, rule, _, _ in pats)
+    return [(fam, rule, name, count[(fam, rule)]) for fam, rule, _, name in pats]
 
 
 def read_suite(path):
@@ -231,6 +260,8 @@ def stage(case):
     if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
         shutil.copyfile(src, dst)
     rf = sources.rule_file(case["rule"])
+    with open(dst, "rb") as f:
+        key = hashlib.sha1(f.read())
     if rf:
         out = os.path.join(d, case["rule"] + ".rule")
         if not os.path.exists(out):
@@ -240,50 +271,67 @@ def stage(case):
                 text = f"@RULE {case['rule']}\n@{ext[1:].upper()}\n" + text
             with open(out, "w", encoding="latin-1", newline="\n") as f:
                 f.write(text)
-    case["path"], case["dir"], case["g0"] = dst, d, start_generation(dst)
+        with open(out, "rb") as f:
+            key.update(b"\0" + f.read())
+    case["path"], case["dir"], case["g0"], case["key"] = dst, d, start_generation(dst), key.hexdigest()[:16]
     return case
 
 
-# ---- a process seen from outside ------------------------------------------------------------------
-
-k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-
-
-class PMC_EX(ctypes.Structure):
-    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
-        (n, ctypes.c_size_t)
-        for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
-                  "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage", "PrivateUsage")
-    ]
+def dump_atomic(path, obj, **kw):
+    """JSON written whole or not at all: a run cut short (the runner stopped, the machine off) leaves
+    no half a file that would count as done."""
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        json.dump(obj, f, **kw)
+    os.replace(path + ".part", path)
 
 
-k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
-k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC_EX), wintypes.DWORD]
-k32.GetSystemTimes.argtypes = [ctypes.POINTER(wintypes.FILETIME)] * 3
-
-
-def _ft(f):
-    return ((f.dwHighDateTime << 32) | f.dwLowDateTime) / 1e7
-
-
-def proc_sample(handle):
-    """(cpu seconds so far, working set, private bytes, peak working set) of a process, or None."""
-    c, e, k, u = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-    m = PMC_EX()
-    m.cb = ctypes.sizeof(PMC_EX)
-    if not k32.GetProcessTimes(handle, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
+def load_json(path):
+    """A JSON file, or None where it is missing or not whole."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
         return None
-    if not k32.K32GetProcessMemoryInfo(handle, ctypes.byref(m), m.cb):
-        return None
-    return _ft(k) + _ft(u), m.WorkingSetSize, m.PrivateUsage, m.PeakWorkingSetSize
 
 
-def system_sample():
-    """(idle seconds, busy+idle seconds) of the whole machine, summed over its processors."""
-    i, k, u = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-    k32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u))
-    return _ft(i), _ft(k) + _ft(u)
+# ---- a job's lifeline ------------------------------------------------------------------------------
 
+_OWN = []
+
+
+def own(p):
+    """A program this process started (subprocess.Popen), ended with it should the lifeline break."""
+    _OWN.append(p)
+    return p
+
+
+def lifeline():
+    """A job under the runner (`job --lifeline`): its standard input is a pipe the runner holds
+    open for as long as it wants the job. When it closes (the runner stopped the job, quit, or
+    ended any other way: a closed terminal, a crash), the job ends every program it started and
+    then itself, with its result unwritten. The same on every system, where a job object or a
+    process group would be one system's way."""
+
+    def watch():
+        # the descriptor itself, not sys.stdin: a thread waiting in the buffered reader holds its
+        # lock, and Python's end, which takes that lock, would then fail ("could not acquire lock
+        # for <stdin> at interpreter shutdown")
+        try:
+            while os.read(0, 1 << 12):
+                pass
+        except OSError:
+            pass
+        for p in _OWN:
+            try:
+                p.kill()
+            except OSError:
+                pass
+        os._exit(3)
+
+    threading.Thread(target=watch, name="lifeline", daemon=True).start()
+
+
+# ---- a process seen from outside (sysprobe.py: the same on every system) -------------------------
 
 class GpuCard:
     """The whole card a second, from nvidia-smi: load %, memory in use MiB, power W, temperature."""
@@ -294,8 +342,8 @@ class GpuCard:
         exe = shutil.which("nvidia-smi")
         if not exe:
             return
-        self.proc = subprocess.Popen([exe, "--query-gpu=utilization.gpu,memory.used,power.draw,temperature.gpu", "--format=csv,noheader,nounits", "-lms", "1000"],
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.proc = own(subprocess.Popen([exe, "--query-gpu=utilization.gpu,memory.used,power.draw,temperature.gpu", "--format=csv,noheader,nounits", "-lms", "1000"],
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True))
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
@@ -315,82 +363,21 @@ class GpuCard:
             self.proc.kill()
 
 
-class GpuProc:
-    """One process's share of the GPU from Windows' counters: its engines' load in % (summed over
-    the engines: 3D, compute, copy) and its dedicated memory in bytes. Blank where they are not
-    there to read."""
-
-    def __init__(self, pid):
-        self.q = None
-        try:
-            self.pdh = ctypes.WinDLL("pdh")
-            q = wintypes.HANDLE()
-            if self.pdh.PdhOpenQueryW(None, 0, ctypes.byref(q)) != 0:
-                return
-            self.q, self.c = q, []
-            for path in (rf"\GPU Engine(pid_{pid}_*)\Utilization Percentage", rf"\GPU Process Memory(pid_{pid}_*)\Dedicated Usage"):
-                c = wintypes.HANDLE()
-                self.c.append(c if self.pdh.PdhAddEnglishCounterW(q, path, 0, ctypes.byref(c)) == 0 else None)
-            self.pdh.PdhCollectQueryData(q)
-        except OSError:
-            self.q = None
-
-    def _sum(self, c):
-        if c is None:
-            return float("nan")
-        size, count = wintypes.DWORD(0), wintypes.DWORD(0)
-        self.pdh.PdhGetFormattedCounterArrayW(c, 0x200, ctypes.byref(size), ctypes.byref(count), None)  # PDH_FMT_DOUBLE
-        if size.value == 0:
-            return float("nan")
-        buf = ctypes.create_string_buffer(size.value)
-        if self.pdh.PdhGetFormattedCounterArrayW(c, 0x200, ctypes.byref(size), ctypes.byref(count), buf) != 0:
-            return float("nan")
-
-        class Item(ctypes.Structure):  # PDH_FMT_COUNTERVALUE_ITEM_W
-            _fields_ = [("name", ctypes.c_void_p), ("status", wintypes.DWORD), ("value", ctypes.c_double)]
-
-        items = ctypes.cast(buf, ctypes.POINTER(Item))
-        return sum(items[i].value for i in range(count.value) if items[i].status in (0, 1))
-
-    def get(self):
-        if not self.q:
-            return float("nan"), float("nan")
-        self.pdh.PdhCollectQueryData(self.q)
-        return self._sum(self.c[0]), self._sum(self.c[1])
-
-    def close(self):
-        if self.q:
-            self.pdh.PdhCloseQuery(self.q)
-
-
-class _MemStatus(ctypes.Structure):  # MEMORYSTATUSEX
-    _fields_ = [("length", wintypes.DWORD), ("load", wintypes.DWORD), ("total_phys", ctypes.c_uint64), ("avail_phys", ctypes.c_uint64),
-                ("total_page", ctypes.c_uint64), ("avail_page", ctypes.c_uint64), ("total_virtual", ctypes.c_uint64), ("avail_virtual", ctypes.c_uint64),
-                ("avail_extended", ctypes.c_uint64)]
-
-
-def avail_bytes():
-    """The machine's available physical memory (free and standby): what a program may still take
-    before another's pages go to the page file."""
-    m = _MemStatus()
-    m.length = ctypes.sizeof(_MemStatus)
-    return m.avail_phys if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else 0
-
-
 def sampler(proc, rows, stop, card=None, with_gpu=False):
     """A row a second of a running process into `rows`: unix time, its CPU seconds in that second,
     the machine's busy share, working set, private bytes, peak working set, and the GPU's figures."""
-    h = int(proc._handle)
-    gp = GpuProc(proc.pid) if with_gpu else None
-    prev, sprev, t_prev = proc_sample(h), system_sample(), time.time()
+    pr = sysprobe.Process(proc)
+    gp = sysprobe.GpuProc(proc.pid) if with_gpu else None
+    prev, sprev, t_prev = pr.sample(), sysprobe.cpu_times(), time.time()
     while not stop.wait(1.0):
-        cur, scur, t = proc_sample(h), system_sample(), time.time()
+        cur, scur, t = pr.sample(), sysprobe.cpu_times(), time.time()
         if cur is None or prev is None:
             break
         dt = max(t - t_prev, 1e-6)
         ncpu = os.cpu_count() or 1
-        busy = 1.0 - (scur[0] - sprev[0]) / max(scur[1] - sprev[1], 1e-9)
-        row = {"unix": t, "cpu": (cur[0] - prev[0]) / dt * 100.0, "machine": busy * 100.0 * ncpu, "ws": cur[1], "private": cur[2], "peak_ws": cur[3], "avail": avail_bytes()}
+        # the machine's busy share (NaN where its CPU times are not read: sysprobe.py)
+        busy = 1.0 - (scur[0] - sprev[0]) / max(scur[1] - sprev[1], 1e-9) if scur and sprev else float("nan")
+        row = {"unix": t, "cpu": (cur[0] - prev[0]) / dt * 100.0, "machine": busy * 100.0 * ncpu, "ws": cur[1], "private": cur[2], "peak_ws": cur[3], "avail": sysprobe.memory()[1]}
         if card:
             row["gpu_load"], row["gpu_mem_mib"], row["gpu_w"], row["gpu_temp"] = card.get()
         if gp:
@@ -446,12 +433,12 @@ def from_zero(case):
 def golly_run(case, algo, a):
     """One run of bgolly with doubling steps; its rows (seconds since its first line, generations
     since the pattern's own) and a row a second of the process go to the cache."""
-    base = os.path.join(golly_dir(a), f"{case['id']}.{algo}")
+    base = golly_base(a, case, algo)
     path, g0 = from_zero(case)
     cap = g0 + (1 << CAP_LOG2)
     cmd = [BGOLLY, "-b", "-q", "-a", algo, "-s", case["dir"] + os.sep, "-M", str(a.memory), "-2", "-m", str(cap), path]
     t_spawn = time.time()
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", cwd=case["dir"])
+    p = own(subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", cwd=case["dir"]))
     rows, stop = [], threading.Event()
     th = threading.Thread(target=sampler, args=(p, rows, stop), daemon=True)
     th.start()
@@ -498,14 +485,13 @@ def golly_run(case, algo, a):
         f.write("unix\tcpu_pct\tmachine_pct\tworking_set\tprivate\tpeak_working_set\tavailable\n")
         for r in rows:
             f.write(f"{r['unix']:.2f}\t{r['cpu']:.1f}\t{r['machine']:.1f}\t{r['ws']}\t{r['private']}\t{r['peak_ws']}\t{r['avail']}\n")
-    res = {"id": case["id"], "algo": algo, "status": status, "generations": reached, "seconds": round(t_reached, 4),
+    res = {"id": case["id"], "key": case["key"], "pattern": case["name"], "algo": algo, "status": status, "generations": reached, "seconds": round(t_reached, 4),
            "load_s": round(first[0][0], 3) if first[0] else None, "peak_ws": max((r["peak_ws"] for r in rows), default=0),
            "peak_private": max((r["private"] for r in rows), default=0), "cpu_pct": round(statistics.mean(r["cpu"] for r in rows), 1) if rows else 0.0,
            "least_avail": min((r["avail"] for r in rows), default=0),
            "machine_pct": round(statistics.mean(r["machine"] for r in rows), 1) if rows else 0.0, "notes": note[-3:],
            "started": machine._iso(t_spawn), **getattr(a, "run", {})}
-    with open(base + ".json", "w", encoding="utf-8") as f:
-        json.dump(res, f)
+    dump_atomic(base + ".json", res)
     return res
 
 
@@ -515,7 +501,7 @@ def cmd_golly(a):
     a.run = run_record(a, golly_dir(a), "golly", {"bgolly": BGOLLY})
     keeper = awake.Keeper(log=os.path.join(golly_dir(a), "awake.tsv"), quiet=True)
     keeper.wait_usable()
-    jobs = [(c, algo) for c in cases for algo in golly_algos(c) if a.force or not os.path.exists(os.path.join(golly_dir(a), f"{c['id']}.{algo}.json"))]
+    jobs = [(c, algo) for c in cases for algo in golly_algos(c) if a.force or golly_result(a, c, algo) is None]
     print(f"bench-ui golly: {len(jobs)} runs of {a.seconds} s at {a.memory} MB, {a.jobs} at a time: about {len(jobs) * (a.seconds + 3) / a.jobs / 60:.0f} min", flush=True)
     lock, it = threading.Lock(), iter(jobs)
 
@@ -538,18 +524,32 @@ def cmd_golly(a):
     keeper.close()
 
 
-def golly_results(a):
-    """id -> the runs of bgolly for a case, each with its rows."""
+def golly_base(a, case, algo):
+    """Where a case's run of bgolly with one algorithm is kept: by the case's key, not its id."""
+    return os.path.join(golly_dir(a), f"{case['key']}.{algo}")
+
+
+def golly_result(a, case, algo):
+    """A case's run of bgolly with one algorithm, with its rows; None where it was not made (or not
+    to its end)."""
+    base = golly_base(a, case, algo)
+    r = load_json(base + ".json")
+    if r is None:
+        return None
+    with open(base + ".tsv", encoding="utf-8") as f:
+        rows = [l.split("\t") for l in f.read().splitlines()[1:]]
+    r["rows"] = [(float(t), int(g)) for t, g in rows]
+    return r
+
+
+def golly_results(a, cases):
+    """id -> the runs of bgolly for each case, each with its rows."""
     out = defaultdict(list)
-    d = golly_dir(a)
-    if not os.path.isdir(d):
-        return out
-    for name in sorted(os.listdir(d)):
-        if name.endswith(".json") and not name.startswith("run-"):
-            r = json.load(open(os.path.join(d, name), encoding="utf-8"))
-            rows = [l.split("\t") for l in open(os.path.join(d, name[:-5] + ".tsv"), encoding="utf-8").read().splitlines()[1:]]
-            r["rows"] = [(float(t), int(g)) for t, g in rows]
-            out[r["id"]].append(r)
+    for c in cases:
+        for algo in golly_algos(c):
+            r = golly_result(a, c, algo)
+            if r is not None:
+                out[c["id"]].append(r)
     return out
 
 
@@ -572,7 +572,7 @@ def ui_run(case, a, out_dir, card, keeper):
     mark = keeper.mark()
     t_spawn = time.time()
     with open(err_path, "w", encoding="utf-8") as ef, open(out_path, "w", encoding="utf-8") as of:
-        p = subprocess.Popen(cmd, stdout=of, stderr=ef, cwd=ROOT)
+        p = own(subprocess.Popen(cmd, stdout=of, stderr=ef, cwd=ROOT))
         rows, stop = [], threading.Event()
         th = threading.Thread(target=sampler, args=(p, rows, stop, card, True), daemon=True)
         th.start()
@@ -674,10 +674,9 @@ def ui_run(case, a, out_dir, card, keeper):
         "peak_gpu_proc_mem": max((r.get("gpu_proc_mem", 0) for r in rows if r.get("gpu_proc_mem", 0) == r.get("gpu_proc_mem", 0)), default=0),
         "gpu_kernels": ready, "seconds_compiling": compiling, "load_s": round(start["unix"] - t_spawn, 2) if start else "",
         "milestones": miles, "display": bad, "notes": notes[-6:],
-        "started": machine._iso(start["unix"]) if start else machine._iso(t_spawn), **getattr(a, "run", {}),
+        "started": machine._iso(start["unix"]) if start else machine._iso(t_spawn), "key": case["key"], **getattr(a, "run", {}),
     }
-    with open(os.path.join(out_dir, "cases", cid + ".json"), "w", encoding="utf-8") as f:
-        json.dump(res, f)
+    dump_atomic(os.path.join(out_dir, "cases", cid + ".json"), res)
     return res
 
 
@@ -693,8 +692,10 @@ def run_record(a, out, kind, programs):
 
 
 def log_dir(a, new=True):
-    """Where a label's logs are: under --date, else today's for a new run, else the latest day
-    that has the label (a report of a run of another day)."""
+    """Where a label's logs are: the runner's batch (--batch), else under --date, else today's for a
+    new run, else the latest day that has the label (a report of a run of another day)."""
+    if getattr(a, "batch", None):
+        return a.batch
     if not a.date and not new:
         days = sorted(d for d in os.listdir(os.path.join(RESEARCH, "logs"))
                       if os.path.isdir(os.path.join(RESEARCH, "logs", d, "bench-ui", a.label)))
@@ -715,18 +716,47 @@ def cmd_ui(a):
     todo = [c for c in cases if a.force or not os.path.exists(os.path.join(out, "cases", c["id"] + ".json"))]
     print(f"bench-ui ui '{a.label}': {len(todo)} cases of {a.seconds} s at {a.memory} MB in a {a.size} window: about {len(todo) * (a.seconds + 8) / 60:.0f} min; logs in {os.path.relpath(out, ROOT)}", flush=True)
     for n, c in enumerate(todo):
-        for attempt in range(3):
-            if not keeper.wait_usable():
-                sys.exit("bench-ui: no usable display for an hour; the batch ends here")
-            r = ui_run(c, a, out, card, keeper)
-            if not r["display"]:
-                break
-            print(f"  {c['id']} is made again: {r['display']}", flush=True)
+        r = ui_case(c, a, out, card, keeper)
         g = r["generations"]
         print(f"  [{n + 1}/{len(todo)}] {c['id']} {r['status'][:30]:30} 2^{math.log2(max(g, 1)):5.1f} = {g:.3e} in {r['seconds']:5.1f} s  {r['frames'] / max(r['seconds'], 1e-9):5.0f} fps  idle {r['idle_pct'] or '-':>5} %  still {r['longest_still_ms']:7.0f} ms  cpu {r['cpu_pct']} %  gpu {r['gpu_load']} %  ws {r['peak_working_set'] >> 20} MB  {r['holders']}  {c['rule']}  {os.path.basename(c['path'])}", flush=True)
     card.close()
     keeper.close()
     write_summary(a)
+
+
+def ui_case(c, a, out, card, keeper):
+    """A case in the window, made again (up to three times) while the display was not usable for
+    the whole of a run."""
+    for attempt in range(3):
+        if not keeper.wait_usable():
+            sys.exit("bench-ui: no usable display for an hour; the batch ends here")
+        r = ui_run(c, a, out, card, keeper)
+        if not r["display"]:
+            break
+        print(f"  {c['id']} is made again: {r['display']}", flush=True)
+    return r
+
+
+def warm_run(c, a):
+    """A rule's GPU kernels compiled: its pattern played until the kernels are ready (or failed),
+    and the state the window gave last with the seconds it took."""
+    t0 = time.time()
+    p = own(subprocess.Popen([GHL_UI, c["path"], "--bench", "240", "--memory", str(a.memory), "--size", "960x540"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", cwd=ROOT))
+    state = "no gauges"
+    for line in p.stderr:
+        f = line.rstrip("\n").split("\t")
+        if f[0] == "ghl-ui: bench-gauges" and len(f) > 9:
+            state = f[9]
+            if not state.startswith("compiling"):
+                break
+    p.kill()
+    p.wait()
+    return state, time.time() - t0
+
+
+def warm_path(out, rule):
+    """Where a batch notes that a rule's kernels were compiled."""
+    return os.path.join(out, "warm", re.sub(r"[^A-Za-z0-9._-]", "_", rule) + ".json")
 
 
 def cmd_warm(a):
@@ -740,18 +770,8 @@ def cmd_warm(a):
     keeper = awake.Keeper(quiet=True)
     print(f"bench-ui warm: {len(cases)} rules", flush=True)
     for c in cases:
-        t0 = time.time()
-        p = subprocess.Popen([GHL_UI, c["path"], "--bench", "240", "--memory", str(a.memory), "--size", "960x540"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", cwd=ROOT)
-        state = "no gauges"
-        for line in p.stderr:
-            f = line.rstrip("\n").split("\t")
-            if f[0] == "ghl-ui: bench-gauges" and len(f) > 9:
-                state = f[9]
-                if not state.startswith("compiling"):
-                    break
-        p.kill()
-        p.wait()
-        print(f"  {c['rule'][:40]:40} {state[:60]:60} {time.time() - t0:6.1f} s", flush=True)
+        state, secs = warm_run(c, a)
+        print(f"  {c['rule'][:40]:40} {state[:60]:60} {secs:6.1f} s", flush=True)
     keeper.close()
 
 
@@ -767,51 +787,58 @@ def load_ui(out):
     res = {}
     d = os.path.join(out, "cases")
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-        if name.endswith(".json"):
-            r = json.load(open(os.path.join(d, name), encoding="utf-8"))
+        r = load_json(os.path.join(d, name)) if name.endswith(".json") else None
+        if r is not None:
             res[r["id"]] = r
     return res
 
 
+SUMMARY_COLS = ["id", "rule", "pattern", "status", "ui_generations", "ui_log2", "ui_seconds", "golly_generations", "golly_log2", "golly_algo", "ratio_generations",
+                "common_log2", "ui_time_to_common", "golly_time_to_common", "ratio_time", "fps", "idle_pct", "worst_gap_ms", "longest_still_ms", "holders", "holder_changes",
+                "reclaims", "peak_host_mb", "peak_working_set_mb", "peak_private_mb", "least_avail_mb", "golly_peak_ws_mb", "golly_least_avail_mb", "cpu_pct", "others_pct", "gpu_load", "gpu_proc_load",
+                "peak_gpu_proc_mb", "gpu_kernels", "seconds_compiling", "viewport", "scale", "bbox", "display", "notes"]
+
+
+def summary_row(r, runs):
+    """A case's row of summary.tsv: its window's run `r` (its JSON) beside the best of Golly's
+    `runs` of it."""
+    cid = r["id"]
+    gs = [g for g in runs if g["status"] == "ok"]
+    best = max(gs, key=lambda g: (g["generations"], -g["seconds"]), default=None)
+    row = dict.fromkeys(SUMMARY_COLS, "")
+    G = r["generations"]
+    row.update(id=cid, rule=r["rule"], pattern=r["pattern"], status=r["status"], ui_generations=G, ui_log2=f"{math.log2(G):.2f}" if G > 0 else "",
+               ui_seconds=r["seconds"], fps=f"{r['frames'] / max(r['seconds'], 1e-9):.0f}", idle_pct=r.get("idle_pct", ""), worst_gap_ms=r["worst_gap_ms"], longest_still_ms=r["longest_still_ms"],
+               holders=r["holders"], holder_changes=r["holder_changes"], reclaims=r["reclaims"], peak_host_mb=r["peak_host_bytes"] >> 20,
+               peak_working_set_mb=r["peak_working_set"] >> 20, peak_private_mb=r["peak_private"] >> 20, cpu_pct=r["cpu_pct"], others_pct=r["others_pct"],
+               least_avail_mb=r["least_avail"] >> 20 if "least_avail" in r else "",
+               gpu_load=r["gpu_load"], gpu_proc_load=r["gpu_proc_load"], peak_gpu_proc_mb=int(r["peak_gpu_proc_mem"]) >> 20, gpu_kernels=r["gpu_kernels"],
+               seconds_compiling=r["seconds_compiling"], viewport=r["viewport"], scale=r["scale"], bbox=r["bbox"], display="; ".join(r["display"]), notes="; ".join(r["notes"]))
+    if best:
+        Gg = best["generations"]
+        row.update(golly_generations=Gg, golly_log2=f"{math.log2(Gg):.2f}" if Gg > 0 else "", golly_algo=best["algo"], golly_peak_ws_mb=best["peak_ws"] >> 20,
+                   golly_least_avail_mb=best["least_avail"] >> 20 if "least_avail" in best else "",
+                   ratio_generations=f"{G / Gg:.3g}" if Gg > 0 and G > 0 else "")
+        # at equal work: the largest power of two both reached (`TIME_LOG2` at the most), the
+        # best of Golly's runs to it
+        n = min(int(math.log2(G)) if G > 0 else -1, int(math.log2(Gg)) if Gg > 0 else -1, TIME_LOG2)
+        miles = {int(k): v for k, v in r["milestones"].items()}
+        if n >= 0 and n in miles:
+            tg = min((t for t in (time_to(g["rows"], 1 << n) for g in gs) if t is not None), default=None)
+            if tg is not None:
+                tu = max(miles[n], 1e-4)
+                row.update(common_log2=n, ui_time_to_common=f"{tu:.4f}", golly_time_to_common=f"{tg:.4f}", ratio_time=f"{max(tg, 1e-4) / tu:.3g}")
+    return row
+
+
 def write_summary(a):
     out = log_dir(a, new=False)
-    ui, golly = load_ui(out), golly_results(a)
-    cols = ["id", "rule", "pattern", "status", "ui_generations", "ui_log2", "ui_seconds", "golly_generations", "golly_log2", "golly_algo", "ratio_generations",
-            "common_log2", "ui_time_to_common", "golly_time_to_common", "ratio_time", "fps", "idle_pct", "worst_gap_ms", "longest_still_ms", "holders", "holder_changes",
-            "reclaims", "peak_host_mb", "peak_working_set_mb", "peak_private_mb", "least_avail_mb", "golly_peak_ws_mb", "golly_least_avail_mb", "cpu_pct", "others_pct", "gpu_load", "gpu_proc_load",
-            "peak_gpu_proc_mb", "gpu_kernels", "seconds_compiling", "viewport", "scale", "bbox", "display", "notes"]
-    lines = []
-    for cid, r in ui.items():
-        gs = [g for g in golly.get(cid, []) if g["status"] == "ok"]
-        best = max(gs, key=lambda g: (g["generations"], -g["seconds"]), default=None)
-        row = dict.fromkeys(cols, "")
-        G = r["generations"]
-        row.update(id=cid, rule=r["rule"], pattern=r["pattern"], status=r["status"], ui_generations=G, ui_log2=f"{math.log2(G):.2f}" if G > 0 else "",
-                   ui_seconds=r["seconds"], fps=f"{r['frames'] / max(r['seconds'], 1e-9):.0f}", idle_pct=r.get("idle_pct", ""), worst_gap_ms=r["worst_gap_ms"], longest_still_ms=r["longest_still_ms"],
-                   holders=r["holders"], holder_changes=r["holder_changes"], reclaims=r["reclaims"], peak_host_mb=r["peak_host_bytes"] >> 20,
-                   peak_working_set_mb=r["peak_working_set"] >> 20, peak_private_mb=r["peak_private"] >> 20, cpu_pct=r["cpu_pct"], others_pct=r["others_pct"],
-                   least_avail_mb=r["least_avail"] >> 20 if "least_avail" in r else "",
-                   gpu_load=r["gpu_load"], gpu_proc_load=r["gpu_proc_load"], peak_gpu_proc_mb=int(r["peak_gpu_proc_mem"]) >> 20, gpu_kernels=r["gpu_kernels"],
-                   seconds_compiling=r["seconds_compiling"], viewport=r["viewport"], scale=r["scale"], bbox=r["bbox"], display="; ".join(r["display"]), notes="; ".join(r["notes"]))
-        if best:
-            Gg = best["generations"]
-            row.update(golly_generations=Gg, golly_log2=f"{math.log2(Gg):.2f}" if Gg > 0 else "", golly_algo=best["algo"], golly_peak_ws_mb=best["peak_ws"] >> 20,
-                       golly_least_avail_mb=best["least_avail"] >> 20 if "least_avail" in best else "",
-                       ratio_generations=f"{G / Gg:.3g}" if Gg > 0 and G > 0 else "")
-            # at equal work: the largest power of two both reached (`TIME_LOG2` at the most), the
-            # best of Golly's runs to it
-            n = min(int(math.log2(G)) if G > 0 else -1, int(math.log2(Gg)) if Gg > 0 else -1, TIME_LOG2)
-            miles = {int(k): v for k, v in r["milestones"].items()}
-            if n >= 0 and n in miles:
-                tg = min((t for t in (time_to(g["rows"], 1 << n) for g in gs) if t is not None), default=None)
-                if tg is not None:
-                    tu = max(miles[n], 1e-4)
-                    row.update(common_log2=n, ui_time_to_common=f"{tu:.4f}", golly_time_to_common=f"{tg:.4f}", ratio_time=f"{max(tg, 1e-4) / tu:.3g}")
-        lines.append(row)
+    ui, golly = load_ui(out), golly_results(a, select(a))
+    lines = [summary_row(r, golly.get(cid, [])) for cid, r in ui.items()]
     with open(os.path.join(out, "summary.tsv"), "w", encoding="utf-8") as f:
-        f.write("\t".join(cols) + "\n")
+        f.write("\t".join(SUMMARY_COLS) + "\n")
         for row in lines:
-            f.write("\t".join(str(row[c]) for c in cols) + "\n")
+            f.write("\t".join(str(row[c]) for c in SUMMARY_COLS) + "\n")
     return lines
 
 
@@ -849,7 +876,7 @@ def cmd_report(a):
         print(f"  {rule[:44]:44} {len(v):2} {sum(1 for x in v if x < 1.0):2} {statistics.median(v):.3g}")
     if a.against:
         b = argparse.Namespace(**vars(a))
-        b.label = a.against
+        b.label, b.batch = a.against, None
         other = {l["id"]: l for l in write_summary(b)}
         both = [(l, other[l["id"]]) for l in lines if l["id"] in other and l["ui_generations"] and other[l["id"]]["ui_generations"]]
         if both:
@@ -876,7 +903,7 @@ def select(a):
 def cmd_suite(a):
     rows = build_suite()
     rules = sorted({r[1] for r in rows})
-    text = "# bench-ui's suite (research/tools/bench_ui.py suite --write): id, family, rule, pattern, the rule's patterns known\n"
+    text = "# bench-ui's suite (research/tools/bench_ui.py suite --write), every pattern known that both programs run: id, family, rule, pattern, the rule's patterns known\n"
     for i, (fam, rule, name, n) in enumerate(rows):
         text += f"c{i + 1:03}\t{fam}\t{rule}\t{name}\t{n}\n"
     if a.write:
@@ -887,12 +914,305 @@ def cmd_suite(a):
     print(f"{len(rows)} cases of {len(rules)} rules" + (f" written to {os.path.relpath(a.suite, ROOT)}" if a.write else ""), file=sys.stderr)
 
 
+# ---- the runner's commands: check, plan, job, finish ------------------------------------------------
+
+
+def result(obj):
+    """The line of a command that the runner reads."""
+    print("@result " + json.dumps(obj), flush=True)
+
+
+def newest_source():
+    """The newest file of the sources ghl-ui is built from, and its time."""
+    best = (0.0, None)
+    for top in ("ui/src", "ghl/src", "ca-rule/src", "ui/Cargo.toml", "ghl/Cargo.toml", "ui/Cargo.lock"):
+        p = os.path.join(ROOT, *top.split("/"))
+        files = [p] if os.path.isfile(p) else [os.path.join(b, n) for b, _, ns in os.walk(p) for n in ns]
+        for q in files:
+            best = max(best, (os.path.getmtime(q), q))
+    return best
+
+
+def checks(a):
+    """Everything a batch needs, each as {name, ok, required, detail}: detail says what was found or
+    what to do. A batch begins only where every required one holds, so that it does not stop hours
+    in for want of something that could have been seen at its start."""
+    out = []
+
+    def add(name, ok, required, detail):
+        out.append({"name": name, "ok": bool(ok), "required": required, "detail": detail})
+
+    add("system", True, False, f"{platform.platform()}; ghl-ui's --bench runs where the window does (on Windows today)")
+    add("Python 3.9 or newer", sys.version_info >= (3, 9), True, sys.version.split()[0] + " at " + sys.executable)
+    git = shutil.which("git")
+    add("git", git, True, git or "install Git for Windows: the run records name the commit, and patterns are taken out of the submodules' history")
+    subs_ok = True
+    for sub in sources.SUBMODULES:
+        d = os.path.join(RESEARCH, sub)
+        ok = os.path.isdir(d) and bool(os.listdir(d))
+        subs_ok &= ok
+        add(f"submodule research/{sub}", ok, True, "checked out" if ok else f"git submodule update --init research/{sub}")
+    suite = a.suite
+    if not os.path.exists(suite):
+        add("suite", False, True, f"no {os.path.relpath(suite, ROOT)}: python research/tools/bench_ui.py suite --write")
+    elif subs_ok:
+        bad, cases = [], read_suite(suite)
+        for c in cases:
+            try:
+                stage(dict(c))
+            except (OSError, SystemExit, subprocess.SubprocessError) as e:
+                bad.append(f"{c['id']} {c['name']}: {e}")
+        rules = len({c["rule"] for c in cases})
+        add("suite's patterns and rules", not bad, True,
+            f"{len(cases)} patterns of {rules} rules, each staged with its rule file" if not bad else f"{len(bad)} of {len(cases)} cannot be staged; first: {bad[0]}")
+    if os.path.exists(BGOLLY):
+        try:
+            # with no pattern, bgolly says its version ("This is bgolly 5.1 ...") and its usage
+            p = subprocess.run([BGOLLY], capture_output=True, text=True, errors="replace", timeout=20)
+            text = p.stdout + p.stderr
+        except (OSError, subprocess.SubprocessError) as e:
+            text = f"does not run: {e}"
+        m = re.search(r"This is bgolly\s+(\d+(?:\.\d+)*)", text)
+        add("bgolly", m is not None, True, f"{BGOLLY}: " + (f"bgolly {m.group(1)}" if m else text.strip()[:120] or "says nothing"))
+        if m:
+            add("bgolly is Golly 5.1's", m.group(1) == "5.1", False, f"bgolly {m.group(1)}: Golly's side of the batch's figures was measured with 5.1")
+    else:
+        where = r"C:\Program Files\golly" if os.name == "nt" else "a folder on the PATH"
+        add("bgolly", False, True, f"no {BGOLLY}: install Golly 5.1 (https://golly.sourceforge.io) to {where}, or set BGOLLY to its bgolly")
+    if os.path.exists(GHL_UI):
+        add("ghl-ui", True, True, GHL_UI)
+        t, newest = newest_source()
+        fresh = os.path.getmtime(GHL_UI) >= t
+        add("ghl-ui built after its sources", fresh, False,
+            "yes" if fresh else f"{os.path.relpath(newest, ROOT)} is newer: cd ui && cargo build --release (the batch measures the binary as it is)")
+    else:
+        add("ghl-ui", False, True, f"no {GHL_UI}: cd ui && cargo build --release (or set GHL_UI)")
+    total = sysprobe.memory()[0]
+    need = (a.memory * max(a.jobs, 1) + 4096) << 20
+    add("memory for the budget", total >= need, False,
+        (f"{total / 2**30:.0f} GB in the machine" if total else "the machine's memory is not known here") +
+        f"; {a.jobs} runs of bgolly at a time at {a.memory} MB each and 4 GB for the rest take {need / 2**30:.0f} GB"
+        + ("" if total >= need else ": a smaller --memory or --jobs 1, or runs may page"))
+    add("what is read of a run", True, False, sysprobe.what())
+    smi = shutil.which("nvidia-smi")
+    add("nvidia-smi", smi, False, smi or "not found: the GPU's load, memory and power stay blank in the logs")
+    free = shutil.disk_usage(RESEARCH).free
+    add("room on the disk", free >= 2 << 30, True, f"{free / 2**30:.1f} GB free under research/ (a batch's logs and its ZIP take some 100 MB at the most)")
+    locked, saver = awake.session_locked(), awake.screensaver_running()
+    add("a usable display", not locked and not saver, False,
+        f"{awake.KIND}; " + ("the session is open and no screensaver runs" if not (locked or saver) else
+                             f"{'the session is locked' if locked else 'a screensaver runs'}: every run waits until the display is usable again"))
+    return out
+
+
+def cmd_check(a):
+    b = find_batch(a.label)
+    if b:
+        # a batch made earlier keeps its own suite and budget
+        a.suite = os.path.join(b, "suite.tsv")
+        a.memory = (load_json(os.path.join(b, "batch.json")) or {}).get("memory", a.memory)
+    cs = checks(a)
+    if a.json:
+        result(cs)
+    else:
+        for c in cs:
+            mark = "ok  " if c["ok"] else ("FAIL" if c["required"] else "warn")
+            print(f"{mark}  {c['name']:40} {c['detail']}")
+    if not all(c["ok"] for c in cs if c["required"]):
+        sys.exit(1)
+
+
+def find_batch(label):
+    """The folder of an existing batch of the runner's with this label, the latest day's; None."""
+    logs = os.path.join(RESEARCH, "logs")
+    days = sorted(d for d in os.listdir(logs) if os.path.exists(os.path.join(logs, d, "bench-ui", label, "batch.json")))
+    return os.path.join(logs, days[-1], "bench-ui", label) if days else None
+
+
+def load_batch(a):
+    """The batch of --batch: its settings put into `a`, its suite the batch's own."""
+    b = load_json(os.path.join(a.batch, "batch.json"))
+    if b is None:
+        sys.exit(f"no batch in {a.batch} (bench_ui.py plan makes one)")
+    a.label, a.seconds, a.memory, a.size, a.only = b["label"], b["seconds"], b["memory"], b["size"], b["only"]
+    a.suite, a.jobs, a.date = os.path.join(a.batch, "suite.tsv"), b.get("jobs", 2), None
+    return b
+
+
+def case_state(a, c, out):
+    """What of a case is done: Golly's runs (by algorithm), the window's run, its mark."""
+    runs = {algo: golly_result(a, c, algo) for algo in golly_algos(c)}
+    j = load_json(os.path.join(out, "cases", c["id"] + ".json"))
+    point = None
+    if j is not None:
+        point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j)
+    return {"id": c["id"], "family": c["family"], "rule": c["rule"], "name": c["name"], "key": c["key"],
+            "algos": list(runs), "golly_done": [k for k, r in runs.items() if r], "ui_done": j is not None,
+            "ui_status": j["status"] if j else None, "point": point}
+
+
+def cmd_plan(a):
+    """Make the batch of --label (today's folder) or open the one that exists (whatever day it was
+    made), and say as JSON what is done and what is left. A batch keeps the settings and the suite
+    it was made with: settings given that differ from them are refused."""
+    out = find_batch(a.label)
+    given = {k: getattr(a, k) for k in DEFAULTS if getattr(a, k) is not None}
+    if out is None:
+        out = log_dir(argparse.Namespace(batch=None, date=a.date, label=a.label))
+        os.makedirs(os.path.join(out, "cases"), exist_ok=True)
+        if not os.path.exists(a.suite):
+            sys.exit(f"no {a.suite}: python research/tools/bench_ui.py suite --write")
+        shutil.copyfile(a.suite, os.path.join(out, "suite.tsv"))
+        b = {"label": a.label, "created": machine.now(), **DEFAULTS, **given, "only": a.only, "jobs": a.jobs,
+             "suite_from": os.path.relpath(a.suite, ROOT).replace(os.sep, "/")}
+        dump_atomic(os.path.join(out, "batch.json"), b, indent=1)
+        print(f"bench-ui: a new batch '{a.label}' in {os.path.relpath(out, ROOT)}", flush=True)
+    else:
+        b = load_json(os.path.join(out, "batch.json"))
+        differ = [f"{k} {b[k]} (not {v})" for k, v in given.items() if b[k] != v]
+        if a.only is not None and a.only != b["only"]:
+            differ.append(f"only {b['only']!r} (not {a.only!r})")
+        if differ:
+            sys.exit(f"bench-ui: the batch '{a.label}' in {os.path.relpath(out, ROOT)} was made with " + ", ".join(differ) +
+                     ": a batch keeps its settings; another label makes a new one")
+        print(f"bench-ui: the batch '{a.label}' in {os.path.relpath(out, ROOT)}, made {b['created']['local']}", flush=True)
+    a.batch = out
+    load_batch(a)
+    cases = select(a)
+    states = [case_state(a, c, out) for c in cases]
+    warm_done = sorted({c["rule"] for c in cases if os.path.exists(warm_path(out, c["rule"]))})
+    session = load_json(os.path.join(out, "session.json")) or {}
+    if any(not s["ui_done"] for s in states):
+        session["ui"] = run_record(a, out, "ui", {"ghl-ui": GHL_UI})
+    if any(len(s["golly_done"]) < len(s["algos"]) for s in states):
+        session["golly"] = run_record(a, golly_dir(a), "golly", {"bgolly": BGOLLY})
+    dump_atomic(os.path.join(out, "session.json"), session, indent=1)
+    zp = out + ".zip"
+    result({"batch": out, "label": a.label, "settings": {k: b[k] for k in ("seconds", "memory", "size", "only")},
+            "created": b["created"]["local"], "cases": states, "warm_done": warm_done, "zip": zp if os.path.exists(zp) else None})
+
+
+def cmd_job(a):
+    """One run of one case: `ui` (the window, made again while the display was not usable), `golly`
+    (bgolly with --algo), or `warm` (the case's rule's kernels compiled). Its result goes where the
+    batch commands put it, and a line of it to the runner."""
+    if a.lifeline:
+        lifeline()
+    load_batch(a)
+    out = a.batch
+    found = [c for c in read_suite(a.suite) if c["id"] == a.case]
+    if not found:
+        sys.exit(f"no case {a.case} in {a.suite}")
+    c = stage(found[0])
+    session = load_json(os.path.join(out, "session.json")) or {}
+    if a.kind == "golly":
+        if a.algo not in golly_algos(c):
+            sys.exit(f"{c['id']} ({c['rule']}) is not run with {a.algo}: {', '.join(golly_algos(c))}")
+        a.run = session.get("golly", {})
+        os.makedirs(golly_dir(a), exist_ok=True)
+        keeper = awake.Keeper(log=os.path.join(golly_dir(a), "awake.tsv"), quiet=True)
+        keeper.wait_usable()
+        r = golly_run(c, a.algo, a)
+        keeper.close()
+        print(f"{c['id']} {a.algo}: {r['status']}; 2^{math.log2(max(r['generations'], 1)):.1f} in {r['seconds']:.2f} s", flush=True)
+        result({"status": r["status"], "generations": r["generations"], "seconds": r["seconds"]})
+        return
+    if not os.path.exists(GHL_UI):
+        sys.exit(f"no {GHL_UI}: cd ui && cargo build --release")
+    if a.kind == "warm":
+        keeper = awake.Keeper(quiet=True)
+        keeper.wait_usable()
+        state, secs = warm_run(c, a)
+        keeper.close()
+        os.makedirs(os.path.join(out, "warm"), exist_ok=True)
+        dump_atomic(warm_path(out, c["rule"]), {"rule": c["rule"], "case": c["id"], "state": state, "seconds": round(secs, 2), "time": machine.now()})
+        print(f"{c['rule']}: {state} after {secs:.1f} s", flush=True)
+        result({"status": "ok", "state": state, "seconds": round(secs, 2)})
+        return
+    a.run = session.get("ui", {})
+    os.makedirs(os.path.join(out, "cases"), exist_ok=True)
+    keeper = awake.Keeper(log=os.path.join(out, "awake.tsv"))
+    card = GpuCard()
+    try:
+        r = ui_case(c, a, out, card, keeper)
+    finally:
+        card.close()
+        keeper.close()
+    row = summary_row(r, [g for g in (golly_result(a, c, algo) for algo in golly_algos(c)) if g])
+    print(f"{c['id']}: {r['status']}; 2^{math.log2(max(r['generations'], 1)):.1f} in {r['seconds']:.1f} s; "
+          f"{row['fps']} fps; against bgolly x{row['ratio_generations'] or '-'}", flush=True)
+    result({"status": r["status"], "generations": r["generations"], "seconds": r["seconds"], "fps": row["fps"],
+            "ratio": row["ratio_generations"], "golly_generations": row["golly_generations"], "display": r["display"],
+            "point": fb.case_point(row, r)})
+
+
+def pack(a, cases):
+    """The batch as one ZIP beside its folder (LABEL.zip): every file of the folder, and Golly's runs
+    of its cases with the records of the batches that made them. Written whole or not at all."""
+    out = a.batch
+    label = os.path.basename(out)
+    dst = out + ".zip"
+    gd = golly_dir(a)
+    with zipfile.ZipFile(dst + ".part", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for base, dirs, files in os.walk(out):
+            dirs.sort()
+            for n in sorted(files):
+                if not n.endswith(".part"):
+                    p = os.path.join(base, n)
+                    z.write(p, os.path.join(label, os.path.relpath(p, out)))
+        records = set()
+        for c in cases:
+            for algo in golly_algos(c):
+                base = golly_base(a, c, algo)
+                for ext in (".json", ".tsv", ".proc.tsv"):
+                    if os.path.exists(base + ext):
+                        z.write(base + ext, os.path.join(label, "golly", os.path.basename(base + ext)))
+                r = load_json(base + ".json")
+                if r and r.get("run"):
+                    records.add(r["run"])
+        for name in sorted(records):
+            if os.path.exists(os.path.join(gd, name)):
+                z.write(os.path.join(gd, name), os.path.join(label, "golly", name))
+    os.replace(dst + ".part", dst)
+    return dst
+
+
+def cmd_finish(a):
+    """The batch's end: summary.tsv and report.txt (the report), its own figure (fig_bench_ui.py;
+    figure.err where it cannot be laid out), and the ZIP of it all."""
+    load_batch(a)
+    cases = select(a)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cmd_report(a)
+    report = os.path.join(a.batch, "report.txt")
+    with open(report, "w", encoding="utf-8") as f:
+        f.write(buf.getvalue())
+    print(buf.getvalue(), flush=True)
+    fig, err = os.path.join(a.batch, "fig_bench_ui.svg"), os.path.join(a.batch, "figure.err")
+    p = subprocess.run([sys.executable, os.path.join(HERE, "fig_bench_ui.py"), "--run", a.batch, "--out", fig],
+                       capture_output=True, text=True, errors="replace", cwd=ROOT)
+    if p.returncode == 0:
+        if os.path.exists(err):
+            os.remove(err)
+        figure = fig
+    else:
+        with open(err, "w", encoding="utf-8") as f:
+            f.write(p.stdout + p.stderr)
+        figure = None
+        print(f"the figure could not be drawn (figure.err): {(p.stderr.strip().splitlines() or ['?'])[-1]}", flush=True)
+    dst = pack(a, cases)
+    print(f"packed: {os.path.relpath(dst, ROOT)} ({os.path.getsize(dst) / 2**20:.1f} MB)", flush=True)
+    result({"zip": dst, "bytes": os.path.getsize(dst), "figure": figure, "report": report})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["suite", "golly", "warm", "ui", "report"])
-    ap.add_argument("--seconds", type=int, default=60)
-    ap.add_argument("--memory", type=int, default=512)
-    ap.add_argument("--size", default="1920x1080")
+    ap.add_argument("command", choices=["suite", "golly", "warm", "ui", "report", "check", "plan", "job", "finish"])
+    ap.add_argument("kind", nargs="?", choices=["ui", "golly", "warm"], help="job: which run of the case")
+    ap.add_argument("--seconds", type=int)
+    ap.add_argument("--memory", type=int)
+    ap.add_argument("--size")
     ap.add_argument("--suite", default=SUITE)
     ap.add_argument("--only")
     ap.add_argument("--label", default="run")
@@ -901,8 +1221,21 @@ def main():
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--batch", help="job, finish: the batch's folder (plan says it)")
+    ap.add_argument("--case", help="job: the case's id")
+    ap.add_argument("--algo", help="job golly: the algorithm")
+    ap.add_argument("--json", action="store_true", help="check: one line of JSON")
+    ap.add_argument("--lifeline", action="store_true", help="job: end with everything it started when standard input closes (the runner's)")
     a = ap.parse_args()
-    {"suite": cmd_suite, "golly": cmd_golly, "warm": cmd_warm, "ui": cmd_ui, "report": cmd_report}[a.command](a)
+    if a.command != "plan":
+        # plan tells settings given from defaults; every other command takes the defaults
+        for k, v in DEFAULTS.items():
+            if getattr(a, k) is None:
+                setattr(a, k, v)
+    if a.command == "job" and not (a.kind and a.batch and a.case) or a.command == "finish" and not a.batch:
+        ap.error(f"{a.command} needs " + ("ui|golly|warm, --batch and --case" if a.command == "job" else "--batch"))
+    {"suite": cmd_suite, "golly": cmd_golly, "warm": cmd_warm, "ui": cmd_ui, "report": cmd_report,
+     "check": cmd_check, "plan": cmd_plan, "job": cmd_job, "finish": cmd_finish}[a.command](a)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 """bench-ui as a diamond: how far GHL-UI and Golly's bgolly got in the same 60 s, case by case.
 
     python research/tools/fig_bench_ui.py          (writes research/figures/fig_bench_ui.svg)
+    python research/tools/fig_bench_ui.py --run DIR --out FILE     (another batch: bench-ui's runner
+                                                   draws each batch's own at its end)
 
 A scatter of bgolly's generations (x) against GHL-UI's (y), both logarithmic, turned 45 degrees
 clockwise: the line of equal counts lies flat through the middle, a case's height above it is how
@@ -41,7 +43,7 @@ SQ = math.sqrt(2)
 
 
 def harness_constant(name):
-    """A constant of bench_ui.py, read from its source (importing it would need Windows)."""
+    """A constant of bench_ui.py, read from its source (bench_ui.py imports this module)."""
     with open(HARNESS, encoding="utf-8") as f:
         m = re.search(rf"^{name} = (\d+)", f.read(), re.M)
     assert m, name
@@ -50,8 +52,19 @@ def harness_constant(name):
 
 CAP_LOG2 = harness_constant("CAP_LOG2")        # a run that reaches 2^62 generations ends there
 TIME_LOG2 = harness_constant("TIME_LOG2")      # the last power of two both pass in full flight
-PER_RULE = harness_constant("PER_RULE")        # patterns a rule at the most
 CAP = 1 << CAP_LOG2
+
+
+def per_rule():
+    """Patterns a rule at the most in the batch's suite: None where it holds every pattern (a batch
+    of the runner keeps its suite as suite.tsv, whose head says so); 8 for the batches before
+    2026-12-16, whose suite took at most eight patterns a rule."""
+    p = os.path.join(RUN, "suite.tsv")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            if "every pattern" in f.readline():
+                return None
+    return 8
 
 # GHL-UI's names of its engines, as Fig. 8 names them
 HOLDERS = {"host recursion": "recursion", "host cells": "CPU tiles", "shared-tile kernel": "GPU tiles"}
@@ -76,6 +89,27 @@ def read_tsv(path):
         return list(csv.DictReader(f, delimiter="\t"))
 
 
+def case_point(r, j):
+    """A case's mark, from its row of summary.tsv and its JSON (bench_ui.py writes both): the
+    generations of both programs, the kind of rule (the shape) and the engine (the colour; None where
+    the window's logs name no holder), and whether either reached the end of the count. The runner's
+    live figure takes it from here as it is, so that both figures place and mark a case alike."""
+    ui, go = int(r["ui_generations"] or 0), int(r["golly_generations"] or 0)
+    kind = fr.kind_of(r["rule"])
+    capped = j["ended_by"] == "generations"
+    engine = None
+    if capped:
+        # only the recursion leaps: every run that reached the end of the count ended with it
+        engine = "recursion"
+    else:
+        held = [(h.rsplit(":", 1)[0], int(h.rsplit(":", 1)[1])) for h in r["holders"].split(",") if h]
+        if held:
+            engine = HOLDERS.get(max(held, key=lambda t: t[1])[0])
+        if engine == "CPU tiles" and kind not in ("life-like", "von Neumann") and not fr.cpu_network(r["rule"]):
+            engine = "events"
+    return dict(ui=ui, go=go, kind=kind, engine=engine, capped=capped, golly_capped=go == CAP)
+
+
 def cases():
     """Every case of the batch, checked against its own logs."""
     out = []
@@ -85,28 +119,20 @@ def cases():
             j = json.load(f)
         with open(os.path.join(RUN, "cases", cid + ".out"), encoding="utf-8") as f:
             final = re.search(r"\tholder ([a-z -]+?)\t", f.read()).group(1)
-        ui, go = int(r["ui_generations"]), int(r["golly_generations"])
+        p = case_point(r, j)
+        ui, go, kind, engine, capped = p["ui"], p["go"], p["kind"], p["engine"], p["capped"]
         assert ui == j["generations"], cid
         assert r["status"] == "ok", cid
         # bgolly's steps double: its count is a power of two
         assert go > 0 and go & (go - 1) == 0, (cid, go)
         assert ui <= CAP and go <= CAP, cid
-        capped = j["ended_by"] == "generations"
         assert capped == (ui == CAP), cid
         assert go < CAP or capped, f"{cid}: bgolly reached the end of the count and GHL-UI did not"
-        kind = fr.kind_of(r["rule"])
         if capped:
-            # only the recursion leaps: every run that reached the end of the count ended with it
             assert final == "host recursion", (cid, final)
-            engine = "recursion"
-        else:
-            held = [(h.rsplit(":", 1)[0], int(h.rsplit(":", 1)[1])) for h in r["holders"].split(",") if h]
-            assert held, cid
-            engine = HOLDERS[max(held, key=lambda t: t[1])[0]]
-            if engine == "CPU tiles" and kind not in ("life-like", "von Neumann") and not fr.cpu_network(r["rule"]):
-                engine = "events"
+        assert engine, (cid, r["holders"])
         c = dict(id=cid, pattern=os.path.basename(r["pattern"]), rule=r["rule"], kind=kind, engine=engine, ui=ui, go=go,
-                 lx=math.log10(go), ly=math.log10(ui), capped=capped, golly_capped=go == CAP, seconds=j["seconds"])
+                 lx=math.log10(go), ly=math.log10(ui), capped=capped, golly_capped=p["golly_capped"], seconds=j["seconds"])
         if c["golly_capped"]:
             assert int(r["common_log2"]) == TIME_LOG2, cid
             c["t_ui"], c["t_go"] = float(r["ui_time_to_common"]), float(r["golly_time_to_common"])
@@ -363,7 +389,7 @@ def build():
     behind = [c for c in C if c["ui"] < c["go"]]
     assert len(further) + len(both) + len(level) + len(behind) == n
     ghl_only = sorted((c for c in C if c["capped"] and not c["golly_capped"]), key=lambda c: c["lx"])
-    worst = min(behind, key=lambda c: c["ui"] / c["go"])
+    worst = min(behind, key=lambda c: c["ui"] / c["go"], default=None)
 
     svg = Svg(1200)
     W, Mg = svg.W, svg.M
@@ -438,7 +464,9 @@ def build():
     same = f", as far in {len(level)}" if level else ""
     head = (f"bench-ui, {n} cases of {SECS}: {UI} got further than `bgolly` in {len(further)}{same}, less far in {len(behind)}; "
             f"both reached the end of the count (∞) in {len(both)}")
-    intro = (f"A case: one pattern under its own rule; all {rules} rules of the patterns known here, at most {PER_RULE} patterns each. "
+    cap = per_rule()
+    each = "every pattern of each" if cap is None else f"at most {cap} patterns each"
+    intro = (f"A case: one pattern under its own rule; all {rules} rules of the patterns known here, {each}. "
              f"{UI} at {M['size']} played it at full speed for {SECS} with {M['memory_gb']:.0f} GB for its memo, counting the generation "
              f"its last frame showed. `bgolly` (Golly 5.1's command line) had the same time and memory, with every algorithm that runs the rule, "
              f"steps doubling as in hyperspeed; the furthest is shown. **Turned by 45°**: `bgolly`'s generations rise along the lower left edge, "
@@ -639,8 +667,14 @@ def build():
             raise dd.LayoutError(msg)
         print(msg, file=sys.stderr)
     svg.save(OUT, height, title=f"bench-ui: GHL-UI against bgolly, {SECS} a case, as a turned scatter")
-    return dict(n=n, further=len(further), both=len(both), level=len(level), behind=len(behind), worst=(worst["pattern"], worst["ui"] / worst["go"]))
+    return dict(n=n, further=len(further), both=len(both), level=len(level), behind=len(behind), worst=(worst["pattern"], worst["ui"] / worst["go"]) if worst else None)
 
 
 if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--run", default=RUN, help="the batch: a folder of bench_ui.py's logs (default: v8-8g)")
+    ap.add_argument("--out", default=OUT, help="the SVG to write (default: research/figures/fig_bench_ui.svg)")
+    args = ap.parse_args()
+    RUN, OUT = args.run, args.out
     print(build())
