@@ -15,7 +15,7 @@ use ratatui::{
   symbols::Marker,
   text::{Line, Span},
   widgets::{
-    canvas::{Canvas, Context, Line as Segment},
+    canvas::{Canvas, Circle, Context, Line as Segment, Points},
     Block, Paragraph,
   },
   Frame,
@@ -37,6 +37,23 @@ pub struct Mark {
   pub capped: bool,
   /// bgolly did
   pub golly_capped: bool,
+  /// where both did: each one's seconds to 2^61, the last power of two both pass in full flight
+  /// (bench_ui.py TIME_LOG2), by which the right tip is opened
+  #[serde(default)]
+  pub t_ui: Option<f64>,
+  #[serde(default)]
+  pub t_go: Option<f64>,
+}
+
+impl Mark {
+  /// Where both reached the end of the count: how many times sooner GHL-UI reached 2^61 than
+  /// bgolly (bgolly's seconds ÷ GHL-UI's), its place in the right tip opened.
+  pub fn sooner(&self) -> Option<f64> {
+    match (self.capped && self.golly_capped, self.t_ui, self.t_go) {
+      (true, Some(u), Some(g)) => Some(g.max(1e-4) / u.max(1e-4)),
+      _ => None,
+    }
+  }
 }
 
 /// log10 of the end of the count, 2^62.
@@ -99,14 +116,29 @@ pub struct Counts {
   pub behind: usize,
   pub both: usize,
   pub median: Option<f64>,
+  /// of those both ran to the end of the count: GHL-UI sooner to 2^61, and the median of how many
+  /// times sooner
+  pub sooner: usize,
+  pub sooner_median: Option<f64>,
+}
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+  v.sort_by(f64::total_cmp);
+  let n = v.len();
+  (n > 0).then(|| if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 })
 }
 
 pub fn counts(marks: &[&Mark]) -> Counts {
-  let mut c = Counts { further: 0, level: 0, behind: 0, both: 0, median: None };
+  let mut c = Counts { further: 0, level: 0, behind: 0, both: 0, median: None, sooner: 0, sooner_median: None };
   let mut ratios = Vec::new();
+  let mut soon = Vec::new();
   for m in marks {
     if m.golly_capped {
       c.both += 1;
+      if let Some(v) = m.sooner() {
+        c.sooner += usize::from(v > 1.0);
+        soon.push(v);
+      }
       continue;
     }
     match m.ui.cmp(&m.go) {
@@ -116,11 +148,8 @@ pub fn counts(marks: &[&Mark]) -> Counts {
     }
     ratios.push(m.ui as f64 / m.go as f64);
   }
-  ratios.sort_by(f64::total_cmp);
-  if !ratios.is_empty() {
-    let n = ratios.len();
-    c.median = Some(if n % 2 == 1 { ratios[n / 2] } else { (ratios[n / 2 - 1] + ratios[n / 2]) / 2.0 });
-  }
+  c.median = median(ratios);
+  c.sooner_median = median(soon);
   c
 }
 
@@ -143,7 +172,7 @@ pub fn render(f: &mut Frame, area: Rect, marks: &[&Mark], title: String) {
   if inner.width < 20 || inner.height < 8 {
     return;
   }
-  let key_h = 3u16;
+  let key_h = 4u16;
   let room = Rect { height: inner.height - key_h, ..inner };
   // a square turned by 45 degrees: as wide as high on the screen, and a cell is half as wide as high
   let h = room.height.min(room.width / 2);
@@ -175,7 +204,19 @@ fn legend(marks: &[&Mark]) -> Vec<Line<'static>> {
     Span::styled(format!("GHL-UI further {}", c.further), Style::new().fg(PINK)),
     Span::raw(format!(" · as far {} · less far {} · both at 2^62 {}{median}", c.level, c.behind, c.both)),
   ]);
-  vec![Line::from(kinds), Line::from(engines), tally]
+  // the right tip opened, as the SVG's ribbon says it
+  let tip = if c.both == 0 {
+    Line::styled("∞ the tip opened: the cases both run to 2^62, by their times to 2^61", dim)
+  } else {
+    let m = c.sooner_median.map_or(String::new(), |m| format!(" · median {}", ratio(m)));
+    Line::from(vec![
+      Span::styled("∞ ", Style::new().fg(PINK).add_modifier(Modifier::BOLD)),
+      Span::raw(format!("the tip opened: {} both at 2^62, by time to 2^61: ", c.both)),
+      Span::styled(format!("GHL-UI sooner {}", c.sooner), Style::new().fg(PINK)),
+      Span::raw(format!(" · bgolly sooner {}{m}", c.both.saturating_sub(c.sooner))),
+    ])
+  };
+  vec![Line::from(kinds), Line::from(engines), tally, tip]
 }
 
 fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
@@ -231,7 +272,6 @@ fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
     name(ctx, (0.5 * s - 7.0 * cw, 0.5 * s), "GHL-UI", PINK);
     name(ctx, (0.5 * s - 7.0 * cw, -0.5 * s), "bgolly", Color::White);
     ctx.print(1.5 * s + 2.0 * cw, 0.5 * s + ch, Span::styled("GHL-UI at 2^62", Style::new().fg(PINK)));
-    ctx.print(1.5 * s + 2.0 * cw, -0.5 * s - ch, Span::styled("bgolly at 2^62", Style::new().fg(EDGE)));
     ctx.print(1.0, 0.6 * ch, Span::styled("1×", Style::new().fg(EDGE)));
     for e in RATIOS {
       if e.abs() + 1.0 < s {
@@ -239,10 +279,12 @@ fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
         ctx.print(e.abs() + 1.0, e + 0.6 * ch, Span::styled(n, Style::new().fg(GRID)));
       }
     }
+    // the right tip opened: the cases both ran to the end of the count
+    cutout(ctx, s, (x0, y1), (cw, ch), marks);
     ctx.layer();
-    // the cases, the last over the first
+    // the cases, the last over the first; those of the tip are in its cutout
     for m in marks {
-      if m.ui == 0 || m.go == 0 {
+      if m.ui == 0 || m.go == 0 || m.sooner().is_some() {
         continue;
       }
       let (x, y) = p((m.go as f64).log10(), (m.ui as f64).log10());
@@ -253,13 +295,82 @@ fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
   f.render_widget(canvas, plot);
 }
 
+/// The right tip, opened, as the SVG opens it: the tip a pink ∞ in a circle, and the cases both
+/// programs ran to the end of the count, which all lie on it, in a band outside the lower right
+/// edge that a cone joins to the tip, by how many times sooner GHL-UI reached 2^61 than bgolly
+/// (bgolly's seconds ÷ GHL-UI's, logarithmic, a line at 1×). Each case is its shape in pink on a
+/// cell of its own, put as near its place as the band leaves room (a swarm, the cells across the
+/// band taken in turn); those the band has no cell left for are dots at their places.
+fn cutout(ctx: &mut Context, s: f64, (x0, y1): (f64, f64), (cw, ch): (f64, f64), marks: &[&Mark]) {
+  let (r, b) = ((2.0 * s, 0.0), (s, -s));
+  ctx.draw(&Circle { x: r.0, y: r.1, radius: 1.1 * ch, color: PINK });
+  ctx.print(r.0 - 0.5 * cw, r.1, Span::styled("∞", Style::new().fg(PINK).add_modifier(Modifier::BOLD)));
+  let mut both: Vec<(f64, &Mark)> = marks.iter().filter_map(|m| m.sooner().map(|v| (v, *m))).collect();
+  if both.is_empty() {
+    return;
+  }
+  both.sort_by(|a, b| a.0.total_cmp(&b.0));
+  // the band in the turned plane: a stretch of the edge (B to R as 0 to 1), and outward from it
+  let (a0, a1, d0, d1) = (0.2, 0.8, 0.10 * s, 0.36 * s);
+  let inv = std::f64::consts::FRAC_1_SQRT_2;
+  let at = |a: f64, d: f64| (b.0 + a * (r.0 - b.0) + d * inv, b.1 + a * (r.1 - b.1) - d * inv);
+  let seg = |ctx: &mut Context, p: (f64, f64), q: (f64, f64), color: Color| ctx.draw(&Segment { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color });
+  let frame = [at(a0, d0), at(a1, d0), at(a1, d1), at(a0, d1)];
+  for i in 0..4 {
+    seg(ctx, frame[i], frame[(i + 1) % 4], EDGE);
+  }
+  // the cone from the tip's circle to the band's end beside it
+  seg(ctx, (r.0 - 0.8 * ch * inv, r.1 - 0.8 * ch * inv), frame[1], GRID);
+  seg(ctx, (r.0 + 0.8 * ch * inv, r.1 - 0.8 * ch * inv), frame[2], GRID);
+  // the scale: a fifth of a decade beyond the first and the last case
+  let (lo, hi) = (both[0].0.log10() - 0.2, both[both.len() - 1].0.log10() + 0.2);
+  let pad = 0.03;
+  let place = |v: f64| a0 + pad + (v.log10() - lo) / (hi - lo).max(1e-9) * (a1 - a0 - 2.0 * pad);
+  for e in (lo.ceil() as i32)..=(hi.floor() as i32) {
+    let a = place(10f64.powi(e));
+    seg(ctx, at(a, d0), at(a, d1), if e == 0 { Color::White } else { GRID });
+    let p = at(a, d1 + 0.6 * ch);
+    let label = if e == 0 { "1×".to_string() } else { format!("10{}×", superscript(e)) };
+    ctx.print(p.0, p.1, Span::styled(label, Style::new().fg(if e == 0 { Color::White } else { EDGE })));
+  }
+  // the swarm, cell by cell: a cell is (column, row) of the canvas, a row downward
+  let cell = |p: (f64, f64)| (((p.0 - x0) / cw).floor() as i64, ((y1 - p.1) / ch).floor() as i64);
+  let centre = |(c, w): (i64, i64)| (x0 + (c as f64 + 0.5) * cw, y1 - (w as f64 + 0.5) * ch);
+  let inside = |p: (f64, f64)| {
+    // its place along the edge and out from it
+    let (dx, dy) = (p.0 - b.0, p.1 - b.1);
+    let a = (dx + dy) * inv / (s * std::f64::consts::SQRT_2);
+    let d = (dx - dy) * inv;
+    a >= a0 && a <= a1 && d >= d0 && d <= d1
+  };
+  let mut taken = std::collections::HashSet::new();
+  let mut dots = Vec::new();
+  for (v, m) in &both {
+    let home = cell(at(place(*v), 0.5 * (d0 + d1)));
+    // across the band, out and in in turn: a cell out is two columns right and a row down
+    let free = (0..12i64).map(|i| if i % 2 == 0 { i / 2 } else { -(i + 1) / 2 }).map(|k| (home.0 + 2 * k, home.1 + k)).find(|&c| inside(centre(c)) && !taken.contains(&c));
+    match free {
+      Some(c) => {
+        taken.insert(c);
+        let (x, y) = centre(c);
+        ctx.print(x, y, Span::styled(shape(&m.kind), Style::new().fg(PINK).add_modifier(Modifier::BOLD)));
+      }
+      None => dots.push(at(place(*v), d0 + (d1 - d0) * (0.15 + 0.7 * ((dots.len() * 7 % 11) as f64 / 10.0)))),
+    }
+  }
+  if !dots.is_empty() {
+    ctx.draw(&Points { coords: &dots, color: PINK });
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
   use ratatui::{backend::TestBackend, Terminal};
 
   fn mark(ui: u64, go: u64, kind: &str, engine: &str) -> Mark {
-    Mark { ui, go, kind: kind.into(), engine: Some(engine.into()), capped: ui == 1 << 62, golly_capped: go == 1 << 62 }
+    let both = ui == 1 << 62 && go == 1 << 62;
+    Mark { ui, go, kind: kind.into(), engine: Some(engine.into()), capped: ui == 1 << 62, golly_capped: go == 1 << 62, t_ui: both.then_some(0.02), t_go: both.then_some(0.05) }
   }
 
   /// The figure drawn with a case of each kind: every mark where the SVG puts it, in its shape and
@@ -273,7 +384,15 @@ mod tests {
       mark(1 << 62, 1 << 62, "life-like", "recursion"),
       mark(1 << 12, 1 << 12, "tree", "events"),
     ];
-    let marks: Vec<&Mark> = ms.iter().collect();
+    // and thirty that both ran to the end of the count, GHL-UI 0.2 to 20 times sooner to 2^61
+    let tip: Vec<Mark> = (0..30)
+      .map(|i| {
+        let mut m = mark(1 << 62, 1 << 62, ["life-like", "table", "von Neumann", "tree"][i % 4], "recursion");
+        m.t_go = Some(0.02 * 10f64.powf(-0.7 + 2.0 * ((i * 7 % 30) as f64 / 29.0)));
+        m
+      })
+      .collect();
+    let marks: Vec<&Mark> = ms.iter().chain(&tip).collect();
     let mut t = Terminal::new(TestBackend::new(110, 44)).unwrap();
     t.draw(|f| render(f, f.area(), &marks, " GHL-UI against bgolly ".into())).unwrap();
     let buf = t.backend().buffer().clone();
@@ -288,7 +407,36 @@ mod tests {
     let middle = rows.iter().position(|r| r.contains(" 1×") || r.contains("⠤1×") || r.contains("1×⠤")).unwrap();
     assert!(row_of("●") < middle && row_of("▲") > middle);
     let c = counts(&marks);
-    assert_eq!((c.further, c.level, c.behind, c.both), (2, 1, 1, 1));
-    assert!(text.contains("5 cases: GHL-UI further 2"));
+    assert_eq!((c.further, c.level, c.behind, c.both), (2, 1, 1, 31));
+    assert!(text.contains("35 cases: GHL-UI further 2"));
+    // the right tip opened: its ∞ in its circle, the band's scale, and the tally under the figure
+    assert!(text.contains("the tip opened: 31 both at 2^62, by time to 2^61: GHL-UI sooner 20 · bgolly sooner 11"), "the tip's line");
+    assert!(text.contains("10¹×"), "the band's scale");
+    assert_eq!(c.sooner, 20, "GHL-UI sooner to 2^61 in 20 of the 31");
+    // the tip's ∞ in its circle on the middle line's row, right of the diamond's right tip
+    let row = rows.iter().position(|r| r.contains("⢰∞") || r.contains("∞⡀")).expect("the tip's ∞");
+    assert!(row.abs_diff(middle) <= 1, "the tip's ∞ on row {row}, the middle line on {middle}");
+  }
+}
+
+#[cfg(test)]
+mod batch {
+  use super::*;
+  use ratatui::{backend::TestBackend, Terminal};
+
+  /// The figure of a batch's marks, a JSON list of fig_bench_ui.case_point's dicts named by
+  /// BENCH_UI_MARKS: `BENCH_UI_MARKS=marks.json cargo test --release -- --ignored --nocapture`.
+  #[test]
+  #[ignore]
+  fn a_batch_drawn() {
+    let path = std::env::var("BENCH_UI_MARKS").expect("BENCH_UI_MARKS: a JSON file of marks");
+    let ms: Vec<Mark> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let marks: Vec<&Mark> = ms.iter().collect();
+    let mut t = Terminal::new(TestBackend::new(120, 50)).unwrap();
+    t.draw(|f| render(f, f.area(), &marks, format!(" {} cases ", marks.len()))).unwrap();
+    let buf = t.backend().buffer().clone();
+    for y in 0..buf.area.height {
+      println!("{}", (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect::<String>());
+    }
   }
 }

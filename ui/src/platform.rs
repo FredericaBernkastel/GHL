@@ -59,6 +59,9 @@ pub struct Args {
   pub display: Option<String>,
   /// `--displays`: list the displays, a line each, and leave
   pub list_displays: bool,
+  /// `--opens FILE...`: whether each file opens as the window would open it, a line each, and
+  /// leave (every argument after it is a file)
+  pub opens: Vec<PathBuf>,
   pub measure: Option<f64>,
   /// the timing run's longest warm-up, in seconds, in place of [`SETTLE_AT_MOST`]
   /// (`--settle-at-most`): for a universe that does not reach generation 2^31 in a minute
@@ -144,6 +147,11 @@ impl Args {
           a.display = v.get(i).cloned();
         }
         "--displays" => a.list_displays = true,
+        "--opens" => {
+          a.opens = v[i + 1..].iter().map(PathBuf::from).collect();
+          i = v.len();
+          continue;
+        }
         "--size" => {
           i += 1;
           a.size = v.get(i).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
@@ -419,6 +427,10 @@ impl Shared {
 }
 
 pub fn run(args: Args) {
+  if !args.opens.is_empty() {
+    opens(&args);
+    return;
+  }
   // the event loop's thread takes the app's lock the frame's thread takes every frame: below the
   // engines' threads it could be put off while it holds it, and the frame with it
   above_normal();
@@ -1691,7 +1703,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       (s, d, n, sending)
     };
     // what this frame draws, taken from the app under its lock
-    let (live, wants, dirty, running, moving, post, shot, holder, scale) = {
+    let (live, wants, dirty, running, moving, post, shot, holder, scale, halted) = {
       let t_lock = Instant::now();
       let mut a = sh.app.lock().expect("lock poisoned");
       prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
@@ -1742,7 +1754,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         vis_light,
       };
       let shot = sh.shot.lock().expect("lock poisoned").take();
-      (live, wants || shot.is_some(), a.chrome_dirty, st.running, st.running || st.pending_steps > 0, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale)
+      // (the run stopped where it can go no further, and at which generation: the end of the count,
+      // or the universe's edge)
+      let halted = if st.end { Some(("generations", ghl::END)) } else { st.edge.map(|g| ("edge", g)) };
+      (live, wants || shot.is_some(), a.chrome_dirty, st.running, st.running || st.pending_steps > 0, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale, halted)
     };
     prof[0] = t_work.elapsed().as_secs_f32() * 1e3;
     // the timing run's next moment, whatever is shown: the end of its warm-up or of its
@@ -1762,7 +1777,9 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       || (moving && said.as_ref().is_none_or(|s| s.differs(&live.dynamic)))
       || said.as_ref().is_some_and(|s| s.cursor != live.dynamic.cursor || s.rulers != live.dynamic.rulers)
       || deadline.is_some_and(|d| Instant::now() >= d)
-      || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst));
+      || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst))
+      // `--bench`: the frame that ends a run halted at the edge or the end of the count
+      || (halted.is_some() && !measure_done && sh.bench.lock().expect("lock poisoned").is_some());
     if dirty {
       let _ = proxy.send_event(Wake::Scene);
     }
@@ -2118,8 +2135,19 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
               }
             }
           }
-          if into > secs || ran >= 1u64 << 62 {
-            eprintln!("ghl-ui: bench-end\t{into:.4}\t{shown_generation}\t{}", if into > secs { "time" } else { "generations" });
+          // the run ends at its time, at the end of the count, or where the universe stopped and
+          // nothing more will run: at its edge (its readout alone shows nothing new then, so no
+          // frame would come, and the frames' watch would end the program before the run's end)
+          let why = if into > secs {
+            Some("time")
+          } else if ran >= 1u64 << 62 {
+            Some("generations")
+          } else {
+            // (once a frame shows the generation it stopped at)
+            halted.filter(|&(_, g)| shown_generation >= g).map(|(w, _)| w)
+          };
+          if let Some(why) = why {
+            eprintln!("ghl-ui: bench-end\t{into:.4}\t{shown_generation}\t{why}");
             let _ = proxy.send_event(Wake::Done);
             measure_done = true;
           }
@@ -2141,6 +2169,24 @@ fn readout_alone(a: &mut ghl_ui::app::App) {
     if a.settings.board.panel(id).shown != Shown::Closed {
       a.apply(Command::Panel(PanelCmd::Button(id, "close")));
     }
+  }
+}
+
+/// `--opens FILE...`: for each file a line on standard output, `opens`, the file and `ok` or the
+/// refusal the window would show, opened as a timing run opens it (the settings as shipped, the
+/// engines' memory as `--memory` gives it).
+fn opens(args: &Args) {
+  let dirs = Settings::default().rule_folders;
+  let mut engines = ghl::Config::default();
+  if let Some(mb) = args.memory {
+    engines.host_memory_limit = mb << 20;
+  }
+  for path in &args.opens {
+    let said = match ghl_ui::app::opens(path, &dirs, &engines) {
+      Ok(()) => "ok".to_string(),
+      Err(r) => r.sentence().replace(['\t', '\n'], " "),
+    };
+    println!("opens\t{}\t{said}", path.display());
   }
 }
 
@@ -2514,6 +2560,12 @@ impl ApplicationHandler<Wake> for Platform {
         c
       },
     });
+    // a timing run says why the pattern named did not open (the window then runs its preset)
+    if self.args.measure.is_some() {
+      if let Some(ghl_ui::app::Message::Refusal(r)) = &app.message {
+        eprintln!("ghl-ui: refused\t{}", r.sentence().replace(['\t', '\n'], " "));
+      }
+    }
     let shared = Arc::new(Shared {
       app: Mutex::new(app),
       meshes: Mutex::new(None),

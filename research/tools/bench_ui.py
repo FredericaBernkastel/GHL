@@ -23,6 +23,11 @@ and the commands of before, each a loop over the jobs of one kind:
 
     common: [--seconds 60] [--memory 8192] [--size 1920x1080] [--suite FILE]
 
+`plan` first opens every pattern of the suite as the window would (`ghl-ui --opens`: its own
+reader, its rule found, its universe made and loaded) and schedules only those that open; the
+others are listed with the window's refusal. The answers are kept in the batch (opens.json) for the
+build of ghl-ui that gave them.
+
 `check` says, for each thing a batch needs, whether it is there and what to do where it is not
 (the submodules, git, the suite's patterns and rules, bgolly, a built ghl-ui newer than its sources,
 nvidia-smi, room on the disk, a usable display). `plan` makes the batch of a label, or opens it on any
@@ -113,6 +118,8 @@ The logs, for later analysis, are per case and per second (research/logs/DATE/be
                          then, which the batch keeps to its end whatever becomes of bench_ui.tsv
   session.json           the run records of the runner's latest session (`plan`), which its jobs carry
   warm/RULE.json         a rule's kernels compiled (`job warm`)
+  opens.json             whether the window opens each case's pattern, by key, and the build of
+                         ghl-ui asked (`plan`: what does not open is not scheduled)
   jobs/, runner.json     the runner's: every job's output, and its times and attempts (for the
                          time left, after an interruption too)
   report.txt, fig_bench_ui.svg
@@ -619,12 +626,15 @@ def ui_run(case, a, out_dir, card, keeper):
             end = {"t": float(f[1]), "generation": int(f[2]), "why": f[3]}
         elif f[0] == "placed" and len(f) > 2:
             placed = (f[1], f[2])
+        elif f[0] == "refused" and len(f) > 1:
+            notes.append(f"refused: {f[1]}")
         elif "the window" in f[0] or "device was lost" in f[0] or "refus" in f[0].lower():
             notes.append(f[0])
     if start is None or end is None:
         status = status if status != "ok" else "no bench lines"
     elif start["name"] != os.path.basename(case["path"]):
-        status = f"opened {start['name']!r} instead (the pattern was refused)"
+        why = next((n[len("refused: "):] for n in notes if n.startswith("refused: ")), "the pattern was refused")
+        status = f"opened {start['name']!r} instead ({why})"
     want = getattr(a, "display", None)
     if status == "ok" and placed and (placed[1] != "whole" or want and placed[0] != want):
         # a window across two displays, or on another than the batch's, runs to another timing
@@ -1118,8 +1128,50 @@ def load_batch(a):
     return b
 
 
-def case_state(a, c, out):
-    """What of a case is done: Golly's runs (by algorithm), the window's run, its mark."""
+def opening(a, cases, out):
+    """key -> `ok`, or the refusal ghl-ui would show, of every case: each pattern opened as the
+    window opens it (`ghl-ui --opens`: its reader, its rule found, its universe made and loaded),
+    so that only what opens is scheduled. Kept in the batch (opens.json) for the build of ghl-ui
+    that was asked, and asked again of another build."""
+    path = os.path.join(out, "opens.json")
+    sha = machine.sha256(GHL_UI) if os.path.exists(GHL_UI) else None
+    kept = load_json(path) or {}
+    said = dict(kept.get("cases", {})) if kept.get("program") == sha else {}
+    todo = [c for c in cases if c["key"] not in said]
+    if todo:
+        print(f"bench-ui: opening {len(todo)} patterns as the window opens them (ghl-ui --opens)", flush=True)
+
+    def ask(chunk):
+        try:
+            p = subprocess.run([GHL_UI, "--memory", str(a.memory), "--opens", *[c["path"] for c in chunk]],
+                               capture_output=True, text=True, errors="replace", timeout=600)
+            text, code = p.stdout, p.returncode
+        except (OSError, subprocess.SubprocessError) as e:
+            text, code = "", str(e)
+        by_path = {}
+        for line in text.splitlines():
+            f = line.split("\t", 2)
+            if f[0] == "opens" and len(f) == 3:
+                by_path[f[1]] = f[2]
+        return by_path, code
+
+    for i in range(0, len(todo), 40):
+        chunk = todo[i:i + 40]
+        by_path, code = ask(chunk)
+        for c in chunk:
+            if c["path"] not in by_path and len(chunk) > 1:
+                # the program ended on one of them: each alone, to know which
+                one, code1 = ask([c])
+                by_path[c["path"]] = one.get(c["path"], f"ghl-ui ended on it (exit code {code1})")
+            said[c["key"]] = by_path.get(c["path"], f"ghl-ui ended on it (exit code {code})")
+    if todo:
+        dump_atomic(path, {"program": sha, "cases": said}, indent=1)
+    return said
+
+
+def case_state(a, c, out, opens="ok"):
+    """What of a case is done: Golly's runs (by algorithm), the window's run, its mark; and where
+    the window does not open its pattern, why (`opens`: the case is then not scheduled)."""
     runs = {algo: golly_result(a, c, algo) for algo in golly_algos(c)}
     j = load_json(os.path.join(out, "cases", c["id"] + ".json"))
     # a window's run counts as done where it ended well; any other (the program's exit code, no
@@ -1130,7 +1182,7 @@ def case_state(a, c, out):
     point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j) if ok else None
     return {"id": c["id"], "family": c["family"], "rule": c["rule"], "name": c["name"], "key": c["key"],
             "algos": list(runs), "golly_done": [k for k, r in runs.items() if r], "ui_done": ok,
-            "ui_status": j["status"] if j else None, "point": point}
+            "ui_status": j["status"] if j else None, "point": point, "refused": None if opens == "ok" else opens}
 
 
 def cmd_plan(a):
@@ -1170,12 +1222,18 @@ def cmd_plan(a):
     a.batch = out
     load_batch(a)
     cases = select(a)
-    states = [case_state(a, c, out) for c in cases]
+    said = opening(a, cases, out)
+    states = [case_state(a, c, out, said.get(c["key"], "ok")) for c in cases]
+    refused = [s for s in states if s["refused"]]
+    if refused:
+        print(f"bench-ui: {len(refused)} patterns do not open in the window and are not scheduled: "
+              + "; ".join(f"{s['id']} {s['refused']}" for s in refused[:5]), flush=True)
+    live = [s for s in states if not s["refused"]]
     warm_done = sorted({c["rule"] for c in cases if os.path.exists(warm_path(out, c["rule"]))})
     session = load_json(os.path.join(out, "session.json")) or {}
-    if any(not s["ui_done"] for s in states):
+    if any(not s["ui_done"] for s in live):
         session["ui"] = run_record(a, out, "ui", {"ghl-ui": GHL_UI})
-    if any(len(s["golly_done"]) < len(s["algos"]) for s in states):
+    if any(len(s["golly_done"]) < len(s["algos"]) for s in live):
         session["golly"] = run_record(a, golly_dir(a), "golly", {"bgolly": BGOLLY})
     dump_atomic(os.path.join(out, "session.json"), session, indent=1)
     zp = out + ".zip"

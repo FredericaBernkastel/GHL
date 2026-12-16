@@ -84,7 +84,11 @@ and take about 7½ hours.
   GHL-UI's, both logarithmic, turned 45° so that the flat middle line means "as far" and height
   means "how many times further". The colour is the engine that held the universe longest, the
   shape is the kind of rule, and `∞` marks a run that reached the end of the count (2^62). Each mark
-  comes from `fig_bench_ui.case_point`, the function that also places the SVG's.
+  comes from `fig_bench_ui.case_point`, the function that also places the SVG's. As in the SVG, the diamond's
+  right tip is a pink `∞` in a circle. The cases where both programs reached 2^62, which would all
+  land on that tip, are spread out in a ribbon outside the lower-right edge, joined to the tip by a
+  cone. There they are placed by how many times sooner GHL-UI reached 2^61 than bgolly (bgolly's
+  time ÷ GHL-UI's, logarithmic, with a line at 1×), and the legend's last line gives their tally.
 
 ### The time left
 
@@ -102,6 +106,13 @@ Each case has up to three kinds of jobs:
    the GPU kernels already compiled. A warm run that has not reported its kernels ready within 2 minutes is
    abandoned, and the rule's first measured run compiles them itself.
 3. **the window** (`ui`): the measured run.
+
+Before scheduling anything, the batch opens every pattern in ghl-ui exactly as the window does
+(`ghl-ui --opens`: its own reader, its rule found, its universe made and loaded). A pattern the
+window refuses is not scheduled; it appears in Done with the window's reason and doesn't count
+among the patterns to measure. The answers are kept in `opens.json` in the batch, and are asked
+again only of a different build of ghl-ui. The first time, this takes about a minute for the
+full suite.
 
 A run that needs the machine to itself (the kernels, the window, and the final packing) starts only
 when nothing else is running, and while it waits, no new bgolly run starts. A case's window run
@@ -146,6 +157,7 @@ research/logs/<day>/bench-ui/<LABEL>/
   run-ui-<time>.json      one run record per session
   cases/<id>.*            each window run: .json (the result), .seconds.tsv, .err, .out
   warm/<rule>.json        one per rule whose kernels were compiled
+  opens.json              whether ghl-ui opens each pattern, and which build said so
   jobs/<run>.log          everything each run printed
   runner.json             the runner's times and failures
   summary.tsv, report.txt, fig_bench_ui.svg, figure.err

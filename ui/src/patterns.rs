@@ -121,7 +121,9 @@ fn rle_states(text: &str) -> (u32, usize) {
   let (mut max, mut at) = (0u32, 0usize);
   let mut prefix: u32 = 0;
   let mut in_header = true;
-  for (i, line) in text.lines().enumerate() {
+  // (to the pattern's end, `!`: what follows is text, as Golly reads it; a letter there was taken
+  // for a state, and Turing-Machine-3-state.rle's "With" refused as state 23 of Life's 2)
+  'lines: for (i, line) in text.lines().enumerate() {
     let l = line.trim();
     if l.starts_with('#') || l.is_empty() {
       continue;
@@ -139,7 +141,7 @@ fn rle_states(text: &str) -> (u32, usize) {
           prefix = c as u32 - 'p' as u32 + 1;
           None
         }
-        '!' => break,
+        '!' => break 'lines,
         _ => None,
       };
       if !matches!(c, 'p'..='y') {
@@ -468,4 +470,17 @@ pub fn library_path(typed: &str) -> PathBuf {
     }
   }
   p
+}
+
+#[cfg(test)]
+mod tests {
+  /// What follows an RLE's end (`!`) is text, as Golly reads it: its letters are no states
+  /// (Turing-Machine-3-state.rle ends in an email: "With" was taken for state 23 and refused).
+  #[test]
+  fn text_after_the_end_of_an_rle_is_no_state() {
+    let rle = "#C a pattern\nx = 2, y = 1, rule = B3/S23\n2o!\n\nDate: Thu Mar 2, 2000\nWith 2 1's on the tape\n";
+    assert_eq!(super::rle_states(rle), (1, 3));
+    let cells = super::rle_cells(rle).unwrap();
+    assert_eq!(cells.cells.len(), 2);
+  }
 }

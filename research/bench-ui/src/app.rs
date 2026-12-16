@@ -78,6 +78,9 @@ pub struct Case {
   /// its mark in the figure, once both programs ran it
   pub mark: Option<Mark>,
   pub ui_done: bool,
+  /// why the window does not open its pattern (`bench_ui.py plan`, from `ghl-ui --opens`): the
+  /// case is then not scheduled, nor counted among the patterns to measure
+  pub refused: Option<String>,
 }
 
 impl Case {
@@ -335,7 +338,13 @@ impl App {
         name: str_of(c, "name"),
         mark: serde_json::from_value(c["point"].clone()).ok(),
         ui_done: c["ui_done"].as_bool().unwrap_or(false),
+        refused: c["refused"].as_str().map(str::to_string),
       });
+      if let Some(why) = &self.cases[i].refused {
+        let text = format!("{} not scheduled: the window does not open it: {why}  {}", self.cases[i].id, self.cases[i].file());
+        self.recent.push_front(Entry { ok: false, text });
+        continue;
+      }
       // bgolly's runs not made yet, the rule's kernels before its first case, then the window
       let done: Vec<&str> = c["golly_done"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
       let mut deps = Vec::new();
@@ -368,13 +377,15 @@ impl App {
       // the batch's end: after every other job has settled
       self.jobs.push(Job { kind: Kind::Finish, case: usize::MAX, algo: None, deps: Vec::new(), state: State::Pending, attempts: 0 });
       self.phase = Phase::Running;
-      let left = self.cases.iter().filter(|c| !c.ui_done).count();
+      let (n, left) = (self.measurable(), self.cases.iter().filter(|c| !c.ui_done && c.refused.is_none()).count());
+      let refused = self.cases.len() - n;
+      let out = if refused > 0 { format!("; {refused} the window does not open, not scheduled") } else { String::new() };
       self.note(
         false,
         if self.saved.sessions > 1 {
-          format!("the batch continues: {left} of {} patterns left (session {})", self.cases.len(), self.saved.sessions)
+          format!("the batch continues: {left} of {n} patterns left (session {}){out}", self.saved.sessions)
         } else {
-          format!("a new batch: {} patterns, {} runs", self.cases.len(), self.jobs.len())
+          format!("a new batch: {n} patterns, {} runs{out}", self.jobs.len())
         },
       );
     }
@@ -400,6 +411,11 @@ impl App {
   }
 
   // ---- what the interface shows --------------------------------------------------------------
+
+  /// The patterns to measure: those the window opens.
+  pub fn measurable(&self) -> usize {
+    self.cases.iter().filter(|c| c.refused.is_none()).count()
+  }
 
   pub fn settled(&self) -> usize {
     self.jobs.iter().filter(|j| j.settled()).count()

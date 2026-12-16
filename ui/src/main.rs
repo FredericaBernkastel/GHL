@@ -18,7 +18,10 @@
 //! `--size WxH` puts the window wholly on one display, centred: the one `--display` names (by its
 //! name as `ghl-ui --displays` lists the displays, or `primary`), else the primary one. A window
 //! the system places may lie across two displays, and its frames then follow the timing of either.
-//! A timing run says where its window lies (`ghl-ui: placed NAME whole|across`).
+//! A timing run says where its window lies (`ghl-ui: placed NAME whole|across`), and why where
+//! the pattern named did not open (`ghl-ui: refused ...`; the window then runs its preset).
+//! `ghl-ui --opens FILE...` opens each file as the window would, prints `opens FILE ok` or the
+//! refusal, and leaves: research/tools/bench_ui.py schedules only what opens.
 //!
 //! A pattern named opens in place of the default preset. `--measure` is the timing run of the
 //! specification (How it is built and held: the instruments): the universe plays as fast as the

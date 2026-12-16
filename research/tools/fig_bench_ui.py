@@ -107,7 +107,10 @@ def case_point(r, j):
             engine = HOLDERS.get(max(held, key=lambda t: t[1])[0])
         if engine == "CPU tiles" and kind not in ("life-like", "von Neumann") and not fr.cpu_network(r["rule"]):
             engine = "events"
-    return dict(ui=ui, go=go, kind=kind, engine=engine, capped=capped, golly_capped=go == CAP)
+    # both at the end of the count: each one's time to 2^TIME_LOG2, by which the right tip is opened
+    timed = str(r.get("common_log2", "")) == str(TIME_LOG2) and r.get("ui_time_to_common", "") != ""
+    t_ui, t_go = (float(r["ui_time_to_common"]), float(r["golly_time_to_common"])) if timed else (None, None)
+    return dict(ui=ui, go=go, kind=kind, engine=engine, capped=capped, golly_capped=go == CAP, t_ui=t_ui, t_go=t_go)
 
 
 def cases():
