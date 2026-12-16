@@ -787,12 +787,20 @@ def ui_case(c, a, out, card, keeper):
     return r
 
 
+# The longest a rule's kernels may take to compile in a warm run: a window that has not said they
+# are ready by then is given up (one that stood still in a stride without end held a batch for good:
+# research/logs/2026-12-16), and the rule's first measured run compiles them itself.
+WARM_MOST = 120
+
+
 def warm_run(c, a):
     """A rule's GPU kernels compiled: its pattern played until the kernels are ready (or failed),
-    and the state the window gave last with the seconds it took."""
+    and the state the window gave last with the seconds it took; at most WARM_MOST seconds."""
     t0 = time.time()
     on = ["--display", a.display] if getattr(a, "display", None) else []
     p = own(subprocess.Popen([GHL_UI, c["path"], "--bench", "240", "--memory", str(a.memory), "--size", "960x540", *on], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", cwd=ROOT))
+    timer = threading.Timer(WARM_MOST, p.kill)
+    timer.start()
     state = "no gauges"
     for line in p.stderr:
         f = line.rstrip("\n").split("\t")
@@ -800,9 +808,13 @@ def warm_run(c, a):
             state = f[9]
             if not state.startswith("compiling"):
                 break
+    timer.cancel()
     p.kill()
     p.wait()
-    return state, time.time() - t0
+    secs = time.time() - t0
+    if secs >= WARM_MOST and (state == "no gauges" or state.startswith("compiling")):
+        state = f"given up after {WARM_MOST} s ({state})"
+    return state, secs
 
 
 def warm_path(out, rule):
