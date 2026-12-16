@@ -107,7 +107,10 @@ A run that needs the machine to itself (the kernels, the window, and the final p
 when nothing else is running, and while it waits, no new bgolly run starts. A case's window run
 waits for its bgolly runs, so every result arrives with both programs' numbers and its mark appears
 in the figure at once. A run that fails without a result is tried up to three times and is then left
-for this session; the next start tries it again. Each run's output is kept in `jobs/<run>.log`.
+for this session; the next start tries it again. A window run that did produce a result, but not an
+`ok` one (for example a non-zero exit code, no bench lines, the harness's time limit, or a window
+not entirely on the batch's display), is kept in its log and redone at the next start. Each run's
+output is kept in `jobs/<run>.log`.
 
 ## Interruptions
 
