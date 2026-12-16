@@ -99,7 +99,8 @@ Each case has up to three kinds of jobs:
 
 1. **bgolly**: one per algorithm that runs the rule. These run side by side, up to `--jobs` at once.
 2. **kernels** (`warm`): once per rule, before its first window run, so that every measured run finds
-   the GPU kernels already compiled.
+   the GPU kernels already compiled. A warm run that has not reported its kernels ready within 2 minutes is
+   abandoned, and the rule's first measured run compiles them itself.
 3. **the window** (`ui`): the measured run.
 
 A run that needs the machine to itself (the kernels, the window, and the final packing) starts only

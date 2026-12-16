@@ -232,7 +232,9 @@ pub struct StepReport {
   pub interrupted: bool,
   /// the call ran fewer generations than it was asked for, and stopped at the universe's edge: a
   /// live cell stands on its outermost cells, and the next generation could take it out
-  /// ([`crate::Universe::edge`]). Calls run nothing more until an edit takes it back.
+  /// ([`crate::Universe::edge`]); for an alternating rule (B0 without S8) it may stand a cell
+  /// short of them, where the next run that ends on an even generation could take it out. Calls
+  /// run nothing more until an edit takes it back.
   pub edge: bool,
   /// the call ran fewer generations than it was asked for, and stopped at the end of the count,
   /// generation 2^62 ([`crate::END`]): calls run nothing more (a rewind goes back from there)

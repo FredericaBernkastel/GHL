@@ -267,3 +267,34 @@ fn a_full_universe_draws_at_every_scale() {
     assert!(t.elapsed() < Duration::from_secs(5), "a frame at level {level}: {:?}", t.elapsed());
   }
 }
+
+/// An alternating rule's replicator (B0 without S8, run two generations at a time) grows at half
+/// a cell a generation and comes to the edge a little before the end of the count. The room the
+/// edge leaves is reckoned at a cell a generation, so it shrinks run by run; a room of one odd
+/// generation was a pass of plain cells over 2^61 by 2^60 cells, which never ended (bench-ui,
+/// 2026-12-16). Every run now ends on an even generation, and the last stops at the edge.
+#[test]
+fn an_alternating_rule_comes_to_the_edge_in_runs_of_even_generations() {
+  // Golly's Patterns/Life-Like/knightwise-linear-replicator.rle
+  const REPLICATOR: &str = "x = 2, y = 3, rule = B02346/S023\nbo2$o!\n";
+  let (done, got) = std::sync::mpsc::channel();
+  std::thread::spawn(move || {
+    let mut u = universe(REPLICATOR, Config::cpu());
+    let e = u.edge();
+    let r = u.step(1 << 62);
+    let g = u.generation();
+    let b = u.bounding_box().unwrap();
+    let again = [u.step(2), u.advance(1 << 20), u.step_within(Duration::from_millis(20), 1 << 40)];
+    let _ = done.send((r, g, b, e, again, u.generation()));
+  });
+  // (a room of an odd generation ran without end: the test fails instead)
+  let (r, g, b, e, again, after) = got.recv_timeout(Duration::from_secs(120)).expect("the run to the edge ended");
+  assert!(r.edge && !r.end && !r.interrupted, "{r:?}");
+  assert_eq!(g % 2, 0, "{g}: an even generation");
+  assert!(g > (1 << 62) - (1 << 20) && g < 1 << 62, "{g}: a little before the end of the count");
+  assert!(free(b, e) <= 1, "{b:?} at the edge {e:?}");
+  for r in again {
+    assert!(r.edge && r.generations == 0, "{r:?}");
+  }
+  assert_eq!(after, g);
+}

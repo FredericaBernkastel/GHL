@@ -929,7 +929,7 @@ impl Universe {
     }
     rep.wall = t0.elapsed();
     rep.generation = c.generation;
-    rep.interrupted = rep.generations < generations && c.room(1) > 0;
+    rep.interrupted = rep.generations < generations && c.room(1) > 0 && !c.at_edge();
     rep.edge = c.stopped_at_edge(generations, rep.generations, rep.generations);
     rep.end = c.stopped_at_end(generations, rep.generations);
     hub.interrupt.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -1670,7 +1670,41 @@ impl Core {
   /// at the edge, a live cell on its outermost cells ([`StepReport::edge`]). (A run cut short by a
   /// room reckoned for a while is not at the edge: the room is reckoned again.)
   fn stopped_at_edge(&mut self, asked: u64, room: u64, ran: u64) -> bool {
-    room < asked && ran >= room && self.generation < END && self.edge_room(1) == 0
+    room < asked && ran >= room && self.generation < END && self.at_edge()
+  }
+
+  /// Whether no run fits within the edge any more: none at all, or, for an alternating rule, none
+  /// that ends on an even generation ([`Core::even_landing`]), a live cell then a cell short of the
+  /// outermost ones where the generation to them would be an odd one.
+  pub(crate) fn at_edge(&mut self) -> bool {
+    let r = self.parity_room(2);
+    self.even_landing(r) == 0
+  }
+
+  /// [`Core::edge_room`] for a run that ends on an even generation: where what was reckoned
+  /// leaves room for a lone odd generation alone, it is reckoned again, from the cells where
+  /// they are now. (A room is reckoned at a cell a generation and kept until it is run; a pattern
+  /// that grows slower is then far from the edge whenever its room has run out, and the room
+  /// reckoned again is as large as the last was. Kept, it left an alternating rule a single odd
+  /// generation, a pass of plain cells over the whole universe: research/logs/2026-12-16.)
+  fn parity_room(&mut self, n: u64) -> u64 {
+    let r = self.edge_room(n);
+    if r < n && self.even_landing(r) == 0 && self.edge_until.is_some() {
+      self.edge_until = None;
+      return self.edge_room(n);
+    }
+    r
+  }
+
+  /// `r` generations, or one fewer where an alternating rule would end them on an odd generation.
+  /// The recursion runs such a rule two generations at a time, and a lone odd generation is a pass
+  /// of plain cells over the whole universe: one of a universe grown out to its edge never ends.
+  fn even_landing(&self, r: u64) -> u64 {
+    if self.rule.alternates() && self.generation.wrapping_add(r) % 2 == 1 {
+      r.saturating_sub(1)
+    } else {
+      r
+    }
   }
 
   /// A call asked for `asked` generations and ran `ran`: whether it stopped at the end of the count
@@ -1680,13 +1714,24 @@ impl Core {
   }
 
   /// Of `n` generations asked for, how many the universe can run: as many as its edge leaves room
-  /// for ([`Core::edge_room`]), and none past the end of the count ([`END`]).
+  /// for ([`Core::edge_room`]), and none past the end of the count ([`END`]). Where the edge cuts
+  /// the run of an alternating rule, the run ends on an even generation ([`Core::even_landing`]):
+  /// the room is reckoned as though every cell moved a cell a generation, and for a pattern that
+  /// grows slower it shrinks run by run to a single generation, which would be an odd one
+  /// (knightwise-linear-replicator.rle, B02346/S023, stood still a little before 2^62 in a pass of
+  /// plain cells over 2^61 by 2^60 cells: research/logs/2026-12-16).
   pub(crate) fn room(&mut self, n: u64) -> u64 {
     let end = END.saturating_sub(self.generation);
     if end == 0 {
       return 0;
     }
-    self.edge_room(n.min(end))
+    let want = n.min(end);
+    let r = self.parity_room(want);
+    if r < want {
+      self.even_landing(r)
+    } else {
+      r
+    }
   }
 
   /// Of `n` generations asked for, how many the universe can run with every live cell still within
