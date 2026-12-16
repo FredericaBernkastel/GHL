@@ -49,7 +49,14 @@ otherwise, as v8-8g's 8192), and the figure is the generations reached in that t
                Play is asked for half a second after the window's first frame, and the clock
                starts with it (the window's start is no more the run's than Golly's load is);
                the generation counted is the one a frame showed. The window is as shipped (a
-               timing run does not read a person's settings).
+               timing run does not read a person's settings) but for its panels: the readout
+               alone, every other panel and the visuals closed (ghl-ui --bench does so; the
+               batches before 2026-12-16 ran with the shipped panels open). It lies wholly on one
+               display: the batch's (--display: primary by default, or a number or a name as
+               `check` lists them), which a batch keeps by name from its making. A window
+               the system placed could lie across two displays and present to the timing of
+               either; ghl-ui says where it lay (`placed`), and a run that was not wholly on the
+               batch's display is not counted (its status says where it was).
   Golly        `bgolly -b -q -2 -M 8192`: Golly 5.1's command-line program with each algorithm that
                runs the rule (HashLife and QuickLife for a Life-like rule, JvN for the von Neumann
                family built into Golly, RuleLoader for a rule file), its steps doubling as in
@@ -566,6 +573,8 @@ def ui_run(case, a, out_dir, card, keeper):
     cid = case["id"]
     err_path, out_path = os.path.join(out_dir, "cases", cid + ".err"), os.path.join(out_dir, "cases", cid + ".out")
     cmd = [GHL_UI, case["path"], "--bench", str(a.seconds), "--memory", str(a.memory), "--size", a.size, "--log", os.path.join(out_dir, "measure.tsv")]
+    if getattr(a, "display", None):
+        cmd += ["--display", a.display]
     # (GHL_UI_ARGS: more of the window's own switches for a diagnostic run, as `--no-glow --no-hdr`;
     # the run's record carries them)
     cmd += os.environ.get("GHL_UI_ARGS", "").split()
@@ -588,7 +597,7 @@ def ui_run(case, a, out_dir, card, keeper):
     if p.returncode not in (0, None) and status == "ok":
         status = f"exit code {p.returncode}"
     text = open(err_path, encoding="utf-8", errors="replace").read()
-    start = end = None
+    start = end = placed = None
     seconds, gauges, miles, notes = [], [], {}, []
     for line in text.splitlines():
         if not line.startswith("ghl-ui: "):
@@ -608,12 +617,18 @@ def ui_run(case, a, out_dir, card, keeper):
             miles[int(f[1])] = float(f[2])
         elif f[0] == "bench-end":
             end = {"t": float(f[1]), "generation": int(f[2]), "why": f[3]}
+        elif f[0] == "placed" and len(f) > 2:
+            placed = (f[1], f[2])
         elif "the window" in f[0] or "device was lost" in f[0] or "refus" in f[0].lower():
             notes.append(f[0])
     if start is None or end is None:
         status = status if status != "ok" else "no bench lines"
     elif start["name"] != os.path.basename(case["path"]):
         status = f"opened {start['name']!r} instead (the pattern was refused)"
+    want = getattr(a, "display", None)
+    if status == "ok" and placed and (placed[1] != "whole" or want and placed[0] != want):
+        # a window across two displays, or on another than the batch's, runs to another timing
+        status = f"the window lay {'on' if placed[1] == 'whole' else 'across'} {placed[0]}, not wholly on {want or 'one display'}"
     # a row a second: the frames' line, the gauges' line nearest in time, the sampler's
     table, prev_g, prev_eng = [], start["g0"] if start else 0, {}
     for i, s in enumerate(seconds):
@@ -673,17 +688,52 @@ def ui_run(case, a, out_dir, card, keeper):
         "gpu_load": mean("gpu_load"), "gpu_proc_load": mean("gpu_proc_load"), "gpu_w": mean("gpu_w"),
         "peak_gpu_proc_mem": max((r.get("gpu_proc_mem", 0) for r in rows if r.get("gpu_proc_mem", 0) == r.get("gpu_proc_mem", 0)), default=0),
         "gpu_kernels": ready, "seconds_compiling": compiling, "load_s": round(start["unix"] - t_spawn, 2) if start else "",
-        "milestones": miles, "display": bad, "notes": notes[-6:],
+        "milestones": miles, "display": bad, "placed": " ".join(placed) if placed else "", "notes": notes[-6:],
         "started": machine._iso(start["unix"]) if start else machine._iso(t_spawn), "key": case["key"], **getattr(a, "run", {}),
     }
     dump_atomic(os.path.join(out_dir, "cases", cid + ".json"), res)
     return res
 
 
+def displays():
+    """The displays as ghl-ui names and places them (`ghl-ui --displays`): a dict each of name,
+    position and size in physical pixels, scale, refresh rate and whether primary; [] where ghl-ui
+    cannot say."""
+    try:
+        text = subprocess.run([GHL_UI, "--displays"], capture_output=True, text=True, errors="replace", timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for line in text.splitlines():
+        f = line.split("\t")
+        if f[0] == "display" and len(f) >= 9:
+            out.append({"name": f[1], "x": int(f[2]), "y": int(f[3]), "w": int(f[4]), "h": int(f[5]), "scale": float(f[6]),
+                        "refresh_hz": int(f[7]) / 1000, "primary": f[8] == "primary"})
+    return out
+
+
+def pick_display(want, ds):
+    """The display `want` names among `ds`: `primary` (or nothing), a number from 1 in ghl-ui's
+    order (as `check` lists them), or a name; None where none is."""
+    if not ds:
+        return None
+    if want in (None, "primary"):
+        return next((d for d in ds if d["primary"]), ds[0])
+    if str(want).isdigit():
+        i = int(want)
+        return ds[i - 1] if 1 <= i <= len(ds) else None
+    return next((d for d in ds if d["name"] == want), None)
+
+
+def display_text(d):
+    return f"{d['name']} ({d['w']}x{d['h']} at {d['x']},{d['y']}, {d['refresh_hz']:g} Hz, scale {d['scale']:g}{', primary' if d['primary'] else ''})"
+
+
 def run_record(a, out, kind, programs):
     """The batch's record (machine.py: the time, the source, the programs, the machine) beside its
     logs, said in a line; what of it every case of the batch carries."""
-    settings = {"seconds": a.seconds, "memory_mb": a.memory, "size": a.size, "suite": os.path.relpath(a.suite, ROOT), "only": a.only, "jobs": a.jobs, "force": a.force, "ui_args": os.environ.get("GHL_UI_ARGS", ""), "switches": {k: v for k, v in os.environ.items() if k.startswith("GHL_") and k not in ("GHL_UI", "GHL_UI_ARGS")}}
+    settings = {"seconds": a.seconds, "memory_mb": a.memory, "size": a.size, "display": getattr(a, "display", None), "displays": displays(),
+                "suite": os.path.relpath(a.suite, ROOT), "only": a.only, "jobs": a.jobs, "force": a.force, "ui_args": os.environ.get("GHL_UI_ARGS", ""), "switches": {k: v for k, v in os.environ.items() if k.startswith("GHL_") and k not in ("GHL_UI", "GHL_UI_ARGS")}}
     name, rec = machine.run_record(out, kind, programs, settings)
     print(f"bench-ui {kind}: {machine.line(rec)}; {name}", flush=True)
     src = rec["source"]
@@ -741,7 +791,8 @@ def warm_run(c, a):
     """A rule's GPU kernels compiled: its pattern played until the kernels are ready (or failed),
     and the state the window gave last with the seconds it took."""
     t0 = time.time()
-    p = own(subprocess.Popen([GHL_UI, c["path"], "--bench", "240", "--memory", str(a.memory), "--size", "960x540"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", cwd=ROOT))
+    on = ["--display", a.display] if getattr(a, "display", None) else []
+    p = own(subprocess.Popen([GHL_UI, c["path"], "--bench", "240", "--memory", str(a.memory), "--size", "960x540", *on], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", cwd=ROOT))
     state = "no gauges"
     for line in p.stderr:
         f = line.rstrip("\n").split("\t")
@@ -981,6 +1032,19 @@ def checks(a):
         add("bgolly", False, True, f"no {BGOLLY}: install Golly 5.1 (https://golly.sourceforge.io) to {where}, or set BGOLLY to its bgolly")
     if os.path.exists(GHL_UI):
         add("ghl-ui", True, True, GHL_UI)
+        ds = displays()
+        d = pick_display(a.display, ds)
+        listing = "; ".join(f"{i}: {display_text(x)}" for i, x in enumerate(ds, 1))
+        if d is None:
+            add("the batch's display", False, True, f"no display {a.display or 'primary'!r}: " + (f"--display takes a number or a name of {listing}" if ds else "ghl-ui --displays names none"))
+        else:
+            w, h = (int(x) for x in a.size.split("x"))
+            fits = w <= d["w"] and h <= d["h"]
+            add("the batch's display", fits, True, display_text(d) + ("" if fits else f": a {a.size} window does not lie on it whole; a smaller --size, or another --display")
+                + (f". All: {listing}" if len(ds) > 1 else ""))
+            made = getattr(a, "display_made", None)
+            if made and any(made[k] != d[k] for k in ("w", "h", "refresh_hz", "scale")):
+                add("the display as the batch began", False, False, f"it was {display_text(made)} when the batch was made: runs of another mode do not compare")
         t, newest = newest_source()
         fresh = os.path.getmtime(GHL_UI) >= t
         add("ghl-ui built after its sources", fresh, False,
@@ -1009,8 +1073,10 @@ def cmd_check(a):
     b = find_batch(a.label)
     if b:
         # a batch made earlier keeps its own suite and budget
+        bj = load_json(os.path.join(b, "batch.json")) or {}
         a.suite = os.path.join(b, "suite.tsv")
-        a.memory = (load_json(os.path.join(b, "batch.json")) or {}).get("memory", a.memory)
+        a.memory, a.size = bj.get("memory", a.memory), bj.get("size", a.size)
+        a.display, a.display_made = bj.get("display") or a.display, bj.get("display_made")
     cs = checks(a)
     if a.json:
         result(cs)
@@ -1035,6 +1101,7 @@ def load_batch(a):
     if b is None:
         sys.exit(f"no batch in {a.batch} (bench_ui.py plan makes one)")
     a.label, a.seconds, a.memory, a.size, a.only = b["label"], b["seconds"], b["memory"], b["size"], b["only"]
+    a.display = b.get("display")  # None in a batch made before batches had one: the primary display
     a.suite, a.jobs, a.date = os.path.join(a.batch, "suite.tsv"), b.get("jobs", 2), None
     return b
 
@@ -1062,9 +1129,14 @@ def cmd_plan(a):
         os.makedirs(os.path.join(out, "cases"), exist_ok=True)
         if not os.path.exists(a.suite):
             sys.exit(f"no {a.suite}: python research/tools/bench_ui.py suite --write")
+        ds = displays()
+        d = pick_display(a.display, ds)
+        if d is None:
+            sys.exit(f"bench-ui: no display {a.display or 'primary'!r} among " + ("; ".join(display_text(x) for x in ds) or "none ghl-ui names"))
         shutil.copyfile(a.suite, os.path.join(out, "suite.tsv"))
+        # the display by its name: every run of the batch, in every session, on that one
         b = {"label": a.label, "created": machine.now(), **DEFAULTS, **given, "only": a.only, "jobs": a.jobs,
-             "suite_from": os.path.relpath(a.suite, ROOT).replace(os.sep, "/")}
+             "display": d["name"], "display_made": d, "suite_from": os.path.relpath(a.suite, ROOT).replace(os.sep, "/")}
         dump_atomic(os.path.join(out, "batch.json"), b, indent=1)
         print(f"bench-ui: a new batch '{a.label}' in {os.path.relpath(out, ROOT)}", flush=True)
     else:
@@ -1072,6 +1144,10 @@ def cmd_plan(a):
         differ = [f"{k} {b[k]} (not {v})" for k, v in given.items() if b[k] != v]
         if a.only is not None and a.only != b["only"]:
             differ.append(f"only {b['only']!r} (not {a.only!r})")
+        if a.display is not None:
+            d = pick_display(a.display, displays())
+            if d is None or d["name"] != b.get("display"):
+                differ.append(f"display {b.get('display') or 'primary'} (not {a.display})")
         if differ:
             sys.exit(f"bench-ui: the batch '{a.label}' in {os.path.relpath(out, ROOT)} was made with " + ", ".join(differ) +
                      ": a batch keeps its settings; another label makes a new one")
@@ -1088,7 +1164,7 @@ def cmd_plan(a):
         session["golly"] = run_record(a, golly_dir(a), "golly", {"bgolly": BGOLLY})
     dump_atomic(os.path.join(out, "session.json"), session, indent=1)
     zp = out + ".zip"
-    result({"batch": out, "label": a.label, "settings": {k: b[k] for k in ("seconds", "memory", "size", "only")},
+    result({"batch": out, "label": a.label, "settings": {**{k: b[k] for k in ("seconds", "memory", "size", "only")}, "display": b.get("display")},
             "created": b["created"]["local"], "cases": states, "warm_done": warm_done, "zip": zp if os.path.exists(zp) else None})
 
 
@@ -1213,6 +1289,7 @@ def main():
     ap.add_argument("--seconds", type=int)
     ap.add_argument("--memory", type=int)
     ap.add_argument("--size")
+    ap.add_argument("--display", help="the display the window runs on: primary (the default), a number as check lists them, or a name; a batch keeps the one it was made with")
     ap.add_argument("--suite", default=SUITE)
     ap.add_argument("--only")
     ap.add_argument("--label", default="run")

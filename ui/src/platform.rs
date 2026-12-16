@@ -54,6 +54,11 @@ pub struct Args {
   pub open: Option<PathBuf>,
   pub fullscreen: bool,
   pub size: Option<(u32, u32)>,
+  /// `--display NAME`: the display the window is put on, by its name as `--displays` lists it, or
+  /// `primary`. A window of `--size` lies wholly on one display, this one or else the primary one
+  pub display: Option<String>,
+  /// `--displays`: list the displays, a line each, and leave
+  pub list_displays: bool,
   pub measure: Option<f64>,
   /// the timing run's longest warm-up, in seconds, in place of [`SETTLE_AT_MOST`]
   /// (`--settle-at-most`): for a universe that does not reach generation 2^31 in a minute
@@ -69,7 +74,8 @@ pub struct Args {
   /// shown, the frames, their latest (`Shared::late`) and the longest still, who holds the
   /// universe, the scale, the background's line and the ms waited with nothing new to draw), one
   /// a second of the session's and the engines' figures, and one for every power of two the
-  /// generations run reach
+  /// generations run reach. Its window shows the readout alone: every other panel closed, and the
+  /// visuals with them
   pub bench: bool,
   pub log: Option<PathBuf>,
   /// destroy the device this many seconds in, as a driver reset would (`frame.lost`)
@@ -133,6 +139,11 @@ impl Args {
     while i < v.len() {
       match v[i].as_str() {
         "--fullscreen" => a.fullscreen = true,
+        "--display" => {
+          i += 1;
+          a.display = v.get(i).cloned();
+        }
+        "--displays" => a.list_displays = true,
         "--size" => {
           i += 1;
           a.size = v.get(i).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
@@ -2123,6 +2134,59 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   }
 }
 
+/// Every panel closed but the readout, the visuals' panels with the rest (`--panels none`, and
+/// `--bench` always).
+fn readout_alone(a: &mut ghl_ui::app::App) {
+  for id in PanelId::all().filter(|&p| p != PanelId::Readout) {
+    if a.settings.board.panel(id).shown != Shown::Closed {
+      a.apply(Command::Panel(PanelCmd::Button(id, "close")));
+    }
+  }
+}
+
+/// The display a window is put on: the one named (as `--displays` lists it, or `primary`), else
+/// the primary one (where the system names none, the first). Err where none has that name.
+fn chosen_display(el: &ActiveEventLoop, named: Option<&str>) -> Result<Option<winit::monitor::MonitorHandle>, String> {
+  match named {
+    None | Some("primary") => Ok(el.primary_monitor().or_else(|| el.available_monitors().next())),
+    Some(n) => el.available_monitors().find(|m| m.name().as_deref() == Some(n)).map(Some).ok_or_else(|| format!("no display {n:?}: `ghl-ui --displays` lists them")),
+  }
+}
+
+/// `--displays`: every display, a line each on standard output, tab-separated after `display`:
+/// its name, its position and size in physical pixels, its scale, its refresh rate in mHz (0
+/// where not known), and `primary` or `-`.
+fn list_displays(el: &ActiveEventLoop) {
+  let primary = el.primary_monitor();
+  for m in el.available_monitors() {
+    let (p, s) = (m.position(), m.size());
+    println!(
+      "display\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+      m.name().unwrap_or_default(),
+      p.x,
+      p.y,
+      s.width,
+      s.height,
+      m.scale_factor(),
+      m.refresh_rate_millihertz().unwrap_or(0),
+      if primary.as_ref() == Some(&m) { "primary" } else { "-" }
+    );
+  }
+}
+
+/// The display a window lies on (its name), and whether it lies on it whole.
+fn placement(w: &Window) -> (String, bool) {
+  let Some(m) = w.current_monitor() else { return ("?".into(), false) };
+  let (mp, ms) = (m.position(), m.size());
+  let Ok(wp) = w.outer_position() else { return (m.name().unwrap_or_default(), false) };
+  let ws = w.outer_size();
+  let whole = wp.x >= mp.x
+    && wp.y >= mp.y
+    && i64::from(wp.x) + i64::from(ws.width) <= i64::from(mp.x) + i64::from(ms.width)
+    && i64::from(wp.y) + i64::from(ws.height) <= i64::from(mp.y) + i64::from(ms.height);
+  (m.name().unwrap_or_default(), whole)
+}
+
 /// `--bench`: the seconds a window shows its pattern before play begins.
 const BENCH_LEAD: f64 = 0.5;
 
@@ -2328,15 +2392,49 @@ impl ApplicationHandler<Wake> for Platform {
     if self.window.is_some() {
       return;
     }
+    if self.args.list_displays {
+      list_displays(el);
+      std::process::exit(0);
+    }
+    let display = match chosen_display(el, self.args.display.as_deref()) {
+      Ok(d) => d,
+      Err(e) => {
+        eprintln!("ghl-ui: {e}");
+        std::process::exit(2);
+      }
+    };
     let settings = self.settings.take().unwrap_or_default();
     let mut attrs = Window::default_attributes().with_title("GHL").with_decorations(false).with_min_inner_size(LogicalSize::new(640.0, 360.0)).with_visible(false);
     match (self.args.size, settings.window) {
-      (Some((w, h)), _) => attrs = attrs.with_inner_size(PhysicalSize::new(w, h)),
-      (None, Some((x, y, w, h, max))) => attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y)).with_inner_size(PhysicalSize::new(w, h)).with_maximized(max),
-      (None, None) => attrs = attrs.with_maximized(true),
+      (Some((w, h)), _) => {
+        attrs = attrs.with_inner_size(PhysicalSize::new(w, h));
+        // wholly on one display, centred on it: where the system puts a window, it may lie across
+        // two displays, and its frames then follow the timing of either (a timing run's numbers
+        // with them)
+        if let Some(m) = &display {
+          let (p, s) = (m.position(), m.size());
+          if w > s.width || h > s.height {
+            eprintln!("ghl-ui: a {w}x{h} window is larger than the display {} ({}x{}): it cannot lie on it whole", m.name().unwrap_or_default(), s.width, s.height);
+          }
+          let x = p.x + (s.width.saturating_sub(w) / 2) as i32;
+          let y = p.y + (s.height.saturating_sub(h) / 2) as i32;
+          attrs = attrs.with_position(PhysicalPosition::new(x, y));
+        }
+      }
+      (None, Some((x, y, w, h, max))) if self.args.display.is_none() => {
+        attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y)).with_inner_size(PhysicalSize::new(w, h)).with_maximized(max)
+      }
+      (None, _) => {
+        attrs = attrs.with_maximized(true);
+        // maximized on the display named
+        if let (Some(m), Some(_)) = (&display, &self.args.display) {
+          attrs = attrs.with_position(m.position());
+        }
+      }
     }
     if self.args.fullscreen {
-      attrs = attrs.with_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+      let on = self.args.display.as_ref().and(display.clone());
+      attrs = attrs.with_fullscreen(Some(winit::window::Fullscreen::Borderless(on)));
     }
     // Windows' settings ask for the screensaver in their little window: a child of it, its size
     if let Some(parent) = self.args.preview.and_then(std::num::NonZeroIsize::new) {
@@ -2365,6 +2463,9 @@ impl ApplicationHandler<Wake> for Platform {
     if self.args.measure.is_some() {
       wake_display();
       eprintln!("ghl-ui: {} on {:?}, {}x{} px at {scale}, a frame every {:.3} ms", info.name, info.backend, size.width, size.height, interval.as_secs_f64() * 1e3);
+      // the display the window lies on, and whether wholly (research/tools/bench_ui.py checks it)
+      let (on, whole) = placement(&window);
+      eprintln!("ghl-ui: placed\t{on}\t{}", if whole { "whole" } else { "across" });
     }
     // the engines share the window's device: frames of the GPU's state are copies made on it
     let ctx = GpuContext::from_device(device.clone(), queue.clone(), info);
@@ -2491,7 +2592,14 @@ impl ApplicationHandler<Wake> for Platform {
         a.settings_at(Section::Screen);
       }
     }
-    // the overlays and the panels a timing run measures the cost of
+    // `--bench`: the readout alone, every other panel closed and with them the visuals, whose
+    // fetches the engine would run between strides; no overlay is on in a timing run. What the
+    // run measures is the universe and the frames that show it, not the instruments
+    if self.args.bench {
+      readout_alone(&mut shared.app.lock().expect("lock poisoned"));
+    }
+    // the overlays and the panels a timing run measures the cost of (with `--bench`, on top of the
+    // readout alone: a diagnostic run's, research/tools/bench_ui.py's GHL_UI_ARGS)
     if !self.args.overlays.is_empty() || !self.args.panels.is_empty() {
       let mut a = shared.app.lock().expect("lock poisoned");
       for c in self.args.overlays.chars() {
@@ -2504,11 +2612,7 @@ impl ApplicationHandler<Wake> for Platform {
       }
       for name in self.args.panels.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         if name == "none" {
-          for id in PanelId::all().filter(|&p| p != PanelId::Readout) {
-            if a.settings.board.panel(id).shown != Shown::Closed {
-              a.apply(Command::Panel(PanelCmd::Button(id, "close")));
-            }
-          }
+          readout_alone(&mut a);
           continue;
         }
         // (a visual by its item, `:max` after it maximized)

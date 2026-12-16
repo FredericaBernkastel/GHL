@@ -33,6 +33,13 @@ Example: compile a rule table into a gate network:
 cargo run --release -p ruletable2netlist --bin ruletable2netlist -- research/hutton32-computer/doc/Hutton32b.rule --seconds 60 --out circuits/
 ```
 
+Benchmark the GUI against Golly 5.1 on every pattern GHL supports. This is one batch of several hours, with a terminal
+interface to pause, resume and follow it, packed into a ZIP at the end ([how](research/bench-ui/README.md)):
+
+```sh
+cargo bench-ui
+```
+
 ### 🖥️ GUI
 Windows only; ~40% complete.  
 You can download prebuilt binaries from the [releases](https://github.com/FredericaBernkastel/GHL/releases) page, or compile it yourself:
