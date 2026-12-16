@@ -1122,11 +1122,14 @@ def case_state(a, c, out):
     """What of a case is done: Golly's runs (by algorithm), the window's run, its mark."""
     runs = {algo: golly_result(a, c, algo) for algo in golly_algos(c)}
     j = load_json(os.path.join(out, "cases", c["id"] + ".json"))
-    point = None
-    if j is not None:
-        point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j)
+    # a window's run counts as done where it ended well; any other (the program's exit code, no
+    # bench lines, the harness's kill, the window not wholly on the display) is made again at the
+    # batch's next start, once a session: a run cut short by a bug is measured again once it is
+    # fixed (the frames' watch ended runs at the universe's edge: research/logs/2026-12-16)
+    ok = j is not None and j["status"] == "ok"
+    point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j) if ok else None
     return {"id": c["id"], "family": c["family"], "rule": c["rule"], "name": c["name"], "key": c["key"],
-            "algos": list(runs), "golly_done": [k for k, r in runs.items() if r], "ui_done": j is not None,
+            "algos": list(runs), "golly_done": [k for k, r in runs.items() if r], "ui_done": ok,
             "ui_status": j["status"] if j else None, "point": point}
 
 
