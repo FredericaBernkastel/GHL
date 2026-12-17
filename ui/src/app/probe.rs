@@ -271,6 +271,10 @@ pub struct Probe {
   pub log: FrameLog,
   pub tile: Option<TileReading>,
   pub node: Option<NodeReading>,
+  /// the engine that held the state at the last read, where it was not the quadtree: the node
+  /// was not read then (bringing the state into the quadtree for a look would end that engine's
+  /// reign)
+  pub node_held_by: Option<ghl::EngineKind>,
   pub memory: Option<MemoryReading>,
   pub kernels: Option<Kernels>,
   /// when the probe last asked, for which cell and at which generation
@@ -296,7 +300,9 @@ pub type Asked = (f64, Option<(i64, i64)>, u64);
 /// What an overlay of the quadtree costs a frame, in ms, and the engine that held the state; or
 /// that the session's thread had stopped.
 pub type Cost = Result<(f64, ghl::EngineKind), ghl::live::Stopped>;
-pub type Read = (Option<TileReading>, Option<NodeReading>, MemoryReading);
+pub type Read = (Option<TileReading>, NodeRead, MemoryReading);
+/// The node under the cursor, or the engine that holds the state where the quadtree does not.
+pub type NodeRead = Result<Option<NodeReading>, ghl::EngineKind>;
 
 impl std::fmt::Debug for Probe {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -392,7 +398,10 @@ impl App {
       match j.poll() {
         Some(Ok((tile, node, mem))) => {
           self.probe.tile = tile;
-          self.probe.node = node;
+          (self.probe.node, self.probe.node_held_by) = match node {
+            Ok(n) => (n, None),
+            Err(e) => (None, Some(e)),
+          };
           self.probe.memory = Some(mem);
           self.probe.job = None;
         }
@@ -441,7 +450,7 @@ impl App {
         };
         let (tile, node) = match (probe, cursor) {
           (true, Some((x, y))) => (Some(read_tile(u, x, y, g)), read_node(u, x, y, level, g)),
-          _ => (None, None),
+          _ => (None, Ok(None)),
         };
         (tile, node, mem)
       })
@@ -556,7 +565,13 @@ impl App {
           }
         ),
       )),
-      None if self.probe.tile.is_some() => v.push(("Node".into(), "the quadtree has no node there now".into())),
+      None if self.probe.tile.is_some() => v.push((
+        "Node".into(),
+        match self.probe.node_held_by {
+          Some(e) => format!("not read: the quadtree does not hold the state, {} does", e.name()),
+          None => "the quadtree has no node there now".into(),
+        },
+      )),
       None => {}
     }
     v
@@ -720,8 +735,19 @@ fn read_tile(u: &ghl::Universe, x: i64, y: i64, g: u64) -> TileReading {
   TileReading { x: tx, y: ty, live, stepped, changed, next: t.is_some_and(|t| t.active), held, generation: g }
 }
 
-/// The node of side `2^level` at `(x, y)`, from the quadtree.
-fn read_node(u: &ghl::Universe, x: i64, y: i64, level: u32, g: u64) -> Option<NodeReading> {
+/// The node of side `2^level` at `(x, y)`, from the quadtree; or, where another engine holds the
+/// state, that engine, and nothing read. An observer brings the state into the quadtree, and a
+/// look four times a second would end the reign of the plain cells or the GPU at each; and while
+/// it lives the recursion stays home, so it lives for this read only.
+fn read_node(u: &ghl::Universe, x: i64, y: i64, level: u32, g: u64) -> NodeRead {
+  let holder = u.holder();
+  if holder != ghl::EngineKind::Host {
+    return Err(holder);
+  }
+  Ok(node_of(u, x, y, level, g))
+}
+
+fn node_of(u: &ghl::Universe, x: i64, y: i64, level: u32, g: u64) -> Option<NodeReading> {
   let level = level.max(u.base_tile_log2());
   let side = 1i64 << level;
   let (nx, ny) = (x.div_euclid(side) * side, y.div_euclid(side) * side);
@@ -855,6 +881,8 @@ impl App {
           }
         ),
       ));
+    } else if let Some(e) = self.probe.node_held_by {
+      v.push((Probe(7), format!("{} holds the state", e.name())));
     }
     (v, swatch)
   }

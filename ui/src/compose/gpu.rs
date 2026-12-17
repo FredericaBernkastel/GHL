@@ -442,7 +442,17 @@ fn inside(q: vec2f) -> bool {
   return q.x >= p.edge.x && q.y >= p.edge.y && q.x < p.edge.z && q.y < p.edge.w;
 }
 
-@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return shade(pos.xy); }
+
+// the blur's source, a quarter of the size a side: the mean of four of the 4 × 4 device pixels
+// under a pixel, every second one each way (on a lattice two pixels apart across the screen)
+@fragment fn quarter(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let o = floor(pos.xy) * 4.0;
+  return .25 * (shade(o + vec2f(.5, .5)) + shade(o + vec2f(2.5, .5)) + shade(o + vec2f(.5, 2.5)) + shade(o + vec2f(2.5, 2.5)));
+}
+
+// a device pixel, by its middle
+fn shade(pos: vec2f) -> vec4f {
   if ((p.flags & 8u) != 0u) { return card_at(pos.xy); }
   // nothing uploaded yet
   if (!(p.cell > 0.0) || p.w == 0u) { return out(vec3f(0.)); }
@@ -827,8 +837,9 @@ pub struct Resources {
   gather_layout: wgpu::BindGroupLayout,
   compute_layout: wgpu::BindGroupLayout,
   frame0: Option<wgpu::BindGroup>,
-  // the cells and the sparks
+  // the cells and the sparks; the cells at a quarter of the size, for the blur behind the panels
   cells: wgpu::RenderPipeline,
+  cells_quarter: wgpu::RenderPipeline,
   cells_layout: wgpu::BindGroupLayout,
   sparks_pipe: wgpu::RenderPipeline,
   sparks_layout: wgpu::BindGroupLayout,
@@ -1007,17 +1018,20 @@ impl Resources {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cells"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cells"), bind_group_layouts: &[Some(&cells_layout)], immediate_size: 0 });
     let target = [Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })];
-    let cells = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-      label: Some("cells"),
-      layout: Some(&pl),
-      vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
-      primitive: wgpu::PrimitiveState::default(),
-      depth_stencil: None,
-      multisample: Default::default(),
-      fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("fs"), compilation_options: Default::default(), targets: &target }),
-      multiview_mask: None,
-      cache: None,
-    });
+    let cells_of = |entry: &str| {
+      device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("cells"),
+        layout: Some(&pl),
+        vertex: wgpu::VertexState { module: &module, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some(entry), compilation_options: Default::default(), targets: &target }),
+        multiview_mask: None,
+        cache: None,
+      })
+    };
+    let (cells, cells_quarter) = (cells_of("fs"), cells_of("quarter"));
 
     let sparks_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
       label: Some("sparks"),
@@ -1216,6 +1230,7 @@ impl Resources {
       compute_layout,
       frame0: None,
       cells,
+      cells_quarter,
       cells_layout,
       sparks_pipe,
       sparks_layout,
@@ -2441,11 +2456,13 @@ impl CallbackTrait for SlotCallback {
   }
 }
 
-/// The blur behind the panels (a backdrop blur): the universe is drawn into a texture of its own
-/// at the frame's size, then put on the screen from it; a copy of it at a quarter of the size is
-/// blurred (a Gaussian of some 14 pixels across the screen), and each panel's plate has that copy
-/// drawn under its own polygon before its translucent fill, so the cells behind a panel are a
-/// haze and its words read on it.
+/// The blur behind the panels (a backdrop blur): the universe is drawn a second time, at a quarter
+/// of the size a side (each pixel the mean of four of the sixteen under it, `quarter` of the
+/// cells' shader), and blurred there (a Gaussian of some 14 pixels across the screen); each
+/// panel's plate has the blurred copy drawn under its own polygon before its translucent fill, so
+/// the cells behind a panel are a haze and its words read on it. The universe on the screen is
+/// drawn as it is without a plate: no copy of it at the frame's size is made, on a device the
+/// engines share with the frames.
 const BLUR_WGSL: &str = r#"
 struct S { size: vec2f, paper: f32, encode: f32 };
 @group(0) @binding(0) var<uniform> screen: S;
@@ -2458,14 +2475,6 @@ struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
   o.pos = vec4f(p, 0., 1.);
   o.uv = vec2f((p.x + 1.) * .5, (1. - p.y) * .5);
   return o;
-}
-// the universe as it was drawn, texel for pixel
-@fragment fn copy(i: O) -> @location(0) vec4f { return textureLoad(src, vec2i(i.pos.xy), 0); }
-// a quarter of the size: the mean of the 4 × 4 texels under the pixel, four filtered taps
-@fragment fn down(i: O) -> @location(0) vec4f {
-  let t = 1. / vec2f(textureDimensions(src));
-  return .25 * (textureSample(src, samp, i.uv + t * vec2f(-1., -1.)) + textureSample(src, samp, i.uv + t * vec2f(1., -1.))
-    + textureSample(src, samp, i.uv + t * vec2f(-1., 1.)) + textureSample(src, samp, i.uv + t * vec2f(1., 1.)));
 }
 // a Gaussian of sigma 3.5 texels, one direction a pass
 fn gauss(uv: vec2f, d: vec2f) -> vec4f {
@@ -2488,14 +2497,13 @@ fn gauss(uv: vec2f, d: vec2f) -> vec4f {
 }
 "#;
 
-/// The blur's textures at one size: the universe, and its quarter twice (blurred across, then down).
+/// The blur's textures for a frame of one size: the universe at a quarter of it, twice (drawn and
+/// blurred down into a, blurred across into b).
 struct BlurTargets {
   size: [u32; 2],
-  scene: wgpu::TextureView,
   a: wgpu::TextureView,
   b: wgpu::TextureView,
-  /// read from the universe, from a, from b
-  g_scene: wgpu::BindGroup,
+  /// read from a, from b
   g_a: wgpu::BindGroup,
   g_b: wgpu::BindGroup,
 }
@@ -2504,8 +2512,6 @@ struct BlurTargets {
 struct Backdrop {
   format: wgpu::TextureFormat,
   layout: wgpu::BindGroupLayout,
-  copy: wgpu::RenderPipeline,
-  down: wgpu::RenderPipeline,
   across: wgpu::RenderPipeline,
   down_the: wgpu::RenderPipeline,
   plate: wgpu::RenderPipeline,
@@ -2517,11 +2523,11 @@ struct Backdrop {
   /// the frame the plates are of (`Resources::upload` counts them)
   frame: u64,
   verts_frame: u64,
-  /// whether the universe was drawn into its texture this frame, and whether plates were added
+  /// whether the universe's blurred quarter was made this frame, and whether plates were added
   /// since the buffer was written
   drawn: bool,
   dirty: bool,
-  /// a frame uploaded and its universe not yet drawn into the texture: egui prepares its
+  /// a frame uploaded and its universe's quarter not yet blurred: egui prepares its
   /// callbacks only when its meshes change, while the frame's thread paints them at every frame,
   /// so the universe is drawn here once a frame by whichever comes first
   due: bool,
@@ -2561,7 +2567,7 @@ impl Backdrop {
         cache: None,
       })
     };
-    let (copy, down, across, down_the) = (full("copy"), full("down"), full("across"), full("down_the"));
+    let (across, down_the) = (full("across"), full("down_the"));
     let plate = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
       label: Some("a plate's backdrop"),
       layout: Some(&pl),
@@ -2581,8 +2587,6 @@ impl Backdrop {
     Backdrop {
       format,
       layout,
-      copy,
-      down,
       across,
       down_the,
       plate,
@@ -2617,7 +2621,7 @@ impl Backdrop {
           .create_view(&Default::default())
       };
       let (qw, qh) = (size[0].div_ceil(4), size[1].div_ceil(4));
-      let (scene, a, b) = (tex(size[0], size[1]), tex(qw, qh), tex(qw, qh));
+      let (a, b) = (tex(qw, qh), tex(qw, qh));
       let group = |v: &wgpu::TextureView| {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
           label: Some("backdrop"),
@@ -2629,8 +2633,8 @@ impl Backdrop {
           ],
         })
       };
-      let (g_scene, g_a, g_b) = (group(&scene), group(&a), group(&b));
-      self.targets = Some(BlurTargets { size, scene, a, b, g_scene, g_a, g_b });
+      let (g_a, g_b) = (group(&a), group(&b));
+      self.targets = Some(BlurTargets { size, a, b, g_a, g_b });
     }
     self.targets.as_ref().expect("made")
   }
@@ -2657,11 +2661,10 @@ fn screen_pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe:
 }
 
 impl Resources {
-  /// The universe of the frame last uploaded into its own texture, and its blurred quarter for
-  /// the plates, into `enc` before egui's pass: once a frame, by the frame's thread after
+  /// The universe of the frame last uploaded at a quarter of the size, blurred, for the plates,
+  /// into `enc` before egui's pass: once a frame, by the frame's thread after
   /// [`Resources::encode`], or by the universe's callback where egui's meshes were built anew
-  /// and nothing drew it first. Without a plate on screen, nothing: the universe is drawn
-  /// straight into egui's pass.
+  /// and nothing made it first. Without a plate on screen, nothing.
   fn draw_backdrop(&mut self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, size: [u32; 2]) {
     if !std::mem::take(&mut self.backdrop.due) {
       return;
@@ -2672,11 +2675,11 @@ impl Resources {
     }
     self.backdrop.targets(device, size, &self.text_uniform, &self.sampler);
     let t = self.backdrop.targets.take().expect("made");
-    {
+    if let Some(group) = &self.cells_group {
       let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("the universe, for the backdrop"),
+        label: Some("the universe at a quarter of the size, for the backdrop"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-          view: &t.scene,
+          view: &t.a,
           depth_slice: None,
           resolve_target: None,
           ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
@@ -2686,9 +2689,11 @@ impl Resources {
         occlusion_query_set: None,
         multiview_mask: None,
       });
-      self.draw(&mut pass, size);
+      pass.set_viewport(0.0, 0.0, size[0].div_ceil(4) as f32, size[1].div_ceil(4) as f32, 0.0, 1.0);
+      pass.set_pipeline(&self.cells_quarter);
+      pass.set_bind_group(0, group, &[]);
+      pass.draw(0..3, 0..1);
     }
-    screen_pass(enc, &t.a, &self.backdrop.down, &t.g_scene);
     screen_pass(enc, &t.b, &self.backdrop.across, &t.g_a);
     screen_pass(enc, &t.a, &self.backdrop.down_the, &t.g_b);
     self.backdrop.targets = Some(t);
@@ -2703,17 +2708,9 @@ impl Resources {
     self.draw_backdrop(device, enc, size);
   }
 
-  /// The universe from its texture into `pass`, where it was drawn there; else drawn directly.
+  /// The universe into `pass`, as it is with no plate on screen.
   fn draw_universe(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
-    match (&self.backdrop.targets, self.backdrop.drawn) {
-      (Some(t), true) if t.size == size => {
-        pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
-        pass.set_pipeline(&self.backdrop.copy);
-        pass.set_bind_group(0, &t.g_scene, &[]);
-        pass.draw(0..3, 0..1);
-      }
-      _ => self.draw(pass, size),
-    }
+    self.draw(pass, size);
   }
 }
 
