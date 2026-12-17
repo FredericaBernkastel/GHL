@@ -414,6 +414,12 @@ def golly_algos(case):
 
 
 def golly_dir(a):
+    """Golly's runs: the shared cache, by memory and seconds; or a batch's own copy of them
+    (`<batch>/golly`, as its ZIP carries them), so that a batch made on another machine is reported
+    with that machine's runs of bgolly, never with this one's."""
+    own = os.path.join(a.batch, "golly") if getattr(a, "batch", None) else None
+    if own and os.path.isdir(own):
+        return own
     return os.path.join(OUT, "golly", f"M{a.memory}-T{a.seconds}")
 
 
@@ -894,7 +900,9 @@ def summary_row(r, runs):
                    ratio_generations=f"{G / Gg:.3g}" if Gg > 0 and G > 0 else "")
         # at equal work: the largest power of two both reached (`TIME_LOG2` at the most), the
         # best of Golly's runs to it
-        n = min(int(math.log2(G)) if G > 0 else -1, int(math.log2(Gg)) if Gg > 0 else -1, TIME_LOG2)
+        # (by bit_length, not by math.log2, which rounds a count just short of a power of two up to
+        # it: 2^61 - 2048, where a pattern growing at the speed of light meets the universe's edge)
+        n = min(G.bit_length() - 1, Gg.bit_length() - 1, TIME_LOG2)
         miles = {int(k): v for k, v in r["milestones"].items()}
         if n >= 0 and n in miles:
             tg = min((t for t in (time_to(g["rows"], 1 << n) for g in gs) if t is not None), default=None)
@@ -1310,7 +1318,8 @@ def pack(a, cases):
                     p = os.path.join(base, n)
                     z.write(p, os.path.join(label, os.path.relpath(p, out)))
         records = set()
-        for c in cases:
+        # (a batch that carries its own copy of Golly's runs has them in the walk above already)
+        for c in cases if os.path.normcase(os.path.abspath(gd)) != os.path.normcase(os.path.abspath(os.path.join(out, "golly"))) else []:
             for algo in golly_algos(c):
                 base = golly_base(a, c, algo)
                 for ext in (".json", ".tsv", ".proc.tsv"):

@@ -83,12 +83,16 @@ and take about 7½ hours.
   after every window run. It uses the same geometry and the same marks: bgolly's generations against
   GHL-UI's, both logarithmic, turned 45° so that the flat middle line means "as far" and height
   means "how many times further". The colour is the engine that held the universe longest, the
-  shape is the kind of rule, and `∞` marks a run that reached the end of the count (2^62). Each mark
-  comes from `fig_bench_ui.case_point`, the function that also places the SVG's. As in the SVG, the diamond's
-  right tip is a pink `∞` in a circle. The cases where both programs reached 2^62, which would all
-  land on that tip, are spread out in a ribbon outside the lower-right edge, joined to the tip by a
-  cone. There they are placed by how many times sooner GHL-UI reached 2^61 than bgolly (bgolly's
-  time ÷ GHL-UI's, logarithmic, with a line at 1×), and the legend's last line gives their tally.
+  shape is the kind of rule, `∞` marks a run that reached the end of the count (2^62), and a hollow
+  shape a run that stopped where a live cell reached GHL-UI's universe's edge (about 2^61 cells from
+  the centre; bgolly's universe has none). Each mark comes from `fig_bench_ui.case_point`, the
+  function that also places the SVG's. As in the SVG, the diamond's right tip is a pink `∞` in a
+  circle. The cases bgolly ran to 2^62, which would all land on that tip, are spread out in a ribbon
+  outside the lower-right edge, joined to the tip by a cone, in rows by GHL-UI's time to 2^61
+  (`<0.1 s`, `0.1–1 s`, `>1 s`; 2^60 where its edge came first). Along the ribbon they are placed by
+  how many times sooner GHL-UI got there than bgolly (bgolly's time ÷ GHL-UI's, logarithmic, with a
+  line at 1×); a hollow mark stopped at the edge, a grey one ran out of time before 2^62. The
+  legend's last two lines give the rows' tally and, in each, how often GHL-UI was sooner.
 
 ### The time left
 
