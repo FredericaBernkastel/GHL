@@ -211,7 +211,7 @@ impl ShardedGrid {
       pass.set_bind_group(0, &self.census_bgs[self.cur], &[]);
       pass.dispatch_workgroups((self.h - 2).div_ceil(64), 1, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let rows = ctx.read_u32(&self.census_out, 0, (self.h as u64 - 2) * 3);
     let (mut pop, mut x0, mut x1, mut y0, mut y1) = (0u64, u32::MAX, 0u32, u64::MAX, 0u64);
     for (y, r) in rows.chunks(3).enumerate() {
@@ -252,7 +252,7 @@ impl ShardedGrid {
         self.cur ^= 1;
       }
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
   }
 
   /// The interior as cells.

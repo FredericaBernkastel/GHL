@@ -4987,7 +4987,9 @@ impl Core {
         while left > 0 && !self.interrupt.load(SeqCst) {
           let gen0 = self.generation;
           let g = self.gpu.as_mut().expect("a GPU");
-          match g.dense_epoch_alone(left, gen0) {
+          // (each epoch submitted before the record of the one before is read: the GPU steps
+          // while the host waits for it, and a front end's frames on the same queue run between)
+          match g.dense_epoch_alone(left, gen0, true) {
             Ok((ran, cu, wall)) => {
               self.generation += ran;
               left -= ran;

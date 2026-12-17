@@ -146,7 +146,7 @@ fn every_knob_set_otherwise_keeps_the_state() {
     racers: Racers::ALL,
     plain_cells: PlainCells::Auto,
     race: tuning::Race { min_generations: 32, gpu_generations: (128, 1 << 20), host_solo: Duration::from_micros(300), plain_start: 0.25, plain_poll: Duration::from_micros(200), eager_known: 0.4, few_tiles: 64, incumbent_margin: 1.5, challenger_share: 0.7, par_after: (128, Duration::from_millis(20)) },
-    budget: tuning::Budget { stride_band: (0.2, 0.6), stride_band_gpu: (0.3, 0.7), fill: 0.8, max_pace_log2: 20, min_pace_log2: (3, 6) },
+    budget: tuning::Budget { stride_band: (0.2, 0.6), stride_band_gpu: (0.3, 0.7), fill: 0.8, max_pace_log2: 20, min_pace_log2: (3, 6), gpu_ahead: 0.4 },
     trials: tuning::Trials { margin: 0.5, first: Duration::from_millis(50), longest: Duration::from_secs(1), rest: 2, rest_recursion: 1, strikes: 2, off_pace: 3.0, min_timed: Duration::from_micros(20), climb: 0.25, allowance: 0.125, stand: 0.5, still: Duration::from_millis(5), deadline: (Duration::from_millis(10), 2.0), ceiling: (Duration::from_millis(500), Duration::from_secs(4)), first_step: Duration::from_millis(4), max_blocks: 1 << 14, keep_bytes: 16 << 20 },
     gpu: tuning::Gpu::default(),
     plain: tuning::Plain { census_places: 1 << 16, distinct: (128, 0.5), start_share: 0.1, give_up_share: 0.2, events_cells: (1 << 22, 1 << 24), par_min: 64 },

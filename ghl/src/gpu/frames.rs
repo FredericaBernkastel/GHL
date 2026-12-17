@@ -457,7 +457,7 @@ impl FrameStore {
         if bytes > 0 {
           let mut enc = self.ctx.device.create_command_encoder(&Default::default());
           enc.copy_buffer_to_buffer(buffer, (r0 as u64 + 1) * row_words * 4, &self.slots[i].grid, 0, bytes);
-          self.ctx.queue.submit(Some(enc.finish()));
+          self.ctx.submit(Some(enc.finish()));
         }
         let origin = (*x0, y0 + r0);
         let mut p = [0u32; 16];
@@ -482,7 +482,7 @@ impl FrameStore {
         if bytes > 0 {
           let mut enc = self.ctx.device.create_command_encoder(&Default::default());
           enc.copy_buffer_to_buffer(ids, r0 as u64 * *nx as u64 * 4, &self.slots[i].grid, 0, bytes);
-          self.ctx.queue.submit(Some(enc.finish()));
+          self.ctx.submit(Some(enc.finish()));
         }
         let origin = (*x0, y0 + r0 * s);
         let planes = {
@@ -591,7 +591,7 @@ impl FrameStore {
         pass.dispatch_workgroups(ni, nj, 1);
       }
     }
-    self.ctx.queue.submit(Some(enc.finish()));
+    self.ctx.submit(Some(enc.finish()));
     let mut p = [0u32; 16];
     p[0] = 2;
     p[1] = level;
@@ -672,7 +672,7 @@ impl FrameStore {
     if self.cap > 0 {
       let mut enc = self.ctx.device.create_command_encoder(&Default::default());
       enc.copy_buffer_to_buffer(&self.store, 0, &store, 0, self.cap as u64 * words * 4);
-      self.ctx.queue.submit(Some(enc.finish()));
+      self.ctx.submit(Some(enc.finish()));
     }
     self.store = store;
     self.stores += 1;
@@ -760,7 +760,7 @@ impl FrameStore {
         pass.set_bind_group(0, &bg, &[]);
         pass.dispatch_workgroups(gx, gy, 1);
       }
-      self.ctx.queue.submit(Some(enc.finish()));
+      self.ctx.submit(Some(enc.finish()));
       sent += total;
     }
     self.ctx.put(&self.slots[i].grid, 0, bytemuck::cast_slice(&grid));
@@ -810,7 +810,7 @@ impl FrameStore {
         pass.set_bind_group(1, &g1, &[]);
         pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
       }
-      self.ctx.queue.submit(Some(enc.finish()));
+      self.ctx.submit(Some(enc.finish()));
       Ok(self.ctx.read_u32(&out, 0, w as u64 * h as u64).into_iter().map(|s| s as u8).collect())
     })
   }

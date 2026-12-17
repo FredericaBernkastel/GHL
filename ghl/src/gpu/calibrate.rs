@@ -46,7 +46,7 @@ pub fn latencies(ctx: &GpuContext) -> Result<(f64, f64, f64, f64)> {
             pass.dispatch_workgroups(1, 1, 1);
           }
         }
-        ctx.queue.submit(Some(enc.finish()));
+        ctx.submit(Some(enc.finish()));
       }
     })
   };
@@ -65,7 +65,7 @@ pub fn latencies(ctx: &GpuContext) -> Result<(f64, f64, f64, f64)> {
           pass.set_bind_group(0, &bg, &[]);
           pass.dispatch_workgroups(1, 1, 1);
         }
-        ctx.queue.submit(Some(enc.finish()));
+        ctx.submit(Some(enc.finish()));
         let _ = ctx.read_u32(&buf, 0, 4);
         t.elapsed().as_secs_f64()
       })
