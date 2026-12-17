@@ -6,8 +6,12 @@
 //! above it is how many times further GHL-UI got, and its place from left to right how far both got
 //! together. The right edges are the end of the count, 2^62: the upper one GHL-UI's (pink), the lower
 //! one bgolly's. The colour of a mark is the engine that held the universe, its shape the kind of
-//! rule, and a run of GHL-UI that reached the end of the count is an infinity sign. Each case's mark
-//! comes from fig_bench_ui.case_point, by way of bench_ui.py, as the SVG's does.
+//! rule, a run of GHL-UI that reached the end of the count is an infinity sign, and one that stopped
+//! at its universe's edge (about 2^61 cells from the centre, which bgolly's universe does not have)
+//! is its shape hollow. The cases bgolly ran to the end of the count, which would all lie at the
+//! right tip, are opened beside it in rows by GHL-UI's time to 2^61 (<0.1 s, 0.1–1 s, >1 s), a run
+//! whose time ran out before the end grey. Each case's mark comes from fig_bench_ui.case_point, by
+//! way of bench_ui.py, as the SVG's does.
 
 use ratatui::{
   layout::Rect,
@@ -35,22 +39,47 @@ pub struct Mark {
   pub engine: Option<String>,
   /// GHL-UI reached the end of the count
   pub capped: bool,
-  /// bgolly did
+  /// GHL-UI stopped where a live cell reached its universe's edge
+  #[serde(default)]
+  pub edge: bool,
+  /// bgolly reached the end of the count
   pub golly_capped: bool,
-  /// where both did: each one's seconds to 2^61, the last power of two both pass in full flight
-  /// (bench_ui.py TIME_LOG2), by which the right tip is opened
+  /// where bgolly did: each one's seconds to the last power of two both reached (2^61, the last both
+  /// pass in full flight, bench_ui.py TIME_LOG2; 2^60 where GHL-UI's edge came first), by which the
+  /// right tip is opened
   #[serde(default)]
   pub t_ui: Option<f64>,
   #[serde(default)]
   pub t_go: Option<f64>,
 }
 
+/// The right tip's rows (fig_bench_ui.TIP_ROWS): spans of GHL-UI's seconds to the last power of two
+/// both reached, from and below, each with its name.
+const ROWS: [(f64, f64, &str); 3] = [(0.0, 0.1, "<0.1 s"), (0.1, 1.0, "0.1–1 s"), (1.0, f64::INFINITY, ">1 s")];
+
 impl Mark {
-  /// Where both reached the end of the count: how many times sooner GHL-UI reached 2^61 than
-  /// bgolly (bgolly's seconds ÷ GHL-UI's), its place in the right tip opened.
+  /// Its row in the right tip (an index of `ROWS`): where bgolly reached the end of the count and
+  /// both times are known.
+  pub fn row(&self) -> Option<usize> {
+    let (true, Some(u), Some(_)) = (self.golly_capped, self.t_ui, self.t_go) else { return None };
+    Some(ROWS.iter().position(|r| u >= r.0 && u < r.1).unwrap_or(ROWS.len() - 1))
+  }
+
+  /// Its colour in the right tip: pink where GHL-UI got to the end too or stopped at its edge,
+  /// grey where its time ran out first.
+  fn tip_colour(&self) -> Color {
+    if self.capped || self.edge {
+      PINK
+    } else {
+      Color::Gray
+    }
+  }
+
+  /// In the right tip: how many times sooner GHL-UI reached the last power of two both reached than
+  /// bgolly (bgolly's seconds ÷ GHL-UI's), its place in its row.
   pub fn sooner(&self) -> Option<f64> {
-    match (self.capped && self.golly_capped, self.t_ui, self.t_go) {
-      (true, Some(u), Some(g)) => Some(g.max(1e-4) / u.max(1e-4)),
+    match (self.row(), self.t_ui, self.t_go) {
+      (Some(_), Some(u), Some(g)) => Some(g.max(1e-4) / u.max(1e-4)),
       _ => None,
     }
   }
@@ -81,6 +110,28 @@ pub fn shape(kind: &str) -> &'static str {
   }
 }
 
+/// The same shapes hollow: a run that stopped at its universe's edge.
+pub fn hollow(kind: &str) -> &'static str {
+  match kind {
+    "life-like" => "○",
+    "von Neumann" => "□",
+    "table" => "△",
+    "tree" => "◇",
+    _ => "∘",
+  }
+}
+
+/// A mark's glyph: ∞ at the end of the count, hollow at the edge, else its shape.
+fn glyph(m: &Mark) -> &'static str {
+  if m.capped {
+    "∞"
+  } else if m.edge {
+    hollow(&m.kind)
+  } else {
+    shape(&m.kind)
+  }
+}
+
 /// The lines of equal ratio beside 1×: log10 of how many times further GHL-UI got.
 const RATIOS: [f64; 5] = [-8.0, -4.0, 4.0, 8.0, 12.0];
 
@@ -108,18 +159,22 @@ fn superscript(n: i32) -> String {
     .collect()
 }
 
-/// The counts the SVG's head gives: further, as far, less far, both to the end of the count; and the
-/// median of how many times further GHL-UI got where bgolly did not reach the end.
+/// The counts the SVG's head gives: further, as far, less far (and of those, stopped at the edge),
+/// both to the end of the count; the median of how many times further GHL-UI got where bgolly did not
+/// reach the end; and the right tip's rows.
 pub struct Counts {
   pub further: usize,
   pub level: usize,
   pub behind: usize,
+  /// of `behind`, stopped at GHL-UI's universe's edge
+  pub at_edge: usize,
   pub both: usize,
   pub median: Option<f64>,
-  /// of those both ran to the end of the count: GHL-UI sooner to 2^61, and the median of how many
-  /// times sooner
-  pub sooner: usize,
-  pub sooner_median: Option<f64>,
+  /// the tip: the cases bgolly ran to the end of the count, by row (GHL-UI's time, `ROWS`)
+  pub rows: [usize; 3],
+  /// in each row: GHL-UI sooner to 2^61, and the median of how many times sooner
+  pub sooner: [usize; 3],
+  pub sooner_median: [Option<f64>; 3],
 }
 
 fn median(mut v: Vec<f64>) -> Option<f64> {
@@ -129,27 +184,33 @@ fn median(mut v: Vec<f64>) -> Option<f64> {
 }
 
 pub fn counts(marks: &[&Mark]) -> Counts {
-  let mut c = Counts { further: 0, level: 0, behind: 0, both: 0, median: None, sooner: 0, sooner_median: None };
+  let mut c = Counts { further: 0, level: 0, behind: 0, at_edge: 0, both: 0, median: None, rows: [0; 3], sooner: [0; 3], sooner_median: [None; 3] };
   let mut ratios = Vec::new();
-  let mut soon = Vec::new();
+  let mut soon: [Vec<f64>; 3] = Default::default();
   for m in marks {
-    if m.golly_capped {
+    if let (Some(row), Some(v)) = (m.row(), m.sooner()) {
+      c.rows[row] += 1;
+      c.sooner[row] += usize::from(v > 1.0);
+      soon[row].push(v);
+    }
+    if m.golly_capped && m.capped {
       c.both += 1;
-      if let Some(v) = m.sooner() {
-        c.sooner += usize::from(v > 1.0);
-        soon.push(v);
-      }
       continue;
     }
     match m.ui.cmp(&m.go) {
       std::cmp::Ordering::Greater => c.further += 1,
-      std::cmp::Ordering::Equal => c.level += 1,
-      std::cmp::Ordering::Less => c.behind += 1,
+      std::cmp::Ordering::Equal if !m.golly_capped => c.level += 1,
+      _ => {
+        c.behind += 1;
+        c.at_edge += usize::from(m.edge);
+      }
     }
-    ratios.push(m.ui as f64 / m.go as f64);
+    if !m.golly_capped {
+      ratios.push(m.ui as f64 / m.go as f64);
+    }
   }
   c.median = median(ratios);
-  c.sooner_median = median(soon);
+  c.sooner_median = soon.map(median);
   c
 }
 
@@ -172,7 +233,7 @@ pub fn render(f: &mut Frame, area: Rect, marks: &[&Mark], title: String) {
   if inner.width < 20 || inner.height < 8 {
     return;
   }
-  let key_h = 4u16;
+  let key_h = 5u16;
   let room = Rect { height: inner.height - key_h, ..inner };
   // a square turned by 45 degrees: as wide as high on the screen, and a cell is half as wide as high
   let h = room.height.min(room.width / 2);
@@ -190,33 +251,47 @@ fn legend(marks: &[&Mark]) -> Vec<Line<'static>> {
     kinds.push(Span::raw(format!("{} {name}  ", shape(k))));
   }
   kinds.push(Span::styled("∞", Style::new().add_modifier(Modifier::BOLD)));
-  kinds.push(Span::raw(" GHL-UI reached 2^62"));
+  kinds.push(Span::raw(" GHL-UI reached 2^62  ○ at its universe's edge"));
   let mut engines = vec![];
   for e in ["recursion", "CPU tiles", "events", "GPU tiles"] {
     engines.push(Span::styled("■ ", Style::new().fg(engine_colour(Some(e)))));
     engines.push(Span::raw(format!("{e}  ")));
   }
   engines.push(Span::styled("(held the universe longest)", dim));
+  engines.push(Span::styled("  ● grey: out of time", Style::new().fg(Color::Gray)));
   let c = counts(marks);
   let median = c.median.map_or(String::new(), |m| format!(" · median {}", ratio(m)));
+  let edge = if c.at_edge > 0 { format!(" ({} at its edge)", c.at_edge) } else { String::new() };
   let tally = Line::from(vec![
     Span::raw(format!("{} case{}: ", marks.len(), if marks.len() == 1 { "" } else { "s" })),
     Span::styled(format!("GHL-UI further {}", c.further), Style::new().fg(PINK)),
-    Span::raw(format!(" · as far {} · less far {} · both at 2^62 {}{median}", c.level, c.behind, c.both)),
+    Span::raw(format!(" · as far {} · less far {}{edge} · both at 2^62 {}{median}", c.level, c.behind, c.both)),
   ]);
-  // the right tip opened, as the SVG's ribbon says it
-  let tip = if c.both == 0 {
-    Line::styled("∞ the tip opened: the cases both run to 2^62, by their times to 2^61", dim)
+  // the right tip opened, as the SVG's ribbon says it: its rows, and the row Both by time to 2^61
+  let n = c.rows.iter().sum::<usize>();
+  let (tip, times) = if n == 0 {
+    (
+      Line::styled("∞ the tip opened: the cases bgolly runs to 2^62, in rows by GHL-UI's time to 2^61", dim),
+      Line::styled("  each by how many times sooner GHL-UI got there; grey: its time ran out before 2^62", dim),
+    )
   } else {
-    let m = c.sooner_median.map_or(String::new(), |m| format!(" · median {}", ratio(m)));
-    Line::from(vec![
-      Span::styled("∞ ", Style::new().fg(PINK).add_modifier(Modifier::BOLD)),
-      Span::raw(format!("the tip opened: {} both at 2^62, by time to 2^61: ", c.both)),
-      Span::styled(format!("GHL-UI sooner {}", c.sooner), Style::new().fg(PINK)),
-      Span::raw(format!(" · bgolly sooner {}{m}", c.both.saturating_sub(c.sooner))),
-    ])
+    let rows = ROWS.iter().zip(c.rows).filter(|r| r.1 > 0).map(|(r, k)| format!("{} {k}", r.2)).collect::<Vec<_>>().join(" · ");
+    let parts: Vec<String> = (0..ROWS.len())
+      .filter(|&i| c.rows[i] > 0)
+      .map(|i| format!("{} {} of {}{}", ROWS[i].2, c.sooner[i], c.rows[i], c.sooner_median[i].map_or(String::new(), |m| format!(" ({})", ratio(m)))))
+      .collect();
+    (
+      Line::from(vec![
+        Span::styled("∞ ", Style::new().fg(PINK).add_modifier(Modifier::BOLD)),
+        Span::raw(format!("the tip opened, bgolly at 2^62 in {n}, by GHL-UI's time to 2^61: {rows}")),
+      ]),
+      Line::from(vec![
+        Span::styled("GHL-UI sooner", Style::new().fg(PINK)),
+        Span::raw(format!(" (median): {}", parts.join(" · "))),
+      ]),
+    )
   };
-  vec![Line::from(kinds), Line::from(engines), tally, tip]
+  vec![Line::from(kinds), Line::from(engines), tally, tip, times]
 }
 
 fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
@@ -279,7 +354,7 @@ fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
         ctx.print(e.abs() + 1.0, e + 0.6 * ch, Span::styled(n, Style::new().fg(GRID)));
       }
     }
-    // the right tip opened: the cases both ran to the end of the count
+    // the right tip opened: the cases bgolly ran to the end of the count
     cutout(ctx, s, (x0, y1), (cw, ch), marks);
     ctx.layer();
     // the cases, the last over the first; those of the tip are in its cutout
@@ -288,28 +363,29 @@ fn diamond(f: &mut Frame, plot: Rect, marks: &[&Mark]) {
         continue;
       }
       let (x, y) = p((m.go as f64).log10(), (m.ui as f64).log10());
-      let glyph = if m.capped { "∞" } else { shape(&m.kind) };
-      ctx.print(x - 0.5 * cw, y, Span::styled(glyph, Style::new().fg(engine_colour(m.engine.as_deref())).add_modifier(Modifier::BOLD)));
+      ctx.print(x - 0.5 * cw, y, Span::styled(glyph(m), Style::new().fg(engine_colour(m.engine.as_deref())).add_modifier(Modifier::BOLD)));
     }
   });
   f.render_widget(canvas, plot);
 }
 
-/// The right tip, opened, as the SVG opens it: the tip a pink ∞ in a circle, and the cases both
-/// programs ran to the end of the count, which all lie on it, in a band outside the lower right
-/// edge that a cone joins to the tip, by how many times sooner GHL-UI reached 2^61 than bgolly
-/// (bgolly's seconds ÷ GHL-UI's, logarithmic, a line at 1×). Each case is its shape in pink on a
-/// cell of its own, put as near its place as the band leaves room (a swarm, the cells across the
-/// band taken in turn); those the band has no cell left for are dots at their places.
+/// The right tip, opened, as the SVG opens it: the tip a pink ∞ in a circle, and the cases bgolly ran
+/// to the end of the count, which all lie on it, in a band outside the lower right edge that a cone
+/// joins to the tip. The band has a row for each span of GHL-UI's time to 2^61 (`ROWS`), each as deep
+/// as its share of the cases, the rows' names before their ends; along it, how many times sooner
+/// GHL-UI got there than bgolly (bgolly's seconds ÷ GHL-UI's, logarithmic, a line at 1×). Each case is
+/// its glyph (hollow at the edge) on a cell of its own, pink, or grey where GHL-UI's time ran out
+/// before the end, put as near its place as its row leaves room (a swarm, the cells across the row
+/// taken in turn); those the row has no cell left for are dots at their places.
 fn cutout(ctx: &mut Context, s: f64, (x0, y1): (f64, f64), (cw, ch): (f64, f64), marks: &[&Mark]) {
   let (r, b) = ((2.0 * s, 0.0), (s, -s));
   ctx.draw(&Circle { x: r.0, y: r.1, radius: 1.1 * ch, color: PINK });
   ctx.print(r.0 - 0.5 * cw, r.1, Span::styled("∞", Style::new().fg(PINK).add_modifier(Modifier::BOLD)));
-  let mut both: Vec<(f64, &Mark)> = marks.iter().filter_map(|m| m.sooner().map(|v| (v, *m))).collect();
-  if both.is_empty() {
+  let mut tip: Vec<(f64, usize, &Mark)> = marks.iter().filter_map(|m| Some((m.sooner()?, m.row()?, *m))).collect();
+  if tip.is_empty() {
     return;
   }
-  both.sort_by(|a, b| a.0.total_cmp(&b.0));
+  tip.sort_by(|a, b| a.0.total_cmp(&b.0));
   // the band in the turned plane: a stretch of the edge (B to R as 0 to 1), and outward from it
   let (a0, a1, d0, d1) = (0.2, 0.8, 0.10 * s, 0.36 * s);
   let inv = std::f64::consts::FRAC_1_SQRT_2;
@@ -322,8 +398,26 @@ fn cutout(ctx: &mut Context, s: f64, (x0, y1): (f64, f64), (cw, ch): (f64, f64),
   // the cone from the tip's circle to the band's end beside it
   seg(ctx, (r.0 - 0.8 * ch * inv, r.1 - 0.8 * ch * inv), frame[1], GRID);
   seg(ctx, (r.0 + 0.8 * ch * inv, r.1 - 0.8 * ch * inv), frame[2], GRID);
+  // the rows that have cases, each as deep as its share of them (a sixth of the band at the least)
+  let rows: Vec<(usize, &str, usize)> =
+    ROWS.iter().enumerate().map(|(row, r)| (row, r.2, tip.iter().filter(|t| t.1 == row).count())).filter(|r| r.2 > 0).collect();
+  let floor = tip.len() as f64 / 6.0;
+  let total: f64 = rows.iter().map(|r| (r.2 as f64).max(floor)).sum();
+  let mut bands = Vec::new();
+  let mut d = d0;
+  for (i, &(row, name, n)) in rows.iter().enumerate() {
+    let depth = (d1 - d0) * (n as f64).max(floor) / total;
+    if i > 0 {
+      seg(ctx, at(a0, d), at(a1, d), GRID);
+    }
+    // the row's name before its end, outside the band
+    let p = at(a0, d + 0.5 * depth);
+    ctx.print(p.0 - (name.chars().count() as f64 + 1.0) * cw, p.1, Span::styled(name, Style::new().fg(EDGE)));
+    bands.push((row, d, d + depth));
+    d += depth;
+  }
   // the scale: a fifth of a decade beyond the first and the last case
-  let (lo, hi) = (both[0].0.log10() - 0.2, both[both.len() - 1].0.log10() + 0.2);
+  let (lo, hi) = (tip[0].0.log10() - 0.2, tip[tip.len() - 1].0.log10() + 0.2);
   let pad = 0.03;
   let place = |v: f64| a0 + pad + (v.log10() - lo) / (hi - lo).max(1e-9) * (a1 - a0 - 2.0 * pad);
   for e in (lo.ceil() as i32)..=(hi.floor() as i32) {
@@ -333,29 +427,33 @@ fn cutout(ctx: &mut Context, s: f64, (x0, y1): (f64, f64), (cw, ch): (f64, f64),
     let label = if e == 0 { "1×".to_string() } else { format!("10{}×", superscript(e)) };
     ctx.print(p.0, p.1, Span::styled(label, Style::new().fg(if e == 0 { Color::White } else { EDGE })));
   }
-  // the swarm, cell by cell: a cell is (column, row) of the canvas, a row downward
+  // the swarms, cell by cell: a cell is (column, row) of the canvas, a row downward
   let cell = |p: (f64, f64)| (((p.0 - x0) / cw).floor() as i64, ((y1 - p.1) / ch).floor() as i64);
   let centre = |(c, w): (i64, i64)| (x0 + (c as f64 + 0.5) * cw, y1 - (w as f64 + 0.5) * ch);
-  let inside = |p: (f64, f64)| {
-    // its place along the edge and out from it
+  // its place along the edge and out from it
+  let along = |p: (f64, f64)| {
     let (dx, dy) = (p.0 - b.0, p.1 - b.1);
-    let a = (dx + dy) * inv / (s * std::f64::consts::SQRT_2);
-    let d = (dx - dy) * inv;
-    a >= a0 && a <= a1 && d >= d0 && d <= d1
+    ((dx + dy) * inv / (s * std::f64::consts::SQRT_2), (dx - dy) * inv)
   };
   let mut taken = std::collections::HashSet::new();
   let mut dots = Vec::new();
-  for (v, m) in &both {
-    let home = cell(at(place(*v), 0.5 * (d0 + d1)));
-    // across the band, out and in in turn: a cell out is two columns right and a row down
+  for (v, row, m) in &tip {
+    let &(_, e0, e1) = bands.iter().find(|bd| bd.0 == *row).expect("a band for every row with cases");
+    let inside = |p: (f64, f64)| {
+      let (a, d) = along(p);
+      a >= a0 && a <= a1 && d >= e0 && d <= e1
+    };
+    let home = cell(at(place(*v), 0.5 * (e0 + e1)));
+    // across the row, out and in in turn: a cell out is two columns right and a row down
     let free = (0..12i64).map(|i| if i % 2 == 0 { i / 2 } else { -(i + 1) / 2 }).map(|k| (home.0 + 2 * k, home.1 + k)).find(|&c| inside(centre(c)) && !taken.contains(&c));
     match free {
       Some(c) => {
         taken.insert(c);
         let (x, y) = centre(c);
-        ctx.print(x, y, Span::styled(shape(&m.kind), Style::new().fg(PINK).add_modifier(Modifier::BOLD)));
+        let g = if m.edge { hollow(&m.kind) } else { shape(&m.kind) };
+        ctx.print(x, y, Span::styled(g, Style::new().fg(m.tip_colour()).add_modifier(Modifier::BOLD)));
       }
-      None => dots.push(at(place(*v), d0 + (d1 - d0) * (0.15 + 0.7 * ((dots.len() * 7 % 11) as f64 / 10.0)))),
+      None => dots.push(at(place(*v), e0 + (e1 - e0) * (0.15 + 0.7 * ((dots.len() * 7 % 11) as f64 / 10.0)))),
     }
   }
   if !dots.is_empty() {
@@ -369,12 +467,23 @@ mod tests {
   use ratatui::{backend::TestBackend, Terminal};
 
   fn mark(ui: u64, go: u64, kind: &str, engine: &str) -> Mark {
-    let both = ui == 1 << 62 && go == 1 << 62;
-    Mark { ui, go, kind: kind.into(), engine: Some(engine.into()), capped: ui == 1 << 62, golly_capped: go == 1 << 62, t_ui: both.then_some(0.02), t_go: both.then_some(0.05) }
+    let tip = go == 1 << 62;
+    Mark {
+      ui,
+      go,
+      kind: kind.into(),
+      engine: Some(engine.into()),
+      capped: ui == 1 << 62,
+      edge: false,
+      golly_capped: go == 1 << 62,
+      t_ui: tip.then_some(0.02),
+      t_go: tip.then_some(0.05),
+    }
   }
 
   /// The figure drawn with a case of each kind: every mark where the SVG puts it, in its shape and
-  /// its engine's colour, the end of the count an infinity sign. `cargo test -- --nocapture` shows it.
+  /// its engine's colour, the end of the count an infinity sign, the edge hollow; the tip opened in
+  /// its three rows. `cargo test -- --nocapture` shows it.
   #[test]
   fn the_figure_puts_each_case_where_the_svg_does() {
     let ms = [
@@ -384,16 +493,34 @@ mod tests {
       mark(1 << 62, 1 << 62, "life-like", "recursion"),
       mark(1 << 12, 1 << 12, "tree", "events"),
     ];
-    // and thirty that both ran to the end of the count, GHL-UI 0.2 to 20 times sooner to 2^61
+    // and thirty that both ran to the end of the count, GHL-UI 0.2 to 20 times sooner to 2^61, there
+    // in 0.02, 0.3 and 3 s in turn
     let tip: Vec<Mark> = (0..30)
       .map(|i| {
         let mut m = mark(1 << 62, 1 << 62, ["life-like", "table", "von Neumann", "tree"][i % 4], "recursion");
-        m.t_go = Some(0.02 * 10f64.powf(-0.7 + 2.0 * ((i * 7 % 30) as f64 / 29.0)));
+        let u = [0.02, 0.3, 3.0][i % 3];
+        m.t_ui = Some(u);
+        m.t_go = Some(u * 10f64.powf(-0.7 + 2.0 * ((i * 7 % 30) as f64 / 29.0)));
         m
       })
       .collect();
-    let marks: Vec<&Mark> = ms.iter().chain(&tip).collect();
-    let mut t = Terminal::new(TestBackend::new(110, 44)).unwrap();
+    // four that stopped at GHL-UI's edge just short of 2^61 and two out of time past it, where
+    // bgolly reached the end of the count; and one at the edge where bgolly did not
+    let rest: Vec<Mark> = (0..7)
+      .map(|i| {
+        let ui = if i < 4 || i == 6 { (1 << 61) - 2048 } else { (1 << 61) + (1 << 60) };
+        let mut m = mark(ui, if i == 6 { 1 << 19 } else { 1 << 62 }, ["life-like", "table"][i % 2], "recursion");
+        m.edge = i < 4 || i == 6;
+        m.t_go = m.t_go.map(|_| 0.004 * (i + 1) as f64);
+        if i == 4 || i == 5 {
+          // out of time: past 2^61 after 2.5 s
+          m.t_ui = Some(2.5);
+        }
+        m
+      })
+      .collect();
+    let marks: Vec<&Mark> = ms.iter().chain(&tip).chain(&rest).collect();
+    let mut t = Terminal::new(TestBackend::new(110, 46)).unwrap();
     t.draw(|f| render(f, f.area(), &marks, " GHL-UI against bgolly ".into())).unwrap();
     let buf = t.backend().buffer().clone();
     let rows: Vec<String> = (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()).collect();
@@ -407,14 +534,31 @@ mod tests {
     let middle = rows.iter().position(|r| r.contains(" 1×") || r.contains("⠤1×") || r.contains("1×⠤")).unwrap();
     assert!(row_of("●") < middle && row_of("▲") > middle);
     let c = counts(&marks);
-    assert_eq!((c.further, c.level, c.behind, c.both), (2, 1, 1, 31));
-    assert!(text.contains("35 cases: GHL-UI further 2"));
-    // the right tip opened: its ∞ in its circle, the band's scale, and the tally under the figure
-    assert!(text.contains("the tip opened: 31 both at 2^62, by time to 2^61: GHL-UI sooner 20 · bgolly sooner 11"), "the tip's line");
+    assert_eq!((c.further, c.level, c.behind, c.at_edge, c.both), (3, 1, 7, 4, 31));
+    // by GHL-UI's time: 1 + 10 + the 4 at the edge below 0.1 s, 10 from 0.1 to 1 s, 10 + the 2 out of
+    // time above
+    assert_eq!(c.rows, [15, 10, 12]);
+    assert!(text.contains("42 cases: GHL-UI further 3 · as far 1 · less far 7 (4 at its edge) · both at 2^62 31"), "the tally");
+    // the right tip opened: its ∞ in its circle, its rows named, the band's scale, and the tally under
+    // the figure; the edge hollow, in the tip and in the diamond
+    assert!(text.contains("the tip opened, bgolly at 2^62 in 37, by GHL-UI's time to 2^61: <0.1 s 15 · 0.1–1 s 10 · >1 s 12"), "the tip's line");
+    assert!(text.contains("GHL-UI sooner (median): <0.1 s 7 of 15 (0.83×) · 0.1–1 s 6 of 10 (2.05×) · >1 s 7 of 12 (1.49×)"), "the tip's times");
+    assert!(text.contains("● grey: out of time"), "the grey marks' key");
+    // (the rows' names in the plot, above the key's five lines and the border)
+    let plot = &rows[..rows.len() - 6];
+    for name in ["<0.1 s", "0.1–1 s", ">1 s"] {
+      assert!(plot.iter().any(|r| r.contains(name)), "the row {name}");
+    }
     assert!(text.contains("10¹×"), "the band's scale");
-    assert_eq!(c.sooner, 20, "GHL-UI sooner to 2^61 in 20 of the 31");
+    assert!(text.matches('○').count() + text.matches('△').count() >= 3, "the edge's hollow marks");
+    assert_eq!(c.sooner.iter().sum::<usize>(), 20, "GHL-UI sooner to 2^61 in 20 of the 37");
     // the tip's ∞ in its circle on the middle line's row, right of the diamond's right tip
-    let row = rows.iter().position(|r| r.contains("⢰∞") || r.contains("∞⡀")).expect("the tip's ∞");
+    // (the rightmost ∞ of the plot: the cases' ∞ lie on the upper right edge, left of the tip)
+    let row = (0..plot.len())
+      .filter_map(|y| plot[y].chars().enumerate().filter(|&(_, ch)| ch == '∞').map(|(x, _)| (x, y)).last())
+      .max()
+      .map(|(_, y)| y)
+      .expect("the tip's ∞");
     assert!(row.abs_diff(middle) <= 1, "the tip's ∞ on row {row}, the middle line on {middle}");
   }
 }

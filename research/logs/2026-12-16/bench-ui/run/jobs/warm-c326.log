@@ -1,0 +1,3 @@
+=== warm-c326, try 1 of 3, unix time 1797443289
+Hutton32b: ready 0.050 after 2.2 s
+@result {"status": "ok", "state": "ready 0.050", "seconds": 2.19}

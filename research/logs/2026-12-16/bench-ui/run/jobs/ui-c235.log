@@ -1,0 +1,4 @@
+=== ui-c235, try 1 of 3, unix time 1797439143
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c235: ok; 2^40.0 in 60.0 s; 24 fps; against bgolly x1
+@result {"status": "ok", "generations": 1099511726885, "seconds": 60.0032, "fps": "24", "ratio": "1", "golly_generations": 1099511627776, "display": [], "point": {"ui": 1099511726885, "go": 1099511627776, "kind": "table", "engine": "recursion", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

@@ -1,0 +1,3 @@
+=== warm-c211, try 1 of 3, unix time 1797438345
+B3678/S34678: ready 0.223 after 2.0 s
+@result {"status": "ok", "state": "ready 0.223", "seconds": 1.97}

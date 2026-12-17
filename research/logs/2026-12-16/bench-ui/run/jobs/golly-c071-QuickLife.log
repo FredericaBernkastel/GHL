@@ -1,0 +1,3 @@
+=== golly-c071-QuickLife, try 1 of 3, unix time 1797424899
+c071 QuickLife: ok; 2^20.0 in 49.02 s
+@result {"status": "ok", "generations": 1048576, "seconds": 49.0241}

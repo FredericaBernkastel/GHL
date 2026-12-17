@@ -1,0 +1,3 @@
+=== warm-c260, try 1 of 3, unix time 1797439708
+LifeHistory: no gauges after 2.7 s
+@result {"status": "ok", "state": "no gauges", "seconds": 2.68}

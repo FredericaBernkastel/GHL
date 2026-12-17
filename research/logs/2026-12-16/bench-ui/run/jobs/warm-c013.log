@@ -1,0 +1,3 @@
+=== warm-c013, try 1 of 3, unix time 1797421808
+B2/S23V: no gauges after 1.3 s
+@result {"status": "ok", "state": "no gauges", "seconds": 1.28}

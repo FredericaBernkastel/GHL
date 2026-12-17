@@ -1,0 +1,77 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797441021.117834	0	WWEJ3HaymanizerBuilder4.rle	WWEJ3	1920x1080	2^4 cells a pixel	16300x38
+ghl-ui: bench-milestone	0	0.1141
+ghl-ui: bench-milestone	1	0.1141
+ghl-ui: bench-milestone	2	0.1141
+ghl-ui: bench-milestone	3	0.1141
+ghl-ui: bench-milestone	4	0.1141
+ghl-ui: bench-milestone	5	0.1141
+ghl-ui: bench-milestone	6	0.1141
+ghl-ui: bench-milestone	7	0.1141
+ghl-ui: bench-milestone	8	0.1141
+ghl-ui: bench-milestone	9	0.1141
+ghl-ui: bench-milestone	10	0.1141
+ghl-ui: bench-milestone	11	0.1141
+ghl-ui: bench-milestone	12	0.1141
+ghl-ui: bench-milestone	13	0.1141
+ghl-ui: bench-milestone	14	0.1141
+ghl-ui: bench-milestone	15	0.1141
+ghl-ui: bench-milestone	16	0.1141
+ghl-ui: bench-milestone	17	0.1141
+ghl-ui: bench-milestone	18	0.1141
+ghl-ui: bench-milestone	19	0.1141
+ghl-ui: bench-milestone	20	0.1141
+ghl-ui: bench-milestone	21	0.1141
+ghl-ui: bench-milestone	22	0.2497
+ghl-ui: bench-milestone	23	0.3854
+ghl-ui: bench-milestone	24	0.5209
+ghl-ui: bench-milestone	25	0.6567
+ghl-ui: bench-second	1.0001	54979264	59	17.849	135.887	host recursion	2^4 cells a pixel	WWEJ3HaymanizerBuilder4.rle	369.9
+ghl-ui: bench-gauges	1.0101	54979264	8.2533e7	host recursion	host recursion	7798784	74.330	2,2,0,0,0,0	ready 0.484	26768	273952080	0	0	0	0	0	3795734	526	0	0	0	0	10	-	host recursion:67562176:0.7718	-
+ghl-ui: bench-milestone	26	1.1550
+ghl-ui: bench-milestone	27	1.6380
+ghl-ui: bench-second	2.0053	208071360	57	16.897	226.793	host recursion	2^4 cells a pixel	WWEJ3HaymanizerBuilder4.rle	485.6
+ghl-ui: bench-gauges	2.0391	208071360	1.7819e8	host recursion	host recursion	20971520	98.604	2,2,0,0,0,0	ready 0.484	33018	573943120	0	0	0	0	0	6895955	526	0	0	0	0	16	-	host recursion:208071360:1.5006	king:208071360:25:130.768
+ghl-ui: bench-milestone	28	2.1840
+ghl-ui: bench-milestone	29	2.3189
+ghl-ui: bench-milestone	30	2.3189
+ghl-ui: bench-milestone	31	2.3189
+ghl-ui: bench-milestone	32	2.3189
+ghl-ui: bench-milestone	33	2.3189
+ghl-ui: bench-milestone	34	2.3189
+ghl-ui: bench-milestone	35	2.3189
+ghl-ui: bench-milestone	36	2.3189
+ghl-ui: bench-milestone	37	2.3189
+ghl-ui: bench-milestone	38	2.3189
+ghl-ui: bench-milestone	39	2.3189
+ghl-ui: bench-milestone	40	2.3189
+ghl-ui: bench-milestone	41	2.3189
+ghl-ui: bench-milestone	42	2.3189
+ghl-ui: bench-milestone	43	2.3189
+ghl-ui: bench-milestone	44	2.3189
+ghl-ui: bench-milestone	45	2.3189
+ghl-ui: bench-milestone	46	2.3189
+ghl-ui: bench-milestone	47	2.3189
+ghl-ui: bench-milestone	48	2.3189
+ghl-ui: bench-milestone	49	2.3189
+ghl-ui: bench-milestone	50	2.3189
+ghl-ui: bench-milestone	51	2.3189
+ghl-ui: bench-milestone	52	2.3189
+ghl-ui: bench-milestone	53	2.3189
+ghl-ui: bench-milestone	54	2.3189
+ghl-ui: bench-milestone	55	2.3189
+ghl-ui: bench-milestone	56	2.3189
+ghl-ui: bench-milestone	57	2.3189
+ghl-ui: bench-milestone	58	2.3189
+ghl-ui: bench-milestone	59	2.3189
+ghl-ui: bench-milestone	60	2.3189
+ghl-ui: bench-milestone	61	2.4552
+ghl-ui: bench-milestone	62	2.6176
+ghl-ui: bench-end	2.6176	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.023/0.123/0.249 upload 0.077/0.278/2.551 compute 0.308/0.477/0.689 draw 0.056/0.176/0.802 submit 0.265/0.669/0.751 after 0.004/0.010/0.031 poll 0.002/0.004/0.077 lock's wait 0.000/0.000/0.001 texture's wait 15.601/16.958/30.741; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.088/0.158 egui 0.069/0.069 last 0.037/0.037
+the longest gap, 33.753 ms, 0.270 s into the measured stretch: before its work 0.006, lock 0.025 (its wait 0.000), upload 0.075, compute 0.006, draw 0.071, texture's wait 30.741, submit 0.695, after 0.005, poll 0.004, the rest 2.124
+ghl-ui: the window lost the focus

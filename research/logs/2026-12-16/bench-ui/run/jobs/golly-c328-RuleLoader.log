@@ -1,0 +1,3 @@
+=== golly-c328-RuleLoader, try 1 of 3, unix time 1797443302
+c328 RuleLoader: ok; 2^62.0 in 38.15 s
+@result {"status": "ok", "generations": 4611686018427387904, "seconds": 38.146}

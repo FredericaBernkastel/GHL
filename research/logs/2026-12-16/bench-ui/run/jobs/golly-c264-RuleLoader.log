@@ -1,0 +1,3 @@
+=== golly-c264-RuleLoader, try 1 of 3, unix time 1797439721
+c264 RuleLoader: ok; 2^15.0 in 59.43 s
+@result {"status": "ok", "generations": 32768, "seconds": 59.4327}

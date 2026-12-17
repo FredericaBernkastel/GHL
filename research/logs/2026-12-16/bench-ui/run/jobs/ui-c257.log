@@ -1,0 +1,4 @@
+=== ui-c257, try 1 of 3, unix time 1797439631
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c257: ok; 2^25.1 in 60.0 s; 58 fps; against bgolly x4.41e+03
+@result {"status": "ok", "generations": 36100143, "seconds": 60.0008, "fps": "58", "ratio": "4.41e+03", "golly_generations": 8192, "display": [], "point": {"ui": 36100143, "go": 8192, "kind": "table", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

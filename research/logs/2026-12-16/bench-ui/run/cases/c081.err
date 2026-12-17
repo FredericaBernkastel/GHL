@@ -1,0 +1,103 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: bench-start	1797425546.244270	0	pi-blink-breeder1.rle	B3/S23	1920x1080	1 pixel a cell	741x205
+ghl-ui: bench-milestone	0	0.0498
+ghl-ui: bench-milestone	1	0.0498
+ghl-ui: bench-milestone	2	0.0498
+ghl-ui: bench-milestone	3	0.0498
+ghl-ui: bench-milestone	4	0.0498
+ghl-ui: bench-milestone	5	0.0498
+ghl-ui: bench-milestone	6	0.0498
+ghl-ui: bench-milestone	7	0.0498
+ghl-ui: bench-milestone	8	0.0498
+ghl-ui: bench-milestone	9	0.0498
+ghl-ui: bench-milestone	10	0.0498
+ghl-ui: bench-milestone	11	0.0498
+ghl-ui: bench-milestone	12	0.0664
+ghl-ui: bench-milestone	13	0.0664
+ghl-ui: bench-milestone	14	0.0664
+ghl-ui: bench-milestone	15	0.0664
+ghl-ui: bench-milestone	16	0.0664
+ghl-ui: bench-milestone	17	0.0664
+ghl-ui: bench-milestone	18	0.0664
+ghl-ui: bench-milestone	19	0.0664
+ghl-ui: bench-milestone	20	0.0664
+ghl-ui: bench-milestone	21	0.0664
+ghl-ui: bench-milestone	22	0.0664
+ghl-ui: bench-milestone	23	0.0664
+ghl-ui: bench-milestone	24	0.0664
+ghl-ui: bench-milestone	25	0.0664
+ghl-ui: bench-milestone	26	0.0664
+ghl-ui: bench-milestone	27	0.0830
+ghl-ui: bench-milestone	28	0.0830
+ghl-ui: bench-milestone	29	0.0830
+ghl-ui: bench-milestone	30	0.0830
+ghl-ui: bench-milestone	31	0.0830
+ghl-ui: bench-milestone	32	0.0830
+ghl-ui: bench-milestone	33	0.1000
+ghl-ui: bench-milestone	34	0.1000
+ghl-ui: bench-milestone	35	0.1000
+ghl-ui: bench-milestone	36	0.1000
+ghl-ui: bench-milestone	37	0.1000
+ghl-ui: bench-milestone	38	0.1000
+ghl-ui: bench-milestone	39	0.1164
+ghl-ui: bench-milestone	40	0.1164
+ghl-ui: bench-milestone	41	0.1164
+ghl-ui: bench-milestone	42	0.1164
+ghl-ui: bench-milestone	43	0.1164
+ghl-ui: bench-milestone	44	0.1164
+ghl-ui: bench-milestone	45	0.1164
+ghl-ui: bench-milestone	46	0.1164
+ghl-ui: bench-milestone	47	0.1332
+ghl-ui: bench-milestone	48	0.1332
+ghl-ui: bench-milestone	49	0.1332
+ghl-ui: bench-milestone	50	0.1332
+ghl-ui: bench-milestone	51	0.1332
+ghl-ui: bench-milestone	52	0.1332
+ghl-ui: bench-milestone	53	0.1332
+ghl-ui: bench-milestone	54	0.1332
+ghl-ui: bench-milestone	55	0.1668
+ghl-ui: bench-milestone	56	0.1668
+ghl-ui: bench-milestone	57	0.1668
+ghl-ui: bench-milestone	58	0.1668
+ghl-ui: bench-milestone	59	0.1668
+ghl-ui: bench-milestone	60	0.1668
+ghl-ui: bench-milestone	61	0.2165
+ghl-ui: bench-gauges	1.0160	4035225265877899742	1.1606e18	host recursion	host recursion	274609471488	14.497	3,3,1,3,1,0	ready 0.039	8169	131060028	138496	0	0	0	0	1923965	33175	0	0	0	0	25	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4035225265877891367:0.8607	king:4035225266133752286:20:8.906
+ghl-ui: bench-second	1.0353	4035225265877899742	35	18.610	120.122	host recursion	1 pixel a cell	pi-blink-breeder1.rle	864.7
+ghl-ui: bench-gauges	2.0126	4467570830353979000	2.9379e17	host recursion	host recursion	1048576	17.411	3,3,1,3,1,0	ready 0.039	859019700862766903849699878764390	244414820	138496	0	0	0	0	3232241	36817	0	0	0	0	42	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4467570830353970625:1.8407	king:4467570830354323064:12:10.956
+ghl-ui: bench-second	2.0272	4467570830353979000	26	0.752	174.336	host recursion	1 pixel a cell	pi-blink-breeder1.rle	973.4
+ghl-ui: bench-gauges	3.0121	4575657221409122974	8.1624e16	host recursion	host recursion	87296	6.488	3,3,1,3,1,2	ready 0.039	962158019857728936674131260301476	326637924	138496	0	0	0	0	4393175	36817	0	0	0	0	66	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4575657221409114648:2.8856	-
+ghl-ui: bench-second	3.0132	4575657221409123023	33	1.240	134.540	host recursion	1 pixel a cell	pi-blink-breeder1.rle	960.9
+ghl-ui: bench-second	4.0248	4602678819172821672	27	1.102	224.546	host recursion	1 pixel a cell	pi-blink-breeder1.rle	989.6
+ghl-ui: bench-gauges	4.0260	4602678819172821672	2.0159e16	host recursion	host recursion	320	10.940	3,3,1,3,1,2	ready 0.039	962158019857728936674131260301476	444774484	138496	0	0	0	0	5566765	37037	0	0	0	0	83	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4602678819172813309:3.8862	-
+ghl-ui: bench-gauges	5.0045	4609433943735883098	4.6571e15	host recursion	host recursion	34909494181888	14.809	3,3,1,3,1,4	ready 0.039	962158019857728936674131260301476	505825420	138496	0	0	0	0	6654793	39883	0	0	0	0	95	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4609433943735874723:4.6331	king:4609434218609595738:21:9.047
+ghl-ui: bench-second	5.0349	4609433943735883098	23	1.025	251.414	host recursion	1 pixel a cell	pi-blink-breeder1.rle	989.9
+ghl-ui: bench-gauges	6.0221	4610560118520567085	1.7826e13	host recursion	host recursion	128	10.058	3,3,1,3,1,4	ready 0.039	962158019857728936674131260301476	544977620	138496	0	0	0	0	7747276	49741	0	0	0	0	111	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4610560118520558752:5.8558	-
+ghl-ui: bench-second	6.0233	4610560118520567127	26	1.031	306.664	host recursion	1 pixel a cell	pi-blink-breeder1.rle	968.3
+ghl-ui: bench-gauges	7.0152	4611404543450557100	7.1382e14	host recursion	host recursion	131072	16.651	3,3,1,3,1,4	ready 0.039	977254221660771159939242476611340	679895088	138496	0	0	0	0	8841623	49836	0	0	0	0	127	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611404543450674165:6.8358	-
+ghl-ui: bench-second	7.0163	4611404543450682540	27	0.981	282.394	host recursion	1 pixel a cell	pi-blink-breeder1.rle	972.2
+ghl-ui: bench-gauges	8.0123	4611615648609471147	1.6014e14	host recursion	host recursion	1098437885952	15.468	3,3,1,3,1,4	ready 0.039	977343233426210741583268566998224	824835056	138496	0	0	0	0	9920312	52764	0	0	0	0	143	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611615648609462772:7.7851	king:4611615649414777515:27:10.749
+ghl-ui: bench-second	8.0213	4611615648609471147	28	7.101	152.533	host recursion	1 pixel a cell	pi-blink-breeder1.rle	975.7
+ghl-ui: bench-gauges	9.0109	4611650834055292246	7.7037e13	host recursion	host recursion	33546240	15.734	3,3,1,3,1,6	ready 0.039	977343699467058111576607911972784	907676376	138496	0	0	0	0	10832768	52870	0	0	0	0	152	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611650834055291295:8.8093	-
+ghl-ui: bench-second	9.0119	4611650834055299670	24	0.973	235.981	host recursion	1 pixel a cell	pi-blink-breeder1.rle	970.1
+ghl-ui: bench-gauges	10.0167	4611677213744431446	1.7865e13	host recursion	host recursion	8787503087616	15.463	3,3,1,3,1,6	ready 0.039	977343699467058111576607911972784	966401276	138496	0	0	0	0	11812776	52999	0	0	0	0	166	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611677213744423071:9.6012	king:4611677222333317462:19:6.032
+ghl-ui: bench-second	10.0196	4611677213744431446	25	1.130	207.100	host recursion	1 pixel a cell	pi-blink-breeder1.rle	987.6
+ghl-ui: bench-gauges	11.0013	4611681620380876843	2.2179e12	host recursion	host recursion	3968	8.287	3,3,1,3,1,6	ready 0.039	977371661893709182074347000214812	1007295776	138496	0	0	0	0	12686868	53000	0	0	0	0	183	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611681620380868511:10.7707	-
+ghl-ui: bench-second	11.0024	4611681620380876886	28	0.977	238.544	host recursion	1 pixel a cell	pi-blink-breeder1.rle	959.6
+ghl-ui: bench-gauges	12.0048	4611684918882205739	2.4814e12	host recursion	host recursion	503316480	16.160	3,3,1,3,1,6	ready 0.039	977373058443982690413197586833451	1034558752	138496	0	0	0	0	13598222	53000	0	0	0	0	193	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611684918882197364:11.6291	king:4611684918915629099:16:4.940
+ghl-ui: bench-second	12.0377	4611684918882205739	24	1.070	203.989	host recursion	1 pixel a cell	pi-blink-breeder1.rle	1014.9
+ghl-ui: bench-gauges	13.0151	4611685468671574027	1.8005e7	host recursion	host recursion	53	103.061	3,3,1,3,1,6	ready 0.039	977373060264482191094262764488869	1055137056	138496	0	0	0	0	14474450	53000	0	0	0	0	205	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611685468671565652:12.7466	king:4611685468671574027:37:18.474
+ghl-ui: bench-second	13.0309	4611685674830004235	22	1.025	170.899	host recursion	1 pixel a cell	pi-blink-breeder1.rle	974.9
+ghl-ui: bench-gauges	14.0072	4611685880988426246	2.8627e11	host recursion	host recursion	134209536	15.476	3,3,1,3,1,6	ready 0.039	977373409800441349410142318461776	1079260316	138496	0	0	0	0	15460454	53167	0	0	0	0	218	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611685880988417871:13.7319	king:4611685880988426246:12:16.304
+ghl-ui: bench-second	14.0119	4611685880988426246	22	1.002	237.881	host recursion	1 pixel a cell	pi-blink-breeder1.rle	962.3
+ghl-ui: bench-second	15.0308	4611685949707911107	23	1.064	152.293	host recursion	1 pixel a cell	pi-blink-breeder1.rle	998.4
+ghl-ui: bench-gauges	15.0606	4611685949707911107	4.3727e9	host recursion	host recursion	192	0.054	3,3,1,3,1,6	ready 0.039	977373409800441349410142318461776	1118655508	138496	0	0	0	0	16435188	54301	0	0	0	0	229	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611685949707902795:14.7922	-
+ghl-ui: bench-gauges	16.0067	4611686018158952449	7.3798e10	host recursion	host recursion	268435456	14.415	3,3,1,3,1,6	ready 0.039	977373522671441499804480720907083	1119778424	138496	0	0	0	0	17320946	56366	0	0	0	0	246	-	host cells:895:0.0035,shared-tile kernel:7480:0.0212,host recursion:4611686018293161802:15.7140	-
+ghl-ui: bench-second	16.0077	4611686018293170177	26	0.989	188.536	host recursion	1 pixel a cell	pi-blink-breeder1.rle	956.7
+ghl-ui: bench-milestone	62	16.7121
+ghl-ui: bench-end	16.7121	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.029/0.094/0.186 upload 0.086/0.182/0.445 compute 0.008/0.013/0.016 draw 0.044/0.096/0.582 submit 0.345/0.620/1.065 after 0.003/0.007/0.031 poll 0.002/0.048/0.126 lock's wait 0.000/0.000/0.001 texture's wait 0.032/16.159/32.563; on the GPU (median/p99 ms): gather 0.267/0.272 light 1.329/5.128 egui 0.665/1.334 last 0.361/0.368
+the longest gap, 33.168 ms, 0.295 s into the measured stretch: before its work 0.005, lock 0.023 (its wait 0.000), upload 0.067, compute 0.007, draw 0.063, texture's wait 32.563, submit 0.304, after 0.003, poll 0.002, the rest 0.133

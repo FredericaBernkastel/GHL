@@ -1,0 +1,83 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797443365.230393	0	lotr1.PPMd-244K.rle	Hutton32b	1920x1080	2^2 cells a pixel	1548x1461
+ghl-ui: bench-milestone	0	0.3487
+ghl-ui: bench-milestone	1	0.3487
+ghl-ui: bench-milestone	2	0.3487
+ghl-ui: bench-milestone	3	0.3487
+ghl-ui: bench-milestone	4	0.3487
+ghl-ui: bench-milestone	5	0.3487
+ghl-ui: bench-milestone	6	0.3487
+ghl-ui: bench-milestone	7	0.3487
+ghl-ui: bench-milestone	8	0.3487
+ghl-ui: bench-milestone	9	0.3487
+ghl-ui: bench-milestone	10	0.3487
+ghl-ui: bench-milestone	11	0.3487
+ghl-ui: bench-milestone	12	0.4659
+ghl-ui: bench-milestone	13	0.4659
+ghl-ui: bench-milestone	14	0.7165
+ghl-ui: bench-second	1.0046	29841	45	32.423	348.674	shared-tile kernel	2^2 cells a pixel	◞ racing host recursion · 1 s	449.4
+ghl-ui: bench-gauges	1.0057	30641	4.0389e4	shared-tile kernel	shared-tile kernel	800	16.358	3,3,1,2,0,0	ready 0.048	1956035	212184072	5302272	26912320	0	0	0	2572987	1203782	0	0	0	0	36	Racing { since: Instant { t: 4612754133.582270203s }, stayed_with: GpuSharedTile, challengers: [Host] }	host cells:417:0.0246,shared-tile kernel:31024:0.6408	challenger:17265:9:296.517
+ghl-ui: bench-milestone	15	1.0693
+ghl-ui: bench-milestone	16	1.7508
+ghl-ui: bench-milestone	17	1.8167
+ghl-ui: bench-milestone	18	1.8167
+ghl-ui: bench-milestone	19	1.8167
+ghl-ui: bench-milestone	20	1.8167
+ghl-ui: bench-milestone	21	1.8167
+ghl-ui: bench-milestone	22	1.8167
+ghl-ui: bench-milestone	23	1.8167
+ghl-ui: bench-milestone	24	1.8167
+ghl-ui: bench-milestone	25	1.8167
+ghl-ui: bench-milestone	26	1.8167
+ghl-ui: bench-milestone	27	1.8167
+ghl-ui: bench-milestone	28	1.8167
+ghl-ui: bench-milestone	29	1.8167
+ghl-ui: bench-milestone	30	1.8167
+ghl-ui: bench-milestone	31	1.8167
+ghl-ui: bench-milestone	32	1.8167
+ghl-ui: bench-milestone	33	1.8167
+ghl-ui: bench-milestone	34	1.8167
+ghl-ui: bench-milestone	35	1.8167
+ghl-ui: bench-milestone	36	1.8167
+ghl-ui: bench-milestone	37	1.8167
+ghl-ui: bench-milestone	38	1.8167
+ghl-ui: bench-milestone	39	1.8167
+ghl-ui: bench-milestone	40	1.8167
+ghl-ui: bench-milestone	41	1.8167
+ghl-ui: bench-milestone	42	1.8167
+ghl-ui: bench-milestone	43	1.8167
+ghl-ui: bench-milestone	44	1.8167
+ghl-ui: bench-milestone	45	1.8167
+ghl-ui: bench-milestone	46	1.8167
+ghl-ui: bench-milestone	47	1.8167
+ghl-ui: bench-milestone	48	1.8167
+ghl-ui: bench-milestone	49	1.8167
+ghl-ui: bench-milestone	50	1.8167
+ghl-ui: bench-milestone	51	1.8167
+ghl-ui: bench-milestone	52	1.8167
+ghl-ui: bench-milestone	53	1.8167
+ghl-ui: bench-milestone	54	1.8167
+ghl-ui: bench-milestone	55	1.8167
+ghl-ui: bench-milestone	56	1.8167
+ghl-ui: bench-milestone	57	1.8167
+ghl-ui: bench-milestone	58	1.8167
+ghl-ui: bench-milestone	59	1.8167
+ghl-ui: bench-milestone	60	1.8167
+ghl-ui: bench-second	2.0002	2305843009213693192	60	21.761	145.110	host cells	2^2 cells a pixel	◞ racing host recursion · 0 s	33.1
+ghl-ui: bench-gauges	2.0926	2305843009213693192	4.6533e18	host cells	host cells	1288	132.314	5,5,3,3,1,0	ready 0.048	1956035	492778204	5302272	0	0	0	0	6769803	2918149	0	0	0	0	85	Racing { since: Instant { t: 4612754134.705779303s }, stayed_with: HostCells, challengers: [Host] }	host cells:2988:0.2942,shared-tile kernel:68032:1.4110,host recursion:2305843009213623424:0.5568	challenger:2305843009213691904:8:264.448
+ghl-ui: bench-milestone	61	2.1031
+ghl-ui: bench-second	3.0001	2305843009213701384	60	17.257	149.897	host cells	2^2 cells a pixel	◞ racing host recursion · 1 s	203.1
+ghl-ui: bench-gauges	3.0628	2305843009213701384	8.9291e3	host cells	host cells	1220	128.319	7,7,3,3,1,0	ready 0.048	1956035	485544852	5302272	0	0	0	0	9277247	4085327	0	0	0	0	92	Racing { since: Instant { t: 4612754135.648040503s }, stayed_with: HostCells, challengers: [Host] }	host cells:11164:1.1488,shared-tile kernel:68032:1.4110,host recursion:2305843009213623424:0.5568	challenger:2305843009213699954:7:288.303
+ghl-ui: bench-second	4.0009	2305843009213709916	60	17.578	149.658	host cells	2^2 cells a pixel	◞ racing host recursion · 2 s	28.2
+ghl-ui: bench-gauges	4.0134	2305843009213709916	8.9846e3	host cells	host cells	1218	127.191	8,8,3,3,1,0	ready 0.048	1956035	885000424	5302272	0	0	0	0	12530430	5585518	0	0	0	0	99	Racing { since: Instant { t: 4612754136.689797003s }, stayed_with: HostCells, challengers: [Host] }	host cells:19644:2.0350,shared-tile kernel:68032:1.4110,host recursion:2305843009213623424:0.5568	challenger:2305843009213709274:7:189.149
+ghl-ui: bench-second	5.0010	2305843009213719530	60	17.370	149.655	host cells	2^2 cells a pixel	◞ racing host recursion · 3 s	0.0
+ghl-ui: bench-gauges	5.0907	2305843009213719530	8.9926e3	host cells	host cells	1218	126.133	8,8,3,3,1,0	ready 0.048	1956035	972956268	5302272	0	0	0	0	13567775	6059313	0	0	0	0	107	Racing { since: Instant { t: 4612754136.689797003s }, stayed_with: HostCells, challengers: [Host] }	host cells:29290:3.0368,shared-tile kernel:68032:1.4110,host recursion:2305843009213623424:0.5568	challenger:2305843009213709402:8:907.768
+ghl-ui: bench-milestone	62	5.8844
+ghl-ui: bench-end	5.8844	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.030/0.086/0.300 upload 0.083/0.273/0.317 compute 0.317/0.367/0.752 draw 0.063/0.134/0.674 submit 0.322/0.593/1.184 after 0.004/0.009/0.036 poll 0.002/0.073/0.168 lock's wait 0.000/0.000/0.000 texture's wait 15.475/16.319/32.495; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.147/0.793 egui 0.065/0.398 last 0.034/0.233
+the longest gap, 33.061 ms, 0.296 s into the measured stretch: before its work 0.005, lock 0.025 (its wait 0.000), upload 0.058, compute 0.007, draw 0.061, texture's wait 32.495, submit 0.281, after 0.003, poll 0.002, the rest 0.123
+ghl-ui: the window lost the focus

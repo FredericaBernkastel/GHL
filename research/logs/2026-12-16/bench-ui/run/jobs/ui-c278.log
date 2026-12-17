@@ -1,0 +1,4 @@
+=== ui-c278, try 1 of 3, unix time 1797440758
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c278: ok; 2^27.2 in 60.0 s; 50 fps; against bgolly x0.593
+@result {"status": "ok", "generations": 159206519, "seconds": 60.0027, "fps": "50", "ratio": "0.593", "golly_generations": 268435456, "display": [], "point": {"ui": 159206519, "go": 268435456, "kind": "table", "engine": "events", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

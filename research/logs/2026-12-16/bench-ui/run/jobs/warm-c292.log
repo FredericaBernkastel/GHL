@@ -1,0 +1,3 @@
+=== warm-c292, try 1 of 3, unix time 1797441641
+AbsoluteTurmite_1N10S11S30N21W01N11S20E1: ready 0.547 after 2.0 s
+@result {"status": "ok", "state": "ready 0.547", "seconds": 2.0}

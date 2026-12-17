@@ -1,0 +1,25 @@
+{
+ "label": "run",
+ "created": {
+  "unix": 1797421456.872,
+  "local": "2026-12-16T17:44:16+06:00",
+  "utc": "2026-12-16T11:44:16+00:00"
+ },
+ "seconds": 60,
+ "memory": 8192,
+ "size": "1920x1080",
+ "only": null,
+ "jobs": 2,
+ "display": "\\\\.\\DISPLAY1",
+ "display_made": {
+  "name": "\\\\.\\DISPLAY1",
+  "x": 0,
+  "y": 0,
+  "w": 1920,
+  "h": 1080,
+  "scale": 1.0,
+  "refresh_hz": 60.0,
+  "primary": true
+ },
+ "suite_from": "research/tools/bench_ui.tsv"
+}

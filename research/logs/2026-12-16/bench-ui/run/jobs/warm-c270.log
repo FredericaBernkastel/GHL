@@ -1,0 +1,3 @@
+=== warm-c270, try 1 of 3, unix time 1797440241
+Worm-1042020: ready 0.970 after 2.1 s
+@result {"status": "ok", "state": "ready 0.970", "seconds": 2.06}

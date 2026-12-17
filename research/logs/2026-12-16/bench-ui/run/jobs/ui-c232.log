@@ -1,0 +1,4 @@
+=== ui-c232, try 1 of 3, unix time 1797439010
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c232: ok; 2^21.1 in 60.0 s; 60 fps; against bgolly x8.34
+@result {"status": "ok", "generations": 2185377, "seconds": 60.003, "fps": "60", "ratio": "8.34", "golly_generations": 262144, "display": [], "point": {"ui": 2185377, "go": 262144, "kind": "table", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

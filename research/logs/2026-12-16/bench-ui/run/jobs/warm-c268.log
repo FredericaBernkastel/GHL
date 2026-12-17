@@ -1,0 +1,3 @@
+=== warm-c268, try 1 of 3, unix time 1797440111
+Worm-1040512: no gauges after 1.3 s
+@result {"status": "ok", "state": "no gauges", "seconds": 1.28}

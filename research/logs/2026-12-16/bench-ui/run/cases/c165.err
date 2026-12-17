@@ -1,0 +1,119 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the surface took its configuration at try 3 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797435606.497672	0	mosquito5.mc	B3/S23	1920x1080	2^2 cells a pixel	2754x650
+ghl-ui: bench-milestone	0	0.1025
+ghl-ui: bench-milestone	1	0.1025
+ghl-ui: bench-milestone	2	0.1025
+ghl-ui: bench-milestone	3	0.1025
+ghl-ui: bench-milestone	4	0.1025
+ghl-ui: bench-milestone	5	0.1025
+ghl-ui: bench-milestone	6	0.1025
+ghl-ui: bench-milestone	7	0.1025
+ghl-ui: bench-milestone	8	0.1025
+ghl-ui: bench-milestone	9	0.1025
+ghl-ui: bench-milestone	10	0.1025
+ghl-ui: bench-milestone	11	0.1025
+ghl-ui: bench-milestone	12	0.1025
+ghl-ui: bench-milestone	13	0.1025
+ghl-ui: bench-milestone	14	0.3386
+ghl-ui: bench-milestone	15	0.4167
+ghl-ui: bench-milestone	16	0.4167
+ghl-ui: bench-milestone	17	0.4167
+ghl-ui: bench-milestone	18	0.4167
+ghl-ui: bench-milestone	19	0.4167
+ghl-ui: bench-milestone	20	0.4840
+ghl-ui: bench-milestone	21	0.4840
+ghl-ui: bench-milestone	22	0.4840
+ghl-ui: bench-milestone	23	0.4840
+ghl-ui: bench-milestone	24	0.4840
+ghl-ui: bench-milestone	25	0.4840
+ghl-ui: bench-milestone	26	0.4840
+ghl-ui: bench-milestone	27	0.4840
+ghl-ui: bench-milestone	28	0.4840
+ghl-ui: bench-milestone	29	0.4840
+ghl-ui: bench-milestone	30	0.4840
+ghl-ui: bench-milestone	31	0.4840
+ghl-ui: bench-milestone	32	0.4840
+ghl-ui: bench-milestone	33	0.4840
+ghl-ui: bench-milestone	34	0.4840
+ghl-ui: bench-milestone	35	0.4840
+ghl-ui: bench-milestone	36	0.4840
+ghl-ui: bench-milestone	37	0.4840
+ghl-ui: bench-milestone	38	0.4840
+ghl-ui: bench-milestone	39	0.4840
+ghl-ui: bench-milestone	40	0.4840
+ghl-ui: bench-milestone	41	0.4840
+ghl-ui: bench-milestone	42	0.4840
+ghl-ui: bench-milestone	43	0.4840
+ghl-ui: bench-milestone	44	0.4840
+ghl-ui: bench-milestone	45	0.4840
+ghl-ui: bench-milestone	46	0.4840
+ghl-ui: bench-milestone	47	0.4840
+ghl-ui: bench-milestone	48	0.4840
+ghl-ui: bench-milestone	49	0.4840
+ghl-ui: bench-milestone	50	0.4840
+ghl-ui: bench-milestone	51	0.4840
+ghl-ui: bench-milestone	52	0.4840
+ghl-ui: bench-milestone	53	0.4840
+ghl-ui: bench-milestone	54	0.4840
+ghl-ui: bench-milestone	55	0.4840
+ghl-ui: bench-milestone	56	0.4840
+ghl-ui: bench-milestone	57	0.4840
+ghl-ui: bench-milestone	58	0.4840
+ghl-ui: bench-milestone	59	0.4840
+ghl-ui: bench-milestone	60	0.4840
+ghl-ui: bench-milestone	61	0.7105
+ghl-ui: bench-gauges	1.0200	2305843009214042342	4.7539e18	host recursion	host recursion	22	110.560	3,3,0,2,1,0	ready 0.035	139582516	162452560	17727488	0	0	0	0	2192042	144628	0	0	0	0	12	-	host cells:18672:0.3767,host recursion:2305843009214023670:0.6862	king:2305843009214042342:58:145.165
+ghl-ui: bench-second	1.0363	2305843009214042342	48	17.211	212.372	host recursion	2^2 cells a pixel	◞ catching up on new content · 0.0 s	632.7
+ghl-ui: bench-second	2.0009	4035224716368317873	51	16.920	262.015	host recursion	2^2 cells a pixel	mosquito5.mc	677.1
+ghl-ui: bench-gauges	2.0495	4035224716368317873	1.2340e18	host recursion	host recursion	432345014471753728	63.516	3,3,0,2,1,0	ready 0.035	3282273371225069515099083369573990	394675504	17727488	0	0	0	0	5373083	330732	0	0	0	0	23	-	host cells:18672:0.3767,host recursion:4035224716368299201:1.8018	king:4035225257534197169:32:8.288
+ghl-ui: bench-second	3.0009	4323455642258975766	44	19.397	191.813	host recursion	2^2 cells a pixel	mosquito5.mc	725.4
+ghl-ui: bench-gauges	3.0142	4323455642258975766	7.0411e17	host recursion	host recursion	251658240	60.290	3,3,0,2,1,2	ready 0.035	5128552142000980705183942340511905	596347928	17727488	0	0	0	0	7549746	331862	0	0	0	0	32	-	host cells:18672:0.3767,host recursion:4323455642258957094:2.7255	king:4323455642273655830:20:12.802
+ghl-ui: bench-gauges	4.0274	4467570830318009161	4.2207e17	host recursion	host recursion	17146314752	58.233	3,3,0,2,1,2	ready 0.035	5476151314616430659694801683500614	700475552	17727488	0	0	0	0	9862323	430824	0	0	0	0	39	-	host cells:18672:0.3767,host recursion:4467570830351282777:3.7774	-
+ghl-ui: bench-second	4.0317	4467570830351301449	38	16.869	280.562	host recursion	2^2 cells a pixel	mosquito5.mc	854.4
+ghl-ui: bench-gauges	5.0324	4539628415799534306	1.7640e17	host recursion	host recursion	541165879296	63.793	3,3,0,2,1,4	ready 0.035	5654228715860036716104993102584945	957853180	17727488	0	0	0	0	12048668	526663	0	0	0	0	46	-	host cells:18672:0.3767,host recursion:4539628415799515634:4.4979	king:4539628424389206754:17:16.364
+ghl-ui: bench-second	5.0330	4539628415799534306	37	20.404	275.828	host recursion	2^2 cells a pixel	mosquito5.mc	800.2
+ghl-ui: bench-second	6.0340	4575657221374867119	34	18.659	460.616	host recursion	2^2 cells a pixel	mosquito5.mc	840.3
+ghl-ui: bench-gauges	6.0481	4575657221374867119	1.0146e17	host recursion	host recursion	17146314752	59.450	3,3,0,2,1,4	ready 0.035	5744334549124254674579948725069157	1107114200	17727488	0	0	0	0	14280181	624134	0	0	0	0	52	-	host cells:18672:0.3767,host recursion:4575657221408140735:5.7297	-
+ghl-ui: bench-gauges	7.0173	4593671619884343445	5.2917e16	host recursion	host recursion	17146314752	60.982	3,3,0,2,1,4	ready 0.035	5789651795726044655220171848985954	1256435552	17727488	0	0	0	0	16348357	719640	0	0	0	0	60	-	host cells:18672:0.3767,host recursion:4593671619884324773:6.6061	king:4593671619913703573:21:10.449
+ghl-ui: bench-second	7.0320	4593671619884343445	45	16.815	298.596	host recursion	2^2 cells a pixel	mosquito5.mc	739.6
+ghl-ui: bench-gauges	8.0058	4602678818098894216	1.8759e16	host recursion	host recursion	4396972769280	62.206	3,3,0,2,1,4	ready 0.035	5812370246402694237726302477410346	1364309568	17727488	0	0	0	0	18456587	814352	0	0	0	0	65	-	host cells:18672:0.3767,host recursion:4602678818098875544:7.5756	king:4602678819038418312:26:14.546
+ghl-ui: bench-second	8.0331	4602678818098894216	30	20.614	355.598	host recursion	2^2 cells a pixel	mosquito5.mc	852.8
+ghl-ui: bench-gauges	9.0170	4607181869044191234	1.0405e16	host recursion	host recursion	3377149964713984	61.778	3,3,0,2,1,6	ready 0.035	5812381354330192862520924568013168	1416738368	17727488	0	0	0	0	20448893	814352	0	0	0	0	70	-	host cells:18672:0.3767,host recursion:4607181869044172562:8.3717	king:4607182418797907970:20:8.843
+ghl-ui: bench-second	9.0308	4607181869044191234	34	19.362	383.620	host recursion	2^2 cells a pixel	mosquito5.mc	804.1
+ghl-ui: bench-gauges	10.0137	4609434201433820479	7.3607e15	host recursion	host recursion	1082331758592	58.822	3,3,0,2,1,6	ready 0.035	5829455616552847000376401347143602	1611979204	17727488	0	0	0	0	22399288	816425	0	0	0	0	76	-	host cells:18672:0.3767,host recursion:4609434201433801807:9.4000	king:4609434218609495359:21:12.483
+ghl-ui: bench-second	10.0201	4609434201433820479	33	20.882	448.913	host recursion	2^2 cells a pixel	mosquito5.mc	786.3
+ghl-ui: bench-gauges	11.0028	4610559019008904157	3.3900e15	host recursion	host recursion	843325418504192	58.833	3,3,0,2,1,6	ready 0.035	5832301030497107925165995504761037	1861929900	17727488	0	0	0	0	24468608	913491	0	0	0	0	81	-	host cells:18672:0.3767,host recursion:4610559019008885485:10.4205	king:4610560117983661021:28:11.041
+ghl-ui: bench-second	11.0266	4610559019008904157	32	16.851	450.378	host recursion	2^2 cells a pixel	mosquito5.mc	866.3
+ghl-ui: bench-gauges	12.0197	4610700856008887084	2.7920e14	host recursion	host recursion	140737488355328	40.262	3,3,0,2,1,6	ready 0.035	5832303812235086686412667296440502	2123330556	17727488	0	0	0	0	26560815	1009351	0	0	0	0	84	-	host cells:18672:0.3767,host recursion:4611121968962306620:11.5529	-
+ghl-ui: bench-second	12.0241	4611121968962325292	26	22.488	583.610	host recursion	2^2 cells a pixel	mosquito5.mc	914.6
+ghl-ui: bench-second	13.0334	4611123068473952980	39	21.316	258.221	host recursion	2^2 cells a pixel	◞ catching up on new content · 0.0 s	795.0
+ghl-ui: bench-gauges	13.0417	4611123068473952980	2.6286e4	host recursion	host recursion	40	102.450	3,3,0,2,1,6	ready 0.035	5833728149200834668811931347261111	2247625852	17727488	0	0	0	0	27947445	1024999	0	0	0	0	91	CatchingUp { since: Instant { t: 4612746386.913873303s } }	host cells:18672:0.3767,host recursion:4611123068473934308:12.2539	king:4611123068473952980:46:208.623
+ghl-ui: bench-second	14.0284	4611439727822752424	40	17.438	264.884	host recursion	2^2 cells a pixel	mosquito5.mc	758.1
+ghl-ui: bench-gauges	14.0296	4611439727822752424	1.0230e14	host recursion	host recursion	35184372088832	52.192	3,3,0,2,1,6	ready 0.035	5834440382896621506049148445219897	2405581484	17727488	0	0	0	0	30521852	1101843	0	0	0	0	99	-	host cells:18672:0.3767,host recursion:4611544731183186360:13.4704	-
+ghl-ui: bench-gauges	15.0097	4611545280939018898	1.0730e6	host recursion	host recursion	42	140.090	3,3,0,2,1,6	ready 0.035	5834796514689182256814789740105578	2550284972	17727488	0	0	0	0	32352429	1101843	0	0	0	0	106	-	host cells:18672:0.3767,host recursion:4611562873125044642:14.4250	-
+ghl-ui: bench-second	15.0141	4611562873125063314	39	20.079	194.469	host recursion	2^2 cells a pixel	mosquito5.mc	777.0
+ghl-ui: bench-gauges	16.0315	4611615649683196498	2.3467e6	host recursion	host recursion	64	34.594	3,3,0,2,1,6	ready 0.035	5834974586699110691140065624464121	2609684060	17727488	0	0	0	0	33796524	1102495	0	0	0	0	116	-	host cells:18672:0.3767,host recursion:4611615649683177879:15.3423	-
+ghl-ui: bench-second	16.0345	4611615649683196434	48	21.455	215.457	host recursion	2^2 cells a pixel	mosquito5.mc	590.2
+ghl-ui: bench-second	17.0001	4611650834055285319	32	16.813	305.561	host recursion	2^2 cells a pixel	mosquito5.mc	830.0
+ghl-ui: bench-gauges	17.1700	4611650834055285319	7.6657e9	host recursion	host recursion	262080	42.769	3,3,0,2,1,8	ready 0.035	5834974586699110691140065624464121	2721992272	17727488	0	0	0	0	36085073	1192948	0	0	0	0	121	-	host cells:18672:0.3767,host recursion:4611650834055266705:16.4623	-
+ghl-ui: bench-gauges	18.0200	4611668426241327745	1.8508e10	host recursion	host recursion	522240	61.644	3,3,0,2,1,8	ready 0.035	5835108141470797192847117264761092	2843627088	17727488	0	0	0	0	37670136	1192948	0	0	0	0	129	-	host cells:18672:0.3767,host recursion:4611668426241309073:17.1978	king:4611668426241329281:8:13.244
+ghl-ui: bench-second	18.0318	4611668426241327745	45	18.778	193.154	host recursion	2^2 cells a pixel	mosquito5.mc	752.9
+ghl-ui: bench-second	19.0059	4611677222333827710	33	21.226	268.456	host recursion	2^2 cells a pixel	mosquito5.mc	772.8
+ghl-ui: bench-gauges	19.0628	4611677222333827710	1.6583e13	host recursion	host recursion	17179344896	61.323	3,3,0,2,1,8	ready 0.035	5835108141470802382346617151212244	2918182568	17727488	0	0	0	0	39644841	1283290	0	0	0	0	135	-	host cells:18672:0.3767,host recursion:4611677222333809038:18.1890	king:4611677222334220926:16:20.445
+ghl-ui: bench-second	20.0024	4611681619843992189	40	20.864	276.880	host recursion	2^2 cells a pixel	mosquito5.mc	737.6
+ghl-ui: bench-gauges	20.0442	4611681619843992189	1.3681e13	host recursion	host recursion	8053063680	62.620	3,3,0,2,1,8	ready 0.035	5835141508664925208988149971562132	2926595260	17727488	0	0	0	0	41245523	1283959	0	0	0	0	143	-	host cells:18672:0.3767,host recursion:4611681620347289997:19.1346	-
+ghl-ui: bench-gauges	21.0013	4611682719892490876	2.4201e12	host recursion	host recursion	1099511627776	52.975	3,3,0,2,1,8	ready 0.035	5835141530402542015996122891764055	3002771816	17727488	0	0	0	0	42877966	1284618	0	0	0	0	149	-	host cells:18672:0.3767,host recursion:4611683819404099980:20.0414	-
+ghl-ui: bench-second	21.0120	4611682719892490876	36	19.927	269.020	host recursion	2^2 cells a pixel	mosquito5.mc	770.4
+ghl-ui: bench-second	22.0023	4611686018393819772	61	16.875	83.383	host recursion	2^2 cells a pixel	mosquito5.mc	226.9
+ghl-ui: bench-gauges	22.0166	4611686018410596988	9.9190e9	host recursion	host recursion	16777216	18.430	3,3,0,2,1,8	ready 0.035	5835152659728032820502032385645613	3002771816	17727488	0	0	0	0	43308383	1284618	0	0	0	0	164	-	host cells:18672:0.3767,host recursion:4611686018418966924:20.2902	-
+ghl-ui: bench-second	23.0023	4611686018427373692	60	18.291	83.322	host recursion	2^2 cells a pixel	mosquito5.mc	24.7
+ghl-ui: bench-gauges	23.0097	4611686018427373692	1.3233e5	host recursion	host recursion	512	28.120	3,3,0,2,1,8	ready 0.035	5835152660067682112248460605539767	3027937640	17727488	0	0	0	0	43926887	1284618	0	0	0	0	178	-	host cells:18672:0.3767,host recursion:4611686018427355276:20.6570	-
+ghl-ui: bench-end	23.6025	4611686018427374203	edge
+sections (median/p99/longest ms): lock 0.024/0.086/0.226 upload 0.179/0.259/0.526 compute 0.690/1.172/1.531 draw 0.047/0.090/0.605 submit 0.280/0.530/0.706 after 0.003/0.006/0.023 poll 0.002/0.003/0.056 lock's wait 0.000/0.000/0.001 texture's wait 3.713/18.694/32.565; on the GPU (median/p99 ms): gather 0.000/0.000 light 1.261/2.902 egui 0.686/1.971 last 0.420/0.526
+the longest gap, 33.166 ms, 0.295 s into the measured stretch: before its work 0.006, lock 0.026 (its wait 0.000), upload 0.053, compute 0.007, draw 0.071, texture's wait 32.565, submit 0.317, after 0.004, poll 0.002, the rest 0.115
+ghl-ui: the window lost the focus

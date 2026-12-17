@@ -1,0 +1,4 @@
+=== ui-c318, try 1 of 3, unix time 1797443026
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c318: ok; 2^19.0 in 60.0 s; 60 fps; against bgolly x4.1
+@result {"status": "ok", "generations": 538040, "seconds": 60.0043, "fps": "60", "ratio": "4.1", "golly_generations": 131072, "display": [], "point": {"ui": 538040, "go": 131072, "kind": "von Neumann", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

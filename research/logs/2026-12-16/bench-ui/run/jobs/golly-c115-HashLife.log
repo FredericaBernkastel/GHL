@@ -1,0 +1,3 @@
+=== golly-c115-HashLife, try 1 of 3, unix time 1797427285
+c115 HashLife: ok; 2^30.0 in 47.57 s
+@result {"status": "ok", "generations": 1073741824, "seconds": 47.5658}

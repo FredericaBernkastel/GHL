@@ -1,0 +1,4 @@
+=== ui-c310, try 1 of 3, unix time 1797442820
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c310: ok; 2^24.2 in 60.0 s; 60 fps; against bgolly x18.8
+@result {"status": "ok", "generations": 19664884, "seconds": 60.0027, "fps": "60", "ratio": "18.8", "golly_generations": 1048576, "display": [], "point": {"ui": 19664884, "go": 1048576, "kind": "von Neumann", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

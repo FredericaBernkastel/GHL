@@ -1,0 +1,3 @@
+=== warm-c257, try 1 of 3, unix time 1797439629
+HPP: ready 0.488 after 2.0 s
+@result {"status": "ok", "state": "ready 0.488", "seconds": 2.03}

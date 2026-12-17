@@ -1,0 +1,173 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797435079.865889	0	switch-engine-breeder-MR.rle	B3/S23	1920x1080	4 pixels a cell	221x173
+ghl-ui: bench-milestone	0	0.0382
+ghl-ui: bench-milestone	1	0.0382
+ghl-ui: bench-milestone	2	0.0382
+ghl-ui: bench-milestone	3	0.0382
+ghl-ui: bench-milestone	4	0.0382
+ghl-ui: bench-milestone	5	0.0382
+ghl-ui: bench-milestone	6	0.0382
+ghl-ui: bench-milestone	7	0.0382
+ghl-ui: bench-milestone	8	0.0382
+ghl-ui: bench-milestone	9	0.0382
+ghl-ui: bench-milestone	10	0.0382
+ghl-ui: bench-milestone	11	0.0382
+ghl-ui: bench-milestone	12	0.0382
+ghl-ui: bench-milestone	13	0.0499
+ghl-ui: bench-milestone	14	0.0832
+ghl-ui: bench-milestone	15	0.0832
+ghl-ui: bench-milestone	16	0.0832
+ghl-ui: bench-milestone	17	0.0832
+ghl-ui: bench-milestone	18	0.0832
+ghl-ui: bench-milestone	19	0.0998
+ghl-ui: bench-milestone	20	0.0998
+ghl-ui: bench-milestone	21	0.1164
+ghl-ui: bench-milestone	22	0.1164
+ghl-ui: bench-milestone	23	0.1332
+ghl-ui: bench-milestone	24	0.1332
+ghl-ui: bench-milestone	25	0.1500
+ghl-ui: bench-milestone	26	0.1500
+ghl-ui: bench-milestone	27	0.1665
+ghl-ui: bench-milestone	28	0.1665
+ghl-ui: bench-milestone	29	0.1831
+ghl-ui: bench-milestone	30	0.1831
+ghl-ui: bench-milestone	31	0.1999
+ghl-ui: bench-milestone	32	0.1999
+ghl-ui: bench-milestone	33	0.2167
+ghl-ui: bench-milestone	34	0.2167
+ghl-ui: bench-milestone	35	0.2167
+ghl-ui: bench-milestone	36	0.2167
+ghl-ui: bench-milestone	37	0.2333
+ghl-ui: bench-milestone	38	0.2333
+ghl-ui: bench-milestone	39	0.2333
+ghl-ui: bench-milestone	40	0.2333
+ghl-ui: bench-milestone	41	0.2500
+ghl-ui: bench-milestone	42	0.2500
+ghl-ui: bench-milestone	43	0.2500
+ghl-ui: bench-milestone	44	0.2500
+ghl-ui: bench-milestone	45	0.2666
+ghl-ui: bench-milestone	46	0.2666
+ghl-ui: bench-milestone	47	0.2666
+ghl-ui: bench-milestone	48	0.2666
+ghl-ui: bench-milestone	49	0.2834
+ghl-ui: bench-milestone	50	0.2834
+ghl-ui: bench-milestone	51	0.2834
+ghl-ui: bench-milestone	52	0.2834
+ghl-ui: bench-milestone	53	0.3000
+ghl-ui: bench-milestone	54	0.3000
+ghl-ui: bench-milestone	55	0.3000
+ghl-ui: bench-milestone	56	0.3000
+ghl-ui: bench-milestone	57	0.3000
+ghl-ui: bench-milestone	58	0.3000
+ghl-ui: bench-milestone	59	0.3167
+ghl-ui: bench-milestone	60	0.3167
+ghl-ui: bench-milestone	61	0.5207
+ghl-ui: bench-gauges	1.0150	3458764445101243852	2.4108e18	host recursion	host recursion	2130303778816	16.997	3,3,1,3,1,0	ready 0.040	2109885707595432213136245853001401	192155684	553984	0	0	0	0	2575109	18433	0	0	0	0	31	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:3458764445101230373:0.7578	king:3458764479460982220:34:3.917
+ghl-ui: bench-second	1.0404	3458764445101243852	37	19.340	165.407	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	690.5
+ghl-ui: bench-gauges	2.0097	4035225197404577831	1.4733e18	host recursion	host recursion	4329327034368	15.432	3,3,1,3,1,0	ready 0.040	4747242842089231087940982496963228	397704784	553984	0	0	0	0	4996895	18932	0	0	0	0	39	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4035225197404564352:1.6734	king:4035225263976570919:30:8.525
+ghl-ui: bench-second	2.0444	4035225265587183655	18	0.745	260.491	host recursion	4 pixels a cell	◞ racing host cells · 0 s	989.5
+ghl-ui: bench-gauges	3.0039	4323455573556244820	6.7257e17	host recursion	host recursion	4329327034368	16.212	3,3,1,3,1,2	ready 0.040	4747242842089231087940982496963228	528122688	553984	0	0	0	0	7256084	24144	0	0	0	0	48	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4323455573556231341:2.6732	king:4323455637980754260:31:4.452
+ghl-ui: bench-second	3.0203	4323455640128237908	22	0.771	203.464	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	959.0
+ghl-ui: bench-gauges	4.0018	4467570280595741163	3.6928e17	host recursion	host recursion	108085841301078016	16.583	3,3,1,3,1,2	ready 0.040	7417566933395502408505585715296385	783945036	553984	0	0	0	0	9498366	30587	0	0	0	0	55	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4467570280595727684:3.6748	king:4467570761632078315:35:10.546
+ghl-ui: bench-second	4.0348	4467570280595741163	19	0.816	238.761	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	999.4
+ghl-ui: bench-gauges	5.0103	4485585228861025846	4.0599e16	host recursion	host recursion	18014398509481984	11.677	3,3,1,3,1,4	ready 0.040	7920313144526975217912286130789879	888407780	553984	0	0	0	0	11668208	36913	0	0	0	0	62	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4539593240017369487:4.7189	-
+ghl-ui: bench-second	5.0111	4539593240017382966	21	0.838	227.575	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	959.6
+ghl-ui: bench-gauges	6.0024	4539628424389466204	4.1513e6	host recursion	host recursion	38	147.757	3,3,1,3,1,4	ready 0.040	8177867552192373755913696972491746	950462320	553984	0	0	0	0	13479838	37372	0	0	0	0	67	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4539628424389452725:5.6654	king:4539628424389466204:54:34.514
+ghl-ui: bench-second	6.0311	4539628424389466204	18	0.777	437.116	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	1005.5
+ghl-ui: bench-second	7.0304	4575657221408427356	24	1.034	197.330	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	980.7
+ghl-ui: bench-gauges	7.0944	4575657221408427356	9.6569e6	host recursion	host recursion	256	7.125	3,3,1,3,1,4	ready 0.040	8308190082470956447204353709054076	1208677076	553984	0	0	0	0	15875591	37453	0	0	0	0	77	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4575657221408413896:6.7765	-
+ghl-ui: bench-gauges	8.0117	4593671619916860783	7.1431e13	host recursion	host recursion	1048576	15.449	3,3,1,3,1,4	ready 0.040	8308190082471065358740645184988816	1446346760	553984	0	0	0	0	17793239	42098	0	0	0	0	85	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4593671619916847304:7.4039	king:4593671619917901167:12:33.695
+ghl-ui: bench-second	8.0416	4593671619916860783	17	23.774	310.984	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	974.0
+ghl-ui: bench-gauges	9.0068	4602678784812910584	2.0997e16	host recursion	host recursion	34359738368	15.753	3,3,1,3,1,6	ready 0.040	8405579886453103346695176999071631	1650103896	553984	0	0	0	0	19924274	47718	0	0	0	0	94	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4602678784812897105:8.1873	king:4602678819172517880:16:9.505
+ghl-ui: bench-second	9.0290	4602678784812910584	21	0.750	501.043	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	971.6
+ghl-ui: bench-gauges	10.0166	4607182418263147837	1.0931e16	host recursion	host recursion	1098974756864	14.741	3,3,1,3,1,6	ready 0.040	8406608060500205518259053174742348	1736300068	553984	0	0	0	0	21944053	53633	0	0	0	0	100	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4607182418263134358:9.5206	king:4607182418766464317:24:39.867
+ghl-ui: bench-second	10.0435	4607182418263147837	31	0.766	827.687	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	991.3
+ghl-ui: bench-gauges	11.0046	4609433119102075871	5.4975e15	host recursion	host recursion	16492674416640	14.918	3,3,1,3,1,6	ready 0.040	8423067396864594378267930278634339	1856886308	553984	0	0	0	0	23940066	53633	0	0	0	0	112	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4609433119102062392:10.5566	king:4609434149894226911:35:12.972
+ghl-ui: bench-second	11.0391	4609433119102075871	23	0.775	282.128	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	977.9
+ghl-ui: bench-gauges	12.0362	4609434218613703455	2.5694e7	host recursion	host recursion	64	11.071	3,3,1,3,1,6	ready 0.040	8423067396864594378267930278634339	1894635944	553984	0	0	0	0	25784042	53658	0	0	0	0	115	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4609434218613689993:11.6476	-
+ghl-ui: bench-second	12.0369	4609434218613703472	19	0.768	605.374	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	982.8
+ghl-ui: bench-gauges	13.0163	4610560118486991664	2.0713e15	host recursion	host recursion	8796059467776	15.514	3,3,1,3,1,6	ready 0.040	8423067396864594378267930278634339	1947974612	553984	0	0	0	0	27756594	55949	0	0	0	0	123	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4610560118486978185:12.1451	king:4610560118520542000:11:24.197
+ghl-ui: bench-second	13.0371	4610560118486991664	20	0.771	483.681	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	984.9
+ghl-ui: bench-gauges	14.0092	4611123066326483673	1.6292e15	host recursion	host recursion	32212254720	15.217	3,3,1,3,1,6	ready 0.040	8423067396864594378267930278634339	2129080592	553984	0	0	0	0	29721351	62244	0	0	0	0	133	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611123066326470194:13.3001	king:4611123068469773017:21:32.554
+ghl-ui: bench-second	14.0376	4611123066326483673	25	0.749	664.737	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	981.4
+ghl-ui: bench-gauges	15.0104	4611404474731201197	6.6259e14	host recursion	host recursion	17523466567680	15.523	3,3,1,3,1,6	ready 0.040	8437482520878083227414908856964444	2418487568	553984	0	0	0	0	31720515	62244	0	0	0	0	145	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611404509090926086:14.5421	-
+ghl-ui: bench-second	15.0111	4611404509090939565	24	0.775	388.064	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	955.4
+ghl-ui: bench-second	16.0063	4611404543450677869	20	0.777	471.762	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	979.6
+ghl-ui: bench-gauges	16.1598	4611404543450677869	5.1448e5	host recursion	host recursion	131008	17.844	3,3,1,3,1,6	ready 0.040	8437482520878083227414908856964444	2659136876	553984	0	0	0	0	33707467	62275	0	0	0	0	154	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611404543450664432:15.6744	-
+ghl-ui: bench-gauges	17.0101	4611545280938771095	2.5865e8	host recursion	host recursion	262144	14.920	3,3,1,3,1,8	ready 0.040	8438512644189503835870466650179964	2831103340	553984	0	0	0	0	35347679	62275	0	0	0	0	164	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280938757616:16.3675	king:4611545280939000471:14:13.407
+ghl-ui: bench-second	17.0392	4611545280938771095	24	0.789	308.875	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	1014.6
+ghl-ui: bench-gauges	18.0065	4611545280939098764	2.0294e5	host recursion	host recursion	8192	1.577	3,3,1,3,1,8	ready 0.040	8439027729425204180576286220524503	2986292588	553984	0	0	0	0	37156523	62275	0	0	0	0	179	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280939093477:17.4668	-
+ghl-ui: bench-second	18.0073	4611545280939106956	28	0.795	239.531	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	947.5
+ghl-ui: bench-gauges	19.0045	4611545280939328140	2.3156e5	host recursion	host recursion	8192	16.792	3,3,1,3,1,8	ready 0.040	8439027729426073669139224445917430	3166647660	553984	0	0	0	0	39112483	62275	0	0	0	0	207	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280939322853:18.4479	-
+ghl-ui: bench-second	19.0053	4611545280939336332	41	0.777	44.189	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	968.8
+ghl-ui: bench-gauges	20.0064	4611545280939565708	2.3752e5	host recursion	host recursion	8192	15.130	3,3,1,3,1,8	ready 0.040	8439027729426973140066401967598244	3351197036	553984	0	0	0	0	41074267	62275	0	0	0	0	236	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280939560421:19.4344	-
+ghl-ui: bench-second	20.0071	4611545280939573900	38	0.760	43.310	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	974.6
+ghl-ui: bench-gauges	21.0098	4611545280939811468	2.3921e5	host recursion	host recursion	8192	14.486	3,3,1,3,1,8	ready 0.040	8439027729427212998980315981475392	3502191980	553984	0	0	0	0	42986313	62275	0	0	0	0	266	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280939797989:20.4056	king:4611545280939811468:13:16.769
+ghl-ui: bench-second	21.0258	4611545280939819660	39	0.775	42.887	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	990.4
+ghl-ui: bench-gauges	22.0034	4611545280940049036	2.3696e5	host recursion	host recursion	8192	14.351	3,3,1,3,1,8	ready 0.040	8439027729428352328821407593941961	3620287852	553984	0	0	0	0	44898189	62275	0	0	0	0	295	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280940035557:21.3791	king:4611545280940049036:13:16.842
+ghl-ui: bench-second	22.0196	4611545280940057228	37	0.771	43.067	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	967.4
+ghl-ui: bench-gauges	23.0092	4611545280940294796	2.4454e5	host recursion	host recursion	8192	13.694	3,3,1,3,1,8	ready 0.040	8439027729429251799748585237057781	3737728364	553984	0	0	0	0	46827244	62275	0	0	0	0	325	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280940281317:22.3698	king:4611545280940294796:13:17.560
+ghl-ui: bench-second	23.0241	4611545280940302988	42	0.718	42.163	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	974.8
+ghl-ui: bench-gauges	24.0094	4611545280940524172	2.2339e5	host recursion	host recursion	8192	15.388	3,3,1,3,1,8	ready 0.040	8439027729429251799748585237057781	3813225836	553984	0	0	0	0	48621244	62275	0	0	0	0	353	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280940510693:23.3545	king:4611545280940524172:13:16.849
+ghl-ui: bench-second	24.0249	4611545280940532364	38	0.745	55.371	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	973.4
+ghl-ui: bench-gauges	25.0089	4611545280940761740	2.3515e5	host recursion	host recursion	8192	13.725	3,3,1,3,1,8	ready 0.040	8439027729431020759238701408355099	3910743404	553984	0	0	0	0	50479383	62275	0	0	0	0	382	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280940748261:24.3401	king:4611545280940761740:13:17.842
+ghl-ui: bench-second	25.0305	4611545280940769932	39	0.844	61.785	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	977.6
+ghl-ui: bench-gauges	26.0014	4611545280940991116	2.3558e5	host recursion	host recursion	8192	16.874	3,3,1,3,1,8	ready 0.040	8439027729431920230165879193677910	4078515564	553984	0	0	0	0	52337558	62275	0	0	0	0	410	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280940985829:25.3329	-
+ghl-ui: bench-second	26.0021	4611545280940999308	35	0.749	55.581	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	946.2
+ghl-ui: bench-gauges	27.0017	4611545280941228684	2.3962e5	host recursion	host recursion	8192	13.819	3,3,1,3,1,8	ready 0.040	8439027729433029577642731861592699	4162401644	553984	0	0	0	0	54108860	62275	0	0	0	0	439	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280941215205:26.3013	king:4611545280941228684:13:17.450
+ghl-ui: bench-second	27.0159	4611545280941236876	42	0.753	56.038	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	984.4
+ghl-ui: bench-gauges	28.0114	4611545280941466252	2.4376e5	host recursion	host recursion	8192	12.744	3,3,1,3,1,8	ready 0.040	8439027729433719172020234908127470	4258870636	553984	0	0	0	0	55913349	62275	0	0	0	0	468	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280941452773:27.2639	king:4611545280941466252:13:51.710
+ghl-ui: bench-second	28.0146	4611545280941474444	36	0.735	54.346	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	973.3
+ghl-ui: bench-gauges	29.0117	4611545280941712012	2.4467e5	host recursion	host recursion	8192	1.136	3,3,1,3,1,8	ready 0.040	8439027729434648625311652102384599	4208538988	553984	0	0	0	0	57841828	62275	0	0	0	0	498	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280941706725:28.2979	-
+ghl-ui: bench-second	29.0125	4611545280941720204	39	0.795	54.957	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	969.7
+ghl-ui: bench-gauges	30.0076	4611545280941957772	2.4466e5	host recursion	host recursion	8192	13.637	3,3,1,3,1,8	ready 0.040	8439027729435578078603069347825310	4175672684	553984	0	0	0	0	59708129	62275	0	0	0	0	528	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280941952485:29.2794	-
+ghl-ui: bench-second	30.0084	4611545280941965964	42	0.864	55.982	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	966.0
+ghl-ui: bench-gauges	31.0078	4611545280942203532	2.4350e5	host recursion	host recursion	8192	14.745	3,3,1,3,1,8	ready 0.040	8439027729436507531894486644450140	4142118252	553984	0	0	0	0	61574512	62275	0	0	0	0	558	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280942198245:30.2600	-
+ghl-ui: bench-second	31.0086	4611545280942211724	40	0.750	55.105	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	971.8
+ghl-ui: bench-gauges	32.0006	4611545280942449292	2.4445e5	host recursion	host recursion	8192	12.787	3,3,1,3,1,8	ready 0.040	8439027729437197126271989833085437	4109088108	553984	0	0	0	0	63440770	62275	0	0	0	0	588	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611545280942444005:31.2402	-
+ghl-ui: bench-second	32.0013	4611545280942457484	38	0.798	54.896	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	965.6
+ghl-ui: bench-gauges	33.0093	4611615626780234380	1.4345e14	host recursion	host recursion	5841155522560	17.650	3,3,1,3,1,10	ready 0.040	8439199428009703928763663470293916	4362319212	553984	0	0	0	0	65333445	62275	0	0	0	0	619	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611615648255057381:32.2254	-
+ghl-ui: bench-second	33.0101	4611615648255070860	41	0.742	63.419	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	979.9
+ghl-ui: bench-gauges	34.0135	4611615649683210887	1.1419e3	host recursion	host recursion	59	301.397	3,3,1,3,1,10	ready 0.040	8439285277937737191304445008331874	4593005932	553984	0	0	0	0	66854772	62275	0	0	0	0	627	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611615649683197408:33.1794	king:4611615649683210887:44:34.892
+ghl-ui: bench-second	34.0429	4611615649683210887	19	0.759	306.472	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	1017.7
+ghl-ui: bench-gauges	35.0031	4611650834055168647	4.3487e9	host recursion	host recursion	524288	2.190	3,3,1,3,1,10	ready 0.040	8439414053664953385469776541771118	5012436332	553984	0	0	0	0	68635163	62275	0	0	0	0	640	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834055155168:33.9972	king:4611650834055283335:12:7.697
+ghl-ui: bench-second	35.0162	4611650834055168647	25	1.070	219.801	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	954.9
+ghl-ui: bench-gauges	36.0068	4611650834055357060	1.8220e5	host recursion	host recursion	8192	0.748	3,3,1,3,1,10	ready 0.040	8439414053667831674137045021523931	5234735596	553984	0	0	0	0	70136093	62307	0	0	0	0	652	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834055343581:35.1251	king:4611650834055357060:13:33.467
+ghl-ui: bench-second	36.0110	4611650834055365252	23	0.730	299.653	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	977.3
+ghl-ui: bench-gauges	37.0117	4611650834055578244	2.2023e5	host recursion	host recursion	8192	0.200	3,3,1,3,1,10	ready 0.040	8439414053667831674137045021523931	5339593196	553984	0	0	0	0	72033811	62307	0	0	0	0	679	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834055564765:36.1334	king:4611650834055578244:13:16.957
+ghl-ui: bench-second	37.0294	4611650834055586436	39	0.738	59.282	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	990.8
+ghl-ui: bench-gauges	38.0107	4611650834055799428	2.2013e5	host recursion	host recursion	8192	16.498	3,3,1,3,1,10	ready 0.040	8439414053669660640217670074284964	5721274860	553984	0	0	0	0	73864862	62307	0	0	0	0	706	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834055785949:37.1165	king:4611650834055799428:13:16.739
+ghl-ui: bench-second	38.0154	4611650834055799428	36	0.784	58.125	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	960.3
+ghl-ui: bench-gauges	39.0127	4611650834056020612	2.2231e5	host recursion	host recursion	8192	14.864	3,3,1,3,1,10	ready 0.040	8439414053669660640217670074284964	5989710316	553984	0	0	0	0	75716061	62307	0	0	0	0	733	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834056015325:38.1196	-
+ghl-ui: bench-second	39.0135	4611650834056028804	35	0.778	56.845	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	972.8
+ghl-ui: bench-gauges	40.0049	4611650834056249988	2.4357e5	host recursion	host recursion	8192	15.118	3,3,1,3,1,10	ready 0.040	8439414053671159792742772724347293	6241368556	553984	0	0	0	0	77562223	62307	0	0	0	0	761	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834056244701:39.0949	-
+ghl-ui: bench-second	40.0056	4611650834056258180	40	0.795	56.361	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	963.6
+ghl-ui: bench-second	41.0008	4611650834056495748	35	1.053	55.892	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	969.6
+ghl-ui: bench-gauges	41.0173	4611650834056495748	2.3120e5	host recursion	host recursion	8192	14.526	3,3,1,3,1,10	ready 0.040	8439414053671609538500303545330970	6358809068	553984	0	0	0	0	79440446	62307	0	0	0	0	791	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834056482269:40.0771	king:4611650834056495748:13:17.214
+ghl-ui: bench-gauges	42.0032	4611650834056733316	2.4030e5	host recursion	host recursion	8192	14.706	3,3,1,3,1,10	ready 0.040	8439414053672748894419381678789634	6627244524	553984	0	0	0	0	81298722	62307	0	0	0	0	820	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834056719837:41.0429	king:4611650834056733316:13:17.890
+ghl-ui: bench-second	42.0186	4611650834056741508	44	1.118	44.247	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	986.8
+ghl-ui: bench-gauges	43.0045	4611650834056970884	2.3875e5	host recursion	host recursion	8192	15.411	3,3,1,3,1,10	ready 0.040	8439414053673888250338459889156933	6895679980	553984	0	0	0	0	83221180	62307	0	0	0	0	849	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834056965597:42.0478	-
+ghl-ui: bench-second	43.0052	4611650834056979076	39	0.748	49.257	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	958.5
+ghl-ui: bench-gauges	44.0019	4611650834057208452	2.3745e5	host recursion	host recursion	8192	16.483	3,3,1,3,1,10	ready 0.040	8439414053674337996095990782841879	7164115436	553984	0	0	0	0	85079566	62307	0	0	0	0	878	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834057203165:43.0272	-
+ghl-ui: bench-second	44.0027	4611650834057216644	36	0.736	44.972	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	971.5
+ghl-ui: bench-gauges	45.0142	4611650834057454212	2.4713e5	host recursion	host recursion	8192	14.950	3,3,1,3,1,10	ready 0.040	8439414053675237487611052606162198	7298333164	553984	0	0	0	0	86986609	62307	0	0	0	0	908	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834057448925:44.0272	-
+ghl-ui: bench-second	45.0150	4611650834057462404	37	0.723	45.047	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	985.8
+ghl-ui: bench-gauges	46.0153	4611650834057699972	2.4103e5	host recursion	host recursion	8192	15.646	3,3,1,3,1,10	ready 0.040	8439414053676376843530130984515135	7566768620	553984	0	0	0	0	88791458	62307	0	0	0	0	938	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834057686493:44.9906	king:4611650834057699972:13:17.999
+ghl-ui: bench-second	46.0303	4611650834057708164	39	0.757	47.004	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	987.4
+ghl-ui: bench-gauges	47.0035	4611650834058443396	3.8486e6	host recursion	host recursion	524288	8.728	3,3,1,3,1,10	ready 0.040	8439414053676376843530130984515135	136492572	553984	0	0	0	0	1946850	12655	0	1	1	0	949	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611650834060527069:45.9886	-
+ghl-ui: bench-second	47.0042	4611650834060540548	32	1.470	626.386	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	946.9
+ghl-ui: bench-gauges	48.0076	4611676672578552451	1.9665e13	host recursion	host recursion	2199023255552	8.990	3,3,1,3,1,10	ready 0.040	8439478441901313562686120959096021	287516452	553984	0	0	0	0	4480211	18849	0	1	1	0	972	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611676672578538972:46.9210	king:4611676947456459395:37:7.321
+ghl-ui: bench-second	48.0252	4611677153614889603	34	0.760	276.028	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	997.1
+ghl-ui: bench-second	49.0303	4611677222334366275	19	0.823	210.676	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	990.2
+ghl-ui: bench-gauges	49.1036	4611677222334366275	3.4511e5	host recursion	host recursion	1984	10.749	3,3,1,3,1,10	ready 0.040	8439510620390319581930081054551315	528425296	553984	0	0	0	0	6802033	19412	0	1	1	0	980	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611677222334352859:48.0204	-
+ghl-ui: bench-gauges	50.0105	4611686018427257474	7.0197e10	host recursion	host recursion	131072	12.501	3,3,1,3,1,10	ready 0.040	8439542828415434124632961490739026	635270080	553984	0	0	0	0	8542386	25360	0	1	1	0	1017	-	host cells:5505:0.0151,shared-tile kernel:7974:0.0198,host recursion:4611686018427309531:48.7866	-
+ghl-ui: bench-second	50.0113	4611686018427323010	44	0.771	280.477	host recursion	4 pixels a cell	switch-engine-breeder-MR.rle	950.0
+ghl-ui: bench-milestone	62	50.5545
+ghl-ui: bench-end	50.5545	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.026/0.087/0.180 upload 0.077/0.109/0.275 compute 0.008/0.011/0.023 draw 0.042/0.067/0.508 submit 0.348/0.503/23.420 after 0.003/0.005/0.024 poll 0.002/0.003/0.039 lock's wait 0.000/0.000/0.001 texture's wait 0.034/16.073/45.944; on the GPU (median/p99 ms): gather 0.043/0.082 light 0.123/0.426 egui 0.668/1.448 last 0.360/0.484
+the longest gap, 46.901 ms, 0.048 s into the measured stretch: before its work 0.010, lock 0.023 (its wait 0.000), upload 0.047, compute 0.004, draw 0.046, texture's wait 45.944, submit 0.289, after 0.002, poll 0.035, the rest 0.502
+ghl-ui: the window lost the focus

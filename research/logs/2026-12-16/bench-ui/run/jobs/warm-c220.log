@@ -1,0 +1,3 @@
+=== warm-c220, try 1 of 3, unix time 1797438780
+Banks-III: ready 0.296 after 2.0 s
+@result {"status": "ok", "state": "ready 0.296", "seconds": 2.0}

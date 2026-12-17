@@ -1,0 +1,3 @@
+=== warm-c297, try 1 of 3, unix time 1797442029
+LifeOnTheEdge: ready 0.482 after 2.0 s
+@result {"status": "ok", "state": "ready 0.482", "seconds": 2.03}

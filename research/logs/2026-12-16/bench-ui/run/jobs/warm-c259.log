@@ -1,0 +1,3 @@
+=== warm-c259, try 1 of 3, unix time 1797439699
+Langtons-Loops: ready 1.644 after 2.0 s
+@result {"status": "ok", "state": "ready 1.644", "seconds": 2.04}

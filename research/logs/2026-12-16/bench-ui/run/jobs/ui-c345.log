@@ -1,0 +1,4 @@
+=== ui-c345, try 1 of 3, unix time 1797444085
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c345: ok; 2^20.0 in 60.0 s; 37 fps; against bgolly x0.999
+@result {"status": "ok", "generations": 1047232, "seconds": 60.0025, "fps": "37", "ratio": "0.999", "golly_generations": 1048576, "display": [], "point": {"ui": 1047232, "go": 1048576, "kind": "von Neumann", "engine": "recursion", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

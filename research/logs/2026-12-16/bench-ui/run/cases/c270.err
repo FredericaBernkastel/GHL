@@ -1,0 +1,158 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797440246.069777	0	worm-1042020.rle	Worm-1042020	1920x1080	64 pixels a cell	1x1
+ghl-ui: bench-milestone	0	0.0335
+ghl-ui: bench-milestone	1	0.0335
+ghl-ui: bench-milestone	2	0.0335
+ghl-ui: bench-milestone	3	0.0335
+ghl-ui: bench-milestone	4	0.0335
+ghl-ui: bench-milestone	5	0.0335
+ghl-ui: bench-milestone	6	0.0335
+ghl-ui: bench-milestone	7	0.0335
+ghl-ui: bench-milestone	8	0.0335
+ghl-ui: bench-milestone	9	0.0335
+ghl-ui: bench-milestone	10	0.0335
+ghl-ui: bench-milestone	11	0.0335
+ghl-ui: bench-milestone	12	0.0335
+ghl-ui: bench-milestone	13	0.0335
+ghl-ui: bench-milestone	14	0.0335
+ghl-ui: bench-milestone	15	0.0335
+ghl-ui: bench-milestone	16	0.0335
+ghl-ui: bench-milestone	17	0.0504
+ghl-ui: bench-milestone	18	0.0666
+ghl-ui: bench-milestone	19	0.1171
+ghl-ui: bench-milestone	20	0.2334
+ghl-ui: bench-milestone	21	0.4333
+ghl-ui: bench-milestone	22	0.8247
+ghl-ui: bench-gauges	1.0098	5000255	4.8490e6	host cells	host cells	26637	25.225	4,4,0,1,0,0	ready 0.069	3132321	245731176	61161928	0	0	0	0	3882495	271	0	0	0	0	60	Racing { since: Instant { t: 4612751014.526520003s }, stayed_with: HostCells, challengers: [Host] }	host cells:5079983:0.9802	challenger:4436590:18:37.601
+ghl-ui: bench-second	1.0105	5079983	60	19.165	33.522	host cells	64 pixels a cell	◝ racing host recursion · 0 s	207.0
+ghl-ui: bench-gauges	2.0016	7014646	1.8899e6	host recursion	host recursion	131072	0.479	6,6,0,1,0,0	ready 0.069	5078756	511315816	0	0	0	0	0	6214125	271	0	0	0	0	94	-	host cells:6233654:1.2176,host recursion:780992:0.4231	king:7014646:19:69.553
+ghl-ui: bench-second	2.0393	7014646	46	1.289	271.428	host recursion	64 pixels a cell	◞ catching up on new content · 0.0 s	996.4
+ghl-ui: bench-milestone	23	2.5430
+ghl-ui: bench-gauges	3.0163	9505014	2.2957e6	host recursion	host recursion	131072	4.189	6,6,0,1,0,0	ready 0.069	5078756	792036712	0	0	0	0	0	10248742	271	0	0	0	0	110	-	host cells:6233654:1.2176,host recursion:3271360:1.4889	king:9505014:17:16.977
+ghl-ui: bench-second	3.0419	9505014	30	1.170	238.944	host recursion	64 pixels a cell	worm-1042020.rle	980.3
+ghl-ui: bench-gauges	4.0044	11667702	2.3105e6	host recursion	host recursion	524288	6.601	6,6,0,1,0,1	ready 0.069	7646492	992298344	0	0	0	0	0	13504941	271	0	0	0	0	123	Racing { since: Instant { t: 4612751017.649532403s }, stayed_with: Host, challengers: [GpuSharedTile] }	host cells:6233654:1.2176,host recursion:5434048:2.4397	king:11667702:-:-
+ghl-ui: bench-second	4.0367	11667702	32	0.926	249.192	host recursion	64 pixels a cell	◞ racing shared-tile kernel · 0 s	971.9
+ghl-ui: bench-gauges	5.0063	13633782	2.0566e6	host recursion	host recursion	131072	5.485	7,7,0,1,0,1	ready 0.069	7646492	1193637224	0	0	0	0	0	16191686	271	0	0	0	0	128	CatchingUp { since: Instant { t: 4612751018.564738903s } }	host cells:6233654:1.2176,host recursion:7400128:3.3543	king:13633782:19:138.315
+ghl-ui: bench-second	5.0360	13633782	27	5.830	469.129	host recursion	64 pixels a cell	◝ catching up on new content · 0.1 s	974.2
+ghl-ui: bench-gauges	6.0177	15206646	2.6056e6	host recursion	host recursion	1048576	12.731	7,7,0,1,0,1	ready 0.069	7646492	1446345576	0	0	0	0	0	18430392	271	0	0	0	0	130	Racing { since: Instant { t: 4612751019.649728103s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751019.168498003s } }	host cells:6233654:1.2176,host recursion:8972992:3.9577	king:15206646:21:545.957
+ghl-ui: bench-second	6.0392	15206646	29	1.104	566.966	host recursion	64 pixels a cell	◞ catching up on new content · 0.5 s	982.4
+ghl-ui: bench-milestone	24	6.2250
+ghl-ui: bench-gauges	7.0080	18876662	2.0739e6	host recursion	host recursion	524288	17.427	7,7,0,1,0,3	ready 0.069	7646492	2043506024	0	0	0	0	0	23233502	271	0	0	0	0	134	-	host cells:6233654:1.2176,host recursion:12643008:5.4044	king:18876662:19:89.088
+ghl-ui: bench-second	7.0127	18876662	30	9.799	752.784	host recursion	64 pixels a cell	◝ catching up on new content · 0.0 s	942.3
+ghl-ui: bench-second	8.0111	21760246	30	3.952	201.715	host recursion	64 pixels a cell	◝ catching up on new content · 0.0 s	973.7
+ghl-ui: bench-gauges	8.0116	21760246	2.7543e6	host recursion	host recursion	262144	3.909	7,7,0,1,0,3	ready 0.069	7646492	2049273192	0	0	0	0	0	26865161	271	0	0	0	0	140	CatchingUp { since: Instant { t: 4612751021.602640703s } }	host cells:6233654:1.2176,host recursion:15526592:6.3907	king:21760246:20:105.715
+ghl-ui: bench-gauges	9.0165	22808822	1.1046e6	host recursion	host recursion	1048576	15.619	7,7,0,1,0,4	ready 0.069	7646492	1982166376	0	0	0	0	0	28085106	271	0	0	0	0	141	CatchingUp { since: Instant { t: 4612751022.058377403s } }	host cells:6233654:1.2176,host recursion:16575168:6.8463	king:22808822:21:654.931
+ghl-ui: bench-second	9.0202	22808822	28	0.834	658.072	host recursion	64 pixels a cell	◝ catching up on new content · 0.6 s	987.8
+ghl-ui: bench-gauges	10.0128	24905974	2.4258e6	host recursion	host recursion	2097152	8.580	7,7,0,1,0,4	ready 0.069	7646492	1864725864	0	0	0	0	0	30450047	271	0	0	0	0	142	CatchingUp { since: Instant { t: 4612751022.899444603s } }	host cells:6233654:1.2176,host recursion:18672320:7.6871	king:24905974:22:810.147
+ghl-ui: bench-second	10.0489	24905974	29	0.797	845.723	host recursion	64 pixels a cell	◞ catching up on new content · 0.7 s	1007.3
+ghl-ui: bench-gauges	11.0093	30148854	3.3858e6	host recursion	host recursion	524288	6.958	7,7,0,1,0,5	ready 0.069	7646492	2385954152	0	0	0	0	0	36559659	271	0	0	0	0	145	CatchingUp { since: Instant { t: 4612751024.583419903s } }	host cells:6233654:1.2176,host recursion:23915200:9.3708	king:30148854:19:122.641
+ghl-ui: bench-second	11.0367	30148854	28	0.870	1374.286	host recursion	64 pixels a cell	◞ catching up on new content · 0.0 s	967.3
+ghl-ui: bench-gauges	12.0047	33294582	2.5067e6	host recursion	host recursion	524288	13.522	7,7,0,1,0,5	ready 0.069	7646492	3929752936	0	0	0	0	0	40058362	271	0	0	0	0	151	-	host cells:6233654:1.2176,host recursion:27060928:10.4530	king:33294582:19:34.948
+ghl-ui: bench-second	12.0545	33294582	26	0.811	264.702	host recursion	64 pixels a cell	worm-1042020.rle	999.2
+ghl-ui: bench-milestone	25	12.1246
+ghl-ui: bench-gauges	13.0083	36178166	3.3552e6	host recursion	host recursion	262144	6.830	7,7,0,1,0,6	ready 0.069	25443780	3995420008	0	0	0	0	0	43113781	271	0	0	0	0	157	CatchingUp { since: Instant { t: 4612751026.547331803s } }	host cells:6233654:1.2176,host recursion:29944512:11.3271	king:36178166:20:157.801
+ghl-ui: bench-second	13.0173	36178166	27	0.780	170.505	host recursion	64 pixels a cell	◝ catching up on new content · 0.1 s	943.5
+ghl-ui: bench-second	14.0022	39323894	28	0.801	695.160	host recursion	64 pixels a cell	◝ catching up on new content · 0.0 s	964.9
+ghl-ui: bench-gauges	14.0185	39323894	3.0100e6	host recursion	host recursion	2097152	2.577	7,7,0,1,0,6	ready 0.069	25443780	3961875816	0	0	0	0	0	46577171	271	0	0	0	0	159	CatchingUp { since: Instant { t: 4612751027.592485603s } }	host cells:6233654:1.2176,host recursion:33090240:12.3720	king:39323894:22:122.840
+ghl-ui: bench-gauges	15.0057	39323894	1.4716e6	host recursion	host recursion	2097152	2.577	7,7,0,1,0,6	ready 0.069	25443780	3961875816	0	0	0	0	0	46577171	271	0	0	0	0	159	CatchingUp { since: Instant { t: 4612751027.592485503s } }	host cells:6233654:1.2176,host recursion:33090240:12.3720	king:39323894:22:1110.000
+ghl-ui: bench-second	15.0371	39323894	22	0.909	1140.800	host recursion	64 pixels a cell	◞ catching up on new content · 1.0 s	1017.6
+ghl-ui: bench-gauges	16.0057	43518198	2.9300e6	host recursion	host recursion	4194304	5.425	7,7,0,1,0,6	ready 0.069	25443780	3827660136	0	0	0	0	0	50764931	271	0	0	0	0	160	CatchingUp { since: Instant { t: 4612751029.044584803s } }	host cells:6233654:1.2176,host recursion:37284544:13.8239	king:43518198:23:657.947
+ghl-ui: bench-second	16.0517	43518198	25	0.883	1452.109	host recursion	64 pixels a cell	◞ catching up on new content · 0.6 s	995.2
+ghl-ui: bench-gauges	17.0015	43518198	2.9300e6	host recursion	host recursion	4194304	5.425	7,7,0,1,0,6	ready 0.069	25443780	3827660136	0	0	0	0	0	50764931	271	0	0	0	0	160	CatchingUp { since: Instant { t: 4612751029.044584703s } }	host cells:6233654:1.2176,host recursion:37284544:13.8239	king:43518198:23:1653.657
+ghl-ui: bench-second	17.0021	43518198	24	0.739	1653.704	host recursion	64 pixels a cell	◝ catching up on new content · 1.6 s	932.2
+ghl-ui: bench-gauges	18.0123	51906806	3.1094e6	host recursion	host recursion	8388608	16.775	7,7,0,1,0,6	ready 0.069	25443780	3560351080	0	0	0	0	0	58333235	271	0	0	0	0	161	-	host cells:6233654:1.2176,host recursion:45673152:16.4184	king:51906806:19:69.882
+ghl-ui: bench-second	18.0454	51906806	27	0.856	2594.576	host recursion	64 pixels a cell	◞ catching up on new content · 0.0 s	1023.0
+ghl-ui: bench-gauges	19.0092	56101110	4.0897e6	host recursion	host recursion	524288	14.878	7,7,0,1,0,7	ready 0.069	39364610	3560514920	0	0	0	0	0	62110657	271	0	0	0	0	169	-	host cells:6233654:1.2176,host recursion:49867456:17.4465	king:56101110:19:33.965
+ghl-ui: bench-second	19.0394	56101110	26	0.755	151.251	host recursion	64 pixels a cell	worm-1042020.rle	975.2
+ghl-ui: bench-gauges	20.0075	58722550	1.7652e6	host recursion	host recursion	524288	10.580	7,7,0,1,0,7	ready 0.069	39364610	5036909928	0	0	0	0	0	64332173	271	0	0	0	0	174	-	host cells:6233654:1.2176,host recursion:52488896:18.4431	king:58722550:19:35.022
+ghl-ui: bench-second	20.0552	58722550	29	3.621	331.144	host recursion	64 pixels a cell	worm-1042020.rle	991.5
+ghl-ui: bench-gauges	21.0175	62392566	4.2044e6	host recursion	host recursion	524288	13.564	7,7,0,1,0,8	ready 0.069	39364610	5439694184	0	0	0	0	0	67523433	271	0	0	0	0	181	CatchingUp { since: Instant { t: 4612751034.589956203s } }	host cells:6233654:1.2176,host recursion:56158912:19.3631	king:62392566:19:124.317
+ghl-ui: bench-second	21.0408	62392566	29	1.179	202.787	host recursion	64 pixels a cell	◞ catching up on new content · 0.0 s	964.0
+ghl-ui: bench-gauges	22.0051	66586870	4.7003e6	host recursion	host recursion	524288	9.658	7,7,0,1,0,8	ready 0.069	39364610	5557790056	0	0	0	0	0	71010151	271	0	0	0	0	189	CatchingUp { since: Instant { t: 4612751035.576648503s } }	host cells:6233654:1.2176,host recursion:60353216:20.3489	king:66586870:19:125.229
+ghl-ui: bench-milestone	26	22.0117
+ghl-ui: bench-second	22.0117	67111158	26	0.933	174.067	host recursion	64 pixels a cell	worm-1042020.rle	952.2
+ghl-ui: bench-gauges	23.0184	70519030	3.0838e6	host recursion	host recursion	1048576	2.718	7,7,0,1,0,8	ready 0.069	39364610	6914655592	0	0	0	0	0	74422473	271	0	0	0	0	196	-	host cells:6233654:1.2176,host recursion:64285376:21.4331	king:70519030:21:53.569
+ghl-ui: bench-second	23.0487	70519030	27	0.760	355.286	host recursion	64 pixels a cell	worm-1042020.rle	1017.6
+ghl-ui: bench-gauges	24.0104	72616182	3.2855e6	host recursion	host recursion	2097152	0.072	7,7,0,1,0,8	ready 0.069	39364610	6914655592	0	0	0	0	0	76450355	271	0	0	0	0	197	CatchingUp { since: Instant { t: 4612751037.263809303s } }	host cells:6233654:1.2176,host recursion:66382528:22.0351	king:72616182:22:443.430
+ghl-ui: bench-second	24.0300	72616182	25	1.123	602.172	host recursion	64 pixels a cell	◝ catching up on new content · 0.4 s	962.0
+ghl-ui: bench-gauges	25.0051	76810486	3.4296e6	host recursion	host recursion	4194304	15.516	7,7,0,1,0,8	ready 0.069	39364610	6914655592	0	0	0	0	0	80325855	271	0	0	0	0	198	CatchingUp { since: Instant { t: 4612751038.496124103s } }	host cells:6233654:1.2176,host recursion:70576832:23.2672	king:76810486:23:205.784
+ghl-ui: bench-second	25.0312	76810486	26	1.166	1232.780	host recursion	64 pixels a cell	◝ catching up on new content · 0.1 s	979.0
+ghl-ui: bench-gauges	26.0125	76810486	3.4296e6	host recursion	host recursion	4194304	15.516	7,7,0,1,0,8	ready 0.069	39364610	6914655592	0	0	0	0	0	80325855	271	0	0	0	0	198	CatchingUp { since: Instant { t: 4612751038.496124103s } }	host cells:6233654:1.2176,host recursion:70576832:23.2672	king:76810486:23:1213.105
+ghl-ui: bench-second	26.0557	76810486	18	1.138	1255.295	host recursion	64 pixels a cell	◞ catching up on new content · 1.2 s	1008.8
+ghl-ui: bench-gauges	27.0133	76810486	1.5605e6	host recursion	host recursion	4194304	15.516	7,7,0,1,0,8	ready 0.069	39364610	6914655592	0	0	0	0	0	80325855	271	0	0	0	0	198	CatchingUp { since: Instant { t: 4612751038.496124103s } }	host cells:6233654:1.2176,host recursion:70576832:23.2672	king:76810486:23:2213.941
+ghl-ui: bench-second	27.0348	76810486	17	1.044	2234.399	host recursion	64 pixels a cell	◝ catching up on new content · 2.1 s	964.1
+ghl-ui: bench-gauges	28.0019	85199094	3.6226e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:961.369
+ghl-ui: bench-second	28.0399	85199094	27	11.560	2240.656	host recursion	64 pixels a cell	◞ catching up on new content · 0.9 s	972.6
+ghl-ui: bench-gauges	29.0055	85199094	3.6226e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335503s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:1964.992
+ghl-ui: bench-second	29.0379	85199094	24	0.874	1996.867	host recursion	64 pixels a cell	◞ catching up on new content · 1.9 s	979.4
+ghl-ui: bench-second	30.0039	85199094	23	1.126	2962.850	host recursion	64 pixels a cell	◝ catching up on new content · 2.9 s	946.5
+ghl-ui: bench-gauges	30.0173	85199094	3.6226e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:2976.797
+ghl-ui: bench-second	31.0049	85199094	26	1.369	3963.918	host recursion	64 pixels a cell	◝ catching up on new content · 3.9 s	978.4
+ghl-ui: bench-gauges	31.0084	85199094	1.6947e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:3967.894
+ghl-ui: bench-second	32.0018	85199094	25	1.071	4960.794	host recursion	64 pixels a cell	◝ catching up on new content · 4.9 s	976.6
+ghl-ui: bench-gauges	32.0063	85199094	1.4940e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335703s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:4965.763
+ghl-ui: bench-gauges	33.0088	85199094	1.3352e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:5968.296
+ghl-ui: bench-second	33.0511	85199094	25	1.067	6010.120	host recursion	64 pixels a cell	◞ catching up on new content · 5.9 s	1029.1
+ghl-ui: bench-gauges	34.0133	85199094	1.2066e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	CatchingUp { since: Instant { t: 4612751040.737335303s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:6972.805
+ghl-ui: bench-second	34.0412	85199094	24	0.790	7000.168	host recursion	64 pixels a cell	◞ catching up on new content · 6.9 s	971.3
+ghl-ui: bench-gauges	35.0081	85199094	1.1014e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335503s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:7967.538
+ghl-ui: bench-second	35.0379	85199094	25	0.752	7996.880	host recursion	64 pixels a cell	◞ catching up on new content · 7.9 s	978.0
+ghl-ui: bench-gauges	36.0006	85199094	1.0134e6	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:8960.027
+ghl-ui: bench-second	36.0539	85199094	25	0.846	9012.857	host recursion	64 pixels a cell	◞ catching up on new content · 8.9 s	996.5
+ghl-ui: bench-gauges	37.0036	85199094	9.3771e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335503s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:9963.014
+ghl-ui: bench-second	37.0042	85199094	42	1.093	9963.173	host recursion	64 pixels a cell	◝ catching up on new content · 9.9 s	917.4
+ghl-ui: bench-gauges	38.0018	85199094	8.7278e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335303s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:10961.279
+ghl-ui: bench-second	38.0024	85199094	48	1.050	10961.325	host recursion	64 pixels a cell	◝ catching up on new content · 10.9 s	962.4
+ghl-ui: bench-gauges	39.0059	85199094	8.1589e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:11965.335
+ghl-ui: bench-second	39.0157	85199094	48	0.757	11974.695	host recursion	64 pixels a cell	◝ catching up on new content · 11.9 s	983.0
+ghl-ui: bench-gauges	40.0080	85199094	7.6618e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	0	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:12967.433
+ghl-ui: bench-second	40.0205	85199094	47	0.741	12979.498	host recursion	64 pixels a cell	◝ catching up on new content · 12.9 s	976.1
+ghl-ui: bench-gauges	41.0087	85199094	7.2218e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	1	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:13968.132
+ghl-ui: bench-second	41.0104	85199094	47	0.945	13969.330	host recursion	64 pixels a cell	◝ catching up on new content · 13.9 s	958.0
+ghl-ui: bench-second	42.0106	85199094	47	1.453	14969.545	host recursion	64 pixels a cell	◝ catching up on new content · 14.9 s	959.0
+ghl-ui: bench-gauges	42.0140	85199094	6.8274e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	1	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:14973.474
+ghl-ui: bench-gauges	43.0028	85199094	6.4800e5	host recursion	host recursion	8388608	9.858	7,7,0,1,0,8	ready 0.069	39364610	6914667880	0	0	0	0	0	86971153	271	0	1	0	0	199	Racing { since: Instant { t: 4612751048.288769803s }, stayed_with: Host, challengers: [HostCells] }; CatchingUp { since: Instant { t: 4612751040.737335403s } }	host cells:6233654:1.2176,host recursion:78965440:25.5082	king:85199094:24:15962.236
+ghl-ui: bench-second	43.0085	85199094	46	1.434	15967.451	host recursion	64 pixels a cell	◝ catching up on new content · 15.9 s	960.6
+ghl-ui: bench-gauges	44.0045	104597750	4.4168e6	host recursion	host recursion	524288	4.692	7,7,0,1,0,10	ready 0.069	39364610	3283963864	0	0	0	0	0	42432025	153	0	1	1	0	205	CatchingUp { since: Instant { t: 4612751057.580598703s } }	host cells:6233654:1.2176,host recursion:98364096:42.3505	king:104597750:19:120.682
+ghl-ui: bench-second	44.0141	105122038	33	0.769	16232.939	host recursion	64 pixels a cell	◝ catching up on new content · 0.0 s	982.1
+ghl-ui: bench-gauges	45.0165	109316342	4.3487e6	host recursion	host recursion	524288	14.701	7,7,0,1,0,10	ready 0.069	80980098	3275599832	0	0	0	0	0	46520668	153	0	1	1	0	214	-	host cells:6233654:1.2176,host recursion:103082688:43.4331	king:109316342:19:33.960
+ghl-ui: bench-second	45.0522	109316342	27	0.782	138.530	host recursion	64 pixels a cell	worm-1042020.rle	1018.7
+ghl-ui: bench-gauges	46.0033	113510646	4.3860e6	host recursion	host recursion	524288	8.367	7,7,0,1,0,10	ready 0.069	80980098	3536695256	0	0	0	0	0	50145574	153	0	1	1	0	222	-	host cells:6233654:1.2176,host recursion:107276992:44.4174	king:113510646:19:35.458
+ghl-ui: bench-second	46.0517	113510646	25	1.117	179.394	host recursion	64 pixels a cell	worm-1042020.rle	981.4
+ghl-ui: bench-second	47.0052	115607798	29	1.145	359.738	host recursion	64 pixels a cell	◝ catching up on new content · 0.3 s	930.0
+ghl-ui: bench-gauges	47.0136	115607798	3.1213e6	host recursion	host recursion	524288	7.205	7,7,0,1,0,10	ready 0.069	80980098	3536695256	0	0	0	0	0	52125381	153	0	1	1	0	226	CatchingUp { since: Instant { t: 4612751060.341576203s } }	host cells:6233654:1.2176,host recursion:109374144:45.0938	king:115607798:19:368.793
+ghl-ui: bench-gauges	48.0085	118753526	2.0472e6	host recursion	host recursion	524288	16.040	7,7,0,1,0,10	ready 0.069	80980098	3402526680	0	0	0	0	0	55130396	153	0	1	1	0	232	CatchingUp { since: Instant { t: 4612751061.608070003s } }	host cells:6233654:1.2176,host recursion:113044160:46.4565	-
+ghl-ui: bench-second	48.0092	119277814	26	0.899	387.302	host recursion	64 pixels a cell	worm-1042020.rle	983.8
+ghl-ui: bench-gauges	49.0125	123472118	4.2858e6	host recursion	host recursion	524288	0.212	7,7,0,1,0,10	ready 0.069	80980098	4319851288	0	0	0	0	0	58530114	153	0	1	1	0	241	-	host cells:6233654:1.2176,host recursion:117238464:47.4427	king:123472118:19:16.792
+ghl-ui: bench-second	49.0386	123472118	29	3.346	150.118	host recursion	64 pixels a cell	worm-1042020.rle	1006.1
+ghl-ui: bench-gauges	50.0078	127142134	3.5842e6	host recursion	host recursion	524288	7.800	7,7,0,1,0,10	ready 0.069	80980098	4797049304	0	0	0	0	0	61704384	153	0	1	1	0	248	-	host cells:6233654:1.2176,host recursion:120908480:48.3656	king:127142134:19:88.264
+ghl-ui: bench-second	50.0243	127142134	28	0.760	195.677	host recursion	64 pixels a cell	◝ catching up on new content · 0.0 s	966.1
+ghl-ui: bench-gauges	51.0006	130812150	3.2093e6	host recursion	host recursion	524288	3.573	7,7,0,1,0,10	ready 0.069	80980098	5288694872	0	0	0	0	0	65368799	153	0	1	1	0	255	CatchingUp { since: Instant { t: 4612751064.576504603s } }	host cells:6233654:1.2176,host recursion:125102784:49.4458	-
+ghl-ui: bench-second	51.0014	131336438	28	0.734	199.890	host recursion	64 pixels a cell	worm-1042020.rle	957.6
+ghl-ui: bench-milestone	27	51.6673
+ghl-ui: bench-gauges	52.0108	135530742	4.8335e6	host recursion	host recursion	524288	3.966	7,7,0,1,0,10	ready 0.069	80980098	5288694872	0	0	0	0	0	68532793	153	0	1	1	0	264	CatchingUp { since: Instant { t: 4612751065.566272003s } }	host cells:6233654:1.2176,host recursion:129297088:50.3136	king:135530742:19:141.324
+ghl-ui: bench-second	52.0383	135530742	25	0.776	168.190	host recursion	64 pixels a cell	◞ catching up on new content · 0.1 s	1019.0
+ghl-ui: bench-gauges	53.0160	139725046	4.1797e6	host recursion	host recursion	524288	0.741	7,7,0,1,0,10	ready 0.069	80980098	6194173848	0	0	0	0	0	71903000	153	0	1	1	0	272	CatchingUp { since: Instant { t: 4612751066.572531703s } }	host cells:6233654:1.2176,host recursion:133491392:51.3190	king:139725046:19:140.241
+ghl-ui: bench-second	53.0220	140249334	25	1.175	172.466	host recursion	64 pixels a cell	worm-1042020.rle	964.7
+ghl-ui: bench-gauges	54.0072	144443638	4.9774e6	host recursion	host recursion	524288	1.203	7,7,0,1,0,10	ready 0.069	80980098	6731044760	0	0	0	0	0	75383615	153	0	1	1	0	281	-	host cells:6233654:1.2176,host recursion:138209984:52.4312	king:144443638:19:18.024
+ghl-ui: bench-second	54.0529	144443638	29	3.412	152.879	host recursion	64 pixels a cell	worm-1042020.rle	1005.4
+ghl-ui: bench-second	55.0011	146016502	26	0.798	673.995	host recursion	64 pixels a cell	◝ catching up on new content · 0.6 s	928.0
+ghl-ui: bench-gauges	55.0118	146016502	1.9189e6	host recursion	host recursion	524288	1.307	7,7,0,1,0,10	ready 0.069	80980098	6731044760	0	0	0	0	0	76533625	153	0	1	1	0	284	CatchingUp { since: Instant { t: 4612751068.023266703s } }	host cells:6233654:1.2176,host recursion:139782848:52.7681	king:146016502:19:685.270
+ghl-ui: bench-second	56.0034	146016502	33	1.448	1676.311	host recursion	64 pixels a cell	◝ catching up on new content · 1.6 s	973.4
+ghl-ui: bench-gauges	56.0172	146016502	9.9981e5	host recursion	host recursion	524288	1.307	7,7,0,1,0,10	ready 0.069	80980098	6731044760	0	0	0	0	0	76533625	153	0	1	1	0	284	CatchingUp { since: Instant { t: 4612751068.023266703s } }	host cells:6233654:1.2176,host recursion:139782848:52.7681	king:146016502:19:1690.738
+ghl-ui: bench-gauges	57.0023	146016502	6.7994e5	host recursion	host recursion	524288	1.307	7,7,0,1,0,10	ready 0.069	80980098	6731044760	0	0	0	0	0	76533625	153	0	1	1	0	284	CatchingUp { since: Instant { t: 4612751068.023266703s } }	host cells:6233654:1.2176,host recursion:139782848:52.7681	king:146016502:19:2675.813
+ghl-ui: bench-second	57.0192	146016502	48	1.006	2692.046	host recursion	64 pixels a cell	◝ catching up on new content · 2.6 s	979.1
+ghl-ui: bench-gauges	58.0020	148293878	4.4394e6	host recursion	host recursion	1048576	16.778	7,7,0,1,0,10	ready 0.069	80980098	881915000	0	0	0	0	0	10951512	153	0	2	2	0	291	CatchingUp { since: Instant { t: 4612751071.395553903s } }	host cells:6233654:1.2176,host recursion:142060224:56.1349	king:148293878:21:303.208
+ghl-ui: bench-second	58.0565	148293878	34	1.313	2918.680	host recursion	64 pixels a cell	◞ catching up on new content · 0.3 s	1010.2
+ghl-ui: bench-gauges	59.0105	150391030	2.0941e6	host recursion	host recursion	2097152	13.490	7,7,0,1,0,10	ready 0.069	80980098	981539448	0	0	0	0	0	13199075	153	0	2	2	0	292	CatchingUp { since: Instant { t: 4612751071.924829203s } }	host cells:6233654:1.2176,host recursion:144157376:56.6640	king:150391030:22:782.510
+ghl-ui: bench-second	59.0432	150391030	26	4.576	814.881	host recursion	64 pixels a cell	◞ catching up on new content · 0.7 s	963.2
+ghl-ui: bench-second	60.0029	154585334	28	0.901	1035.743	host recursion	64 pixels a cell	◝ catching up on new content · 0.6 s	939.6
+ghl-ui: bench-end	60.0029	154585334	time
+ghl-ui: bench-gauges	60.0063	154585334	4.0206e6	host recursion	host recursion	4194304	6.716	7,7,0,1,0,10	ready 0.069	80980098	1191218808	0	0	0	0	0	17025526	153	0	2	2	0	293	CatchingUp { since: Instant { t: 4612751072.960347703s } }	host cells:6233654:1.2176,host recursion:148351680:57.6993	king:154585334:23:742.793
+sections (median/p99/longest ms): lock 0.028/0.084/0.345 upload 0.086/0.141/0.207 compute 0.009/0.015/0.022 draw 0.045/0.082/0.563 submit 0.357/0.597/0.795 after 0.003/0.006/0.025 poll 0.002/0.003/0.091 lock's wait 0.000/0.001/0.001 texture's wait 0.034/16.106/32.566; on the GPU (median/p99 ms): gather 0.048/0.077 light 0.045/0.098 egui 0.726/1.676 last 0.527/1.976
+the longest gap, 33.215 ms, 0.302 s into the measured stretch: before its work 0.006, lock 0.021 (its wait 0.000), upload 0.055, compute 0.006, draw 0.071, texture's wait 32.566, submit 0.341, after 0.005, poll 0.002, the rest 0.143
+ghl-ui: the window lost the focus

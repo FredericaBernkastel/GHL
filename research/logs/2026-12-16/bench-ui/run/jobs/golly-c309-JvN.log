@@ -1,0 +1,3 @@
+=== golly-c309-JvN, try 1 of 3, unix time 1797442753
+c309 JvN: ok; 2^62.0 in 1.32 s
+@result {"status": "ok", "generations": 4611686018427387904, "seconds": 1.3235}

@@ -1,0 +1,118 @@
+=== finish, try 1 of 3, unix time 1797444667
+bench-ui 'run': 357 cases, 357 with Golly's run beside them (60 s, 8192 MB)
+  run-ui-20261216-174515.json: 2026-12-16T17:45:12+06:00; source b550231b8044 + changes (tree 3195f66b095a); 11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz (8 cores, 16 threads); 32 GB DDR4 in 2 modules at 2666 MHz, 2 channels; NVIDIA GeForce RTX 3060; Microsoft Windows 11 Pro
+  run-golly-20261216-155346.json: 2026-12-16T15:53:43+06:00; source c58468f4416e + changes (tree c42570733bbf); 11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz (8 cores, 16 threads); 32 GB DDR4 in 2 modules at 2666 MHz, 2 channels; NVIDIA GeForce RTX 3060; Microsoft Windows 11 Pro
+  run-golly-20261216-161005.json: 2026-12-16T16:10:02+06:00; source 7c3de6c37ae0 + changes (tree 569de2d9aca4); 11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz (8 cores, 16 threads); 32 GB DDR4 in 2 modules at 2666 MHz, 2 channels; NVIDIA GeForce RTX 3060; Microsoft Windows 11 Pro
+  run-golly-20261216-164109.json: 2026-12-16T16:41:07+06:00; source d13bb55214b6 + changes (tree 6296bc54217b); 11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz (8 cores, 16 threads); 32 GB DDR4 in 2 modules at 2666 MHz, 2 channels; NVIDIA GeForce RTX 3060; Microsoft Windows 11 Pro
+  run-golly-20261216-165238.json: 2026-12-16T16:52:36+06:00; source 2b920285e766 + changes (tree 6a093e300e0e); 11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz (8 cores, 16 threads); 32 GB DDR4 in 2 modules at 2666 MHz, 2 channels; NVIDIA GeForce RTX 3060; Microsoft Windows 11 Pro
+  run-golly-20261216-174518.json: 2026-12-16T17:45:15+06:00; source b550231b8044 + changes (tree fa91cd63610b); 11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz (8 cores, 16 threads); 32 GB DDR4 in 2 modules at 2666 MHz, 2 channels; NVIDIA GeForce RTX 3060; Microsoft Windows 11 Pro
+generations in 60 s, the window against Golly: ahead or level in 330 of 357; median ratio 1
+time to the same generations (Golly's / the window's): the window faster in 142 of 346; median 0.72
+
+behind Golly, the furthest first (generations ratio; time ratio at 2^n):
+  c007 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  HashLife   fps    0 still       0 ms                                               B13/S024V          fredkin-neumann.rle
+  c008 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  HashLife   fps    0 still       0 ms                                               B13/S13V           replicator-neumann.rle
+  c009 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  HashLife   fps    0 still       0 ms                                               B135/S0246H        fredkin-hexagonal.rle
+  c010 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  HashLife   fps    0 still       0 ms                                               B135/S135H         replicator-hexagonal.rle
+  c011 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  HashLife   fps    0 still       0 ms                                               B1357/S02468       fredkin.rle
+  c012 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  HashLife   fps    0 still       0 ms                                               B1357/S1357        replicator.rle
+  c225 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  RuleLoader fps    0 still       0 ms                                               Blocks_and_Walls   Omniperiodicity.rle
+  c226 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  RuleLoader fps    0 still       0 ms                                               Blocks_and_Walls   Generic Detector.rle
+  c227 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  RuleLoader fps    0 still       0 ms                                               Blocks_and_Walls   RudimentaryHeadDetector.rle
+  c228 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  RuleLoader fps    0 still       0 ms                                               Blocks_and_Walls   Evade Blocker.rle
+  c299 x0.5       time x-        at 2^-   ui 2^61.00  golly 2^62.00  RuleLoader fps    0 still       0 ms                                               SMOSMOSMOSMOS_Rule smosmosmosmos.rle
+  c162 x0.586     time x1.5      at 2^61  ui 2^61.23  golly 2^62.00  HashLife   fps   29 still    7870 ms  host recursion:60                            B3/S23             metacatacryst.mc
+  c307 x0.587     time x0.777    at 2^36  ui 2^36.23  golly 2^37.00  RuleLoader fps   26 still   15249 ms  host recursion:60                            Turmite_1811811210 FibonacciSpiral.rle
+  c278 x0.593     time x0.59     at 2^27  ui 2^27.25  golly 2^28.00  RuleLoader fps   50 still    2824 ms  host cells:38,host recursion:22              WWEJ3              WWEJ3HaymanizerReplicator7.rle
+  c167 x0.75      time x0.368    at 2^61  ui 2^61.58  golly 2^62.00  HashLife   fps   25 still   19130 ms  host recursion:60                            B3/S23             puffer-2c5.rle
+  c040 x0.757     time x0.927    at 2^34  ui 2^34.60  golly 2^35.00  HashLife   fps   28 still   11784 ms  host recursion:60                            B3/S23             traffic-lights-extruder.rle
+  c279 x0.836     time x0.903    at 2^31  ui 2^31.74  golly 2^32.00  RuleLoader fps   30 still   15795 ms  host recursion:60                            WWEJ3              WWEJ3HaymanizerReplicator1.rle
+  c118 x0.869     time x0.937    at 2^30  ui 2^30.80  golly 2^31.00  HashLife   fps   48 still    3972 ms  host cells:37,host recursion:23              B3/S23             p103079214841.rle
+  c186 x0.875     time x1.56     at 2^61  ui 2^61.81  golly 2^62.00  HashLife   fps   27 still    3854 ms  host recursion:60                            B3/S23             hashlife-oddity2.mc
+  c028 x0.94      time x1.27     at 2^26  ui 2^26.91  golly 2^27.00  HashLife   fps   30 still   17533 ms  host recursion:60                            B3/S23             linear-propagator-p237228340.mc.gz
+  c336 x0.958     time x1.04     at 2^28  ui 2^28.94  golly 2^29.00  RuleLoader fps   26 still   20283 ms  host recursion:60                            Hutton32b          Segmented ROM prototype.rle
+  c079 x0.969     time x0.386    at 2^61  ui 2^61.95  golly 2^62.00  HashLife   fps   27 still    2549 ms  host recursion:60                            B3/S23             pi-blink-breeder2.rle
+  c122 x0.984     time x0.715    at 2^61  ui 2^61.98  golly 2^62.00  HashLife   fps   27 still    1336 ms  host recursion:60                            B3/S23             ruler.mc
+  c093 x0.992     time x0.138    at 2^61  ui 2^61.99  golly 2^62.00  HashLife   fps   26 still    2086 ms  host recursion:60                            B3/S23             p100-H-channel-breeder.rle
+  c173 x0.998     time x1.77     at 2^61  ui 2^62.00  golly 2^62.00  HashLife   fps   43 still     517 ms  host recursion:60                            B3/S23             gotts-dots.mc
+  c213 x0.999     time x0.695    at 2^61  ui 2^62.00  golly 2^62.00  HashLife   fps   25 still    1414 ms  host recursion:60                            B368/S245          breeder2.rle
+  c345 x0.999     time x0.966    at 2^19  ui 2^20.00  golly 2^20.00  JvN        fps   37 still   13923 ms  host recursion:60                            JvN29              small-JvN-self-replicator.rle
+
+per rule (cases, behind, median ratio):
+  B13/S024V                                     1  1 0.5
+  B13/S13V                                      1  1 0.5
+  B135/S0246H                                   1  1 0.5
+  B135/S135H                                    1  1 0.5
+  B1357/S02468                                  1  1 0.5
+  B1357/S1357                                   1  1 0.5
+  Blocks_and_Walls                              5  4 0.5
+  SMOSMOSMOSMOS_Rule                            1  1 0.5
+  Turmite_181181121010                          1  1 0.587
+  B2/S23V                                       1  0 1
+  B3/S23                                       187 10 1
+  B34/S34                                       1  0 1
+  B34568/S15678                                 1  0 1
+  B3457/S4568                                   1  0 1
+  B36/S23                                       2  0 1
+  B3678/S34678                                  1  0 1
+  B368/S245                                     3  1 1
+  B37/S23                                       1  0 1
+  B38/S23                                       1  0 1
+  Banks-I                                       2  0 1
+  Banks-IV                                      2  0 1
+  Byl-Loop                                      1  0 1
+  Chou-Reggia-1                                 1  0 1
+  Chou-Reggia-2                                 1  0 1
+  Codd                                         17  0 1
+  Devore                                        4  0 1
+  Langtons-Loops                                1  0 1
+  LifeHistory                                   2  0 1
+  Perrier                                       2  0 1
+  Tempesti                                      1  0 1
+  Worm-1040512                                  1  0 1
+  WWEJ3                                        17  2 1
+  AbsoluteTurmite_0S11W11E21S21W00N0            1  0 1
+  Langtons-Ant                                  2  0 1
+  SoManyShips2                                  1  0 1
+  Turmite_1202822111121111812a0281282           1  0 1
+  Turmite_121181121020                          1  0 1
+  Hutton32                                     17  0 1
+  Hutton32b                                    14  1 1
+  JvN29                                        10  1 1
+  Banks-III                                     2  0 1.11
+  WireWorld                                     1  0 1.15
+  Worm-1042020                                  1  0 1.15
+  AbsoluteTurmite_1N10S11S30N21W01N11S20E1      1  0 1.2
+  Banks-II                                      1  0 1.25
+  Worm-1252121                                  1  0 1.25
+  Nobili32                                      8  0 1.27
+  WireWorldMarked                               1  0 1.35
+  B0124/S025                                    1  0 1.4
+  Turmite_611000000000000000000126000000000000  1  0 1.43
+  Worm-1525115                                  1  0 1.57
+  Worm-1042015                                  1  0 1.61
+  B345/S5                                       1  0 1.76
+  B36/S245                                      1  0 2.23
+  TriRep                                        1  0 2.3
+  B3578/S23                                     2  0 2.71
+  SDSR-Loop                                     1  0 2.82
+  Evoloop                                       1  0 2.91
+  LifeOnTheSlope                                1  0 4.5
+  B3/S45678                                     1  0 4.64
+  Ed-rep                                        1  0 4.67
+  AbsoluteTurmite_0N21S10E00S01W11N2            1  0 6.78
+  Circle                                        1  0 8.34
+  LifeOnTheEdge                                 1  0 10.9
+  TriTurmite_120010                             2  0 11.8
+  Turmite_180121020081                          1  0 22.3
+  LangtonsAnt_LLRR                              1  0 41.9
+  Evoloop-finite                                1  0 50.6
+  B013468/S023                                  1  0 912
+  HPP                                           2  0 2.21e+03
+  B017/S01                                      1  0 3.99e+04
+  B026/S1                                       1  0 1.12e+07
+  Codd2                                         1  0 2.68e+08
+  B013568/S01                                   1  0 3.44e+10
+  B02346/S023                                   1  0 8.8e+12
+
+the figure could not be drawn (figure.err): AssertionError: c007: bgolly reached the end of the count and GHL-UI did not

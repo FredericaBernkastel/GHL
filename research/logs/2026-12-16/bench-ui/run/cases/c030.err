@@ -1,0 +1,75 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797422305.653320	0	7-in-a-row-Cordership-V-gun.rle	B3/S23	1920x1080	2^2 cells a pixel	2325x2210
+ghl-ui: bench-milestone	0	0.0554
+ghl-ui: bench-milestone	1	0.0554
+ghl-ui: bench-milestone	2	0.0554
+ghl-ui: bench-milestone	3	0.0554
+ghl-ui: bench-milestone	4	0.0554
+ghl-ui: bench-milestone	5	0.0554
+ghl-ui: bench-milestone	6	0.0554
+ghl-ui: bench-milestone	7	0.0554
+ghl-ui: bench-milestone	8	0.0554
+ghl-ui: bench-milestone	9	0.0554
+ghl-ui: bench-milestone	10	0.0554
+ghl-ui: bench-milestone	11	0.1335
+ghl-ui: bench-milestone	12	0.2454
+ghl-ui: bench-milestone	13	0.2454
+ghl-ui: bench-milestone	14	0.2454
+ghl-ui: bench-milestone	15	0.2566
+ghl-ui: bench-milestone	16	0.3433
+ghl-ui: bench-milestone	17	0.4499
+ghl-ui: bench-milestone	18	0.4499
+ghl-ui: bench-milestone	19	0.4499
+ghl-ui: bench-milestone	20	0.4499
+ghl-ui: bench-milestone	21	0.4499
+ghl-ui: bench-milestone	22	0.4499
+ghl-ui: bench-milestone	23	0.4499
+ghl-ui: bench-milestone	24	0.4499
+ghl-ui: bench-milestone	25	0.4499
+ghl-ui: bench-milestone	26	0.4499
+ghl-ui: bench-milestone	27	0.4499
+ghl-ui: bench-milestone	28	0.4499
+ghl-ui: bench-milestone	29	0.4499
+ghl-ui: bench-milestone	30	0.4499
+ghl-ui: bench-milestone	31	0.4499
+ghl-ui: bench-milestone	32	0.4499
+ghl-ui: bench-milestone	33	0.4499
+ghl-ui: bench-milestone	34	0.4499
+ghl-ui: bench-milestone	35	0.4499
+ghl-ui: bench-milestone	36	0.4499
+ghl-ui: bench-milestone	37	0.4499
+ghl-ui: bench-milestone	38	0.4499
+ghl-ui: bench-milestone	39	0.4499
+ghl-ui: bench-milestone	40	0.4499
+ghl-ui: bench-milestone	41	0.4499
+ghl-ui: bench-milestone	42	0.4499
+ghl-ui: bench-milestone	43	0.4499
+ghl-ui: bench-milestone	44	0.4499
+ghl-ui: bench-milestone	45	0.4499
+ghl-ui: bench-milestone	46	0.4499
+ghl-ui: bench-milestone	47	0.4499
+ghl-ui: bench-milestone	48	0.4499
+ghl-ui: bench-milestone	49	0.4499
+ghl-ui: bench-milestone	50	0.4499
+ghl-ui: bench-milestone	51	0.4499
+ghl-ui: bench-milestone	52	0.4499
+ghl-ui: bench-milestone	53	0.4499
+ghl-ui: bench-milestone	54	0.4673
+ghl-ui: bench-milestone	55	0.4673
+ghl-ui: bench-milestone	56	0.4673
+ghl-ui: bench-milestone	57	0.4673
+ghl-ui: bench-milestone	58	0.4673
+ghl-ui: bench-milestone	59	0.4673
+ghl-ui: bench-milestone	60	0.4673
+ghl-ui: bench-milestone	61	0.5211
+ghl-ui: bench-second	1.0002	2305843009213721183	60	56.030	111.965	host cells	2^2 cells a pixel	◝ racing host recursion · 0 s	217.0
+ghl-ui: bench-gauges	1.0635	2305843009213725423	6.1605e4	host cells	host cells	4240	66.113	4,4,1,2,1,0	ready 0.027	35375	187380900	553984	0	0	0	0	2802369	261793	0	0	0	0	26	Racing { since: Instant { t: 4612733073.861497203s }, stayed_with: HostCells, challengers: [Host] }	host recursion:2305843009213603280:0.3687,shared-tile kernel:88296:0.2661,host cells:38079:0.5984	challenger:2305843009213734479:16:6.522
+ghl-ui: bench-milestone	62	1.2999
+ghl-ui: bench-end	1.2999	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.033/0.135/0.185 upload 0.195/0.335/0.460 compute 0.312/0.598/0.621 draw 0.079/0.116/0.622 submit 0.361/0.874/0.956 after 0.005/0.009/0.032 poll 0.002/0.096/0.121 lock's wait 0.000/0.000/0.000 texture's wait 15.415/19.350/54.258; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.147/0.156 egui 0.065/0.065 last 0.034/0.036
+the longest gap, 56.029 ms, 0.755 s into the measured stretch: before its work 3.518, lock 0.015 (its wait 0.000), upload 0.067, compute 0.006, draw 0.091, texture's wait 9.932, submit 0.734, after 0.005, poll 0.044, the rest 41.616
+ghl-ui: the window lost the focus

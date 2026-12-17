@@ -1,0 +1,4 @@
+=== ui-c265, try 1 of 3, unix time 1797439914
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c265: ok; 2^62.0 in 3.0 s; 26 fps; against bgolly x1
+@result {"status": "ok", "generations": 4611686018427387904, "seconds": 2.9736, "fps": "26", "ratio": "1", "golly_generations": 4611686018427387904, "display": [], "point": {"ui": 4611686018427387904, "go": 4611686018427387904, "kind": "table", "engine": "recursion", "capped": true, "golly_capped": true, "t_ui": 1.7408, "t_go": 3.41}}

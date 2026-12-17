@@ -1,0 +1,120 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the surface took its configuration at try 3 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797435323.298450	0	catacryst.mc	B3/S23	1920x1080	2^2 cells a pixel	2555x1772
+ghl-ui: bench-milestone	0	0.1032
+ghl-ui: bench-milestone	1	0.1032
+ghl-ui: bench-milestone	2	0.1032
+ghl-ui: bench-milestone	3	0.1032
+ghl-ui: bench-milestone	4	0.1032
+ghl-ui: bench-milestone	5	0.1032
+ghl-ui: bench-milestone	6	0.1032
+ghl-ui: bench-milestone	7	0.1032
+ghl-ui: bench-milestone	8	0.1032
+ghl-ui: bench-milestone	9	0.1032
+ghl-ui: bench-milestone	10	0.1032
+ghl-ui: bench-milestone	11	0.1032
+ghl-ui: bench-milestone	12	0.1032
+ghl-ui: bench-milestone	13	0.1032
+ghl-ui: bench-milestone	14	0.1715
+ghl-ui: bench-milestone	15	0.1715
+ghl-ui: bench-milestone	16	0.1715
+ghl-ui: bench-milestone	17	0.1715
+ghl-ui: bench-milestone	18	0.2502
+ghl-ui: bench-milestone	19	0.2502
+ghl-ui: bench-milestone	20	0.2502
+ghl-ui: bench-milestone	21	0.2502
+ghl-ui: bench-milestone	22	0.3335
+ghl-ui: bench-milestone	23	0.4001
+ghl-ui: bench-milestone	24	0.4668
+ghl-ui: bench-milestone	25	0.4668
+ghl-ui: bench-milestone	26	0.5334
+ghl-ui: bench-milestone	27	0.6167
+ghl-ui: bench-milestone	28	0.6167
+ghl-ui: bench-milestone	29	0.7060
+ghl-ui: bench-milestone	30	0.7060
+ghl-ui: bench-milestone	31	0.8078
+ghl-ui: bench-milestone	32	0.8078
+ghl-ui: bench-milestone	33	0.9118
+ghl-ui: bench-milestone	34	0.9118
+ghl-ui: bench-gauges	1.0150	22934164578	4.9978e10	host recursion	host recursion	17179869184	36.142	3,3,0,2,1,0	ready 0.239	153277046	228826208	8863744	0	0	0	0	3871826	18136	0	0	0	0	14	-	host cells:17506:0.1422,host recursion:91653623808:0.7909	-
+ghl-ui: bench-milestone	35	1.0178
+ghl-ui: bench-milestone	36	1.0178
+ghl-ui: bench-second	1.0178	91653641314	55	17.325	105.978	host recursion	2^2 cells a pixel	catacryst.mc	423.2
+ghl-ui: bench-milestone	37	1.1227
+ghl-ui: bench-milestone	38	1.1227
+ghl-ui: bench-milestone	39	1.2260
+ghl-ui: bench-milestone	40	1.2260
+ghl-ui: bench-milestone	41	1.3281
+ghl-ui: bench-milestone	42	1.3281
+ghl-ui: bench-milestone	43	1.4306
+ghl-ui: bench-milestone	44	1.4306
+ghl-ui: bench-milestone	45	1.5337
+ghl-ui: bench-milestone	46	1.5337
+ghl-ui: bench-milestone	47	1.6376
+ghl-ui: bench-milestone	48	1.6376
+ghl-ui: bench-milestone	49	1.7406
+ghl-ui: bench-milestone	50	1.7406
+ghl-ui: bench-milestone	51	1.8449
+ghl-ui: bench-milestone	52	1.8449
+ghl-ui: bench-milestone	53	1.9516
+ghl-ui: bench-milestone	54	1.9516
+ghl-ui: bench-second	2.0092	24019198040314978	49	14.860	106.711	host recursion	2^2 cells a pixel	catacryst.mc	871.4
+ghl-ui: bench-gauges	2.0165	24019198040314978	5.7254e16	host recursion	host recursion	18014398509481984	39.565	3,3,0,2,1,0	ready 0.239	153277046	455318624	8863744	0	0	0	0	8249878	18136	0	0	0	0	24	-	host cells:17506:0.1422,host recursion:24019198040297472:1.6985	king:24019198040314978:56:65.966
+ghl-ui: bench-milestone	55	2.0566
+ghl-ui: bench-milestone	56	2.0566
+ghl-ui: bench-milestone	57	2.1646
+ghl-ui: bench-milestone	58	2.1646
+ghl-ui: bench-milestone	59	2.2806
+ghl-ui: bench-milestone	60	2.2806
+ghl-ui: bench-gauges	3.0085	2305843007451796578	5.9823e12	host recursion	host recursion	1073741824	8.534	3,3,0,2,1,2	ready 0.239	2658626097489877660217569057924	803547744	8863744	0	0	0	0	11206716	18136	0	0	0	0	34	-	host cells:17506:0.1422,host recursion:2305843008525520896:2.6932	-
+ghl-ui: bench-second	3.0096	2305843007451796578	54	19.342	138.446	host recursion	2^2 cells a pixel	catacryst.mc	672.3
+ghl-ui: bench-second	4.0026	2305843009213535330	40	18.505	227.921	host recursion	2^2 cells a pixel	catacryst.mc	787.3
+ghl-ui: bench-gauges	4.0292	2305843009213535330	2.6333e7	host recursion	host recursion	131072	29.674	3,3,0,2,1,2	ready 0.239	2658626143451342952180226016525	938134112	8863744	0	0	0	0	12850396	18136	0	0	0	0	41	-	host cells:17506:0.1422,host recursion:2305843009213517824:3.5580	king:2305843009213535330:18:130.589
+ghl-ui: bench-milestone	61	4.0520
+ghl-ui: bench-second	5.0142	2305843009213863138	39	19.765	311.533	host recursion	2^2 cells a pixel	catacryst.mc	846.5
+ghl-ui: bench-gauges	5.0423	2305843009213863138	4.1917e4	host recursion	host recursion	128	8.951	3,3,0,2,1,4	ready 0.239	2658626143645689934573849637009	1072363616	8863744	0	0	0	0	14867396	18136	0	0	0	0	46	-	host cells:17506:0.1422,host recursion:2305843009213845632:4.5564	king:2305843009213863138:7:130.782
+ghl-ui: bench-second	6.0068	2305843009213885042	38	18.582	195.285	host recursion	2^2 cells a pixel	catacryst.mc	816.3
+ghl-ui: bench-gauges	6.0271	2305843009213885042	5.4194e4	host recursion	host recursion	16384	62.453	3,3,0,2,1,4	ready 0.239	2658626143645841687202768300213	1292040288	8863744	0	0	0	0	17585561	18136	0	0	0	0	52	-	host cells:17506:0.1422,host recursion:2305843009213867536:5.5904	king:2305843009213885042:16:65.810
+ghl-ui: bench-second	7.0192	2305843009236232818	36	20.374	227.350	host recursion	2^2 cells a pixel	catacryst.mc	824.5
+ghl-ui: bench-gauges	7.0583	2305843009236232818	4.9470e7	host recursion	host recursion	16777216	28.063	3,3,0,2,1,4	ready 0.239	2658626143645841687202768300213	1571536992	8863744	0	0	0	0	20500936	18136	0	0	0	0	57	-	host cells:17506:0.1422,host recursion:2305843009236215312:6.6115	king:2305843009236232818:26:66.858
+ghl-ui: bench-gauges	8.0407	2305843014940486258	1.1595e10	host recursion	host recursion	4294967296	26.506	3,3,0,2,1,4	ready 0.239	2658626144471187480771391987411	2175549536	8863744	0	0	0	0	23286847	18136	0	0	0	0	61	-	host cells:17506:0.1422,host recursion:2305843014940468752:7.5149	king:2305843014940486258:34:132.328
+ghl-ui: bench-second	8.0422	2305843014940486258	35	16.836	237.370	host recursion	2^2 cells a pixel	◞ catching up on new content · 0.0 s	897.8
+ghl-ui: bench-second	9.0024	2305848873275878002	35	16.042	213.375	host recursion	2^2 cells a pixel	catacryst.mc	841.9
+ghl-ui: bench-gauges	9.0259	2305848873275878002	1.4590e13	host recursion	host recursion	4398046511104	53.066	3,3,0,2,1,6	ready 0.239	2658626144471187480771391987411	2209923168	8863744	0	0	0	0	26279643	18136	0	0	0	0	66	-	host cells:17506:0.1422,host recursion:2305848873275860496:8.4892	king:2305848873275878002:44:131.816
+ghl-ui: bench-second	10.0024	2329862207226505842	39	19.817	202.328	host recursion	2^2 cells a pixel	catacryst.mc	816.7
+ghl-ui: bench-gauges	10.0413	2329862207226505842	4.8006e16	host recursion	host recursion	18014398509481984	48.280	3,3,0,2,1,6	ready 0.239	2662089023309698847015408917711	2106777696	8863744	0	0	0	0	29066087	18136	0	0	0	0	72	-	host cells:17506:0.1422,host recursion:2329862207226488336:9.5510	king:2329862207226505842:56:66.320
+ghl-ui: bench-gauges	11.0015	3458764510957398642	3.3902e11	host recursion	host recursion	4294967296	63.625	3,3,0,2,1,6	ready 0.239	3618685584406291912638083562524	2358470240	8863744	0	0	0	0	31516417	18136	0	0	0	0	81	-	host cells:17506:0.1422,host recursion:3458764513104864784:10.5527	-
+ghl-ui: bench-second	11.0029	3458764513104882290	46	21.596	229.364	host recursion	2^2 cells a pixel	catacryst.mc	664.1
+ghl-ui: bench-second	12.0024	3458764513818962546	41	16.678	199.005	host recursion	2^2 cells a pixel	catacryst.mc	806.9
+ghl-ui: bench-gauges	12.0509	3458764513818962546	6.1267e7	host recursion	host recursion	1048576	64.837	3,3,0,2,1,6	ready 0.239	5981908823046278501124331875112	2660796000	8863744	0	0	0	0	33450663	18136	0	0	0	0	89	-	host cells:17506:0.1422,host recursion:3458764513818945040:11.5117	king:3458764513818962546:20:65.982
+ghl-ui: bench-second	13.0057	3458764513820699250	36	16.796	232.368	host recursion	2^2 cells a pixel	◞ catching up on new content · 0.0 s	815.0
+ghl-ui: bench-gauges	13.0360	3458764513820699250	3.3899e5	host recursion	host recursion	32768	35.773	3,3,0,2,1,6	ready 0.239	5981908823046278501124331875112	2905638496	8863744	0	0	0	0	35424008	18136	0	0	0	0	94	CatchingUp { since: Instant { t: 4612746103.755268203s } }	host cells:17506:0.1422,host recursion:3458764513820681744:12.2906	king:3458764513820699250:10:159.672
+ghl-ui: bench-second	14.0021	3458764513820702066	34	20.277	358.698	host recursion	2^2 cells a pixel	catacryst.mc	856.9
+ghl-ui: bench-gauges	14.0070	3458764513820702066	5.0840e2	host recursion	host recursion	128	10.767	3,3,0,2,1,6	ready 0.239	5981908823046278501124331875112	3069349472	8863744	0	0	0	0	37453209	18136	0	0	0	0	99	-	host cells:17506:0.1422,host recursion:3458764513820684560:13.3821	king:3458764513820702066:8:132.335
+ghl-ui: bench-second	15.0052	3458764513821051506	37	15.424	201.630	host recursion	2^2 cells a pixel	catacryst.mc	870.6
+ghl-ui: bench-gauges	15.0620	3458764513821051506	8.6113e5	host recursion	host recursion	262144	61.494	3,3,0,2,1,6	ready 0.239	5981908823201305246971069671908	3228733024	8863744	0	0	0	0	40110976	18136	0	0	0	0	105	-	host cells:17506:0.1422,host recursion:3458764513821034000:14.4873	king:3458764513821051506:20:65.437
+ghl-ui: bench-second	16.0033	3458764513910180466	30	21.023	276.824	host recursion	2^2 cells a pixel	catacryst.mc	858.7
+ghl-ui: bench-gauges	16.0067	3458764513910180466	1.7488e8	host recursion	host recursion	67108864	13.136	3,3,0,2,1,6	ready 0.239	5981908823201305246971069671908	3350367840	8863744	0	0	0	0	42378649	18136	0	0	0	0	109	-	host cells:17506:0.1422,host recursion:3458764513910162960:15.3569	king:3458764513910180466:28:132.607
+ghl-ui: bench-gauges	17.0333	3458764536727194226	4.3911e10	host recursion	host recursion	17179869184	51.171	3,3,0,2,1,8	ready 0.239	5981908823201305246971069671908	3885141600	8863744	0	0	0	0	45109857	18136	0	0	0	0	113	CatchingUp { since: Instant { t: 4612746107.713824703s } }	host cells:17506:0.1422,host recursion:3458764536727176720:16.3094	king:3458764536727194226:36:198.336
+ghl-ui: bench-second	17.0420	3458764536727194226	38	19.342	249.766	host recursion	2^2 cells a pixel	◞ catching up on new content · 0.1 s	918.3
+ghl-ui: bench-second	18.0038	3458787970068761202	35	20.832	227.302	host recursion	2^2 cells a pixel	catacryst.mc	776.9
+ghl-ui: bench-gauges	18.0237	3458787970068761202	5.4865e13	host recursion	host recursion	17592186044416	63.437	3,3,0,2,1,8	ready 0.239	5981989958307161790013066214207	3952250464	8863744	0	0	0	0	48004754	18136	0	0	0	0	118	-	host cells:17506:0.1422,host recursion:3458787970068743696:17.3473	king:3458787970068761202:46:133.179
+ghl-ui: bench-second	19.0083	3482783711833344626	37	21.538	274.193	host recursion	2^2 cells a pixel	catacryst.mc	854.1
+ghl-ui: bench-gauges	19.0314	3482783711833344626	4.5460e16	host recursion	host recursion	18014398509481984	11.841	3,3,0,2,1,8	ready 0.239	5981989958307161790013066214207	3884256864	8863744	0	0	0	0	50288869	18136	0	0	0	0	123	-	host cells:17506:0.1422,host recursion:3482783711833327120:18.4096	king:3482783711833344626:56:65.416
+ghl-ui: bench-second	20.0028	4611686011269270130	45	19.757	147.260	host recursion	2^2 cells a pixel	catacryst.mc	776.7
+ghl-ui: bench-gauges	20.0433	4611686011269270130	3.8564e11	host recursion	host recursion	4294967296	5.847	3,3,0,2,1,8	ready 0.239	10634503729423221367481116146188	3875999328	8863744	0	0	0	0	52390265	18136	0	0	0	0	132	-	host cells:17506:0.1422,host recursion:4611686011269252624:19.3901	king:4611686011269270130:32:65.911
+ghl-ui: bench-second	21.0068	4611686018424752754	45	16.964	200.611	host recursion	2^2 cells a pixel	catacryst.mc	786.7
+ghl-ui: bench-gauges	21.0285	4611686018424752754	1.1812e8	host recursion	host recursion	8388608	1.032	3,3,0,2,1,8	ready 0.239	10634504574371358070088995464086	3850866272	8863744	0	0	0	0	54387253	18136	0	0	0	0	140	-	host cells:17506:0.1422,host recursion:4611686018424735248:20.3427	king:4611686018424752754:21:64.929
+ghl-ui: bench-gauges	22.0035	4611686018427384434	2.1710e4	host recursion	host recursion	2048	3.889	3,3,0,2,1,8	ready 0.239	10634504574371358070088995464086	3889283168	8863744	0	0	0	0	55901972	18136	0	0	0	0	145	-	host cells:17506:0.1422,host recursion:4611686018427366928:21.2987	king:4611686018427384434:11:65.365
+ghl-ui: bench-second	22.0697	4611686018427386482	37	18.193	272.053	host recursion	2^2 cells a pixel	catacryst.mc	901.9
+ghl-ui: bench-second	23.0028	4611686018427387890	28	14.002	295.588	host recursion	2^2 cells a pixel	catacryst.mc	849.6
+ghl-ui: bench-gauges	23.3259	4611686018427387890	7.5990e2	host recursion	host recursion	256	9.054	3,3,0,2,1,8	ready 0.239	10634504574371358070088995464086	4011450804	8863744	0	0	0	0	59060108	18373	0	0	0	0	149	-	host cells:17506:0.1422,host recursion:4611686018427370398:22.6718	-
+ghl-ui: bench-milestone	62	23.3291
+ghl-ui: bench-end	23.3291	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.023/0.086/0.183 upload 0.178/0.241/0.316 compute 0.352/1.014/1.205 draw 0.046/0.109/0.589 submit 0.326/0.487/0.774 after 0.003/0.007/0.024 poll 0.001/0.003/0.061 lock's wait 0.000/0.000/0.001 texture's wait 0.038/18.138/32.652; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.899/2.782 egui 0.682/2.184 last 0.367/0.643
+the longest gap, 33.265 ms, 0.294 s into the measured stretch: before its work 0.007, lock 0.033 (its wait 0.000), upload 0.060, compute 0.007, draw 0.072, texture's wait 32.601, submit 0.357, after 0.005, poll 0.002, the rest 0.122
+ghl-ui: the window lost the focus

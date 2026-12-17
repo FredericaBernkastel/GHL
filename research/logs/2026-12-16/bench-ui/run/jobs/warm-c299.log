@@ -1,0 +1,3 @@
+=== warm-c299, try 1 of 3, unix time 1797442160
+SMOSMOSMOSMOS_Rule: no gauges after 1.1 s
+@result {"status": "ok", "state": "no gauges", "seconds": 1.08}

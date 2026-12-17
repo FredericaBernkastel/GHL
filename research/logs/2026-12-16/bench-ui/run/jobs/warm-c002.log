@@ -1,0 +1,3 @@
+=== warm-c002, try 1 of 3, unix time 1797421583
+B013468/S023: ready 0.039 after 2.1 s
+@result {"status": "ok", "state": "ready 0.039", "seconds": 2.07}

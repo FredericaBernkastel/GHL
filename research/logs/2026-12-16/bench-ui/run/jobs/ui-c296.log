@@ -1,0 +1,4 @@
+=== ui-c296, try 1 of 3, unix time 1797441905
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c296: ok; 2^29.4 in 60.0 s; 60 fps; against bgolly x41.9
+@result {"status": "ok", "generations": 702769761, "seconds": 60.003, "fps": "60", "ratio": "41.9", "golly_generations": 16777216, "display": [], "point": {"ui": 702769761, "go": 16777216, "kind": "tree", "engine": "events", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

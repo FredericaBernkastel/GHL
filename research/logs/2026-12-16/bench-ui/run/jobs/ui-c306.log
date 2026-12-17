@@ -1,0 +1,4 @@
+=== ui-c306, try 1 of 3, unix time 1797442499
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c306: ok; 2^29.5 in 60.0 s; 60 fps; against bgolly x22.3
+@result {"status": "ok", "generations": 749746821, "seconds": 60.003, "fps": "60", "ratio": "22.3", "golly_generations": 33554432, "display": [], "point": {"ui": 749746821, "go": 33554432, "kind": "tree", "engine": "events", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

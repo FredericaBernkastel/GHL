@@ -1,0 +1,83 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1797422059.503476	0	metapixel-p216-gun.mc	B3/S23	1920x1080	2^9 cells a pixel	290816x243712
+ghl-ui: bench-milestone	0	0.0501
+ghl-ui: bench-milestone	1	0.0501
+ghl-ui: bench-milestone	2	0.0501
+ghl-ui: bench-milestone	3	0.0501
+ghl-ui: bench-milestone	4	0.0501
+ghl-ui: bench-milestone	5	0.0501
+ghl-ui: bench-milestone	6	0.0501
+ghl-ui: bench-milestone	7	0.0501
+ghl-ui: bench-milestone	8	0.0501
+ghl-ui: bench-milestone	9	0.1631
+ghl-ui: bench-milestone	10	0.1631
+ghl-ui: bench-milestone	11	0.1631
+ghl-ui: bench-milestone	12	0.1631
+ghl-ui: bench-milestone	13	0.1631
+ghl-ui: bench-milestone	14	0.1631
+ghl-ui: bench-milestone	15	0.1631
+ghl-ui: bench-milestone	16	0.2321
+ghl-ui: bench-milestone	17	0.3015
+ghl-ui: bench-milestone	18	0.3707
+ghl-ui: bench-milestone	19	0.5169
+ghl-ui: bench-milestone	20	0.8323
+ghl-ui: bench-second	1.0001	1604544	59	17.326	165.471	host recursion	2^9 cells a pixel	metapixel-p216-gun.mc	428.3
+ghl-ui: bench-gauges	1.0252	1604544	2.0484e6	host recursion	host recursion	172032	54.885	0,0,0,0,0,2	ready 0.032	121736812	243169052	0	0	0	0	0	3216384	32591	0	0	0	0	15	-	host recursion:1825728:0.8676	-
+ghl-ui: bench-milestone	21	1.1091
+ghl-ui: bench-milestone	22	1.4725
+ghl-ui: bench-gauges	2.0025	8252352	8.3461e6	host recursion	host recursion	417792	55.432	0,0,0,0,0,2	ready 0.032	119678462	502905628	0	0	0	0	0	5440088	32591	0	0	0	0	25	-	host recursion:8760256:1.7341	-
+ghl-ui: bench-milestone	23	2.0037
+ghl-ui: bench-second	2.0037	8760256	52	16.819	253.277	host recursion	2^9 cells a pixel	metapixel-p216-gun.mc	558.3
+ghl-ui: bench-milestone	24	2.7154
+ghl-ui: bench-milestone	25	2.8716
+ghl-ui: bench-milestone	26	2.9379
+ghl-ui: bench-gauges	3.0009	101088192	2.2256e8	host recursion	host recursion	67108864	63.853	0,0,0,0,0,4	ready 0.032	121963124	512186140	0	0	0	0	0	7458841	32591	0	0	0	0	35	-	host recursion:369523648:2.6043	-
+ghl-ui: bench-second	3.0086	101088192	51	16.805	174.747	host recursion	2^9 cells a pixel	metapixel-p216-gun.mc	572.8
+ghl-ui: bench-milestone	27	3.0602
+ghl-ui: bench-milestone	28	3.0602
+ghl-ui: bench-milestone	29	3.0602
+ghl-ui: bench-milestone	30	3.0602
+ghl-ui: bench-milestone	31	3.0602
+ghl-ui: bench-milestone	32	3.0602
+ghl-ui: bench-milestone	33	3.0602
+ghl-ui: bench-milestone	34	3.0602
+ghl-ui: bench-milestone	35	3.0602
+ghl-ui: bench-milestone	36	3.0602
+ghl-ui: bench-milestone	37	3.0602
+ghl-ui: bench-milestone	38	3.0602
+ghl-ui: bench-milestone	39	3.0602
+ghl-ui: bench-milestone	40	3.0602
+ghl-ui: bench-milestone	41	3.0602
+ghl-ui: bench-milestone	42	3.0602
+ghl-ui: bench-milestone	43	3.0602
+ghl-ui: bench-milestone	44	3.0602
+ghl-ui: bench-milestone	45	3.0602
+ghl-ui: bench-milestone	46	3.0602
+ghl-ui: bench-milestone	47	3.0602
+ghl-ui: bench-milestone	48	3.0602
+ghl-ui: bench-milestone	49	3.0602
+ghl-ui: bench-milestone	50	3.0602
+ghl-ui: bench-milestone	51	3.0602
+ghl-ui: bench-milestone	52	3.0602
+ghl-ui: bench-milestone	53	3.0602
+ghl-ui: bench-milestone	54	3.0602
+ghl-ui: bench-milestone	55	3.0602
+ghl-ui: bench-milestone	56	3.0602
+ghl-ui: bench-milestone	57	3.0602
+ghl-ui: bench-milestone	58	3.0602
+ghl-ui: bench-milestone	59	3.0602
+ghl-ui: bench-milestone	60	3.0602
+ghl-ui: bench-gauges	4.0286	2305843009213403136	1.8400e18	host recursion	host recursion	2305843008843879488	55.663	0,0,0,0,0,4	ready 0.032	119625444	560155932	0	0	0	0	0	8209734	32591	0	0	0	0	36	CatchingUp { since: Instant { t: 4612732830.062037103s } }	host recursion:2305843009213403136:2.6599	king:2305843009213403136:59:919.235
+ghl-ui: bench-second	4.0340	2305843009213403136	25	20.045	973.808	host recursion	2^9 cells a pixel	◞ catching up on new content · 0.8 s	982.0
+ghl-ui: bench-second	5.0245	2305843009213403136	21	1.046	1964.296	host recursion	2^9 cells a pixel	◞ catching up on new content · 1.8 s	973.2
+ghl-ui: bench-gauges	5.0666	2305843009213403136	1.0371e18	host recursion	host recursion	2305843008843879488	55.663	0,0,0,0,0,4	ready 0.032	119625444	560155932	0	0	0	0	0	8209734	32591	0	0	0	0	36	CatchingUp { since: Instant { t: 4612732830.062037203s } }	host recursion:2305843009213403136:2.6599	king:2305843009213403136:59:1957.197
+ghl-ui: bench-milestone	61	5.8535
+ghl-ui: bench-milestone	62	5.9367
+ghl-ui: bench-end	5.9367	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.026/0.079/0.186 upload 0.182/0.273/0.345 compute 0.295/0.704/0.712 draw 0.054/0.125/0.622 submit 0.342/0.693/0.959 after 0.004/0.008/0.030 poll 0.002/0.045/0.080 lock's wait 0.000/0.000/0.001 texture's wait 0.278/16.635/32.643; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.384/1.311 egui 0.293/0.670 last 0.168/0.383
+the longest gap, 33.241 ms, 0.336 s into the measured stretch: before its work 0.005, lock 0.025 (its wait 0.000), upload 0.054, compute 0.006, draw 0.073, texture's wait 32.643, submit 0.297, after 0.005, poll 0.002, the rest 0.130
+ghl-ui: the window lost the focus

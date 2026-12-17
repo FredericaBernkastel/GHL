@@ -1,0 +1,4 @@
+=== ui-c297, try 1 of 3, unix time 1797442031
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c297: ok; 2^14.4 in 60.0 s; 21 fps; against bgolly x10.9
+@result {"status": "ok", "generations": 22372, "seconds": 60.0432, "fps": "21", "ratio": "10.9", "golly_generations": 2048, "display": [], "point": {"ui": 22372, "go": 2048, "kind": "tree", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

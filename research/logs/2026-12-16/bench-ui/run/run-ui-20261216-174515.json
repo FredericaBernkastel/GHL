@@ -1,0 +1,205 @@
+{
+ "kind": "ui",
+ "command": [
+  "C:\\git\\GHL\\research\\tools\\bench_ui.py",
+  "plan",
+  "--label",
+  "run",
+  "--jobs",
+  "2"
+ ],
+ "settings": {
+  "seconds": 60,
+  "memory_mb": 8192,
+  "size": "1920x1080",
+  "display": "\\\\.\\DISPLAY1",
+  "displays": [
+   {
+    "name": "\\\\.\\DISPLAY1",
+    "x": 0,
+    "y": 0,
+    "w": 1920,
+    "h": 1080,
+    "scale": 1.0,
+    "refresh_hz": 60.0,
+    "primary": true
+   },
+   {
+    "name": "\\\\.\\DISPLAY2",
+    "x": 1920,
+    "y": 0,
+    "w": 1920,
+    "h": 1080,
+    "scale": 1.0,
+    "refresh_hz": 60.0,
+    "primary": false
+   }
+  ],
+  "suite": "research\\logs\\2026-12-16\\bench-ui\\run\\suite.tsv",
+  "only": null,
+  "jobs": 2,
+  "force": false,
+  "ui_args": "",
+  "switches": {}
+ },
+ "time": {
+  "unix": 1797421512.667,
+  "local": "2026-12-16T17:45:12+06:00",
+  "utc": "2026-12-16T11:45:12+00:00"
+ },
+ "source": {
+  "commit": "b550231b8044d0ac0f00473150e6779c8b1ff991",
+  "branch": "master",
+  "commit_time": "2026-12-16T17:42:20+06:00",
+  "commit_subject": "bench-ui: runs end where the universe halts, only what the window opens is scheduled, and the figure's tip opened",
+  "commit_tree": "1e9ed6fc1a2b0dad680ce65bc977c78ea9a5e525",
+  "changed_files": 0,
+  "untracked_files": 1,
+  "dirty": true,
+  "working_tree": "3195f66b095af464edce34c0a02b072d196c5bfb",
+  "working_tree_is_commit": false,
+  "changed": [
+   "research/logs/2026-12-16/"
+  ]
+ },
+ "programs": {
+  "ghl-ui": {
+   "path": "C:\\git\\GHL\\ui\\target\\release\\ghl-ui.exe",
+   "bytes": 22362624,
+   "modified": "2026-12-16T17:44:11+06:00",
+   "sha256": "73a446077d248f69786f9e94ece8baf3ee4a18c051bc60245e466f44f3e3bca2"
+  }
+ },
+ "machine": {
+  "python": "3.14.7",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "processor": [
+   {
+    "name": "11th Gen Intel(R) Core(TM) i7-11700 @ 2.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 167 Stepping 1",
+    "socket": "U3E1",
+    "cores": 8,
+    "threads": 16,
+    "max_mhz": 2496,
+    "now_mhz": 2496,
+    "l2_kb": 4096,
+    "l3_kb": 16384
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "Controller0-ChannelA-DIMM0",
+    "bank": "BANK 0",
+    "bytes": 17179869184,
+    "speed_mhz": 2666,
+    "run_mhz": 2666,
+    "millivolts": 1200,
+    "maker": "0x0B2C",
+    "part": "HKED4161CAB1D0H4A1",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   },
+   {
+    "slot": "Controller0-ChannelB-DIMM0",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2666,
+    "run_mhz": 2666,
+    "millivolts": 1200,
+    "maker": "0x0B2C",
+    "part": "HKED4161CAB1D0H4A1",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "Gigabyte Technology Co., Ltd.",
+    "product": "B560M DS3H V2",
+    "version": "x.x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends International, LLC.",
+    "version": "F4",
+    "date": "2021-11-03"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.26200",
+    "build": "26200",
+    "bits": "64-bit",
+    "memory_kb": 33420512
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 3060",
+    "processor": "NVIDIA GeForce RTX 3060",
+    "driver": "32.0.16.1714",
+    "driver_date": "2026-09-17",
+    "width": 1920,
+    "height": 1080,
+    "hz": 60,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 2048,
+    "in_use_mb": 10
+   }
+  ],
+  "memory": {
+   "bytes": 34359738368,
+   "modules": 2,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2666
+   ],
+   "speed_mhz": [
+    2666
+   ],
+   "channels": 2,
+   "channel_names": [
+    "A",
+    "B"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 3060",
+    "driver_version": "617.14",
+    "vbios_version": "94.06.2f.00.d7",
+    "memory.total": "12288 MiB",
+    "pcie.link.gen.current": "1",
+    "pcie.link.gen.max": "4",
+    "pcie.link.width.current": "16",
+    "pcie.link.width.max": "16",
+    "power.limit": "170.00 W",
+    "clocks.max.graphics": "2100 MHz",
+    "clocks.max.memory": "7501 MHz"
+   }
+  ],
+  "power_plan": "Balanced",
+  "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+  "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)"
+ }
+}

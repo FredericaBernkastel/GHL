@@ -1,0 +1,3 @@
+=== golly-c092-HashLife, try 1 of 3, unix time 1797426101
+c092 HashLife: ok; 2^26.0 in 26.70 s
+@result {"status": "ok", "generations": 67108864, "seconds": 26.7031}

@@ -1,0 +1,3 @@
+=== warm-c206, try 1 of 3, unix time 1797438021
+B3578/S23: ready 0.275 after 2.0 s
+@result {"status": "ok", "state": "ready 0.275", "seconds": 1.98}

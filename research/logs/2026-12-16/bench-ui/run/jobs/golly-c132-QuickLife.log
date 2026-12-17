@@ -1,0 +1,3 @@
+=== golly-c132-QuickLife, try 1 of 3, unix time 1797433906
+c132 QuickLife: failed:  -b -q -a QuickLife -s C:\git\GHL\research\out\bench-ui\stage\c132\ -M 8192 -2 -m 4611686018427387904 C:\git\GHL\research\out\bench-ui\stage\c132\jagged.mc | Fatal error: Cannot read macrocell format.; 2^0.0 in 0.00 s
+@result {"status": "failed:  -b -q -a QuickLife -s C:\\git\\GHL\\research\\out\\bench-ui\\stage\\c132\\ -M 8192 -2 -m 4611686018427387904 C:\\git\\GHL\\research\\out\\bench-ui\\stage\\c132\\jagged.mc | Fatal error: Cannot read macrocell format.", "generations": 0, "seconds": 0.0}

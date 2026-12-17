@@ -1,0 +1,3 @@
+=== warm-c350, try 1 of 3, unix time 1797444219
+Nobili32: ready 0.515 after 2.3 s
+@result {"status": "ok", "state": "ready 0.515", "seconds": 2.33}

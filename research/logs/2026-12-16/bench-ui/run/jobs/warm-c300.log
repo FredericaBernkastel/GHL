@@ -1,0 +1,3 @@
+=== warm-c300, try 1 of 3, unix time 1797442163
+SoManyShips2: ready 0.132 after 2.0 s
+@result {"status": "ok", "state": "ready 0.132", "seconds": 1.95}

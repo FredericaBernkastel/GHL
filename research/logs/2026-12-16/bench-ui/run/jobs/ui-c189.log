@@ -1,0 +1,4 @@
+=== ui-c189, try 1 of 3, unix time 1797437140
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c189: ok; 2^24.2 in 60.0 s; 32 fps; against bgolly x4.69
+@result {"status": "ok", "generations": 19659546, "seconds": 60.0028, "fps": "32", "ratio": "4.69", "golly_generations": 4194304, "display": [], "point": {"ui": 19659546, "go": 4194304, "kind": "life-like", "engine": "recursion", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

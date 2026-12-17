@@ -1,0 +1,4 @@
+=== ui-c115, try 1 of 3, unix time 1797427410
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c115: ok; 2^30.3 in 60.0 s; 32 fps; against bgolly x1.25
+@result {"status": "ok", "generations": 1342131155, "seconds": 60.0027, "fps": "32", "ratio": "1.25", "golly_generations": 1073741824, "display": [], "point": {"ui": 1342131155, "go": 1073741824, "kind": "life-like", "engine": "recursion", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

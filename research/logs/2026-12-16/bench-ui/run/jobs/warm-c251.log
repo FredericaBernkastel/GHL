@@ -1,0 +1,3 @@
+=== warm-c251, try 1 of 3, unix time 1797439304
+Devore: ready 0.484 after 2.1 s
+@result {"status": "ok", "state": "ready 0.484", "seconds": 2.13}

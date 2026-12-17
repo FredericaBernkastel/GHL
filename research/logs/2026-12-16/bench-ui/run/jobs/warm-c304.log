@@ -1,0 +1,3 @@
+=== warm-c304, try 1 of 3, unix time 1797442426
+Turmite_1202822111121111812a0281282: no gauges after 1.1 s
+@result {"status": "ok", "state": "no gauges", "seconds": 1.08}

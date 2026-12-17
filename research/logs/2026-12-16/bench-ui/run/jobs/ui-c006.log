@@ -1,0 +1,4 @@
+=== ui-c006, try 1 of 3, unix time 1797421725
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c006: ok; 2^42.4 in 60.0 s; 45 fps; against bgolly x1.12e+07
+@result {"status": "ok", "generations": 5864092394752, "seconds": 60.0031, "fps": "45", "ratio": "1.12e+07", "golly_generations": 524288, "display": [], "point": {"ui": 5864092394752, "go": 524288, "kind": "life-like", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

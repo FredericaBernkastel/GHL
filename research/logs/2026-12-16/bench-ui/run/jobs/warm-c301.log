@@ -1,0 +1,3 @@
+=== warm-c301, try 1 of 3, unix time 1797442233
+TriRep: ready 0.136 after 2.0 s
+@result {"status": "ok", "state": "ready 0.136", "seconds": 2.0}

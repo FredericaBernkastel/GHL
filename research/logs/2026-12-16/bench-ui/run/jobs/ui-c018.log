@@ -1,0 +1,6 @@
+=== ui-c018, try 1 of 3, unix time 1797421986
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+awake: injected input is not counted (in front: 'Windows PowerShell', of higher integrity?): the power requests alone keep the display on
+awake: injected input is counted again
+c018: ok; 2^27.0 in 60.0 s; 33 fps; against bgolly x1.96
+@result {"status": "ok", "generations": 131708736, "seconds": 60.0027, "fps": "33", "ratio": "1.96", "golly_generations": 67108864, "display": [], "point": {"ui": 131708736, "go": 67108864, "kind": "life-like", "engine": "recursion", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

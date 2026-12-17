@@ -1,0 +1,71 @@
+ghl-ui: NVIDIA GeForce RTX 3060 on Vulkan, 1920x1080 px at 1, a frame every 16.667 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl: a thread could not join the multimedia class scheduler's task "Games" (The specified task name is invalid. (os error 1550)); it keeps its priority
+ghl-ui: the frames' thread could not join MMCSS's task "Games" (The specified task name is invalid. (os error 1550)); it stays at the highest priority alone
+ghl-ui: bench-start	1797424549.664328	0	blockstacker.rle	B3/S23	1920x1080	2^1 cells a pixel	531x915
+ghl-ui: bench-milestone	0	0.0687
+ghl-ui: bench-milestone	1	0.0687
+ghl-ui: bench-milestone	2	0.0687
+ghl-ui: bench-milestone	3	0.0687
+ghl-ui: bench-milestone	4	0.0687
+ghl-ui: bench-milestone	5	0.0687
+ghl-ui: bench-milestone	6	0.0687
+ghl-ui: bench-milestone	7	0.0687
+ghl-ui: bench-milestone	8	0.0687
+ghl-ui: bench-milestone	9	0.0687
+ghl-ui: bench-milestone	10	0.0687
+ghl-ui: bench-milestone	11	0.0687
+ghl-ui: bench-milestone	12	0.0687
+ghl-ui: bench-milestone	13	0.0687
+ghl-ui: bench-milestone	14	0.0687
+ghl-ui: bench-milestone	15	0.1279
+ghl-ui: bench-milestone	16	0.1279
+ghl-ui: bench-milestone	17	0.1279
+ghl-ui: bench-milestone	18	0.1279
+ghl-ui: bench-milestone	19	0.1279
+ghl-ui: bench-milestone	20	0.1279
+ghl-ui: bench-milestone	21	0.1279
+ghl-ui: bench-milestone	22	0.1279
+ghl-ui: bench-milestone	23	0.1279
+ghl-ui: bench-milestone	24	0.1279
+ghl-ui: bench-milestone	25	0.1279
+ghl-ui: bench-milestone	26	0.1279
+ghl-ui: bench-milestone	27	0.1279
+ghl-ui: bench-milestone	28	0.1279
+ghl-ui: bench-milestone	29	0.1279
+ghl-ui: bench-milestone	30	0.1279
+ghl-ui: bench-milestone	31	0.1279
+ghl-ui: bench-milestone	32	0.1279
+ghl-ui: bench-milestone	33	0.1279
+ghl-ui: bench-milestone	34	0.1279
+ghl-ui: bench-milestone	35	0.1279
+ghl-ui: bench-milestone	36	0.1279
+ghl-ui: bench-milestone	37	0.1279
+ghl-ui: bench-milestone	38	0.1279
+ghl-ui: bench-milestone	39	0.1279
+ghl-ui: bench-milestone	40	0.1279
+ghl-ui: bench-milestone	41	0.1279
+ghl-ui: bench-milestone	42	0.1279
+ghl-ui: bench-milestone	43	0.1279
+ghl-ui: bench-milestone	44	0.1279
+ghl-ui: bench-milestone	45	0.1279
+ghl-ui: bench-milestone	46	0.1279
+ghl-ui: bench-milestone	47	0.1279
+ghl-ui: bench-milestone	48	0.1279
+ghl-ui: bench-milestone	49	0.1279
+ghl-ui: bench-milestone	50	0.1279
+ghl-ui: bench-milestone	51	0.1279
+ghl-ui: bench-milestone	52	0.1279
+ghl-ui: bench-milestone	53	0.1279
+ghl-ui: bench-milestone	54	0.1279
+ghl-ui: bench-milestone	55	0.1279
+ghl-ui: bench-milestone	56	0.1279
+ghl-ui: bench-milestone	57	0.1279
+ghl-ui: bench-milestone	58	0.1279
+ghl-ui: bench-milestone	59	0.1279
+ghl-ui: bench-milestone	60	0.1279
+ghl-ui: bench-milestone	61	0.1962
+ghl-ui: bench-milestone	62	0.3669
+ghl-ui: bench-end	0.3669	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.026/0.129/0.200 upload 0.067/0.251/0.329 compute 0.009/0.612/0.623 draw 0.056/0.192/0.596 submit 0.293/0.742/0.784 after 0.004/0.020/0.026 poll 0.002/0.051/0.067 lock's wait 0.000/0.000/0.000 texture's wait 15.821/16.391/32.667; on the GPU (median/p99 ms): gather 0.000/0.000 light 0.156/0.156 egui 0.063/0.063 last 0.036/0.036
+the longest gap, 33.266 ms, 0.304 s into the measured stretch: before its work 0.007, lock 0.030 (its wait 0.000), upload 0.058, compute 0.007, draw 0.070, texture's wait 32.667, submit 0.291, after 0.005, poll 0.002, the rest 0.130

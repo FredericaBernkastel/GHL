@@ -1,0 +1,4 @@
+=== ui-c264, try 1 of 3, unix time 1797439788
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c264: ok; 2^16.5 in 60.0 s; 55 fps; against bgolly x2.82
+@result {"status": "ok", "generations": 92416, "seconds": 60.0072, "fps": "55", "ratio": "2.82", "golly_generations": 32768, "display": [], "point": {"ui": 92416, "go": 32768, "kind": "table", "engine": "GPU tiles", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

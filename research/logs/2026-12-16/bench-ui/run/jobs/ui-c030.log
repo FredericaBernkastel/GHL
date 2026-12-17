@@ -1,0 +1,5 @@
+=== ui-c030, try 1 of 3, unix time 1797422304
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+awake: injected input is not counted (in front: 'US-stock investing app (Kyrgyzstan first) — Claude', of higher integrity?): the power requests alone keep the display on
+c030: ok; 2^62.0 in 1.3 s; 46 fps; against bgolly x1
+@result {"status": "ok", "generations": 4611686018427387904, "seconds": 1.2999, "fps": "46", "ratio": "1", "golly_generations": 4611686018427387904, "display": [], "point": {"ui": 4611686018427387904, "go": 4611686018427387904, "kind": "life-like", "engine": "recursion", "capped": true, "golly_capped": true, "t_ui": 0.5211, "t_go": 1.1589}}

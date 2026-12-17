@@ -1,0 +1,4 @@
+=== ui-c141, try 1 of 3, unix time 1797434482
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c141: ok; 2^62.0 in 60.0 s; 30 fps; against bgolly x1
+@result {"status": "ok", "generations": 4611404543450902529, "seconds": 60.0023, "fps": "30", "ratio": "1", "golly_generations": 4611686018427387904, "display": [], "point": {"ui": 4611404543450902529, "go": 4611686018427387904, "kind": "life-like", "engine": "recursion", "capped": false, "golly_capped": true, "t_ui": 0.7891, "t_go": 0.3596}}

@@ -1,0 +1,4 @@
+=== ui-c303, try 1 of 3, unix time 1797442364
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c303: ok; 2^29.5 in 60.0 s; 60 fps; against bgolly x22.5
+@result {"status": "ok", "generations": 754579028, "seconds": 60.0004, "fps": "60", "ratio": "22.5", "golly_generations": 33554432, "display": [], "point": {"ui": 754579028, "go": 33554432, "kind": "tree", "engine": "events", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

@@ -1,0 +1,3 @@
+=== warm-c204, try 1 of 3, unix time 1797437885
+B34568/S15678: no gauges after 1.2 s
+@result {"status": "ok", "state": "no gauges", "seconds": 1.15}

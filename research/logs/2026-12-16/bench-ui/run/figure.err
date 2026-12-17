@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\git\GHL\research\tools\fig_bench_ui.py", line 683, in <module>
+    print(build())
+          ~~~~~^^
+  File "C:\git\GHL\research\tools\fig_bench_ui.py", line 384, in build
+    C = cases()
+  File "C:\git\GHL\research\tools\fig_bench_ui.py", line 133, in cases
+    assert go < CAP or capped, f"{cid}: bgolly reached the end of the count and GHL-UI did not"
+           ^^^^^^^^^^^^^^^^^^
+AssertionError: c007: bgolly reached the end of the count and GHL-UI did not

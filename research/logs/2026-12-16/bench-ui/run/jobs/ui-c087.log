@@ -1,0 +1,5 @@
+=== ui-c087, try 1 of 3, unix time 1797425832
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+awake: injected input is not counted (in front: 'Task Manager', of higher integrity?): the power requests alone keep the display on
+c087: ok; 2^62.0 in 43.4 s; 34 fps; against bgolly x1
+@result {"status": "ok", "generations": 4611686018427387903, "seconds": 43.4036, "fps": "34", "ratio": "1", "golly_generations": 4611686018427387904, "display": [], "point": {"ui": 4611686018427387903, "go": 4611686018427387904, "kind": "life-like", "engine": "recursion", "capped": false, "golly_capped": true, "t_ui": 1.5893, "t_go": 5.0257}}

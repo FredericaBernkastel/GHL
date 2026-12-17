@@ -1,0 +1,3 @@
+=== warm-c009, try 1 of 3, unix time 1797421794
+B135/S0246H: no gauges after 1.1 s
+@result {"status": "ok", "state": "no gauges", "seconds": 1.11}

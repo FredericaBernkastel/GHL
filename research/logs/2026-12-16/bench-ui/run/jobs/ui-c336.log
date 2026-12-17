@@ -1,0 +1,4 @@
+=== ui-c336, try 1 of 3, unix time 1797443485
+awake: keeper started: execution state set, power requests held: display, system, execution; display state not told
+c336: ok; 2^28.9 in 60.0 s; 26 fps; against bgolly x0.958
+@result {"status": "ok", "generations": 514118099, "seconds": 60.0027, "fps": "26", "ratio": "0.958", "golly_generations": 536870912, "display": [], "point": {"ui": 514118099, "go": 536870912, "kind": "von Neumann", "engine": "recursion", "capped": false, "golly_capped": false, "t_ui": null, "t_go": null}}

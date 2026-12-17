@@ -1,0 +1,3 @@
+=== warm-c266, try 1 of 3, unix time 1797439919
+WireWorld: ready 0.356 after 2.0 s
+@result {"status": "ok", "state": "ready 0.356", "seconds": 2.03}
