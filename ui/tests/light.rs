@@ -695,3 +695,20 @@ fn a_lamp_that_is_on_stands_at_the_top_of_the_displays_range() {
     assert!((g - w as f32).abs() <= 1.0, "two fifths of the way to white: {got:?}, {want:?}");
   }
 }
+
+/// The light's sums, read back from the device, keep coming frame after frame: a read buffer is
+/// read once wgpu lets it be, mapped again, and never waits for its mapping's callback (which a
+/// refused configuration of the surface drops, `compose::gpu::when_mapped`).
+/// spec: light.limit
+#[test]
+fn the_lights_sums_keep_coming_back_frame_after_frame() {
+  let (mut app, mut off) = glider_lit();
+  let mut got = 0;
+  for k in 0..24 {
+    step_at(&mut app, 2.0 + k as f64 * 0.05);
+    off.render(&mut app);
+    got += usize::from(off.res.take_stats().is_some());
+  }
+  // a sum is copied out at a frame and read at a later one, through a ring of three buffers
+  assert!(got >= 20, "sums read back in {got} of 24 frames");
+}
