@@ -196,14 +196,10 @@ impl<'a> Checker<'a> {
   /// Run `f(self, first word, words, slice)` over a `[word * stride]` array in chunks, in threads.
   fn each_chunk(&self, data: &mut [u64], stride: usize, f: impl Fn(&Checker, usize, usize, &mut [u64]) + Sync) {
     let chunks = Mutex::new(data.chunks_mut(CW * stride).enumerate());
-    std::thread::scope(|s| {
-      for _ in 0..self.threads.max(1) {
-        s.spawn(|| loop {
-          let next = chunks.lock().unwrap().next();
-          let Some((i, out)) = next else { break };
-          f(self, i * CW, out.len() / stride, out);
-        });
-      }
+    crate::workers(self.threads.max(1), || loop {
+      let next = chunks.lock().unwrap().next();
+      let Some((i, out)) = next else { break };
+      f(self, i * CW, out.len() / stride, out);
     });
   }
 
@@ -281,67 +277,63 @@ impl<'a> Checker<'a> {
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let fails: Mutex<Vec<Nb>> = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-      for _ in 0..self.threads.max(1) {
-        s.spawn(|| {
-          let mut buf = vec![0u64; net.len() * CW];
-          let mut answers = vec![0u64; CW * bits];
-          let mut scratch = vec![0u64; self.interp.words()];
-          loop {
-            let c = next.fetch_add(1, Ordering::Relaxed);
-            if c >= chunks || stop.load(Ordering::Relaxed) {
-              break;
-            }
-            let start = c * CW;
-            let cw = CW.min(self.words - start);
-            if care != 0 && self.exhaustive && matches!(self.src, Src::Pow2) && shift >= 6 && ((start << 6) >> shift) == (((start + cw) << 6) - 1) >> shift && care >> ((start << 6) >> shift) & 1 == 0 {
-              // one centre state for the whole chunk, and not one that is looked at
-              continue;
-            }
-            self.fill(start, cw, &mut buf);
-            net.simulate(cw, &mut buf);
-            let want: &[u64] = match &self.reference {
-              Some(r) => &r[start * bits..(start + cw) * bits],
-              None => {
-                self.answers(start, cw, &mut answers, &mut scratch);
-                &answers
+    crate::workers(self.threads.max(1), || {
+      let mut buf = vec![0u64; net.len() * CW];
+      let mut answers = vec![0u64; CW * bits];
+      let mut scratch = vec![0u64; self.interp.words()];
+      loop {
+        let c = next.fetch_add(1, Ordering::Relaxed);
+        if c >= chunks || stop.load(Ordering::Relaxed) {
+          break;
+        }
+        let start = c * CW;
+        let cw = CW.min(self.words - start);
+        if care != 0 && self.exhaustive && matches!(self.src, Src::Pow2) && shift >= 6 && ((start << 6) >> shift) == (((start + cw) << 6) - 1) >> shift && care >> ((start << 6) >> shift) & 1 == 0 {
+          // one centre state for the whole chunk, and not one that is looked at
+          continue;
+        }
+        self.fill(start, cw, &mut buf);
+        net.simulate(cw, &mut buf);
+        let want: &[u64] = match &self.reference {
+          Some(r) => &r[start * bits..(start + cw) * bits],
+          None => {
+            self.answers(start, cw, &mut answers, &mut scratch);
+            &answers
+          }
+        };
+        let mut found = 0;
+        for j in 0..cw {
+          let mut diff = 0u64;
+          for (b, &o) in net.outputs.iter().enumerate() {
+            diff |= buf[node(o) * cw + j] ^ mask(o) ^ want[j * bits + b];
+          }
+          if care != 0 && diff != 0 {
+            if self.exhaustive && matches!(self.src, Src::Pow2) && shift >= 6 {
+              if care >> (((start + j) << 6) >> shift) & 1 == 0 {
+                diff = 0;
               }
-            };
-            let mut found = 0;
-            for j in 0..cw {
-              let mut diff = 0u64;
-              for (b, &o) in net.outputs.iter().enumerate() {
-                diff |= buf[node(o) * cw + j] ^ mask(o) ^ want[j * bits + b];
-              }
-              if care != 0 && diff != 0 {
-                if self.exhaustive && matches!(self.src, Src::Pow2) && shift >= 6 {
-                  if care >> (((start + j) << 6) >> shift) & 1 == 0 {
-                    diff = 0;
-                  }
-                } else {
-                  let mut d = diff;
-                  while d != 0 {
-                    let t = d.trailing_zeros();
-                    d &= d - 1;
-                    let p = self.point_at(((start + j) * 64) as u64 + t as u64);
-                    if care >> p[0] & 1 == 0 {
-                      diff &= !(1 << t);
-                    }
-                  }
-                }
-              }
-              if diff != 0 && found < 4 {
-                found += 1;
-                let p = self.point_at(((start + j) * 64) as u64 + diff.trailing_zeros() as u64);
-                let mut f = fails.lock().unwrap();
-                f.push(p);
-                if f.len() >= max_fail {
-                  stop.store(true, Ordering::Relaxed);
+            } else {
+              let mut d = diff;
+              while d != 0 {
+                let t = d.trailing_zeros();
+                d &= d - 1;
+                let p = self.point_at(((start + j) * 64) as u64 + t as u64);
+                if care >> p[0] & 1 == 0 {
+                  diff &= !(1 << t);
                 }
               }
             }
           }
-        });
+          if diff != 0 && found < 4 {
+            found += 1;
+            let p = self.point_at(((start + j) * 64) as u64 + diff.trailing_zeros() as u64);
+            let mut f = fails.lock().unwrap();
+            f.push(p);
+            if f.len() >= max_fail {
+              stop.store(true, Ordering::Relaxed);
+            }
+          }
+        }
       }
     });
     let mut f = fails.into_inner().unwrap();

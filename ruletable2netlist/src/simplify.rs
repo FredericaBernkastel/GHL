@@ -14,7 +14,7 @@ use crate::check::Space;
 use crate::net::FxMap;
 use crate::symmetry::Symmetry;
 use ca_rule::table::{Case, Out, StateSet};
-use std::time::Instant;
+use crate::clock::Instant;
 
 /// Neighbourhoods one step may enumerate.
 const BUDGET: u64 = 1 << 23;

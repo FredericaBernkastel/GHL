@@ -9,3 +9,4 @@
 
 # Python's bytecode caches (the emitters under ghl/src/rule/generated, the research scripts)
 __pycache__/
+/ci/wasm-unknown/target

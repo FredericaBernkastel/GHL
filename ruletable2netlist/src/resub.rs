@@ -13,7 +13,7 @@ use crate::bdd::{Proof, Prover};
 use crate::check::{Checker, Nb, Rng, Space};
 use crate::net::{mask, node, FxMap, Kind, Lit, Net, FALSE, TRUE};
 use ca_rule::table::{Case, StateSet};
-use std::time::Instant;
+use crate::clock::Instant;
 
 #[derive(Clone, Debug, Default)]
 pub struct Stats {

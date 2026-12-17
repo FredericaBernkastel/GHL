@@ -167,29 +167,25 @@ fn covariant(space: Space, interp: &Interp, pi: &[usize], tau: &[u8], threads: u
   let per = total / space.n as u64;
   let fails: Vec<std::sync::atomic::AtomicBool> = (0..space.n).map(|_| std::sync::atomic::AtomicBool::new(false)).collect();
   let next = std::sync::atomic::AtomicUsize::new(0);
-  std::thread::scope(|s| {
-    for _ in 0..threads.max(1) {
-      s.spawn(|| {
-        let mut scratch = vec![0u64; interp.words()];
-        let mut turned = vec![0u8; space.k];
-        loop {
-          let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-          if c >= space.n {
-            break;
-          }
-          for idx in 0..per {
-            let p = space.point(c as u64 * per + idx);
-            let want = tau[interp.next(&p[..space.k], &mut scratch) as usize];
-            for i in 0..space.k {
-              turned[pi[i]] = tau[p[i] as usize];
-            }
-            if interp.next(&turned, &mut scratch) != want {
-              fails[c].store(true, std::sync::atomic::Ordering::Relaxed);
-              break;
-            }
-          }
+  crate::workers(threads.max(1), || {
+    let mut scratch = vec![0u64; interp.words()];
+    let mut turned = vec![0u8; space.k];
+    loop {
+      let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+      if c >= space.n {
+        break;
+      }
+      for idx in 0..per {
+        let p = space.point(c as u64 * per + idx);
+        let want = tau[interp.next(&p[..space.k], &mut scratch) as usize];
+        for i in 0..space.k {
+          turned[pi[i]] = tau[p[i] as usize];
         }
-      });
+        if interp.next(&turned, &mut scratch) != want {
+          fails[c].store(true, std::sync::atomic::Ordering::Relaxed);
+          break;
+        }
+      }
     }
   });
   let mut set = StateSet::default();
