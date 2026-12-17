@@ -234,7 +234,7 @@ fn gate_rows_at_their_steps_as_their_drawing_has_them() {
 #[ignore]
 fn print_the_network() {
   let a = squares(egui::vec2(1920.0, 1080.0));
-  let n = a.session.with(|u| ghl_ui::app::visuals::net_info(u.rule().name(), u.rule().network().unwrap()));
+  let n = a.session.with(|u| ghl_ui::app::visuals::net_info(&u.rule(), u.rule().network().unwrap()));
   println!("n_in {} gates {} first {:?} at100 {:?} out {:?}", n.n_in, n.gates.len(), &n.gates[..8], &n.gates[100..104], n.out);
 }
 
@@ -567,7 +567,7 @@ fn the_network_is_drawn_whole_every_gate_and_wire_in_layers_by_depth() {
   let d = word_data(&mut a, 544, 300, 0);
   let n = d.net.clone().unwrap();
   for key in 0..3 {
-    let g = ghl_ui::compose::vis::net::geo(&n, &n.rule, key, 1.0);
+    let g = ghl_ui::compose::vis::net::geo(&n, &n.rule, key, ghl_ui::compose::vis::net::LAYOUTS[key].size());
     assert!(g.p.is_some(), "a layout for Hutton32 at step {}", key + 2);
     // every gate placed, in a column by its depth, its operands' columns to its left
     for (j, &(_, x, y)) in n.gates.iter().enumerate() {

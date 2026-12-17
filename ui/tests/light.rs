@@ -648,3 +648,50 @@ fn every_frame_shows_the_newest_cells_around_and_under_a_plate_with_the_window_l
   assert!(under > 0, "under the plate, the blurred cells are the newest frame's");
   assert_eq!(wrong, 0, "around the plate, the frame painted is the frame drawn directly");
 }
+
+/// A lamp of the tiles' family (#E69F00) at the window's upper right, away from the glider: a
+/// mask all pictogram, so that its middle is the colour alone, and its bar under it.
+fn tiles_lamp() -> ghl_ui::compose::gpu::LitLamp {
+  ghl_ui::compose::gpu::LitLamp {
+    icon: egui::Rect::from_min_size(egui::pos2(260.0, 20.0), egui::vec2(16.0, 16.0)),
+    bar: Some(egui::Rect::from_min_size(egui::pos2(265.0, 37.0), egui::vec2(6.0, 2.0))),
+    colour: egui::Color32::from_rgb(0xE6, 0x9F, 0x00),
+    mask: std::sync::Arc::new(ghl_ui::compose::icons::Mask { key: "test-square".into(), px: 16, alpha: vec![255; 256] }),
+  }
+}
+
+/// spec: vis.lamps
+#[test]
+fn a_lamp_that_is_on_stands_at_the_top_of_the_displays_range() {
+  // a display in HDR, its peak 1000 nits and its paper white 200
+  let (mut app, mut off) = glider_lit();
+  let pic = off.paint_lamps(&mut app, vec![tiles_lamp()]);
+  let lin = |u: u8| {
+    let c = u as f32 / 255.0;
+    if c <= 0.04045 {
+      c / 12.92
+    } else {
+      ((c + 0.055) / 1.055).powf(2.4)
+    }
+  };
+  for (x, y, what) in [(268, 28, "its pictogram"), (267, 37, "its bar")] {
+    let n = pic.nits(x, y);
+    assert!((n - 1000.0).abs() < 15.0, "{what}: its strongest primary at the peak, {n} nits");
+    // the colour kept: green to red as the family's colour has them in linear light, no blue
+    let c = pic.at(x, y);
+    assert!((c[1] / c[0] - lin(0x9F) / lin(0xE6)).abs() < 0.01 && c[2] < 0.01, "{what}: its own colour, {c:?}");
+  }
+  assert!(pic.nits(250, 28) < 1.0, "and nothing beside it");
+  // on a display without HDR: the colour two fifths of the way to white, at paper white
+  let mut app = App::new(ghl_ui::app::AppConfig { open: Some(scratch("sdr-lamp.rle", GLIDER.as_bytes())), size: egui::vec2(320.0, 180.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  assert!(!app.levels().hdr, "guard: no HDR");
+  at(&mut app, 8, 1, 1);
+  app.tick(1.0);
+  let mut off = Offscreen::new(&app, SRGB);
+  let pic = off.paint_lamps(&mut app, vec![tiles_lamp()]);
+  let want = ghl_ui::compose::kit::lamp_sdr(egui::Color32::from_rgb(0xE6, 0x9F, 0x00));
+  let got = pic.at(268, 28);
+  for (g, w) in got[..3].iter().zip([want.r(), want.g(), want.b()]) {
+    assert!((g - w as f32).abs() <= 1.0, "two fifths of the way to white: {got:?}, {want:?}");
+  }
+}

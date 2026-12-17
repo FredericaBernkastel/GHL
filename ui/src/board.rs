@@ -82,7 +82,9 @@ impl PanelId {
     const FRAMES: [Vec2; 3] = [vec2(256.0, 90.0), vec2(256.0, 190.0), vec2(560.0, 400.0)];
     const ENGINES: [Vec2; 3] = [vec2(240.0, 90.0), vec2(330.0, 250.0), vec2(520.0, 460.0)];
     const PROBE: [Vec2; 3] = [vec2(200.0, 100.0), vec2(220.0, 200.0), vec2(300.0, 300.0)];
-    const CONSOLE: [Vec2; 3] = [vec2(150.0, 70.0), vec2(290.0, 160.0), vec2(460.0, 330.0)];
+    // (the console: the drawing's honeycomb at its least, and at its most the honeycomb as wide as
+    // the panel with its counters; it is made neither smaller nor larger, `max_size`)
+    const CONSOLE: [Vec2; 2] = [vec2(323.0, 225.0), vec2(560.0, 346.0)];
     const LOG: [Vec2; 3] = [vec2(300.0, 80.0), vec2(420.0, 200.0), vec2(720.0, 420.0)];
     match self {
       PanelId::Readout => &READOUT,
@@ -97,6 +99,13 @@ impl PanelId {
   }
   pub fn min_size(self) -> Vec2 {
     self.steps()[0]
+  }
+  /// The largest it may be made, where it has a largest: the console's last step.
+  pub fn max_size(self) -> Option<Vec2> {
+    match self {
+      PanelId::Console => self.steps().last().copied(),
+      _ => None,
+    }
   }
   /// The height of the panel minimized: its head, or where it has none, its smallest step's.
   pub fn min_height(self) -> f32 {
@@ -115,12 +124,12 @@ impl PanelId {
       // (the drawing's readout is as tall as its four lines; this one has room for six, the
       // rule's forms and the cursor's line among them, and is still 44 points above the drawer)
       PanelId::Readout => r(24.0, 68.0, 364.0, 190.0),
-      PanelId::Drawer => r(0.0, 302.0, 288.0, 601.0),
+      PanelId::Drawer => r(0.0, 302.0, 288.0, 529.0),
       PanelId::Frames => r(2304.0, 68.0, 256.0, 190.0),
       PanelId::Engines => r(2305.0, 432.0, 255.0, 114.0),
       PanelId::Probe => r(2340.0, 566.0, 220.0, 210.0),
-      PanelId::Console => r(0.0, 1264.0, 296.0, 164.0),
-      PanelId::Vis(VisId::Tiles) => r(0.0, 903.0, 288.0, 334.0),
+      PanelId::Console => r(0.0, 1203.0, 323.0, 225.0),
+      PanelId::Vis(VisId::Tiles) => r(0.0, 831.0, 288.0, 334.0),
       // (the drawing's tile is 266 wide; a visual is no narrower than its one reading)
       PanelId::Vis(VisId::Selection) => r(2272.0, 804.0, 288.0, 256.0),
       PanelId::Vis(VisId::Network) => r(988.0, 1128.0, 1204.0, 300.0),

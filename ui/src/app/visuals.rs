@@ -31,7 +31,20 @@ pub struct WordKept {
   pub paths: std::collections::VecDeque<(u64, u32, u32)>,
   /// the cache lines of a lookup table the word's 32 loads lie on, a fetched generation a row
   pub lines: std::collections::VecDeque<(u64, u32)>,
+  /// the word's cells at each generation fetched, the oldest first ([`HISTORY_KEPT`] at most): what
+  /// a visual drawn larger than its picture needs shows under it, newest on top. Begun again where
+  /// the word moves or the run goes back
+  pub cells: std::collections::VecDeque<(u64, [u8; 32])>,
+  /// the word they are of: its first cell's x and its row
+  pub cells_at: (i64, i64),
+  /// the entries of a lookup table the word's 32 loads address and each cell's own state, a fetched
+  /// generation a row, the oldest first ([`HISTORY_KEPT`] at most), begun again with `cells`
+  pub loads: std::collections::VecDeque<(u64, Vec<(u64, u8)>)>,
 }
+
+/// The generations of the word's cells kept: as many rows as a visual's history holds at its
+/// largest.
+pub const HISTORY_KEPT: usize = 1024;
 
 /// What the app keeps of the run beside the entries in view (`Got::derived` of [`Fetch::Lut`]):
 /// the block of the table drawn (that of the state most cells in view had when it began), and
@@ -345,9 +358,10 @@ impl Fetch {
   }
 }
 
-/// The rows above and below the word a step of Word draws (`visrule.cells`: 0, 1, 1, 5).
+/// The rows above and below the word Word draws at a step, as its drawings do (`visrule.cells`:
+/// 0, 1, 1, 5).
 pub fn word_rows(step: usize) -> usize {
-  [0, 1, 1, 5][step.min(3)]
+  crate::compose::vis::rule::WORD_ROWS[step.min(3)]
 }
 
 /// The rows a visual of the word asks for at a step.
@@ -359,8 +373,10 @@ fn rows_of(v: VisId, step: usize) -> usize {
 }
 
 /// A rule's network as the visuals name it: the inputs `c0`…`w4` (a neighbour's name and a plane),
-/// the gates `t0`… (the drawings' names, from the rule's netlist).
-pub fn net_info(rule: &str, net: &ghl::Network) -> NetInfo {
+/// the gates `t0`… (the drawings' names, from the rule's netlist), with the rule's states and
+/// neighbourhood.
+pub fn net_info(r: &ghl::Rule, net: &ghl::Network) -> NetInfo {
+  let rule = r.name();
   let n_in = net.inputs().len();
   let sig = |s: ghl::rule::Signal| match s {
     ghl::rule::Signal::Input(i) => i as usize,
@@ -388,7 +404,8 @@ pub fn net_info(rule: &str, net: &ghl::Network) -> NetInfo {
     level[n_in + j] = 1 + level.get(a).copied().unwrap_or(0).max(level.get(b).copied().unwrap_or(0));
   }
   let zero = net.trace(&vec![0; n_in]);
-  NetInfo { rule: rule.to_string(), names, n_in, gates, level, zero, out: net.outputs().iter().map(|&s| sig(s)).collect() }
+  let nbhd = ghl::Pos::ALL.iter().copied().filter(|p| *p != ghl::Pos::C && r.neighbourhood().fields().contains(p)).collect();
+  NetInfo { rule: rule.to_string(), names, n_in, gates, level, zero, out: net.outputs().iter().map(|&s| sig(s)).collect(), states: r.states(), nbhd }
 }
 
 /// The word around `(x, y)` with `up` rows above and below, now and one generation on, as the
@@ -463,6 +480,7 @@ fn word_of(rule: &ghl::Rule, generation: u64, x0: i64, y: i64, up: usize, cells:
     around,
     lanes,
     states: rule.states(),
+    nbhd: ghl::Pos::ALL.iter().copied().filter(|p| *p != ghl::Pos::C && rule.neighbourhood().fields().contains(p)).collect(),
   };
   let Some(net) = rule.network() else {
     d.why = Some(format!("{} is computed without a gate network: its next generation is not drawn here", rule.name()));
@@ -510,7 +528,7 @@ fn word_of(rule: &ghl::Rule, generation: u64, x0: i64, y: i64, up: usize, cells:
   match &*cache {
     Some((name, n)) if name == rule.name() => d.net = Some(n.clone()),
     _ => {
-      let n = Arc::new(net_info(rule.name(), net));
+      let n = Arc::new(net_info(rule, net));
       *cache = Some((rule.name().to_string(), n.clone()));
       d.net = Some(n);
     }
@@ -646,7 +664,11 @@ pub fn eval_lut(job: &LutJob) -> LutData {
     d.why = Some(format!("a table of {} would be too large to address", rule.name()));
     return d;
   }
-  d.own_shift = bits * fields.iter().position(|&p| p == ghl::Pos::C).unwrap_or(0) as u32;
+  // (the blocks: the states of the highest field, the cell's own in von Neumann's neighbourhood)
+  d.top_shift = bits * (fields.len() as u32 - 1);
+  d.top = fields.last().copied();
+  d.states = rule.states();
+  d.fields = fields.to_vec();
   d.lut_bytes = 1 << (bits as usize * fields.len());
   let offs: Vec<(i64, i64, u32)> = fields.iter().enumerate().map(|(k, p)| (p.offset().0 as i64, p.offset().1 as i64, bits * k as u32)).collect();
   let mut bins = vec![0u32; 1024];
@@ -661,7 +683,7 @@ pub fn eval_lut(job: &LutJob) -> LutData {
         continue;
       }
       bins[((e as u128 * 1024) / d.lut_bytes as u128) as usize] += 1;
-      blocks[(e >> d.own_shift) as usize & ((1 << bits) - 1)] += 1;
+      blocks[(e >> d.top_shift) as usize & ((1 << bits) - 1)] += 1;
     }
   }
   entries.sort_unstable();
@@ -697,7 +719,10 @@ pub fn eval_view(job: &ViewJob, threads: usize, nets: &Mutex<Option<(String, Arc
   let r = v.rect;
   let (w, h) = (r.w as usize, r.h as usize);
   let mut d = ViewData { word, x: r.x, y: r.y, w, h, generation: v.generation, ..Default::default() };
+  let rw = v.row_w();
+  d.cells = (0..h).flat_map(|y| v.cells[(y + 1) * rw + 32..(y + 1) * rw + 32 + w].iter().copied()).collect();
   let Some(net) = rule.network() else {
+    // (the cells in view drawn under why, as the visuals draw them for such a rule)
     d.why = Some(format!("{} is computed without a gate network: there is no gate to show", rule.name()));
     return d;
   };
@@ -706,7 +731,7 @@ pub fn eval_view(job: &ViewJob, threads: usize, nets: &Mutex<Option<(String, Arc
     match &*cache {
       Some((name, n)) if name == rule.name() => n.clone(),
       _ => {
-        let n = Arc::new(net_info(rule.name(), net));
+        let n = Arc::new(net_info(rule, net));
         *cache = Some((rule.name().to_string(), n.clone()));
         n
       }
@@ -714,8 +739,6 @@ pub fn eval_view(job: &ViewJob, threads: usize, nets: &Mutex<Option<(String, Arc
   };
   d.net = Some(info.clone());
   let nw = w / 32;
-  let rw = v.row_w();
-  d.cells = (0..h).flat_map(|y| v.cells[(y + 1) * rw + 32..(y + 1) * rw + 32 + w].iter().copied()).collect();
   // the planes, a word of 32 cells a plane, of every word read (the ring's words too)
   let planes = rule.planes() as usize;
   let (pw, ph) = (nw + 2, h + 2);
@@ -1135,7 +1158,7 @@ impl App {
                 k.seen = vec![0; size.div_ceil(64) as usize];
               }
               for &e in &d.entries {
-                if e >> d.own_shift == block {
+                if e >> d.top_shift == block {
                   let i = (e & (size - 1)) as usize;
                   k.seen[i / 64] |= 1 << (i % 64);
                 }
@@ -1157,6 +1180,31 @@ impl App {
             let k = &mut self.visuals.kept;
             if !d.trace.is_empty() {
               k.ages.note((d.x0, d.y), &d.trace);
+            }
+            // the word's cells, a row a generation fetched
+            if k.cells_at != (d.x0, d.y) || k.cells.back().is_some_and(|c| c.0 > generation) {
+              k.cells.clear();
+              k.loads.clear();
+              k.cells_at = (d.x0, d.y);
+            }
+            let entries = crate::compose::vis::forms::load_entries(d);
+            if !entries.is_empty() {
+              if k.loads.back().is_some_and(|c| c.0 == generation) {
+                k.loads.pop_back();
+              }
+              k.loads.push_back((generation, entries));
+              if k.loads.len() > HISTORY_KEPT {
+                k.loads.pop_front();
+              }
+            }
+            if let Ok(row) = <[u8; 32]>::try_from(d.word()) {
+              if k.cells.back().is_some_and(|c| c.0 == generation) {
+                k.cells.pop_back();
+              }
+              k.cells.push_back((generation, row));
+              if k.cells.len() > HISTORY_KEPT {
+                k.cells.pop_front();
+              }
             }
             if let Some(w) = &d.lanes {
               if k.paths.back().is_some_and(|p| p.0 > generation) {

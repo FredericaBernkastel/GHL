@@ -189,6 +189,64 @@ pub fn fitting<T: Copy>(options: &[T], room: egui::Vec2, size: impl Fn(T) -> egu
     .unwrap_or(last)
 }
 
+/// The largest size a cell is drawn at that is no larger than `room` points: with icons, one of
+/// Golly's sizes (7, 15, 31) or a whole multiple of one (14, 21, 28, 30, …), so that an icon is never
+/// How a map of `w` × `h` cells is best laid in `room`: in how many strips of equal width, one
+/// under the other (a sixth of a strip's height apart, four points at the least), and at what scale
+/// (whole points a cell where that is one or more). One strip unless more let it be larger.
+pub fn fold_fit(w: usize, h: usize, room: egui::Vec2) -> (usize, f32) {
+  let (wf, hf) = (w.max(1) as f32, h.max(1) as f32);
+  // (k strips and the k - 1 gaps between them, max(h s / 6, 4) each, within the height: both
+  // k h s + (k - 1) h s / 6 and k h s + 4 (k - 1) at most the room's)
+  let scale = |k: usize| {
+    let kf = k as f32;
+    let sw = (wf / kf).ceil();
+    let by_gap = room.y / (hf * (kf + (kf - 1.0) / 6.0));
+    let by_least = (room.y - 4.0 * (kf - 1.0)) / (kf * hf);
+    let s = (room.x / sw).min(by_gap).min(by_least);
+    if s >= 1.0 { s.floor() } else { s }
+  };
+  let mut best = (1, scale(1).max(0.0));
+  for k in 2..=64.min(w.max(1)) {
+    let s = scale(k);
+    if s > best.1 * 1.05 {
+      best = (k, s);
+    }
+  }
+  best
+}
+
+/// enlarged between whole numbers; without, any whole number of points; at the least one.
+pub fn cell_px(room: f32, icons: bool) -> u32 {
+  let most = room.floor().max(1.0) as u32;
+  if !icons || most < 7 {
+    return most;
+  }
+  [7u32, 15, 31].iter().map(|b| most / b * b).max().unwrap_or(7)
+}
+
+/// Rows of `n` parts `heights` high laid down a column `room` high with what is left shared out
+/// between them, the first at the top and the last at the bottom (one part in the middle): where
+/// each begins, from 0.
+pub fn spread(heights: &[f32], room: f32) -> Vec<f32> {
+  let total: f32 = heights.iter().sum();
+  let left = (room - total).max(0.0);
+  let n = heights.len();
+  if n == 1 {
+    return vec![(left / 2.0).floor()];
+  }
+  let gap = left / (n - 1).max(1) as f32;
+  let mut at = 0.0;
+  heights
+    .iter()
+    .map(|h| {
+      let y = at;
+      at += h + gap;
+      y.floor()
+    })
+    .collect()
+}
+
 /// A map a visual draws ([`Pen::map`]): a picture of a pixel a cell, held by the renderer in the
 /// visual's own texture at row `y0`. Its pixels are made only where the renderer does not hold
 /// them under `key`: sRGB colour, and in the fourth byte its light ([`map_code`]).
@@ -355,7 +413,53 @@ impl<'a> Pen<'a> {
     let (x0, ya) = ((x * s).round(), (y * s).round());
     let (x1, yb) = (((x + w as f32 * sx) * s).round(), ((y + h as f32 * sy) * s).round());
     let flash = (1.0 - since / self.light.fall).max(0.0) as f32;
-    self.q.push(VQuad { rect: [x0, ya, x1 - x0, yb - ya], uv: [0.0, y0 as f32, w as f32, (y0 + h) as f32], color: [1.0; 4], extra: [2.0, self.light.peak - 1.0, flash, 0.0] });
+    // (the colour carries the map's width and its rows in the atlas, which a pixel's texels keep within)
+    self.q.push(VQuad { rect: [x0, ya, x1 - x0, yb - ya], uv: [0.0, y0 as f32, w as f32, (y0 + h) as f32], color: [w as f32, y0 as f32, (y0 + h) as f32, 1.0], extra: [2.0, self.light.peak - 1.0, flash, 0.0] });
+  }
+
+  /// Cells `w × h` (a state each) as a map filling `r`: a cell in its state's colour, black where
+  /// empty; whole pixels a cell where `r` gives a pixel or more, else averaged smaller.
+  pub fn map_cells(&mut self, cells: &[u8], w: usize, h: usize, r: egui::Rect) {
+    let key = {
+      use std::hash::{Hash, Hasher};
+      let mut hs = std::collections::hash_map::DefaultHasher::new();
+      (cells, w, h).hash(&mut hs);
+      hs.finish()
+    };
+    let palette: Vec<[u8; 3]> = (0..256).map(|s| self.palette.get(s).map_or([255; 3], |c| [c[0], c[1], c[2]])).collect();
+    let s = (r.width() / w as f32).min(r.height() / h as f32);
+    self.map(key, w as u32, h as u32, r.min.x, r.min.y, s, 0.0, |px| {
+      for (i, &c) in cells.iter().take(w * h).enumerate() {
+        let col = if c == 0 { [0, 0, 0] } else { palette[c as usize] };
+        px[i * 4..i * 4 + 4].copy_from_slice(&[col[0], col[1], col[2], map_code(0, false)]);
+      }
+    });
+  }
+
+  /// The cells of a map `w` × `h` in `room`, at the largest scale that fits (whole pixels a cell
+  /// where that is a pixel or more, else averaged down), centred; a map much wider than the room
+  /// is cut into strips of equal width laid one under the other, a strip's height apart from the
+  /// next by a sixth of it (four points at the least), where that lets it be drawn larger.
+  pub fn map_cells_folded(&mut self, cells: &[u8], w: usize, h: usize, room: egui::Rect) {
+    let (k, s) = fold_fit(w, h, room.size());
+    if s <= 0.0 || w == 0 || h == 0 {
+      return;
+    }
+    let sw = w.div_ceil(k);
+    let gap = (h as f32 * s / 6.0).max(4.0).round();
+    let (tw, th) = ((sw as f32 * s).floor(), k as f32 * (h as f32 * s).floor() + (k - 1) as f32 * gap);
+    let x0 = room.min.x + ((room.width() - tw) / 2.0).floor();
+    let y0 = room.min.y + ((room.height() - th) / 2.0).floor();
+    for j in 0..k {
+      let (c0, c1) = (j * sw, ((j + 1) * sw).min(w));
+      if c0 >= c1 {
+        break;
+      }
+      let strip: Vec<u8> = if k == 1 { cells[..w * h].to_vec() } else { (0..h).flat_map(|y| cells[y * w + c0..y * w + c1].iter().copied()).collect() };
+      let y = y0 + j as f32 * ((h as f32 * s).floor() + gap);
+      let r = egui::Rect::from_min_size(egui::pos2(x0, y), egui::vec2(((c1 - c0) as f32 * s).floor(), (h as f32 * s).floor()));
+      self.map_cells(&strip, c1 - c0, h, r);
+    }
   }
 
   /// A frame of one pixel round a rectangle of points, inside it.
@@ -367,16 +471,35 @@ impl<'a> Pen<'a> {
     self.fill(x + w - t, y + t, t, h - 2.0 * t, color, light);
   }
 
-  /// State `s`'s icon of `size` pixels with its top left at `(x, y)` points (snapped to a
-  /// pixel): the drawings draw them at whole pixels, one pixel a pixel.
+  /// State `s` drawn `size` points square with its top left at `(x, y)` (snapped to a pixel), as
+  /// Golly draws a cell enlarged: its icon where the rule has icons and `size` is a whole multiple
+  /// of one of Golly's sizes (7, 15, 31), every pixel of the icon a square of whole pixels, never
+  /// enlarged between whole numbers; else, and for a rule without icons, a square of its colour.
   pub fn icon(&mut self, size: u32, s: u8, x: f32, y: f32, light: f32, alpha: f32) {
-    let Some(p) = self.pics else { return };
-    let Some((ix, iy)) = p.at(size, s) else { return };
+    let icon = self.pics.and_then(|p| [31u32, 15, 7].into_iter().filter(|b| size.is_multiple_of(*b)).find_map(|b| p.at(b, s).map(|at| (p, b, at))));
     let (x0, y0) = ((x * self.ppp).round(), (y * self.ppp).round());
     let side = size as f32 * self.ppp;
-    let (pw, ph) = (p.w as f32, p.h as f32);
-    let uv = [ix as f32 / pw, iy as f32 / ph, (ix + size) as f32 / pw, (iy + size) as f32 / ph];
-    self.q.push(VQuad { rect: [x0, y0, side, side], uv, color: [1.0, 1.0, 1.0, alpha], extra: [1.0, light, 0.0, 0.0] });
+    match icon {
+      Some((p, b, (ix, iy))) => {
+        let (pw, ph) = (p.w as f32, p.h as f32);
+        let uv = [ix as f32 / pw, iy as f32 / ph, (ix + b) as f32 / pw, (iy + b) as f32 / ph];
+        self.q.push(VQuad { rect: [x0, y0, side, side], uv, color: [1.0, 1.0, 1.0, alpha], extra: [1.0, light, 0.0, 0.0] });
+      }
+      None => {
+        let c = self.palette.get(s as usize).copied().unwrap_or([255; 4]);
+        self.q.push(VQuad { rect: [x0, y0, side.round(), side.round()], uv: self.white, color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, alpha], extra: [0.0, light, 0.0, 0.0] });
+      }
+    }
+  }
+
+  /// Whether the rule's cells are drawn with icons.
+  pub fn has_icons(&self) -> bool {
+    self.pics.is_some_and(|p| !p.rows.is_empty())
+  }
+
+  /// The largest size a cell is drawn at that is no larger than `room` points ([`cell_px`]).
+  pub fn cell_px(&self, room: f32) -> u32 {
+    cell_px(room, self.has_icons())
   }
 
   /// A run of one face from `x` on the baseline `base` (points): its glyphs, `spacing` points
@@ -480,6 +603,15 @@ impl<'a> Pen<'a> {
   /// its top at `top`.
   pub fn cap(&mut self, text: &str, x: f32, top: f32, color: egui::Color32) -> f32 {
     self.line(FaceId::VisCap, FaceId::VisCapNum, text, x, top, CAP_LINE, rgba(color), 1.0)
+  }
+
+  /// A caption in the third ink wrapped at its words within `w`: its height.
+  pub fn note(&mut self, text: &str, x: f32, top: f32, w: f32) -> f32 {
+    let lines = self.wrap(FaceId::VisCap, FaceId::VisCapNum, text, w);
+    for (k, l) in lines.iter().enumerate() {
+      self.cap(l, x, top + k as f32 * CAP_LINE, Ink::ink3());
+    }
+    lines.len() as f32 * CAP_LINE
   }
 
   /// A tag (`.k-tag`: a caption in capitals, letter-spaced by .06 em, in the third ink).
@@ -665,6 +797,14 @@ impl<'a> Pen<'a> {
   /// The one reading of a small panel (`V.read`): its number in the numbers' face at 34 and its
   /// words beside it, ten apart, both standing on `bottom`; the words wrap within `words_w`. The
   /// number's box is `room` digits wide at the least. Returns the width.
+  /// How wide a reading draws ([`Pen::read`]).
+  pub fn read_width(&self, number: &str, words: &str, words_w: f32) -> f32 {
+    let nw = self.width(FaceId::VisRead, number, 0.0);
+    let lines = self.wrap(FaceId::VisCap, FaceId::VisCapNum, words, words_w);
+    nw + 10.0 + lines.iter().map(|l| self.line_width(FaceId::VisCap, FaceId::VisCapNum, l)).fold(0.0, f32::max)
+  }
+
+  /// A reading ([`Pen::read`]) drawn: its width.
   pub fn read(&mut self, number: &str, words: &str, x: f32, bottom: f32, words_w: f32) -> f32 {
     let nw = self.width(FaceId::VisRead, number, 0.0);
     self.num(FaceId::VisRead, number, x, bottom - 34.0, 34.0, rgba(Ink::ink()), 1.0);

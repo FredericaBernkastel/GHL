@@ -104,7 +104,13 @@ def bindings(keys):
         for c in cs:
             assert c in CODES, (k["key"], c)
             was = out.setdefault(layer, {}).get(c)
-            assert not was, f"{k['key']} ({k['action']}) and {was[0]['key']} ({was[0]['action']}) are one key on one layer"
+            # the board is the viewport's: a key that means something only while a panel has the focus gives way to
+            # the viewport's own on the same key
+            if was and {k.get("where"), was[0].get("where")} == {"a panel", "viewport"}:
+                if k.get("where") == "a panel":
+                    continue
+            else:
+                assert not was, f"{k['key']} ({k['action']}) and {was[0]['key']} ({was[0]['action']}) are one key on one layer"
             out[layer][c] = (k, how)
     for tok, layer in PREFIX.items():
         assert layer in out, f"no second keys after {tok}"

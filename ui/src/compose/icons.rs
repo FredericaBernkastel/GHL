@@ -1,7 +1,7 @@
 //! The icons (ui/spec.html, Icons): Lucide and Lucide Lab, as the specification defines them,
 //! rasterized for the scale they are drawn at with a stroke of one device pixel.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
@@ -36,26 +36,32 @@ pub fn rasterize_svg(text: &str, px: u32) -> Option<Vec<u8>> {
   Some(pixmap.take())
 }
 
+/// A pictogram's coverage, `px` pixels a side: what the renderer lights past paper white (a lamp
+/// that is on), from the same raster as its texture.
+#[derive(Debug)]
+pub struct Mask {
+  pub key: String,
+  pub px: u32,
+  pub alpha: Vec<u8>,
+}
+
 /// The icons as egui textures, made for one scale.
 #[derive(Default)]
 pub struct Icons {
   ppp: f32,
   loaded: HashMap<String, egui::TextureHandle>,
+  masks: HashMap<String, Arc<Mask>>,
 }
 
 impl Icons {
   /// The texture of `name` at the context's scale (made on first use, made again when the scale
   /// changes).
   pub fn get(&mut self, ctx: &egui::Context, name: &str) -> Option<egui::TextureId> {
-    let ppp = ctx.pixels_per_point();
-    if (ppp - self.ppp).abs() > 1e-3 {
-      self.loaded.clear();
-      self.ppp = ppp;
-    }
+    self.at_scale(ctx);
     if let Some(t) = self.loaded.get(name) {
       return Some(t.id());
     }
-    let px = (SIDE * ppp).round().max(8.0) as u32;
+    let px = (SIDE * self.ppp).round().max(8.0) as u32;
     let rgba = rasterize(name, px)?;
     let image = egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], &rgba);
     let t = ctx.load_texture(format!("icon {name}"), image, egui::TextureOptions::NEAREST);
@@ -66,11 +72,8 @@ impl Icons {
 
   /// The texture of a pictogram given as SVG, `side` points a side, under `key`.
   pub fn get_svg(&mut self, ctx: &egui::Context, key: &str, svg: &str, side: f32) -> Option<egui::TextureId> {
-    let ppp = ctx.pixels_per_point();
-    if (ppp - self.ppp).abs() > 1e-3 {
-      self.loaded.clear();
-      self.ppp = ppp;
-    }
+    self.at_scale(ctx);
+    let ppp = self.ppp;
     let k = format!("svg {key} {side}");
     if let Some(t) = self.loaded.get(&k) {
       return Some(t.id());
@@ -82,5 +85,41 @@ impl Icons {
     let id = t.id();
     self.loaded.insert(k, t);
     Some(id)
+  }
+
+  /// The coverage of `name` at the context's scale, as [`Icons::get`] draws it.
+  pub fn mask(&mut self, ctx: &egui::Context, name: &str) -> Option<Arc<Mask>> {
+    self.at_scale(ctx);
+    let px = (SIDE * self.ppp).round().max(8.0) as u32;
+    let k = format!("icon {name} {px}");
+    self.mask_of(k, px, || rasterize(name, px))
+  }
+
+  /// The coverage of a pictogram given as SVG, as [`Icons::get_svg`] draws it.
+  pub fn mask_svg(&mut self, ctx: &egui::Context, key: &str, svg: &str, side: f32) -> Option<Arc<Mask>> {
+    self.at_scale(ctx);
+    let px = (side * self.ppp).round().max(4.0) as u32;
+    let k = format!("svg {key} {px}");
+    self.mask_of(k, px, || rasterize_svg(svg, px))
+  }
+
+  fn mask_of(&mut self, k: String, px: u32, raster: impl FnOnce() -> Option<Vec<u8>>) -> Option<Arc<Mask>> {
+    if let Some(m) = self.masks.get(&k) {
+      return Some(m.clone());
+    }
+    let rgba = raster()?;
+    let m = Arc::new(Mask { key: k.clone(), px, alpha: rgba.chunks_exact(4).map(|p| p[3]).collect() });
+    self.masks.insert(k, m.clone());
+    Some(m)
+  }
+
+  /// Everything made again at a new scale.
+  fn at_scale(&mut self, ctx: &egui::Context) {
+    let ppp = ctx.pixels_per_point();
+    if (ppp - self.ppp).abs() > 1e-3 {
+      self.loaded.clear();
+      self.masks.clear();
+      self.ppp = ppp;
+    }
   }
 }

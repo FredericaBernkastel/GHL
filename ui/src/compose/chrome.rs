@@ -26,7 +26,10 @@ use crate::{
 
 /// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
 /// draws one that is not here as `?` (∞, the generation at the end of the count, was).
-pub const CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·◜◝◞◟∞";
+/// How much larger than the drawing's a lamp's pictogram is drawn at most (the console at its most).
+const ICON_MOST: f32 = 1.15;
+
+pub const CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·◜◝◞◟∞…–";
 
 /// What the line of the engines' background work says, where a person asks (its tooltip).
 pub const BACKGROUND_ABOUT: &str = "What the engines are doing in the background, and for how long. GPU kernels compiling: \
@@ -183,6 +186,8 @@ pub struct Out {
   /// the panel whose edges are lit, and which: the pointer on the band that takes them, or
   /// holding it
   pub lit_edges: Option<(PanelId, Edges)>,
+  /// the lamps that are on, for the renderer to light (`gpu::LampCallback`)
+  pub lamps: Vec<crate::compose::gpu::LitLamp>,
 }
 
 /// The chrome's own state between builds.
@@ -412,8 +417,7 @@ fn css_top(g: &egui::Galley, mid: f32, line: f32) -> f32 {
 /// A lamp's light as the kit draws it lit (`.k-lamp.is-on`: its family's light picture): its
 /// colour two fifths of the way to white.
 fn lit(c: Color32) -> Color32 {
-  let f = |v: u8| (v as f32 + (255.0 - v as f32) * 0.4).round() as u8;
-  Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
+  crate::compose::kit::lamp_sdr(c)
 }
 
 /// A readout's parts: its number's slot, whether a state's swatch goes before it, its name, and
@@ -837,18 +841,6 @@ impl Build<'_> {
     ui.painter().galley(pos2(row.min.x + 24.0, top), g, Ink::ink3());
   }
 
-  /// A reading: its name, then its value on as many as two lines: the name the chrome's, the
-  /// value the renderer's.
-  fn reading(&mut self, ui: &mut Ui, name: &str, slot: Slot) {
-    ui.horizontal_top(|ui| {
-      ui.allocate_ui_with_layout(vec2(118.0, 16.0), ELayout::left_to_right(Align::Center), |ui| {
-        ui.set_min_width(118.0);
-        ui.add(egui::Label::new(theme::job(name, theme::cap(), Ink::ink3())).truncate());
-      });
-      self.tall_slot(ui, slot, 2, Ink::ink());
-    });
-  }
-
   /// A button that hands the reading on screen to the clipboard (`probe.copy`).
   fn copy_button(&mut self, ui: &mut Ui) {
     self.icon_button(ui, Btn { icon: "copy", label: "Copy the reading", key: Some("Ctrl+C"), on: false, enabled: Ok(()), command: Command::act("probe.copy") });
@@ -885,7 +877,8 @@ impl Build<'_> {
       Ink::ink2(),
     );
     cui.allocate_exact_size(size, Sense::hover());
-    if step == 0 {
+    // (the chart wherever the height holds it, the first step too)
+    if cui.available_height() < 8.0 + 48.0 {
       return;
     }
     cui.add_space(8.0);
@@ -929,8 +922,11 @@ impl Build<'_> {
     self.slot_at(ui, bars, Slot::Strip, FaceId::Num, Ink::holo2(), Align::Min);
   }
 
-  /// The run's instruments (`probe.hud`): on a float plate, the tag head and a row a reading; at
-  /// its smallest who holds the state; maximized, the engines' memory and kernels as well.
+  /// The run's instruments (`probe.hud`): on a float plate, the tag head and a row a reading: as
+  /// many of the readings as the height holds, at its smallest who holds the state alone (who
+  /// holds the state first, then the rates, the rest in their order), shown in their order, never
+  /// a row cut; where the height is left after them all, the generations a second of the last
+  /// minute as a chart.
   fn engines_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
     crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
     let inner = Self::inside(rect);
@@ -938,15 +934,38 @@ impl Build<'_> {
     self.tag_head(&mut cui, "cpu", "Engines");
     cui.add_space(6.0);
     let names = self.scene.instruments.clone();
-    let shown: Vec<usize> = match step {
-      0 => vec![4],
-      1 => (0..names.len().min(8)).collect(),
-      _ => (0..names.len()).collect(),
-    };
+    // the names' column as wide as the widest name, up to two fifths of the width; narrower than
+    // 260 points, each name over its value, which then has the whole width and three lines
+    let w = cui.available_width();
+    let stacked = w < 260.0;
+    let widest = names.iter().map(|n| cui.painter().layout_job(theme::job(n, theme::cap(), Ink::ink3())).size().x).fold(0.0f32, f32::max);
+    let name_w = (widest + 10.0).clamp(100.0, (w * 0.4).max(100.0));
+    let fh = self.out.faces[FaceId::Num as usize].height;
+    let lines = if stacked { 3 } else { 2 };
+    let spacing = cui.spacing().item_spacing.y;
+    let row = if stacked { 16.0 + 2.0 + spacing } else { 0.0 } + fh * lines as f32 + spacing;
+    let buttons = if step >= 1 { 30.0 } else { 0.0 };
+    let most = ((cui.available_height() - buttons) / row).floor().max(1.0) as usize;
+    let mut order: Vec<usize> = [4usize, 0, 3, 2, 1, 5, 6, 7].into_iter().filter(|&i| i < names.len()).collect();
+    order.extend(8..names.len());
+    let mut shown: Vec<usize> = order.into_iter().take(most).collect();
+    shown.sort_unstable();
     for i in shown {
       if let Some(n) = names.get(i) {
         let slot = if n == crate::app::scene::FRAMES_A_SECOND { Slot::FrameStat(8) } else { Slot::Instrument(i as u8) };
-        self.reading(&mut cui, n, slot);
+        if stacked {
+          cui.add(egui::Label::new(theme::job(n, theme::cap(), Ink::ink3())).truncate());
+          cui.add_space(2.0);
+          self.tall_slot(&mut cui, slot, lines, Ink::ink());
+        } else {
+          cui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(vec2(name_w, 16.0), ELayout::left_to_right(Align::Center), |ui| {
+              ui.set_min_width(name_w);
+              ui.add(egui::Label::new(theme::job(n, theme::cap(), Ink::ink3())).truncate());
+            });
+            self.tall_slot(ui, slot, lines, Ink::ink());
+          });
+        }
       }
     }
     if step >= 1 {
@@ -954,7 +973,56 @@ impl Build<'_> {
         self.icon_button(ui, Btn { icon: "flag", label: "Race the engines now", key: Some("X"), on: false, enabled: Ok(()), command: Command::act("probe.race") });
         self.copy_button(ui);
       });
+      cui.add_space(14.0);
+      let room = cui.available_rect_before_wrap();
+      if room.height() >= 96.0 {
+        self.rates_chart(&cui, room);
+      }
     }
+  }
+
+  /// The generations a second of the last minute (`Scene::rates`), four samples a second, as bars
+  /// across `r` with the newest at the right, on a scale up to the minute's most; the frames a
+  /// second as a line over them on a scale of their own; their words and numbers over the chart.
+  fn rates_chart(&mut self, ui: &Ui, r: Rect) {
+    let rates = &self.scene.rates;
+    let p = ui.painter();
+    let cap = theme::kit_font("--k-t-cap");
+    let lh = theme::size("--k-t-cap") * 1.3;
+    let top_g = rates.iter().map(|x| x.0).fold(0.0f32, f32::max);
+    let top_f = rates.iter().map(|x| x.1).fold(0.0f32, f32::max);
+    let now = rates.last().copied().unwrap_or((0.0, 0.0));
+    let words = format!(
+      "generations a second, the last minute: now {}, at most {} · line: frames a second, now {:.0}, at most {:.0}",
+      crate::app::values::rate(now.0 as f64),
+      crate::app::values::rate(top_g as f64),
+      now.1,
+      top_f
+    );
+    let g = p.layout_job(theme::job_wrapped(&words, cap, Ink::ink2(), r.width()));
+    let wh = g.size().y;
+    p.galley(r.min, g, Ink::ink2());
+    let c = Rect::from_min_max(pos2(r.min.x, r.min.y + wh + 6.0), r.max);
+    if c.height() < 24.0 {
+      return;
+    }
+    p.rect_filled(c, 0.0, theme::at(Ink::chrome(), 0.06));
+    let n = crate::app::probe::RATES_KEPT;
+    let bw = c.width() / n as f32;
+    let x0 = c.max.x - rates.len() as f32 * bw;
+    for (i, &(gr, _)) in rates.iter().enumerate() {
+      if top_g <= 0.0 || gr <= 0.0 {
+        continue;
+      }
+      let h = (gr / top_g * (c.height() - 2.0)).max(1.0);
+      let x = x0 + i as f32 * bw;
+      p.rect_filled(Rect::from_min_max(pos2(x, c.max.y - h), pos2((x + bw - 1.0).max(x + 1.0), c.max.y)), 0.0, theme::at(Ink::holo2(), 0.85));
+    }
+    if top_f > 0.0 {
+      let pts: Vec<Pos2> = rates.iter().enumerate().map(|(i, &(_, f))| pos2(x0 + (i as f32 + 0.5) * bw, c.max.y - 1.0 - f / top_f * (c.height() - 4.0))).collect();
+      p.add(egui::Shape::line(pts, Stroke::new(1.0, Ink::hot())));
+    }
+    let _ = lh;
   }
 
   /// A readout (`.k-readout.k-small`) at the top left of `at`, `w` wide: its box with its corner
@@ -999,21 +1067,25 @@ impl Build<'_> {
   /// Under the cursor (`probe.cell`, `probe.tile`, `probe.node`), as the main window's drawing
   /// has it: no plate, a tag head, the cursor and the state with its swatch side by side, the tile
   /// under them; larger, the node as well.
-  fn probe_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
+  fn probe_panel(&mut self, ui: &mut Ui, rect: Rect, _step: usize) {
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(ELayout::top_down(Align::Min)));
     self.tag_head(&mut cui, "crosshair-2-dot", "Under the cursor");
     let w = rect.width();
     let top = rect.min.y + 26.0;
     // the cursor and the state, side by side, eight apart
     // (the cursor's box takes what the state's leaves: the state's, its swatch and two digits)
-    let state_w = 82.0f32.min(w * 0.4);
+    // (narrow, the state's box no wider than its swatch and two digits, so the cursor's fits)
+    let state_w = if w < 240.0 { 64.0 } else { 82.0f32.min(w * 0.4) };
     let cw = w - state_w - 8.0;
     let h1 = self.readout_at(&cui, pos2(rect.min.x, top), cw, Readout { value: Slot::Probe(0), swatch: false, name: "cursor", small: &[] });
     self.readout_at(&cui, pos2(rect.min.x + cw + 8.0, top), state_w, Readout { value: Slot::Probe(1), swatch: true, name: "state", small: &[] });
-    if step == 0 {
+    // the rows below as the height holds them, whatever the step (a box with its small line is
+    // 78 points tall), and the tile's picture in what is left
+    const BOX: f32 = 78.0;
+    let t2 = rect.min.y + 100.0f32.max(26.0 + h1 + 11.0);
+    if rect.max.y - t2 < BOX {
       return;
     }
-    let t2 = rect.min.y + 100.0f32.max(26.0 + h1 + 11.0);
     let h2 = self.readout_at(
       &cui,
       pos2(rect.min.x, t2),
@@ -1025,13 +1097,68 @@ impl Build<'_> {
         small: &[ReadoutBit::Num(Slot::Probe(4), 2), ReadoutBit::Text(" of 16 strips stepped · ".into()), ReadoutBit::Num(Slot::Probe(5), 2), ReadoutBit::Text(" changed".into())],
       },
     );
-    if step >= 2 {
+    let mut below = t2 + h2;
+    if rect.max.y - (t2 + h2 + 8.0) >= BOX + 38.0 {
       let t3 = t2 + h2 + 8.0;
       let h3 = self.readout_at(&cui, pos2(rect.min.x, t3), w, Readout { value: Slot::Probe(6), swatch: false, name: "node", small: &[ReadoutBit::Num(Slot::Probe(7), 40)] });
       let at = pos2(rect.min.x, t3 + h3 + 8.0);
       let mut b = cui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(w, 30.0))).layout(ELayout::left_to_right(Align::Center)));
       self.copy_button(&mut b);
+      below = at.y + 30.0;
     }
+    // the tile under the cursor as cells, in the height left
+    let room = Rect::from_min_max(pos2(rect.min.x, below + 14.0), rect.max);
+    if room.height() >= 96.0 {
+      self.tile_picture(&cui, room);
+    }
+  }
+
+  /// The tile under the cursor (`Scene::tile`) in `r`: its 64 × 64 cells at the most whole points
+  /// a cell that fit, in their states' colours on black, centred; the cell under the cursor framed
+  /// in the warm colour; at its left its sixteen strips of four rows, lit where stepped in the last
+  /// generation and warm where they came out changed; its words under it.
+  fn tile_picture(&mut self, ui: &Ui, r: Rect) {
+    let Some(t) = self.scene.tile.clone() else { return };
+    let p = ui.painter();
+    let cap = theme::kit_font("--k-t-cap");
+    let words = format!("the tile at {}, {}: 64 × 64 cells · its 16 strips at its left: lit, stepped; warm, changed", t.x, t.y);
+    let g = p.layout_job(theme::job_wrapped(&words, cap, Ink::ink3(), r.width()));
+    let wh = g.size().y + 6.0;
+    // whole points a cell where a point or more fits, else the cells averaged into less
+    let fit = (r.width() - 10.0).min(r.height() - wh) / 64.0;
+    let side = if fit >= 1.0 { fit.floor() } else { fit };
+    if side < 0.75 {
+      return;
+    }
+    let s = 64.0 * side;
+    let x0 = r.min.x + ((r.width() - s - 10.0) / 2.0).floor() + 10.0;
+    let y0 = r.min.y;
+    p.rect_filled(Rect::from_min_size(pos2(x0, y0), vec2(s, s)), 0.0, Color32::BLACK);
+    for (i, &c) in t.cells.iter().enumerate() {
+      if c == 0 {
+        continue;
+      }
+      let col = t.palette.get(c as usize).map_or(Color32::WHITE, |q| Color32::from_rgb(q[0], q[1], q[2]));
+      let (cx, cy) = ((i % 64) as f32, (i / 64) as f32);
+      p.rect_filled(Rect::from_min_size(pos2(x0 + cx * side, y0 + cy * side), vec2(side, side)), 0.0, col);
+    }
+    if let Some((cx, cy)) = t.cursor {
+      let (dx, dy) = (cx - t.x, cy - t.y);
+      if (0..64).contains(&dx) && (0..64).contains(&dy) {
+        let c = Rect::from_min_size(pos2(x0 + dx as f32 * side, y0 + dy as f32 * side), vec2(side, side)).expand(1.0);
+        p.rect_stroke(c, 0.0, Stroke::new(1.0, Ink::hot()), egui::StrokeKind::Outside);
+      }
+    }
+    // the strips, four rows each, at the left
+    for k in 0..16u16 {
+      let (stepped, changed) = t.strips.map_or((false, false), |(a, b)| (a >> k & 1 == 1, b >> k & 1 == 1));
+      let col = if changed { Ink::hot() } else if stepped { Ink::holo2() } else { theme::at(Ink::chrome(), 0.18) };
+      let y = y0 + k as f32 * 4.0 * side;
+      p.rect_filled(Rect::from_min_max(pos2(x0 - 8.0, y + 1.0), pos2(x0 - 4.0, y + 4.0 * side - 1.0)), 0.0, col);
+    }
+    // (its words centred under it)
+    let gx = (x0 - 10.0 + (s + 10.0 - g.size().x) / 2.0).clamp(r.min.x, (r.max.x - g.size().x).max(r.min.x));
+    p.galley(pos2(gx, y0 + s + 6.0), g, Ink::ink3());
   }
 
   /// The console (`vis.lamps`), as the main window's drawing has it: no plate, the head, and the
@@ -1039,7 +1166,7 @@ impl Build<'_> {
   /// lamp its pictogram in its family's colour, lit with a bar under it; a visual's lamp waits for
   /// its phase. At its smallest the lit lamps alone; maximized, every overlay with its name and what
   /// it costs a frame.
-  fn console(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
+  fn console(&mut self, ui: &mut Ui, rect: Rect, _step: usize) {
     let c = self.scene.console.clone();
     let inner = Rect::from_min_max(pos2(rect.min.x + 6.0, rect.min.y + 10.0), pos2(rect.max.x - 6.0, rect.max.y - 10.0));
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
@@ -1048,52 +1175,74 @@ impl Build<'_> {
     cui.add_space(12.0);
     let hive = crate::compose::kit::hive();
     let at = pos2(inner.min.x + 4.0, cui.cursor().min.y);
-    if step == 0 {
-      // the lit lamps, in a row
-      let lit: Vec<_> = c.lamps.iter().filter(|l| l.on).cloned().collect();
-      for (i, l) in lit.iter().enumerate() {
-        let svg = hive.lamps.iter().find(|h| Some(h.key.as_str()) == l.action).map(|h| h.svg.clone());
-        self.lamp_at(&cui, pos2(at.x + i as f32 * 22.0, at.y), l, svg.as_deref());
-      }
-      return;
-    }
-    crate::compose::kit::hive_outline(cui.painter(), at, hive);
+    // the honeycomb as wide as the panel, its hairlines a pixel still, as tall as the height lets
+    // it; at the least size it is the drawing's, a unit a pixel. Its pictograms grow to ICON_MOST and no
+    // further, and where a cell holds one under its pictogram, each overlay's lamp says what it
+    // costs a frame there: red past the frame's budget
+    let th = self.out.faces[FaceId::VisKeyNum as usize].height;
+    let own: Vec<_> = c.lamps.iter().filter(|l| l.action.is_none()).cloned().collect();
+    let own_h = if own.is_empty() { 0.0 } else { 6.0 + 20.0 * ICON_MOST + th };
+    let room = vec2(inner.width() - 8.0, inner.max.y - at.y - own_h);
+    let kw = (room.x / hive.w).max(1.0);
+    let k = if room.y >= hive.h * kw { kw } else { (room.y / hive.h).min(kw).max(1.0) };
+    let sc = k.min(ICON_MOST);
+    // (the timing and the pictogram of the row under it a few pixels apart)
+    let timed = 20.0 * k - 18.0 * sc - th >= 3.0;
+    crate::compose::kit::hive_outline(cui.painter(), at, hive, k);
     for t in &hive.tags {
-      let g = cui.painter().layout_job(theme::tag_job(&t.word));
-      let r = Rect::from_min_size(pos2(at.x + t.x, at.y + t.y), vec2(t.w, 20.0));
-      cui.painter().galley(r.center() - g.size() / 2.0, g, Ink::ink3());
+      // (centred in its cells as CSS centres a line: `.k-hive>.k-tag`, a grid's place-items)
+      let g = cui.painter().layout_job(theme::tag_job_at(&t.word, k));
+      let r = Rect::from_min_size(pos2(at.x + t.x * k, at.y + t.y * k), vec2(t.w * k, 20.0 * k));
+      let top = css_top(&g, r.center().y, 20.0 * k);
+      // (CSS centres the word with the letter-spacing after its last letter)
+      let trail = theme::size("--k-t-cap") * k * 0.06;
+      cui.painter().galley(pos2(r.center().x - (g.size().x + trail) / 2.0, top), g, Ink::ink3());
     }
     for h in &hive.lamps {
-      let pos = pos2(at.x + h.x, at.y + h.y);
+      let cell = Rect::from_min_size(pos2(at.x + h.x * k, at.y + h.y * k), vec2(20.0, 20.0) * k);
       match c.lamps.iter().find(|l| l.action == Some(h.key.as_str())) {
-        Some(l) => self.lamp_at(&cui, pos, l, Some(&h.svg)),
-        None => self.visual_lamp(&cui, pos, h, c.visuals_later.as_deref()),
+        Some(l) => {
+          // (a lamp is its family's colour, as the drawing has it: the box and the changed cells
+          // the results' glow, the nodes and the hits the recursion's pink)
+          let f = crate::compose::kit::family_colour(&h.family);
+          let l = crate::app::scene::LampScene { colour: [f.r(), f.g(), f.b()], ..l.clone() };
+          self.timed_lamp(&cui, cell, 22.0 * k, &l, Some(&h.svg), sc, timed.then_some(th))
+        }
+        None => self.visual_lamp(&cui, Rect::from_center_size(cell.center(), vec2(20.0, 20.0) * sc).min, h, c.visuals_later.as_deref(), sc),
       }
     }
     // overlays of one's own: a row of their own under the hive
-    let own: Vec<_> = c.lamps.iter().filter(|l| l.action.is_none()).cloned().collect();
-    let mut below = at.y + hive.h + 6.0;
     if !own.is_empty() {
+      let below = at.y + hive.h * k + 6.0;
       let g = cui.painter().layout_job(theme::tag_job("Own"));
-      cui.painter().galley(pos2(at.x + 1.0, below + 10.0 - g.size().y / 2.0), g, Ink::ink3());
+      let top = css_top(&g, below + 10.0, 20.0);
+      cui.painter().galley(pos2(at.x + 1.0, top), g, Ink::ink3());
+      let step = if timed { 40.0 } else { 22.0 };
       for (i, l) in own.iter().enumerate() {
-        self.lamp_at(&cui, pos2(at.x + 45.0 + i as f32 * 22.0, below), l, None);
+        let cell = Rect::from_min_size(pos2(at.x + 45.0 + i as f32 * step, below), vec2(20.0 * sc, 20.0 * sc + if timed { th } else { 0.0 }));
+        self.timed_lamp(&cui, cell, step, l, None, sc, timed.then_some(th));
       }
-      below += 26.0;
     }
-    if step >= 2 {
-      // every overlay with its name and its cost, and the legend of those shown
-      let mut list = cui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(inner.min.x, below + 6.0), inner.max)).layout(ELayout::top_down(Align::Min)));
-      for l in &c.lamps {
-        list.horizontal(|ui| {
-          let col = Color32::from_rgb(l.colour[0], l.colour[1], l.colour[2]);
-          ui.label(theme::job(&l.name, theme::cap(), if l.on { col } else { Ink::ink3() }));
-          self.slot_in(ui, Slot::Cost(l.index), FaceId::Cap, 9, Ink::ink3(), Align::Min);
-        });
-      }
-      if c.legend_on {
-        self.legend_rows(&mut list, &c);
-      }
+  }
+
+  /// An overlay's lamp in its cell, its pictogram `sc` times the drawing's: with `th`, its cost a
+  /// frame under it (`Slot::Cost`, `width` wide), the two in the cell's middle, red past the
+  /// frame's budget.
+  #[allow(clippy::too_many_arguments)]
+  fn timed_lamp(&mut self, ui: &Ui, cell: Rect, width: f32, l: &crate::app::scene::LampScene, svg: Option<&str>, sc: f32, th: Option<f32>) {
+    let side = 20.0 * sc;
+    let top = cell.center().y - (side + th.unwrap_or(0.0)) / 2.0;
+    self.lamp_at(ui, pos2(cell.center().x - side / 2.0, top), l, svg, sc);
+    if let Some(th) = th {
+      let r = Rect::from_min_size(pos2(cell.center().x - width / 2.0, top + side), vec2(width, th));
+      let ink = if l.disabled.is_some() {
+        Ink::ink3()
+      } else if l.over {
+        Ink::warn()
+      } else {
+        Ink::ink2()
+      };
+      self.slot_at(ui, r, Slot::Cost(l.index), FaceId::VisKeyNum, ink, Align::Center);
     }
   }
 
@@ -1123,7 +1272,7 @@ impl Build<'_> {
     if !c.legend_on || c.legend.is_empty() {
       return;
     }
-    let Some(p) = s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open) && p.step < 2) else { return };
+    let Some(p) = s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open)) else { return };
     let h = c.legend.len() as f32 * 58.0 + 24.0;
     let r = Rect::from_min_size(pos2(p.rect.min.x, p.rect.min.y - h - 6.0), vec2(p.rect.width().max(296.0), h));
     let ctx = self.ctx.clone();
@@ -1138,20 +1287,42 @@ impl Build<'_> {
   /// A lamp of an overlay at `at` (`.k-lamp`): its pictogram, inset by two, in its overlay's
   /// colour, at half the saturation while off; lit, at its full colour with a bar under it. A click
   /// turns the overlay on or off.
-  fn lamp_at(&mut self, ui: &Ui, at: Pos2, l: &crate::app::scene::LampScene, svg: Option<&str>) {
-    let rect = Rect::from_min_size(at, vec2(20.0, 20.0));
+  fn lamp_at(&mut self, ui: &Ui, at: Pos2, l: &crate::app::scene::LampScene, svg: Option<&str>, k: f32) {
+    let rect = Rect::from_min_size(at, vec2(20.0, 20.0) * k);
     let base = Color32::from_rgb(l.colour[0], l.colour[1], l.colour[2]);
-    // lit, its family's light (`--lamp`: the colour lifted toward white); off, muted
-    let col = if l.on { lit(base) } else { crate::compose::kit::off(base) };
-    let tex = match svg {
-      Some(svg) => self.icons.get_svg(&self.ctx, l.action.unwrap_or("own"), svg, 16.0),
-      None => self.icon(l.icon),
+    // lit, its family's light (`--lamp`: the colour lifted toward white); off, muted; disabled, grey
+    let col = if l.disabled.is_some() {
+      crate::compose::kit::disabled(base)
+    } else if l.on {
+      lit(base)
+    } else {
+      crate::compose::kit::off(base)
     };
-    if let Some(t) = tex {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(col).paint_at(ui, rect.shrink(2.0));
+    let side = (16.0 * k).round();
+    let icon = Rect::from_center_size(rect.center(), vec2(side, side));
+    // (`.k-hive>.k-lamp.is-on::after`: 5 in from each side, 1 up from the bottom, 2 high)
+    let bar = Rect::from_min_max(pos2(rect.min.x + 5.0 * k, rect.max.y - 3.0 * k), pos2(rect.max.x - 5.0 * k, rect.max.y - k));
+    if l.on && l.disabled.is_none() {
+      let mask = match svg {
+        Some(svg) => self.icons.mask_svg(&self.ctx, l.action.unwrap_or("own"), svg, side),
+        None => self.icons.mask(&self.ctx, l.icon),
+      };
+      self.lit_lamp(ui, icon, Some(bar), base, mask);
+    } else {
+      let tex = match svg {
+        Some(svg) => self.icons.get_svg(&self.ctx, l.action.unwrap_or("own"), svg, side),
+        None => self.icon(l.icon),
+      };
+      if let Some(t) = tex {
+        egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col).paint_at(ui, icon);
+      }
     }
-    if l.on {
-      ui.painter().rect_filled(Rect::from_min_max(pos2(rect.min.x + 5.0, rect.max.y - 2.0), pos2(rect.max.x - 5.0, rect.max.y)), 0.0, lit(base));
+    if let Some(why) = &l.disabled {
+      // (nothing to press, and no letter to type in the keys' mode: its tip says why)
+      let label = format!("{}: disabled", l.name);
+      let r = ui.interact(rect, Id::unique(("lamp", l.index)), Sense::hover()).on_hover_text(format!("{}: {why}", l.name));
+      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, &label));
+      return;
     }
     let label = format!("{}{}", l.name, if l.on { ": on" } else { ": off" });
     let tip = match &l.key {
@@ -1162,27 +1333,50 @@ impl Build<'_> {
     self.control(&resp, &label, Command::Overlay(l.ov));
   }
 
+  /// A lamp that is on: its pictogram and its bar drawn by the renderer in the lamp's light, its
+  /// family's colour at the top of the display's range on a display in HDR
+  /// ([`crate::compose::gpu::lamp_light`]).
+  fn lit_lamp(&mut self, ui: &Ui, icon: Rect, bar: Option<Rect>, base: Color32, mask: Option<std::sync::Arc<crate::compose::icons::Mask>>) {
+    let Some(mask) = mask else { return };
+    let clip = bar.map_or(icon, |b| icon.union(b)).expand(1.0);
+    let i = self.out.lamps.len();
+    self.out.lamps.push(crate::compose::gpu::LitLamp { icon, bar, colour: base, mask });
+    ui.painter().add(egui_wgpu::Callback::new_paint_callback(clip, crate::compose::gpu::LampCallback { i }));
+  }
+
   /// A visual's lamp (phase 4): its pictogram in its family's colour, off; while the visuals wait
   /// for their phase, it says so and does nothing.
-  fn visual_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, later: Option<&str>) {
-    let rect = Rect::from_min_size(at, vec2(20.0, 20.0));
+  fn visual_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, later: Option<&str>, k: f32) {
+    let rect = Rect::from_min_size(at, vec2(20.0, 20.0) * k);
     let base = crate::compose::kit::family_colour(&h.family);
-    // a visual that is built switches its panel; the others say what they wait for
+    // a visual that is built switches its panel; the others cannot be shown yet, and are disabled
+    // with what they wait for
     let built = crate::vis::VisId::of_item(&h.key).filter(|v| crate::app::visuals::fetches(*v));
     let on = built.is_some_and(|v| self.scene.layout.panels.iter().any(|p| p.id == PanelId::Vis(v) && matches!(p.shown, Shown::Open | Shown::Max | Shown::Min)));
-    let col = if on { lit(base) } else { crate::compose::kit::off(base) };
-    if let Some(t) = self.icons.get_svg(&self.ctx, &h.key, &h.svg, 16.0) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(col).paint_at(ui, rect.shrink(2.0));
-    }
+    let col = if built.is_none() {
+      crate::compose::kit::disabled(base)
+    } else if on {
+      lit(base)
+    } else {
+      crate::compose::kit::off(base)
+    };
+    let side = (16.0 * k).round();
+    let icon = Rect::from_center_size(rect.center(), vec2(side, side));
     if on {
-      ui.painter().rect_filled(Rect::from_min_max(pos2(rect.min.x + 5.0, rect.max.y - 2.0), pos2(rect.max.x - 5.0, rect.max.y)), 0.0, lit(base));
+      let bar = Rect::from_min_max(pos2(rect.min.x + 5.0 * k, rect.max.y - 3.0 * k), pos2(rect.max.x - 5.0 * k, rect.max.y - k));
+      let mask = self.icons.mask_svg(&self.ctx, &h.key, &h.svg, side);
+      self.lit_lamp(ui, icon, Some(bar), base, mask);
+    } else if let Some(t) = self.icons.get_svg(&self.ctx, &h.key, &h.svg, side) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col).paint_at(ui, icon);
     }
     let Some(v) = built else {
       let tip = match later {
         Some(w) => format!("{}: {w}", h.title),
         None => h.title.clone(),
       };
-      let _ = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(tip);
+      let label = format!("{}: disabled", h.title);
+      let r = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(tip);
+      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, &label));
       return;
     };
     let label = format!("{}{}", v.name(), if on { ": on" } else { ": off" });
@@ -1204,10 +1398,11 @@ impl Build<'_> {
     let svg = hive.lamps.iter().find(|h| h.key == info.item).map(|h| h.svg.clone());
     let (side, line) = if step == 0 { (16.0, 16.0) } else { (24.0, 30.0) };
     let mid = at.y + line / 2.0;
-    if let Some(t) = svg.as_deref().and_then(|svg| self.icons.get_svg(&self.ctx, info.item, svg, side)) {
+    // (its lamp, on while its panel is open: lit by the renderer)
+    if let Some(svg) = svg.as_deref() {
       let r = Rect::from_min_size(pos2(at.x, mid - side / 2.0), vec2(side, side));
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(side - 4.0, side - 4.0))).tint(lit(base)).paint_at(ui, r.shrink(2.0));
-      ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x, r.max.y - 2.0), r.max), 0.0, lit(base));
+      let mask = self.icons.mask_svg(&self.ctx, info.item, svg, side - 4.0);
+      self.lit_lamp(ui, r.shrink(2.0), Some(Rect::from_min_max(pos2(r.min.x, r.max.y - 2.0), r.max)), base, mask);
     }
     if step == 0 {
       let g = ui.painter().layout_job(theme::tag_job(info.name));
@@ -1241,7 +1436,11 @@ impl Build<'_> {
       });
     }
     if s.log.is_empty() {
-      cui.label(theme::job("Nothing yet: the engines' records come as they run.", theme::cap(), Ink::ink3()));
+      // (in the middle of the room the records would take)
+      let room = cui.available_rect_before_wrap();
+      let g = cui.painter().layout_job(theme::job_wrapped("Nothing yet: the engines' records come as they run.", theme::cap(), Ink::ink3(), room.width()));
+      let at = pos2(room.min.x + ((room.width() - g.size().x) / 2.0).max(0.0), room.min.y + ((room.height() - g.size().y) / 2.0).max(0.0));
+      cui.painter().galley(at, g, Ink::ink3());
       return;
     }
     egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(&mut cui, |ui| {

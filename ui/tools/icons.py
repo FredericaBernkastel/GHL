@@ -152,7 +152,7 @@ ICONS = (
         ("swatch-book", L, ("edit.state",), None),
         ("square-dashed-mouse-pointer", L, ("edit.select",), None),
         ("eraser", L, ("edit.clear",), None),
-        ("copy", L, ("edit.copy",), None),
+        ("copy", L, ("edit.copy", "probe.copy"), None),
         ("clipboard-paste", L, ("edit.paste",), None),
         ("undo-2", L, ("edit.undo",), None),
         ("redo-2", L, ("edit.redo",), None),

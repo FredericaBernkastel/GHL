@@ -158,6 +158,8 @@ fn shown_rect(id: PanelId, r: Rect, shown: Shown, under: Rect) -> Rect {
     // a visual maximized stands where the board's top panels do, 24 under the strip (its drawings
     // have it 1,372 tall on a window of 1,440)
     Shown::Max if matches!(id, PanelId::Vis(_)) => Rect::from_min_max(pos2(under.min.x, under.min.y + TOP_MARGIN), under.max),
+    // (a panel with a largest size is maximized to it, where it stands)
+    Shown::Max if id.max_size().is_some() => keep_inside(Rect::from_min_size(r.min, id.max_size().unwrap_or(r.size())), under),
     Shown::Max => under,
     Shown::Min => Rect::from_min_size(r.min, vec2(r.width(), id.min_height())),
     _ => r,
@@ -231,7 +233,12 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     if small && id != PanelId::Readout && Some(id) != small_open && shown != Shown::Undocked {
       shown = Shown::Closed;
     }
-    let rect = in_place(board, id, size, under);
+    let mut rect = in_place(board, id, size, under);
+    // a panel with a largest size stands between its least and its largest, whatever was kept
+    if let Some(m) = id.max_size() {
+      let n = id.min_size();
+      rect = keep_inside(Rect::from_min_size(rect.min, rect.size().clamp(n, m)), under);
+    }
     let mut r = shown_rect(id, rect, shown, under);
     if small && id == PanelId::Readout && shown == Shown::Open {
       // the readout's generation and state line, whole, in any window
@@ -253,12 +260,9 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     if shown.in_place() {
       placed.push((id, r));
     }
-    // maximized, a visual has a step of its own (its fourth: the numbers it is drawn from)
-    let step = match (shown, id) {
-      (Shown::Max, PanelId::Vis(_)) => 3,
-      (Shown::Max, _) => id.steps().len() - 1,
-      _ => step_for(id, r.size()),
-    };
+    // the step its size fits, maximized as much as in its place: a visual maximized on a display of
+    // 1920 × 1080 or larger has its fourth (`vis::S4`), in a smaller window the one that fits
+    let step = step_for(id, r.size());
     boxes.push(PanelBox { id, rect: r, shown, step, z: z_of(id) });
   }
   boxes.sort_by_key(|b| b.id);

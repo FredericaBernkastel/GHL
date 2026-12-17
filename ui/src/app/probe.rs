@@ -219,7 +219,14 @@ pub struct TileReading {
   /// whether the tiles hold the state
   pub held: bool,
   pub generation: u64,
+  /// its cells, row by row (64 × 64), and its strips as masks, a bit a strip of four rows: those
+  /// stepped in the last generation and those that came out changed
+  pub cells: Vec<u8>,
+  pub strips: Option<(u16, u16)>,
 }
+
+/// The rates sampled for the engines' chart: four a second, a minute of them.
+pub const RATES_KEPT: usize = 240;
 
 /// The quadtree's node under the cursor.
 #[derive(Clone, Debug, PartialEq)]
@@ -286,6 +293,10 @@ pub struct Probe {
   /// the engines a run can be held on, as last read, and the read in flight (`probe.engine`)
   pub engines: Option<Engines>,
   pub engines_job: Option<crate::work::Job<Engines>>,
+  /// the generations and frames a second, sampled four times a second, the oldest first
+  /// ([`RATES_KEPT`] at most), and when last sampled
+  pub rates: VecDeque<(f64, f64)>,
+  pub rates_at: f64,
 }
 
 /// The engines a run can be held on, each with why not where it cannot (`Session::engines`).
@@ -419,18 +430,19 @@ impl App {
       return;
     }
     let generation = self.session.frame().generation;
+    // (the cell asked about is none while the probe's panel is closed: opened, it is asked at once)
+    let probe = shown(PanelId::Probe);
+    let cursor = if probe { self.cursor } else { None };
     let due = match self.probe.asked {
       None => true,
-      Some((t, at, g)) => (at != self.cursor || g != generation) && now - t >= PROBE_EVERY,
+      Some((t, at, g)) => (at != cursor || g != generation) && now - t >= PROBE_EVERY,
     };
     if !due {
       return;
     }
-    self.probe.asked = Some((now, self.cursor, generation));
+    self.probe.asked = Some((now, cursor, generation));
     let s = self.session.clone();
-    let cursor = self.cursor;
     let level = self.settings.overlays.nodes_level;
-    let probe = shown(PanelId::Probe);
     self.probe.job = Some(crate::work::Job::spawn("the probe's readings", move |_| {
       s.try_read_when_home(move |u| {
         let g = u.generation();
@@ -732,7 +744,8 @@ fn read_tile(u: &ghl::Universe, x: i64, y: i64, g: u64) -> TileReading {
   // (the engine's strips are masks: a bit a strip)
   let stepped = t.and_then(|t| t.stepped.map(|s| (s.0 & 0xffff).count_ones()));
   let changed = t.and_then(|t| t.stepped.map(|s| s.1.count_ones()));
-  TileReading { x: tx, y: ty, live, stepped, changed, next: t.is_some_and(|t| t.active), held, generation: g }
+  let strips = t.and_then(|t| t.stepped.map(|s| ((s.0 & 0xffff) as u16, s.1)));
+  TileReading { x: tx, y: ty, live, stepped, changed, next: t.is_some_and(|t| t.active), held, generation: g, cells, strips }
 }
 
 /// The node of side `2^level` at `(x, y)`, from the quadtree; or, where another engine holds the

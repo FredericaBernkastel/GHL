@@ -709,7 +709,7 @@ def main():
     # the drawer is as tall as the left column leaves it: under it the tiles at work and the console. A library longer
     # than that scrolls, as the program's drawer does, so that the open pattern is in view, with the thumb on its edge.
     all_lamps, areas = pictos.lamps()
-    hive, hive_w, hive_h = pictos.hive(LIT)
+    hive, hive_w, hive_h = pictos.hive(LIT, disabled=pictos.NO_NETWORK_OFF)
     ch = 10 + 30 + 12 + hive_h + 12
     wh = 98 + WORK_H
     fixed = 14 + 30 + 8 + 23 + 8 + 14
@@ -744,9 +744,10 @@ def main():
     # The callout stands 30 to the chain's right, so that it does not cover it.
     fxl.append(at(288 // 2 + 30, wy, 1, 1, item="frame.panel-link", n=19, keep=False, inner=(
         f'<i class="k-link is-on" data-act="panel.link" style="left:-30px;top:0">{ic(icons.of_action("panel.link"))}</i>')))
-    assert hive_w <= 296 - 12 and wy + wh + GAP <= H - 12 - ch, "the console has its room under the tiles at work"
-    # the console has no plate and a lamp no ground: nothing lies behind them but the window's own ground
-    console = at(0, H - 12 - ch, 296, ch, item="vis.lamps", n=17, cls="cl-r", inner=(
+    assert wy + wh + GAP <= H - 12 - ch, "the console has its room under the tiles at work"
+    # the console has no plate and a lamp no ground: nothing lies behind them but the window's own ground. It is as wide
+    # as its honeycomb, with the room the head's buttons and the hive's own margin leave it
+    console = at(0, H - 12 - ch, hive_w + 16, ch, item="vis.lamps", n=17, cls="cl-r", inner=(
         '<div class="fill lamps">' + head("layers", "Overlays") + hive + "</div>"))
     # The keys panel: in the window only while Alt is held down, and then in its middle, over everything. It is the
     # keyboard of the specification's Keys, on its first layer: every key that means something where the focus is, the

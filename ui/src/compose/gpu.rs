@@ -623,23 +623,46 @@ struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) c
   return o;
 }
 fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+fn srgb1(c: f32) -> f32 { return select(1.055 * pow(c, 1. / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
 @fragment fn fs(i: O) -> @location(0) vec4f {
   var rgb = i.color.rgb;
   var a = i.color.a;
   var light = i.extra.y;
-  // (both textures sampled in uniform control flow: a map is read by its texel, not sampled)
+  // (both textures sampled, and the texels a pixel spans found, in uniform control flow: a map is
+  // read by its texels, not sampled)
   let t = textureSample(pics, near, i.uv);
   let g = textureSample(atlas, samp, i.uv).a;
+  let span = fwidth(i.uv);
   if (i.extra.x > 1.5) {
-    // a map: a pixel a texel, its colour sRGB and its light in its fourth byte (`map_code`):
-    // drawn, lit (1) or at the peak (2), and flashing as what changed does
-    let m = textureLoad(maps, vec2i(floor(i.uv)), 0);
-    let code = u32(round(m.a * 255.));
-    rgb = m.rgb;
-    a = select(0., a, (code & 128u) != 0u);
-    var lvl = select(0., select(0.5, 1., (code & 3u) == 2u), (code & 3u) != 0u);
-    if ((code & 4u) != 0u) { lvl = max(lvl, i.extra.z); }
-    light = 1. + i.extra.y * lvl;
+    // a map: its colour sRGB and its light in its fourth byte (`map_code`): drawn, lit (1) or at
+    // the peak (2), and flashing as what changed does. A pixel or more a texel, the texel under
+    // the pixel; smaller, the texels the pixel covers averaged in linear light (up to 8 × 8 of
+    // them, evenly spread), within the map's own rows (its width and rows in the colour)
+    let n = clamp(vec2i(ceil(span - vec2f(0.001))), vec2i(1), vec2i(8));
+    let lo = vec2f(0., i.color.g);
+    let hi = vec2f(i.color.r, i.color.b) - vec2f(1.);
+    var acc = vec3f(0.);
+    var drawn = 0.;
+    var lvls = 0.;
+    for (var yy = 0; yy < n.y; yy++) {
+      for (var xx = 0; xx < n.x; xx++) {
+        let p = i.uv + (vec2f(f32(xx), f32(yy)) + 0.5) / vec2f(n) * span - span * 0.5;
+        let m = textureLoad(maps, vec2i(clamp(floor(p), lo, hi)), 0);
+        let code = u32(round(m.a * 255.));
+        if ((code & 128u) != 0u) {
+          acc += vec3f(lin1(m.r), lin1(m.g), lin1(m.b));
+          drawn += 1.;
+          var lvl = select(0., select(0.5, 1., (code & 3u) == 2u), (code & 3u) != 0u);
+          if ((code & 4u) != 0u) { lvl = max(lvl, i.extra.z); }
+          lvls += lvl;
+        }
+      }
+    }
+    let all = f32(n.x * n.y);
+    let c = acc / max(drawn, 1.);
+    rgb = vec3f(srgb1(c.r), srgb1(c.g), srgb1(c.b));
+    a = drawn / all;
+    light = 1. + i.extra.y * lvls / max(drawn, 1.);
   } else if (i.extra.x > 0.5) {
     // a picture: its own colours, sRGB as the kit's
     rgb = rgb * t.rgb;
@@ -928,6 +951,12 @@ pub struct Resources {
   /// how the last build placed the slots, and its faces
   pub slots: Vec<SlotPlace>,
   pub faces: Vec<Face>,
+  /// the lamps that are on, as the last build placed them: drawn past paper white on a display in
+  /// HDR, from an atlas of their own (`LampCallback`)
+  pub lamps: Vec<LitLamp>,
+  lamp_atlas: Option<LampAtlas>,
+  lamp_quads: wgpu::Buffer,
+  lamp_ranges: Vec<std::ops::Range<u32>>,
   /// the visuals (`compose::vis`): their pipeline, their pictures, their quads and each one's range
   vis: wgpu::RenderPipeline,
   vis_layout: wgpu::BindGroupLayout,
@@ -1295,6 +1324,10 @@ impl Resources {
       quad_cap,
       ranges: HashMap::new(),
       slots: Vec::new(),
+      lamps: Vec::new(),
+      lamp_atlas: None,
+      lamp_quads: device.create_buffer(&wgpu::BufferDescriptor { label: Some("lamps"), size: 64 * 64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
+      lamp_ranges: Vec::new(),
       faces: Vec::new(),
       vis,
       vis_layout,
@@ -1556,6 +1589,7 @@ impl Resources {
       // the first frame is still being sent: nothing to draw yet
       self.pending = None;
       self.write_slots(queue, &live.dynamic, size, ppp);
+      self.write_lamps(device, queue, &live.light.levels, size, ppp);
       return;
     };
     let f = &f;
@@ -1823,6 +1857,75 @@ impl Resources {
     self.sparks_on = l.sparks;
     self.pending = (w > 0 && h > 0).then(|| (w.div_ceil(16), h.div_ceil(16), w.div_ceil(4).div_ceil(8)));
     self.write_slots(queue, &live.dynamic, size, ppp);
+    self.write_lamps(device, queue, &live.light.levels, size, ppp);
+  }
+
+  /// The screen's size, paper white's value and the target's encoding, for the slots, the
+  /// visuals and the lamps.
+  fn write_screen(&self, queue: &wgpu::Queue, size: [u32; 2]) {
+    let enc = if self.encoding == Encoding::Linear { 0.0 } else { 1.0 };
+    queue.write_buffer(&self.text_uniform, 0, bytes(&[size[0] as f32, size[1] as f32, self.paper, enc]));
+  }
+
+  /// The lamps that are on as quads of the visuals' pipeline, a range a lamp: each pictogram from
+  /// the lamps' atlas (made again where a lamp's mask is new), and its bar, in its light
+  /// ([`lamp_light`]).
+  fn write_lamps(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, levels: &crate::app::light::Levels, size: [u32; 2], ppp: f32) {
+    self.lamp_ranges.clear();
+    if self.lamps.is_empty() {
+      return;
+    }
+    self.write_screen(queue, size);
+    let fresh = self.lamp_atlas.as_ref().is_none_or(|a| self.lamps.iter().any(|l| !a.at.contains_key(&l.mask.key)));
+    if fresh {
+      self.lamp_atlas = LampAtlas::new(device, queue, &self.lamps);
+      self.bind_lamps(device);
+    }
+    let Some(a) = &self.lamp_atlas else { return };
+    let (aw, ah) = (a.w as f32, a.h as f32);
+    let white = [1.0 / aw, 1.0 / ah, 1.0 / aw, 1.0 / ah];
+    let mut q: Vec<super::vis::VQuad> = Vec::with_capacity(self.lamps.len() * 2);
+    for l in &self.lamps {
+      let start = q.len() as u32;
+      let (color, light) = lamp_light(levels, l.colour);
+      if let Some(&(x, y)) = a.at.get(&l.mask.key) {
+        let px = l.mask.px as f32;
+        let c = l.icon.center() * ppp;
+        let (x0, y0) = ((c.x - px / 2.0).round(), (c.y - px / 2.0).round());
+        let uv = [x as f32 / aw, y as f32 / ah, (x as f32 + px) / aw, (y as f32 + px) / ah];
+        q.push(super::vis::VQuad { rect: [x0, y0, px, px], uv, color, extra: [0.0, light, 0.0, 0.0] });
+      }
+      if let Some(b) = l.bar {
+        let (x0, y0, x1, y1) = ((b.min.x * ppp).round(), (b.min.y * ppp).round(), (b.max.x * ppp).round(), (b.max.y * ppp).round());
+        q.push(super::vis::VQuad { rect: [x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0)], uv: white, color, extra: [0.0, light, 0.0, 0.0] });
+      }
+      self.lamp_ranges.push(start..q.len() as u32);
+    }
+    let need = (q.len() * std::mem::size_of::<super::vis::VQuad>()) as u64;
+    if need > self.lamp_quads.size() {
+      self.lamp_quads = device.create_buffer(&wgpu::BufferDescriptor { label: Some("lamps"), size: need.next_power_of_two(), usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    }
+    queue.write_buffer(&self.lamp_quads, 0, bytes(&q));
+  }
+
+  /// The lamps' bind group: the visuals' own, with the lamps' atlas where egui's is.
+  fn bind_lamps(&mut self, device: &wgpu::Device) {
+    let Some(a) = &mut self.lamp_atlas else { return };
+    let view = a.tex.create_view(&Default::default());
+    let pics = self.pics.0.create_view(&Default::default());
+    let maps = self.no_maps.create_view(&Default::default());
+    a.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+      label: Some("lamps"),
+      layout: &self.vis_layout,
+      entries: &[
+        wgpu::BindGroupEntry { binding: 0, resource: self.text_uniform.as_entire_binding() },
+        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&pics) },
+        wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&self.near) },
+        wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&maps) },
+      ],
+    }));
   }
 
   fn grow_host(&mut self, device: &wgpu::Device, size: u64) {
@@ -2116,12 +2219,19 @@ impl Resources {
           })
           .sum()
       };
-      let mut x = if s.align == egui::Align::Max { (s.rect.max.x - width).max(s.rect.min.x) } else { s.rect.min.x };
+      let mut x = match s.align {
+        egui::Align::Max => (s.rect.max.x - width).max(s.rect.min.x),
+        egui::Align::Center => (s.rect.center().x - width / 2.0).max(s.rect.min.x),
+        egui::Align::Min => s.rect.min.x,
+      };
       let mut top = s.rect.min.y + face.baseline;
       // a slot two lines high or more takes a text too long for a line onto the next, at a space
       let wraps = s.rect.height() >= face.height * 1.9;
       let mut raised = false;
       let chars: Vec<char> = text.chars().collect();
+      // the line's glyphs so far, each its advance and whether it drew a quad: a text cut at the
+      // slot's end gives up its last ones for an ellipsis
+      let mut line: Vec<(f32, bool)> = Vec::new();
       for (ci, &ch) in chars.iter().enumerate() {
         if wraps && ch == ' ' {
           let word: f32 = chars[ci + 1..].iter().take_while(|c| **c != ' ').filter_map(|c| face.glyph(*c).map(|g| g.advance)).sum();
@@ -2129,6 +2239,7 @@ impl Resources {
           if x + space + word > s.rect.max.x + 0.5 && top + face.height <= s.rect.max.y - face.height + face.baseline + 0.5 {
             x = s.rect.min.x;
             top += face.height;
+            line.clear();
             continue;
           }
         }
@@ -2148,8 +2259,24 @@ impl Resources {
         };
         let Some(g) = f.glyph(ch).or_else(|| f.glyph('?')) else { continue };
         if x + g.advance > s.rect.max.x + 0.5 {
+          if let Some(e) = face.glyph('…') {
+            while x + e.advance > s.rect.max.x + 0.5 {
+              let Some((a, drew)) = line.pop() else { break };
+              x -= a;
+              if drew {
+                q.pop();
+              }
+            }
+            if x + e.advance <= s.rect.max.x + 0.5 && e.uv_max[0] > e.uv_min[0] && q.len() < self.quad_cap {
+              let (px, py) = (((x + e.offset.x) * ppp).round(), ((top + e.offset.y) * ppp).round());
+              let (gw, gh) = ((e.uv_max[0] - e.uv_min[0]) as f32, (e.uv_max[1] - e.uv_min[1]) as f32);
+              q.push(Quad { rect: [px, py, gw, gh], uv: [e.uv_min[0] as f32 / aw, e.uv_min[1] as f32 / ah, e.uv_max[0] as f32 / aw, e.uv_max[1] as f32 / ah], color });
+            }
+          }
           break;
         }
+        let drew = g.uv_max[0] > g.uv_min[0] && q.len() < self.quad_cap;
+        line.push((g.advance, drew));
         if g.uv_max[0] > g.uv_min[0] && q.len() < self.quad_cap {
           let (px, py) = (((x + g.offset.x) * ppp).round(), ((top - lift + g.offset.y) * ppp).round());
           let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
@@ -2159,8 +2286,7 @@ impl Resources {
       }
       self.ranges.insert(s.slot, start..q.len() as u32);
     }
-    let enc = if self.encoding == Encoding::Linear { 0.0 } else { 1.0 };
-    queue.write_buffer(&self.text_uniform, 0, bytes(&[size[0] as f32, size[1] as f32, self.paper, enc]));
+    self.write_screen(queue, size);
     if !q.is_empty() {
       queue.write_buffer(&self.quads, 0, bytes(&q));
     }
@@ -2452,6 +2578,104 @@ impl CallbackTrait for SlotCallback {
     pass.set_pipeline(&r.text);
     pass.set_bind_group(0, group, &[]);
     pass.set_vertex_buffer(0, r.quads.slice(..));
+    pass.draw(0..6, range.clone());
+  }
+}
+
+/// A lamp that is on, as the chrome placed it (points): its pictogram's square, its bar, its
+/// family's colour (sRGB) and its pictogram's coverage.
+#[derive(Clone, Debug)]
+pub struct LitLamp {
+  pub icon: egui::Rect,
+  pub bar: Option<egui::Rect>,
+  pub colour: egui::Color32,
+  pub mask: Arc<super::icons::Mask>,
+}
+
+/// A lamp's colour and light (ui/kit, `.k-lamp.is-on`): on a display in HDR its family's colour as
+/// bright as the peak lets that colour be, its strongest primary at the peak; without, the colour
+/// two fifths of the way to white, as the kit's light picture shows it in SDR.
+pub fn lamp_light(levels: &crate::app::light::Levels, c: egui::Color32) -> ([f32; 4], f32) {
+  let f = |v: u8| v as f32 / 255.0;
+  if levels.hdr {
+    let most = srgb_to_linear(c.r()).max(srgb_to_linear(c.g())).max(srgb_to_linear(c.b())).max(1e-3);
+    let light = (levels.peak / levels.paper.max(1e-3) / most).max(1.0);
+    return ([f(c.r()), f(c.g()), f(c.b()), 1.0], light);
+  }
+  let s = super::kit::lamp_sdr(c);
+  ([f(s.r()), f(s.g()), f(s.b()), 1.0], 1.0)
+}
+
+/// The lamps' masks packed in a texture of their own: a white block at its corner (the bars), then
+/// each mask, a pixel apart.
+struct LampAtlas {
+  tex: wgpu::Texture,
+  w: u32,
+  h: u32,
+  at: HashMap<String, (u32, u32)>,
+  group: Option<wgpu::BindGroup>,
+}
+
+impl LampAtlas {
+  fn new(device: &wgpu::Device, queue: &wgpu::Queue, lamps: &[LitLamp]) -> Option<LampAtlas> {
+    const W: u32 = 256;
+    let mut masks: Vec<&Arc<super::icons::Mask>> = lamps.iter().map(|l| &l.mask).collect();
+    masks.sort_by(|a, b| a.key.cmp(&b.key));
+    masks.dedup_by(|a, b| a.key == b.key);
+    let (mut x, mut y, mut row) = (4u32, 0u32, 2u32);
+    let mut at = HashMap::new();
+    for m in &masks {
+      if x + m.px > W {
+        x = 0;
+        y += row + 1;
+        row = 0;
+      }
+      at.insert(m.key.clone(), (x, y));
+      x += m.px + 1;
+      row = row.max(m.px);
+    }
+    let h = y + row;
+    let mut px = vec![0u8; (W * h * 4) as usize];
+    let mut put = |x: u32, y: u32, a: u8| px[((y * W + x) * 4) as usize..][..4].copy_from_slice(&[255, 255, 255, a]);
+    for (i, j) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+      put(i, j, 255);
+    }
+    for m in &masks {
+      let (x0, y0) = at[&m.key];
+      for j in 0..m.px {
+        for i in 0..m.px {
+          put(x0 + i, y0 + j, m.alpha[(j * m.px + i) as usize]);
+        }
+      }
+    }
+    let tex = pics_texture(device, W, h);
+    queue.write_texture(
+      wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+      &px,
+      wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4 * W), rows_per_image: Some(h) },
+      wgpu::Extent3d { width: W, height: h, depth_or_array_layers: 1 },
+    );
+    Some(LampAtlas { tex, w: W, h, at, group: None })
+  }
+}
+
+/// A lamp that is on, where the chrome drew it: its pictogram and its bar in their light.
+pub struct LampCallback {
+  pub i: usize,
+}
+
+impl CallbackTrait for LampCallback {
+  fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
+    let Some(r) = res.get::<Resources>() else { return };
+    let (Some(group), Some(range)) = (r.lamp_atlas.as_ref().and_then(|a| a.group.as_ref()), r.lamp_ranges.get(self.i)) else { return };
+    if range.is_empty() {
+      return;
+    }
+    let vp = info.screen_size_px;
+    pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
+    pass.set_pipeline(&r.vis);
+    pass.set_bind_group(0, group, &[]);
+    pass.set_vertex_buffer(0, r.lamp_quads.slice(..));
     pass.draw(0..6, range.clone());
   }
 }

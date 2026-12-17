@@ -95,11 +95,15 @@ fn present(d: &WordData) -> [bool; 256] {
 /// The legend of states (`legend`): every state the rule has but the empty one, each in its place
 /// on a grid of `cols` columns `w` points apart and 4 apart in rows, its icon of 15 on black with a
 /// line of the grid round it and its number, at full strength where it is among the cells shown
-/// and at .28 where not. Returns its height.
-fn legend(pen: &mut Pen, d: &WordData, states: u8, x: f32, y: f32, cols: usize, w: f32) -> f32 {
+/// and at .28 where not; at most `rows` rows, the last place saying how many more there are where
+/// the rule has more states than that. Returns its height.
+#[allow(clippy::too_many_arguments, reason = "a grid: its place, its columns and rows")]
+fn legend(pen: &mut Pen, d: &WordData, states: u32, x: f32, y: f32, cols: usize, w: f32, rows: usize) -> f32 {
   let on = present(d);
   let n = states.saturating_sub(1) as usize;
-  for k in 0..n {
+  let room = cols.max(1) * rows.max(1);
+  let shown = if n > room { room - 1 } else { n };
+  for k in 0..shown {
     let s = (k + 1) as u8;
     let (cx, cy) = (x + (k % cols) as f32 * w, y + (k / cols) as f32 * 19.0);
     let a = if on[s as usize] { 1.0 } else { 0.28 };
@@ -116,7 +120,17 @@ fn legend(pen: &mut Pen, d: &WordData, states: u8, x: f32, y: f32, cols: usize, 
     ink[3] = a;
     pen.num(FaceId::VisKeyNum, &s.to_string(), cx + 21.0, cy + 1.5, CAP_LINE, ink, 1.0);
   }
-  let rows = n.div_ceil(cols);
+  if shown < n {
+    let k = shown;
+    let (cx, cy) = (x + (k % cols) as f32 * w, y + (k / cols) as f32 * 19.0);
+    pen.cap(&format!("{} more", n - shown), cx, cy + 1.5, Ink::ink3());
+  }
+  let rows = (shown + usize::from(shown < n)).div_ceil(cols.max(1));
+  rows as f32 * 15.0 + rows.saturating_sub(1) as f32 * 4.0
+}
+
+/// The height of [`legend`] with `rows` rows.
+fn legend_h(rows: usize) -> f32 {
   rows as f32 * 15.0 + rows.saturating_sub(1) as f32 * 4.0
 }
 
@@ -125,67 +139,419 @@ fn rule_file(got: &Got) -> String {
   got.data.downcast_ref::<WordData>().and_then(|d| d.icons.clone()).unwrap_or_else(|| "the rule".into())
 }
 
+/// How Word lays out a step of its body (`visrule.cells`): the cells' side in points, the legend's
+/// columns and rows, and the size the parts take before the history fills what is left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WordFit {
+  pub n: u32,
+  /// at the first step, the word now and next side by side rather than one over the other
+  pub beside: bool,
+  pub cols: usize,
+  pub rows: usize,
+  pub size: egui::Vec2,
+}
+
+/// The rows above and below the word each step of Word draws, as its drawings do (`visrule.cells`).
+pub const WORD_ROWS: [usize; 4] = [0, 1, 1, 5];
+
+/// Word's layout of step `step` (0 to 2) in a body of `body` with `up` rows above and below the
+/// word, for a rule of `states` states drawn with icons or without, with its next generation
+/// (`next`) or not: the drawing's arrangement with its cells as large as the width lets them be (a
+/// whole multiple of an icon's size), smaller where the height does not hold them. At the first
+/// step in a flat body, the word now and next side by side where that lets the cells be larger.
+pub fn word_fit(step: usize, body: egui::Vec2, states: u32, icons: bool, next: bool, up: usize) -> WordFit {
+  let over = word_fit_as(step, body, states, icons, next, up, false);
+  if step == 0 && next {
+    let beside = word_fit_as(step, body, states, icons, next, up, true);
+    if beside.n > over.n {
+      return beside;
+    }
+  }
+  over
+}
+
+/// [`word_fit`], the word now and next side by side (`beside`, the first step only) or not.
+#[allow(clippy::too_many_arguments, reason = "the layout's inputs")]
+fn word_fit_as(step: usize, body: egui::Vec2, states: u32, icons: bool, next: bool, up: usize, beside: bool) -> WordFit {
+  let lab = if step == 0 { 0.0 } else { 46.0 };
+  let n_states = states.saturating_sub(1).max(1) as usize;
+  let blocks = if next { 2.0 } else { 1.0 };
+  let block_h = |n: u32| (2 * up + 1) as f32 * (n + 1) as f32 + 1.0;
+  let cells_w = |n: u32| 32.0 * (n + 1) as f32 + 1.0;
+  let legend_w = |cols: usize| cols as f32 * 36.0 - 4.0;
+  let width_n = match step {
+    0 if beside => ((body.x - 24.0) / 2.0 - 1.0) / 32.0 - 1.0,
+    0 => (body.x - 1.0) / 32.0 - 1.0,
+    1 => (body.x - lab - 1.0) / 32.0 - 1.0,
+    _ => (body.x - lab - 20.0 - legend_w(4) - 1.0) / 32.0 - 1.0,
+  };
+  let fit = |n: u32| -> WordFit {
+    let b = block_h(n);
+    match step {
+      0 if beside => WordFit { n, beside, cols: 0, rows: 0, size: egui::vec2(2.0 * cells_w(n) + 24.0, b + 6.0 + CAP_LINE) },
+      0 => WordFit { n, beside, cols: 0, rows: 0, size: egui::vec2(cells_w(n), blocks * b + (blocks - 1.0) * 4.0 + 6.0 + CAP_LINE) },
+      1 => {
+        let cols = ((body.x + 4.0) / 34.0).floor().max(1.0) as usize;
+        let cells = blocks * (b + 3.0 + CAP_LINE) + (blocks - 1.0) * 10.0;
+        let rows_l = n_states.div_ceil(cols).min(3);
+        WordFit { n, beside, cols, rows: rows_l, size: egui::vec2(lab + cells_w(n), cells + 10.0 + CAP_LINE + 6.0 + legend_h(rows_l)) }
+      }
+      _ => {
+        let cells = CAP_LINE + 6.0 + blocks * (b + 3.0 + CAP_LINE) + (blocks - 1.0) * 10.0;
+        let lx = lab + cells_w(n) + 20.0;
+        let cols = (((body.x - lx + 4.0) / 36.0).floor() as usize).max(4);
+        let room = body.y - CAP_LINE - 6.0 - 2.0 * CAP_LINE - 8.0;
+        let most = ((room + 4.0) / 19.0).floor().max(1.0) as usize;
+        let rows_l = n_states.div_ceil(cols).min(most);
+        let tall = cells.max(2.0 * CAP_LINE + 8.0 + legend_h(rows_l));
+        WordFit { n, beside, cols, rows: rows_l, size: egui::vec2(lx + legend_w(cols), tall + 6.0 + CAP_LINE) }
+      }
+    }
+  };
+  let mut n = cell_px(width_n, icons).min(62);
+  loop {
+    if fit(n).size.y <= body.y + 0.5 {
+      return fit(n);
+    }
+    let smaller = cell_px(n as f32 - 1.0, icons);
+    if smaller >= n || n <= 2 {
+      return fit(n);
+    }
+    n = smaller;
+  }
+}
+
+use super::cell_px;
+
+/// The least height a history is drawn in: a few rows and its caption (the history itself draws
+/// nothing under three rows).
+const HISTORY_LEAST: f32 = 36.0;
+
+/// The word's cells at the generations fetched before (`WordKept::cells`) under a picture whose 32
+/// columns are `pitch` apart from `x` (the cells `inset` in their columns): a row each, newest on
+/// top, half a column high (two points at the least), in `h` with its caption under it. A cell is
+/// its state's colour on black: full where it changed since the row under it, at half where it
+/// stayed, so that what moves stands out of what stands still, and the rows fade a little with
+/// their age; rows of four points and more stand a point apart. Nothing where the height holds
+/// fewer than three rows.
+#[allow(clippy::too_many_arguments, reason = "the history, where it stands, and under what")]
+fn history(pen: &mut Pen, got: &Got, x: f32, y: f32, pitch: f32, inset: f32, h: f32, w_cap: f32) {
+  let Some(k) = got.derived.as_ref().and_then(|k| k.downcast_ref::<crate::app::visuals::WordKept>()) else { return };
+  let rh = (pitch / 2.0).floor().max(2.0);
+  let rows = ((h - 6.0 - CAP_LINE) / rh).floor().max(0.0) as usize;
+  if rows < 3 {
+    return;
+  }
+  let shown: Vec<&(u64, [u8; 32])> = k.cells.iter().rev().take(rows).collect();
+  let w = 32.0 * pitch;
+  pen.fill(x, y, w, rows as f32 * rh, [0.0, 0.0, 0.0, 1.0], 1.0);
+  let cw = if pitch > 3.0 { pitch - inset.max(1.0) } else { pitch };
+  let ch = if rh >= 4.0 { rh - 1.0 } else { rh };
+  for (r, (_, row)) in shown.iter().enumerate() {
+    let older = shown.get(r + 1).map(|o| &o.1);
+    let age = 1.0 - 0.4 * r as f32 / rows as f32;
+    for (i, &st) in row.iter().enumerate() {
+      if st == 0 {
+        continue;
+      }
+      let c = pen.palette.get(st as usize).copied().unwrap_or([255; 4]);
+      let moved = older.is_some_and(|o| o[i] != st);
+      let k = age * if moved { 1.0 } else { 0.5 };
+      pen.fill(x + i as f32 * pitch + inset, y + r as f32 * rh, cw, ch, [k * c[0] as f32 / 255.0, k * c[1] as f32 / 255.0, k * c[2] as f32 / 255.0, 1.0], 1.0);
+    }
+  }
+  let long = match (shown.first(), shown.last()) {
+    (Some(a), Some(b)) if shown.len() > 1 => format!(
+      "the word at the generations fetched before, newest on top: generation {} to {} · bright: a cell that changed",
+      crate::app::values::group(a.0),
+      crate::app::values::group(b.0)
+    ),
+    _ => "the word at the generations fetched before, newest on top · bright: a cell that changed".to_string(),
+  };
+  let ty = y + rows as f32 * rh + 6.0;
+  let fits = |t: &str, pen: &Pen| pen.wrap(FaceId::VisCap, FaceId::VisCapNum, t, w_cap).len() == 1;
+  let t = [long.as_str(), "the word at the generations fetched before, newest on top · bright: changed", "the word before, newest on top"]
+    .into_iter()
+    .find(|t| fits(t, pen))
+    .unwrap_or("before, newest on top");
+  pen.cap(t, x, ty, Ink::ink3());
+}
+
 /// `visrule.cells`: the word under the cursor with the rows around it, now and one generation on.
 pub fn word(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<WordData>() else { return };
   let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
   let since = pen.now - got.at;
-  let (x, y) = (b.min.x, b.min.y);
-  if let Some(why) = &d.why {
-    pen.cap(why, x, y, Ink::ink3());
-  }
   let ch = d.changes();
+  if step >= 3 {
+    return word_max(pen, b, d, before, since, got);
+  }
+  // why there is no next generation, wrapped at the top; the rest under it
+  let b = match &d.why {
+    Some(why) => Rect::from_min_max(egui::pos2(b.min.x, b.min.y + pen.note(why, b.min.x, b.min.y, b.width()) + 6.0), b.max),
+    None => b,
+  };
+  let (x, y) = (b.min.x, b.min.y);
+  let f = word_fit(step, b.size(), d.states, pen.has_icons(), !d.next.is_empty(), d.up);
+  let (n, rows) = (f.n, d.rows());
+  let pitch = (n + 1) as f32;
+  let bh = rows as f32 * pitch + 1.0;
+  let next = !d.next.is_empty();
+  // the room the drawing leaves under its cells goes to the history (what is left of it, when too
+  // little for three rows, shared between the parts)
+  let left = b.height() - f.size.y;
+  let hist = if left >= HISTORY_LEAST + 10.0 { left - 10.0 } else { 0.0 };
+  let with_hist = |mut parts: Vec<f32>, at: usize| {
+    if hist > 0.0 {
+      parts.insert(at, 10.0 + hist);
+    }
+    parts
+  };
   match step {
+    0 if f.beside => {
+      let parts = with_hist(vec![bh, 6.0 + CAP_LINE], 1);
+      let tops = super::spread(&parts, b.height());
+      let cx = x + ((b.width() - f.size.x) / 2.0).floor();
+      let nx = cx + 32.0 * pitch + 1.0 + 24.0;
+      word_cells(pen, d, before, n, (cx, y + tops[0]), Some((nx, y + tops[0])), since);
+      if hist > 0.0 {
+        history(pen, got, cx, y + tops[1] + 10.0, pitch, 1.0, hist, f.size.x);
+      }
+      let cy = y + tops[parts.len() - 1] + 6.0;
+      pen.cap("the word and the rows beside it", cx, cy, Ink::ink2());
+      pen.cap(&format!("one generation on · {ch} of 32 cells change"), nx, cy, Ink::ink2());
+    }
     0 => {
-      // the word now, the word one generation on, and what changes: four apart
-      let (_, h) = word_cells(pen, d, before, 7, (x, y), Some((x, y + 9.0 + 4.0)), since);
-      pen.cap(&format!("the word and its next generation · {ch} of 32 cells change"), x, y + 2.0 * (h + 4.0), Ink::ink2());
+      let parts = with_hist(if next { vec![bh, 4.0 + bh, 6.0 + CAP_LINE] } else { vec![bh, 6.0 + CAP_LINE] }, if next { 2 } else { 1 });
+      let tops = super::spread(&parts, b.height());
+      let cx = x + ((b.width() - f.size.x) / 2.0).floor();
+      word_cells(pen, d, before, n, (cx, y + tops[0]), next.then(|| (cx, y + tops[1] + 4.0)), since);
+      if hist > 0.0 {
+        history(pen, got, cx, y + tops[parts.len() - 2] + 10.0, pitch, 1.0, hist, f.size.x);
+      }
+      let t = if next { format!("the word and its next generation · {ch} of 32 cells change") } else { "the word and the rows beside it".to_string() };
+      pen.cap(&t, cx, y + tops[parts.len() - 1] + 6.0, Ink::ink2());
     }
     1 => {
-      // the block: the rows' names, then the cells now, their words, four, the cells next, theirs
-      let cx = x + 38.0 + 8.0;
-      let h = 3.0 * 8.0 + 1.0;
-      row_names(pen, d, x, y, 8.0);
-      word_cells(pen, d, before, 7, (cx, y), Some((cx, y + h + 3.0 + CAP_LINE + 3.0 + 4.0 + 3.0)), since);
-      pen.cap("the word and the rows beside it", cx, y + h + 3.0, Ink::ink3());
-      pen.cap("one generation on · framed: a cell that changes", cx, y + 2.0 * h + 3.0 + CAP_LINE + 3.0 + 4.0 + 3.0 + 3.0, Ink::ink3());
-      let block = 2.0 * h + 2.0 * CAP_LINE + 4.0 + 4.0 * 3.0;
-      let ly = y + block + 10.0;
-      pen.tag("the states · lit: among these cells", x, ly, Ink::ink3());
-      legend(pen, d, 32, x, ly + CAP_LINE + 6.0, 11, 34.0);
-    }
-    3 => word_max(pen, b, d, before, since, got),
-    _ => {
-      // the columns' x every eight cells over the cells, the block, the legend at the right
-      let cx = x + 38.0 + 8.0;
-      for i in [0usize, 8, 16, 24, 31] {
-        pen.num(FaceId::VisCapNum, &format!("x {}", d.x0 + i as i64), x + 46.0 + i as f32 * 16.0, y, CAP_LINE, rgba(Ink::ink2()), 1.0);
+      // the rows' names, then the cells now, their words, the cells next, theirs, the history; the
+      // states under
+      let block = bh + 3.0 + CAP_LINE;
+      let lh = CAP_LINE + 6.0 + legend_h(f.rows);
+      let parts = with_hist(if next { vec![block, 10.0 + block, 10.0 + lh] } else { vec![block, 10.0 + lh] }, if next { 2 } else { 1 });
+      let tops = super::spread(&parts, b.height());
+      let nx = x + ((b.width() - f.size.x) / 2.0).floor();
+      let cx = nx + 46.0;
+      row_names(pen, d, nx, y + tops[0], pitch);
+      let ny = y + tops[1] + 10.0;
+      word_cells(pen, d, before, n, (cx, y + tops[0]), next.then_some((cx, ny)), since);
+      pen.cap("the word and the rows beside it", cx, y + tops[0] + bh + 3.0, Ink::ink3());
+      if next {
+        pen.cap("one generation on · framed: a cell that changes", cx, ny + bh + 3.0, Ink::ink3());
       }
-      let by = y + 13.0 + 6.0;
-      let h = 3.0 * 16.0 + 1.0;
-      row_names(pen, d, x, by, 16.0);
-      word_cells(pen, d, before, 15, (cx, by), Some((cx, by + h + 3.0 + CAP_LINE + 3.0 + 4.0 + 3.0)), since);
-      pen.cap("generation now: the word, between the rows above and below", cx, by + h + 3.0, Ink::ink3());
-      pen.cap("one generation on · framed: a cell that changes", cx, by + 2.0 * h + 3.0 + CAP_LINE + 3.0 + 4.0 + 3.0 + 3.0, Ink::ink3());
-      let block = 2.0 * h + 2.0 * CAP_LINE + 4.0 + 4.0 * 3.0;
-      // the legend's column as wide as its grid (and its tag wrapped in it)
-      let lx = cx + 32.0 * 16.0 + 1.0 + 20.0;
-      let th = pen.tag_in("the states · lit: in these rows", lx, by, 145.0, Ink::ink3());
-      let lh = th + 8.0 + legend(pen, d, 32, lx, by + th + 8.0, 4, 36.0);
+      if hist > 0.0 {
+        history(pen, got, cx, y + tops[parts.len() - 2] + 10.0, pitch, 1.0, hist, f.size.x - 46.0);
+      }
+      let ly = y + tops[parts.len() - 1] + 10.0;
+      pen.tag("the states · lit: among these cells", x, ly, Ink::ink3());
+      // (the chips spread across the body)
+      let w = if f.cols > 1 { ((b.width() - 30.0) / (f.cols - 1) as f32).floor().clamp(34.0, 60.0) } else { 34.0 };
+      legend(pen, d, d.states, x, ly + CAP_LINE + 6.0, f.cols, w, f.rows);
+    }
+    _ => {
+      // the columns' x every eight cells over the cells, the block, the history, the legend at the
+      // right edge, the count at the foot
+      let block = CAP_LINE + 6.0 + bh + 3.0 + CAP_LINE;
+      let parts = with_hist(if next { vec![block, 10.0 + bh + 3.0 + CAP_LINE, 6.0 + CAP_LINE] } else { vec![block, 6.0 + CAP_LINE] }, if next { 2 } else { 1 });
+      let tops = super::spread(&parts, b.height());
+      let cx = x + 46.0;
+      for i in [0usize, 8, 16, 24, 31] {
+        pen.num(FaceId::VisCapNum, &format!("x {}", d.x0 + i as i64), cx + i as f32 * pitch, y + tops[0], CAP_LINE, rgba(Ink::ink2()), 1.0);
+      }
+      let by = y + tops[0] + CAP_LINE + 6.0;
+      let ny = y + tops[1] + 10.0;
+      row_names(pen, d, x, by, pitch);
+      word_cells(pen, d, before, n, (cx, by), next.then_some((cx, ny)), since);
+      pen.cap("generation now: the word, between the rows above and below", cx, by + bh + 3.0, Ink::ink3());
+      if next {
+        pen.cap("one generation on · framed: a cell that changes", cx, ny + bh + 3.0, Ink::ink3());
+      }
+      if hist > 0.0 {
+        history(pen, got, cx, y + tops[parts.len() - 2] + 10.0, pitch, 1.0, hist, 32.0 * pitch);
+      }
+      // the legend's column at the right edge, its tag wrapped in it
+      let lw = f.cols as f32 * 36.0 - 4.0;
+      let lx = b.max.x - lw;
+      let th = pen.tag_in("the states · lit: in these rows", lx, y + tops[0], lw.min(220.0), Ink::ink3());
+      legend(pen, d, d.states, lx, y + tops[0] + th + 8.0, f.cols, 36.0, f.rows);
       pen.cap(
-        &format!("{ch} of the word's 32 cells change in this generation · a state is drawn as Golly draws it, with the icons of {}", rule_file(got)),
+        &format!("{ch} of the word's 32 cells change in this generation · a state is drawn as Golly draws it{}", if pen.has_icons() { format!(", with the icons of {}", rule_file(got)) } else { String::new() }),
         x,
-        by + block.max(lh) + 6.0,
+        y + tops[parts.len() - 1] + 6.0,
         Ink::ink2(),
       );
     }
   }
 }
 
+/// The size of Word maximized's middle with cells `c` apart and `up` rows above and below the word,
+/// for a neighbourhood of `nb` cells: the cells now and next, and the table a row a neighbour.
+fn word_max_size(c: f32, up: usize, nb: usize) -> egui::Vec2 {
+  let col = if c >= 32.0 { 32.0 } else { 24.0 };
+  let h = (2 * up + 1) as f32 * c + 1.0;
+  let tall = 2.0 * h + (4.0 + CAP_LINE + 4.0 + 10.0 + 4.0) + (4.0 + CAP_LINE + 18.0 + 10.0) + crate::compose::vis::H + 10.0 + (3 + nb) as f32 * (CAP_LINE + 3.0);
+  egui::vec2(46.0 + 32.0 * c.max(col), tall)
+}
+
+/// Word maximized's cells and rows in a middle of `room`: the cells as large as the width lets them
+/// be with five rows above and below, then as many rows as the height holds, at most twelve; `up`,
+/// where the rows are given (the data's).
+pub fn word_max_fit(room: egui::Vec2, nb: usize, icons: bool, up: Option<usize>) -> (u32, usize) {
+  let fits = |n: u32, u: usize| {
+    let s = word_max_size(n as f32 + 1.0, u, nb);
+    s.x <= room.x + 0.5 && s.y <= room.y + 0.5
+  };
+  let mut n = cell_px((room.x - 46.0) / 32.0 - 1.0, icons);
+  while n > 4 && !fits(n, up.unwrap_or(5)) {
+    n = cell_px(n as f32 - 1.0, icons);
+  }
+  let u = up.unwrap_or_else(|| (5..=12).rev().find(|&u| fits(n, u)).unwrap_or(5));
+  (n, u)
+}
+
 /// The terms of the rule's visuals, in the drawings' words (`TERMS` of rule.js).
 pub const WORD: (&str, &str) = ("Word", "Thirty-two cells of one row, kept as one machine word a bit-plane: the engines step a word at once.");
 pub const NEIGHBOURS: (&str, &str) =
   ("Neighbourhood", "The cell and the four cells that touch its sides: north, east, south and west, N, E, S and W in the drawing (von Neumann's).");
+
+/// A bit-plane's term for a rule of `states` states in `planes` planes.
+pub fn plane_term(states: u32, planes: usize) -> (&'static str, String) {
+  let p = if planes == 1 { "one plane".to_string() } else { format!("{planes} planes") };
+  ("Bit-plane", format!("One bit of every cell's state. A rule of {states} states has {p}; plane 0 is the lowest bit."))
+}
+
+/// The network's term for a neighbourhood of `nb` cells besides the cell.
+pub fn network_term(nb: usize) -> (&'static str, String) {
+  ("Gate network", format!("The rule compiled to AND, OR, XOR and NOT of the planes of a cell and its {nb} neighbours. Evaluated on words, one pass computes 32 cells."))
+}
+
+/// A level's term for a network whose deepest output is at `depth`.
+pub fn level_term(depth: u32) -> (&'static str, String) {
+  ("Level", format!("How many gates a signal has passed since the inputs. The deepest output of this network is at level {depth}."))
+}
+
+/// A term of the kit's own words, as the owned ones are.
+pub fn own(t: (&'static str, &'static str)) -> (&'static str, String) {
+  (t.0, t.1.to_string())
+}
+
+/// The neighbourhood's term for the rule's own: von Neumann's four, Moore's eight, or the cells it has.
+pub fn neighbours_term(nbhd: &[ghl::Pos]) -> (&'static str, String) {
+  let names: Vec<String> = nbhd.iter().map(|p| p.name().to_uppercase()).collect();
+  let what = match nbhd.len() {
+    4 => "the four cells that touch its sides (von Neumann's)".to_string(),
+    8 => "the eight cells round it, the corners too (Moore's)".to_string(),
+    k => format!("the {k} cells round it the rule reads"),
+  };
+  ("Neighbourhood", format!("The cell and {what}: {} in the drawing.", names.join(", ")))
+}
+
+/// A state's term for the rule's own number of states.
+pub fn state_term(states: u32) -> (&'static str, String) {
+  ("State", format!("A cell is in one of the rule's {states} states; state 0 is the empty cell. A state is drawn as Golly draws it at this zoom."))
+}
+
+/// Terms given as words of their own, as [`Pen::terms`] takes them.
+pub fn terms_of<'a>(list: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+  list.iter().map(|(t, d)| (*t, d.as_str())).collect()
+}
+
+/// The network's inputs grouped by the cell they come from, in their order: the group's label
+/// (`cell`, `N`, `NE`, …) and its inputs.
+pub fn input_groups(info: &crate::vis::NetInfo) -> Vec<(String, Vec<usize>)> {
+  let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+  for (i, n) in info.names[..info.n_in].iter().enumerate() {
+    let p = n.trim_end_matches(|c: char| c.is_ascii_digit());
+    let lab = if p == "c" { "cell".to_string() } else { p.to_uppercase() };
+    match groups.iter_mut().find(|(l, _)| *l == lab) {
+      Some((_, v)) => v.push(i),
+      None => groups.push((lab, vec![i])),
+    }
+  }
+  groups
+}
+
+/// The bit-planes a cell's state takes: for `states` states, the bits of the largest.
+pub fn planes_of(states: u32) -> u32 {
+  (32 - states.saturating_sub(1).leading_zeros()).max(1)
+}
+
+/// Plane `k` of the word's row `dy` rows from it, moved so that bit i is the bit of the cell `dx`
+/// columns from cell i: the bit at the end taken from the word beside it.
+fn shifted(d: &WordData, k: u32, dy: i32, dx: i32) -> u32 {
+  let c = d.plane(k, dy, 0);
+  match dx.signum() {
+    1 => (c >> 1) | (d.plane(k, dy, 1) << 31),
+    -1 => (c << 1) | (d.plane(k, dy, -1) >> 31),
+    _ => c,
+  }
+}
+
+/// A visual of the network drawn for a rule without one: why there is none, at the top, and the word
+/// with the rows beside it as large as the rest of the body lets them be.
+fn no_network(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, since: f64) {
+  let why = d.why.clone().unwrap_or_else(|| "the rule is computed without a gate network".into());
+  word_with_reason(pen, b, d, before, since, &why);
+}
+
+/// Why a visual has nothing of its own to draw for the rule, at the top, and the word with the rows
+/// beside it as large as the rest of the body lets them be.
+pub fn word_with_reason(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, since: f64, why: &str) {
+  let rows = d.rows() as f32;
+  let head = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, why, b.width()).len() as f32 * CAP_LINE + 10.0;
+  // (the caption under the cells where the height holds it beside cells of three points, the
+  // longest of its sayings that fits the width; else the cells alone)
+  let cap = ["the word and the rows beside it, as they are now", "the word, as it is now"].into_iter().find(|t| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t) <= b.width());
+  let cap = cap.filter(|_| b.height() - head - 6.0 - CAP_LINE >= rows * 4.0 + 1.0);
+  let foot = if cap.is_some() { 6.0 + CAP_LINE } else { 0.0 };
+  let room = egui::vec2(b.width(), b.height() - head - foot);
+  let n = cell_px(((room.x - 1.0) / 32.0 - 1.0).min((room.y - 1.0) / rows - 1.0).min(31.0), pen.has_icons()).max(2);
+  let (w, h) = (32.0 * (n + 1) as f32 + 1.0, rows * (n + 1) as f32 + 1.0);
+  let tops = super::spread(&[head, h, foot], b.height());
+  pen.note(why, b.min.x, b.min.y + tops[0], b.width());
+  let cx = b.min.x + ((b.width() - w) / 2.0).floor();
+  word_cells(pen, d, before, n, (cx, b.min.y + tops[1]), None, since);
+  if let Some(t) = cap {
+    let tw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t);
+    let tx = if cx + tw <= b.max.x { cx } else { b.min.x };
+    pen.cap(t, tx, b.min.y + tops[2] + 6.0, Ink::ink3());
+  }
+}
+
+/// The full name of a cell of the neighbourhood, as the words say it.
+pub fn pos_name(p: ghl::Pos) -> &'static str {
+  pos_word(p)
+}
+
+/// The full name of a cell of the neighbourhood.
+fn pos_word(p: ghl::Pos) -> &'static str {
+  match p {
+    ghl::Pos::C => "state",
+    ghl::Pos::N => "north",
+    ghl::Pos::NE => "north-east",
+    ghl::Pos::E => "east",
+    ghl::Pos::SE => "south-east",
+    ghl::Pos::S => "south",
+    ghl::Pos::SW => "south-west",
+    ghl::Pos::W => "west",
+    ghl::Pos::NW => "north-west",
+  }
+}
+
+/// The state of the neighbour `p` of the word's cell `i`, from the rows round the word.
+fn neighbour(d: &WordData, i: usize, p: ghl::Pos) -> u8 {
+  let (dx, dy) = p.offset();
+  d.around.get(((1 + dy) as usize) * 96 + (32 + i as i32 + dx) as usize).copied().unwrap_or(0)
+}
 pub const GENERATION: (&str, &str) = ("Generation", "One application of the rule to every cell at once.");
 
 /// Word maximized (step 4): the numbers at the left, the word at 31 pixels with five rows above and
@@ -227,11 +593,16 @@ fn word_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, sin
   ly += pen.kv("changes in the row above", &changed(up - 1).to_string(), None, x, ly, lw) + 5.0;
   ly += pen.kv("changes in the row below", &changed(up + 1).to_string(), None, x, ly, lw);
   ly += 18.0;
-  ly += pen.h("The 32 states", x, ly, lw) + 8.0;
-  // every state but the empty one, its chip and its number, wrapping in the column
+  ly += pen.h(&format!("The {} states", d.states), x, ly, lw) + 8.0;
+  // every state but the empty one, its chip and its number, wrapping in the column; where the rule
+  // has more than the column holds, the states present and how many are left out
   let on = present(d);
   let (mut kx, mut ky) = (x, ly);
-  for s in 1..32u8 {
+  let room_rows = ((b.max.y - ly - CAP_LINE - 8.0) / 21.0).floor().max(1.0) as usize;
+  let all: Vec<u8> = (1..d.states.min(256) as usize).map(|s| s as u8).collect();
+  let per_row = ((lw + 10.0) / (15.0 + 6.0 + 18.0 + 10.0)).floor().max(1.0) as usize;
+  let list: Vec<u8> = if all.len() > room_rows * per_row { all.iter().copied().filter(|&s| on[s as usize]).take(room_rows * per_row - 1).collect() } else { all.clone() };
+  for &s in &list {
     let t = s.to_string();
     let w = 15.0 + 6.0 + pen.width(FaceId::VisKeyNum, &t, 0.0);
     if kx > x && kx + w > x + lw {
@@ -251,19 +622,19 @@ fn word_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, sin
     pen.num(FaceId::VisKeyNum, &t, kx + 21.0, ky + 1.5, CAP_LINE, ink, 1.0);
     kx += w + 10.0;
   }
+  if list.len() < all.len() {
+    pen.cap(&format!("{} more", all.len() - list.len()), kx, ky + 1.5, Ink::ink3());
+  }
   pen.cap("lit: present in the rows shown", x, ky + 15.0 + 8.0, Ink::ink3());
   // the middle: the rows' names, the cells now and one generation on, at the largest of Golly's
   // icons that fits (31, 15 or 7 pixels, a pixel apart); the table under them a column a cell,
   // 32 apart with the largest and 24 with the others
   pen.part(super::Part::Middle);
-  let rows = d.rows() as f32;
+  let (n, _) = word_max_fit(parts.mid.size(), d.nbhd.len(), pen.has_icons(), Some(d.up));
+  let c = n as f32 + 1.0;
   let col = |c: f32| if c >= 32.0 { 32.0 } else { 24.0 };
-  let size = |c: f32| {
-    let h = rows * c + 1.0;
-    let tall = 2.0 * h + (4.0 + CAP_LINE + 4.0 + 10.0 + 4.0) + (4.0 + CAP_LINE + 18.0 + 10.0) + crate::compose::vis::H + 10.0 + 7.0 * (CAP_LINE + 3.0);
-    egui::vec2(46.0 + 32.0 * c.max(col(c)), tall)
-  };
-  let c = super::fitting(&[32.0f32, 16.0, 8.0], parts.mid.size(), size);
+  let size = |c: f32| word_max_size(c, d.up, d.nbhd.len());
+  let rows = d.rows() as f32;
   let (mw, tp) = (size(c).x, col(c));
   let mx = parts.centre(mw);
   // (the cells in the middle of the table where it is the wider)
@@ -273,14 +644,18 @@ fn word_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, sin
   row_names(pen, d, nx, y, c);
   let ny = y + h + 4.0 + CAP_LINE + 4.0 + 10.0 + 4.0;
   word_cells(pen, d, before, c as u32 - 1, (cx, y), Some((cx, ny)), since);
-  pen.cap("generation now: the word in the middle row, five rows above and below", cx, y + h + 4.0, Ink::ink3());
+  pen.cap(&format!("generation now: the word in the middle row, {} rows above and below", d.up), cx, y + h + 4.0, Ink::ink3());
   pen.cap("one generation on · framed: a cell that changes", cx, ny + h + 4.0, Ink::ink3());
   // the word, cell by cell: what the rule reads and what it gives
   let sy = ny + h + 4.0 + CAP_LINE + 18.0 + 10.0;
   pen.h("The word, cell by cell: what the rule reads and what it gives", mx, sy, mw);
   let gy = sy + crate::compose::vis::H + 10.0;
   let gx = mx + 8.0;
-  let names = ["x", "state", "north", "east", "south", "west", "next"];
+  // a row a cell of the neighbourhood: the cell's x, its state, each neighbour's, its next
+  let mut names: Vec<&str> = vec!["x", "state"];
+  names.extend(d.nbhd.iter().map(|p| pos_word(*p)));
+  names.push("next");
+  let last = names.len() - 1;
   for (k, n) in names.iter().enumerate() {
     let top = gy + k as f32 * (CAP_LINE + 3.0);
     let w = pen.width(FaceId::VisCap, n, 0.0);
@@ -295,19 +670,16 @@ fn word_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, sin
           }
         }
         1 => d.now[o + i].to_string(),
-        2 => d.now[o - 32 + i].to_string(),
-        3 => (if i < 31 { d.now[o + i + 1] } else { d.east }).to_string(),
-        4 => d.now[o + 32 + i].to_string(),
-        5 => (if i > 0 { d.now[o + i - 1] } else { d.west }).to_string(),
-        _ => {
+        k if k == last => {
           if has_next {
             d.next[o + i].to_string()
           } else {
             "–".to_string()
           }
         }
+        k => neighbour(d, i, d.nbhd[k - 2]).to_string(),
       };
-      let warm = k == 6 && has_next && d.next[o + i] != d.now[o + i];
+      let warm = k == last && has_next && d.next[o + i] != d.now[o + i];
       let c = if warm {
         Ink::hot()
       } else if k == 1 {
@@ -320,14 +692,16 @@ fn word_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, sin
       pen.num(FaceId::VisCapNum, &v, cell_x + (tp - w) / 2.0, top, CAP_LINE, rgba(c), 1.0);
     }
   }
+  // the history under the table, at the cells' columns, where the middle leaves the height
+  let end = gy + names.len() as f32 * (CAP_LINE + 3.0);
+  let room = parts.mid.max.y - end - 20.0;
+  if room >= HISTORY_LEAST {
+    history(pen, got, cx, end + 20.0, c, 1.0, room, 32.0 * c);
+  }
   // the right: the terms
   pen.part(super::Part::Right);
-  pen.terms(
-    &[WORD, NEIGHBOURS, GENERATION, ("State", "A cell is in one of the rule's 32 states; state 0 is the empty cell. A state is drawn as Golly draws it at this zoom.")],
-    rx,
-    y,
-    rw,
-  );
+  let own = [(WORD.0, WORD.1.to_string()), neighbours_term(&d.nbhd), (GENERATION.0, GENERATION.1.to_string()), state_term(d.states)];
+  pen.terms(&terms_of(&own), rx, y, rw);
 }
 
 /// The ink of a bit that is one, and of one that is not (`blocks`, `bitsCanvas`).
@@ -346,24 +720,81 @@ fn trace_before<'a>(d: &WordData, before: Option<&'a WordData>) -> Option<&'a [u
   before.filter(|b| b.x0 == d.x0 && b.y == d.y && b.trace.len() == d.trace.len()).map(|b| b.trace.as_slice())
 }
 
-/// The signals as blocks (`blocks`): `nb` blocks of rows, a row a signal and a square of `q` a
+/// How the signals stand as blocks in a room: a square's pitch, the blocks, the rows a block, the
+/// gap between blocks, and how many signals are shown (the rest said under the last block).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Blocks {
+  /// a row's pitch, and a cell's across (wider where the room is)
+  q: f32,
+  qx: f32,
+  nb: usize,
+  per: usize,
+  gap: f32,
+  shown: usize,
+}
+
+/// The blocks that fill `room` with `rows` rows of 32 squares, `labels` under them: the largest
+/// squares (a pitch of 2 to 10 points) for which the rows fit in blocks side by side, the fewest
+/// blocks at that pitch, so that they are as tall as the room, and the blocks spread across it.
+/// Where even the smallest squares do not hold every row, as many as fit, full.
+fn blocks_fit(rows: usize, room: egui::Vec2, labels: bool) -> Blocks {
+  let under = if labels { 30.0 } else { 0.0 };
+  let gap_of = |q: f32| if q >= 4.0 { 44.0 } else { 26.0 };
+  let h = (room.y - under).max(1.0);
+  for q in (2..=20).rev().map(|q| q as f32) {
+    let per_max = (h / q).floor() as usize;
+    if per_max == 0 {
+      continue;
+    }
+    let nb = rows.div_ceil(per_max).max(1);
+    let w = nb as f32 * 32.0 * q + (nb - 1) as f32 * gap_of(q);
+    if w <= room.x + 0.5 {
+      return across(q, nb, rows.div_ceil(nb), rows, room.x, gap_of(q));
+    }
+  }
+  // too many: the smallest squares, as many blocks as the width holds, each full
+  let q = 2.0;
+  let nb = (((room.x + gap_of(q)) / (32.0 * q + gap_of(q))).floor() as usize).max(1);
+  let per = ((h / q).floor() as usize).max(1);
+  across(q, nb, per, (nb * per).min(rows), room.x, gap_of(q))
+}
+
+/// Blocks of rows `q` apart laid across a width: each cell as wide as the width lets it be with the
+/// least gap between blocks (at most three times a row's pitch, and twelve points), the rest
+/// between the blocks.
+fn across(q: f32, nb: usize, per: usize, shown: usize, w: f32, least: f32) -> Blocks {
+  let qx = ((w - (nb - 1) as f32 * least) / (nb as f32 * 32.0)).floor().clamp(q, (3.0 * q).min(12.0).max(q));
+  let gap = if nb > 1 { ((w - nb as f32 * 32.0 * qx) / (nb - 1) as f32).floor() } else { 0.0 };
+  Blocks { q, qx, nb, per, gap, shown }
+}
+
+/// The signals as blocks (`blocks`), laid out as `l` says: a row a signal and a square of `q` a
 /// cell; under a block its cells' first and last and the gates in it. Light: the outputs' ones lit;
 /// a square that turned on in this generation white and flashing at the peak; a spark on each bit
 /// the network sets. Returns the stage's size.
-fn signal_blocks(pen: &mut Pen, d: &WordData, before: Option<&WordData>, since: f64, x: f32, y: f32, q: f32, nb: usize, labels: bool) -> (f32, f32) {
+#[allow(clippy::too_many_arguments, reason = "the blocks: where, laid out how, to which edge")]
+fn signal_blocks(pen: &mut Pen, d: &WordData, before: Option<&WordData>, since: f64, x: f32, y: f32, l: Blocks, labels: bool, edge: f32) -> (f32, f32) {
   let Some(n) = d.net.as_deref() else { return (0.0, 0.0) };
   let ord = order(n);
-  let per = ord.len().div_ceil(nb);
-  let w = 32.0 * q;
-  let gap = if q >= 4.0 { 44.0 } else { 26.0 };
+  let Blocks { q, qx, nb, per, gap, shown } = l;
+  // (where not every row is shown, the outputs are: the last rows, after the first that fit)
+  let rows: Vec<usize> = if shown < ord.len() {
+    let outs = n.out.len().min(shown);
+    (0..shown - outs).chain(ord.len() - outs..ord.len()).collect()
+  } else {
+    (0..ord.len()).collect()
+  };
+  let w = 32.0 * qx;
   let sq = if q > 2.0 { q - 1.0 } else { q };
+  let sqx = if qx > 2.0 { qx - 1.0 } else { qx };
   let s0 = trace_before(d, before);
   let (on, warm, cool) = (rgba(Ink::ink()), rgba(Ink::hot()), [69.0 / 255.0, 186.0 / 255.0, 203.0 / 255.0, 0.9]);
   let gates = n.gates.len();
   let mut sparks = Vec::new();
-  for (r, &s) in ord.iter().enumerate() {
-    let b = r / per;
-    let (bx, by) = (x + b as f32 * (w + gap), y + (r % per) as f32 * q);
+  for (k, &r) in rows.iter().enumerate() {
+    let s = ord[r];
+    let b = k / per;
+    let (bx, by) = (x + b as f32 * (w + gap), y + (k % per) as f32 * q);
     let v = d.trace[s];
     let out = r >= ord.len() - n.out.len();
     let nw = s0.map_or(0, |t| v & !t[s]);
@@ -382,7 +813,7 @@ fn signal_blocks(pen: &mut Pen, d: &WordData, before: Option<&WordData>, since: 
         off_bit()
       };
       let f = pen.light.factor(if out && one { LIT } else { 0.0 }, fresh, since);
-      pen.fill(bx + i as f32 * q, by, sq, sq, c, f);
+      pen.fill(bx + i as f32 * qx, by, sqx, sq, c, f);
     }
     if q > 2.0 && s < n.n_in && r < n.n_in {
       pen.fill(bx - 4.0, by, 2.0, q - 1.0, cool, 1.0);
@@ -393,7 +824,7 @@ fn signal_blocks(pen: &mut Pen, d: &WordData, before: Option<&WordData>, since: 
       let flips = v & !d.trace.get(k).copied().unwrap_or(0);
       for i in 0..32 {
         if flips >> i & 1 == 1 {
-          sparks.push((bx + i as f32 * q + sq / 2.0, by + sq / 2.0));
+          sparks.push((bx + i as f32 * qx + sqx / 2.0, by + sq / 2.0));
         }
       }
     }
@@ -403,26 +834,33 @@ fn signal_blocks(pen: &mut Pen, d: &WordData, before: Option<&WordData>, since: 
   }
   let ch = per as f32 * q;
   if labels {
+    let ni = n.n_in;
     for b in 0..nb {
       let bx = x + b as f32 * (w + gap);
-      let (a, z) = (b * per, ((b + 1) * per).min(ord.len()) - 1);
+      let Some(&a) = rows.get(b * per) else { continue };
+      let z = rows[((b + 1) * per).min(rows.len()) - 1];
       pen.text_at(FaceId::VisCap, FaceId::VisCapNum, "cell 0", bx, y + ch + 12.0, false, Ink::ink2());
       pen.text_at(FaceId::VisCap, FaceId::VisCapNum, "31", bx + w, y + ch + 12.0, true, Ink::ink2());
-      let ni = n.n_in;
+      let gate = |r: usize| r + 1 - ni;
+      // (the long words where they fit before the next block, or the panel's edge: `edge`)
+      let room = if b + 1 < nb { w + gap } else { edge - bx };
+      let long = |pen: &Pen, t: &str| pen.width(FaceId::VisCap, &t.to_uppercase(), 0.0) * 1.06 <= room;
       let t = if q < 4.0 {
         if a < ni {
-          format!("in · 1–{}", z + 1 - ni)
+          format!("in · 1–{}", gate(z.max(ni)))
         } else if z >= ord.len() - n.out.len() {
-          format!("{}–{gates} · out", a + 1 - ni)
+          format!("{}–{gates} · out", gate(a))
         } else {
-          format!("{}–{}", a + 1 - ni, z + 1 - ni)
+          format!("{}–{}", gate(a), gate(z))
         }
       } else if a < ni {
-        format!("inputs, then gates 1–{}", z + 1 - ni)
+        let t = format!("inputs, then gates 1–{}", gate(z.max(ni)));
+        if long(pen, &t) { t } else { format!("in · 1–{}", gate(z.max(ni))) }
       } else if z >= ord.len() - n.out.len() {
-        format!("gates {}–{gates}, then the outputs", a + 1 - ni)
+        let t = format!("gates {}–{gates}, then the outputs", gate(a));
+        if long(pen, &t) { t } else { format!("{}–{gates} · out", gate(a)) }
       } else {
-        format!("gates {}–{}", a + 1 - ni, z + 1 - ni)
+        format!("gates {}–{}", gate(a), gate(z))
       };
       let base = y + ch + 26.0;
       let top = base - pen.baseline(FaceId::VisCap, 0.0, CAP_LINE);
@@ -438,23 +876,23 @@ pub fn gate_rows(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
   let since = pen.now - got.at;
   let (x, y) = (b.min.x, b.min.y);
-  let Some(n) = d.net.as_deref() else {
-    if let Some(why) = &d.why {
-      pen.cap(why, x, y, Ink::ink3());
-    }
-    return;
-  };
+  let Some(n) = d.net.as_deref() else { return no_network(pen, b, d, before, since) };
   let total: u32 = d.trace.iter().map(|v| v.count_ones()).sum();
+  // (the first step draws the blocks too where its panel is tall enough for them)
+  let step = if step == 0 && b.height() >= 150.0 { 1 } else { step };
   let signals = n.names.len();
+  let rows = order(n).len();
+  let left_out = |l: &Blocks| if l.shown < rows { format!(" · {} more rows: a larger panel shows them", rows - l.shown) } else { String::new() };
   match step {
     0 => {
       // the reading: how many signals give a one; a bar a cell of how many of its signals are
-      // one, the bars of the cells that change in this generation sparks
-      // (the row stands as high as the meter, four under the body's height)
+      // one, the bars of the cells that change in this generation sparks; the bars as wide as the
+      // room the reading leaves (three points a bar at the least, twelve at the most)
       let lit = d.trace.iter().filter(|&&v| v != 0).count();
       let h = b.height() - 4.0;
-      pen.read(&lit.to_string(), &format!("of {signals} signals give a one"), x, b.min.y + h, 78.0);
-      let mx = b.max.x - 96.0;
+      let rw = pen.read(&lit.to_string(), &format!("of {signals} signals give a one"), x, b.min.y + h, 78.0);
+      let pitch = ((b.width() - rw - 24.0) / 32.0).floor().clamp(3.0, 40.0);
+      let mx = b.max.x - 32.0 * pitch;
       let o = d.up * 32;
       for i in 0..32usize {
         let k: u32 = d.trace.iter().map(|v| v >> i & 1).sum();
@@ -469,22 +907,29 @@ pub fn gate_rows(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
           c[3] = 0.8;
           (c, 1.0)
         };
-        pen.fill(mx + i as f32 * 3.0, b.min.y + h - hh, 2.0, hh, c, l);
+        pen.fill(mx + i as f32 * pitch, b.min.y + h - hh, pitch - 1.0, hh, c, l);
       }
     }
     1 => {
-      pen.cap(
-        &format!(
-          "{} of {} squares lit · a row a signal · under a block: the gates in it",
+      let keys = [(Ink::ink(), "one for that cell", super::Swatch::Square), (Ink::hot(), "the outputs: the cell, next", super::Swatch::Square)];
+      let keys_h = if pen.keys_width(&keys) <= b.width() { 8.0 + CAP_LINE } else { 0.0 };
+      let says = |l: &Blocks| {
+        format!(
+          "{} of {} squares lit · a row a signal · under a block: the gates in it{}",
           crate::app::values::group(total as u64),
-          crate::app::values::group((signals * 32) as u64)
-        ),
-        x,
-        y,
-        Ink::ink2(),
-      );
-      let (_, h) = signal_blocks(pen, d, before, since, x, y + CAP_LINE + 8.0, 2.0, 4, true);
-      pen.keys(&[(Ink::ink(), "one for that cell", super::Swatch::Square), (Ink::hot(), "the outputs: the cell, next", super::Swatch::Square)], x, y + CAP_LINE + 8.0 + h + 8.0);
+          crate::app::values::group((signals * 32) as u64),
+          left_out(l)
+        )
+      };
+      // (the caption wrapped: its lines as the blocks' first guess leaves them)
+      let first = blocks_fit(rows, egui::vec2(b.width(), b.height() - (CAP_LINE + 8.0) - keys_h), true);
+      let head = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &says(&first), b.width()).len() as f32 * CAP_LINE + 8.0;
+      let l = blocks_fit(rows, egui::vec2(b.width(), b.height() - head - keys_h), true);
+      pen.note(&says(&l), x, y, b.width());
+      signal_blocks(pen, d, before, since, x, y + head, l, true, b.max.x);
+      if keys_h > 0.0 {
+        pen.keys(&keys, x, b.max.y - CAP_LINE);
+      }
     }
     3 => gate_rows_max(pen, b, d, before, since, got),
     _ => {
@@ -493,22 +938,29 @@ pub fn gate_rows(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         (Ink::hot(), "the outputs: the cell, next", super::Swatch::Square),
         (Ink::cool(), "an input", super::Swatch::Square),
       ];
-      pen.cap(
-        &format!(
-          "{} of {} squares lit · the word at x {} to {}, y {}",
+      let kw = pen.keys_width(&keys);
+      let cap_w = b.width() - kw - 16.0;
+      let says = |l: &Blocks| {
+        format!(
+          "{} of {} squares lit · the word at x {} to {}, y {}{}",
           crate::app::values::group(total as u64),
           crate::app::values::group((signals * 32) as u64),
           d.x0,
           d.x0 + 31,
-          d.y
-        ),
-        x,
-        y,
-        Ink::ink2(),
-      );
-      let kw = pen.keys_width(&keys);
+          d.y,
+          left_out(l)
+        )
+      };
+      // (the caption wrapped beside the keys: its lines as the blocks' first guess leaves them)
+      let first = blocks_fit(rows, egui::vec2(b.width() - 6.0, b.height() - (CAP_LINE + 10.0)), true);
+      let head = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &says(&first), cap_w).len() as f32 * CAP_LINE + 10.0;
+      let l = blocks_fit(rows, egui::vec2(b.width() - 6.0, b.height() - head), true);
+      let lines = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &says(&l), cap_w);
+      for (k, t) in lines.iter().enumerate() {
+        pen.cap(t, x, y + k as f32 * CAP_LINE, Ink::ink2());
+      }
       pen.keys(&keys, b.max.x - kw, y);
-      signal_blocks(pen, d, before, since, x, y + CAP_LINE + 10.0, 4.0, 4, true);
+      signal_blocks(pen, d, before, since, x + 6.0, y + head, l, true, b.max.x);
     }
   }
 }
@@ -666,10 +1118,17 @@ fn gate_rows_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>
   pen.keys(&[(Ink::ink(), "one for that cell", super::Swatch::Square), (Ink::hot(), "an output", super::Swatch::Square)], x, ly + 18.0);
   // the right: the terms, and how to read a row
   pen.part(super::Part::Right);
-  let th = pen.terms(&[GATE, WORD, PLANE, LEVEL, NETWORK], rx, y, rw);
-  let para = "A row: the signal's name, how it is made, its value for the word's 32 cells (cell 0 at the left) and for how many of them it is one. The signals stand in the order the engine evaluates them: the 25 inputs first (c, n, e, s, w: the cell and its neighbours, 0 to 4: the plane).";
+  let own = [own(GATE), own(WORD), plane_term(n.states, n.out.len()), level_term(n.depth()), network_term(n.nbhd.len())];
+  let th = pen.terms(&terms_of(&own), rx, y, rw);
+  let cells: Vec<String> = std::iter::once("c".to_string()).chain(n.nbhd.iter().map(|p| p.name().to_string())).collect();
+  let para = format!(
+    "A row: the signal's name, how it is made, its value for the word's 32 cells (cell 0 at the left) and for how many of them it is one. The signals stand in the order the engine evaluates them: the {} inputs first ({}: the cell and its neighbours, 0 to {}: the plane).",
+    n.n_in,
+    cells.join(", "),
+    n.out.len().saturating_sub(1)
+  );
   let mut py = y + th + 18.0;
-  for l in pen.wrap(FaceId::VisBody, FaceId::VisBodyNum, para, rw) {
+  for l in pen.wrap(FaceId::VisBody, FaceId::VisBodyNum, &para, rw) {
     pen.line(FaceId::VisBody, FaceId::VisBodyNum, &l, rx, py, super::DD_LINE, rgba(Ink::ink2()), 1.0);
     py += super::DD_LINE;
   }
@@ -710,91 +1169,173 @@ fn plane_before(d: &WordData, before: Option<&WordData>, k: u32, dr: i32, dq: i3
   before.filter(|b| b.x0 == d.x0 && b.y == d.y && b.around.len() == d.around.len()).map(|b| b.plane(k, dr, dq))
 }
 
+/// The bit-planes of the word's cells: the network's outputs, or as many as the rule's states take.
+fn planes(d: &WordData) -> u32 {
+  d.net.as_ref().map_or_else(|| planes_of(d.states), |n| n.out.len() as u32)
+}
+
+/// Whether the rule reads the cells at the corners, so that the rows above and below take a bit in
+/// from the words beside them too.
+fn corners(d: &WordData) -> bool {
+  d.nbhd.iter().any(|p| matches!(p, ghl::Pos::NE | ghl::Pos::SE | ghl::Pos::SW | ghl::Pos::NW))
+}
+
 /// `visrule.planes`: the word as its bit-planes, with the neighbour words the network reads.
 pub fn bit_planes(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<WordData>() else { return };
   let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
   let since = pen.now - got.at;
   let (x, y) = (b.min.x, b.min.y);
-  let planes = d.net.as_ref().map_or(5, |n| n.out.len() as u32);
+  let planes = planes(d);
   let mono_base = |pen: &Pen, top: f32| pen.baseline(FaceId::VisMono, top, 14.0);
+  let hex_w = pen.width(FaceId::VisMono, "00000000", 0.0);
+  // the history under the bits, where the drawing leaves the height for it
+  let hist_of = |left: f32| if left >= HISTORY_LEAST + 10.0 { left - 10.0 } else { 0.0 };
   match step {
     0 => {
-      // five rows of 32 bits, a plane a row; how many are one
-      let mut ones = 0;
+      // a row of 32 bits a plane at the left, as wide as the room the count leaves, the bits
+      // square; how many are one at the right, in the middle of the bits' height; the history
+      // under them
+      let ones: u32 = (0..planes).map(|k| d.plane(k, 0, 0).count_ones()).sum();
+      let says = [format!("{planes} planes of 32 bits"), format!("{ones} bits are one")];
+      let tw = says.iter().map(|t| pen.width(FaceId::VisCap, t, 0.0)).fold(0.0, f32::max);
+      let q = ((b.width() - tw - 16.0) / 32.0).floor().clamp(3.0, 40.0);
+      // (rows taller than the bits are wide where the height is there, at most twice)
+      let r = (2.0 * q).min((b.height() / planes as f32).floor()).max(2.0);
+      let bits_h = r * planes as f32;
+      let hist = hist_of(b.height() - bits_h);
+      let tops = super::spread(&if hist > 0.0 { vec![bits_h, 10.0 + hist] } else { vec![bits_h] }, b.height());
+      let top = y + tops[0];
       for k in 0..planes {
         let v = d.plane(k, 0, 0);
-        ones += v.count_ones();
-        bits(pen, x, y + k as f32 * 5.0, 4.0, 3.0, 4.0, v, true, plane_before(d, before, k, 0, 0), since, zero_plane());
+        bits(pen, x, top + k as f32 * r, q, q - 1.0, r - 1.0, v, true, plane_before(d, before, k, 0, 0), since, zero_plane());
       }
-      let cx = x + 128.0 + 12.0;
-      pen.cap(&format!("{planes} planes of 32 bits"), cx, y, Ink::ink2());
-      pen.cap(&format!("{ones} bits are one"), cx, y + CAP_LINE, Ink::ink2());
+      let cx = b.max.x - tw;
+      let cy = top + ((bits_h - 2.0 * CAP_LINE) / 2.0).floor();
+      pen.cap(&says[0], cx, cy, Ink::ink2());
+      pen.cap(&says[1], cx, cy + CAP_LINE, Ink::ink2());
+      if hist > 0.0 {
+        history(pen, got, x, y + tops[1] + 10.0, q, 0.0, hist, b.width());
+      }
     }
     1 => {
-      pen.cap("cells", x, y, Ink::ink2());
+      // the cells, then a row a plane: its name, its bits, the word as the engine holds it; the
+      // bits as wide as the room lets them be, square; the history under them, the caption at the
+      // foot
+      let t = "a row a plane: bit i of the word is that bit of cell i's state · at the right the word as the engine holds it";
+      let lines = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, t, b.width());
+      let foot = lines.len() as f32 * CAP_LINE;
+      let q = ((b.width() - 50.0 - 12.0 - hex_w) / 32.0).floor().clamp(4.0, 40.0);
+      let r = (q + 3.0).max(CAP_LINE).min(((b.height() - foot - 16.0) / (planes as f32 + 1.0)).floor().max(9.0));
+      let block = (planes as f32 + 1.0) * r + 8.0;
+      let hist = hist_of(b.height() - block - 8.0 - foot);
+      let parts = if hist > 0.0 { vec![block, 10.0 + hist, 8.0 + foot] } else { vec![block, 8.0 + foot] };
+      let tops = super::spread(&parts, b.height());
+      let (cy0, py) = (y + tops[0], y + tops[0] + r + 8.0);
+      pen.cap("cells", x, cy0 + ((r - 1.0 - CAP_LINE) / 2.0).floor(), Ink::ink2());
       let word = d.word().to_vec();
       let wb = before.filter(|b| b.x0 == d.x0 && b.y == d.y && b.up == d.up).map(|b| b.word().to_vec());
-      pen.raster(&word, 32, x + 50.0, y + 2.0, 8.0, wb.as_deref(), since);
-      let py = y + CAP_LINE + 10.0;
+      raster_wide(pen, &word, x + 50.0, cy0, q, r - 3.0, wb.as_deref(), since);
       for k in 0..planes {
         let v = d.plane(k, 0, 0);
-        let ry = py + k as f32 * 11.0;
-        pen.num(FaceId::VisCap, &format!("plane {k}"), x, ry, 8.0, rgba(Ink::ink2()), 1.0);
-        bits(pen, x + 50.0, ry, 8.0, 7.0, 8.0, v, true, plane_before(d, before, k, 0, 0), since, zero_plane());
-        let hb = mono_base(pen, ry - 1.0);
-        pen.text_at(FaceId::VisMono, FaceId::VisMono, &hex(v), x + 50.0 + 256.0 + 8.0, hb, false, Ink::holo2());
+        let ry = py + k as f32 * r;
+        pen.cap(&format!("plane {k}"), x, ry + ((r - 3.0 - CAP_LINE) / 2.0).floor(), Ink::ink2());
+        bits(pen, x + 50.0, ry, q, q - 1.0, r - 3.0, v, true, plane_before(d, before, k, 0, 0), since, zero_plane());
+        let hb = mono_base(pen, ry + ((r - 3.0 - 14.0) / 2.0).floor());
+        pen.text_at(FaceId::VisMono, FaceId::VisMono, &hex(v), x + 50.0 + 32.0 * q + 12.0, hb, false, Ink::holo2());
       }
-      let cy = py + planes as f32 * 11.0 + 10.0;
-      for (k, l) in pen
-        .wrap(FaceId::VisCap, FaceId::VisCapNum, "a row a plane: bit i of the word is that bit of cell i's state · at the right the word as the engine holds it", b.width())
-        .iter()
-        .enumerate()
-      {
-        pen.cap(l, x, cy + k as f32 * CAP_LINE, Ink::ink2());
+      if hist > 0.0 {
+        history(pen, got, x + 50.0, y + tops[1] + 10.0, q, 0.0, hist, b.width() - 50.0);
+      }
+      let fy = y + tops[parts.len() - 1] + 8.0;
+      for (k, l) in lines.iter().enumerate() {
+        pen.cap(l, x, fy + k as f32 * CAP_LINE, Ink::ink2());
       }
     }
     2 => {
-      pen.cap("cells", x, y, Ink::ink2());
+      // a row a plane and a row of cells (the word's, above and below): the label, the name, the
+      // bits with those coming in at the ends, the word in hexadecimal; as many planes as fit, the
+      // rest said in the caption; the history under them
+      let diag = corners(d);
+      let t = if diag {
+        "every row moved by one cell is a neighbour: east and west the cell's own row, the corners the rows above and below · the square at each end is the bit that comes in from the word beside it"
+      } else {
+        "east and west are the cell's own row moved by one cell: the square at each end is the bit that comes in from the word beside it"
+      };
+      let lines = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, t, b.width());
+      let foot = lines.len() as f32 * CAP_LINE + CAP_LINE;
+      let canvas_x = x + 120.0;
+      let q = ((b.width() - 120.0 - 2.0 * 12.0 - 16.0 - hex_w) / 34.0).floor().clamp(4.0, 40.0);
+      let room = b.height() - (CAP_LINE + 8.0) - foot - 8.0;
+      // (a plane's three rows and half a row between planes; a caption's line a row at the least,
+      // as square as the bits at the most)
+      let r_least = CAP_LINE + 2.0;
+      let shown = (((room + r_least / 2.0) / (3.5 * r_least)).floor() as u32).min(planes).max(1);
+      let r = (room / (3.5 * shown as f32 - 0.5)).floor().clamp(r_least, (q + 4.0).max(r_least));
+      let block = 3.5 * r * shown as f32 - 0.5 * r;
+      let head = CAP_LINE.max(q.min(r)) + 8.0;
+      let hist = hist_of(b.height() - head - block - foot);
+      let parts = if hist > 0.0 { vec![head, block, 10.0 + hist, foot] } else { vec![head, block, foot] };
+      let tops = super::spread(&parts, b.height());
+      pen.cap("cells", x, y + tops[0], Ink::ink2());
       let word = d.word().to_vec();
       let wb = before.filter(|b| b.x0 == d.x0 && b.y == d.y && b.up == d.up).map(|b| b.word().to_vec());
-      pen.raster(&word, 32, x + 132.0, y + 2.0, 8.0, wb.as_deref(), since);
-      // a row a plane and a neighbour: the label, the name, the bits with those coming in at the
-      // ends, the word in hexadecimal; the grid's two free columns share the room past their
-      // content
-      let gy = y + CAP_LINE + 8.0;
-      let (canvas_x, hex_x) = (x + 120.0, x + 120.0 + 280.0 + (b.width() - 130.0 - 280.0 - 54.0) / 2.0 + 10.0);
-      for k in 0..planes {
+      raster_wide(pen, &word, canvas_x + 12.0, y + tops[0], q, q.min(r).max(CAP_LINE), wb.as_deref(), since);
+      let gy = y + tops[1];
+      let hex_x = b.max.x - hex_w;
+      for k in 0..shown {
         for (j, (nm, dr)) in [("north", -1), ("cell", 0), ("south", 1)].iter().enumerate() {
-          let top = gy + k as f32 * 60.2 + 8.0 + j as f32 * 17.4;
+          let top = gy + k as f32 * 3.5 * r + j as f32 * r;
+          let mid = top + ((r - 2.0 - CAP_LINE) / 2.0).floor();
           if *dr == 0 {
-            pen.cap(&format!("plane {k}"), x, top + 1.2, Ink::ink2());
+            pen.cap(&format!("plane {k}"), x, mid, Ink::ink2());
           }
           let short = if *nm == "cell" { "c".to_string() } else { nm[..1].to_string() };
-          pen.cap(&format!("{nm} {short}{k}"), x + 64.0, top + 1.2, Ink::ink3());
+          pen.cap(&format!("{nm} {short}{k}"), x + 64.0, mid, Ink::ink3());
           let v = d.plane(k, *dr, 0);
-          let cy = top + 3.2;
-          bits(pen, canvas_x + 12.0, cy, 8.0, 7.0, 8.0, v, *dr == 0, plane_before(d, before, k, *dr, 0), since, zero_plane());
-          if *dr == 0 {
-            let l = d.plane(k, 0, -1) >> 31;
-            let r = d.plane(k, 0, 1) & 1;
+          let sh = r - 2.0;
+          bits(pen, canvas_x + 12.0, top, q, q - 1.0, sh, v, *dr == 0, plane_before(d, before, k, *dr, 0), since, zero_plane());
+          if *dr == 0 || diag {
+            let l = d.plane(k, *dr, -1) >> 31;
+            let rr = d.plane(k, *dr, 1) & 1;
             let side = |on: u32| if on == 1 { rgba(Ink::cool()) } else { zero_plane() };
             let lf = pen.light.factor(if l == 1 { LIT } else { 0.0 }, false, since);
-            pen.fill(canvas_x, cy, 7.0, 8.0, side(l), lf);
-            let rf = pen.light.factor(if r == 1 { LIT } else { 0.0 }, false, since);
-            pen.fill(canvas_x + 33.0 * 8.0 + 8.0, cy, 7.0, 8.0, side(r), rf);
+            pen.fill(canvas_x, top, q - 1.0, sh, side(l), lf);
+            let rf = pen.light.factor(if rr == 1 { LIT } else { 0.0 }, false, since);
+            pen.fill(canvas_x + 12.0 + 32.0 * q + 12.0 - q, top, q - 1.0, sh, side(rr), rf);
           }
-          let hb = mono_base(pen, top - 1.0);
+          let hb = mono_base(pen, top + ((r - 2.0 - 14.0) / 2.0).floor());
           pen.text_at(FaceId::VisMono, FaceId::VisMono, &hex(v), hex_x, hb, false, Ink::holo2());
         }
       }
-      let cy = gy + planes as f32 * 60.2 - 3.0 + 8.0;
-      let t = "east and west are the cell's own row moved by one cell: the square at each end is the bit that comes in from the word beside it";
-      for (k, l) in pen.wrap(FaceId::VisCap, FaceId::VisCapNum, t, b.width()).iter().enumerate() {
-        pen.cap(l, x, cy + k as f32 * CAP_LINE, Ink::ink2());
+      if hist > 0.0 {
+        history(pen, got, canvas_x + 12.0, y + tops[2] + 10.0, q, 0.0, hist, b.max.x - canvas_x - 12.0);
+      }
+      let fy = y + tops[parts.len() - 1] + CAP_LINE;
+      for (k, l) in lines.iter().enumerate() {
+        pen.cap(l, x, fy + k as f32 * CAP_LINE, Ink::ink2());
+      }
+      if shown < planes {
+        pen.cap(&format!("{} more planes: a larger panel shows them", planes - shown), x, fy - CAP_LINE, Ink::ink3());
       }
     }
     _ => bit_planes_max(pen, b, d, before, since, got),
+  }
+}
+
+/// A row of cells, a square of `q` points across and `side` down a cell in its state's colour, on
+/// black (as [`Pen::raster`] draws them, wider where the row is).
+#[allow(clippy::too_many_arguments, reason = "a row: where, how large, and what changed")]
+fn raster_wide(pen: &mut Pen, cells: &[u8], x: f32, y: f32, q: f32, side: f32, before: Option<&[u8]>, since: f64) {
+  pen.fill(x, y, cells.len() as f32 * q, side, [0.0, 0.0, 0.0, 1.0], 1.0);
+  for (i, &s) in cells.iter().enumerate() {
+    if s == 0 {
+      continue;
+    }
+    let c = pen.palette.get(s as usize).copied().unwrap_or([255; 4]);
+    let fresh = before.is_some_and(|b| b.get(i) != Some(&s));
+    let f = pen.light.factor(0.0, fresh, since);
+    pen.fill(x + i as f32 * q, y, q, side, [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0], f);
   }
 }
 
@@ -804,7 +1345,7 @@ fn bit_planes_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData
   let (x, y) = (b.min.x, b.min.y);
   let parts = pen.wide(b, 300.0, 340.0, 36.0);
   let (lw, rw, rx) = (parts.left.width(), parts.right.width(), parts.right.min.x);
-  let planes = d.net.as_ref().map_or(5, |n| n.out.len() as u32);
+  let planes = planes(d);
   // the left
   let mut ones = 0;
   for k in 0..planes {
@@ -818,27 +1359,49 @@ fn bit_planes_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData
   ly += pen.kv(&format!("bits at one, of {}", planes * 32), &ones.to_string(), None, x, ly, lw);
   ly += 15.0;
   ly += pen.h("What is fetched", x, ly, lw) + 5.0;
+  // (the words a cell's neighbourhood reaches: its row's and those above and below, and the words
+  // beside them where a neighbour lies east or west)
+  let cells: Vec<ghl::Pos> = std::iter::once(ghl::Pos::C).chain(d.nbhd.iter().copied()).collect();
+  let mut words: Vec<(i32, i32)> = Vec::new();
+  for p in &cells {
+    let (ox, oy) = p.offset();
+    for w in [(oy, 0), (oy, ox.signum())] {
+      if !words.contains(&w) {
+        words.push(w);
+      }
+    }
+  }
   ly += pen.kv("words a plane", "9", None, x, ly, lw) + 5.0;
-  ly += pen.kv("of them the network reads", "5", None, x, ly, lw) + 5.0;
+  ly += pen.kv(if d.net.is_some() { "of them the network reads" } else { "of them a cell's neighbours lie in" }, &words.len().to_string(), None, x, ly, lw) + 5.0;
   ly += pen.kv("bytes", &(planes * 9 * 4).to_string(), None, x, ly, lw);
   ly += 18.0;
-  ly += pen.h("The 25 inputs of the network", x, ly, lw) + 8.0;
+  let n_in = planes as usize * cells.len();
+  ly += pen.h(&if d.net.is_some() { format!("The {n_in} inputs of the network") } else { format!("The {n_in} words of the neighbourhood") }, x, ly, lw) + 8.0;
+  // (as many as the column holds above the foot, the rest counted)
+  let most = (((b.max.y - ly - CAP_LINE - 30.0) / 17.0).floor().max(1.0)) as usize;
   let mut rows = Vec::new();
-  for k in 0..planes {
-    let cc = d.plane(k, 0, 0);
-    let e = (cc >> 1) | (d.plane(k, 0, 1) << 31);
-    let w = (cc << 1) | (d.plane(k, 0, -1) >> 31);
-    for (nm, is, v) in [
-      (format!("c{k}"), "the word", cc),
-      (format!("n{k}"), "the row above", d.plane(k, -1, 0)),
-      (format!("e{k}"), "moved east", e),
-      (format!("s{k}"), "the row below", d.plane(k, 1, 0)),
-      (format!("w{k}"), "moved west", w),
-    ] {
+  'all: for k in 0..planes {
+    for p in &cells {
+      if rows.len() + 1 >= most && rows.len() + 1 < n_in {
+        break 'all;
+      }
+      let (ox, oy) = p.offset();
+      let v = shifted(d, k, oy, ox);
+      let nm = format!("{}{k}", p.name());
+      let is = match (ox, oy) {
+        (0, 0) => "the word".to_string(),
+        (0, -1) => "the row above".to_string(),
+        (0, 1) => "the row below".to_string(),
+        (_, 0) => format!("moved {}", pos_word(*p)),
+        _ => format!("{} row, moved {}", if oy < 0 { "above" } else { "below" }, if ox > 0 { "east" } else { "west" }),
+      };
       rows.push(vec![super::Td::new(nm), super::Td::dim(is), super::Td::mono(hex(v)), super::Td::new(v.count_ones().to_string())]);
     }
   }
-  pen.table(&["input", "is", "word", "ones"], &rows, x, ly, lw);
+  let th = pen.table(&["input", "is", "word", "ones"], &rows, x, ly, lw);
+  if rows.len() < n_in {
+    pen.cap(&format!("{} more: plane by plane in the same order", n_in - rows.len()), x, ly + th + 6.0, Ink::ink3());
+  }
   // the middle: the word as cells, then nine words a plane; at the largest squares of the bits
   // and cells that fit (the drawing's 14 and 32)
   pen.part(super::Part::Middle);
@@ -867,8 +1430,9 @@ fn bit_planes_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData
   pen.cap("the word between the rows above and below, as cells", cx, y + h + 4.0, Ink::ink3());
   let sy = y + h + 4.0 + CAP_LINE + 8.0 + 18.0;
   pen.h("The same cells as the engine holds them: nine words a plane", mx, sy, mw);
+  let diag = corners(d);
   pen.cap(
-    "the word in the middle, the words around it · dim: the corner words, which a rule of von Neumann's neighbourhood does not read",
+    if diag { "the word in the middle, the words around it: the rule reads all nine" } else { "the word in the middle, the words around it · dim: the corner words, which a rule of von Neumann's neighbourhood does not read" },
     mx,
     sy + crate::compose::vis::H + 12.0,
     Ink::ink2(),
@@ -882,7 +1446,7 @@ fn bit_planes_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData
     for dr in -1..=1i32 {
       for dq in -1..=1i32 {
         let v = d.plane(k, dr, dq);
-        let corner = dr != 0 && dq != 0;
+        let corner = dr != 0 && dq != 0 && !diag;
         let (x0, y0) = (c0 + (dq + 1) as f32 * (32.0 * q + 14.0), ry + (dr + 1) as f32 * (q + 3.0));
         let nw = plane_before(d, before, k, dr, dq).map_or(0, |p| v & !p);
         for i in 0..32 {
@@ -912,18 +1476,20 @@ fn bit_planes_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData
       pen.text_at(FaceId::VisMono, FaceId::VisMono, t, hx, hb, false, if *corner { Ink::ink3() } else { Ink::holo2() });
     }
   }
+  // the history under the planes, at the cells' columns, where the middle leaves the height
+  let end = st + planes as f32 * plane_h(q) - 18.0;
+  let room = parts.mid.max.y - end - 24.0;
+  if room >= HISTORY_LEAST {
+    history(pen, got, cx, end + 24.0, c, 1.0, room, 32.0 * c);
+  }
   pen.part(super::Part::Right);
-  pen.terms(
-    &[
-      PLANE,
-      WORD,
-      NEIGHBOURS,
-      ("Input", "A word the network reads: plane k of the cell (c), of the row above (n) and below (s), and of the cell's own row moved one cell east (e) and west (w)."),
-    ],
-    rx,
-    y,
-    rw,
-  );
+  let input = if diag {
+    "A word the network reads: plane k of the cell (c), of the row above (n) and below (s), of the cell's own row moved one cell east (e) and west (w), and of the rows above and below moved so (ne, nw, se, sw)."
+  } else {
+    "A word the network reads: plane k of the cell (c), of the row above (n) and below (s), and of the cell's own row moved one cell east (e) and west (w)."
+  };
+  let own = [plane_term(d.states, planes as usize), own(WORD), neighbours_term(&d.nbhd), ("Input", input.to_string())];
+  pen.terms(&terms_of(&own), rx, y, rw);
 }
 
 /// The chrome's second colour (`--k-chrome2`) and the chrome's.
@@ -946,7 +1512,7 @@ fn at(mut c: [f32; 4], a: f32) -> [f32; 4] {
 /// signal's word. Light: a wire whose band moved in the last three generations glows white at the
 /// peak and its gate at the peak in its own colour; the rest is unlit.
 #[allow(clippy::too_many_arguments, reason = "the network, its layout and its place")]
-fn net_picture(pen: &mut Pen, d: &WordData, got: &Got, key: usize, scale: f32, x: f32, y: f32, since: f64, rule: &str) {
+fn net_picture(pen: &mut Pen, d: &WordData, got: &Got, key: usize, size: egui::Vec2, x: f32, y: f32, since: f64, rule: &str) {
   let Some(info) = d.net.clone() else { return };
   let ages = got.derived.as_ref().and_then(|a| a.downcast_ref::<crate::app::visuals::WordKept>()).map(|k| &k.ages).filter(|a| a.at == (d.x0, d.y));
   let band = |s: usize| super::net::band(d.trace[s]);
@@ -954,7 +1520,7 @@ fn net_picture(pen: &mut Pen, d: &WordData, got: &Got, key: usize, scale: f32, x
   let side = Side::Bits(&d.trace);
   let o = d.up * 32;
   let rows = (!d.next.is_empty()).then(|| (&d.now[o..o + 32], &d.next[o..o + 32]));
-  draw_net(pen, &info, rule, key, scale, x, y, since, &band, &nu, side, rows);
+  draw_net(pen, &info, rule, key, size, x, y, since, &band, &nu, side, rows);
 }
 
 /// What the rows of a network's planes show: the word's bits, or a bar a share of the cells.
@@ -974,7 +1540,7 @@ pub fn draw_net(
   info: &std::sync::Arc<crate::vis::NetInfo>,
   rule: &str,
   key: usize,
-  scale: f32,
+  size: egui::Vec2,
   x: f32,
   y: f32,
   since: f64,
@@ -983,7 +1549,7 @@ pub fn draw_net(
   side: Side,
   rows: Option<(&[u8], &[u8])>,
 ) {
-  let g = super::net::geo(info, rule, key, scale);
+  let g = super::net::geo(info, rule, key, size);
   let Some(p) = g.p else { return };
   let (u, q) = (p.u, p.q);
   let (full, small) = (key == 2, u < 1.0);
@@ -1031,7 +1597,7 @@ pub fn draw_net(
       pen.text_at(face, face, names[k], x + tx, y + ty, false, Ink::ink2());
     }
   }
-  let key_s = format!("{rule} {key} {scale} {} {} {}", x, y, pen.ppp);
+  let key_s = format!("{rule} {key} {} {} {} {} {}", size.x.round(), size.y.round(), x, y, pen.ppp);
   pen.net = Some(super::NetReq { key: key_s, geo: g.clone(), info: info.clone(), at: (x, y), sw, extra, styles });
   // the rows of the planes: a square a cell, in the ink where the bit is one; or a bar, the ink
   // over the share
@@ -1065,18 +1631,18 @@ pub fn draw_net(
   let (face, fsize) = if full { (FaceId::VisCap12, 12.0) } else { (FaceId::VisCap, 10.0) };
   let _ = fsize;
   let tick = at(chrome(), 0.8);
-  let groups = ["cell", "N", "E", "S", "W"];
-  let per = (g.in_y.len() / groups.len()).max(1);
-  for (gi, lab) in groups.iter().enumerate() {
-    let (Some(&y0), Some(&y1)) = (g.in_y.get(gi * per), g.in_y.get(gi * per + per - 1)) else { continue };
+  // (a group a cell of the neighbourhood, as the inputs' names say: `c0`, `n0`, …, `nw4`)
+  let groups = input_groups(info);
+  for (lab, ins) in &groups {
+    let (Some(&y0), Some(&y1)) = (ins.first().and_then(|&i| g.in_y.get(i)), ins.last().and_then(|&i| g.in_y.get(i))) else { continue };
     let bx = g.mx - if full { 34.0 } else { 6.0 };
     pen.fill(x + bx - 3.0, y + y0 - hh, 3.0, 1.0, tick, 1.0);
     pen.fill(x + bx - 3.0, y + y0 - hh, 1.0, y1 - y0 + 2.0 * hh, tick, 1.0);
     pen.fill(x + bx - 3.0, y + y1 + hh - 1.0, 3.0, 1.0, tick, 1.0);
     pen.text_at(face, face, lab, x + bx - 8.0, y + (y0 + y1) / 2.0 + 3.5, true, Ink::ink2());
     if full {
-      for k in 0..per {
-        if let (Some(&yy), Some(n)) = (g.in_y.get(gi * per + k), info.names.get(gi * per + k)) {
+      for &i in ins {
+        if let (Some(&yy), Some(n)) = (g.in_y.get(i), info.names.get(i)) {
           pen.text_at(FaceId::VisCap, FaceId::VisCap, n, x + g.mx - 8.0, y + yy + 3.5, true, Ink::ink3());
         }
       }
@@ -1084,7 +1650,10 @@ pub fn draw_net(
   }
   let oy_min = g.out_y.iter().copied().fold(f32::MAX, f32::min);
   let label = if small { "the cell, next" } else { "the cell, next: a row a bit-plane" };
-  pen.text_at(face, face, label, x + g.ox, y + oy_min - if small { 8.0 } else { 12.0 * u.min(1.4) }, false, Ink::ink2());
+  // (over the outputs, but within the picture: right-aligned to its edge where it would pass it)
+  let lw = pen.width(face, label, 0.0);
+  let lx = (x + g.ox).min(x + size.x - lw).max(x);
+  pen.text_at(face, face, label, lx, y + oy_min - if small { 8.0 } else { 12.0 * u.min(1.4) }, false, Ink::ink2());
   if full {
     for (k, &oy) in g.out_y.iter().enumerate() {
       pen.text_at(FaceId::VisCap, FaceId::VisCapNum, &format!("o{k}"), x + g.ox + mat + 8.0, y + oy + 3.5, false, Ink::ink3());
@@ -1094,7 +1663,9 @@ pub fn draw_net(
     for j in 0..info.gates.len() {
       xs.entry(g.level[info.n_in + j]).or_insert(g.pos[info.n_in + j].0);
     }
-    for l in [1usize, 10, 20, 30, 40, 50, 60, 70, 80] {
+    let deepest = g.level.iter().copied().max().unwrap_or(0);
+    let every = if deepest > 120 { 20 } else { 10 };
+    for l in std::iter::once(1usize).chain((every..=deepest).step_by(every)) {
       if let Some(&lx) = xs.get(&l) {
         pen.fill(x + lx - 0.5, y + g.bottom + 8.0, 1.0, 5.0, tick, 1.0);
         let t = l.to_string();
@@ -1163,57 +1734,78 @@ pub fn network(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let since = pen.now - got.at;
   let (x, y) = (b.min.x, b.min.y);
   let Some(n) = d.net.as_deref() else {
-    if let Some(why) = &d.why {
-      pen.cap(why, x, y, Ink::ink3());
-    }
-    return;
+    let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
+    return no_network(pen, b, d, before, since);
   };
   let rule = d.net.as_ref().map_or_else(|| "the rule".to_string(), |n| n.rule.clone());
   let gates_lit = d.trace[n.n_in..].iter().filter(|&&v| v != 0).count();
   let changes = d.changes();
+  // (the first step draws the second's picture where its panel is tall enough for it)
+  let step = if step == 0 && b.height() >= 120.0 { 1 } else { step };
   match step {
     0 => {
-      // the reading; the word now and next as two strips of pixels at the right, each beside its
-      // name on a row of 12, five apart, four over the row's foot (the row as tall as the reading)
-      let bottom = b.min.y + 34.0;
+      // the reading; the word now and next as two strips at the right, each beside its name, as
+      // wide and as tall as the room the reading leaves (a cell 2 to 24 points across), in the
+      // middle of the height
+      let rw = pen.read_width(&gates_lit.to_string(), &format!("of {} gates give a one for a cell", n.gates.len()), 84.0);
+      let lw = pen.width(FaceId::VisCap, "next", 0.0) + 6.0;
+      let px = ((b.width() - rw - 24.0 - lw) / 32.0).floor().clamp(2.0, 24.0);
+      let ph = (2.0 * px).min(((b.height() - 5.0) / 2.0).floor()).max(2.0);
+      let row = (ph + 5.0).max(CAP_LINE);
+      let bottom = b.min.y + ((b.height() + 34.0) / 2.0).floor().min(b.height());
       pen.read(&gates_lit.to_string(), &format!("of {} gates give a one for a cell", n.gates.len()), x, bottom, 84.0);
       let o = d.up * 32;
-      let sx = b.max.x - 64.0;
+      let sx = b.max.x - 32.0 * px;
       let now = d.now[o..o + 32].to_vec();
       let next = if d.next.is_empty() { vec![0; 32] } else { d.next[o..o + 32].to_vec() };
+      let top0 = b.min.y + ((b.height() - row - ph) / 2.0).floor();
       for (j, (lab, cells)) in [("now", &now), ("next", &next)].iter().enumerate() {
-        let mid = bottom - 4.0 - 6.0 - (1 - j) as f32 * (CAP_LINE + 5.0);
-        let lw = pen.width(FaceId::VisCap, lab, 0.0);
-        pen.cap(lab, sx - 6.0 - lw, mid - CAP_LINE / 2.0, Ink::ink3());
-        pen.raster(cells, 32, sx, mid - 1.0, 2.0, None, since);
+        let top = top0 + j as f32 * row;
+        let w = pen.width(FaceId::VisCap, lab, 0.0);
+        pen.cap(lab, sx - 6.0 - w, top + ((ph - CAP_LINE) / 2.0).floor(), Ink::ink3());
+        raster_wide(pen, cells, sx, top, px, ph, None, since);
         if j == 1 {
           for i in 0..32 {
             if now[i] != next[i] && next[i] != 0 {
               let c = pen.palette.get(next[i] as usize).copied().unwrap_or([255; 4]);
               let f = pen.light.factor(PEAK, false, since);
-              pen.fill(sx + i as f32 * 2.0, mid - 1.0, 2.0, 2.0, [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0], f);
+              pen.fill(sx + i as f32 * px, top, px, ph, [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0], f);
             }
           }
         }
       }
     }
     1 => {
-      net_picture(pen, d, got, 0, 1.0, x, y, since, &rule);
-      let ly = y + 170.0 + 8.0;
-      pen.cap(&about(d, &rule), x, ly, Ink::ink2());
+      // the picture over the whole body but its foot; the foot's three sayings on one line where
+      // they fit, else one under the other
       let mid = format!("{changes} of 32 cells change");
       let right = "lit by how many of the 32 cells give a one";
-      let rw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, right);
-      let aw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &about(d, &rule));
-      let mw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &mid);
-      let space = (b.width() - aw - mw - rw) / 2.0;
-      pen.cap(&mid, x + aw + space, ly, Ink::ink2());
-      pen.cap(right, b.max.x - rw, ly, Ink::ink3());
+      let says = [about(d, &rule), mid, right.to_string()];
+      let ws: Vec<f32> = says.iter().map(|t| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t)).collect();
+      let one_line = ws.iter().sum::<f32>() + 48.0 <= b.width();
+      let foot = if one_line { CAP_LINE } else { 3.0 * CAP_LINE };
+      // (the picture no taller than 1.6 times its width, the rest shared above and below it)
+      let room = b.height() - 8.0 - foot;
+      let ph = room.min(1.6 * b.width());
+      let py = y + ((room - ph) / 2.0).floor();
+      net_picture(pen, d, got, 0, egui::vec2(b.width(), ph), x, py, since, &rule);
+      let ly = py + ph + 8.0;
+      if one_line {
+        let space = (b.width() - ws.iter().sum::<f32>()) / 2.0;
+        pen.cap(&says[0], x, ly, Ink::ink2());
+        pen.cap(&says[1], x + ws[0] + space, ly, Ink::ink2());
+        pen.cap(&says[2], b.max.x - ws[2], ly, Ink::ink3());
+      } else {
+        for (k, t) in says.iter().enumerate() {
+          pen.cap(t, x, ly + k as f32 * CAP_LINE, if k == 2 { Ink::ink3() } else { Ink::ink2() });
+        }
+      }
     }
     3 => network_max(pen, b, d, got, since, &rule),
     _ => {
-      net_picture(pen, d, got, 1, 1.0, x, y, since, &rule);
-      let ly = y + 268.0 + 10.0;
+      let ph = b.height() - 10.0 - CAP_LINE;
+      net_picture(pen, d, got, 1, egui::vec2(b.width(), ph), x, y, since, &rule);
+      let ly = y + ph + 10.0;
       let keys: Vec<(egui::Color32, &str, super::Swatch)> = ["one for no cell", "1 to 8 cells", "9 to 16", "17 to 24", "25 to 32"]
         .iter()
         .enumerate()
@@ -1298,7 +1890,7 @@ fn network_max(pen: &mut Pen, b: Rect, d: &WordData, got: &Got, since: f64, rule
   ly += pen.h("The network", x, ly, lw) + 5.0;
   let rows: [(&str, String); 6] = [
     ("gates", crate::app::values::group(ng as u64)),
-    ("inputs: 5 planes × 5 cells", n.n_in.to_string()),
+    (&*format!("inputs: {} × {} cells", if n.out.len() == 1 { "one plane".to_string() } else { format!("{} planes", n.out.len()) }, n.nbhd.len() + 1), n.n_in.to_string()),
     ("levels", depth(d).to_string()),
     ("gates one for a cell", lit.to_string()),
     ("gates one for no cell", (ng - lit).to_string()),
@@ -1333,9 +1925,9 @@ fn network_max(pen: &mut Pen, b: Rect, d: &WordData, got: &Got, since: f64, rule
   pen.part(super::Part::Middle);
   let row_h = 17.0;
   let p = super::net::LAYOUTS[2];
-  let under = row_h + 18.0 + 18.0 + CAP_LINE;
-  let scale = (parts.mid.width() / p.w).min((parts.mid.height() - under) / p.h).min(1.0);
-  let mw = (p.w * scale).floor();
+  let under = row_h + 18.0 + 18.0 + CAP_LINE + CAP_LINE + 6.0;
+  let mw = parts.mid.width().floor();
+  let ph = (parts.mid.height() - under).floor().min(mw * p.h / p.w * 1.4);
   let mx = parts.centre(mw);
   let kw = mw - kind_keys_width(pen, &n);
   let label = |t: &str| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t) + 10.0;
@@ -1360,7 +1952,7 @@ fn network_max(pen: &mut Pen, b: Rect, d: &WordData, got: &Got, since: f64, rule
     }
   }
   let py = y + row_h + 18.0;
-  net_picture(pen, d, got, 2, scale, mx, py, since, rule);
+  net_picture(pen, d, got, 2, egui::vec2(mw, ph), mx, py, since, rule);
   let mut extra = Vec::new();
   let mut kstyles = Vec::new();
   kind_keys(pen, &n, mx + mw, cy, &mut extra, &mut kstyles);
@@ -1368,7 +1960,7 @@ fn network_max(pen: &mut Pen, b: Rect, d: &WordData, got: &Got, since: f64, rule
     nr.extra.extend(extra);
     nr.styles.extend(kstyles);
   }
-  let cap_y = py + (p.h * scale).floor() + 18.0;
+  let cap_y = py + ph + 18.0;
   let cap = format!("{} · lit by how many of the 32 cells give a one", about(d, rule));
   pen.cap(&cap, mx, cap_y, Ink::ink2());
   let keys: Vec<(egui::Color32, &str, super::Swatch)> = ["one for no cell", "1 to 8 cells", "9 to 16", "17 to 24", "25 to 32"]
@@ -1382,7 +1974,8 @@ fn network_max(pen: &mut Pen, b: Rect, d: &WordData, got: &Got, since: f64, rule
   pen.keys(&keys, mx + mw - kw, ky);
   // the right: the terms, and the outputs with the gates before them
   pen.part(super::Part::Right);
-  let th = pen.terms(&[NETWORK, GATE, WORD, PLANE, LEVEL, NEIGHBOURS], rx, y, rw);
+  let own = [network_term(n.nbhd.len()), own(GATE), own(WORD), plane_term(n.states, n.out.len()), level_term(n.depth()), neighbours_term(&n.nbhd)];
+  let th = pen.terms(&terms_of(&own), rx, y, rw);
   let ty = y + th + 18.0;
   let hy = ty + pen.h("The outputs and the gates before them", rx, ty, rw) + 8.0;
   let mut shown: Vec<usize> = Vec::new();

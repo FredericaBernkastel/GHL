@@ -8,7 +8,7 @@ use std::sync::Arc;
 use egui::vec2;
 use ghl_ui::{
   app::{self, App},
-  compose::gpu::{BackdropCallback, CellsCallback, Live, Resources},
+  compose::gpu::{BackdropCallback, CellsCallback, LampCallback, LitLamp, Live, Resources},
 };
 
 /// A device, the program's drawing on it, and a target to read back.
@@ -118,6 +118,28 @@ impl Offscreen {
   /// where `build` says egui built its meshes anew, and painted at every frame, after the frame's
   /// own work. The drawing is a second one, of its own, kept between calls.
   pub fn paint(&mut self, app: &mut App, plate: egui::Rect, build: bool) -> Picture {
+    let full = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(self.size[0] as f32, self.size[1] as f32));
+    let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
+    let prims = vec![
+      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) },
+      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly })) },
+    ];
+    self.paint_prims(app, prims, build, Vec::new())
+  }
+
+  /// The universe painted with lamps that are on over it, as the chrome hands them to the drawing:
+  /// each one's callback where it lies (one point a pixel).
+  pub fn paint_lamps(&mut self, app: &mut App, lamps: Vec<LitLamp>) -> Picture {
+    let full = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(self.size[0] as f32, self.size[1] as f32));
+    let mut prims = vec![egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) }];
+    for (i, l) in lamps.iter().enumerate() {
+      let r = l.bar.map_or(l.icon, |b| l.icon.union(b)).expand(1.0);
+      prims.push(egui::ClippedPrimitive { clip_rect: r, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(r, LampCallback { i })) });
+    }
+    self.paint_prims(app, prims, true, lamps)
+  }
+
+  fn paint_prims(&mut self, app: &mut App, prims: Vec<egui::ClippedPrimitive>, build: bool, lamps: Vec<LitLamp>) -> Picture {
     let live = live(app, app.session.frame());
     let (device, queue, format, size) = (self.device.clone(), self.queue.clone(), self.format, self.size);
     let r = self.painter.get_or_insert_with(|| {
@@ -125,12 +147,9 @@ impl Offscreen {
       r.callback_resources.insert(Resources::new(&device, format, 1.0));
       r
     });
-    let full = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(size[0] as f32, size[1] as f32));
-    let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
-    let prims = vec![
-      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) },
-      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly })) },
-    ];
+    if let Some(res) = r.callback_resources.get_mut::<Resources>() {
+      res.lamps = lamps;
+    }
     let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: 1.0 };
     let mut enc = device.create_command_encoder(&Default::default());
     // as the frame's thread: egui's new build first, then the frame's upload and its passes

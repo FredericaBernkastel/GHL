@@ -1,35 +1,35 @@
 {
- "w": 275.0,
- "h": 100.0,
+ "w": 307.0,
+ "h": 161.0,
  "tags": [
   {
    "word": "Universe",
-   "x": 1.0,
-   "y": 0.0,
+   "x": 6.0,
+   "y": 15.0,
    "w": 64.0
   },
   {
    "word": "Rule",
-   "x": 111.0,
-   "y": 0.0,
+   "x": 128.0,
+   "y": 8.0,
    "w": 64.0
   },
   {
    "word": "Memo",
-   "x": 1.0,
-   "y": 40.0,
+   "x": 5.0,
+   "y": 70.0,
    "w": 42.0
   },
   {
    "word": "Engines",
-   "x": 133.0,
-   "y": 40.0,
+   "x": 134.0,
+   "y": 73.0,
    "w": 64.0
   },
   {
    "word": "Results",
-   "x": 1.0,
-   "y": 80.0,
+   "x": 11.0,
+   "y": 133.0,
    "w": 64.0
   }
  ],
@@ -39,8 +39,8 @@
    "title": "Bounding box",
    "action": true,
    "family": "results",
-   "x": 67.0,
-   "y": 0.0,
+   "x": 72.0,
+   "y": 15.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 3a2 2 0 0 0-2 2\"/><path d=\"M19 3a2 2 0 0 1 2 2\"/><path d=\"M21 19a2 2 0 0 1-2 2\"/><path d=\"M5 21a2 2 0 0 1-2-2\"/><path d=\"M9 3h1\"/><path d=\"M9 21h1\"/><path d=\"M14 3h1\"/><path d=\"M14 21h1\"/><path d=\"M3 9v1\"/><path d=\"M21 9v1\"/><path d=\"M3 14v1\"/><path d=\"M21 14v1\"/></svg>"
   },
   {
@@ -48,8 +48,8 @@
    "title": "Tiles and strips of plain cells",
    "action": true,
    "family": "tiles",
-   "x": 89.0,
-   "y": 0.0,
+   "x": 94.0,
+   "y": 15.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/></svg>"
   },
   {
@@ -57,8 +57,8 @@
    "title": "Cells the events evaluate next",
    "action": true,
    "family": "events",
-   "x": 12.0,
-   "y": 20.0,
+   "x": 17.0,
+   "y": 35.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z\"/></svg>"
   },
   {
@@ -66,8 +66,8 @@
    "title": "Quadtree nodes by ID",
    "action": true,
    "family": "memo",
-   "x": 34.0,
-   "y": 20.0,
+   "x": 39.0,
+   "y": 35.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\"/><path d=\"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3\"/><path d=\"M12 12V8\"/></svg>"
   },
   {
@@ -75,8 +75,8 @@
    "title": "The GPU's grid and active tiles",
    "action": true,
    "family": "gpu",
-   "x": 56.0,
-   "y": 20.0,
+   "x": 61.0,
+   "y": 35.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 17h18a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H2\"/><path d=\"M2 21V3\"/><path d=\"M7 17v3a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-3\"/><circle cx=\"16\" cy=\"11\" r=\"2\"/><circle cx=\"8\" cy=\"11\" r=\"2\"/></svg>"
   },
   {
@@ -84,8 +84,8 @@
    "title": "Hit or missed in the last step",
    "action": true,
    "family": "memo",
-   "x": 78.0,
-   "y": 20.0,
+   "x": 83.0,
+   "y": 35.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/></svg>"
   },
   {
@@ -93,8 +93,8 @@
    "title": "Cells that changed since the last frame",
    "action": true,
    "family": "results",
-   "x": 100.0,
-   "y": 20.0,
+   "x": 105.0,
+   "y": 35.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v14\"/><path d=\"M5 10h14\"/><path d=\"M5 21h14\"/></svg>"
   },
   {
@@ -102,8 +102,8 @@
    "title": "See the rule as its gate network",
    "action": false,
    "family": "rule",
-   "x": 177.0,
-   "y": 0.0,
+   "x": 194.0,
+   "y": 8.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6H9M4 12H9M4 18H9M9 6L15 9M9 12L15 9M9 12L15 15M9 18L15 15M15 9L20 12M15 15L20 12\"/><circle cx=\"4\" cy=\"6\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"4\" cy=\"12\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"4\" cy=\"18\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"15\" cy=\"9\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"15\" cy=\"15\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20\" cy=\"12\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -111,8 +111,8 @@
    "title": "Watch the network compute the 32 cells under the cursor",
    "action": false,
    "family": "rule",
-   "x": 199.0,
-   "y": 0.0,
+   "x": 216.0,
+   "y": 8.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.5\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"6.5\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"10.5\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"14.5\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"18.5\" y=\"3\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><path d=\"M4 8.5V12L12 18M12 8.5V18M20 8.5V12L12 18\"/><circle cx=\"12\" cy=\"19.5\" r=\"2\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -120,8 +120,8 @@
    "title": "See the word's cells with the rows around it",
    "action": false,
    "family": "rule",
-   "x": 221.0,
-   "y": 0.0,
+   "x": 238.0,
+   "y": 8.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"3\" height=\"3\"/><rect x=\"8\" y=\"4\" width=\"3\" height=\"3\"/><rect x=\"13\" y=\"4\" width=\"3\" height=\"3\"/><rect x=\"18\" y=\"4\" width=\"3\" height=\"3\"/><rect x=\"3\" y=\"17\" width=\"3\" height=\"3\"/><rect x=\"8\" y=\"17\" width=\"3\" height=\"3\"/><rect x=\"13\" y=\"17\" width=\"3\" height=\"3\"/><rect x=\"18\" y=\"17\" width=\"3\" height=\"3\"/><rect x=\"3\" y=\"10.5\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"8\" y=\"10.5\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"13\" y=\"10.5\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"18\" y=\"10.5\" width=\"3\" height=\"3\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -129,8 +129,8 @@
    "title": "See the paths a branching kernel would take for this word",
    "action": false,
    "family": "rule",
-   "x": 243.0,
-   "y": 0.0,
+   "x": 260.0,
+   "y": 8.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 12H7L12 6H21M7 12L12 18H21M12 6L16 10H21M12 18L16 14H21\"/><circle cx=\"3\" cy=\"12\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -138,8 +138,8 @@
    "title": "See what a LUT would load for this word",
    "action": false,
    "family": "rule",
-   "x": 122.0,
-   "y": 20.0,
+   "x": 282.0,
+   "y": 8.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\"/><path d=\"M3 9.3H21M3 14.7H21M9 4V20M15 4V20\"/><rect x=\"10\" y=\"10.3\" width=\"4\" height=\"3.4\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -147,8 +147,8 @@
    "title": "See every gate's output for the 32 cells, a row a gate",
    "action": false,
    "family": "rule",
-   "x": 144.0,
-   "y": 20.0,
+   "x": 139.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 4.5H8M10.5 4.5H21M3 8.5H13M15.5 8.5H21M3 12.5H5.5M8 12.5H17M3 16.5H11M13.5 16.5H21M3 20.5H16\"/></svg>"
   },
   {
@@ -156,8 +156,8 @@
    "title": "See what a table and the network cost on this content",
    "action": false,
    "family": "rule",
-   "x": 166.0,
-   "y": 20.0,
+   "x": 161.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4V20H21\"/><path d=\"M6 17C10 16 13 9 20 7\"/><path d=\"M6 8C11 8 14 12 20 16\"/></svg>"
   },
   {
@@ -165,8 +165,8 @@
    "title": "See the rule's table, a row a transition",
    "action": false,
    "family": "rule",
-   "x": 188.0,
-   "y": 20.0,
+   "x": 183.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"4\" height=\"4\"/><path d=\"M9.5 5H15.5M13.8 3.5L15.5 5L13.8 6.5\"/><rect x=\"17.5\" y=\"3\" width=\"4\" height=\"4\" fill=\"#fff\" stroke=\"none\"/><rect x=\"3\" y=\"10\" width=\"4\" height=\"4\"/><path d=\"M9.5 12H15.5M13.8 10.5L15.5 12L13.8 13.5\"/><rect x=\"17.5\" y=\"10\" width=\"4\" height=\"4\" fill=\"#fff\" stroke=\"none\"/><rect x=\"3\" y=\"17\" width=\"4\" height=\"4\"/><path d=\"M9.5 19H15.5M13.8 17.5L15.5 19L13.8 20.5\"/><rect x=\"17.5\" y=\"17\" width=\"4\" height=\"4\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -174,8 +174,8 @@
    "title": "See how the table became the network",
    "action": false,
    "family": "rule",
-   "x": 210.0,
-   "y": 20.0,
+   "x": 205.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4V20H21\"/><path d=\"M6 7H10V11H14V15H18V17.5H21\"/></svg>"
   },
   {
@@ -183,8 +183,8 @@
    "title": "See how often each wire carries a one, here",
    "action": false,
    "family": "rule",
-   "x": 232.0,
-   "y": 20.0,
+   "x": 227.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 12L20 5\" stroke-width=\".7\"/><path d=\"M4.5 12H20\" stroke-width=\"3\"/><path d=\"M4.5 12L20 19\" stroke-width=\"1.5\"/><circle cx=\"4.5\" cy=\"12\" r=\"2\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -192,8 +192,8 @@
    "title": "See a word as its bit-planes",
    "action": false,
    "family": "rule",
-   "x": 254.0,
-   "y": 20.0,
+   "x": 249.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.0\" y=\"3.5\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"10.6\" y=\"3.5\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"14.399999999999999\" y=\"3.5\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"6.8\" y=\"8.1\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"10.6\" y=\"8.1\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"18.2\" y=\"8.1\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"3.0\" y=\"12.7\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"6.8\" y=\"12.7\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"14.399999999999999\" y=\"12.7\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"10.6\" y=\"17.299999999999997\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"14.399999999999999\" y=\"17.299999999999997\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"18.2\" y=\"17.299999999999997\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><path d=\"M3 7.6H21M3 12.2H21M3 16.8H21M3 21.4H21\" stroke-width=\".6\"/></svg>"
   },
   {
@@ -201,8 +201,8 @@
    "title": "Pick a gate and see where it is one",
    "action": false,
    "family": "rule",
-   "x": 111.0,
-   "y": 40.0,
+   "x": 271.0,
+   "y": 28.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 6H12A6 6 0 0 1 12 18H7Z\"/><path d=\"M2.5 9H7M2.5 15H7M18 12H21.5\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -210,8 +210,8 @@
    "title": "See the universe as the quadtree holds it",
    "action": false,
    "family": "memo",
-   "x": 45.0,
-   "y": 40.0,
+   "x": 49.0,
+   "y": 70.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\"/><path d=\"M12 3V21M3 12H21M16.5 3V12M12 7.5H21\"/></svg>"
   },
   {
@@ -219,8 +219,8 @@
    "title": "See which tiles the last step had to compute",
    "action": false,
    "family": "memo",
-   "x": 67.0,
-   "y": 40.0,
+   "x": 71.0,
+   "y": 70.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.0\" y=\"3.0\" width=\"5\" height=\"5\"/><rect x=\"3.0\" y=\"9.5\" width=\"5\" height=\"5\"/><rect x=\"3.0\" y=\"16.0\" width=\"5\" height=\"5\" fill=\"#fff\" stroke=\"none\"/><rect x=\"9.5\" y=\"3.0\" width=\"5\" height=\"5\" fill=\"#fff\" stroke=\"none\"/><rect x=\"9.5\" y=\"9.5\" width=\"5\" height=\"5\"/><rect x=\"9.5\" y=\"16.0\" width=\"5\" height=\"5\"/><rect x=\"16.0\" y=\"3.0\" width=\"5\" height=\"5\"/><rect x=\"16.0\" y=\"9.5\" width=\"5\" height=\"5\" fill=\"#fff\" stroke=\"none\"/><rect x=\"16.0\" y=\"16.0\" width=\"5\" height=\"5\"/></svg>"
   },
   {
@@ -228,8 +228,8 @@
    "title": "Follow a node into its memo entry",
    "action": false,
    "family": "memo",
-   "x": 89.0,
-   "y": 40.0,
+   "x": 93.0,
+   "y": 70.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.5\" y=\"7\" width=\"9\" height=\"10\"/><path d=\"M7 7V17M2.5 12H11.5M13.5 12H17.5M15.8 10.3L17.5 12L15.8 13.7\"/><rect x=\"19\" y=\"10\" width=\"3\" height=\"4\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -237,8 +237,8 @@
    "title": "See the memo table slot by slot",
    "action": false,
    "family": "memo",
-   "x": 12.0,
-   "y": 60.0,
+   "x": 16.0,
+   "y": 90.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4.5\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"4.3\" cy=\"10.0\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"4.3\" cy=\"14.2\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><rect x=\"3\" y=\"17.1\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"8.3\" cy=\"5.8\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><rect x=\"7\" y=\"8.7\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"8.3\" cy=\"14.2\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"8.3\" cy=\"18.400000000000002\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12.3\" cy=\"5.8\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12.3\" cy=\"10.0\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><rect x=\"11\" y=\"12.9\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12.3\" cy=\"18.400000000000002\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><rect x=\"15\" y=\"4.5\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"16.3\" cy=\"10.0\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"16.3\" cy=\"14.2\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><rect x=\"15\" y=\"17.1\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20.3\" cy=\"5.8\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><rect x=\"19\" y=\"8.7\" width=\"2.6\" height=\"2.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20.3\" cy=\"14.2\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20.3\" cy=\"18.400000000000002\" r=\"0.7\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -246,8 +246,8 @@
    "title": "See the missed windows stepped at the floor",
    "action": false,
    "family": "memo",
-   "x": 34.0,
-   "y": 60.0,
+   "x": 38.0,
+   "y": 90.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 20H22\"/><rect x=\"4\" y=\"13\" width=\"4.5\" height=\"7\"/><rect x=\"10.5\" y=\"8\" width=\"4.5\" height=\"12\"/><rect x=\"17\" y=\"15\" width=\"3.5\" height=\"5\"/></svg>"
   },
   {
@@ -255,8 +255,8 @@
    "title": "Watch how much is new",
    "action": false,
    "family": "memo",
-   "x": 56.0,
-   "y": 60.0,
+   "x": 60.0,
+   "y": 90.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4V20H21\"/><path d=\"M6 6C8 15 13 18 20 18.5\"/></svg>"
   },
   {
@@ -264,8 +264,8 @@
    "title": "See one step wave by wave",
    "action": false,
    "family": "memo",
-   "x": 78.0,
-   "y": 60.0,
+   "x": 82.0,
+   "y": 90.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 19A15 15 0 0 1 19 4M4 13.5A9.5 9.5 0 0 1 13.5 4M4 8.5A4.5 4.5 0 0 1 8.5 4\"/><circle cx=\"4.5\" cy=\"4.5\" r=\"1.4\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -273,8 +273,8 @@
    "title": "See what each GPU dispatch had to cover",
    "action": false,
    "family": "gpu",
-   "x": 199.0,
-   "y": 40.0,
+   "x": 200.0,
+   "y": 73.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 4L4 20H20Z\"/><path d=\"M8.5 11H15.5M6.3 15.5H17.7\"/></svg>"
   },
   {
@@ -282,8 +282,8 @@
    "title": "See which dispatches stepped each GPU tile",
    "action": false,
    "family": "gpu",
-   "x": 221.0,
-   "y": 40.0,
+   "x": 222.0,
+   "y": 73.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\"/><path d=\"M9 3V21M15 3V21M3 9H21M3 15H21\"/><circle cx=\"6\" cy=\"6\" r=\"1.5\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12\" cy=\"6\" r=\"1.5\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"18\" cy=\"12\" r=\"1.5\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"18\" cy=\"18\" r=\"1.5\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -291,8 +291,8 @@
    "title": "See one workgroup's generations lane by lane",
    "action": false,
    "family": "gpu",
-   "x": 243.0,
-   "y": 40.0,
+   "x": 244.0,
+   "y": 73.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 3V21M9.7 3V21M14.3 3V21M19 3V21\"/><circle cx=\"5\" cy=\"7\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"9.7\" cy=\"11\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"14.3\" cy=\"15\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"19\" cy=\"19\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -300,8 +300,8 @@
    "title": "Read the machine as a block diagram, with its load and its traffic",
    "action": false,
    "family": "gpu",
-   "x": 122.0,
-   "y": 60.0,
+   "x": 266.0,
+   "y": 73.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"7\" height=\"6\"/><rect x=\"14\" y=\"4\" width=\"7\" height=\"6\"/><rect x=\"8.5\" y=\"14\" width=\"7\" height=\"6\"/><path d=\"M10 7H14M6.5 10V17H8.5M17.5 10V17H15.5\"/></svg>"
   },
   {
@@ -309,8 +309,8 @@
    "title": "See what a generation costs on the GPU here",
    "action": false,
    "family": "gpu",
-   "x": 144.0,
-   "y": 60.0,
+   "x": 123.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4V20H21\"/><path d=\"M6 17L11 14L15 10L20 6\"/><path d=\"M6 9.5H13\" stroke-dasharray=\"2 2.5\"/></svg>"
   },
   {
@@ -318,8 +318,8 @@
    "title": "Watch the selected rectangle in a panel of its own, as a miniature",
    "action": false,
    "family": "tiles",
-   "x": 166.0,
-   "y": 60.0,
+   "x": 145.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"15\" width=\"5\" height=\"5\"/><rect x=\"11\" y=\"3\" width=\"10\" height=\"10\"/><path d=\"M3 15L11 3M8 20L21 13\" stroke-dasharray=\"2 2.5\"/></svg>"
   },
   {
@@ -327,8 +327,8 @@
    "title": "Watch the strips plain cells step",
    "action": false,
    "family": "tiles",
-   "x": 188.0,
-   "y": 60.0,
+   "x": 167.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3.5\" width=\"18\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><path d=\"M3 10H21M3 13.5H21\"/><rect x=\"3\" y=\"16.5\" width=\"18\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><path d=\"M3 21.5H21\" stroke-width=\".6\"/></svg>"
   },
   {
@@ -336,8 +336,8 @@
    "title": "See every tile by how much of it worked",
    "action": false,
    "family": "tiles",
-   "x": 210.0,
-   "y": 60.0,
+   "x": 189.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 21C12 14 5 12 5 6M12 21C12 14 10 10 10 4M12 21C12 14 15 11 16 7M12 21C12 15 19 13 20 9\"/><circle cx=\"5\" cy=\"6\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"10\" cy=\"4\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"16\" cy=\"7\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20\" cy=\"9\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12\" cy=\"21\" r=\"1.3\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -345,8 +345,8 @@
    "title": "Watch the cells the events evaluate",
    "action": false,
    "family": "events",
-   "x": 232.0,
-   "y": 60.0,
+   "x": 211.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20V14H9V9H14V5H18.5\"/><circle cx=\"19.5\" cy=\"5\" r=\"2\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -354,8 +354,8 @@
    "title": "See the universe at each run length",
    "action": false,
    "family": "race",
-   "x": 254.0,
-   "y": 60.0,
+   "x": 233.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"2.5\" y=\"7\" width=\"5.5\" height=\"10\"/><rect x=\"9.3\" y=\"7\" width=\"5.5\" height=\"10\"/><rect x=\"16\" y=\"7\" width=\"5.5\" height=\"10\"/><circle cx=\"4\" cy=\"4\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"8\" cy=\"4\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12\" cy=\"4\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"16\" cy=\"4\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20\" cy=\"4\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"4\" cy=\"20\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"8\" cy=\"20\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12\" cy=\"20\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"16\" cy=\"20\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"20\" cy=\"20\" r=\"0.8\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -363,8 +363,8 @@
    "title": "Time each engine on this pattern by run length",
    "action": false,
    "family": "race",
-   "x": 199.0,
-   "y": 80.0,
+   "x": 255.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4V20H21\"/><path d=\"M6 8L20 16M6 16L20 8M6 12.5H20\"/></svg>"
   },
   {
@@ -372,8 +372,8 @@
    "title": "See who held the state, and when",
    "action": false,
    "family": "race",
-   "x": 221.0,
-   "y": 80.0,
+   "x": 277.0,
+   "y": 93.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"8\" width=\"7\" height=\"6\" fill=\"#fff\" stroke=\"none\"/><rect x=\"10.8\" y=\"8\" width=\"4\" height=\"6\"/><rect x=\"15.6\" y=\"8\" width=\"5.4\" height=\"6\" fill=\"#fff\" stroke=\"none\"/><path d=\"M3 18.5H21M3 17.5V19.5M12 17.5V19.5M21 17.5V19.5\"/></svg>"
   },
   {
@@ -381,8 +381,8 @@
    "title": "Watch the races",
    "action": false,
    "family": "race",
-   "x": 243.0,
-   "y": 80.0,
+   "x": 244.0,
+   "y": 113.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 3.5V20.5\"/><rect x=\"4\" y=\"5.5\" width=\"11\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"4\" y=\"10.5\" width=\"16\" height=\"3\" fill=\"#fff\" stroke=\"none\"/><rect x=\"4\" y=\"15.5\" width=\"7\" height=\"3\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -390,8 +390,8 @@
    "title": "See the evaluation's universes side by side",
    "action": false,
    "family": "results",
-   "x": 100.0,
-   "y": 60.0,
+   "x": 77.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"9\" width=\"10\" height=\"10\"/><path d=\"M7 9V6H17V16H13M11 6V3H21V13H17\"/></svg>"
   },
   {
@@ -399,8 +399,8 @@
    "title": "See why the floor is where it is",
    "action": false,
    "family": "results",
-   "x": 67.0,
-   "y": 80.0,
+   "x": 99.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 14H21\" stroke-dasharray=\"2 2.5\"/><rect x=\"5\" y=\"8\" width=\"3\" height=\"12\" fill=\"#fff\" stroke=\"none\"/><rect x=\"10.5\" y=\"11\" width=\"3\" height=\"9\" fill=\"#fff\" stroke=\"none\"/><rect x=\"16\" y=\"5\" width=\"3\" height=\"15\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -408,8 +408,8 @@
    "title": "Browse the suite against Golly",
    "action": false,
    "family": "results",
-   "x": 89.0,
-   "y": 80.0,
+   "x": 121.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 6H17M9 12H19M5 18H13\"/><circle cx=\"7\" cy=\"6\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"17\" cy=\"6\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"9\" cy=\"12\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"19\" cy=\"12\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"5\" cy=\"18\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"13\" cy=\"18\" r=\"1.6\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -417,8 +417,8 @@
    "title": "Browse bench-xl by how many times faster",
    "action": false,
    "family": "results",
-   "x": 111.0,
-   "y": 80.0,
+   "x": 143.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 17H21\"/><circle cx=\"5\" cy=\"13\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"7.5\" cy=\"8\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"10\" cy=\"11\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"12\" cy=\"5\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"14.5\" cy=\"9\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"17\" cy=\"12\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"19\" cy=\"7\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"9\" cy=\"20\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -426,8 +426,8 @@
    "title": "Browse bench-xl by cell-updates a second",
    "action": false,
    "family": "results",
-   "x": 133.0,
-   "y": 80.0,
+   "x": 165.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 4V20H21\"/><circle cx=\"7\" cy=\"17\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"9.5\" cy=\"14\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"11\" cy=\"16\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"13\" cy=\"11\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"15.5\" cy=\"12\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"17\" cy=\"8\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"19.5\" cy=\"6\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/></svg>"
   },
   {
@@ -435,8 +435,8 @@
    "title": "See this run among the cases",
    "action": false,
    "family": "results",
-   "x": 155.0,
-   "y": 80.0,
+   "x": 187.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"5\" cy=\"16\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"8\" cy=\"9\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"17\" cy=\"6\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"19\" cy=\"15\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"11\" cy=\"19\" r=\"1.2\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"13\" cy=\"12\" r=\"1.5\" fill=\"#fff\" stroke=\"none\"/><circle cx=\"13\" cy=\"12\" r=\"4.5\"/></svg>"
   },
   {
@@ -444,668 +444,684 @@
    "title": "Time this pattern as the benchmark does",
    "action": false,
    "family": "results",
-   "x": 177.0,
-   "y": 80.0,
+   "x": 209.0,
+   "y": 133.0,
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"13.5\" r=\"7.5\"/><path d=\"M12 13.5V9.5M10 3H14M12 3V6\"/></svg>"
   }
  ],
  "outline": [
   [
    [
-    33.0,
-    -1.6
+    38.0,
+    8.2
    ],
    [
-    22.0,
-    5.0
+    27.0,
+    14.8
    ],
    [
-    11.0,
-    -1.6
+    16.0,
+    8.2
    ],
    [
-    1.5,
-    4.1
+    2.0,
+    16.6
    ],
    [
-    1.5,
-    15.9
+    2.0,
+    33.4
    ],
    [
-    12.5,
-    22.5
+    13.0,
+    40.0
    ],
    [
-    12.5,
-    35.9
+    13.0,
+    53.4
    ],
    [
-    22.0,
-    41.6
+    27.0,
+    61.8
    ],
    [
-    33.0,
-    35.0
+    38.0,
+    55.2
    ],
    [
-    44.0,
-    41.6
+    49.0,
+    61.8
    ],
    [
-    55.0,
-    35.0
+    60.0,
+    55.2
    ],
    [
-    66.0,
-    41.6
+    71.0,
+    61.8
    ],
    [
-    77.0,
-    35.0
+    82.0,
+    55.2
    ],
    [
-    88.0,
-    41.6
+    93.0,
+    61.8
    ],
    [
-    99.0,
-    35.0
+    104.0,
+    55.2
    ],
    [
-    110.0,
-    41.6
+    115.0,
+    61.8
    ],
    [
-    119.5,
-    35.9
+    129.0,
+    53.4
    ],
    [
-    119.5,
-    24.1
+    129.0,
+    36.6
    ],
    [
-    108.5,
-    17.5
+    118.0,
+    30.0
    ],
    [
-    108.5,
-    4.1
+    118.0,
+    16.6
    ],
    [
-    99.0,
-    -1.6
+    104.0,
+    8.2
    ],
    [
-    88.0,
-    5.0
+    93.0,
+    14.8
    ],
    [
-    77.0,
-    -1.6
+    82.0,
+    8.2
    ],
    [
-    66.0,
-    5.0
+    71.0,
+    14.8
    ],
    [
-    55.0,
-    -1.6
+    60.0,
+    8.2
    ],
    [
-    44.0,
-    5.0
+    49.0,
+    14.8
    ]
   ],
   [
    [
-    165.0,
-    -1.6
+    182.0,
+    1.2
    ],
    [
-    154.0,
-    5.0
+    171.0,
+    7.8
    ],
    [
-    143.0,
-    -1.6
+    160.0,
+    1.2
    ],
    [
-    132.0,
-    5.0
+    149.0,
+    7.8
    ],
    [
-    121.0,
-    -1.6
+    138.0,
+    1.2
    ],
    [
-    111.5,
-    4.1
+    124.0,
+    9.6
    ],
    [
-    111.5,
-    15.9
+    124.0,
+    26.4
    ],
    [
-    122.5,
-    22.5
+    135.0,
+    33.0
    ],
    [
-    122.5,
-    37.5
+    135.0,
+    46.4
    ],
    [
-    111.5,
-    44.1
+    149.0,
+    54.8
    ],
    [
-    111.5,
-    55.9
+    160.0,
+    48.2
    ],
    [
-    121.0,
-    61.6
+    171.0,
+    54.8
    ],
    [
-    130.5,
-    55.9
+    182.0,
+    48.2
    ],
    [
-    130.5,
-    42.5
+    193.0,
+    54.8
    ],
    [
-    143.0,
-    35.0
+    204.0,
+    48.2
    ],
    [
-    154.0,
-    41.6
+    215.0,
+    54.8
    ],
    [
-    165.0,
-    35.0
+    226.0,
+    48.2
    ],
    [
-    176.0,
-    41.6
+    237.0,
+    54.8
    ],
    [
-    187.0,
-    35.0
+    248.0,
+    48.2
    ],
    [
-    198.0,
-    41.6
+    259.0,
+    54.8
    ],
    [
-    209.0,
-    35.0
+    270.0,
+    48.2
    ],
    [
-    220.0,
-    41.6
+    281.0,
+    54.8
    ],
    [
-    231.0,
-    35.0
+    295.0,
+    46.4
    ],
    [
-    242.0,
-    41.6
+    295.0,
+    33.0
    ],
    [
-    253.0,
-    35.0
+    306.0,
+    26.4
    ],
    [
-    264.0,
-    41.6
+    306.0,
+    9.6
    ],
    [
-    273.5,
-    35.9
+    292.0,
+    1.2
    ],
    [
-    273.5,
-    24.1
+    281.0,
+    7.8
    ],
    [
-    262.5,
-    17.5
+    270.0,
+    1.2
    ],
    [
-    262.5,
-    4.1
+    259.0,
+    7.8
    ],
    [
-    253.0,
-    -1.6
+    248.0,
+    1.2
    ],
    [
-    242.0,
-    5.0
+    237.0,
+    7.8
    ],
    [
-    231.0,
-    -1.6
+    226.0,
+    1.2
    ],
    [
-    220.0,
-    5.0
+    215.0,
+    7.8
    ],
    [
-    209.0,
-    -1.6
+    204.0,
+    1.2
    ],
    [
-    198.0,
-    5.0
-   ],
-   [
-    187.0,
-    -1.6
-   ],
-   [
-    176.0,
-    5.0
+    193.0,
+    7.8
    ]
   ],
   [
    [
-    108.5,
-    44.1
+    117.0,
+    71.6
    ],
    [
-    108.5,
-    55.9
+    117.0,
+    88.4
    ],
    [
-    97.5,
-    62.5
+    106.0,
+    95.0
    ],
    [
-    97.5,
-    75.9
+    106.0,
+    108.4
    ],
    [
-    88.0,
-    81.6
+    92.0,
+    116.8
    ],
    [
-    77.0,
-    75.0
+    81.0,
+    110.2
    ],
    [
-    66.0,
-    81.6
+    70.0,
+    116.8
    ],
    [
-    55.0,
-    75.0
+    59.0,
+    110.2
    ],
    [
-    44.0,
-    81.6
+    48.0,
+    116.8
    ],
    [
-    33.0,
-    75.0
+    37.0,
+    110.2
    ],
    [
-    22.0,
-    81.6
+    26.0,
+    116.8
    ],
    [
-    12.5,
-    75.9
+    12.0,
+    108.4
    ],
    [
-    12.5,
-    62.5
+    12.0,
+    95.0
    ],
    [
-    1.5,
-    55.9
+    1.0,
+    88.4
    ],
    [
-    1.5,
-    44.1
+    1.0,
+    71.6
    ],
    [
-    11.0,
-    38.4
+    15.0,
+    63.2
    ],
    [
-    22.0,
-    45.0
+    26.0,
+    69.8
    ],
    [
-    33.0,
-    38.4
+    37.0,
+    63.2
    ],
    [
-    44.0,
-    45.0
+    48.0,
+    69.8
    ],
    [
-    55.0,
-    38.4
+    59.0,
+    63.2
    ],
    [
-    66.0,
-    45.0
+    70.0,
+    69.8
    ],
    [
-    77.0,
-    38.4
+    81.0,
+    63.2
    ],
    [
-    88.0,
-    45.0
+    92.0,
+    69.8
    ],
    [
-    99.0,
-    38.4
+    103.0,
+    63.2
    ]
   ],
   [
    [
-    231.0,
-    101.6
+    268.0,
+    118.0
    ],
    [
-    220.0,
-    95.0
+    268.0,
+    131.4
    ],
    [
-    209.0,
-    101.6
+    254.0,
+    139.8
    ],
    [
-    199.5,
-    95.9
+    240.0,
+    131.4
    ],
    [
-    199.5,
-    82.5
+    240.0,
+    118.0
    ],
    [
-    187.0,
-    75.0
+    232.0,
+    113.2
    ],
    [
-    176.0,
-    81.6
+    221.0,
+    119.8
    ],
    [
-    165.0,
-    75.0
+    210.0,
+    113.2
    ],
    [
-    154.0,
-    81.6
+    199.0,
+    119.8
    ],
    [
-    143.0,
-    75.0
+    188.0,
+    113.2
    ],
    [
-    132.0,
-    81.6
+    177.0,
+    119.8
    ],
    [
-    122.5,
-    75.9
+    166.0,
+    113.2
    ],
    [
-    122.5,
-    64.1
+    155.0,
+    119.8
    ],
    [
-    133.5,
-    57.5
+    144.0,
+    113.2
    ],
    [
-    133.5,
-    44.1
+    133.0,
+    119.8
    ],
    [
-    143.0,
-    38.4
+    119.0,
+    111.4
    ],
    [
-    154.0,
-    45.0
+    119.0,
+    94.6
    ],
    [
-    165.0,
-    38.4
+    130.0,
+    88.0
    ],
    [
-    176.0,
-    45.0
+    130.0,
+    74.6
    ],
    [
-    187.0,
-    38.4
+    144.0,
+    66.2
    ],
    [
-    198.0,
-    45.0
+    155.0,
+    72.8
    ],
    [
-    209.0,
-    38.4
+    166.0,
+    66.2
    ],
    [
-    220.0,
-    45.0
+    177.0,
+    72.8
    ],
    [
-    231.0,
-    38.4
+    188.0,
+    66.2
    ],
    [
-    242.0,
-    45.0
+    199.0,
+    72.8
    ],
    [
-    253.0,
-    38.4
+    210.0,
+    66.2
    ],
    [
-    262.5,
-    44.1
+    221.0,
+    72.8
    ],
    [
-    262.5,
-    57.5
+    232.0,
+    66.2
    ],
    [
-    273.5,
-    64.1
+    243.0,
+    72.8
    ],
    [
-    273.5,
-    75.9
+    254.0,
+    66.2
    ],
    [
-    262.5,
-    82.5
+    265.0,
+    72.8
    ],
    [
-    262.5,
-    95.9
+    276.0,
+    66.2
    ],
    [
-    253.0,
-    101.6
+    290.0,
+    74.6
    ],
    [
-    242.0,
-    95.0
+    290.0,
+    88.0
+   ],
+   [
+    301.0,
+    94.6
+   ],
+   [
+    301.0,
+    111.4
+   ],
+   [
+    287.0,
+    119.8
+   ],
+   [
+    276.0,
+    113.2
    ]
   ],
   [
    [
-    100.5,
-    77.5
+    109.0,
+    126.2
    ],
    [
-    88.0,
-    85.0
+    98.0,
+    132.8
    ],
    [
-    77.0,
-    78.4
+    87.0,
+    126.2
    ],
    [
-    66.0,
-    85.0
+    76.0,
+    132.8
    ],
    [
-    55.0,
-    78.4
+    65.0,
+    126.2
    ],
    [
-    44.0,
-    85.0
+    54.0,
+    132.8
    ],
    [
-    33.0,
-    78.4
+    43.0,
+    126.2
    ],
    [
-    22.0,
-    85.0
+    32.0,
+    132.8
    ],
    [
-    11.0,
-    78.4
+    21.0,
+    126.2
    ],
    [
-    1.5,
-    84.1
+    7.0,
+    134.6
    ],
    [
-    1.5,
-    95.9
+    7.0,
+    151.4
    ],
    [
-    11.0,
-    101.6
+    21.0,
+    159.8
    ],
    [
-    22.0,
-    95.0
+    32.0,
+    153.2
    ],
    [
-    33.0,
-    101.6
+    43.0,
+    159.8
    ],
    [
-    44.0,
-    95.0
+    54.0,
+    153.2
    ],
    [
-    55.0,
-    101.6
+    65.0,
+    159.8
    ],
    [
-    66.0,
-    95.0
+    76.0,
+    153.2
    ],
    [
-    77.0,
-    101.6
+    87.0,
+    159.8
    ],
    [
-    88.0,
-    95.0
+    98.0,
+    153.2
    ],
    [
-    99.0,
-    101.6
+    109.0,
+    159.8
    ],
    [
-    110.0,
-    95.0
+    120.0,
+    153.2
    ],
    [
-    121.0,
-    101.6
+    131.0,
+    159.8
    ],
    [
-    132.0,
-    95.0
+    142.0,
+    153.2
    ],
    [
-    143.0,
-    101.6
+    153.0,
+    159.8
    ],
    [
-    154.0,
-    95.0
+    164.0,
+    153.2
    ],
    [
-    165.0,
-    101.6
+    175.0,
+    159.8
    ],
    [
-    176.0,
-    95.0
+    186.0,
+    153.2
    ],
    [
-    187.0,
-    101.6
+    197.0,
+    159.8
    ],
    [
-    196.5,
-    95.9
+    208.0,
+    153.2
    ],
    [
-    196.5,
-    84.1
+    219.0,
+    159.8
    ],
    [
-    187.0,
-    78.4
+    233.0,
+    151.4
    ],
    [
-    176.0,
-    85.0
+    233.0,
+    134.6
    ],
    [
-    165.0,
-    78.4
+    219.0,
+    126.2
    ],
    [
-    154.0,
-    85.0
+    208.0,
+    132.8
    ],
    [
-    143.0,
-    78.4
+    197.0,
+    126.2
    ],
    [
-    132.0,
-    85.0
+    186.0,
+    132.8
    ],
    [
-    119.5,
-    77.5
+    175.0,
+    126.2
    ],
    [
-    119.5,
-    64.1
+    164.0,
+    132.8
    ],
    [
-    110.0,
-    58.4
+    153.0,
+    126.2
    ],
    [
-    100.5,
-    64.1
+    142.0,
+    132.8
+   ],
+   [
+    131.0,
+    126.2
+   ],
+   [
+    120.0,
+    132.8
    ]
   ]
  ]

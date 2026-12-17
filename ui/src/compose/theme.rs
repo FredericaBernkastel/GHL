@@ -144,8 +144,13 @@ pub fn kit_font(token: &str) -> FontId {
 
 /// The kit's caption (`.k-cap`: 600, ink2), its tag (`.k-tag`: 600, uppercase, letter-spaced, ink3).
 pub fn tag_job(text: &str) -> egui::text::LayoutJob {
+  tag_job_at(text, 1.0)
+}
+
+/// [`tag_job`] drawn `k` times as large (the console's honeycomb, made larger).
+pub fn tag_job_at(text: &str, k: f32) -> egui::text::LayoutJob {
   let mut job = egui::text::LayoutJob::default();
-  let f = kit_font("--k-t-cap");
+  let f = FontId::new(size("--k-t-cap") * k, semibold());
   for ch in text.to_uppercase().chars() {
     job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: f.clone(), color: Ink::ink3(), extra_letter_spacing: f.size * 0.06, ..Default::default() });
   }
@@ -208,6 +213,13 @@ fn numeric(chars: &[char], i: usize) -> bool {
 /// that touches one is part of the name, set in the name's face.
 fn joins(c: Option<&char>) -> bool {
   c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '-'))
+}
+
+/// [`job`] wrapped at `width` points.
+pub fn job_wrapped(text: &str, font: FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
+  let mut j = job(text, font, color);
+  j.wrap.max_width = width.max(1.0);
+  j
 }
 
 /// `text` laid out with its words in `font` and its numbers in the numbers' face, as tall as the

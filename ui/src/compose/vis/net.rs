@@ -26,10 +26,17 @@ pub struct Params {
 }
 
 impl Params {
-  /// The layout `s` times as large (a maximized network in less room than its drawing's): its
-  /// foot kept, which holds the levels' numbers under the graph.
-  pub fn scaled(self, s: f32) -> Params {
-    Params { w: self.w * s, h: self.h * s, u: self.u * s, q: self.q * s, head: self.head * s, foot: self.foot, mx: self.mx * s, right: self.right * s }
+  /// The drawing's size.
+  pub fn size(self) -> egui::Vec2 {
+    egui::vec2(self.w, self.h)
+  }
+  /// The layout drawn `w` × `h`: its gates and the rows of its planes as large as the smaller of the
+  /// two ratios makes them (at most a fifth larger than the drawing's), the room beside them taken
+  /// by the graph; its foot kept, which holds the levels' numbers under the graph.
+  pub fn fitted(self, w: f32, h: f32) -> Params {
+    let s = (w / self.w).min(h / self.h).min(1.2);
+    // (the room left of the inputs' rows holds their names at the kit's sizes: never less than 44)
+    Params { w, h, u: self.u * s, q: self.q * s, head: self.head * s, foot: self.foot, mx: (self.mx * s).max(self.mx.min(44.0)), right: self.right * s }
   }
 }
 
@@ -63,52 +70,68 @@ pub struct Geo {
   pub depth: usize,
 }
 
-/// A network's layout at a step, `scale` times its drawing's size, made once a rule, a step and a
+/// A network's layout at a step drawn `size` large (whole points), made once a rule, a step and a
 /// size (the sizes other than the drawings' are forgotten when many have been made: a window
 /// resized makes one a size it passes through).
-pub fn geo(net: &NetInfo, rule: &str, key: usize, scale: f32) -> Arc<Geo> {
-  type Layouts = HashMap<(String, usize, usize, u32), Arc<Geo>>;
+pub fn geo(net: &NetInfo, rule: &str, key: usize, size: egui::Vec2) -> Arc<Geo> {
+  type Layouts = HashMap<(String, usize, usize, u32, u32), Arc<Geo>>;
   static CACHE: Mutex<Option<Layouts>> = Mutex::new(None);
-  let id = (rule.to_string(), key, net.gates.len(), scale.to_bits());
+  let p = LAYOUTS[key];
+  let (w, h) = (size.x.round().max(1.0) as u32, size.y.round().max(1.0) as u32);
+  let own = (p.w as u32, p.h as u32);
+  let id = (rule.to_string(), key, net.gates.len(), w, h);
   let mut c = CACHE.lock().expect("lock poisoned");
   let map = c.get_or_insert_with(HashMap::new);
   if let Some(g) = map.get(&id) {
     return g.clone();
   }
   if map.len() > 24 {
-    map.retain(|k, _| k.3 == 1.0f32.to_bits());
+    map.retain(|k, _| (k.3, k.4) == (LAYOUTS[k.1].w as u32, LAYOUTS[k.1].h as u32));
   }
   // a size other than the drawing's: the drawing's layout, moved (laying it out again takes a
   // tenth of a second, and a window resized passes through many sizes)
-  let g = if scale == 1.0 {
-    Arc::new(lay_out(net, LAYOUTS[key]))
+  let g = if (w, h) == own {
+    Arc::new(lay_out(net, p))
   } else {
-    let base = map.entry((rule.to_string(), key, net.gates.len(), 1.0f32.to_bits())).or_insert_with(|| Arc::new(lay_out(net, LAYOUTS[key]))).clone();
-    Arc::new(base.scaled(scale))
+    let base = map.entry((rule.to_string(), key, net.gates.len(), own.0, own.1)).or_insert_with(|| Arc::new(lay_out(net, p))).clone();
+    Arc::new(base.fitted(w as f32, h as f32))
   };
   map.insert(id, g.clone());
   g
 }
 
 impl Geo {
-  /// The layout `s` times as large as laid out: across, `s` times; down, so that the graph ends
-  /// where the scaled layout's foot begins, the foot (the levels' numbers) kept as high as it was.
-  fn scaled(&self, s: f32) -> Geo {
+  /// The layout drawn `w` × `h` ([`Params::fitted`]): the rows of the planes moved with their
+  /// margins, the graph between them stretched across to the room they leave and down to the
+  /// height above the foot (the levels' numbers, kept as high as they were).
+  fn fitted(&self, w: f32, h: f32) -> Geo {
     let Some(p) = self.p else { return self.clone() };
-    let q = p.scaled(s);
-    let sy = (q.h - q.foot) / (p.h - p.foot);
-    let at = |(x, y): (f32, f32)| (x * s, y * sy);
+    let q = p.fitted(w, h);
+    let (mat0, mat1) = (32.0 * p.q, 32.0 * q.q);
+    let (ox1, gx0, gx1) = (q.w - q.right - mat1, q.mx + mat1 + 16.0 * q.u, q.w - q.right - mat1 - 16.0 * q.u);
+    // across: piece by piece between where the drawing's parts begin and end
+    let from = [0.0, self.mx, self.mx + mat0, self.gx0, self.gx1, self.ox, self.ox + mat0, p.w];
+    let to = [0.0, q.mx, q.mx + mat1, gx0, gx1, ox1, ox1 + mat1, q.w];
+    let fx = |x: f32| {
+      let k = (1..from.len()).find(|&k| x <= from[k]).unwrap_or(from.len() - 1);
+      let (a, b) = (from[k - 1], from[k]);
+      let t = if b > a { (x - a) / (b - a) } else { 0.0 };
+      to[k - 1] + t * (to[k] - to[k - 1])
+    };
+    let ky = (q.h - q.foot - q.head) / (p.h - p.foot - p.head).max(1.0);
+    let fy = |y: f32| q.head + (y - p.head) * ky;
+    let at = |(x, y): (f32, f32)| (fx(x), fy(y));
     Geo {
       p: Some(q),
       pos: self.pos.iter().map(|&v| at(v)).collect(),
-      in_y: self.in_y.iter().map(|&y| y * sy).collect(),
-      out_y: self.out_y.iter().map(|&y| y * sy).collect(),
+      in_y: self.in_y.iter().map(|&y| fy(y)).collect(),
+      out_y: self.out_y.iter().map(|&y| fy(y)).collect(),
       wires: self.wires.iter().map(|&(w, a, b)| (w, at(a), at(b))).collect(),
-      mx: self.mx * s,
-      ox: self.ox * s,
-      gx0: self.gx0 * s,
-      gx1: self.gx1 * s,
-      bottom: self.bottom * sy,
+      mx: q.mx,
+      ox: ox1,
+      gx0,
+      gx1,
+      bottom: fy(self.bottom),
       level: self.level.clone(),
       depth: self.depth,
     }
@@ -154,7 +177,10 @@ fn lay_out(net: &NetInfo, p: Params) -> Geo {
   let ins = n_in as f64;
   let in_y: Vec<f64> = (0..n_in).map(|i| top + hgt * (i as f64 + 0.5 + 0.6 * group(i)) / (ins + 0.6 * (groups - 1.0))).collect();
   let outs: Vec<usize> = net.out.iter().copied().filter(|&o| o != usize::MAX).collect();
-  let out_y: Vec<f64> = (0..outs.len()).map(|k| top + hgt * (0.5 + 0.13 * (k as f64 - 2.0))).collect();
+  // the outputs about the middle, .13 of the height apart, closer where there are more than six
+  let step = 0.13f64.min(0.78 / outs.len().max(1) as f64);
+  let mid = (outs.len().max(1) - 1) as f64 / 2.0;
+  let out_y: Vec<f64> = (0..outs.len()).map(|k| top + hgt * (0.5 + step * (k as f64 - mid))).collect();
   let mat = 32.0 * p.q as f64;
   let (mx, ox) = (p.mx as f64, (p.w - p.right) as f64 - mat);
   let u = p.u as f64;

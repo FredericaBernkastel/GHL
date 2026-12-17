@@ -192,5 +192,22 @@ fn clamp_size(id: PanelId, mut r: Rect, e: Edges, under: Rect) -> Rect {
       r.max.y = r.min.y + m.y;
     }
   }
+  // and no larger than its largest, where it has one (the console)
+  if let Some(m) = id.max_size() {
+    if r.width() > m.x {
+      if e.left {
+        r.min.x = r.max.x - m.x;
+      } else {
+        r.max.x = r.min.x + m.x;
+      }
+    }
+    if r.height() > m.y {
+      if e.top {
+        r.min.y = r.max.y - m.y;
+      } else {
+        r.max.y = r.min.y + m.y;
+      }
+    }
+  }
   r
 }
