@@ -367,7 +367,7 @@ The first design's overview figure (Section 10, `research/figures/ghl_overview_f
 
 Three rules keep the picture honest. Debug data are read from the engine's own structures and never recomputed by a second implementation; the one exception is the signal trace of the rule's network, a pure function of the rule. Taps and traces must not change results: the determinism test of Section 5.3 runs with every tap on and off. And a CPU-only build returns the same types from the host recursion, whose counters equal the GPU's for the same universe and steps (Stage 3), so a UI written against the inspector works from Stage 0.
 
-`Observer` is the handle for a UI thread. It is `Clone + Send + Sync`, holds the latest published sample behind an atomic pointer, and queues requests for maps that the engine answers at its next epoch boundary, so reading never blocks stepping and stepping never waits for the UI.
+`Observer` is the handle for a UI thread. It is `Clone + Send + Sync`, holds the latest published sample behind an atomic pointer, and queues requests for maps that the engine answers at its next epoch boundary, so reading never blocks stepping and stepping never waits for the UI. While any observer lives, the host's quadtree is kept current between strides for it to read, so the recursion steps on the universe's thread and does not fly. Each observer, clones included, counts until it is dropped (2026-12-17: none was ever counted down, so one look through a short-lived observer, the cursor panel's every quarter second, held the recursion home for the rest of a session, 90 000 generations a second down to 10 000 on `32x32 movie.mc`; `tests/session.rs` `an_observer_holds_the_recursion_home_only_while_it_lives`).
 
 ### 8.2 The panels and their data
 

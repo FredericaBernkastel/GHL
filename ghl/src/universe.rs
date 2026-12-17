@@ -1524,6 +1524,9 @@ impl Universe {
     c.host.empty_ids().get(level as usize).copied().filter(|&z| z != NONE)
   }
 
+  /// A handle for reading the universe from another thread ([`Observer`]): while it, or a clone of
+  /// it, lives, the host's quadtree is kept current between strides and the recursion does not
+  /// fly. Drop it when the look is done.
   pub fn observer(&self) -> Observer {
     self.hub.observers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     self.core.write().unwrap().sync_host();
