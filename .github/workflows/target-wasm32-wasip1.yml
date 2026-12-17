@@ -1,0 +1,48 @@
+# WebAssembly under WASI (wasm32-wasip1: 32-bit, no threads): Rust's tests built for it and run in
+# Wasmtime, with the suite's folder to read from. Called by all-targets.yml; each suite runs as a
+# job of its own.
+name: wasm32-wasip1 target
+
+on:
+  workflow_call:
+    inputs:
+      suites:
+        description: >-
+          JSON list of the suites to run, each {"name", "dir", "cargo"}: in the folder `dir`,
+          `cargo test --target wasm32-wasip1` with the arguments `cargo`
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: ${{ matrix.suite.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.suites) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.suite.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.suite.dir }}
+          key: ${{ matrix.suite.name }}
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+      - name: cargo test --target wasm32-wasip1 ${{ matrix.suite.cargo }}
+        env:
+          CARGO_ARGS: ${{ matrix.suite.cargo }}
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run --dir=.
+        run: cargo test --target wasm32-wasip1 $CARGO_ARGS

@@ -1,0 +1,52 @@
+# WebAssembly without an operating system (wasm32-unknown-unknown), where libtest does not run.
+# Each check is a crate of its own that builds a module of checks as exports, and a `run.mjs`
+# beside it that calls them in Node and exits with 1 if one fails (ci/wasm-unknown is the first).
+# Called by all-targets.yml; each check runs as a job of its own.
+name: wasm32-unknown-unknown target
+
+on:
+  workflow_call:
+    inputs:
+      checks:
+        description: >-
+          JSON list of the checks to run, each {"name", "dir", "module"}: in the folder `dir`, a
+          release build for wasm32-unknown-unknown, then `node run.mjs` on the module `module`.wasm
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.check.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(inputs.checks) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.check.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.check.dir }}
+          key: ${{ matrix.check.name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: cargo build --release --locked --target wasm32-unknown-unknown
+      - name: Run
+        env:
+          MODULE: target/wasm32-unknown-unknown/release/${{ matrix.check.module }}.wasm
+        run: node run.mjs "$MODULE"

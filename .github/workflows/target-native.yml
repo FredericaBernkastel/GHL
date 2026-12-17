@@ -1,0 +1,47 @@
+# One native target: Rust's tests on one GitHub-hosted runner (Linux, macOS or Windows, x86-64 or
+# Arm). Called by all-targets.yml once per target; each suite runs as a job of its own.
+name: native target
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: the runner's label, e.g. ubuntu-latest, macos-15-intel, windows-11-arm
+        type: string
+        required: true
+      suites:
+        description: >-
+          JSON list of the suites to run, each {"name", "dir", "cargo"}: in the folder `dir`,
+          `cargo test` with the arguments `cargo`
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: ${{ matrix.suite.name }}
+    runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.suites) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.suite.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.suite.dir }}
+          key: ${{ matrix.suite.name }}
+      - name: cargo test ${{ matrix.suite.cargo }}
+        env:
+          CARGO_ARGS: ${{ matrix.suite.cargo }}
+        run: cargo test $CARGO_ARGS

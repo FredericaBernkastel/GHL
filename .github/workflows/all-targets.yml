@@ -1,0 +1,70 @@
+# Every crate on every target it is meant to build on. Run by hand: Actions > all targets > Run
+# workflow.
+#
+# Each kind of target is a reusable workflow of its own, called here once per target with the
+# suites to run there:
+#
+#   target-native.yml                   Rust's tests on a GitHub-hosted runner (Linux, macOS,
+#                                       Windows; x86-64 and Arm)
+#   target-wasm32-wasip1.yml            Rust's tests on WebAssembly under WASI, in Wasmtime
+#   target-wasm32-unknown-unknown.yml   modules of checks on WebAssembly without an operating
+#                                       system, in Node (libtest does not run there)
+#
+# A suite is {"name", "dir", "cargo"}: in the folder `dir`, `cargo test` with the arguments
+# `cargo`. To cover another crate, add its suite to the targets it supports, or a job of its own
+# for targets only it runs on. For example ghl, and ui, a workspace of its own that runs on Windows:
+#
+#   { "name": "ghl", "dir": ".", "cargo": "-p ghl --release --locked" }
+#   ui:
+#     strategy: { matrix: { include: [ { name: Windows x86-64, runner: windows-latest } ] } }
+#     name: ${{ matrix.name }}
+#     uses: ./.github/workflows/target-native.yml
+#     with:
+#       runner: ${{ matrix.runner }}
+#       suites: '[ { "name": "ui", "dir": "ui", "cargo": "--release --locked" } ]'
+name: all targets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86-64, runner: ubuntu-latest }
+          - { name: Linux Arm64, runner: ubuntu-24.04-arm }
+          - { name: macOS Arm64, runner: macos-latest }
+          - { name: macOS x86-64, runner: macos-15-intel }
+          - { name: Windows x86-64, runner: windows-latest }
+          - { name: Windows Arm64, runner: windows-11-arm }
+    uses: ./.github/workflows/target-native.yml
+    with:
+      runner: ${{ matrix.runner }}
+      suites: >-
+        [
+          { "name": "rule crates", "dir": ".", "cargo": "-p ca-rule -p ruletable2netlist --release --locked" }
+        ]
+
+  wasm32-wasip1:
+    name: wasm32-wasip1
+    uses: ./.github/workflows/target-wasm32-wasip1.yml
+    with:
+      suites: >-
+        [
+          { "name": "rule crates", "dir": ".", "cargo": "-p ca-rule -p ruletable2netlist --release --locked" }
+        ]
+
+  wasm32-unknown-unknown:
+    name: wasm32-unknown-unknown
+    uses: ./.github/workflows/target-wasm32-unknown-unknown.yml
+    with:
+      checks: >-
+        [
+          { "name": "rule crates", "dir": "ci/wasm-unknown", "module": "wasm_unknown_check" }
+        ]
