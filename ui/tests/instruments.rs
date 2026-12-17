@@ -520,6 +520,9 @@ fn a_named_state_is_called_by_its_name() {
 fn the_tile_and_the_node_under_the_cursor_are_read_from_their_engines() {
   let mut app = app();
   app.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
+  // held on the recursion: the node is read only while the quadtree holds the state, and a race
+  // the session starts by itself may leave it with the plain cells
+  app.apply(Command::value("probe.engine", "host recursion"));
   app.apply(Command::value("run.step-n", "256"));
   settle(&mut app);
   let at = app.session.with(|u| u.bounding_box()).map(|b| (b.x + 40, b.y + 40)).unwrap();
@@ -547,6 +550,58 @@ fn the_tile_and_the_node_under_the_cursor_are_read_from_their_engines() {
   assert!(n.memoized.is_some(), "whether its result is memoized");
   let lines = app.probe_lines();
   assert!(lines.iter().any(|(k, v)| k == "Node" && v.contains(&format!("ID {}", n.id))));
+}
+
+/// spec: probe.node
+#[test]
+fn reading_the_node_under_the_cursor_costs_the_run_nothing() {
+  // The node is read through an observer of the quadtree. One that outlived its read kept the
+  // recursion home for the rest of the session, a stride at most 2^20 generations (a movie at
+  // full speed fell from 90 000 generations a second to 10 000): the counter at full speed comes
+  // to the end of the count, 2^62, in about two seconds, and pinned home it would take years.
+  let mut app = app();
+  app.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
+  // held on the recursion, the engine an observer kept home (and the node is read only while the
+  // quadtree holds the state)
+  app.apply(Command::value("probe.engine", "host recursion"));
+  app.apply(Command::value("run.step-n", "256"));
+  settle(&mut app);
+  let at = app.session.with(|u| u.bounding_box()).map(|b| (b.x + 40, b.y + 40)).unwrap();
+  app.cursor = Some(at);
+  wait(&mut app, Duration::from_secs(10), |a, _| a.probe.node.is_some()).expect("the node read");
+  ch(&mut app, '\\');
+  press(&mut app, Key::Space);
+  wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().end).expect("the end of the count reached at full speed, the readings open");
+  wait(&mut app, Duration::from_secs(5), |a, _| a.probe.node.as_ref().is_some_and(|n| n.generation > 256)).expect("and the node read again");
+}
+
+/// spec: probe.node
+#[test]
+fn the_node_is_not_read_while_another_engine_holds_the_state() {
+  // A look at the quadtree brings the state into it, and the plain cells or the GPU that held it
+  // hold it no more: four times a second, while the panel is open.
+  let mut app = app();
+  app.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
+  app.apply(Command::value("probe.engine", "host cells"));
+  app.apply(Command::value("run.step-n", "256"));
+  settle(&mut app);
+  plain_cells(&mut app);
+  let at = app.session.with(|u| u.bounding_box()).map(|b| (b.x + 40, b.y + 40)).unwrap();
+  app.cursor = Some(at);
+  wait(&mut app, Duration::from_secs(10), |a, _| a.probe.tile.is_some() && a.probe.node_held_by.is_some()).expect("the readings");
+  assert_eq!(app.probe.node_held_by, Some(EngineKind::HostCells), "the engine that holds the state named");
+  assert!(app.probe.node.is_none(), "and no node read");
+  // a few more reads, and after each the state is where it was
+  for _ in 0..3 {
+    ch(&mut app, '.');
+    settle(&mut app);
+    let g = app.session.status().generation;
+    wait(&mut app, Duration::from_secs(5), |a, _| a.probe.tile.as_ref().is_some_and(|t| t.generation == g) && a.probe.job.is_none()).expect("read again");
+    assert_eq!(app.session.read(|u| u.holder()), EngineKind::HostCells, "the plain cells hold the state still");
+  }
+  let lines = app.probe_lines();
+  let node = &lines.iter().find(|(k, _)| k == "Node").expect("a node line").1;
+  assert!(node.contains("host cells does"), "{node}");
 }
 
 /// spec: probe.hud, probe.memory
