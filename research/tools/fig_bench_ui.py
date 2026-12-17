@@ -538,124 +538,144 @@ def build():
         if not c["golly_capped"]:
             x, yy = P(c["lx"], c["ly"])
             fr.mark(svg, x, yy, fr.SHAPES[c["kind"]], fr.COLOUR[c["engine"]], r=3.6, hollow=c["edge"])
-    # the cases above 100× that ended by the clock, by name: right of the mark, else left, else a line
-    # above or below it with a leader, never past the upper right edge (x there: T's + the drop) nor
-    # on another's name; the leftmost first, so that the crowd near the edge gives way
-    named = []
+    # the cases above 100× that ended by the clock, by name: right of the mark, else left, else above or
+    # below it, or further, with a leader; never nearer the upper right edge than CLEAR nor on another
+    # name or mark; the leftmost first, so that the crowd near the edge gives way. A name with no such
+    # place is left out
+    CLEAR = 12.0
+    marks_off = {id(c): [(x + 5 * math.cos(i * math.pi / 4), y_ + 5 * math.sin(i * math.pi / 4)) for i in range(8)]
+                 for c in C if not c["golly_capped"] for x, y_ in [P(c["lx"], c["ly"])]}
+
+    def rect(b, by=0.0):
+        return [(b[0] - by, b[1] - by), (b[2] + by, b[1] - by), (b[2] + by, b[3] + by), (b[0] - by, b[3] + by)]
+
+    def seg(a_, b_):
+        return [a_, b_, (b_[0] + 1e-6, b_[1] + 1e-6), (a_[0] + 1e-6, a_[1] + 1e-6)]
+    named, named_leads, unnamed = [], [], []
+    PLACES = [(8, 3.5), (-8, 3.5), (-6, -12.5), (-6, 19.5), (6, -12.5), (6, 19.5), (-6, -24.5), (-6, 31.5), (-18, 3.5),
+              (-14, -18.5), (-14, 25.5), (-6, 43.5), (-26, 15.5), (-26, 31.5)]
     for c in sorted((c for c in C if not c["capped"] and not c["edge"] and c["ui"] > 100 * c["go"]), key=lambda c: c["lx"] + c["ly"]):
         x, yy = P(c["lx"], c["ly"])
         label = f"`{c['pattern']}` {ratio(c['ui'] / c['go'])}"
         w = dd.text_width(label, 10)
-        for dx, dy in ((8, 3.5), (-8, 3.5), (-6, -12.5), (-6, 19.5), (6, -12.5), (6, 19.5)):
+        others = [q for k_, q in marks_off.items() if k_ != id(c)]
+        for dx, dy in PLACES:
             x0 = x + dx if dx > 0 else x + dx - w
             box = (x0, yy + dy - 8, x0 + w, yy + dy + 2.5)
-            if box[2] <= T[0] + (box[1] - T[1]) - 6 and not any(box[0] < b[2] + 4 and b[0] < box[2] + 4 and box[1] < b[3] and b[1] < box[3] for b in named):
-                break
+            if (T[0] + (box[1] - T[1]) - box[2]) / SQ < CLEAR:
+                continue
+            if any(box[0] < b[2] + 4 and b[0] < box[2] + 4 and box[1] < b[3] and b[1] < box[3] for b in named):
+                continue
+            if any(_depth(rect(box, 1), q) > 0 for q in others):
+                continue
+            lead = None
+            if (dx, dy) != (8, 3.5) and (dx, dy) != (-8, 3.5):
+                # a leader from the mark's rim to the nearest point of the name's box
+                qx, qy = min(max(x, box[0] - 1), box[2] + 1), min(max(yy, box[1] - 1), box[3] + 1)
+                d_ = math.hypot(qx - x, qy - yy)
+                lead = ((x + 4.5 * (qx - x) / d_, yy + 4.5 * (qy - yy) / d_), (qx, qy))
+                if any(_depth(seg(*lead), rect(b, 1)) > 0 for b in named) or any(_depth(seg(*lead), q) > 0 for q in others):
+                    continue
+            break
         else:
-            raise dd.LayoutError(f"no room for the name of {c['pattern']}")
+            unnamed.append(c)
+            continue
         named.append(box)
-        if dy != 3.5:
-            # a leader from the mark to the name's near end
-            ex_ = box[0] - 1 if dx > 0 else box[2] + 1
-            svg.line(x + (2.5 if dx > 0 else -2.5), yy + (-3 if dy < 0 else 3), ex_, yy + dy - (2 if dy < 0 else 9), stroke=INK, sw=0.7, check=False)
+        if lead:
+            svg.line(*lead[0], *lead[1], stroke=INK, sw=0.7, check=False)
+            named_leads.append(seg(*lead))
         svg.text(x + dx, yy + dy, label, size=10, anchor="start" if dx > 0 else "end", fill=INK, halo=ABOVE)
+    if unnamed:
+        print(f"left unnamed, no room {CLEAR:g} px off the edge: {', '.join(c['pattern'] for c in unnamed)}", file=sys.stderr)
 
-    # GHL-UI's end edge, named inside along it: as near two thirds along as no mark or name lies under it
-    # (the marks on the edge itself, GHL-UI's runs to its end, stay clear of a name 6 px inside it)
+    # of the cases only GHL-UI ran to the end of the count, on its edge: the highest and the lowest lower
+    # bound, and those stopped at the edge, by name below the mark, upright with a leader, as near as
+    # keeps CLEAR off both upper edges and off every name, mark and leader
+    bound = lambda c: c["ui"] / c["go"]  # noqa: E731
+    picked = {id(c) for c in ghl_only if c["edge"]}
+    if ghl_only:
+        picked |= {id(max(ghl_only, key=bound)), id(min(ghl_only, key=bound))}
+    centres = [(P(c["lx"], c["ly"]), 5.0) for c in C if not c["golly_capped"] and c not in ghl_only]
+    centres += [(P(c["lx"], hi), 4.5) for c in ghl_only]
+
+    def off_marks(poly, own):
+        b = (min(q[0] for q in poly), min(q[1] for q in poly), max(q[0] for q in poly), max(q[1] for q in poly))
+        return not any((m_ != own) and b[0] - r_ < m_[0] < b[2] + r_ and b[1] - r_ < m_[1] < b[3] + r_ and
+                       _depth(poly, [(m_[0] + r_ * math.cos(i * math.pi / 4), m_[1] + r_ * math.sin(i * math.pi / 4)) for i in range(8)]) > 0
+                       for m_, r_ in centres)
+    for c in sorted((c for c in ghl_only if id(c) in picked), key=lambda c: c["lx"]):
+        x, yy = P(c["lx"], hi)
+        label = f"`{c['pattern']}` {at_least(bound(c))}" + (" at the edge" if c["edge"] else "")
+        w = dd.text_width(label, 10)
+        best = None
+        for dy in range(10, 240, 3):
+            box_top, box_bot = yy + dy - 8, yy + dy + 2.5
+            xr_hi = T[0] + (box_top - T[1]) - CLEAR * SQ       # the top right corner CLEAR off the upper right edge
+            xl_lo = T[0] - (box_top - T[1]) + CLEAR * SQ       # the top left corner off the upper left one
+            for xr in range(int(xr_hi), int(xl_lo + w), -3):
+                box = (xr - w, box_top, xr, box_bot)
+                qx, qy = min(max(x, box[0] - 1), box[2] + 1), min(max(yy, box[1] - 1), box[3] + 1)
+                d_ = math.hypot(qx - x, qy - yy)
+                if best and d_ >= best[0]:
+                    continue
+                lead = ((x + 4.5 * (qx - x) / d_, yy + 4.5 * (qy - yy) / d_), (qx, qy))
+                if any(box[0] < b[2] + 4 and b[0] < box[2] + 4 and box[1] < b[3] + 2 and b[1] < box[3] + 2 for b in named):
+                    continue
+                if not off_marks(rect(box, 1), (x, yy)) or not off_marks(seg(*lead), (x, yy)):
+                    continue
+                if any(_depth(seg(*lead), rect(b, 1)) > 0 for b in named) or any(_depth(rect(box, 2), q) > 0 or _depth(seg(*lead), q) > 0
+                                                                                  for q in named_leads):
+                    continue
+                best = (d_, xr, dy, box, lead)
+        if not best:
+            raise dd.LayoutError(f"no room for the name of {c['pattern']}")
+        d_, xr, dy, box, lead = best
+        named.append(box)
+        svg.line(*lead[0], *lead[1], stroke=INK, sw=0.7, check=False)
+        named_leads.append(seg(*lead))
+        svg.text(xr, yy + dy, label, size=10, anchor="end", fill=INK, halo=ABOVE)
+
+    # the cases only GHL-UI ran to the end of the count: on its edge (some named above); the text beyond
+    # the edge gives their number and the span of their ratios
+    E = math.dist(T, R)
+    for c in ghl_only:
+        x, yy = P(c["lx"], hi)
+        fr.mark(svg, x, yy, fr.SHAPES[c["kind"]], PINK, r=3.6, hollow=c["edge"])
+
+    # GHL-UI's end edge, named inside along it: as near two thirds along as no mark or name lies under it,
+    # in the lane nearest the edge with such a stretch (the marks on the edge itself, GHL-UI's runs to
+    # its end, stay clear of a name 6 px inside it)
     up = f"{UI} at the end of the count, 2^{{{CAP_LOG2}}}"
     Eup, wup = math.dist(T, R), dd.text_width(up, 10.5, True)
     under = [[(x + 5 * math.cos(i * math.pi / 4), y_ + 5 * math.sin(i * math.pi / 4)) for i in range(8)]
              for c in C if not c["golly_capped"] and c not in ghl_only for x, y_ in [P(c["lx"], c["ly"])]]
     under += [[(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])] for b in named]
+    under += named_leads
+    LANE = 17.0
 
-    def clear(t):
+    def clear(t, g):
         if t * Eup - wup / 2 < 14 or t * Eup + wup / 2 > Eup - 18:
             return False
-        ink = tt.along(T, R, t, -6, up, CTR, size=10.5, weight="bold", dry=True)
+        ink = tt.along(T, R, t, g, up, CTR, size=10.5, weight="bold", dry=True)
         return not any(_depth(ink, q) > 0 for q in under)
-    t_up = min((i / 200 for i in range(201) if clear(i / 200)), key=lambda t: abs(t - 0.66), default=None)
-    if t_up is None:
-        raise dd.LayoutError("no stretch of the upper right edge is free for its name")
-    tt.along(T, R, t_up, -6, up, CTR, size=10.5, weight="bold", fill=PINK, halo=ABOVE)
+    spot = min(((i / 200, -6 - LANE * j) for j in range(4) for i in range(201) if clear(i / 200, -6 - LANE * j)),
+               key=lambda o: (-o[1], abs(o[0] - 0.66)), default=None)
+    if spot is None:
+        # no stretch inside is free (the names' leaders leave the edge at their marks): just outside
+        # it, in the middle, heading the text beyond
+        spot = (0.5, 6.0)
+        assert clear(*spot)
+    tt.along(T, R, spot[0], spot[1], up, CTR, size=10.5, weight="bold", fill=PINK, halo=ABOVE)
 
-    # the cases only GHL-UI ran to the end of the count: on its edge, named along it in lanes outside
-    E = math.dist(T, R)
-    ex, ey = (R[0] - T[0]) / E, (R[1] - T[1]) / E
-    nx, ny = ey, -ex                              # outward from the upper right edge: up and right
-    LANE, PAD = 17.0, 5.0
-
-    def grown(poly, by):
-        cx_, cy_ = sum(p[0] for p in poly) / 4, sum(p[1] for p in poly) / 4
-        return [(cx_ + (x - cx_) * (1 + by / max(1.0, math.dist((x, y), (cx_, cy_)))), cy_ + (y - cy_) * (1 + by / max(1.0, math.dist((x, y), (cx_, cy_)))))
-                for x, y in poly]
-
-    def lane_label(c):
-        return f"`{c['pattern']}` {at_least(c['ui'] / c['go'])}" + (" at the edge" if c["edge"] else "")
-
-    def candidate(c, j, start):
-        """A label's place: lane j, beginning `start` px along the edge; its ink and its leader."""
-        gap = 8 + LANE * j
-        label = lane_label(c)
-        sym = tt.along(T, R, start / E, gap, "∞", CTR, size=14, anchor="start", weight="bold", dry=True)
-        ink = tt.along(T, R, (start + 15) / E, gap, label, CTR, size=10, anchor="start", dry=True)
-        px, py = P(c["lx"], hi)
-        foot = (T[0] + (start - 2) * ex + gap * nx, T[1] + (start - 2) * ey + gap * ny)
-        lead = [(px, py), foot, (foot[0] + 1e-6, foot[1] + 1e-6), (px + 1e-6, py + 1e-6)]
-        end = start + 15 + dd.text_width(label, 10)
-        return dict(c=c, j=j, start=start, end=end, gap=gap, label=label, ink=ink, sym=sym, lead=lead, foot=foot, point=(px, py))
-
-    def fits(p, placed):
-        if p["start"] < 8 or p["end"] > E - 10:
-            return False
-        if any(x < Mg or y < Mg or x > W - Mg for poly in (p["ink"], p["sym"]) for x, y in poly):
-            return False
-        for q in placed:
-            for mine in (p["ink"], p["sym"]):
-                for theirs in (q["ink"], q["sym"]):
-                    if _depth(grown(mine, PAD), theirs) > 0:
-                        return False
-                if _depth(grown(mine, 2.5), q["lead"]) > 0:
-                    return False
-            for theirs in (q["ink"], q["sym"]):
-                if _depth(grown(theirs, 2.5), p["lead"]) > 0:
-                    return False
-            if _depth(p["lead"], q["lead"]) > 0:
-                return False
-        return True
-
-    # from the tip back: a label that begins before a later case and runs past it then lies outside
-    # that case's own, and the later case's leader does not cross it
-    labels = []
-    for c in sorted(ghl_only, key=lambda c: -c["lx"]):
-        s0 = (c["lx"] - lo) * k
-        w = 15 + dd.text_width(lane_label(c), 10)
-        want = min(s0 - 3, E - 12 - w)
-        options = sorted(((j, want + d) for j in range(8) for d in range(-60, 181, 6)), key=lambda o: (o[0], abs(o[1] - want)))
-        p = next((p for j, start in options for p in [candidate(c, j, start)] if fits(p, labels)), None)
-        assert p, f"no place for the label of {c['pattern']}"
-        labels.append(p)
-    lanes = sorted({p["j"] for p in labels})
-    for p in labels:
-        svg.line(*p["point"], *p["foot"], stroke=PINK, sw=0.9)
-        if p["c"]["edge"]:
-            # stopped at the edge: the hollow mark where the others have ∞, at the middle of its ink
-            mx = sum(q[0] for q in p["sym"]) / 4
-            my = sum(q[1] for q in p["sym"]) / 4
-            fr.mark(svg, mx, my, fr.SHAPES[p["c"]["kind"]], PINK, r=3.6, hollow=True)
-        else:
-            tt.along(T, R, p["start"] / E, p["gap"], "∞", CTR, size=14, anchor="start", weight="bold", fill=PINK)
-        tt.along(T, R, (p["start"] + 15) / E, p["gap"], p["label"], CTR, size=10, anchor="start", fill=INK)
-    for c in ghl_only:
-        x, yy = P(c["lx"], hi)
-        fr.mark(svg, x, yy, fr.SHAPES[c["kind"]], PINK, r=3.6, hollow=c["edge"])
-
-    # what ∞ means, along the same edge beyond the names
+    # what ∞ means, along the same edge outside
     capped = [c for c in C if c["capped"]]
     tmin, tmax = min(c["seconds"] for c in capped), max(c["seconds"] for c in capped)
     define = (f"**∞, the end of the count.** A run ends at 2^{{{CAP_LOG2}}} generations ({UI}'s counter has 64 bits; `bgolly` is stopped "
               f"there too). {len(capped)} {UI} runs got there within {SECS}, after {fr.duration(tmin)} to {fr.duration(tmax)}, each by the "
               f"HashLife recursion: once a pattern settles into a motion the recursion has memoized whole, a step twice as long needs only "
-              f"squares it already holds, so steps double until the count runs out. Where only {UI} got there, its ratio is a lower bound (≥).")
+              f"squares it already holds, so steps double until the count runs out. Where only {UI} got there, its ratio is a lower bound (≥)"
+              + (f": {len(ghl_only)} cases, {at_least(min(c['ui'] / c['go'] for c in ghl_only))} to "
+                 f"{at_least(max(c['ui'] / c['go'] for c in ghl_only))}." if ghl_only else "."))
     if edged:
         # the edge: those that spread at the speed of light meet it just short of 2^61 generations,
         # the rest within 2^near of 2^62
@@ -674,7 +694,7 @@ def build():
         s_from = max(12.0, g + 12 - SQ * (T[1] - top))
         s_to = min(E - 12, SQ * (W - Mg - T[0]) - g)
         return s_from, s_to
-    inscribe(tt, T, R, CTR, define, 8 + LANE * (max(lanes) + 1) + 16, LEAD, span_tr, size=10.5)
+    inscribe(tt, T, R, CTR, define, 16 if spot[1] < 0 else spot[1] + 0.88 * 10.5 + 10, LEAD, span_tr, size=10.5)
 
     # ---- the right tip, opened: a ribbon along the lower right edge ---------------------------------
     svg.circle(R[0], R[1], 10.5, fill="#ffffff", stroke=PINK, sw=1.8)
