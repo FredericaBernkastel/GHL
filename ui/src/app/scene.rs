@@ -138,6 +138,23 @@ pub struct Scene {
   /// the engines' log as shown, the newest last, and each kind with whether it is shown
   pub log: Vec<String>,
   pub log_kinds: Vec<(&'static str, bool)>,
+  /// the generations and frames a second, four samples a second, the oldest first (the engines'
+  /// chart)
+  pub rates: Vec<(f32, f32)>,
+  /// the tile under the cursor as the probe last read it (the probe's picture)
+  pub tile: Option<TileScene>,
+}
+
+/// The tile under the cursor as drawn (`probe.tile`): where it is, its 64 × 64 cells, their
+/// colours, the cell under the cursor within it, and its strips stepped and changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileScene {
+  pub x: i64,
+  pub y: i64,
+  pub cells: Vec<u8>,
+  pub palette: Vec<[u8; 4]>,
+  pub cursor: Option<(i64, i64)>,
+  pub strips: Option<(u16, u16)>,
 }
 
 /// The settings window as drawn: the section shown, the setting focused, every section's settings.
@@ -314,6 +331,10 @@ pub struct LampScene {
   pub key: Option<String>,
   /// its place among the lamps, for its cost's slot
   pub index: u8,
+  /// why it cannot be shown for this universe at all, where it cannot: the lamp is disabled
+  pub disabled: Option<String>,
+  /// what it was measured to cost a frame is more than a frame's budget
+  pub over: bool,
 }
 
 fn engine_name(k: EngineKind) -> &'static str {
@@ -673,6 +694,15 @@ impl App {
         Vec::new()
       },
       log_kinds: super::probe::KINDS.iter().map(|&k| (super::probe::kind_name(k), !self.settings.probe.log_hidden.iter().any(|h| h == super::probe::kind_name(k)))).collect(),
+      rates: self.probe.rates.iter().map(|&(g, f)| (g as f32, f as f32)).collect(),
+      tile: self.probe.tile.as_ref().filter(|t| t.cells.len() == 64 * 64).map(|t| TileScene {
+        x: t.x,
+        y: t.y,
+        cells: t.cells.clone(),
+        palette: super::palette_of(&self.doc.rule),
+        cursor: self.under_cursor.map(|c| c.0),
+        strips: t.strips,
+      }),
     }
   }
 
@@ -691,6 +721,8 @@ impl App {
         on: self.overlays.on(ov),
         key,
         index: i.min(255) as u8,
+        disabled: self.overlay_disabled(ov),
+        over: self.overlays.cost(ov).is_some_and(|c| c.n > 0 && c.total() > self.frame_interval.as_secs_f64() * 1e3),
       });
     }
     let frame = self.session.frame();
@@ -804,11 +836,23 @@ impl App {
         slots.push((Slot::Legend(i.min(255) as u8), line));
       }
       for (i, ov) in self.every_overlay().into_iter().enumerate() {
-        if let Some(c) = self.overlays.cost(ov).filter(|c| c.n > 0) {
-          slots.push((Slot::Cost(i.min(255) as u8), format!("{:.2} ms", c.total())));
-        }
+        // (under each lamp: its cost a frame where it was measured, a dash where not)
+        let text = match self.overlays.cost(ov).filter(|c| c.n > 0) {
+          Some(c) if self.overlay_disabled(ov).is_none() => cost_ms(c.total()),
+          _ => "–".to_string(),
+        };
+        slots.push((Slot::Cost(i.min(255) as u8), text));
       }
     }
     Dynamic { slots, lost: self.lost(), cursor, rulers, strip, swatch }
+  }
+}
+
+/// A cost a frame in milliseconds, in six characters at most: "0.34ms", "12.5ms", "125ms".
+pub fn cost_ms(ms: f64) -> String {
+  match ms {
+    m if m < 9.995 => format!("{m:.2}ms"),
+    m if m < 99.95 => format!("{m:.1}ms"),
+    m => format!("{m:.0}ms"),
   }
 }

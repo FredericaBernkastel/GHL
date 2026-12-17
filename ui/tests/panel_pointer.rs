@@ -343,7 +343,12 @@ fn every_panels_buttons_do_what_they_say_pressed_by_the_pointer_where_they_are_d
     assert_eq!((shown(&h), pane(&h, id)), (Some(Shown::Open), r), "{name}: open again, as it was");
     press(&mut h, "Maximize the panel, or put it back");
     // (a visual leaves the margin over the board's top panels)
-    let max = if matches!(id, PanelId::Vis(_)) { Rect::from_min_max(under(&h).min + vec2(0.0, TOP_MARGIN), under(&h).max) } else { under(&h) };
+    // (and one with a largest size takes it where it stands: the console)
+    let max = match id.max_size() {
+      Some(m) => Rect::from_min_size(r.min.clamp(under(&h).min, under(&h).max - m), m),
+      None if matches!(id, PanelId::Vis(_)) => Rect::from_min_max(under(&h).min + vec2(0.0, TOP_MARGIN), under(&h).max),
+      None => under(&h),
+    };
     assert_eq!((shown(&h), pane(&h, id)), (Some(Shown::Max), max), "{name}: maximized");
     press(&mut h, "Maximize the panel, or put it back");
     assert_eq!((shown(&h), pane(&h, id)), (Some(Shown::Open), r), "{name}: put back");

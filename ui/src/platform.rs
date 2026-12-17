@@ -301,6 +301,7 @@ struct Meshes {
   ppp: f32,
   slots: Vec<SlotPlace>,
   faces: Vec<Face>,
+  lamps: Vec<ghl_ui::compose::gpu::LitLamp>,
 }
 
 impl Drop for Meshes {
@@ -998,7 +999,7 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
         t.append(textures);
         textures = t;
       }
-      *g = Some(Meshes { prims, textures, ppp: full.pixels_per_point, slots: out.slots, faces: out.faces });
+      *g = Some(Meshes { prims, textures, ppp: full.pixels_per_point, slots: out.slots, faces: out.faces, lamps: out.lamps });
     }
     match busy {
       None => sh.egui_busy.store(false, Ordering::Release),
@@ -1146,8 +1147,8 @@ impl Gpu {
   /// egui's new build: its textures, its meshes uploaded once.
   fn take(&mut self, m: Meshes, enc: &mut wgpu::CommandEncoder) -> Vec<wgpu::CommandBuffer> {
     let mut m = m;
-    let (prims, mut textures, ppp, slots, faces) =
-      (std::mem::take(&mut m.prims), std::mem::take(&mut m.textures), m.ppp, std::mem::take(&mut m.slots), std::mem::take(&mut m.faces));
+    let (prims, mut textures, ppp, slots, faces, lamps) =
+      (std::mem::take(&mut m.prims), std::mem::take(&mut m.textures), m.ppp, std::mem::take(&mut m.slots), std::mem::take(&mut m.faces), std::mem::take(&mut m.lamps));
     for (id, deltas) in &textures.set {
       for d in deltas {
         // a part of a texture this renderer never had (a device made anew): the whole comes
@@ -1166,6 +1167,7 @@ impl Gpu {
     }
     res.slots = slots;
     res.faces = faces;
+    res.lamps = lamps;
     self.renderer.callback_resources.insert(res);
     self.prims = prims;
     self.ppp = ppp;

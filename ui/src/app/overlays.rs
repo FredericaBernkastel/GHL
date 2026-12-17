@@ -586,7 +586,21 @@ impl App {
 
   /// Why an overlay cannot be turned on now: one that would take a frame's whole time is refused
   /// while the universe plays, with its time, and offered for a paused one (ui/spec.html, Overlays).
+  /// Why an overlay cannot be shown for this universe at all, where it cannot: the events step
+  /// only a rule without a gate network, and only such a rule's plain cells have no tiles.
+  pub fn overlay_disabled(&self, ov: Ov) -> Option<String> {
+    let net = self.doc.rule.network().is_some();
+    match ov {
+      Ov::Events if net => Some("the rule has a gate network, and the events step only rules without one".into()),
+      Ov::Tiles if !net => Some("the rule has no gate network: its plain cells are stepped by events, with no tiles".into()),
+      _ => None,
+    }
+  }
+
   pub fn overlay_refusal(&self, ov: Ov) -> Result<(), String> {
+    if let Some(why) = self.overlay_disabled(ov) {
+      return Err(why);
+    }
     let playing = self.session.status().running;
     let frame_ms = self.frame_interval.as_secs_f64() * 1e3;
     if let (true, Some(c)) = (playing, self.overlays.cost(ov)) {

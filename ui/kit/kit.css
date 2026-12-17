@@ -164,6 +164,9 @@ symbol[id^="i-"] *{vector-effect:var(--i-fx,non-scaling-stroke)}
   filter:saturate(.5) brightness(.8)}
 .k-lamp.is-on::before{filter:none}
 .k-lamp.is-on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--e,var(--c-glow))}
+/* disabled: what the lamp stands for cannot be shown for this universe at all; grey, muted, and nothing to press */
+.k-lamp.is-disabled::before{filter:grayscale(1) brightness(.55);opacity:.45}
+.k-lamp.is-disabled{cursor:not-allowed}
 .k-lamp.is-rule{--e:var(--c-cool);--lamp:url("light/lamp-cool.jpg")} .k-lamp.is-memo{--e:var(--c-eng-recursion);--lamp:url("light/lamp-eng-recursion.jpg")} .k-lamp.is-tiles{--e:var(--c-eng-tiles);--lamp:url("light/lamp-eng-tiles.jpg")} .k-lamp.is-events{--e:var(--c-eng-events);--lamp:url("light/lamp-eng-events.jpg")} .k-lamp.is-gpu{--e:var(--c-eng-gpu);--lamp:url("light/lamp-eng-gpu.jpg")} .k-lamp.is-race{--e:var(--c-holo);--lamp:url("light/lamp-holo.jpg")} .k-lamp.is-results{--e:var(--c-glow);--lamp:url("light/lamp-glow.jpg")}
 
 /* ---- the plate: a fill at one of six strengths, with cut corners and a bar at an edge; the warm bar is lit --- */

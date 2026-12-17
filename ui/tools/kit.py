@@ -333,6 +333,9 @@ __ICON_CSS__
   filter:saturate(.5) brightness(.8)}
 .k-lamp.is-on::before{filter:none}
 .k-lamp.is-on::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--e,var(--c-glow))}
+/* disabled: what the lamp stands for cannot be shown for this universe at all; grey, muted, and nothing to press */
+.k-lamp.is-disabled::before{filter:grayscale(1) brightness(.55);opacity:.45}
+.k-lamp.is-disabled{cursor:not-allowed}
 __LAMP_CSS__
 
 /* ---- the plate: a fill at one of six strengths, with cut corners and a bar at an edge; the warm bar is lit --- */
@@ -1109,7 +1112,7 @@ themselves from their far end in the same second. Rings turn slowly, five degree
     all_lamps, areas = pictos.lamps()
     titles = {i["id"]: i["title"] for i in pictos.registry()["items"]}
     lit = {"overlay.tiles", "visrule.word", "visrule.cells", "visrule.planes", "viseng.selection", "viseng.strips", "viseng.work", "viseng.holder"}
-    lamp_rows, hive_w, hive_h = pictos.hive(lit, lambda item: f' title="{titles[item]}"')
+    lamp_rows, hive_w, hive_h = pictos.hive(lit, lambda item: f' title="{titles[item]}"', pictos.NO_NETWORK_OFF)
     hive_names = ", ".join(name for _, _, name, _ in pictos.GROUPS)
     lamp_nits = ", ".join(f"{name} {top_nits(tok):.0f}" for name, tok in (("the rule's cyan", "--c-cool"), ("the recursion's pink", "--c-eng-recursion"), ("the tiles' orange", "--c-eng-tiles"),
                                                                          ("the events' blue", "--c-eng-events"), ("the GPU's vermilion", "--c-eng-gpu"), ("the race's violet", "--c-holo"), ("the results' pale", "--c-glow")))
@@ -1188,10 +1191,11 @@ themselves from their far end in the same second. Rings turn slowly, five degree
         "lamp", "Lamp", f"A pictogram that says whether its thing is on, as on a console: here one for each of the {sum(1 for o in all_lamps if o[0] != 'overlay')} visuals and the {sum(1 for o in all_lamps if o[0] == 'overlay')} overlays, in the colour of what each reads. A click turns its thing on or off; its name is its tip.",
         f'''<div style="width:290px">{lamp_rows}</div>''',
         (("Lamp", "<code>.k-lamp</code> 20 square, 2 apart, with a pictogram of 16 and no ground of its own: what lies under the console shows between the strokes; its family gives its colour (<code>.is-rule</code>, <code>.is-memo</code>, <code>.is-tiles</code>, <code>.is-events</code>, <code>.is-gpu</code>, <code>.is-race</code>, <code>.is-results</code>)", "ours"),
-         ("Hive", f"<code>.k-hive</code>: the lamps as a honeycomb with no cell empty, {hive_w} × {hive_h}: a cell 22 across and 20 down, every other row half a cell in. A group is a region of touching cells with its name, one word, in cells of its own ({hive_names}), and an island: its own hairline round it, {pictos.GAP} from the next group's all along. A lit lamp's bar is 10 long here, to stay inside its cell", "ours: a console's lamps, packed"),
+         ("Hive", f"<code>.k-hive</code>: the lamps as a honeycomb, {hive_w} × {hive_h}: a cell {pictos.DX} across and {pictos.DY} down round a lamp of {pictos.LAMP}, every other row half a cell in. A group is a region of touching cells with its name, one word, in cells of its own ({hive_names}), and an island: its own hairline round it, {pictos.OUT} outside its cells so that every pictogram stands {pictos.CLEAR} or more off it, and the island moved off its neighbours until the hairlines stand {pictos.GAP} apart. A lit lamp's bar is 10 long here, to stay inside its cell", "ours: a console's lamps, packed"),
          ("Pictogram", "an overlay's is its action's icon; a visual's is drawn by <code>ui/tools/pictos.py</code> in the icons' manner, a small picture of what the visual draws", "ours: the two sets have no icon for a memo table or a light cone"),
          ("Off", "half its colour and eight tenths of its light", "ours"),
          ("On", "<code>.is-on</code>: all its colour, and a bar of 2 under it", "ours"),
+         ("Disabled", "<code>.is-disabled</code>: what it stands for cannot be shown for this universe at all (here, Hutton32 has a gate network, so the events, which step only rules without one, have nothing to show): grey, at under half its light, no bar; its tip says why, and it cannot be pressed", "ours"),
          ("Light", f"on, the pictogram and its bar stand at the top of the display's range: the colour as bright as a peak of {NITS['peak']:.0f} nits lets that colour be, which is {lamp_nits} nits. Only white comes to the peak itself", "ours: the specification's peak")), third="From")
     html += controls_page(comp)
     html += '''

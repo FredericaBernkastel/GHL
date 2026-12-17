@@ -131,6 +131,48 @@ fn the_cells_the_events_evaluate_next_are_marked() {
   }
 }
 
+/// spec: overlay.events
+#[test]
+fn a_lamp_whose_overlay_this_universe_cannot_show_is_disabled_and_its_key_refused() {
+  let disabled = |app: &App, ov: Ov| app.console_scene().lamps.into_iter().find(|l| l.ov == ov).expect("its lamp").disabled;
+  // the counter's rule has a gate network: the events step no such rule
+  let mut app = app();
+  assert!(disabled(&app, Ov::Events).is_some_and(|w| w.contains("gate network")), "{:?}", disabled(&app, Ov::Events));
+  assert!(disabled(&app, Ov::Tiles).is_none(), "its plain cells have tiles");
+  key(&mut app, 'e');
+  assert!(!app.overlays.on(Ov::Events), "its key is refused");
+  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  assert!(said.contains("gate network"), "with the lamp's words: {said}");
+  // the ant's rule has none: its plain cells are stepped by events, with no tiles
+  let app = app_with(golly("Other-Rules/Langtons-Ant.rle"));
+  assert!(disabled(&app, Ov::Events).is_none() && disabled(&app, Ov::Tiles).is_some(), "the other way round");
+}
+
+/// spec: vis.lamps
+#[test]
+fn a_lamp_of_the_console_switches_its_overlay_or_its_visual_and_a_disabled_one_cannot_be_pressed() {
+  use common::e2e::*;
+  use egui_kittest::kittest::{NodeT, Queryable};
+  let (mut h, _rs) = harness(app());
+  h.run_steps(3);
+  assert!(matches!(h.state().app.layout.panel(PanelId::Console).map(|p| p.shown), Some(Shown::Open)), "guard: the console is open as shipped");
+  // an overlay's lamp, named for its overlay and whether it is on
+  click_button(&mut h, "Tiles and strips: off");
+  assert!(h.state().app.overlays.on(Ov::Tiles), "its click turned it on");
+  assert!(has(&h, "Tiles and strips: on"), "and it says so");
+  click_button(&mut h, "Tiles and strips: on");
+  assert!(!h.state().app.overlays.on(Ov::Tiles), "and off again");
+  // a visual's lamp opens its panel
+  click_button(&mut h, "Word: off");
+  assert!(h.state().app.open_visuals().contains(&ghl_ui::vis::VisId::Word), "the visual's lamp opened its panel");
+  // the events have nothing to show for a rule with a gate network: a lamp that cannot be pressed
+  let events = h.get_by_role_and_label(egui::Role::Button, "Events: disabled");
+  assert!(events.accesskit_node().is_disabled(), "the events' lamp is disabled");
+  events.click();
+  h.run_steps(3);
+  assert!(!h.state().app.overlays.on(Ov::Events), "and its click does nothing");
+}
+
 /// spec: overlay.nodes
 #[test]
 fn nodes_are_tinted_by_their_id_and_equal_content_looks_equal() {
@@ -350,11 +392,14 @@ fn an_overlay_says_what_it_costs_and_one_too_dear_waits_for_a_pause() {
   app.apply(Command::Panel(PanelCmd::Open(PanelId::Console)));
   let d = app.dynamic(&f, &app.session.status());
   let i = app.every_overlay().iter().position(|o| *o == Ov::Nodes).unwrap();
-  assert!(d.get(Slot::Cost(i as u8)).is_some_and(|t| t.ends_with(" ms")), "beside its lamp");
-  // a cost of more than a frame: refused while playing, offered paused
+  assert!(d.get(Slot::Cost(i as u8)).is_some_and(|t| t.ends_with("ms") && t.len() <= 6), "under its lamp: {:?}", d.get(Slot::Cost(i as u8)));
+  let lamp = |app: &App| app.console_scene().lamps.into_iter().find(|l| l.ov == Ov::Nodes).expect("its lamp");
+  assert!(!lamp(&app).over, "within a frame's budget");
+  // a cost of more than a frame: said in red, refused while playing, offered paused
   key(&mut app, 'n');
   app.overlays.cost_mut(Ov::Nodes).add(50.0, 0.0);
   app.overlays.cost_mut(Ov::Nodes).add(50.0, 0.0);
+  assert!(lamp(&app).over, "past a frame's budget");
   app.apply(Command::act("run.play"));
   wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().running).expect("playing");
   key(&mut app, 'n');

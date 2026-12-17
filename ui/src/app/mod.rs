@@ -1277,6 +1277,15 @@ impl App {
     }
     self.near_the_end(&st);
     self.at_the_edge(&st);
+    // the rates for the engines' chart, four times a second
+    if now - self.probe.rates_at >= 0.25 {
+      self.probe.rates_at = now;
+      let fs = self.frame_stats();
+      self.probe.rates.push_back((st.rate, fs.shown_rate));
+      if self.probe.rates.len() > probe::RATES_KEPT {
+        self.probe.rates.pop_front();
+      }
+    }
     self.note_background(&st, now);
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);

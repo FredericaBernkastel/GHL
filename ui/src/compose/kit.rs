@@ -97,6 +97,20 @@ pub fn family_colour(family: &str) -> Color32 {
   }
 }
 
+/// A lamp that is on, without HDR: its colour two fifths of the way to white, as the kit's light
+/// picture (`.k-lamp.is-on`) shows it in SDR.
+pub fn lamp_sdr(c: Color32) -> Color32 {
+  let f = |v: u8| (v as f32 + (255.0 - v as f32) * 0.4).round() as u8;
+  Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
+}
+
+/// A lamp disabled (`.k-lamp.is-disabled`): grey at half the light, under half strong.
+pub fn disabled(c: Color32) -> Color32 {
+  let y = (0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32) * 0.55;
+  let g = y.round().clamp(0.0, 255.0) as u8;
+  Color32::from_rgba_unmultiplied(g, g, g, 115)
+}
+
 /// A lamp that is off: its colour at half the saturation and four fifths the brightness
 /// (`filter: saturate(.5) brightness(.8)`).
 pub fn off(c: Color32) -> Color32 {
@@ -108,10 +122,10 @@ pub fn off(c: Color32) -> Color32 {
 
 /// The outline of the hive's islands (`.k-hive>svg>path`: the chrome at half, a pixel wide), the
 /// hive's top left at `at`.
-pub fn hive_outline(p: &Painter, at: Pos2, h: &Hive) {
+pub fn hive_outline(p: &Painter, at: Pos2, h: &Hive, k: f32) {
   let stroke = Stroke::new(1.0, theme::at(Ink::chrome(), 0.5));
   for island in &h.outline {
-    let pts: Vec<Pos2> = island.iter().map(|q| pos2(at.x + q[0], at.y + q[1])).collect();
+    let pts: Vec<Pos2> = island.iter().map(|q| pos2(at.x + q[0] * k, at.y + q[1] * k)).collect();
     p.add(Shape::closed_line(pts, stroke));
   }
 }

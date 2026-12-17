@@ -10,6 +10,7 @@ the results'.
 
 ui/tools/kit.py shows the lamp as a piece and makes each family's light; ui/tools/mock_main.py lays the console.
 """
+import functools
 import json
 import math
 import os
@@ -99,18 +100,25 @@ OVERLAYS = (("overlay.bbox", "results"), ("overlay.tiles", "tiles"), ("overlay.e
 # and how many cells the name takes
 GROUPS = (("overlay", "U", "Universe", 3), ("visrule", "R", "Rule", 3), ("vismemo", "M", "Memo", 2),
           ("viseng", "E", "Engines", 3), ("visres", "X", "Results", 3))
-# The console is a honeycomb with no cell left empty: a row of twelve, every other row half a cell in, and a region
-# of touching cells for each group. A group's name lies in the first run of cells of its region that holds it; its
-# lamps fill the rest, row by row. The map is drawn by hand for the lamps there are: a group that gains or loses a
-# lamp no longer fills its region, and hive() says so.
-HIVE = ("UUUUURRRRRRR",
-        "UUUUURRRRRRR",
-        "MMMMMREEEEEE",
-        "MMMMXEEEEEEE",
-        "XXXXXXXXXEEE")
-DX, DY = 22, 20              # a cell's step across and down; a lamp is 20 square
+# The console is a honeycomb, every other row half a cell in, with a region of touching cells for each group ('.' is
+# no cell). A group's name lies in the first run of cells of its region that holds it; its lamps fill the rest, row by
+# row. The map is drawn by hand for the lamps there are: a group that gains or loses a lamp no longer fills its
+# region, and hive() says so. The regions meet along as few sides as can be, with no cell of one wedged between two
+# others: each region is moved off its neighbours (spread), and a wedged cell would push them far apart.
+HIVE = ("UUUUURRRRRRRR",
+        "UUUUURRRRRRR.",
+        "MMMMMEEEEEEE.",
+        "MMMMEEEEEEEE.",
+        "XXXXXXXXXXE..")
+LAMP = 20                    # a lamp is this square, in the middle of its cell
+DX, DY = 22, 20              # a cell's step across and down
 HEX_A, HEX_B = 13.3, 6.7     # a cell's outline: its points this far above and below its middle, its sides this far (a + b = DY)
-GAP = 3                      # the groups stand this far apart: each one's outline is drawn half of it inside its cells' edge
+OUT = 3                      # an island's hairline runs this far outside its cells' edge: a lamp's square stays inside it
+CLEAR = 3                    # a pictogram stands this far or more off any hairline (audit)
+GAP = 6                      # and the islands' hairlines stand this far apart: each island is moved off the others (spread)
+# what cannot be shown at all for a rule with a gate network, as the drawings' Hutton32 has: the events, which step only
+# rules without one (the overlay of the cells they evaluate next, and the visual of their work)
+NO_NETWORK_OFF = ("overlay.events", "viseng.events")
 
 
 def mask(inner):
@@ -147,9 +155,11 @@ def lamps():
     return out, {a["id"]: a["name"] for a in reg["areas"]}
 
 
-def lamp(item, act, fam, m, on=False, more="", place=""):
+def lamp(item, act, fam, m, on=False, more="", place="", off=False):
+    """A lamp; `off`: its thing cannot be shown for this universe at all, and the lamp is disabled."""
     bind = f' data-act="{act}"' if act else f' data-item="{item}"'
-    return f'<i class="k-lamp is-{fam}{" is-on" if on else ""}"{bind}{more} style="{place}--p:{m}"></i>'
+    state = " is-disabled" if off else (" is-on" if on else "")
+    return f'<i class="k-lamp is-{fam}{state}"{bind}{more} style="{place}--p:{m}"></i>'
 
 
 def neighbours(r, c):
@@ -162,11 +172,11 @@ def neighbours(r, c):
             ((r + 1, c - 1 + k), (0, HEX_A), (-h, HEX_B)), ((r + 1, c + k), (0, HEX_A), (h, HEX_B)))
 
 
-def island(cells):
-    """The outline of a region of cells, drawn GAP / 2 inside its edge, so that two regions stand GAP apart all along
-    the side they share: the path of every closed line round the region."""
+def island(cells, off=(0, 0)):
+    """The outline of a region of cells, drawn OUT outside its edge, moved by `off`: the path of every closed line round
+    the region."""
     def centre(r, c):
-        return c * DX + (DX // 2 if r % 2 else 0) + 11, r * DY + 10
+        return c * DX + (DX // 2 if r % 2 else 0) + DX / 2, r * DY + DY / 2
 
     def key(x, y):
         return round(x * 10), round(y * 10)
@@ -198,22 +208,160 @@ def island(cells):
             loop.append(j)
             a, b, _ = sides[j]
             at_ = b if key(*a) == key(*at_) else a
-        # a corner moves in along both its sides' normals: the mitre of two lines each GAP / 2 in
+        # a corner moves out along both its sides' normals: the mitre of two lines each OUT out
         pts = []
         for k, j in enumerate(loop):
             i = loop[k - 1]
             (v,) = {key(*p) for p in sides[i][:2]} & {key(*p) for p in sides[j][:2]}
             (n1x, n1y), (n2x, n2y) = sides[i][2], sides[j][2]
-            f = GAP / 2 / (1 + n1x * n2x + n1y * n2y)
-            pts.append(f"{v[0] / 10 + f * (n1x + n2x):.1f},{v[1] / 10 + f * (n1y + n2y):.1f}")
+            f = -OUT / (1 + n1x * n2x + n1y * n2y)
+            pts.append(f"{v[0] / 10 + f * (n1x + n2x) + off[0]:.1f},{v[1] / 10 + f * (n1y + n2y) + off[1]:.1f}")
         path += "M" + "L".join(pts) + "Z"
     return path
 
 
-def hive(lit=(), more=None):
+def side_normal(a, b):
+    """The unit normal of a cell's side from `a` to `b` (both from the cell's middle), pointing out, and how far the
+    side stands from the middle along it."""
+    nx, ny = b[1] - a[1], a[0] - b[0]
+    if nx * (a[0] + b[0]) + ny * (a[1] + b[1]) < 0:
+        nx, ny = -nx, -ny
+    d = math.hypot(nx, ny)
+    nx, ny = nx / d, ny / d
+    return (nx, ny), a[0] * nx + a[1] * ny
+
+
+@functools.lru_cache(maxsize=None)
+def spread_of(hive_map, out, gap):
+    """spread() of a map, kept: the hive is drawn many times over."""
+    rows, cols = len(hive_map), len(hive_map[0])
+    return spread({g[1]: [(r, c) for r in range(rows) for c in range(cols) if hive_map[r][c] == g[1]] for g in GROUPS})
+
+
+def spread(regions):
+    """Where each region is moved, in whole pixels, so that two islands' hairlines, each OUT outside its cells, stand
+    GAP apart: every side two regions share pushes them apart along its normal until each is 2 OUT + GAP off, and any
+    two cells of two regions are then as far apart along one of the cells' three normals. The first region stays."""
+    owner = {cell: k for k, cells in regions.items() for cell in cells}
+    first = next(iter(regions))
+    need = 2 * OUT + GAP
+    centre = lambda r, c: (c * DX + (DX / 2 if r % 2 else 0), r * DY)  # noqa: E731
+    axes = {}
+    for nb, a, b in neighbours(0, 0):
+        n, apo = side_normal(a, b)
+        axes[(round(abs(n[0]), 3), round(n[1] * (1 if n[0] >= 0 else -1), 3))] = ((abs(n[0]), n[1] * (1 if n[0] >= 0 else -1)), apo)
+    cons = set()
+    for (r, c), i in owner.items():
+        for nb, a, b in neighbours(r, c):
+            j = owner.get(nb)
+            if j is not None and j != i:
+                n, _ = side_normal(a, b)
+                cons.add((i, j, round(n[0], 6), round(n[1], 6)))
+    off = {k: [0.0, 0.0] for k in regions}
+
+    def relax(slack):
+        for _ in range(20000):
+            moved = False
+            for i, j, nx, ny in sorted(cons):
+                s_ = (off[j][0] - off[i][0]) * nx + (off[j][1] - off[i][1]) * ny
+                if s_ < need + slack - 1e-9:
+                    v = need + slack - s_
+                    wi, wj = (0.0, 1.0) if i == first else (1.0, 0.0) if j == first else (0.5, 0.5)
+                    off[i][0] -= nx * v * wi
+                    off[i][1] -= ny * v * wi
+                    off[j][0] += nx * v * wj
+                    off[j][1] += ny * v * wj
+                    moved = True
+            if not moved:
+                return
+
+    def worst():
+        """Any two cells of two regions that the moves left closer than they may be, with the axis that parts them best."""
+        bad = []
+        cells = list(owner)
+        for x in range(len(cells)):
+            for y in range(x + 1, len(cells)):
+                p_, q = cells[x], cells[y]
+                i, j = owner[p_], owner[q]
+                if i == j:
+                    continue
+                (px, py), (qx, qy) = centre(*p_), centre(*q)
+                dx, dy = qx + off[j][0] - px - off[i][0], qy + off[j][1] - py - off[i][1]
+                if abs(dx) > 4 * DX or abs(dy) > 4 * DY:
+                    continue
+                gaps = [(abs(dx * n[0] + dy * n[1]) - 2 * apo - 2 * OUT, n, dx * n[0] + dy * n[1]) for n, apo in axes.values()]
+                g, n, along = max(gaps)
+                if g < GAP - 0.01:
+                    sgn = 1 if along >= 0 else -1
+                    bad.append((i, j, round(n[0] * sgn, 6), round(n[1] * sgn, 6)))
+        return bad
+
+    def size():
+        xs = [centre(r, c)[0] + off[k][0] for (r, c), k in owner.items()]
+        ys = [centre(r, c)[1] + off[k][1] for (r, c), k in owner.items()]
+        return max(xs) - min(xs) + max(ys) - min(ys)
+
+    relax(0.4)
+    for _ in range(20):
+        for k in off:
+            off[k] = [round(off[k][0]), round(off[k][1])]
+        bad = worst()
+        if not bad:
+            break
+        cons.update(bad)
+        relax(0.6)
+    else:
+        raise AssertionError("the islands could not be spread")
+    # then drawn in, a pixel at a time, while every island keeps its distance and the hive gets smaller
+    best = size()
+    while True:
+        better = False
+        for k in off:
+            if k == first:
+                continue
+            for ax in (0, 1):
+                for step in (-1, 1):
+                    off[k][ax] += step
+                    if not worst() and size() < best:
+                        best, better = size(), True
+                    else:
+                        off[k][ax] -= step
+        if not better:
+            return {k: (int(v[0]), int(v[1])) for k, v in off.items()}
+
+
+def audit(lines, out):
+    """What the eye would catch, measured: every lamp's pictogram (its square inset 2, `.k-lamp::before`, the lit bar
+    inside it) CLEAR or more off every hairline, and two islands' hairlines GAP or more apart."""
+    def segs(path):
+        for loop in re.findall(r"M([^Z]*)Z", path):
+            p_ = [tuple(map(float, q.split(","))) for q in loop.split("L")]
+            yield [(p_[i], p_[(i + 1) % len(p_)]) for i in range(len(p_))]
+
+    def dist(p_, a, b):
+        (px, py), (ax, ay), (bx, by) = p_, a, b
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(px - ax - t * dx, py - ay - t * dy)
+    loops = list(segs(lines))
+    for m in re.finditer(r'class="k-lamp[^"]*".*?left:(\d+)px;top:(\d+)px', "".join(out)):
+        x, y, e = int(m[1]) + 2, int(m[2]) + 2, LAMP - 4
+        box = [(x + i * e / 4, y) for i in range(5)] + [(x + i * e / 4, y + e) for i in range(5)] + \
+              [(x, y + i * e / 4) for i in range(1, 4)] + [(x + e, y + i * e / 4) for i in range(1, 4)]
+        near = min(dist(q, a, b) for q in box for loop in loops for a, b in loop)
+        assert near >= CLEAR, f"a pictogram at {x},{y} comes within {near:.1f} px of a hairline"
+    for i, la in enumerate(loops):
+        for lb in loops[i + 1:]:
+            near = min(min(dist(a, c, d) for c, d in lb) for a, _ in la)
+            near = min(near, min(min(dist(c, a, b) for a, b in la) for c, _ in lb))
+            assert near >= GAP - 0.5, f"two islands come within {near:.1f} px"
+
+
+def hive(lit=(), more=None, disabled=()):
     """The console: (markup, width, height). Every lamp in its cell of the honeycomb, each group's name in its own
-    cells, and each group an island: its own hairline round it, GAP from the next. `lit`: the items that are on;
-    `more(item)`: what else a lamp's tag carries."""
+    cells, and each group an island: its own hairline round it, OUT outside its cells, GAP from the next island's
+    (spread). `lit`: the items that are on; `more(item)`: what else a lamp's tag carries; `disabled`: the items that
+    cannot be shown for this universe."""
     all_, _ = lamps()
     rows, cols = len(HIVE), len(HIVE[0])
     assert all(len(r) == cols for r in HIVE)
@@ -222,9 +370,11 @@ def hive(lit=(), more=None):
         return HIVE[r][c] if 0 <= r < rows and 0 <= c < cols else None
 
     def left(r, c):
-        return c * DX + (DX // 2 if r % 2 else 0) + 1
+        """A cell's left edge."""
+        return c * DX + (DX // 2 if r % 2 else 0)
 
-    out, lines = [], ""
+    pad_x, pad_y = (DX - LAMP) // 2, (DY - LAMP) // 2
+    regions = {}
     for area, letter, name, span in GROUPS:
         cells = [(r, c) for r in range(rows) for c in range(cols) if HIVE[r][c] == letter]
         mine = [o for o in all_ if o[0] == area]
@@ -238,14 +388,26 @@ def hive(lit=(), more=None):
                     seen.add(n)
                     todo.append(n)
         assert len(seen) == len(cells), f"{name}: its cells do not touch"
+        regions[letter] = cells
+    moved = spread_of(HIVE, OUT, GAP)
+    # the hive's box: round every hairline, and every hairline half a pixel inside it
+    paths = {letter: island(set(cells), moved[letter]) for letter, cells in regions.items()}
+    pts = [(float(x), float(y)) for p_ in paths.values() for x, y in re.findall(r"(-?[\d.]+),(-?[\d.]+)", p_)]
+    sx, sy = math.ceil(1 - min(x for x, _ in pts)), math.ceil(1 - min(y for _, y in pts))
+    out, lines = [], ""
+    for area, letter, name, span in GROUPS:
+        cells = regions[letter]
+        mine = [o for o in all_ if o[0] == area]
+        ox, oy = moved[letter][0] + sx, moved[letter][1] + sy
         # the name: the first run of `span` cells of the region in one row
         run = next([(r, c + i) for i in range(span)] for r, c in cells if all(at(r, c + i) == letter for i in range(span)))
-        x0, y0 = left(*run[0]), run[0][0] * DY
+        x0, y0 = left(*run[0]) + 1 + ox, run[0][0] * DY + pad_y + oy
         out.append(f'<span class="k-tag" style="left:{x0}px;top:{y0}px;width:{span * DX - 2}px">{name}</span>')
         for (r, c), (_, item, act, fam, m) in zip([p for p in cells if p not in run], mine):
-            out.append(lamp(item, act, fam, m, item in lit, more(item) if more else "", f"left:{left(r, c)}px;top:{r * DY}px;"))
-        lines += island(set(cells))
-    w, h = cols * DX + DX // 2, (rows - 1) * DY + 20
+            out.append(lamp(item, act, fam, m, item in lit, more(item) if more else "", f"left:{left(r, c) + pad_x + ox}px;top:{r * DY + pad_y + oy}px;", item in disabled))
+        lines += island(set(cells), (ox, oy))
+    w, h = math.ceil(max(x for x, _ in pts) + sx + 1), math.ceil(max(y for _, y in pts) + sy + 1)
+    audit(lines, out)
     return (f'<div class="k-hive" style="width:{w}px;height:{h}px"><svg viewBox="0 0 {w} {h}" width="{w}" height="{h}"><path d="{lines}"/></svg>'
             + "".join(out) + "</div>"), w, h
 

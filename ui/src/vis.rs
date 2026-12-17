@@ -75,8 +75,9 @@ pub struct Info {
   /// its lamp's family (the console's colours: `rule`, `memo`, `tiles`, `events`, `gpu`, `race`,
   /// `results`)
   pub family: &'static str,
-  /// its steps of detail 1 to 3 (the fourth is maximized), in points
-  pub steps: [Vec2; 3],
+  /// its steps of detail, the least size each needs, in points: its one reading, its picture, every
+  /// mark named, and the numbers it is drawn from beside it ([`S4`])
+  pub steps: [Vec2; 4],
   pub part: Part,
   /// drawn over the cells it is about rather than in a panel of its own
   pub overlay: bool,
@@ -85,13 +86,18 @@ pub struct Info {
 /// The smallest a panel goes: its one reading.
 pub const S1: Vec2 = vec2(288.0, 104.0);
 const S3: Vec2 = vec2(760.0, 520.0);
+/// The fourth step's least size, the same for every visual: inside the room a visual maximized has
+/// on a display of 1920 × 1080 (1,920 × 1,012) and on one of 1600 × 900 (1,600 × 832), so that
+/// there and on any larger display every visual maximized has it (ui/spec.html, A layout for every
+/// size).
+pub const S4: Vec2 = vec2(1600.0, 800.0);
 /// The network's drawing, and the panel's own edge round it.
 const NET2: Vec2 = vec2(756.0 + 36.0, 170.0 + 110.0);
 const NET3: Vec2 = vec2(1204.0 + 36.0, 268.0 + 114.0);
 
 #[allow(clippy::too_many_arguments, reason = "a row of the table")]
 const fn info(id: VisId, item: &'static str, name: &'static str, family: &'static str, s2: Vec2, s3: Vec2, part: Part, overlay: bool) -> Info {
-  Info { id, item, name, family, steps: [S1, s2, s3], part, overlay }
+  Info { id, item, name, family, steps: [S1, s2, s3, S4], part, overlay }
 }
 
 /// Every visual, in the drawings' order.
@@ -189,6 +195,9 @@ pub struct WordData {
   pub lanes: Option<ghl::inspect::Word>,
   /// the rule's states: the paths a kernel that branches on a cell's own state has
   pub states: u32,
+  /// the cells of the rule's neighbourhood but the cell itself, north first and clockwise (four for
+  /// von Neumann's, eight for Moore's)
+  pub nbhd: Vec<ghl::Pos>,
 }
 
 impl WordData {
@@ -220,9 +229,16 @@ pub struct NetInfo {
   pub level: Vec<u32>,
   /// each signal where the whole neighbourhood is empty (`Network::trace` of empty planes)
   pub zero: Vec<u32>,
+  /// the rule's states, and the cells of its neighbourhood but the cell itself (as [`WordData`])
+  pub states: u32,
+  pub nbhd: Vec<ghl::Pos>,
 }
 
 impl NetInfo {
+  /// The level of the deepest output.
+  pub fn depth(&self) -> u32 {
+    self.out.iter().filter_map(|&o| self.level.get(o)).copied().max().unwrap_or(0)
+  }
   /// Which output a signal is, if one.
   pub fn output(&self, s: usize) -> Option<usize> {
     self.out.iter().position(|&o| o == s)
@@ -284,8 +300,13 @@ pub struct LutData {
   pub bins: Vec<u32>,
   pub blocks: Vec<u64>,
   pub empty: u64,
-  /// where in an entry's index the cell's own state is: its shift
-  pub own_shift: u32,
+  /// where in an entry's index its highest field is, the state of `top` (the cell's own in von
+  /// Neumann's neighbourhood): its shift; the table's blocks are that field's states
+  pub top_shift: u32,
+  pub top: Option<ghl::Pos>,
+  /// the rule's states, and the cells of its neighbourhood in the table's order (field 0 lowest)
+  pub states: u32,
+  pub fields: Vec<ghl::Pos>,
   pub why: Option<String>,
 }
 

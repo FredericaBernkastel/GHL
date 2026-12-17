@@ -33,7 +33,7 @@ def hive(spec_text):
     tags = [{"word": w, "x": float(x), "y": float(y), "w": float(wd)} for x, y, wd, w in re.findall(r'<span class="k-tag" style="left:([0-9.]+)px;top:([0-9.]+)px;width:([0-9.]+)px">([^<]+)</span>', seg)]
     lamps = []
     for cls, attrs, x, y, url in re.findall(r'<i class="k-lamp([^"]*)"([^>]*)style="left:([0-9.]+)px;top:([0-9.]+)px;--p:url\(\'(data:[^\']+)\'\)', seg):
-        fam = [c for c in cls.split() if c.startswith("is-") and c != "is-on"][0][3:]
+        fam = [c for c in cls.split() if c.startswith("is-") and c not in ("is-on", "is-disabled")][0][3:]
         act = re.search(r'data-act="([^"]+)"', attrs)
         item = re.search(r'data-item="([^"]+)"', attrs)
         head, data = url.split(",", 1)
