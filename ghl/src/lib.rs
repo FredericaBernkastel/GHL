@@ -62,5 +62,5 @@ pub use universe::{Config, Core, Engines, Interrupt, Root, Snapshot, Universe, E
 #[cfg(feature = "gpu")]
 pub use gpu::{
   frames::{frame_wgsl, Blocks, FrameLayout, FrameStore, GpuFrame, MAX_BLOCK_LEVEL},
-  GpuContext, GpuCore, GpuView, KernelCache,
+  GpuContext, GpuCore, GpuView, KernelCache, SubmitsHeld,
 };

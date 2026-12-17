@@ -68,6 +68,16 @@ pub(crate) fn map_state(done: &AtomicU8, slice: &wgpu::BufferSlice<'_>) -> u8 {
   }
 }
 
+/// Held shared by every submission of the library ([`GpuContext::submit`]), and exclusively by
+/// [`GpuContext::hold_submits`]: one for the whole process, so a front end needs no device to take
+/// it.
+static SUBMITS: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+/// While this lives, no thread of the library submits work to any queue
+/// ([`GpuContext::hold_submits`]); a thread about to submit waits until it is dropped.
+#[must_use = "submissions are held only while the guard lives"]
+pub struct SubmitsHeld(#[allow(dead_code)] std::sync::RwLockWriteGuard<'static, ()>);
+
 std::thread_local! {
   /// The last submission this thread made through [`GpuContext::submit`].
   static LAST: std::cell::RefCell<Option<wgpu::SubmissionIndex>> = const { std::cell::RefCell::new(None) };
@@ -359,9 +369,37 @@ impl GpuContext {
   /// Submit `commands` on the queue, and remember the submission as this thread's last: a read
   /// that follows waits for it alone ([`GpuContext::map_read`]).
   pub(crate) fn submit<I: IntoIterator<Item = wgpu::CommandBuffer>>(&self, commands: I) -> wgpu::SubmissionIndex {
-    let i = self.queue.submit(commands);
+    // (shared: submissions of the library's threads go on side by side, and wait only while a
+    // front end holds them, [`GpuContext::hold_submits`]; a poisoned lock guards nothing, so is
+    // taken as it is)
+    let i = {
+      let _shared = SUBMITS.read().unwrap_or_else(|e| e.into_inner());
+      self.queue.submit(commands)
+    };
     LAST.with(|l| *l.borrow_mut() = Some(i.clone()));
     i
+  }
+
+  /// Hold every submission of the library until the guard is dropped, for a front end that
+  /// configures a surface on a device it shares with the library.
+  ///
+  /// On Vulkan a surface configuration that wgpu accepts waits for the device to be idle
+  /// (`vkDeviceWaitIdle`, wgpu-hal 30's `release_resources`), and Vulkan forbids any other use of
+  /// the device's queues meanwhile; wgpu-core 30 only checks that the queue is empty before it,
+  /// and holds nothing against `Queue::submit`. A submission of the library's in that wait (the
+  /// session's thread mid-run, the thread that compiles, probes and calibrates the kernels at the
+  /// start) is undefined behaviour: in the window, resized again and again while the GPU ran,
+  /// it lost the device and ended the program with an access violation (2026-12-18). Where wgpu
+  /// sees the submission before it waits, it refuses the configuration ("Failed to wait for GPU
+  /// to come idle") and drops the callbacks its wait collected ([`map_state`]).
+  ///
+  /// Taking it waits only for the submissions under way to return. Nothing of the library needs
+  /// to run for a configuration to finish: wgpu waits for the device itself, and the library's
+  /// threads waiting in a poll or for a mapping hold no lock of wgpu's. A thread that holds it
+  /// must not submit through the library (it would wait for itself). The lock is the process's,
+  /// whatever device is configured.
+  pub fn hold_submits() -> SubmitsHeld {
+    SubmitsHeld(SUBMITS.write().unwrap_or_else(|e| e.into_inner()))
   }
 
   /// Wait for a mapping of `slice` started after submission `after`, whose callback sets `done`
@@ -637,6 +675,34 @@ mod tests {
     assert!(ctx.wait_mapped(&never, &staging.slice(..), i), "mapped without its callback");
     assert!(t.elapsed().as_secs() < 10, "read without waiting for the minute a lost device takes");
     assert_eq!(ctx.take_mapped(&staging, &staging.slice(..)), Some(vec![1, 2, 3, 4]));
+    assert!(!ctx.is_lost());
+  }
+
+  /// While a front end holds submissions, a thread of the library that submits waits for it to
+  /// let go, and goes on after ([`GpuContext::hold_submits`]).
+  #[test]
+  fn a_held_submission_waits_for_the_holder() {
+    let Ok(ctx) = GpuContext::new() else {
+      eprintln!("no GPU, skipping");
+      return;
+    };
+    let held = GpuContext::hold_submits();
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (c, d) = (ctx.clone(), done.clone());
+    let t = std::thread::spawn(move || {
+      let enc = c.device.create_command_encoder(&Default::default());
+      c.submit(Some(enc.finish()));
+      d.store(true, Ordering::SeqCst);
+    });
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!done.load(Ordering::SeqCst), "submitted while held");
+    drop(held);
+    t.join().unwrap();
+    assert!(done.load(Ordering::SeqCst));
+    // (and a submission of this thread's own goes through once it is let go)
+    let enc = ctx.device.create_command_encoder(&Default::default());
+    ctx.submit(Some(enc.finish()));
+    ctx.wait_mine();
     assert!(!ctx.is_lost());
   }
 }

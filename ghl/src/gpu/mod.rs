@@ -16,7 +16,7 @@ pub mod sweep;
 
 use std::time::{Duration, Instant};
 
-pub use context::{GpuContext, KernelCache};
+pub use context::{GpuContext, KernelCache, SubmitsHeld};
 use rustc_hash::FxHashMap;
 
 use crate::{
