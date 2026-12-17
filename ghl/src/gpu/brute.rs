@@ -249,7 +249,7 @@ impl PendingGather {
       return Some(Err(0));
     }
     let _ = ctx.device.poll(wgpu::PollType::Poll);
-    match self.done.load(std::sync::atomic::Ordering::Acquire) {
+    match super::context::map_state(&self.done, &self.staging.slice(..)) {
       0 => return None,
       2 => {
         // the mapping fails on a lost device
@@ -347,7 +347,7 @@ impl PendingRect {
       return true;
     }
     let _ = ctx.device.poll(wgpu::PollType::Poll);
-    self.done.load(std::sync::atomic::Ordering::Acquire) != 0
+    self.staging.as_ref().is_none_or(|b| super::context::map_state(&self.done, &b.slice(..)) != 0)
   }
 
   /// Without waiting: `None` while the GPU is not done; then the cells of the rectangle,
@@ -387,7 +387,8 @@ impl PendingRect {
         let rect = self.shape.rect;
         return vec![0u8; (rect.w * rect.h) as usize];
       }
-      let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+      // (this thread's copy alone: not a front end's frames submitted after it)
+      ctx.wait_mine();
       std::thread::yield_now();
     }
   }
@@ -478,7 +479,49 @@ pub struct DenseGrid {
   /// flags were read)
   live: Option<(i64, i64, i64, i64)>,
   pub activity: Activity,
+  /// epochs submitted ahead of their records ([`DenseGrid::step_ahead`]), oldest first: at most
+  /// one between two calls. Their records go through two staging buffers of their own by turns.
+  ahead: std::collections::VecDeque<Ahead>,
+  ahead_staging: [wgpu::Buffer; 2],
+  ahead_turn: usize,
+  /// the tiles stepped in the epochs ahead whose records were read since [`DenseGrid::take_stepped`]
+  stepped: u64,
+  /// the box of the tiles flagged in the last record read (no wider for epochs submitted since),
+  /// and whether it reached beyond the one of the record before
+  measured: Option<(i64, i64, i64, i64)>,
+  pub spreading: bool,
+  /// when the last epoch ahead was seen done, what an epoch ahead of 2^k generations takes (a
+  /// moving mean per length; 0: not seen), and when one was last measured
+  /// ([`DenseGrid::ahead_times`])
+  ahead_done: Option<std::time::Instant>,
+  ahead_took: [f64; 64],
+  ahead_at: Option<std::time::Instant>,
 }
+
+/// An epoch submitted before the record of the one before it was read ([`DenseGrid::step_ahead`]):
+/// what reading its record takes.
+struct Ahead {
+  gens: u64,
+  /// the staging buffer its record is mapped in, the mapping's state (0 while the GPU works, 1
+  /// mapped, 2 failed) and the submission that copied it there
+  staging: usize,
+  done: std::sync::Arc<std::sync::atomic::AtomicU8>,
+  index: wgpu::SubmissionIndex,
+  /// the record carries the current buffer's box after the epoch (words 8 to 11)
+  with_box: bool,
+  /// when it was submitted
+  submitted: std::time::Instant,
+  /// as [`DenseGrid::refresh`] reads them after the epoch: its dispatches, the dispatches since the
+  /// last forced one, and where cells may have been live at its start
+  dispatches: u32,
+  fresh: u32,
+  start_live: Option<(i64, i64, i64, i64)>,
+}
+
+/// The words of an epoch's record that the host reads ([`DenseGrid::refresh`]), and the bytes of
+/// an epoch ahead's staging buffer: the record and, from byte 32, the box.
+const RECORD_WORDS: u64 = 7;
+const AHEAD_BYTES: u64 = 48;
 
 impl DenseGrid {
   /// Interior cells: width and height.
@@ -558,6 +601,8 @@ impl DenseGrid {
     let acc = ctx.storage("epoch record", (8 + tiles) * 4);
     let bound_out = ctx.storage("bound", 16);
     let small_staging = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("small read"), size: 48, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let record_staging = || ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("record read"), size: AHEAD_BYTES, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let ahead_staging = [record_staging(), record_staging()];
     let bound_bg = [ctx.bind(&k.bound, &[&uni[0], &bufs[0], &bound_out]), ctx.bind(&k.bound, &[&uni[0], &bufs[1], &bound_out])];
     let args = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("dispatch counts"), size: k.max_dispatches * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let sb = |s: usize| {
@@ -603,7 +648,7 @@ impl DenseGrid {
     let plain_r_bg = [pb(0), pb(1)];
     let live = cells.and_then(|g| g.bbox()).map(|(a, b, c, d)| (x0 + a as i64, y0 + b as i64, x0 + c as i64, y0 + d as i64));
     let census = cells.map(|c| Census { population: c.population() as u64, bbox: live });
-    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), exact: None, box_asked: Default::default(), born: std::time::Instant::now(), live, activity: Activity::default() })
+    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), exact: None, box_asked: Default::default(), born: std::time::Instant::now(), live, activity: Activity::default(), ahead: Default::default(), ahead_staging, ahead_turn: 0, stepped: 0, measured: None, spreading: false, ahead_done: None, ahead_took: [0.0; 64], ahead_at: None })
   }
 
   /// Base tiles into the grid made empty: `words`, their bit-planes one tile after another
@@ -630,7 +675,7 @@ impl DenseGrid {
         pass.set_bind_group(0, &bg, &[]);
         pass.dispatch_workgroups(across, down, 1);
       }
-      ctx.queue.submit(Some(enc.finish()));
+      ctx.submit(Some(enc.finish()));
     }
     self.live = live;
     *self.census.get_mut().unwrap() = None;
@@ -685,7 +730,161 @@ impl DenseGrid {
   /// Over a rectangle of many tiles the dispatch goes in two: the scan lists the tiles to step,
   /// and the kernel is launched for those alone, by an indirect dispatch whose counts the scan
   /// wrote (`kernels::scan_tiles`).
+  ///
+  /// The records of epochs submitted ahead ([`DenseGrid::step_ahead`]) are read first.
   pub fn step(&mut self, ctx: &GpuContext, k: &DenseKernels, gens: u64, gen0: u64, active: bool) {
+    self.settle(ctx, 0);
+    self.record(ctx, k, gens, gen0, active);
+  }
+
+  /// [`DenseGrid::step`] of whole dispatches of an active-tile variant, whose record is read
+  /// later: it is copied to a staging buffer of its own, mapped when the GPU is done, and read by
+  /// the next call (or any [`DenseGrid::step`] or [`DenseGrid::refresh`]). The call waits for
+  /// the record of the epoch before this one, while the GPU steps this one: a host that waited
+  /// for each epoch's record before submitting the next left the GPU idle for a round trip each
+  /// epoch, and on a device shared with a front end, for whatever of the front end's the queue
+  /// held before the record's copy.
+  ///
+  /// Until an epoch's record is read, where cells may be live is the box of the last record read,
+  /// wider by the generations submitted since (a cell moves a cell per generation at most), and
+  /// the exact box is not known. Everything else that reads the grid goes through the queue, after
+  /// the epochs submitted, and reads the generation they end at.
+  pub fn step_ahead(&mut self, ctx: &GpuContext, k: &DenseKernels, gens: u64, gen0: u64) {
+    debug_assert!(self.variant < k.tiles.len() && gens > 0 && gens % k.k_of(self.variant) == 0, "whole dispatches of the active tile");
+    self.record(ctx, k, gens, gen0, true);
+    debug_assert!(!self.force, "an epoch ahead ends with a dispatch of the active tile");
+    let turn = self.ahead_turn;
+    self.ahead_turn ^= 1;
+    let staging = &self.ahead_staging[turn];
+    // (and while a front end asks for the box, the current buffer's, as `read_record` reads it)
+    let with_box = self.box_wanted();
+    if with_box {
+      ctx.put(&self.bound_out, 0, bytemuck::cast_slice(&[u32::MAX, u32::MAX, 0, 0]));
+    }
+    let mut enc = ctx.device.create_command_encoder(&Default::default());
+    if with_box {
+      let mut pass = enc.begin_compute_pass(&Default::default());
+      pass.set_pipeline(&k.bound);
+      pass.set_bind_group(0, &self.bound_bg[self.cur], &[]);
+      pass.dispatch_workgroups((self.h - 2).div_ceil(64), 1, 1);
+    }
+    enc.copy_buffer_to_buffer(&self.acc, 0, staging, 0, RECORD_WORDS * 4);
+    if with_box {
+      enc.copy_buffer_to_buffer(&self.bound_out, 0, staging, 32, 16);
+    }
+    let index = ctx.submit(Some(enc.finish()));
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let flag = done.clone();
+    staging.slice(..AHEAD_BYTES).map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, std::sync::atomic::Ordering::Release));
+    self.ahead.push_back(Ahead { gens, staging: turn, done, index, with_box, submitted: std::time::Instant::now(), dispatches: self.epoch_dispatches, fresh: self.fresh, start_live: self.start_live });
+    self.live = self.wider(self.live, gens);
+    // the record of the epoch before, the GPU stepping this one meanwhile
+    self.settle(ctx, 1);
+  }
+
+  /// Read the records of the epochs submitted ahead ([`DenseGrid::step_ahead`]), oldest first,
+  /// until `keep` are left: each waits for its own copy alone.
+  pub fn settle(&mut self, ctx: &GpuContext, keep: usize) {
+    while self.ahead.len() > keep {
+      let a = self.ahead.pop_front().expect("an epoch ahead");
+      let staging = &self.ahead_staging[a.staging];
+      let mut r = [0u32; 8];
+      let mut exact = None;
+      let slice = staging.slice(..AHEAD_BYTES);
+      // (whether the epoch was done before this asked: then when it was done is not known)
+      let _ = ctx.device.poll(wgpu::PollType::Poll);
+      let was_done = super::context::map_state(&a.done, &slice) != 0;
+      // (zeros on a lost device: the context knows it is lost, and whoever steps the grid sees it)
+      if ctx.wait_mapped(&a.done, &slice, a.index) {
+        if let Some(w) = ctx.take_mapped(staging, &slice) {
+          crate::link::received(AHEAD_BYTES);
+          r[..RECORD_WORDS as usize].copy_from_slice(&w[..RECORD_WORDS as usize]);
+          exact = a.with_box.then(|| self.bound_words(&w[8..12]));
+        }
+      }
+      // The GPU began the epoch when it was submitted or when the one before it was done,
+      // whichever came later (the epochs between are queued), and it was done now where this
+      // waited for it. Where it was done before this asked, it took at most as long: the wait
+      // of a frame between two calls is in that time, and taken for the epoch's it held short
+      // epochs short (12,000 generations a second, 2026-12-17).
+      let now = std::time::Instant::now();
+      let began = self.ahead_done.map_or(a.submitted, |d| d.max(a.submitted));
+      let took = now.saturating_duration_since(began).as_secs_f64();
+      self.ahead_done = Some(now);
+      if a.gens.is_power_of_two() {
+        let t = &mut self.ahead_took[a.gens.trailing_zeros() as usize];
+        *t = match (*t > 0.0, was_done) {
+          (false, _) => took,
+          (true, false) => *t + (took - *t) * 0.25,
+          (true, true) => t.min(took),
+        };
+        self.ahead_at = Some(now);
+      }
+      let later: u64 = self.ahead.iter().map(|a| a.gens).sum();
+      self.stepped += r[6] as u64;
+      self.read_record_words(r, a.dispatches, a.fresh, a.start_live, later);
+      // (the box is the grid's where no epoch was submitted after it)
+      if later == 0 {
+        self.exact = exact;
+      }
+    }
+  }
+
+  /// The exact bounding box of the current cells, where the last epoch was submitted ahead while
+  /// the box was asked for ([`DenseGrid::known_box`]): its record carries the box, and this waits
+  /// for that epoch alone and reads it, without a census and without reading the record (the
+  /// next [`DenseGrid::settle`] does). `None`: not so.
+  #[allow(clippy::type_complexity)]
+  pub fn box_ahead(&self, ctx: &GpuContext) -> Option<Option<(i64, i64, i64, i64)>> {
+    let a = self.ahead.back().filter(|a| a.with_box)?;
+    let staging = &self.ahead_staging[a.staging];
+    if !ctx.wait_mapped(&a.done, &staging.slice(..AHEAD_BYTES), a.index.clone()) {
+      return None;
+    }
+    let w = staging.slice(32..48).get_mapped_range().ok()?;
+    let b: Vec<u32> = bytemuck::pod_collect_to_vec(&w);
+    Some(self.bound_words(&b))
+  }
+
+  /// The bound of a buffer's live cells as the `bound` kernel leaves it (four words), absolute.
+  fn bound_words(&self, b: &[u32]) -> Option<(i64, i64, i64, i64)> {
+    (b[2] > 0).then(|| (self.x0 + b[0] as i64, self.y0 + b[1] as i64, self.x0 + b[2] as i64, self.y0 + b[3] as i64))
+  }
+
+  /// Where cells were live, to a tile's precision, at the end of the last epoch whose record was
+  /// read (with epochs ahead, an epoch or two before the grid's generation).
+  pub fn measured_box(&self) -> Option<(i64, i64, i64, i64)> {
+    self.measured
+  }
+
+  /// What an epoch ahead of 2^k generations takes, entry `k` (seconds, a moving mean; 0: not
+  /// seen), from the times their records were seen done, each from when the GPU could begin it
+  /// (when it was submitted, or when the one before it was done): where one was read within the
+  /// last quarter of a second. A stride ahead returns when the epoch before it is done, so that
+  /// its own time says nothing of its own length.
+  pub fn ahead_times(&self) -> Option<&[f64; 64]> {
+    self.ahead_at.filter(|t| t.elapsed() < std::time::Duration::from_millis(250)).map(|_| &self.ahead_took)
+  }
+
+  /// Whether epochs were submitted whose records are not read ([`DenseGrid::step_ahead`]).
+  pub fn has_ahead(&self) -> bool {
+    !self.ahead.is_empty()
+  }
+
+  /// The tiles stepped in the epochs ahead whose records were read since the last call.
+  pub fn take_stepped(&mut self) -> u64 {
+    std::mem::take(&mut self.stepped)
+  }
+
+  /// `b` wider by `by` cells each way, within the grid's cells.
+  fn wider(&self, b: Option<(i64, i64, i64, i64)>, by: u64) -> Option<(i64, i64, i64, i64)> {
+    let by = by.min(i64::MAX as u64 / 4) as i64;
+    let (w, h) = self.cells();
+    b.map(|(x0, y0, x1, y1)| ((x0 - by).max(self.x0), (y0 - by).max(self.y0), (x1 + by).min(self.x0 + w as i64), (y1 + by).min(self.y0 + h as i64)))
+  }
+
+  /// Record `gens` generations and submit them ([`DenseGrid::step`]).
+  fn record(&mut self, ctx: &GpuContext, k: &DenseKernels, gens: u64, gen0: u64, active: bool) {
     self.last_dispatches = 0;
     if active {
       self.epoch_dispatches = 0;
@@ -796,7 +995,7 @@ impl DenseGrid {
           self.force = true;
         }
       }
-      ctx.queue.submit(Some(enc.finish()));
+      ctx.submit(Some(enc.finish()));
       if plain {
         break;
       }
@@ -863,7 +1062,7 @@ impl DenseGrid {
           self.cur ^= 1;
         }
       }
-      ctx.queue.submit(Some(enc.finish()));
+      ctx.submit(Some(enc.finish()));
       self.last_dispatches += n;
       g += n;
     }
@@ -876,6 +1075,8 @@ impl DenseGrid {
   /// per tile and buffer) when the active-tile kernel stepped last, from a census otherwise.
   /// Blocks until the GPU has finished.
   pub fn refresh(&mut self, ctx: &GpuContext, k: &DenseKernels) {
+    // (an epoch's record read ahead is that of the last epoch: the record is still where it was)
+    self.settle(ctx, 0);
     if self.force {
       // no flags to read: both buffers counted, the other's cells being the generation before
       // (or none), which the next steps must not leave outside their rectangles
@@ -896,18 +1097,32 @@ impl DenseGrid {
     // GPU and read back with the record: no read of its own, which would wait once more)
     let (r, exact) = self.read_record(ctx, k, self.box_wanted());
     self.exact = exact;
+    self.read_record_words(r, self.epoch_dispatches, self.fresh, self.start_live, 0);
+  }
+
+  /// What an epoch's record says (its first seven words): the tiles stepped, the activity, and
+  /// where cells may be live after it, then after the `later` generations submitted since. The
+  /// epoch had `dispatches` dispatches of the active tile, `fresh` of them since the last forced
+  /// one, and started from cells within `start_live`.
+  fn read_record_words(&mut self, r: [u32; 8], dispatches: u32, fresh: u32, start_live: Option<(i64, i64, i64, i64)>, later: u64) {
     self.epoch_stepped = r[6] as u64;
     let (x0, y0, x1, y1) = (r[0], r[1], r[2], r[3]);
-    let per = self.epoch_dispatches.max(1);
+    let per = dispatches.max(1);
     let (changed, live) = (r[4] / per, r[5] / per);
     let tiles = (x1 > 0 && x0 < x1).then_some((x0, y0, x1, y1));
     self.activity = Activity { tiles, changed, live };
     let (tw, th) = (self.shape.0 as i64 * 32, self.shape.1 as i64);
     let (w, h) = self.cells();
-    self.live = tiles.map(|(a, b, c, d)| (self.x0 + a as i64 * tw, self.y0 + b as i64 * th, self.x0 + (c as i64 * tw).min(w as i64), self.y0 + (d as i64 * th).min(h as i64)));
-    if self.fresh < 2 {
-      self.live = union(self.live, self.start_live);
+    let mut now = tiles.map(|(a, b, c, d)| (self.x0 + a as i64 * tw, self.y0 + b as i64 * th, self.x0 + (c as i64 * tw).min(w as i64), self.y0 + (d as i64 * th).min(h as i64)));
+    if fresh < 2 {
+      now = union(now, start_live);
     }
+    self.spreading = match (self.measured, now) {
+      (Some(a), Some(b)) => b.0 < a.0 || b.1 < a.1 || b.2 > a.2 || b.3 > a.3,
+      _ => false,
+    };
+    self.measured = now;
+    self.live = self.wider(now, later);
   }
 
   /// The epoch's record (its first seven words), and with `with_box` the exact bounding box of the
@@ -927,7 +1142,7 @@ impl DenseGrid {
     }
     enc.copy_buffer_to_buffer(&self.acc, 0, &self.small_staging, 0, 7 * 4);
     enc.copy_buffer_to_buffer(&self.bound_out, 0, &self.small_staging, 32, 16);
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let slice = self.small_staging.slice(..48);
     let mut r = [0u32; 8];
     // (zeros and no box on a lost device: the context knows it is lost)
@@ -964,7 +1179,7 @@ impl DenseGrid {
   fn read_small(&self, ctx: &GpuContext, buf: &wgpu::Buffer, words: u64) -> [u32; 8] {
     let mut enc = ctx.device.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buf, 0, &self.small_staging, 0, words * 4);
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let slice = self.small_staging.slice(..words * 4);
     let mut out = [0u32; 8];
     // (zeros on a lost device: the context knows it is lost, and whoever stepped the grid sees it)
@@ -987,7 +1202,7 @@ impl DenseGrid {
       pass.set_bind_group(0, &self.bound_bg[which], &[]);
       pass.dispatch_workgroups((self.h - 2).div_ceil(64), 1, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let b = self.read_small(ctx, &self.bound_out, 4);
     (b[2] > 0).then(|| (self.x0 + b[0] as i64, self.y0 + b[1] as i64, self.x0 + b[2] as i64, self.y0 + b[3] as i64))
   }
@@ -1012,7 +1227,7 @@ impl DenseGrid {
       pass.set_bind_group(0, &self.census_bg[which], &[]);
       pass.dispatch_workgroups((self.h - 2).div_ceil(64), 1, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let rows = ctx.read_u32(&self.census_out, 0, (self.h as u64 - 2) * 3);
     let (mut pop, mut x0, mut x1, mut y0, mut y1) = (0u64, u32::MAX, 0u32, u64::MAX, 0u64);
     for (y, r) in rows.chunks(3).enumerate() {
@@ -1077,7 +1292,7 @@ impl DenseGrid {
       pass.set_bind_group(0, &bg, &[]);
       pass.dispatch_workgroups(g.ww.div_ceil(8), g.h.div_ceil(8), 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     g.cur = 0;
     *g.census.get_mut().unwrap() = *self.census.lock().unwrap();
     g.exact = self.exact;
@@ -1125,7 +1340,7 @@ impl DenseGrid {
         enc.copy_buffer_to_buffer(&self.bufs[self.cur], (first + (r * row_words) as u64) * 4, &staging, (r * gw * b * 4) as u64, (gw * b * 4) as u64);
       }
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let flag = done.clone();
     staging.slice(..).map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, std::sync::atomic::Ordering::Release));
     PendingRect { staging: Some(staging), done, shape: RectShape { rect, inner, x0: self.x0, b, stride, gx0, gw } }
@@ -1178,7 +1393,7 @@ impl DenseGrid {
       }
       enc.copy_buffer_to_buffer(&g.head, 0, &staging, 0, (1 + first) * 4);
       enc.copy_buffer_to_buffer(&g.out, 0, &staging, (1 + first) * 4, first * block_words * 4);
-      ctx.queue.submit(Some(enc.finish()));
+      ctx.submit(Some(enc.finish()));
       let slice = staging.slice(..);
       if !ctx.map_read(&slice) {
         // a lost device: no blocks (the context knows it is lost, and the caller sees it)
@@ -1240,7 +1455,7 @@ impl DenseGrid {
     }
     enc.copy_buffer_to_buffer(&g.head, 0, &staging, 0, (1 + cap) * 4);
     enc.copy_buffer_to_buffer(&g.out, 0, &staging, (1 + cap) * 4, cap * block_words * 4);
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let done = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
     let flag = done.clone();
     staging.slice(..).map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, std::sync::atomic::Ordering::Release));
@@ -1263,7 +1478,7 @@ impl DenseGrid {
       for r in 0..rows {
         enc.copy_buffer_to_buffer(&self.bufs[self.cur], (first + (r * row_words) as u64) * 4, &staging, (r * gw * b * 4) as u64, (gw * b * 4) as u64);
       }
-      ctx.queue.submit(Some(enc.finish()));
+      ctx.submit(Some(enc.finish()));
       let slice = staging.slice(..);
       if !ctx.map_read(&slice) {
         // (zeros on a lost device, as `GpuContext::read_u32` reads)
@@ -1345,5 +1560,79 @@ mod tests {
       }
       assert!(census.is_some(), "a live soup");
     }
+  }
+
+  /// Epochs submitted ahead of their records step the grid as epochs read one by one do: the
+  /// same cells and counts after every epoch, whatever the epochs' lengths and with plain steps
+  /// between them, while the box that holds the cells for certain holds them; and once the last
+  /// record is read, the same box and activity. The exact box, asked for from the tenth epoch on,
+  /// comes with the record of the epoch ahead.
+  #[test]
+  fn epochs_ahead_step_as_epochs_read_one_by_one() {
+    let Ok(ctx) = GpuContext::new() else {
+      eprintln!("no GPU, skipping");
+      return;
+    };
+    let rule = Rule::named("B3/S23").unwrap();
+    let k = DenseKernels::new(&ctx, &rule).unwrap();
+    let kk = k.k_of(0);
+    // a soup in the middle, its gliders a long way from the edge for the run
+    let (w, h) = (1024u64, 896u64);
+    let mut g = Grid::new(w as usize, h as usize);
+    let mut s = 91u32;
+    for y in 320..576 {
+      for x in 384..640 {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        g.cells[y * w as usize + x] = s.is_multiple_of(3) as u8;
+      }
+    }
+    let (x0, y0) = (-300, 70);
+    let mut one = DenseGrid::new(&ctx, &k, w, h, x0, y0, Some(&g)).unwrap();
+    let mut ahead = DenseGrid::new(&ctx, &k, w, h, x0, y0, Some(&g)).unwrap();
+    let all = Rect::new(x0, y0, w, h);
+    let (mut a, mut b) = (vec![0u8; (w * h) as usize], vec![0u8; (w * h) as usize]);
+    let (mut stepped_one, mut stepped_ahead) = (0u64, 0u64);
+    let mut gen = 0u64;
+    for epoch in 0..30u64 {
+      let gens = kk * [1, 2, 4, 3, 1, 8][epoch as usize % 6];
+      one.step(&ctx, &k, gens, gen, true);
+      one.refresh(&ctx, &k);
+      stepped_one += one.epoch_stepped;
+      if epoch % 7 == 6 {
+        // a step whose record is read at once, after epochs ahead
+        ahead.step(&ctx, &k, gens, gen, true);
+        ahead.refresh(&ctx, &k);
+        stepped_ahead += ahead.epoch_stepped;
+      } else {
+        ahead.step_ahead(&ctx, &k, gens, gen);
+        assert!(ahead.has_ahead(), "epoch {epoch}: its record is read later");
+      }
+      gen += gens;
+      if epoch >= 10 {
+        let asked = ahead.known_box();
+        if epoch >= 11 && epoch % 7 != 6 {
+          assert_eq!(asked, None, "epoch {epoch}: the box of an epoch ahead is not known without a wait");
+          assert_eq!(ahead.box_ahead(&ctx), Some(one.census(&ctx, &k).bbox), "epoch {epoch} (generation {gen}): the box with the record of the epoch ahead");
+        }
+      }
+      let (c1, c2) = (one.census(&ctx, &k), ahead.census(&ctx, &k));
+      assert_eq!(c2, c1, "epoch {epoch} (generation {gen}): the census");
+      let (bb, live) = (c1.bbox.expect("a live soup"), ahead.live_box().expect("cells may be live"));
+      assert!(live.0 <= bb.0 && live.1 <= bb.1 && live.2 >= bb.2 && live.3 >= bb.3, "epoch {epoch}: the box ahead {live:?} holds the cells {bb:?}");
+      if epoch % 5 == 4 {
+        one.read_rect(&ctx, all, &mut a);
+        ahead.read_rect(&ctx, all, &mut b);
+        assert!(a == b, "epoch {epoch} (generation {gen}): the cells");
+      }
+    }
+    ahead.settle(&ctx, 0);
+    stepped_ahead += ahead.take_stepped();
+    assert!(!ahead.has_ahead());
+    assert_eq!(ahead.exact, Some(one.census(&ctx, &k).bbox), "the box read with the last record");
+    assert_eq!(ahead.live_box(), one.live_box(), "the box once the last record is read");
+    assert_eq!(ahead.activity, one.activity, "the activity of the last epoch");
+    assert_eq!(stepped_ahead, stepped_one, "the tiles stepped");
   }
 }

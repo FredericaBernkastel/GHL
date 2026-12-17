@@ -498,7 +498,7 @@ impl Memo {
       pass.set_bind_group(0, &bg2, &[]);
       pass.dispatch_workgroups(gx, gy, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let ids = ctx.read_u32(&ib, 0, n);
     if ids.iter().any(|&i| i == 0xFFFF_FFFE) {
       return Err(Error::table_full("nodes"));
@@ -535,7 +535,7 @@ impl Memo {
       pass.set_bind_group(0, &bg2, &[]);
       pass.dispatch_workgroups(gx, gy, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let ids = ctx.read_u32(&ib, 0, n);
     if ids.iter().any(|&i| i == 0xFFFF_FFFE) {
       return Err(Error::table_full("tiles"));
@@ -563,7 +563,7 @@ impl Memo {
       pass.set_bind_group(0, &bg, &[]);
       pass.dispatch_workgroups(gx, gy, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
   }
 
   /// Upload host nodes (and everything below them) that the GPU does not have yet; the GPU IDs
@@ -691,7 +691,7 @@ impl Memo {
       let (shard, local) = ((s as u64 / per) as usize, s as u64 % per);
       enc.copy_buffer_to_buffer(&self.nodes[shard], local * ENTRY * 4, &staging, i as u64 * ENTRY * 4, ENTRY * 4);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let v = ctx.read_u32(&staging, 0, n * ENTRY);
     v.chunks(8).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]).collect()
   }
@@ -756,7 +756,7 @@ pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, Vec<(u64, f64)>)>
       pass.set_bind_group(0, &bg2, &[]);
       pass.dispatch_workgroups(gx, gy, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
   });
   m.node_count += n;
   // probe rate: the same keys found again (a second claim pass finds every key committed)
@@ -770,7 +770,7 @@ pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, Vec<(u64, f64)>)>
         pass.dispatch_workgroups(gx, gy, 1);
       }
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
   });
   let r_p = 4.0 * n as f64 / t_probe;
   let r_i = n as f64 / t_insert;

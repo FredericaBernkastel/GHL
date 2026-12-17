@@ -1,0 +1,174 @@
+{
+ "kind": "gpu-ahead",
+ "command": [
+  "C:/Users/bernkastel/AppData/Local/Temp/claude/s/840611489181/scratchpad/gpu_ahead_batch.py",
+  "C:/git/rust/hutton32-gpu/research/logs/2026-12-17/gpu-ahead"
+ ],
+ "settings": {
+  "old": "HEAD 5947b0b with the ABSEC probe (patch_absec.py)",
+  "new": "the same with the ghl diff of epochs ahead and reads waiting for their own submission",
+  "pattern": "32x32 movie.mc, 2560x1440, one cell a pixel",
+  "runs": "10 s measured each, settle at most 5 s, interleaved, order flipped every round"
+ },
+ "time": {
+  "unix": 1797516896.085,
+  "local": "2026-12-17T20:14:56+06:00",
+  "utc": "2026-12-17T14:14:56+00:00"
+ },
+ "source": {
+  "commit": "5947b0bdac23fbca11e56e2eb93811cc3ae0cc77",
+  "branch": "master",
+  "commit_time": "2026-12-17T20:05:02+06:00",
+  "commit_subject": "ui: the console as the spec draws it, lamps lit at the display's peak, and visuals that fill their panels",
+  "commit_tree": "393ea62bf847af7497efc8812e97c44584e7b0d7",
+  "changed_files": 12,
+  "untracked_files": 0,
+  "dirty": true,
+  "working_tree": "d5b4a6852e467e0158f782aa511411b169683628",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ghl/src/gpu/brute.rs",
+   "ghl/src/gpu/calibrate.rs",
+   "ghl/src/gpu/context.rs",
+   "ghl/src/gpu/frames.rs",
+   "ghl/src/gpu/memo.rs",
+   "ghl/src/gpu/miss.rs",
+   "ghl/src/gpu/mod.rs",
+   "ghl/src/gpu/shard.rs",
+   "ghl/src/gpu/sweep.rs",
+   "ghl/src/race.rs",
+   "ghl/src/universe.rs",
+   "implementation.md"
+  ]
+ },
+ "programs": {
+  "old": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\840611489181\\scratchpad\\bin\\ghl-ui-old.exe",
+   "bytes": 22614528,
+   "modified": "2026-12-17T20:13:19+06:00",
+   "sha256": "f43bd8083f302c1facc47e2e818d517cefd04921ba49d3c0c534e1c599068609"
+  },
+  "new": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\840611489181\\scratchpad\\bin\\ghl-ui-new.exe",
+   "bytes": 22628864,
+   "modified": "2026-12-17T20:14:23+06:00",
+   "sha256": "aefd8f10568c0fc2c80054825d60152e13027ff946f2bcddc28bb0947b4c9c81"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 865
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "1",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

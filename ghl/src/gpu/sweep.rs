@@ -279,7 +279,7 @@ impl IdGrid {
     let (flags, _, _) = block_flags(ids, self.nx as usize, self.ny as usize, self.empty);
     ctx.write(&self.act, 0, &flags);
     ctx.write(&self.tick, 0, &[1]);
-    ctx.queue.submit(None);
+    ctx.submit(None);
   }
 
   /// Zero the sweep's counters (inside a pass).
@@ -336,7 +336,7 @@ impl IdGrid {
       let (gx, gy) = ctx.grid64(self.nx as u64 * self.ny as u64);
       pass.dispatch_workgroups(gx, gy, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let c = ctx.read_u32(&self.counters, 0, 2);
     let per = ((self.nx as u64 + 1) * (self.ny as u64 + 1) + self.nx as u64 * self.ny as u64) / 2;
     let b = Burst { sweeps: n, windows: per * n as u64, misses: c[0] as u64, ring: c[1] as u64 };
@@ -361,7 +361,7 @@ impl IdGrid {
       let (gx, gy) = ctx.grid64(self.nx as u64 * self.ny as u64);
       pass.dispatch_workgroups(gx, gy, 1);
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     ctx.read_u32(&self.counters, 1, 1)[0] as u64
   }
 
@@ -371,7 +371,7 @@ impl IdGrid {
     enc.copy_buffer_to_buffer(&self.snap, 0, &self.a, 0, self.nx as u64 * self.ny as u64 * 4);
     enc.copy_buffer_to_buffer(&self.act_snap, 0, &self.act, 0, self.bw as u64 * self.bh as u64 * 4);
     enc.copy_buffer_to_buffer(&self.tick_snap, 0, &self.tick, 0, 16);
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
   }
 
   pub fn read_a(&self, ctx: &GpuContext) -> Vec<u32> {
@@ -379,7 +379,7 @@ impl IdGrid {
   }
   pub fn write_a(&self, ctx: &GpuContext, ids: &[u32]) {
     ctx.write(&self.a, 0, ids);
-    ctx.queue.submit(None);
+    ctx.submit(None);
   }
 
   /// The burst on the host (Stage 2's learning): the snapshot's IDs to host IDs, `n` sweeps of the

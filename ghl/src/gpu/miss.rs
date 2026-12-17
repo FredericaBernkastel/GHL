@@ -773,7 +773,7 @@ impl MissPath {
         }
       }
     }
-    ctx.queue.submit(Some(enc.finish()));
+    ctx.submit(Some(enc.finish()));
     let c = ctx.read_u32(&self.arena, 0, COUNTS as u64);
     let mut out = MissBurst { dispatches, unresolved: c[C_UNRESOLVED as usize] as u64, ..Default::default() };
     // per level, also after an overflow: the entries a burst committed stay in the tables

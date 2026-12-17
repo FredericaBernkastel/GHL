@@ -1,0 +1,9 @@
+tag	name	round	t0	t1	seconds	gens_s_median	gens_s_mean	frames_s	holders	bad
+old-0	old	0	1797521517.5	1797521533.9	10	70624	72010	490.5	shared-tile kernel	
+new-0	new	0	1797521536.9	1797521553.4	10	94056	96429	483.0	shared-tile kernel	
+new-1	new	1	1797521556.4	1797521572.7	10	93720	96917	479.0	shared-tile kernel	
+old-1	old	1	1797521575.7	1797521592.0	10	71728	73291	490.0	shared-tile kernel	
+old-2	old	2	1797521595.0	1797521611.5	10	72504	73538	491.0	shared-tile kernel	
+new-2	new	2	1797521614.5	1797521630.8	10	91760	95157	483.5	shared-tile kernel	
+new-3	new	3	1797521633.8	1797521650.3	10	94280	96400	478.5	shared-tile kernel	
+old-3	old	3	1797521653.3	1797521669.8	10	72416	74104	490.0	shared-tile kernel	

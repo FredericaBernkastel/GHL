@@ -324,6 +324,14 @@ impl GpuCore {
     self.horizon = generations;
   }
   /// The dense grid has grown beyond what a run of strides keeps on the GPU ([`STRIDE_WORDS`]).
+  /// What an epoch ahead of 2^k generations takes, entry `k`, where epochs ahead ran within the
+  /// last quarter of a second ([`DenseGrid::ahead_times`]).
+  pub(crate) fn ahead_times(&self) -> Option<[f64; 64]> {
+    match &self.state {
+      State::Dense(d) if self.lent.is_none() => d.ahead_times().copied(),
+      _ => None,
+    }
+  }
   pub(crate) fn outgrown(&self) -> bool {
     match &self.state {
       State::Dense(d) => self.horizon > 0 && d.ww as u64 * d.h as u64 * d.b as u64 > STRIDE_WORDS,
@@ -413,11 +421,13 @@ impl GpuCore {
     self.lent = None;
   }
   /// One epoch of the active tiles on the dense grid the GPU holds, with nobody racing it: the
-  /// generations run, the cell-updates they stand for and the time.
-  pub(crate) fn dense_epoch_alone(&mut self, left: u64, gen0: u64) -> Result<(u64, f64, Duration)> {
+  /// generations run, the cell-updates they stand for and the time. With `ahead`, the epoch's
+  /// record is read by the next call where it can be ([`DenseGrid::step_ahead`]): the call waits
+  /// for the epoch before, the GPU stepping this one meanwhile.
+  pub(crate) fn dense_epoch_alone(&mut self, left: u64, gen0: u64, ahead: bool) -> Result<(u64, f64, Duration)> {
     self.ctx.check()?;
     let w = self.ctx.watch();
-    let out = self.dense_advance(left, gen0, None).map(|r| {
+    let out = self.dense_advance(left, gen0, None, ahead).map(|r| {
       let (ran, b0, b1, wall) = r.expect("an epoch without a cancel");
       let area = b0.or(b1).map(|b| ((b.2 - b.0) * (b.3 - b.1)) as f64).unwrap_or(0.0);
       (ran, area * ran as f64, wall)
@@ -572,8 +582,13 @@ impl GpuCore {
   ///
   /// With `cancel`, the epoch is waited for by polling, and `Ok(None)` comes back as soon as the
   /// flag is set: the grid then holds no state any more (an epoch may still run on the GPU).
+  ///
+  /// With `ahead` (and no `cancel`), an epoch of whole dispatches of an active-tile variant that is
+  /// not a trial is submitted before the record of the epoch before it is read
+  /// ([`DenseGrid::step_ahead`]). The time it reports is the wait for that record, about what the
+  /// epoch before took on the GPU: no variant's pace is measured by it.
   #[allow(clippy::type_complexity)]
-  fn dense_advance(&mut self, left: u64, gen0: u64, cancel: Option<&std::sync::atomic::AtomicBool>) -> Result<Option<(u64, Option<(i64, i64, i64, i64)>, Option<(i64, i64, i64, i64)>, Duration)>> {
+  fn dense_advance(&mut self, left: u64, gen0: u64, cancel: Option<&std::sync::atomic::AtomicBool>, ahead: bool) -> Result<Option<(u64, Option<(i64, i64, i64, i64)>, Option<(i64, i64, i64, i64)>, Duration)>> {
     let _for = crate::link::purpose(crate::link::Purpose::Steps);
     let nvar = self.kernels.variants();
     let plain = nvar - 1;
@@ -608,6 +623,11 @@ impl GpuCore {
     // is only when it comes within 512 cells of the edge: a larger grid is an allocation (about
     // 6 ms for 10^8 cells of five planes), a shorter epoch a read-back.
     let grow_at = if self.expanding { gens } else { gens.min(self.tuning.grow_at) };
+    if d.has_ahead() && d.margin() <= grow_at.max(gens) as i64 {
+      // (the box of an epoch ahead is wider by its generations than the cells can be: its record
+      // tells whether the grid has to grow, or the epoch to be shorter)
+      d.settle(&self.ctx, 0);
+    }
     if d.margin() <= grow_at as i64 {
       let side = |a: i64, b: i64| (b - a).max(1) as u64;
       let (bw, bh) = d.live_box().map(|b| (side(b.0, b.2), side(b.1, b.3))).unwrap_or((64, 64));
@@ -630,17 +650,39 @@ impl GpuCore {
         gens -= gens % kk;
       }
     }
-    let bbox0 = d.live_box();
     let t = Instant::now();
+    if ahead && cancel.is_none() && !trial && variant < plain && gens >= kk && gens % kk == 0 {
+      d.step_ahead(&self.ctx, &self.kernels, gens, gen0);
+      let wall = t.elapsed();
+      self.dispatches += d.last_dispatches;
+      self.tiles_stepped += d.take_stepped();
+      self.last_epoch = Some((gens, gen0 + gens, wall));
+      if crate::trace::gpu_printing() {
+        crate::trace::gpu_line(format!("gpu: {gens} generations ahead, last region {:?} of {}x{} tiles: submitted, and the record of the epoch before read, in {:.3} ms; {:?}", d.region(), d.ntx, d.nty, wall.as_secs_f64() * 1e3, d.activity));
+      }
+      // (what the record read says: the epoch before this one, whose box counts the cells this
+      // one updated better than the box that holds them for certain)
+      self.expanding = d.spreading;
+      let measured = d.measured_box();
+      self.last_active = measured.map(|b| ((b.2 - b.0) * (b.3 - b.1)) as f64).unwrap_or(0.0);
+      self.changed_share = d.activity.tiles.map_or(0.0, |(a, b, c, e)| d.activity.changed as f64 / (((c - a) * (e - b)) as f64).max(1.0));
+      self.since_trial += 1;
+      self.adapt_epoch(wall);
+      return Ok(Some((gens, measured, measured, wall)));
+    }
+    let bbox0 = d.live_box();
     d.step(&self.ctx, &self.kernels, gens, gen0, true);
     if let Some(c) = cancel {
       // a duel's side: the run may be over elsewhere before this epoch is
+      // (by the fence as well as by the callback, which a failed surface configuration on a
+      // shared device drops: `context::map_state`)
       let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
       let flag = done.clone();
       self.ctx.queue.on_submitted_work_done(move || flag.store(true, std::sync::atomic::Ordering::Release));
+      let stepped = self.ctx.last_submission();
       loop {
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
-        if done.load(std::sync::atomic::Ordering::Acquire) {
+        if done.load(std::sync::atomic::Ordering::Acquire) || stepped.as_ref().is_some_and(|i| self.ctx.finished(i)) {
           break;
         }
         if c.load(std::sync::atomic::Ordering::Relaxed) {
@@ -653,7 +695,8 @@ impl GpuCore {
     let t1 = Instant::now();
     d.refresh(&self.ctx, &self.kernels);
     self.dispatches += d.last_dispatches;
-    self.tiles_stepped += d.epoch_stepped;
+    // (and those of epochs ahead whose records the step read)
+    self.tiles_stepped += d.epoch_stepped + d.take_stepped();
     self.last_epoch = Some((gens, gen0 + gens, t.elapsed()));
     // (lines an epoch: printed, not recorded, as there are hundreds a second)
     if crate::trace::gpu_printing() {
@@ -793,7 +836,7 @@ impl GpuCore {
       if cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Ok(false);
       }
-      match self.dense_advance(gens - done, gen0 + done, Some(cancel))? {
+      match self.dense_advance(gens - done, gen0 + done, Some(cancel), false)? {
         Some((r, _, _, _)) => {
           done += r;
           ran.store(done, std::sync::atomic::Ordering::SeqCst);
@@ -1035,7 +1078,8 @@ impl GpuCore {
     self.ctx.quietly(None, || match &self.state {
       // (known without a read where the last epoch read it with its record: a front end that asks at
       // every frame makes the epochs do so)
-      State::Dense(d) => d.known_box().unwrap_or_else(|| d.census(&self.ctx, &self.kernels).bbox).map(|(a, b, c, e)| Rect::from_corners(a, b, c, e)),
+      // (known, or carried by the record of the epoch ahead, which is waited for; else a census)
+      State::Dense(d) => d.known_box().or_else(|| d.box_ahead(&self.ctx)).unwrap_or_else(|| d.census(&self.ctx, &self.kernels).bbox).map(|(a, b, c, e)| Rect::from_corners(a, b, c, e)),
       State::Sharded(s) => s.last.bbox.map(|(a, b, c, e)| Rect::from_corners(a, b, c, e)),
       State::Ids(_) => {
         let mut e = Engine::new(&self.rule, self.a as usize, 1);
@@ -1639,7 +1683,7 @@ impl Core {
     let active = shared && matches!(g.state, State::Dense(_));
     let (bbox0, bbox1, wall) = match &mut g.state {
       State::Dense(_) if active => {
-        let (ran, b0, b1, wall) = g.dense_advance(left, gen0, None)?.expect("an epoch without a cancel");
+        let (ran, b0, b1, wall) = g.dense_advance(left, gen0, None, false)?.expect("an epoch without a cancel");
         gens = ran;
         (b0, b1, wall)
       }

@@ -1,0 +1,17 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ABSEC	0	495	74192	shared-tile kernel
+ABSEC	1	486	76152	shared-tile kernel
+ABSEC	2	497	66960	shared-tile kernel
+ABSEC	3	488	69968	shared-tile kernel
+ABSEC	4	494	69184	shared-tile kernel
+ABSEC	5	478	70160	shared-tile kernel
+ABSEC	6	494	73728	shared-tile kernel
+ABSEC	7	491	78832	shared-tile kernel
+ABSEC	8	491	75008	shared-tile kernel
+ABSEC	9	486	79888	shared-tile kernel
+sections (median/p99/longest ms): lock 0.356/0.811/1.171 upload 0.337/0.693/1.166 compute 0.015/0.050/0.214 draw 0.104/0.257/0.714 submit 0.481/0.862/1.398 after 0.003/0.012/0.146 poll 0.002/0.128/0.592 lock's wait 0.000/0.000/0.017 texture's wait 0.069/1.246/2.882; on the GPU (median/p99 ms): gather 0.052/0.054 light 0.193/0.374 egui 0.117/0.315 last 0.055/0.254
+the longest gap, 5.101 ms, 0.121 s into the measured stretch: before its work 0.010, lock 0.196 (its wait 0.000), upload 0.305, compute 0.012, draw 0.122, texture's wait 2.677, submit 0.524, after 0.003, poll 0.065, the rest 1.188
+ghl-ui: the window lost the focus

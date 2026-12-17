@@ -814,7 +814,9 @@ fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source
         ran
       }
       #[cfg(feature = "gpu")]
-      Eng::Gpu(g) => match g.dense_epoch_alone(left, at) {
+      // (a challenger's epochs are read one by one: its generations are what it ran when the
+      // universe judges it)
+      Eng::Gpu(g) => match g.dense_epoch_alone(left, at, false) {
         Ok((ran, _, _)) => {
           if g.outgrown() {
             // its grid has no room for another run: what it ran counts, and the universe judges
@@ -3192,13 +3194,42 @@ impl Core {
         }
       }
       let on_gpu = king == EngineKind::GpuSharedTile;
+      // On the GPU with epochs ahead, a stride returns when the epoch before it is done, and its
+      // time says nothing of its own length (taken for it, the pace climbed a length too far and
+      // fell back two, and frames waited for epochs of 5 ms on the queue: 2026-12-17). The length
+      // follows what the epochs of each length take instead ([`GpuCore::ahead_times`]), aiming
+      // at a share of the budget (`Budget::gpu_ahead`), which is also what a frame drawn on the
+      // same queue waits for. An epoch costs a fixed time and its generations, t(k) = L + c 2^k,
+      // so the next length's time follows from two, t(k+1) = 3 t(k) - 2 t(k-1) (from one, at most
+      // twice it), and is taken where that fits; a length that took half as long again as the
+      // aim is left. (By the generations a second instead, the fixed time of the shortest
+      // strides held the pace at 16 generations: 46,000 generations a second.)
+      #[cfg(feature = "gpu")]
+      let ahead = if on_gpu { self.gpu.as_ref().and_then(|g| g.ahead_times()) } else { None };
+      #[cfg(not(feature = "gpu"))]
+      let ahead: Option<[f64; 64]> = None;
+      if let Some(t) = &ahead {
+        let aim = budget.as_secs_f64() * tb.gpu_ahead;
+        let k = self.race.pace_k.clamp(gpu_pace, max_pace) as usize;
+        let (here, down) = (t[k.min(63)], if k > 0 { t[k - 1] } else { 0.0 });
+        let next = if down > 0.0 { 3.0 * here - 2.0 * down } else { 2.0 * here };
+        self.race.pace_k = if here <= 0.0 {
+          k as u32
+        } else if here > 1.5 * aim && k as u32 > gpu_pace {
+          k as u32 - 1
+        } else if next <= aim && (k as u32) < max_pace {
+          k as u32 + 1
+        } else {
+          k as u32
+        };
+      }
       let pace = self.race.pace_k.min(max_pace).max(if on_gpu { gpu_pace } else { 0 });
       let k = fill.unwrap_or(pace).min(log2_floor(left));
       // (an alternating rule: a linear king stands on even generations between its strides,
       // where the recursion can take its state [3])
       let k = if self.needs_parity_step() { 0 } else { k };
       // (a stride one length shorter, once: what a stride on the GPU costs whatever its length)
-      let learn = std::mem::take(&mut self.race.shorter) && fill.is_none() && on_gpu && k > 0 && k == pace;
+      let learn = std::mem::take(&mut self.race.shorter) && fill.is_none() && on_gpu && ahead.is_none() && k > 0 && k == pace;
       let k = if learn { k - 1 } else { k };
       // a single generation runs to its end: a universe too large for the budget still advances
       if k > 0 {
@@ -3254,7 +3285,11 @@ impl Core {
       }
       let per = dt.as_secs_f64() / r.generations as f64;
       self.race.pace_gen = if self.race.pace_gen > 0.0 { 0.5 * (self.race.pace_gen + per) } else { per };
-      if fill.is_none() {
+      // (with epochs ahead, what the next stride takes is what its epochs took)
+      #[cfg(feature = "gpu")]
+      let ahead = if on_gpu { self.gpu.as_ref().and_then(|g| g.ahead_times()) } else { None };
+      let per = ahead.as_ref().map(|t| t[(k as usize).min(63)]).filter(|&s| s > 0.0).map_or(per, |s| s / (1u64 << k) as f64);
+      if fill.is_none() && ahead.is_none() {
         self.pace_seen(k, &r, gens);
         // (a stride with a dispatch's latency in it is as well twice as long)
         let (grow, shrink) = if on_gpu { tb.stride_band_gpu } else { tb.stride_band };

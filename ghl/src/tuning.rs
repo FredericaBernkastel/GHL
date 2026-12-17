@@ -136,11 +136,15 @@ pub struct Budget {
   /// the shortest stride on the GPU, log2: 4 (a stride has a dispatch's latency in it whatever
   /// its length); the second is unused (the recursion's shortest step is 2^6, a constant)
   pub min_pace_log2: (u32, u32),
+  /// on the GPU with epochs ahead (each submitted before the record of the one before it is
+  /// read), the share of the budget a stride's epoch takes on the GPU: 0.25. A frame drawn on the
+  /// same queue waits for the epoch on its way, up to that long.
+  pub gpu_ahead: f64,
 }
 
 impl Default for Budget {
   fn default() -> Self {
-    Budget { stride_band: (0.3, 0.75), stride_band_gpu: (0.45, 0.8), fill: 0.9, max_pace_log2: 30, min_pace_log2: (4, 6) }
+    Budget { stride_band: (0.3, 0.75), stride_band_gpu: (0.45, 0.8), fill: 0.9, max_pace_log2: 30, min_pace_log2: (4, 6), gpu_ahead: 0.25 }
   }
 }
 
@@ -425,7 +429,7 @@ impl Tuning {
     }
     let b = &self.budget;
     let band = |x: (f64, f64)| share(x.0) && share(x.1) && x.0 < x.1;
-    if !band(b.stride_band) || !band(b.stride_band_gpu) || !share(b.fill) || b.max_pace_log2 > 62 {
+    if !band(b.stride_band) || !band(b.stride_band_gpu) || !share(b.fill) || !share(b.gpu_ahead) || b.max_pace_log2 > 62 {
       return bad("budget: stride bands within (0, 1] and in order, fill within (0, 1], max_pace_log2 <= 62");
     }
     let t = &self.trials;

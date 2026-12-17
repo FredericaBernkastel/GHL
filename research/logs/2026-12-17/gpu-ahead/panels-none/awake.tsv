@@ -1,0 +1,25 @@
+1797516899.343	2026-12-17 20:14:59	note	keeper started: execution state set, power requests held: display, system, execution; display state not told
+1797516899.854	2026-12-17 20:14:59	bad	the display is off
+1797516899.854	2026-12-17 20:14:59	note	the display is on (was off)
+1797516959.969	2026-12-17 20:15:59	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517000.125	2026-12-17 20:16:40	note	injected input is counted again
+1797517080.508	2026-12-17 20:18:00	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517120.833	2026-12-17 20:18:40	note	injected input is counted again
+1797517140.992	2026-12-17 20:19:00	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517181.252	2026-12-17 20:19:41	note	injected input is counted again
+1797517261.823	2026-12-17 20:21:01	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517302.103	2026-12-17 20:21:42	note	injected input is counted again
+1797517362.430	2026-12-17 20:22:42	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517402.618	2026-12-17 20:23:22	note	injected input is counted again
+1797517442.790	2026-12-17 20:24:02	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517483.058	2026-12-17 20:24:43	note	injected input is counted again
+1797517563.799	2026-12-17 20:26:03	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517603.994	2026-12-17 20:26:43	note	injected input is counted again
+1797517664.301	2026-12-17 20:27:44	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517704.633	2026-12-17 20:28:24	note	injected input is counted again
+1797517785.200	2026-12-17 20:29:45	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517825.465	2026-12-17 20:30:25	note	injected input is counted again
+1797517906.135	2026-12-17 20:31:46	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797517946.258	2026-12-17 20:32:26	note	injected input is counted again
+1797517966.415	2026-12-17 20:32:46	note	injected input is not counted (in front: 'GHL (Not Responding)', of higher integrity?): the power requests alone keep the display on
+1797518006.680	2026-12-17 20:33:26	note	injected input is counted again

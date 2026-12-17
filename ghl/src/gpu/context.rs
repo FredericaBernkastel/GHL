@@ -44,7 +44,7 @@ fn probe(device: &wgpu::Device, lost: &AtomicBool) -> bool {
   let done = Arc::new(AtomicU8::new(0));
   let flag = done.clone();
   b.slice(..).map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, Ordering::Release));
-  if mapped(device, &done) {
+  if mapped(device, &done, &b.slice(..), None) {
     b.unmap();
     return false;
   }
@@ -52,15 +52,44 @@ fn probe(device: &wgpu::Device, lost: &AtomicBool) -> bool {
   true
 }
 
+/// The state of a mapping of `slice` whose callback sets `done`: 0 while it waits, 1 mapped, 2
+/// failed; and 1 where the buffer is mapped though the callback never came. wgpu-core 30 drops
+/// the callbacks of the mappings that a failed surface configuration completed
+/// (`Device::configure_surface` collects them while it waits for the queue, and returns its error
+/// before it fires them): on a device shared with a front end whose surface is configured while
+/// the library's work is on the queue, a read would wait for a callback that never comes. (In the
+/// window, with an epoch's record always on its way, most runs whose start configured the surface
+/// again waited a minute and gave the GPU up as lost, 2026-12-17.) A view of a mapping still
+/// waiting is refused, and costs nothing else.
+pub(crate) fn map_state(done: &AtomicU8, slice: &wgpu::BufferSlice<'_>) -> u8 {
+  match done.load(Ordering::Acquire) {
+    0 if slice.get_mapped_range().is_ok() => 1,
+    s => s,
+  }
+}
+
+std::thread_local! {
+  /// The last submission this thread made through [`GpuContext::submit`].
+  static LAST: std::cell::RefCell<Option<wgpu::SubmissionIndex>> = const { std::cell::RefCell::new(None) };
+}
+
 /// Wait for a mapping whose callback sets `done` (1 mapped, 2 failed): whether it was mapped.
-/// The callback is not always run by the poll that saw the GPU finish: another thread polling the
-/// same device may be running it, so the flag is waited for, not taken as it is when the poll
-/// returns. A lost device fails its mappings; one that never answers (a minute) counts as lost.
-fn mapped(device: &wgpu::Device, done: &AtomicU8) -> bool {
-  let _ = device.poll(wgpu::PollType::wait_indefinitely());
+///
+/// The wait is for submission `after` (this thread's last one where it is `None`), never for the
+/// queue as a whole: a device shared with a front end has the front end's frames on the same
+/// queue, and a read waiting for everything submitted would wait for a frame submitted after the
+/// copy it reads (the likeliest cause of whole runs a third of a millisecond slower a stride in the
+/// window, 2026-12-17). The callback is not always run by the poll that saw the GPU finish:
+/// another thread polling the same device may be running it, so the flag is waited for, not taken
+/// as it is when the poll returns. A lost device fails its mappings; one that never answers (a
+/// minute) counts as lost.
+fn mapped(device: &wgpu::Device, done: &AtomicU8, slice: &wgpu::BufferSlice<'_>, after: Option<wgpu::SubmissionIndex>) -> bool {
+  if let Some(i) = after.or_else(|| LAST.with(|l| l.borrow().clone())) {
+    let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: None });
+  }
   let t = Instant::now();
   loop {
-    match done.load(Ordering::Acquire) {
+    match map_state(done, slice) {
       1 => return true,
       2 => return false,
       _ if t.elapsed().as_secs() >= 60 => return false,
@@ -319,12 +348,55 @@ impl GpuContext {
     let done = Arc::new(AtomicU8::new(0));
     let flag = done.clone();
     slice.map_async(wgpu::MapMode::Read, move |r| flag.store(if r.is_ok() { 1 } else { 2 }, Ordering::Release));
-    if mapped(&self.device, &done) {
+    if mapped(&self.device, &done, slice, None) {
       crate::link::received(slice.size());
       return true;
     }
     self.set_lost();
     false
+  }
+
+  /// Submit `commands` on the queue, and remember the submission as this thread's last: a read
+  /// that follows waits for it alone ([`GpuContext::map_read`]).
+  pub(crate) fn submit<I: IntoIterator<Item = wgpu::CommandBuffer>>(&self, commands: I) -> wgpu::SubmissionIndex {
+    let i = self.queue.submit(commands);
+    LAST.with(|l| *l.borrow_mut() = Some(i.clone()));
+    i
+  }
+
+  /// Wait for a mapping of `slice` started after submission `after`, whose callback sets `done`
+  /// (1 mapped, 2 failed): whether it was mapped. A failed mapping is a lost device, which the
+  /// context then knows.
+  pub(crate) fn wait_mapped(&self, done: &AtomicU8, slice: &wgpu::BufferSlice<'_>, after: wgpu::SubmissionIndex) -> bool {
+    if self.is_lost() {
+      return false;
+    }
+    if mapped(&self.device, done, slice, Some(after)) {
+      return true;
+    }
+    self.set_lost();
+    false
+  }
+
+  /// This thread's last submission ([`GpuContext::submit`]).
+  pub(crate) fn last_submission(&self) -> Option<wgpu::SubmissionIndex> {
+    LAST.with(|l| l.borrow().clone())
+  }
+
+  /// Whether the GPU has finished submission `i`, without waiting and without a callback (a
+  /// failed surface configuration drops wgpu's callbacks: [`map_state`]).
+  pub(crate) fn finished(&self, i: &wgpu::SubmissionIndex) -> bool {
+    self.device.poll(wgpu::PollType::Wait { submission_index: Some(i.clone()), timeout: Some(std::time::Duration::ZERO) }).is_ok()
+  }
+
+  /// Wait for this thread's last submission (everything submitted where it made none).
+  pub(crate) fn wait_mine(&self) {
+    match LAST.with(|l| l.borrow().clone()) {
+      Some(i) => {
+        let _ = self.device.poll(wgpu::PollType::Wait { submission_index: Some(i), timeout: None });
+      }
+      None => self.wait(),
+    }
   }
 
   /// The file of compiled kernels and what this context made of it; `None` where the backend
@@ -420,7 +492,7 @@ impl GpuContext {
       self.put(buf, (offset_words + off as u64) * 4, bytemuck::cast_slice(&data[off..end]));
       off = end;
       if data.len() > CHUNK {
-        self.queue.submit(None);
+        self.submit(None);
       }
     }
   }
@@ -441,7 +513,7 @@ impl GpuContext {
     let staging = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("staging"), size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let mut enc = self.device.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buf, offset_words * 4, &staging, 0, size);
-    self.queue.submit(Some(enc.finish()));
+    self.submit(Some(enc.finish()));
     let slice = staging.slice(..);
     if !self.map_read(&slice) {
       return vec![0; words as usize];
@@ -527,7 +599,7 @@ impl GpuContext {
   /// Run `f` (record and submit), wait, return seconds. Writes queued before are submitted before
   /// the clock starts: an upload is not GPU work.
   pub fn timed(&self, f: impl FnOnce()) -> f64 {
-    self.queue.submit(None);
+    self.submit(None);
     self.wait();
     let t = Instant::now();
     f();
@@ -538,5 +610,33 @@ impl GpuContext {
   /// Whether two contexts are the same device.
   pub fn same(&self, o: &GpuContext) -> bool {
     Arc::ptr_eq(&self.scope, &o.scope)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// A mapping whose callback never comes counts as mapped once the buffer is, as after a failed
+  /// surface configuration, which drops wgpu's callbacks ([`map_state`]): the read gets the words.
+  #[test]
+  fn a_mapping_without_its_callback_is_read() {
+    let Ok(ctx) = GpuContext::new() else {
+      eprintln!("no GPU, skipping");
+      return;
+    };
+    let src = ctx.storage_init("words", &[1, 2, 3, 4]);
+    let staging = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("read"), size: 16, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+    let mut enc = ctx.device.create_command_encoder(&Default::default());
+    enc.copy_buffer_to_buffer(&src, 0, &staging, 0, 16);
+    let i = ctx.submit(Some(enc.finish()));
+    // (the flag waited for is not the one the callback would set)
+    staging.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let never = AtomicU8::new(0);
+    let t = Instant::now();
+    assert!(ctx.wait_mapped(&never, &staging.slice(..), i), "mapped without its callback");
+    assert!(t.elapsed().as_secs() < 10, "read without waiting for the minute a lost device takes");
+    assert_eq!(ctx.take_mapped(&staging, &staging.slice(..)), Some(vec![1, 2, 3, 4]));
+    assert!(!ctx.is_lost());
   }
 }
