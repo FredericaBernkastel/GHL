@@ -7,6 +7,7 @@
   <a href="https://doi.org/10.5281/zenodo.24947676"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24947676.svg" alt="DOI"></a>
   <img alt="GitHub License" src="https://img.shields.io/github/license/FredericaBernkastel/GHL">
   <a href="tools/coverage/README.md"><img alt="Line coverage" src="tools/coverage/badge.svg"></a>
+  <a href="https://github.com/FredericaBernkastel/GHL/actions/workflows/all-targets.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/FredericaBernkastel/GHL/all-targets.yml?label=CI"></a>
 </div>
 
 ## Key features
@@ -67,9 +68,9 @@ Patterns and rules come from three git submodules, each pinned to a commit:
 |         | `ca-rule` | `ruletable2netlist` | `ghl` | `ui` |
 | ------- | --- | --- | --- | --- |
 | Windows | ✅ | ✅ | ✅ | 🛠️ |
-| Linux   | ⚠️ | ⚠️ | 🚧 | 🚧 |
-| Mac     | ⚠️ | ⚠️ | 🚧 | 🚧 |
-| Wasm    | ⚠️ | ⚠️ | 🚧 | 🚧 |
+| Linux   | ✅ | ✅ | 🚧 | 🚧 |
+| Mac     | ✅ | ✅ | 🚧 | 🚧 |
+| Wasm    | ✅ | ✅ | 🚧 | 🚧 |
 
 ## License
 
