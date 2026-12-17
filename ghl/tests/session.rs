@@ -180,6 +180,51 @@ fn a_look_that_waits_is_answered() {
   assert_eq!(a.0, f.generation);
 }
 
+/// An observer holds the recursion home only while it lives: a look through one made for it, as a
+/// panel takes every quarter of a second, leaves the recursion to fly again once it is dropped,
+/// and a clone counts as long as it is held.
+#[test]
+fn an_observer_holds_the_recursion_home_only_while_it_lives() {
+  // (Life without death: its edge never comes to rest, so the run never leaps to the end of the
+  // count, where nothing flies)
+  let rule = Rule::named("B3/S012345678").unwrap();
+  let g = soup(200, 200, 2, 35, 79);
+  let view = View::cells(0, 0, 200, 200);
+  let config = Config { regime: Some(Regime::HostRecursion), detect_cycles: false, ..Config::cpu() };
+  let s = Session::new(universe(&rule, &g, config), SessionConfig { view, speed: Speed::Max, frame_interval: Duration::from_millis(4), ..Default::default() });
+  // whether the recursion is seen in flight within `secs`
+  let flies = |secs: f64| {
+    let t = Instant::now();
+    while t.elapsed().as_secs_f64() < secs {
+      if s.read(|u| u.flying()) {
+        return true;
+      }
+      std::thread::sleep(Duration::from_millis(2));
+    }
+    false
+  };
+  let at = |s: &Session| (s.status().generation, s.status().end);
+  s.play();
+  assert!(flies(10.0), "the recursion flies while the session plays: {:?}", at(&s));
+  // a look through an observer made for it, dropped at once
+  let ids = s.read_when_home(|u| {
+    let o = u.observer();
+    let b = u.bounding_box().unwrap();
+    o.ids(b, 6).wait_timeout(Duration::from_secs(5)).expect("the ids, at once while the session waits").len()
+  });
+  assert!(ids > 0);
+  assert!(flies(10.0), "the recursion flies again after a look through an observer: {:?}", at(&s));
+  // one kept, and a clone of it: home while either lives
+  let o = s.read_when_home(|u| u.observer());
+  let kept = o.clone();
+  drop(o);
+  std::thread::sleep(Duration::from_millis(50));
+  assert!(!flies(0.5), "the recursion stays home while a clone of an observer lives");
+  drop(kept);
+  assert!(flies(10.0), "the recursion flies again once every observer is dropped: {:?}", at(&s));
+  s.pause();
+}
+
 /// A hook given to `on_frame` is called once for every frame the session publishes, by the time
 /// the session says it has settled.
 #[test]

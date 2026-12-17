@@ -650,10 +650,27 @@ impl Hub {
 
 /// The handle of a UI thread: `Clone + Send + Sync`; reading never blocks stepping and stepping
 /// never waits for it.
-#[derive(Clone)]
+///
+/// While any observer lives, the host's quadtree is kept current between strides for it to read:
+/// the recursion steps on the universe's thread and does not fly. Each one, clones too, counts
+/// until it is dropped, so a short-lived one (made for one look) holds the recursion home only
+/// while it is held.
 pub struct Observer {
   pub(crate) hub: Arc<Hub>,
   pub(crate) core: Weak<RwLock<Core>>,
+}
+
+impl Clone for Observer {
+  fn clone(&self) -> Observer {
+    self.hub.observers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    Observer { hub: self.hub.clone(), core: self.core.clone() }
+  }
+}
+
+impl Drop for Observer {
+  fn drop(&mut self) {
+    self.hub.observers.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+  }
 }
 
 impl Observer {
