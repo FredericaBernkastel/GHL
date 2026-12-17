@@ -15,7 +15,7 @@
 
 use std::{
   collections::HashMap,
-  sync::{mpsc, Arc, Mutex},
+  sync::{mpsc, Arc, Mutex, RwLock, RwLockWriteGuard},
 };
 
 use egui::{PaintCallbackInfo, Rect};
@@ -780,6 +780,35 @@ struct Last {
   now: f64,
 }
 
+/// The program's own submissions and presents to the device it shares with ghl, from any of its
+/// threads: each takes this shared, and a configuration of a window's surface takes it alone
+/// ([`hold_submits`]), as it takes ghl's (`ghl::GpuContext::hold_submits`). On Vulkan a
+/// configuration that wgpu takes waits for the whole device to be idle (`vkDeviceWaitIdle`, as
+/// wgpu-hal releases the old swapchain), during which no other thread may use the device's queue;
+/// wgpu-core only checks beforehand that the queue is empty. A window resized while the universe
+/// ran at full speed lost the device and brought the program down (2026-12-18), and an undocked
+/// panel's thread submits and presents to the same queue as the main window's.
+static SUBMITS: RwLock<()> = RwLock::new(());
+
+/// Submit `cmds` to `queue` ([`SUBMITS`]).
+pub fn submit<I: IntoIterator<Item = wgpu::CommandBuffer>>(queue: &wgpu::Queue, cmds: I) -> wgpu::SubmissionIndex {
+  let _shared = SUBMITS.read().unwrap_or_else(|e| e.into_inner());
+  queue.submit(cmds)
+}
+
+/// Present a window's frame ([`SUBMITS`]).
+pub fn present(queue: &wgpu::Queue, frame: wgpu::SurfaceTexture) {
+  let _shared = SUBMITS.read().unwrap_or_else(|e| e.into_inner());
+  queue.present(frame);
+}
+
+/// The program's own submissions and presents held off until this is dropped ([`SUBMITS`]): for a
+/// configuration of a window's surface. Not to be held on a thread that then submits.
+#[must_use = "the submissions are held only while this lives"]
+pub fn hold_submits() -> RwLockWriteGuard<'static, ()> {
+  SUBMITS.write().unwrap_or_else(|e| e.into_inner())
+}
+
 /// A buffer read back, once wgpu lets it be read. Its mapping's callback is not waited for: a
 /// configuration of the surface that wgpu refuses ("Failed to wait for GPU to come idle", where
 /// another thread submits meanwhile, as ghl's do) drops the callbacks of the mappings that came
@@ -1451,7 +1480,7 @@ impl Resources {
           wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
           wgpu::Extent3d { width: o.size.0.min(size.0), height: o.size.1.min(size.1), depth_or_array_layers: 1 },
         );
-        queue.submit([enc.finish()]);
+        submit(queue, [enc.finish()]);
         have = o.have;
       }
       let group = self.vis_bind(device, &tex);

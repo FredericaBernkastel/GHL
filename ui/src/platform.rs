@@ -31,7 +31,7 @@ use ghl_ui::{
   },
   compose::{
     chrome::{Chrome, Face, SlotPlace},
-    gpu::{Live, Resources},
+    gpu::{self, Live, Resources},
     post::{self, Post, PostParams},
   },
   files,
@@ -1043,6 +1043,20 @@ struct Gpu {
 /// apart, before the frame's loop takes it up again on its next turn.
 const CONFIGURE_TRIES: u32 = 50;
 
+/// The surface configured (its tries, [`Gpu::apply`]) with every submission to the device held off
+/// meanwhile: ghl's, from any of its threads (`ghl::GpuContext::hold_submits`), and the program's
+/// own (`gpu::hold_submits`). On Vulkan a configuration that wgpu takes waits for the whole device
+/// to be idle (`vkDeviceWaitIdle`, as wgpu-hal releases the old swapchain), which no other thread
+/// may submit or present during, and wgpu-core only checks beforehand that the queue is empty: a
+/// window resized while the universe ran at full speed configured the surface again and again with
+/// the engines submitting meanwhile, tries by the dozen, then the device lost and the program
+/// brought down (2026-12-18, 32x32 movie.mc). Held, a configuration is taken at its first try.
+fn configure_alone(gpu: &mut Gpu) -> bool {
+  let _ghl = ghl::GpuContext::hold_submits();
+  let _own = gpu::hold_submits();
+  gpu.apply()
+}
+
 impl Gpu {
   fn new(surface: wgpu::Surface<'static>, adapter: &wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue, size: PhysicalSize<u32>) -> Gpu {
     let caps = surface.get_capabilities(adapter);
@@ -1088,7 +1102,7 @@ impl Gpu {
     g
   }
 
-  /// The swapchain for HDR output on or off: on, HDR10 where the surface offers it (ten bits a
+  /// The swapchain for HDR output on or off, configured at the frame's next turn: on, HDR10 where the surface offers it (ten bits a
   /// primary, BT.2100's perceptual quantizer: measured, it presents in time more often than half
   /// floats, ui/spec.html Lessons), else scRGB; off, sRGB.
   fn configure(&mut self, hdr: bool) {
@@ -1101,20 +1115,23 @@ impl Gpu {
     self.config.color_space = space;
     self.float = format == post::SCENE;
     self.hdr = space != wgpu::SurfaceColorSpace::Srgb;
-    self.apply();
+    // (configured at the frame's next turn, [`configure_alone`])
+    self.configured = false;
   }
 
+  /// The surface's new size, configured at the frame's next turn ([`configure_alone`]).
   fn resize(&mut self, size: PhysicalSize<u32>) {
     self.config.width = size.width.max(1);
     self.config.height = size.height.max(1);
-    self.apply();
+    self.configured = false;
     self.post.resize(&self.device, [self.config.width, self.config.height]);
   }
 
   /// Configure the surface with `config`, trying again where wgpu refuses: it waits for the
   /// device to be idle first and refuses ("Failed to wait for GPU to come idle") if another
   /// thread submitted meanwhile, as the session's does when it makes the frames on this device.
-  /// A surface never configured makes wgpu panic when a frame is asked of it (batch 8,
+  /// Called with every submission held off ([`configure_alone`]). A surface never configured
+  /// makes wgpu panic when a frame is asked of it (batch 8,
   /// research/logs/2026-12-08/reclaim-keep), so `configured` says whether it took this one.
   fn apply(&mut self) -> bool {
     let mut why = None;
@@ -1250,7 +1267,7 @@ impl Gpu {
       wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) } },
       wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
     );
-    self.queue.submit([enc.finish()]);
+    gpu::submit(&self.queue, [enc.finish()]);
     buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
     let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
     let data = buf.slice(..).get_mapped_range().map_err(|e| format!("{e:?}"))?;
@@ -1844,7 +1861,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       gpu.renderer.callback_resources.insert(res);
     }
     let work_before = t_work.elapsed();
-    if !gpu.configured && !gpu.apply() {
+    if !gpu.configured && !configure_alone(&mut gpu) {
       // a surface that cannot be configured is a device that is gone
       failures += 1;
       if failures >= 3 {
@@ -1887,7 +1904,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     prof[3] = t_draw.elapsed().as_secs_f32() * 1e3;
     let t = Instant::now();
     cmds.push(enc.finish());
-    gpu.queue.submit(cmds);
+    gpu::submit(&gpu.queue, cmds);
     prof[4] = t.elapsed().as_secs_f32() * 1e3;
     let t = Instant::now();
     {
@@ -1911,7 +1928,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     prof[5] = t.elapsed().as_secs_f32() * 1e3;
     let work = work_before + t_draw.elapsed();
     let t_present = Instant::now();
-    gpu.queue.present(frame);
+    gpu::present(&gpu.queue, frame);
     let presenting = t_present.elapsed();
     let t = Instant::now();
     let _ = gpu.device.poll(wgpu::PollType::Poll);
@@ -2410,7 +2427,7 @@ fn panel_thread(
       res.upload(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp);
       gpu.renderer.callback_resources.insert(res);
     }
-    if !gpu.configured && !gpu.apply() {
+    if !gpu.configured && !configure_alone(&mut gpu) {
       std::thread::sleep(Duration::from_millis(5));
       continue;
     }
@@ -2426,8 +2443,8 @@ fn panel_thread(
     let view = frame.texture.create_view(&Default::default());
     gpu.draw(&mut enc, &view, &post);
     cmds.push(enc.finish());
-    gpu.queue.submit(cmds);
-    gpu.queue.present(frame);
+    gpu::submit(&gpu.queue, cmds);
+    gpu::present(&gpu.queue, frame);
     sh.panel_frames.fetch_add(1, Ordering::Relaxed);
     for id in gpu.to_free.drain(..) {
       gpu.renderer.free_texture(&id);
