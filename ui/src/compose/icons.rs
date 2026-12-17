@@ -108,7 +108,7 @@ impl Icons {
       return Some(m.clone());
     }
     let rgba = raster()?;
-    let m = Arc::new(Mask { key: k.clone(), px, alpha: rgba.chunks_exact(4).map(|p| p[3]).collect() });
+    let m = Arc::new(Mask { key: k.clone(), px, alpha: rgba.as_chunks::<4>().0.iter().map(|p| p[3]).collect() });
     self.masks.insert(k, m.clone());
     Some(m)
   }

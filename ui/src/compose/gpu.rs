@@ -15,10 +15,7 @@
 
 use std::{
   collections::HashMap,
-  sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc, Arc, Mutex,
-  },
+  sync::{mpsc, Arc, Mutex},
 };
 
 use egui::{PaintCallbackInfo, Rect};
@@ -783,13 +780,22 @@ struct Last {
   now: f64,
 }
 
+/// A buffer read back, once wgpu lets it be read. Its mapping's callback is not waited for: a
+/// configuration of the surface that wgpu refuses ("Failed to wait for GPU to come idle", where
+/// another thread submits meanwhile, as ghl's do) drops the callbacks of the mappings that came
+/// while it waited (wgpu-core 30, `Device::configure_surface`), and a buffer waiting for one
+/// would wait for good. A view of a mapping still on its way is refused, and costs nothing else.
+fn when_mapped(buf: &wgpu::Buffer) -> Option<wgpu::BufferView> {
+  buf.slice(..).get_mapped_range().ok()
+}
+
 /// The passes' times on the GPU, in a timing run: timestamps 0 and 1 the gather, 2 and 3 the
 /// light, 4 and 5 egui's pass (the cells and the chrome), 6 and 7 the last pass.
 pub struct Timing {
   pub set: wgpu::QuerySet,
   resolve: wgpu::Buffer,
   read: wgpu::Buffer,
-  ready: Arc<AtomicBool>,
+  /// its times copied into `read`, which is mapped or on its way to it
   busy: bool,
   period: f32,
   /// a frame's times, ms: the gather, the light, egui's pass, the last pass
@@ -812,20 +818,18 @@ impl Timing {
       usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
       mapped_at_creation: false,
     });
-    Timing { set, resolve, read, ready: Arc::new(AtomicBool::new(false)), busy: false, period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
+    Timing { set, resolve, read, busy: false, period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
   }
 
   /// The frame's timestamps resolved; a frame in sixteen read back.
   pub fn resolve(&mut self, enc: &mut wgpu::CommandEncoder) -> bool {
     self.frames += 1;
-    if self.busy && self.ready.load(Ordering::Acquire) {
-      if let Ok(view) = self.read.slice(..).get_mapped_range() {
-        let t: Vec<u64> = view.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect();
-        let d = |a: usize| if t[a + 1] > t[a] { (t[a + 1] - t[a]) as f32 * self.period / 1e6 } else { 0.0 };
-        self.samples.push([d(0), d(2), d(4), d(6)]);
-      }
+    if let Some(view) = self.busy.then(|| when_mapped(&self.read)).flatten() {
+      let t: Vec<u64> = view.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect();
+      let d = |a: usize| if t[a + 1] > t[a] { (t[a + 1] - t[a]) as f32 * self.period / 1e6 } else { 0.0 };
+      self.samples.push([d(0), d(2), d(4), d(6)]);
+      drop(view);
       self.read.unmap();
-      self.ready.store(false, Ordering::Release);
       self.busy = false;
     }
     enc.resolve_query_set(&self.set, 0..8, &self.resolve, 0);
@@ -839,8 +843,7 @@ impl Timing {
 
   /// After the submit of a frame that copied its times out.
   pub fn map(&self) {
-    let r = self.ready.clone();
-    self.read.slice(..).map_async(wgpu::MapMode::Read, move |x| r.store(x.is_ok(), Ordering::Release));
+    self.read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
   }
 }
 
@@ -902,7 +905,7 @@ pub struct Resources {
   sums: bool,
   summed_at: f64,
   /// the stats read back: buffers to copy into, which are mapped, and the newest read
-  readback: Vec<(wgpu::Buffer, Arc<AtomicBool>, bool)>,
+  readback: Vec<(wgpu::Buffer, bool)>,
   next_readback: usize,
   /// the read buffer the commands just recorded copy into, to be mapped once they are submitted
   to_map: Option<usize>,
@@ -1116,7 +1119,6 @@ impl Resources {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
           }),
-          Arc::new(AtomicBool::new(false)),
           false,
         )
       })
@@ -2072,19 +2074,15 @@ impl Resources {
     let n = self.readback.len();
     for k in 0..n {
       let i = (self.next_readback + k) % n;
-      let (buf, ready, busy) = &mut self.readback[i];
-      if *busy && ready.load(Ordering::Acquire) {
-        // read before it is used again
-        if let Ok(view) = buf.slice(..).get_mapped_range() {
-          let w: Vec<u32> = view.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
-          let area = (w[2] as f32).max(1.0);
-          let _ = area;
-          let s = LightStats { changed: w[7] as f32 / 65535.0, mean: f32::from_bits(w[5]), scale: f32::from_bits(w[4]) };
-          *self.latest.lock().expect("lock poisoned") = Some(s);
-          self.fresh = Some(s);
-        }
+      let (buf, busy) = &mut self.readback[i];
+      // read before it is used again
+      if let Some(view) = busy.then(|| when_mapped(buf)).flatten() {
+        let w: Vec<u32> = view.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+        let s = LightStats { changed: w[7] as f32 / 65535.0, mean: f32::from_bits(w[5]), scale: f32::from_bits(w[4]) };
+        *self.latest.lock().expect("lock poisoned") = Some(s);
+        self.fresh = Some(s);
+        drop(view);
         buf.unmap();
-        ready.store(false, Ordering::Release);
         *busy = false;
       }
       if !*busy {
@@ -2104,9 +2102,7 @@ impl Resources {
   pub fn after_submit(&mut self) {
     self.belt.recall();
     let Some(i) = self.to_map.take() else { return };
-    let (buf, ready, _) = &self.readback[i];
-    let ready = ready.clone();
-    buf.slice(..).map_async(wgpu::MapMode::Read, move |r| ready.store(r.is_ok(), Ordering::Release));
+    self.readback[i].0.slice(..).map_async(wgpu::MapMode::Read, |_| {});
   }
 
   /// The cells the last frame drew blended (for tests).
