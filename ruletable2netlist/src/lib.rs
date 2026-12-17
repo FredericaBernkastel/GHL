@@ -15,6 +15,7 @@
 pub mod bdd;
 pub mod build;
 pub mod check;
+pub mod clock;
 pub mod cover;
 pub mod factor;
 pub mod map;
@@ -30,7 +31,25 @@ pub use ca_rule::{Case, Gate, Interp, Neighbourhood, Netlist, Op, Pos, Signal, T
 pub use check::{Checker, Nb, Space};
 pub use net::Net;
 
-use std::time::Instant;
+use clock::Instant;
+
+/// Runs `work` on `n` threads (one at least) and waits for them all. Each caller's `work` takes
+/// jobs from a queue until none are left, so where one thread is asked for, or the platform starts
+/// none (WebAssembly without threads), the calling thread does all of it.
+pub(crate) fn workers(n: usize, work: impl Fn() + Sync) {
+  if n <= 1 {
+    work();
+    return;
+  }
+  std::thread::scope(|s| {
+    for _ in 0..n {
+      if std::thread::Builder::new().spawn_scoped(s, &work).is_err() {
+        work();
+        break;
+      }
+    }
+  });
+}
 
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -246,16 +265,12 @@ pub fn compile_from(table: &Table, opts: &Options, start: Option<&Netlist>) -> R
     let mut stats = vec![simplify::Stats::default(); lists.len()];
     let what = &what;
     let jobs = std::sync::Mutex::new(lists.iter_mut().zip(stats.iter_mut()).enumerate());
-    std::thread::scope(|s| {
-      for _ in 0..nthreads {
-        s.spawn(|| loop {
-          let job = jobs.lock().unwrap().next();
-          let Some((i, (list, st))) = job else { break };
-          let (c, r) = simplify::simplify_with(space, std::mem::take(list), what[i].0, what[i].1, sym.as_ref().filter(|_| i == 1 + space.bits), deadline);
-          *list = c;
-          *st = r;
-        });
-      }
+    crate::workers(nthreads, || loop {
+      let job = jobs.lock().unwrap().next();
+      let Some((i, (list, st))) = job else { break };
+      let (c, r) = simplify::simplify_with(space, std::mem::take(list), what[i].0, what[i].1, sym.as_ref().filter(|_| i == 1 + space.bits), deadline);
+      *list = c;
+      *st = r;
     });
     let per_bit: Vec<String> = lists[1..1 + space.bits].iter().map(|l| l.len().to_string()).collect();
     log(format!("simplified: {} transitions left of {}, {} sets widened, {} of them to every state; per bit {} transitions", lists[0].len(), cases.len(), stats[0].widened, stats[0].freed, per_bit.join(", ")));

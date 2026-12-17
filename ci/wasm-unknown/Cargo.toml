@@ -1,0 +1,27 @@
+# ca-rule and ruletable2netlist on WebAssembly without an operating system (wasm32-unknown-unknown),
+# where libtest does not run: the end-to-end compiles of ruletable2netlist/tests/compile.rs as
+# exports of a module, which run.mjs calls in Node. Its own workspace, outside the repository's.
+#
+#   cargo build --release --target wasm32-unknown-unknown
+#   node run.mjs target/wasm32-unknown-unknown/release/wasm_unknown_check.wasm
+[package]
+name = "wasm-unknown-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[dependencies]
+ca-rule = { path = "../../ca-rule" }
+ruletable2netlist = { path = "../../ruletable2netlist" }
+
+[workspace]
+
+# as the tests run: optimised, with the checks of a debug build (a usize of 32 bits overflows
+# sooner)
+[profile.release]
+debug-assertions = true
+overflow-checks = true

@@ -31,19 +31,15 @@ pub fn function(space: Space, interp: &Interp, threads: usize) -> Vec<u8> {
   let mut lut = vec![0u8; total];
   let chunk = total.div_ceil(threads.max(1) * 8).max(1);
   let jobs = std::sync::Mutex::new(lut.chunks_mut(chunk).enumerate());
-  std::thread::scope(|s| {
-    for _ in 0..threads.max(1) {
-      s.spawn(|| {
-        let mut scratch = vec![0u64; interp.words()];
-        loop {
-          let job = jobs.lock().unwrap().next();
-          let Some((i, out)) = job else { break };
-          for (j, o) in out.iter_mut().enumerate() {
-            let p = space.point((i * chunk + j) as u64);
-            *o = interp.next(&p[..space.k], &mut scratch);
-          }
-        }
-      });
+  crate::workers(threads.max(1), || {
+    let mut scratch = vec![0u64; interp.words()];
+    loop {
+      let job = jobs.lock().unwrap().next();
+      let Some((i, out)) = job else { break };
+      for (j, o) in out.iter_mut().enumerate() {
+        let p = space.point((i * chunk + j) as u64);
+        *o = interp.next(&p[..space.k], &mut scratch);
+      }
     }
   });
   lut
