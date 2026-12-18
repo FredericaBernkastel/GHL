@@ -1,0 +1,28 @@
+32x32 movie.mc: rule Hutton32b (32 states), 928 x 1513 cells; screen 2560 x 1440, the fit at level 1 (2560 x 1440 cells a pixel); frames cut on the session's thread every 2.000 ms; cpu; the session's priority Mmcss
+     t s  level      generation      gens/s  frames/s  cut ms (median, max)  engine, last stride            holder        races held/changed  strides cut short
+    1.00      1            5504     5.501e3      65.0     7.351    23.357               Host         64 in   3.842 ms          Host       3/2       0
+    2.01      1           16128     1.052e4      42.6    10.831    12.572               Host        256 in  13.130 ms          Host       3/2       0
+    3.11      1           32768     1.515e4      34.6    10.820    12.591               Host       4096 in  14.244 ms          Host       4/2       0
+    4.13      1           61440     2.805e4      20.5    10.714    11.363               Host       2048 in  13.423 ms          Host       4/2       0
+    5.18      1           98304     3.504e4       5.7    10.596    11.665               Host       8192 in   2.679 ms          Host       5/2       0
+    6.19      1          131072     3.271e4       4.0    10.646    10.646               Host       4096 in   8.021 ms          Host       5/2       0
+    7.28      1          163840     2.991e4       3.7    10.964    11.055               Host       4096 in   5.475 ms          Host       5/2       0
+    8.29      1          188416     2.425e4       2.0    12.841    12.841               Host       8192 in   3.431 ms          Host       6/2       0
+    9.30      1          196608     8.176e3       2.0    11.391    11.391               Host       4096 in   3.685 ms          Host       6/2       0
+   10.36      1          221184     2.317e4       1.9    10.853    10.853               Host       8192 in   9.386 ms          Host       6/2       0
+   11.40      1          253952     3.134e4       3.8    10.812    11.147               Host       8192 in   9.734 ms          Host       6/2       0
+   12.51      1          274432     1.851e4       4.5    10.685    11.339               Host       4096 in   2.246 ms          Host       6/2       0
+   13.62      1          286720     1.110e4       2.7    11.225    11.411               Host       8192 in   5.033 ms          Host       6/2       0
+   14.65      1          294912     7.959e3       2.9    11.212    11.425               Host       2048 in  10.415 ms          Host       7/2       0
+   15.71      1          311296     1.542e4       3.8    10.963    11.047               Host       2048 in  13.984 ms          Host       7/2       0
+   16.71      1          335360     2.398e4      13.0    10.710    11.464               Host        512 in   9.611 ms          Host       7/2       0
+   17.71      1          387072     5.163e4      25.0    10.623    11.366               Host       2048 in  10.709 ms          Host       7/2       0
+   18.77      1          413696     2.515e4      10.4    10.765    12.436               Host       1024 in   1.427 ms          Host       7/2       0
+   19.84      1          425984     1.151e4      10.3    10.884    12.195               Host        512 in  11.164 ms          Host       7/2       0
+   20.90      1          439296     1.254e4      10.4    10.751    12.583               Host       1024 in   0.131 ms          Host       7/2       0
+   21.94      1          456704     1.679e4      10.6    10.900    12.181               Host       1024 in  14.862 ms          Host       8/2       0
+   22.95      1          473088     1.619e4      40.5    10.751    11.374               Host        512 in   1.665 ms          Host       8/2       0
+   23.97      1          493568     2.013e4      49.1    11.000    12.749               Host       2048 in   1.382 ms          Host       9/2       0
+   24.97      1          507648     1.401e4      43.8    10.804    12.605               Host        256 in   4.204 ms          Host       9/2       0
+   25.53      1  4611686018427387904    8.347e18      63.3    10.636    11.796               Host 1152921504606846976 in   0.189 ms          Host       9/2       0
+generation 4611686018427387904 reached after 25.53 s; 0 reclaims

@@ -321,6 +321,29 @@ const UNENDING: u64 = u64::MAX >> 2;
 /// past it.
 pub const END: u64 = 1 << 62;
 
+/// A room of `room` generations from generation `gen`, cut to end on the roundest generation
+/// within its second half: the one in `(gen + room / 2, gen + room]` with the most trailing zero
+/// bits (more than half the room, and two generations or more where it is two or more). A room
+/// that reaches the end of the count, or is endless, stays.
+///
+/// The recursion lands on generations a power of two apart, and its memo holds the states of
+/// those landings: a run cut at the edge to a room of any length lands on a state none of them
+/// is, and the next run from it pays the cold cost of every level again. The 32x32 movie
+/// (`32x32 movie.mc`) ran to 2^62 in strides of 2^61 - 3678, 2^61 - 3678 and 7356 generations
+/// (37.9 s, all but half a second of it in the first two); its rooms cut to 2^60 make four
+/// strides of 2^60, the last three under a millisecond each (20.6 s in all, the same state at
+/// 2^62: 2026-12-18).
+pub(crate) fn round_landing(gen: u64, room: u64) -> u64 {
+  if room < 2 || gen.saturating_add(room) >= END {
+    return room;
+  }
+  let (lo, end) = (gen + room / 2, gen + room);
+  // (the highest bit in which they differ is set in `end`; the roundest generation above `lo` is
+  // `end` with the bits below it cleared)
+  let d = 63 - (lo ^ end).leading_zeros();
+  (end & !((1u64 << d) - 1)) - gen
+}
+
 
 /// The last host step, as recorded (waves and the windows of every brute-force wave).
 #[derive(Clone, Debug)]
@@ -1700,6 +1723,8 @@ impl Core {
   }
 
   /// `r` generations, or one fewer where an alternating rule would end them on an odd generation.
+  /// (A room reckoned by [`Core::edge_room`] already ends on a round generation, an even one
+  /// wherever it is of two generations or more.)
   /// The recursion runs such a rule two generations at a time, and a lone odd generation is a pass
   /// of plain cells over the whole universe: one of a universe grown out to its edge never ends.
   fn even_landing(&self, r: u64) -> u64 {
@@ -1774,6 +1799,7 @@ impl Core {
       }
     }
     let room = room.unwrap_or_else(|| self.bounding_box().map_or(u64::MAX, free));
+    let room = round_landing(self.generation, room);
     self.edge_until = Some((self.generation, self.generation.saturating_add(room), e));
     room.min(n)
   }

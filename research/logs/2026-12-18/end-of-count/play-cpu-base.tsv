@@ -1,0 +1,38 @@
+32x32 movie.mc: rule Hutton32b (32 states), 928 x 1513 cells; screen 2560 x 1440, the fit at level 1 (2560 x 1440 cells a pixel); frames cut on the session's thread every 2.000 ms; cpu; the session's priority Mmcss
+     t s  level      generation      gens/s  frames/s  cut ms (median, max)  engine, last stride            holder        races held/changed  strides cut short
+    1.01      1            2620     2.585e3      94.7     7.099    16.305          HostCells         17 in   2.315 ms     HostCells       2/1       0
+    2.01      1            3885     1.264e3     105.9     7.254    11.408          HostCells          9 in   2.210 ms     HostCells       2/1       0
+    3.03      1           32334     2.809e4      30.6     7.300    25.874               Host      16384 in   2.217 ms          Host       3/2       0
+    4.06      1           65102     3.169e4       1.0    10.806    10.806               Host      32768 in   6.877 ms          Host       3/2       0
+    5.09      1           65102     0.000e0       0.0     0.000     0.000               Host      32768 in   6.877 ms          Host       3/2       0
+    6.17      1          130638     6.115e4       0.9    10.712    10.712               Host      65536 in  12.544 ms          Host       3/2       0
+    7.20      1          130638     0.000e0       0.0     0.000     0.000               Host      65536 in  12.544 ms          Host       3/2       0
+    8.23      1          130638     0.000e0       0.0     0.000     0.000               Host      65536 in  12.544 ms          Host       3/2       0
+    9.28      1          130638     0.000e0       0.0     0.000     0.000               Host      65536 in  12.544 ms          Host       3/2       0
+   10.36      1          130638     0.000e0       0.0     0.000     0.000               Host      65536 in  12.544 ms          Host       3/2       0
+   11.43      1          130638     0.000e0       0.0     0.000     0.000               Host      65536 in  12.544 ms          Host       3/2       0
+   12.54      1          261710     1.176e5       0.9    10.627    10.627               Host     131072 in   1.735 ms          Host       3/2       0
+   13.60      1          261710     0.000e0       0.0     0.000     0.000               Host     131072 in   1.735 ms          Host       3/2       0
+   14.67      1          261710     0.000e0       0.0     0.000     0.000               Host     131072 in   1.735 ms          Host       3/2       0
+   15.74      1          261710     0.000e0       0.0     0.000     0.000               Host     131072 in   1.735 ms          Host       3/2       0
+   16.80      1          261710     0.000e0       0.0     0.000     0.000               Host     131072 in   1.735 ms          Host       3/2       0
+   17.82      1          327246     6.388e4       1.0    11.171    11.171               Host      65536 in  12.259 ms          Host       4/2       0
+   18.93      1          392782     5.924e4       0.9    10.887    10.887               Host      65536 in   5.635 ms          Host       4/2       0
+   20.01      1          392782     0.000e0       0.0     0.000     0.000               Host      65536 in   5.635 ms          Host       4/2       0
+   21.10      1          392782     0.000e0       0.0     0.000     0.000               Host      65536 in   5.635 ms          Host       4/2       0
+   22.19      1          458318     5.989e4       0.9    11.886    11.886               Host      65536 in   9.997 ms          Host       5/2       0
+   23.25      1          589390     1.242e5       1.9    10.907    10.907               Host      65536 in   3.500 ms          Host       5/2       0
+   24.25      1  2305843009213694005    2.293e18     106.4     7.063    12.179          HostCells         14 in   1.979 ms     HostCells       7/2       0
+   25.26      1  2305843009213695393     1.372e3      92.9     7.459     9.827          HostCells         12 in   2.067 ms     HostCells       7/2       0
+   26.27      1  2305843009213696117     7.178e2      96.2     7.096    10.580          HostCells          2 in   3.664 ms     HostCells       9/2       0
+   27.28      1  2305843009213697153     1.032e3     108.6     7.082     9.785          HostCells         16 in   2.119 ms     HostCells       9/2       0
+   28.28      1  2305843009213698959     1.796e3     107.4     7.079     9.342          HostCells          5 in   1.912 ms     HostCells      10/2       0
+   29.29      1  2305843009213700183     1.214e3     106.1     7.111    11.259          HostCells          2 in   2.134 ms     HostCells      11/2       0
+   30.30      1  2305843009213700792     6.035e2      98.1     7.935    11.652          HostCells          8 in   1.850 ms     HostCells      11/2       0
+   31.30      1  4611686018427383497    2.296e18     103.6     7.183    12.109          HostCells          4 in   1.774 ms     HostCells      13/3       0
+   32.31      1  4611686018427384228     7.281e2     107.6     7.087    11.728          HostCells          7 in   1.860 ms     HostCells      14/3       0
+   33.31      1  4611686018427385457     1.221e3     112.3     6.691     8.546          HostCells         10 in   2.056 ms     HostCells      15/3       0
+   34.31      1  4611686018427386152     6.947e2     114.0     6.561     8.144          HostCells          6 in   1.938 ms     HostCells      16/3       0
+   35.32      1  4611686018427387164     1.012e3     115.0     6.577     8.620          HostCells         14 in   1.842 ms     HostCells      16/3       0
+   36.20      1  4611686018427387904     8.396e2     115.7     6.517     8.779          HostCells          2 in   1.684 ms     HostCells      17/3       0
+generation 4611686018427387904 reached after 36.20 s; 0 reclaims

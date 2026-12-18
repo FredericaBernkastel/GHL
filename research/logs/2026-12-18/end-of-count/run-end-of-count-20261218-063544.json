@@ -1,0 +1,172 @@
+{
+ "kind": "end-of-count",
+ "command": [
+  "run_end.py"
+ ],
+ "settings": {
+  "pattern": "32x32 movie.mc",
+  "until": "2^62",
+  "runs": "one each (not timing-grade)",
+  "new": "working tree on f9688f2: round_landing, challenger busy reset, flight steps by the lowest bit, host strides the bits below 2^6 first",
+  "base": "f9688f2",
+  "files": {
+   "run-host.txt": "run --config host, new",
+   "play-cpu.tsv": "playbench --config cpu, new",
+   "play-gpu.tsv": "playbench --config gpu --device-frames, new",
+   "play-cpu-base.tsv": "the same, base",
+   "play-gpu-base.tsv": "the same, base (150 s cap)"
+  }
+ },
+ "time": {
+  "unix": 1797554140.15,
+  "local": "2026-12-18T06:35:40+06:00",
+  "utc": "2026-12-18T00:35:40+00:00"
+ },
+ "source": {
+  "commit": "f9688f2c4e8eeb55cb8cb0ced6ffb29ba276093c",
+  "branch": "master",
+  "commit_time": "2026-12-18T05:04:03+06:00",
+  "commit_subject": "ui: configure the surface with every submission held off",
+  "commit_tree": "8b606f8c91b9ea65edadf7bb89e03b35c5d1f5fd",
+  "changed_files": 2,
+  "untracked_files": 1,
+  "dirty": true,
+  "working_tree": "28bb3cd892e00772d00d132af634a7da5fbea6fe",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ghl/src/race.rs",
+   "ghl/src/universe.rs",
+   "research/logs/2026-12-18/"
+  ]
+ },
+ "programs": {
+  "new": {
+   "path": "C:\\git\\rust\\hutton32-gpu\\target\\release\\examples\\playbench.exe",
+   "bytes": 9813504,
+   "modified": "2026-12-18T06:18:12+06:00",
+   "sha256": "45fe54e95c5fa7f88f47ca7cfe741175bcc41b2a6843370d6db9a632eedfc49b"
+  },
+  "base": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\840611489181\\scratchpad\\end\\playbench-base.exe",
+   "bytes": 9812992,
+   "modified": "2026-12-18T06:31:06+06:00",
+   "sha256": "f461544949cf6fe361ecb378c82d2c0db48c793ccf423bd052e204ec7fdb2ec7"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 376
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

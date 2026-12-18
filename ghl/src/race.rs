@@ -1464,7 +1464,13 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
       continue;
     }
     sh.parked.store(false, SeqCst);
-    let most = log2_floor(left).min(cpu::hl::MAX_STEP_LOG2 as u32);
+    // (no step longer than the lowest bit of what is left above the shortest step: one that would
+    // be steps what is left to the target in powers of two from the longest down, and the last of
+    // them, short ones, run on the state far ahead, whose memo holds it for long steps alone. Each
+    // low bit costs a step while the climb passes its length instead; the climb keeps its home
+    // length meanwhile ([`Climb::next`]). The bits below the shortest step are the host's)
+    let whole = left & !((1u64 << MIN_STEP) - 1);
+    let most = log2_floor(left).min(whole.trailing_zeros()).min(cpu::hl::MAX_STEP_LOG2 as u32);
     h.climb.watch(sh.king.load(SeqCst));
     let mut k = h.climb.next(most, now, &t);
     // (a step after a reclaim, or one taken again, may take what it takes: the memo holds less
@@ -1926,6 +1932,13 @@ impl Core {
     self.tiles_at = None;
     let climb = if king { self.race.climb.take().unwrap_or_else(|| Climb::new(MIN_STEP, true)) } else { Climb::new(first, false) };
     let at = load.as_ref().map_or(self.generation, |l| l.1);
+    if load.is_some() {
+      // (a challenger's time counts from the state it takes [3]: the flight's thread kept what it
+      // ran as king before, and judged with it, the recursion lost every trial after plain cells
+      // took the state at a landing, as 21,952 generations in 23.9 s against plain cells' 1,455 in
+      // 0.26 s: 2026-12-18. The flight is home, and its thread adds nothing meanwhile)
+      self.race.flight.as_ref().expect("the flight").sh.busy.store(0, SeqCst);
+    }
     let hold = Box::new(Hold { e: Box::new(e), marks, root: self.root, climb, kept: self.held_after_reclaim, load, job, retake: false, p });
     let f = self.race.flight.as_mut().expect("the flight");
     let sh = &f.sh;
@@ -3167,9 +3180,19 @@ impl Core {
           break;
         }
         if !self.flying() {
-          // at home: what the recursion does not take, and what has to be done here first
-          if left < 1 << MIN_STEP || self.needs_parity_step() {
-            let n = if self.needs_parity_step() { 1 } else { left };
+          // at home: what the recursion does not take, and what has to be done here first (the
+          // generations below its shortest step, before it flies, while the state is the one at
+          // hand: at the end they would be run on the state far ahead)
+          let aim = if self.rule.alternates() { target & !1 } else { target };
+          let below = aim.saturating_sub(self.generation) % (1 << MIN_STEP);
+          if left < 1 << MIN_STEP || self.needs_parity_step() || below > 0 {
+            let n = if self.needs_parity_step() {
+              1
+            } else if left < 1 << MIN_STEP {
+              left
+            } else {
+              below
+            };
             let r = self.stride(n, hub);
             merge(&mut rep, &r);
             if r.interrupted || r.generations == 0 || self.interrupt.load(SeqCst) {
@@ -3474,6 +3497,40 @@ impl Core {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// A room cut at the edge ends on the roundest generation in its second half: the movie's room
+  /// of 2^61 - 3678 from the start is cut to 2^60, and every room keeps more than half its
+  /// length, two generations or more where it had two, and stays where it reaches the end.
+  #[test]
+  fn a_room_ends_on_the_roundest_generation_of_its_second_half() {
+    use crate::universe::round_landing;
+    assert_eq!(round_landing(0, (1 << 61) - 3678), 1 << 60);
+    assert_eq!(round_landing((1 << 61) - 5, 100), 69);
+    assert_eq!(round_landing(7, 1), 1);
+    assert_eq!(round_landing(5, u64::MAX), u64::MAX);
+    assert_eq!(round_landing(crate::END - 10, 10), 10);
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = || {
+      x ^= x << 13;
+      x ^= x >> 7;
+      x ^= x << 17;
+      x
+    };
+    for _ in 0..20_000 {
+      let gen = next() % (crate::END / 2);
+      let room = (next() >> (next() % 62)).max(1).min(crate::END - gen - 1);
+      let r = round_landing(gen, room);
+      assert!(r <= room && r > room / 2 && (room < 2 || r >= 2), "{gen} {room} -> {r}");
+      // (no generation of the second half is rounder)
+      let tz = (gen + r).trailing_zeros();
+      let lo = gen + room / 2;
+      let rounder = (tz + 1..63).any(|b| {
+        let m = ((gen + room) >> b) << b;
+        m > lo
+      });
+      assert!(!rounder, "{gen} {room} -> {r}");
+    }
+  }
 
   fn knobs() -> crate::tuning::Trials {
     crate::tuning::Trials::default()
