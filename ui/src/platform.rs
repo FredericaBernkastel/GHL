@@ -1194,8 +1194,10 @@ impl Gpu {
     cmds
   }
 
-  /// egui's meshes and the universe into `view`.
+  /// egui's meshes and the universe into `view`, the chrome's halo made first.
   fn render(&mut self, enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
+    let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [self.config.width, self.config.height], pixels_per_point: self.ppp };
+    gpu::chrome_halo(&mut self.renderer, &self.device, &self.queue, enc, &self.prims, &sd);
     let set = self.renderer.callback_resources.get::<Resources>().and_then(|r| r.timing.as_ref()).map(|t| t.set.clone());
     let mut pass = enc
       .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1210,7 +1212,6 @@ impl Gpu {
         ..Default::default()
       })
       .forget_lifetime();
-    let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [self.config.width, self.config.height], pixels_per_point: self.ppp };
     self.renderer.render(&mut pass, &self.prims, &sd);
   }
 

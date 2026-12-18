@@ -26,7 +26,11 @@ fn sample(app: &ghl_ui::app::App) -> Vec<(u32, u32)> {
 }
 
 fn check(device_frames: bool) {
-  let (mut h, rs) = harness(app());
+  let mut app = app();
+  // the chrome's halo lies over the cells near it (`light.halo`): the cells' own colours are
+  // read without it
+  app.settings.light.halo = false;
+  let (mut h, rs) = harness(app);
   if device_frames {
     let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
     h.state().app.session.set_frame_device(Some(ctx));

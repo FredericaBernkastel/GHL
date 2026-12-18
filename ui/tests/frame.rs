@@ -371,27 +371,42 @@ fn tab_moves_the_focus_and_the_keys_of_its_place_go_to_it() {
 
 /// spec: frame.background
 #[test]
-fn what_runs_in_the_background_is_one_line_in_the_strip_with_a_spinner_and_how_long() {
+fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and_how_long() {
   use ghl::{Activity, EngineKind};
-  // the strip leaves the line its place, written by the renderer, at 1920 points and more; at
-  // 1920 it has the file's name's place, and shows the name while nothing runs
+  use ghl_ui::{app::scene::Slot, compose::chrome::FaceId};
+  let place = |hh: &egui_kittest::Harness<'static, World>, s: Slot| hh.state().out_slots.iter().find(|p| p.slot == s).map(|p| p.rect);
   for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0)] {
+    // the readout has the line, at its plate's foot under the state line, with the spinner
+    // before it; the strip leaves it to the readout
     let (mut hh, _rs) = harness(app_sized(w, h));
     hh.run_steps(3);
-    let place = hh.state().out_slots.iter().find(|s| s.slot == ghl_ui::app::scene::Slot::Background).cloned();
-    let place = place.unwrap_or_else(|| panic!("the strip at {w} points has the line"));
-    assert!(place.rect.width() >= 260.0 && place.rect.max.y <= ghl_ui::layout::STRIP, "a line of its own in the strip: {:?}", place.rect);
-    let adv = hh.state().faces[1].glyph('0').expect("the digits in the atlas").advance;
-    assert!(place.rect.width() / adv >= 38.0, "room for 38 signs: {} points of {adv}", place.rect.width());
+    let readout = hh.state().app.layout.panel(PanelId::Readout).map(|p| p.rect).expect("the readout open");
+    let line = place(&hh, Slot::Background).unwrap_or_else(|| panic!("the readout at {w} points has the line"));
+    let spin = place(&hh, Slot::Spin).expect("and its spinner");
+    assert!(readout.expand(0.5).contains_rect(line) && readout.contains_rect(spin), "in the readout {readout:?}: {line:?}, {spin:?}");
+    assert!(spin.max.x <= line.min.x && (spin.center().y - line.center().y).abs() < 4.0, "the spinner before the words, on their line: {spin:?}, {line:?}");
+    assert_eq!((spin.width(), spin.height()), (9.0, 9.0), "a spinner of 9, the kit's");
+    assert!(!hh.state().app.layout.strip.background, "the strip leaves the line to the readout at {w} points");
+    let adv = hh.state().faces[FaceId::Cap as usize].glyph('0').expect("the digits in the atlas").advance;
+    assert!(line.width() / adv >= 38.0, "room for 38 signs: {} points of {adv}", line.width());
+    assert!(hh.query_by_label("What the engines are doing in the background").is_some(), "named for a screen reader, with its tooltip");
+    // the readout closed, the strip has it, where there is room after the menus and the tools
+    hh.state_mut().app.apply(Command::Panel(PanelCmd::Button(PanelId::Readout, "close")));
+    hh.run_steps(3);
+    assert_eq!(hh.state().app.layout.panel(PanelId::Readout).map(|p| p.shown), Some(Shown::Closed));
+    let line = place(&hh, Slot::Background).unwrap_or_else(|| panic!("the strip at {w} points has the line while the readout is closed"));
+    let spin = place(&hh, Slot::Spin).expect("and its spinner");
+    assert!(line.max.y <= ghl_ui::layout::STRIP && spin.max.y <= ghl_ui::layout::STRIP && spin.max.x <= line.min.x, "a line of its own in the strip: {line:?}, {spin:?}");
+    let adv = hh.state().faces[FaceId::Num as usize].glyph('0').expect("the digits in the atlas").advance;
+    assert!(line.width() / adv >= 38.0, "room for 38 signs: {} points of {adv}", line.width());
     let a = &hh.state().app;
     let (f, st) = a.frame();
-    let shown = a.dynamic(&f, &st).get(ghl_ui::app::scene::Slot::Background).map(str::to_string);
+    let shown = a.dynamic(&f, &st).get(Slot::Background).map(str::to_string);
     if a.layout.strip.file_name {
       assert_eq!(shown, None, "at {w} points the name has its own place, and the line is empty while nothing runs");
     } else {
       assert_eq!(shown.as_deref(), Some(a.doc.name.as_str()), "at {w} points the line shows the file's name while nothing runs");
     }
-    assert!(hh.query_by_label("What the engines are doing in the background").is_some(), "named for a screen reader, with its tooltip");
   }
   let mut app = app();
   let mut st = app.session.status();
@@ -407,8 +422,7 @@ fn what_runs_in_the_background_is_one_line_in_the_strip_with_a_spinner_and_how_l
   st.background = vec![Activity::Growing { urgency: 0.2 }, Activity::CompilingKernels { since, gates: Some(12_345) }];
   note(&mut app, &st);
   let line = app.background_words(&st).expect("a line while the kernels compile");
-  assert!(['◜', '◝', '◞', '◟'].iter().any(|&c| line.starts_with(c)), "a spinner first: {line}");
-  assert!(line.ends_with("compiling GPU kernels · 12 s"), "what, and how long: {line}");
+  assert_eq!(line, "compiling GPU kernels · 12 s", "what, and how long");
   // and the readout's state line says how large the network being compiled is
   st.gpu = ghl::live::GpuState::Compiling;
   assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling (12,345 gates)"));
@@ -440,10 +454,14 @@ fn what_runs_in_the_background_is_one_line_in_the_strip_with_a_spinner_and_how_l
     let l = app.background_words(&st).expect("a line");
     assert!(l.chars().count() <= 38, "{l:?} is longer than its place");
   }
-  // the spinner turns a quarter an eighth of a second
-  let first = app.background_words(&st).and_then(|l| l.chars().next());
+  // the spinner, the renderer's while work runs, turns a quarter an eighth of a second
+  let (f, _) = app.frame();
+  let quarter = |app: &ghl_ui::app::App, st: &ghl::live::Status| app.dynamic(&f, st).get(ghl_ui::app::scene::Slot::Spin).map(str::to_string);
+  let first = quarter(&app, &st).expect("a spinner while work runs");
   app.note_background(&st, 112.125);
-  assert_ne!(app.background_words(&st).and_then(|l| l.chars().next()), first, "a quarter turn later");
+  assert_ne!(quarter(&app, &st), Some(first), "a quarter turn later");
+  st.background.clear();
+  assert_eq!(quarter(&app, &st), None, "and none while nothing runs");
 }
 
 /// spec: frame.status
@@ -492,9 +510,13 @@ fn the_readout_says_how_the_cpu_and_the_gpu_compute_the_rule() {
   assert!(!matches!(ff.cpu, ghl::rule::Form::Network { .. }) && !matches!(ff.gpu, ghl::rule::Form::Network { .. }), "{ff:?}");
   assert_eq!(ff.cpu_reason, Some("set by the configuration (Config::network_on)"));
   assert_eq!(forced.scene().readout.forms, format!("Hutton32b · CPU: {} · GPU: {}", words(ff.cpu), words(ff.gpu)));
-  // and the readout draws it, under the pattern's line
-  let (h, _rs) = harness(app);
-  assert!(has(&h, &format!("Hutton32b · CPU: {} · GPU: {}", words(f.cpu), words(f.gpu))));
+  // and the readout draws it at its largest, the last of the run so far
+  let (mut h, _rs) = harness(app);
+  let line = format!("Hutton32b · CPU: {} · GPU: {}", words(f.cpu), words(f.gpu));
+  assert!(!has(&h, &line), "not at the readout's step of the pattern");
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Readout, "max")));
+  h.run_steps(2);
+  assert!(has(&h, &line), "at its largest");
 }
 
 /// spec: frame.refusal

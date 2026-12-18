@@ -593,13 +593,54 @@ fn the_settings_windows_light_page_has_every_level_and_switch() {
   h.state_mut().app.settings_at(Section::Light);
   common::e2e::snapshot(&mut h, &rs, "settings_light");
   assert_eq!(h.state().app.settings.light, ghl_ui::settings::LightSettings::default(), "drawing the page changes no setting");
-  for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Glow", "Sparks", "Keep large areas from flashing", "Test card"] {
+  for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Glow", "Halo", "Sparks", "Keep large areas from flashing", "Test card"] {
     assert!(common::e2e::has(&h, name), "{name} on the page");
   }
   // the keys walk it: down to paper white, a step right raises it
   press(&mut h.state_mut().app, Key::Down);
   press(&mut h.state_mut().app, Key::Right);
   assert_eq!(h.state().app.paper(), 300.0);
+}
+
+/// spec: light.halo
+#[test]
+fn the_chrome_has_a_halo_of_the_holo_blue_and_the_settings_turn_it_off() {
+  use common::e2e::*;
+  use ghl_ui::app::{pages::Value, scene::Slot};
+  let (mut h, rs) = harness(app_sized(1920.0, 1080.0));
+  h.run_steps(4);
+  let shot = |h: &mut egui_kittest::Harness<'static, World>| {
+    prepare(h, &rs);
+    h.render().expect("a render")
+  };
+  let on = shot(&mut h);
+  assert!(h.state().app.settings.light.halo, "on as shipped");
+  // switched off on the Light page
+  let i = h.state().app.page(Section::Light).iter().position(|s| s.name == "Halo").expect("the halo's switch on the Light page");
+  assert!(matches!(h.state().app.page(Section::Light)[i].field, Field::Switch(true)));
+  h.state_mut().app.set(Section::Light, i, Value::Bool(false));
+  assert!(!h.state().app.settings.light.halo, "the switch sets it");
+  h.run_steps(2);
+  let off = shot(&mut h);
+  let px = |img: &image::RgbaImage, x: f32, y: f32| img.get_pixel(x as u32, y as u32).0.map(|c| c as i32);
+  // beside the readout's generation, in the gap a figure's width wide after its last: lit by the
+  // halo in the holo blue (blue over red), and dark without it
+  let g = h.state().out_slots.iter().find(|s| s.slot == Slot::Generation).map(|s| s.rect).expect("the generation's slot");
+  let row = g.center().y;
+  let lit: Vec<(f32, [i32; 4], [i32; 4])> = (0..60).map(|k| g.min.x + k as f32).map(|x| (x, px(&on, x, row), px(&off, x, row))).filter(|(_, a, b)| a != b).collect();
+  assert!(!lit.is_empty(), "the halo lights what is around the generation's figures");
+  for (x, a, b) in &lit {
+    let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    assert!(d[2] > 0 && d[2] >= d[0], "at {x}: the holo blue added, not white: {a:?} over {b:?}");
+  }
+  // the whole: what the halo adds is near the chrome alone, and with it off nothing is added
+  let changed = on.pixels().zip(off.pixels()).filter(|(a, b)| a != b).count();
+  assert!(changed > 1000, "the chrome all around has its halo: {changed} pixels");
+  let size = h.state().app.size;
+  let far = |x: f32, y: f32| h.state().app.layout.panels.iter().filter(|p| p.shown != ghl_ui::layout::Shown::Closed).all(|p| !p.rect.expand(16.0).contains(egui::pos2(x, y)));
+  let (cx, cy) = (size.x * 0.6, size.y * 0.6);
+  assert!(far(cx, cy), "guard: a place of the universe away from every panel");
+  assert_eq!(px(&on, cx, cy), px(&off, cx, cy), "the universe away from the chrome as it is");
 }
 
 /// spec: light.card

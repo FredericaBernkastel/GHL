@@ -137,13 +137,13 @@ fn a_sparse_universe_far_out_is_lifted_by_a_gain_the_readout_says() {
   let top = pic.px.iter().map(|c| c[1]).fold(0.0, f32::max);
   assert!((0.5..=1.0).contains(&top), "five cells in a block of 2^40 are seen, between half of paper white and white: {top}");
   assert_eq!(app.gain, 37, "lifted by 2^37");
-  let words = app.readout_words().pattern;
+  let words = app.scale_words();
   assert!(words.contains("×137,438,953,472"), "the readout says by how much: {words}");
   // a dense view is not lifted
   view(&mut app, Scale::Px(4), 1, 1);
   off.render(&mut app);
   assert_eq!(app.gain, 0);
-  assert!(!app.readout_words().pattern.contains("×137"), "and says none");
+  assert!(!app.scale_words().contains("×137"), "and says none");
 }
 
 /// spec: scale.large

@@ -71,7 +71,10 @@ impl PanelId {
   }
   /// Its steps of detail: the least size each needs, in points, the smallest first.
   pub fn steps(self) -> &'static [Vec2] {
-    const READOUT: [Vec2; 3] = [vec2(280.0, 92.0), vec2(320.0, 150.0), vec2(460.0, 300.0)];
+    // (`.k-readout` with its number of 50, its name, its state line and its line of work; then
+    // `.k-large` with the pattern's three lines under it, as the main window's drawing has it;
+    // then the run so far under those)
+    const READOUT: [Vec2; 3] = [vec2(280.0, 123.0), vec2(320.0, 224.0), vec2(460.0, 336.0)];
     const DRAWER: [Vec2; 3] = [vec2(200.0, 140.0), vec2(280.0, 240.0), vec2(560.0, 420.0)];
     // (the instruments' steps as the main window's drawing has them at its own sizes: Frames 256 ×
     // 190, Under the cursor 220 × 210, the console 296 × 164)
@@ -117,15 +120,14 @@ impl PanelId {
     use crate::vis::VisId;
     let r = |x: f32, y: f32, w: f32, h: f32| Some(Rect::from_min_size(pos2(x, y), vec2(w, h)));
     match self {
-      // (the drawing's readout is as tall as its four lines; this one has room for six, the
-      // rule's forms and the cursor's line among them, and is still 44 points above the drawer)
-      PanelId::Readout => r(24.0, 68.0, 364.0, 190.0),
-      PanelId::Drawer => r(0.0, 302.0, 288.0, 529.0),
+      // (its plate, and the pattern's lines under it)
+      PanelId::Readout => r(24.0, 68.0, 364.0, 224.0),
+      PanelId::Drawer => r(0.0, 315.0, 288.0, 529.0),
       PanelId::Frames => r(2304.0, 68.0, 256.0, 190.0),
       PanelId::Engines => r(2305.0, 432.0, 255.0, 114.0),
       PanelId::Probe => r(2340.0, 566.0, 220.0, 210.0),
       PanelId::Console => r(0.0, 1203.0, 323.0, 225.0),
-      PanelId::Vis(VisId::Tiles) => r(0.0, 831.0, 288.0, 334.0),
+      PanelId::Vis(VisId::Tiles) => r(0.0, 844.0, 288.0, 334.0),
       // (the drawing's tile is 266 wide; a visual is no narrower than its one reading)
       PanelId::Vis(VisId::Selection) => r(2272.0, 804.0, 288.0, 256.0),
       PanelId::Vis(VisId::Network) => r(988.0, 1128.0, 1204.0, 300.0),
@@ -410,12 +412,8 @@ impl Board {
     let mut board = Board::default();
     let drawn: Vec<(PanelId, Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
     let anchors: Vec<Place> = drawn.iter().map(|&(_, r)| Place::of(r, AS_DRAWN)).collect();
-    // what each keeps: the least size of the step the drawing has it at, or of its least step;
-    // the readout, lines of text on no plate, all of its size, which is its text's
+    // what each keeps: the least size of the step the drawing has it at, or of its least step
     let at_step = |id: PanelId, r: Rect, least: bool| -> Vec2 {
-      if id == PanelId::Readout {
-        return r.size();
-      }
       let steps = id.steps();
       let k = if least { 0 } else { steps.iter().rposition(|s| s.x <= r.width() + 0.5 && s.y <= r.height() + 0.5).unwrap_or(0) };
       steps[k].min(r.size())

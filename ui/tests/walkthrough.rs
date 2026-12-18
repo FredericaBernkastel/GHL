@@ -67,9 +67,8 @@ fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
     out[0]
   });
   assert_eq!(app.under_cursor, Some((c, state)), "the cell and its state");
-  assert!(app.readout_words().extras.iter().any(|e| *e == format!("cursor {},{}", c.0, c.1)), "its coordinates in the readout");
-  let d = app.dynamic(&app.session.frame(), &app.session.status());
-  assert_eq!(d.get(Slot::Cursor), Some(format!("state {state}").as_str()));
+  let cell = &app.probe_lines()[0];
+  assert!(cell.0 == "Cell" && cell.1.starts_with(&format!("({}, {}): state {state}", c.0, c.1)), "the readings give the cell and its state: {cell:?}");
 
   // 5 · Ctrl+K, "run to", Enter, 2^20, Enter: stops at generation 1,048,576 exactly
   app.apply(Command::Key(Press::new(Key::Char('k'), Mods::CTRL)));
@@ -106,6 +105,6 @@ fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
   assert!(ok, "every frame's time filled with generations: {:.3e} a second", st.rate);
   assert_eq!(st.holder, EngineKind::Host, "on the recursion");
   let state = app.readout_words().state;
-  let at_end = st.end && state.starts_with("paused · max");
-  assert!(state.starts_with("playing · max") || at_end, "{state}");
+  let at_end = st.end && state.starts_with("paused · full speed");
+  assert!(state.starts_with("full speed") || at_end, "{state}");
 }

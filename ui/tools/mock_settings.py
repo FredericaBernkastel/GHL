@@ -154,6 +154,8 @@ def tree(disp, pal, budget, titles):
         G("The instruments", sets=[
             S("Glow", "Line work, plates and numbers spread light onto what is around them; the cells never", "slider", "light.glow", "sun-dim",
               lo=0, hi=3.4, now=3.4, unit="×", lo_words="none", hi_words="the reference's"),
+            S("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", "switch", "light.halo", None,
+              now=True, shipped=True),
             S("Sparks", "A cell that changed gives off a spark that drifts off and fades in half a second", "switch-number", "light.sparks", "star-north",
               now=True, shipped=True, number=budget, unit="a frame at most"),
             S("Be kept from a flashing screen", "Where more than a quarter of the view would flash more than three times a second, changed cells keep their own light",

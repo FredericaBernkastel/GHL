@@ -130,8 +130,10 @@ fn c_puts_a_cell_cursor_that_the_arrows_move_cell_by_cell() {
   app.apply(Command::KeyUp(Key::Down));
   assert_eq!(app.cursor, Some((c0.0 + 1, c0.1 + 1)), "cell by cell");
   // the readings under the cursor give its coordinates
-  let words = app.readout_words();
-  assert!(words.extras.iter().any(|e| e.contains("cursor")), "the readout says the cursor is on");
+  let at = (c0.0 + 1, c0.1 + 1);
+  wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("the reading under the cursor");
+  let cell = &app.probe_lines()[0];
+  assert!(cell.1.starts_with(&format!("({}, {})", at.0, at.1)), "the readings say where the cursor is: {cell:?}");
   // (that the cell, its word and the rulers are marked where a person sees them: tests/reticle.rs)
   let (w, h) = app.viewport_px();
   let (cx, cy) = app.view.pixel_of(w, h, c0.0 + 1, c0.1 + 1);

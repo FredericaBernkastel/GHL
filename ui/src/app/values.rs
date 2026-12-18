@@ -309,6 +309,18 @@ pub fn group(n: impl Into<u128>) -> String {
 
 /// A rate as the state line prints it: grouped below a million, else `1.4 × 10^14` with the
 /// exponent as raised digits (the face has no superscripts: [`Raised`]).
+/// `n` as an ordinal in digits: 1st, 2nd, 3rd, 4th, 11th, 21st.
+pub fn ordinal(n: u64) -> String {
+  let suffix = match (n % 10, n % 100) {
+    (_, 11..=13) => "th",
+    (1, _) => "st",
+    (2, _) => "nd",
+    (3, _) => "rd",
+    _ => "th",
+  };
+  format!("{n}{suffix}")
+}
+
 pub fn rate(r: f64) -> String {
   if !r.is_finite() || r <= 0.0 {
     return "0".into();

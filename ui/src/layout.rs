@@ -51,9 +51,10 @@ pub struct Strip {
   /// the kinds of tools shown, of [`TOOL_KINDS`], the run's first
   pub tool_kinds: usize,
   pub file_name: bool,
-  /// the line of what the engines do in the background (`frame.background`), where there is
-  /// room for it after the menus and the tools; where there is not for it and the file's name
-  /// both, it takes the name's place and shows the name while nothing runs
+  /// the line of what the engines do in the background (`frame.background`), while the readout,
+  /// whose line it is, is closed, and where there is room for it after the menus and the tools;
+  /// where there is not for it and the file's name both, it takes the name's place and shows the
+  /// name while nothing runs
   pub background: bool,
 }
 
@@ -71,7 +72,7 @@ pub const MENU_BUTTON_W: f32 = 44.0;
 pub const FIELD_W: f32 = 240.0;
 pub const FILE_W: f32 = 200.0;
 /// The line of what the engines do in the background.
-pub const BACKGROUND_W: f32 = 272.0;
+pub const BACKGROUND_W: f32 = 277.0;
 pub const WINDOW_BUTTONS_W: f32 = 3.0 * 46.0;
 
 /// The width of the menus' row, from their names (Rajdhani at the body size: 6.2 points a
@@ -211,11 +212,6 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     file_name = false;
   }
   let left = size.x - fixed - tools_width(tool_kinds);
-  let background = left >= BACKGROUND_W + 8.0;
-  if background && file_name && left < FILE_W + BACKGROUND_W + 8.0 {
-    file_name = false;
-  }
-  let strip = Strip { menu_button, tool_kinds, file_name, background };
   let field_x = NAME_W + menus + tools_width(tool_kinds) + 8.0;
   let field = Rect::from_min_size(pos2(field_x.min(size.x - WINDOW_BUTTONS_W - FIELD_W), 8.0), vec2(FIELD_W, STRIP - 16.0));
   let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - 520.0).max(0.0), STRIP), vec2(520.0f32.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
@@ -267,6 +263,13 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     boxes.push(PanelBox { id, rect: r, shown, step, z: z_of(id) });
   }
   boxes.sort_by_key(|b| b.id);
+  // the background's line is the readout's; the strip has it only while the readout is closed
+  let readout_draws = boxes.iter().any(|b| b.id == PanelId::Readout && b.shown != Shown::Closed);
+  let background = !readout_draws && left >= BACKGROUND_W + 8.0;
+  if background && file_name && left < FILE_W + BACKGROUND_W + 8.0 {
+    file_name = false;
+  }
+  let strip = Strip { menu_button, tool_kinds, file_name, background };
 
   let covered: Vec<Rect> = boxes.iter().filter(|b| b.shown.on_screen()).map(|b| b.rect).collect();
   let free = largest_free(under, &covered);

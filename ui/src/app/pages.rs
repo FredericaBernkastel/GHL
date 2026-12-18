@@ -200,6 +200,7 @@ impl App {
             "Line work, plates and numbers spread light onto what is around them; the cells never",
             Field::Number { value: l.glow, min: 0.0, max: light::GLOW_MAX, step: 0.2, unit: "×" },
           ),
+          Setting::new("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", Field::Switch(l.halo)),
           Setting::new("Sparks", "A cell that changed gives off a spark that drifts off it and fades", Field::Switch(l.sparks)),
           Setting::new(
             "Keep large areas from flashing",
@@ -362,15 +363,20 @@ impl App {
           }
           (9, _) => {
             if let Some(b) = on(&v) {
-              l.sparks = b;
+              l.halo = b;
             }
           }
           (10, _) => {
             if let Some(b) = on(&v) {
-              l.flash_guard = b;
+              l.sparks = b;
             }
           }
           (11, _) => {
+            if let Some(b) = on(&v) {
+              l.flash_guard = b;
+            }
+          }
+          (12, _) => {
             if let Some(b) = on(&v) {
               self.card = b;
             }
