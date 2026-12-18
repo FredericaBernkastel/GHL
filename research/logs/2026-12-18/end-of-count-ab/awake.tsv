@@ -1,0 +1,5 @@
+1797557611.249	2026-12-18 07:33:31	note	keeper started: execution state set, power requests held: display, system, execution; display state not told
+1797557611.736	2026-12-18 07:33:31	bad	the display is dimmed
+1797557611.736	2026-12-18 07:33:31	note	the display is on (was dimmed)
+1797557892.922	2026-12-18 07:38:12	note	injected input is not counted (in front: 'UI — Claude', of higher integrity?): the power requests alone keep the display on
+1797557912.987	2026-12-18 07:38:32	note	injected input is counted again

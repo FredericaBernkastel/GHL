@@ -1,0 +1,57 @@
+32x32 movie.mc: rule Hutton32b (32 states), 928 x 1513 cells; screen 1600 x 900, the fit at level 1 (1600 x 900 cells a pixel); frames made on the device every 2.000 ms; gpu; the session's priority Mmcss
+GPU kernels ready after 0.14 s (0.14 s on their thread)
+     t s  level      generation      gens/s  frames/s  cut ms (median, max)  engine, last stride            holder        races held/changed  strides cut short
+    1.00      0          143672     1.435e5     460.6     0.055     0.334      GpuSharedTile        224 in   1.934 ms  GpuSharedTile       4/2       0
+    2.00      0          297336     1.537e5     481.0     0.055     0.324      GpuSharedTile        384 in   1.793 ms  GpuSharedTile       5/2       0
+    3.00      0          462600     1.652e5     480.7     0.054     2.547      GpuSharedTile        288 in   2.069 ms  GpuSharedTile       5/2       0
+    4.00      0          634200     1.713e5     475.2     0.055     0.331      GpuSharedTile        288 in   1.850 ms  GpuSharedTile       6/2       0
+    5.00      0          790664     1.564e5     484.7     0.055     0.164      GpuSharedTile        336 in   2.098 ms  GpuSharedTile       7/2       0
+    6.01      0          957240     1.663e5     484.3     0.055     0.212      GpuSharedTile        384 in   1.973 ms  GpuSharedTile       7/2       0
+    7.01      0         1129800     1.724e5     480.7     0.055     0.294      GpuSharedTile        272 in   2.151 ms  GpuSharedTile       7/2       0
+    8.01      0         1286504     1.566e5     484.6     0.054     1.673      GpuSharedTile        256 in   1.856 ms  GpuSharedTile       7/2       0
+    9.01      0         1449608     1.630e5     483.8     0.055     1.709      GpuSharedTile        352 in   1.903 ms  GpuSharedTile       9/2       0
+   10.01      0         1621896     1.721e5     481.5     0.058     0.325      GpuSharedTile        448 in   2.069 ms  GpuSharedTile       9/2       0
+   11.01      0         1767336     1.452e5     476.2     0.081     0.377      GpuSharedTile        336 in   2.058 ms  GpuSharedTile       9/2       0
+   12.01      0         1907512     1.400e5     470.3     0.067     0.622      GpuSharedTile        192 in   1.719 ms  GpuSharedTile       9/2       0
+   13.01      0         2061752     1.541e5     471.5     0.067     2.626      GpuSharedTile        256 in   1.890 ms  GpuSharedTile       9/2       0
+   14.01      0         2225832     1.639e5     474.6     0.057     1.696      GpuSharedTile        320 in   1.798 ms  GpuSharedTile       9/2       0
+   15.01      0         2382568     1.567e5     484.0     0.055     0.307      GpuSharedTile        288 in   2.080 ms  GpuSharedTile       9/2       0
+   16.02      0         2528840     1.461e5     474.4     0.068     0.477      GpuSharedTile        352 in   1.866 ms  GpuSharedTile       9/2       0
+   17.02      0         2700232     1.710e5     481.0     0.063     1.597      GpuSharedTile        448 in   1.944 ms  GpuSharedTile      11/2       0
+   18.02      0         2856792     1.563e5     481.2     0.055     0.268      GpuSharedTile        416 in   1.992 ms  GpuSharedTile      11/2       0
+   19.02      0         3013672     1.566e5     481.1     0.055     2.060      GpuSharedTile        288 in   2.077 ms  GpuSharedTile      11/2       0
+   20.02      0         3173048     1.591e5     477.2     0.058     0.439      GpuSharedTile        272 in   2.231 ms  GpuSharedTile      11/2       0
+   21.02      0         3319704     1.466e5     465.8     0.081     0.353      GpuSharedTile        224 in   2.105 ms  GpuSharedTile      11/2       0
+   22.02      0         3451032     1.311e5     468.3     0.082     0.488      GpuSharedTile        208 in   2.083 ms  GpuSharedTile      11/2       0
+   23.03      0         3603896     1.527e5     479.5     0.058     0.294      GpuSharedTile        384 in   1.838 ms  GpuSharedTile      11/2       0
+   24.03      0         3775192     1.710e5     474.1     0.056     0.327      GpuSharedTile        512 in   2.157 ms  GpuSharedTile      11/2       0
+   25.03      0         3922248     1.469e5     477.6     0.062     1.718      GpuSharedTile        288 in   2.052 ms  GpuSharedTile      12/2       0
+   26.03      0         4061448     1.391e5     476.8     0.071     1.705      GpuSharedTile        272 in   2.089 ms  GpuSharedTile      13/2       0
+   27.03      0         4227336     1.659e5     480.0     0.056     1.760      GpuSharedTile        400 in   2.107 ms  GpuSharedTile      13/2       0
+   28.03      0         4375848     1.483e5     469.3     0.075     2.714      GpuSharedTile        320 in   1.813 ms  GpuSharedTile      13/2       0
+   29.03      0         4531864     1.559e5     481.6     0.055     1.704      GpuSharedTile        384 in   1.893 ms  GpuSharedTile      13/2       0
+   30.03      0         4694392     1.624e5     481.5     0.055     0.380      GpuSharedTile        448 in   1.827 ms  GpuSharedTile      13/2       0
+   31.03      0         4836296     1.419e5     470.9     0.066     0.439      GpuSharedTile        352 in   1.990 ms  GpuSharedTile      13/2       0
+   32.03      0         4984424     1.481e5     467.8     0.067     3.003      GpuSharedTile        224 in   2.100 ms  GpuSharedTile      13/2       0
+   33.12      0  2305843009213732522    2.131e18     379.9     0.061     1.036               Host          2 in  17.528 ms          Host      14/3       0
+   34.12      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   35.12      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   36.13      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   37.13      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   38.13      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   39.13      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   40.14      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   41.14      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   42.14      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   43.15      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   44.15      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   45.16      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   46.16      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   47.16      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   48.18      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   49.19      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   50.19      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   51.19      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   52.19      0  2305843009213732522     0.000e0       0.0     0.000     0.000               Host          2 in  17.528 ms          Host      14/3       0
+   52.61      0  4611686018427387904    5.525e18       9.6     1.615     1.662               Host 140737488316736 in   0.576 ms          Host      14/3       0
+generation 4611686018427387904 reached after 52.61 s; 0 reclaims

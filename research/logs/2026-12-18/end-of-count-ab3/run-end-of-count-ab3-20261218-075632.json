@@ -1,0 +1,229 @@
+{
+ "kind": "end-of-count-ab3",
+ "command": [
+  "C:/Users/bernkastel/AppData/Local/Temp/claude/s/840611489181/scratchpad/end/batch_end3.py",
+  "C:/git/rust/hutton32-gpu/research/logs/2026-12-18/end-of-count-ab3"
+ ],
+ "settings": {
+  "args": [
+   "D:/Program Files/golly-3.2-win/Patterns/Hutton32/32x32 movie/32x32 movie.mc",
+   "--config",
+   "gpu",
+   "--device-frames",
+   "--screen",
+   "1600x900",
+   "--level",
+   "0",
+   "--until",
+   "4611686018427387904",
+   "--every",
+   "1",
+   "--seconds",
+   "120"
+  ],
+  "rounds": 3,
+  "order": "rotated each round"
+ },
+ "time": {
+  "unix": 1797558987.796,
+  "local": "2026-12-18T07:56:27+06:00",
+  "utc": "2026-12-18T01:56:27+00:00"
+ },
+ "source": {
+  "commit": "726f16c6a01635acdf4150fa0b01178c19e6933c",
+  "branch": "master",
+  "commit_time": "2026-12-18T06:56:47+06:00",
+  "commit_subject": "ghl: the end of the count at once after the recursion's leap",
+  "commit_tree": "dd2db6348a717b3ed1c702647a4dd612a81376d2",
+  "changed_files": 50,
+  "untracked_files": 3,
+  "dirty": true,
+  "working_tree": "ca1f9c40b1dffda0bc5d191bcdbab2dc0fce32aa",
+  "working_tree_is_commit": false,
+  "changed": [
+   "AGENTS.md",
+   "CLAUDE.md",
+   "ghl/src/race.rs",
+   "ui/spec.html",
+   "ui/src/app/open.rs",
+   "ui/src/board.rs",
+   "ui/src/compose/chrome.rs",
+   "ui/src/compose/icons.rs",
+   "ui/src/layout.rs",
+   "ui/tests/files.rs",
+   "ui/tests/instruments.rs",
+   "ui/tests/snapshots/backdrop_blur.webp",
+   "ui/tests/snapshots/drawer_away.webp",
+   "ui/tests/snapshots/drawer_last_step.webp",
+   "ui/tests/snapshots/hints.webp",
+   "ui/tests/snapshots/instruments_1920x1080.webp",
+   "ui/tests/snapshots/instruments_2560x1440.webp",
+   "ui/tests/snapshots/menu_view.webp",
+   "ui/tests/snapshots/panel_hover.webp",
+   "ui/tests/snapshots/refusal.webp",
+   "ui/tests/snapshots/settings_engines.webp",
+   "ui/tests/snapshots/settings_light.webp",
+   "ui/tests/snapshots/settings_readout.webp",
+   "ui/tests/snapshots/start_1920x1080.webp",
+   "ui/tests/snapshots/tip_play.webp",
+   "ui/tests/snapshots/toolbar_cursor_on.webp",
+   "ui/tests/snapshots/vis_gate_step1.webp",
+   "ui/tests/snapshots/vis_gate_step2.webp",
+   "ui/tests/snapshots/vis_gate_step3.webp",
+   "ui/tests/snapshots/vis_network_step1.webp",
+   "ui/tests/snapshots/vis_network_step2.webp",
+   "ui/tests/snapshots/vis_network_step3.webp",
+   "ui/tests/snapshots/vis_paths_step1.webp",
+   "ui/tests/snapshots/vis_paths_step2.webp",
+   "ui/tests/snapshots/vis_paths_step3.webp",
+   "ui/tests/snapshots/vis_planes_step1.webp",
+   "ui/tests/snapshots/vis_planes_step2.webp",
+   "ui/tests/snapshots/vis_planes_step3.webp",
+   "ui/tests/snapshots/vis_rows_step1.webp",
+   "ui/tests/snapshots/vis_rows_step2.webp",
+   "ui/tests/snapshots/vis_rows_step3.webp",
+   "ui/tests/snapshots/vis_share_step1.webp",
+   "ui/tests/snapshots/vis_share_step2.webp",
+   "ui/tests/snapshots/vis_share_step3.webp",
+   "ui/tests/snapshots/vis_table_step1.webp",
+   "ui/tests/snapshots/vis_table_step2.webp",
+   "ui/tests/snapshots/vis_table_step3.webp",
+   "ui/tests/snapshots/vis_word_step1.webp",
+   "ui/tests/snapshots/vis_word_step2.webp",
+   "ui/tests/snapshots/vis_word_step3.webp",
+   "research/logs/2026-12-18/end-of-count-ab/",
+   "research/logs/2026-12-18/end-of-count-ab2/",
+   "ui/mock/tmp-compare/"
+  ]
+ },
+ "programs": {
+  "noround": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\840611489181\\scratchpad\\end\\playbench-noround.exe",
+   "bytes": 9813504,
+   "modified": "2026-12-18T07:52:39+06:00",
+   "sha256": "3c98097be991fa08bf7fa5b995ab5e99c354e0c6318ccd02c35a45418ba31452"
+  },
+  "noclimb": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\840611489181\\scratchpad\\end\\playbench-noclimb.exe",
+   "bytes": 9813504,
+   "modified": "2026-12-18T07:53:16+06:00",
+   "sha256": "d2cb472efd7fcdfb978921e8566b48d4c2549dfc006454d4abf762affc7df460"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 1138
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

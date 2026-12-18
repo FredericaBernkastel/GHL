@@ -1,0 +1,28 @@
+32x32 movie.mc: rule Hutton32b (32 states), 928 x 1513 cells; screen 1600 x 900, the fit at level 1 (1600 x 900 cells a pixel); frames made on the device every 2.000 ms; gpu; the session's priority Mmcss
+GPU kernels ready after 0.17 s (0.17 s on their thread)
+     t s  level      generation      gens/s  frames/s  cut ms (median, max)  engine, last stride            holder        races held/changed  strides cut short
+    1.00      0          142912     1.428e5     461.7     0.055     1.685      GpuSharedTile        384 in   1.828 ms  GpuSharedTile       4/2       0
+    2.00      0          296112     1.531e5     482.8     0.054     0.284      GpuSharedTile        288 in   2.087 ms  GpuSharedTile       5/2       0
+    3.00      0          462096     1.659e5     482.6     0.053     1.685      GpuSharedTile        352 in   1.949 ms  GpuSharedTile       5/2       0
+    4.00      0          633792     1.716e5     479.7     0.053     0.306      GpuSharedTile        272 in   2.082 ms  GpuSharedTile       6/2       0
+    5.00      0          789360     1.556e5     481.0     0.054     0.465      GpuSharedTile        400 in   2.159 ms  GpuSharedTile       7/2       0
+    6.00      0          955600     1.660e5     484.4     0.054     0.214      GpuSharedTile        384 in   1.821 ms  GpuSharedTile       7/2       0
+    7.01      0         1127184     1.713e5     476.2     0.054     1.703      GpuSharedTile        416 in   2.051 ms  GpuSharedTile       7/2       0
+    8.01      0         1283600     1.563e5     484.6     0.054     1.754      GpuSharedTile        352 in   2.009 ms  GpuSharedTile       7/2       0
+    9.01      0         1445536     1.617e5     482.3     0.055     1.736      GpuSharedTile        400 in   2.062 ms  GpuSharedTile       9/2       0
+   10.01      0         1619328     1.735e5     480.2     0.054     1.750      GpuSharedTile        544 in   2.147 ms  GpuSharedTile       9/2       0
+   11.01      0         1777056     1.576e5     481.7     0.054     0.323      GpuSharedTile        272 in   1.982 ms  GpuSharedTile       9/2       0
+   12.01      0         1934448     1.571e5     483.1     0.054     0.214      GpuSharedTile        288 in   2.077 ms  GpuSharedTile       9/2       0
+   13.01      0         2101600     1.670e5     482.4     0.055     0.522      GpuSharedTile        448 in   1.868 ms  GpuSharedTile       9/2       0
+   14.02      0         2270352     1.683e5     477.7     0.054     2.939      GpuSharedTile        272 in   2.086 ms  GpuSharedTile       9/2       0
+   15.02      0         2426768     1.562e5     485.3     0.054     0.322      GpuSharedTile        288 in   2.080 ms  GpuSharedTile       9/2       0
+   16.02      0         2591344     1.645e5     481.9     0.054     2.205      GpuSharedTile        288 in   2.060 ms  GpuSharedTile       9/2       0
+   17.02      0         2760896     1.692e5     478.1     0.065     0.220      GpuSharedTile        288 in   1.946 ms  GpuSharedTile      11/2       0
+   18.02      0         2917520     1.565e5     483.8     0.054     0.192      GpuSharedTile        352 in   1.944 ms  GpuSharedTile      11/2       0
+   19.02      0         3081280     1.635e5     479.3     0.054     0.336      GpuSharedTile        336 in   2.092 ms  GpuSharedTile      11/2       0
+   20.02      0         3255456     1.740e5     479.6     0.055     0.343      GpuSharedTile        352 in   1.956 ms  GpuSharedTile      11/2       0
+   21.02      0         3411664     1.561e5     482.7     0.054     0.172      GpuSharedTile        320 in   1.769 ms  GpuSharedTile      11/2       0
+   22.03      0         3568176     1.563e5     484.4     0.054     0.527      GpuSharedTile        352 in   1.843 ms  GpuSharedTile      11/2       0
+   23.03      0         3738144     1.698e5     480.6     0.054     0.158      GpuSharedTile        320 in   1.932 ms  GpuSharedTile      11/2       0
+   23.72      0  4611686018427387904    6.625e18     472.7     0.054     1.600               Host 1152921504606846976 in   0.097 ms          Host      12/3       0
+generation 4611686018427387904 reached after 23.72 s; 0 reclaims
