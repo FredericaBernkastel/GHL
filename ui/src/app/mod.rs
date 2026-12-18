@@ -482,6 +482,9 @@ pub struct App {
   pub saver: Option<saver::Saver>,
   /// counts the universes and the rewinds: the light of what changed starts again at each
   pub epoch: u64,
+  /// the rewinds since the pattern was opened: the run it is in is one more (the state line's
+  /// "2nd run, after a rewind")
+  pub rewinds: u32,
   /// the generation last seen in a frame, and when it changed
   pub changed_at: (u64, f64),
   /// with the blend on, why the frame shown has none (the recursion leapt, it was zoomed out…)
@@ -764,6 +767,7 @@ impl App {
       gain: 0,
       saver: None,
       epoch: 0,
+      rewinds: 0,
       changed_at: (0, cfg.now),
       blend_note: None,
       saver_shots: None,
@@ -835,6 +839,7 @@ impl App {
     self.edge = None;
     self.started = self.now;
     self.epoch += 1;
+    self.rewinds = 0;
     self.gain = 0;
     self.session_started();
     self.chrome_dirty = true;

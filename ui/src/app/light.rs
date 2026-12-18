@@ -87,6 +87,8 @@ pub struct Levels {
   pub afterglow: bool,
   pub fall: f32,
   pub sparks: bool,
+  /// the chrome's halo (`.k-glow`)
+  pub halo: bool,
   /// the instruments' glow, 0 to 3.4
   pub glow: f32,
   /// the test card is shown in place of the universe
@@ -147,7 +149,7 @@ pub struct Lighting {
 impl Default for Lighting {
   fn default() -> Self {
     Lighting {
-      levels: Levels { hdr: false, paper: 80.0, peak: 80.0, mean: 250.0, afterglow: false, fall: 0.1, sparks: false, glow: 0.0, card: false, sdr_value: 1.0 },
+      levels: Levels { hdr: false, paper: 80.0, peak: 80.0, mean: 250.0, afterglow: false, fall: 0.1, sparks: false, halo: true, glow: 0.0, card: false, sdr_value: 1.0 },
       gain: 1.0,
       glows: vec![true; 256],
       two: true,
@@ -330,7 +332,7 @@ impl App {
     let peak = if hdr { self.peak() } else { paper };
     let guard = l.flash_guard && self.flash.engaged(self.now);
     let sdr_value = if d.hdr { d.sdr_white / SCRGB_NITS } else { 1.0 };
-    Levels { hdr, paper, peak, mean: l.mean, afterglow: hdr && l.afterglow && !guard, fall: l.fall, sparks: l.sparks, glow: l.glow, card: self.card, sdr_value }
+    Levels { hdr, paper, peak, mean: l.mean, afterglow: hdr && l.afterglow && !guard, fall: l.fall, sparks: l.sparks, halo: l.halo, glow: l.glow, card: self.card, sdr_value }
   }
 
   /// Which icons [`App::icons_for`] gives for cells of `cell_px` pixels (the rule and the size),

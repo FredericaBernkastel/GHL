@@ -270,7 +270,9 @@ impl ViewState {
   /// A ruler's ticks along one axis of a viewport `size` device pixels long (`vertical`: down
   /// its left edge): the cells a power of two of cells apart, the fewest that lie at least `least`
   /// pixels apart, as long ticks, and four to a step between where that is whole cells; each with
-  /// the device pixel of the cell's left (top) edge. Returned with the long ticks' step in cells.
+  /// the device pixel of the cell's left (top) edge: its first whole pixel, the first whose middle
+  /// is in the cell, as the cells are drawn, so that a tick of a pixel is one pixel and on the
+  /// cell's edge at any scale. Returned with the long ticks' step in cells.
   pub fn ticks(&self, size: f64, vertical: bool, least: f64) -> (i128, Vec<(i128, f64, bool)>) {
     let cpp = self.scale.cells_per_px();
     let p = if vertical { self.y } else { self.x };
@@ -292,7 +294,7 @@ impl ViewState {
     let mut out: Vec<(i128, f64, bool)> = Vec::new();
     let mut n = first.div_euclid(fine) * fine;
     while n <= last && out.len() < 4096 {
-      let px = size / 2.0 + ((n - p.c as i128) as f64 - p.f) / cpp;
+      let px = (size / 2.0 + ((n - p.c as i128) as f64 - p.f) / cpp - 0.5).ceil();
       let close = crowded && out.last().is_some_and(|&(_, q, _)| px - q < least);
       if (-1.0..=size).contains(&px) && n >= -HALF && !close {
         out.push((n, px, n.rem_euclid(step) == 0));

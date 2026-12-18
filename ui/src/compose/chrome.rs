@@ -136,10 +136,13 @@ pub enum FaceId {
   /// a ruler's number (the main window's drawing: Share Tech Mono at 0.92 of 9), drawn by the
   /// renderer
   Ruler = 17,
+  /// the generation, the one number the window is about (`.k-readout.k-large>b`: Share Tech Mono
+  /// at 100): its digits and signs alone
+  Display = 18,
 }
 
 /// Every face, in the order of [`FaceId`].
-const FACES: [FaceId; 18] = [
+const FACES: [FaceId; 19] = [
   FaceId::Big,
   FaceId::Num,
   FaceId::Read,
@@ -158,6 +161,7 @@ const FACES: [FaceId; 18] = [
   FaceId::VisTdNum,
   FaceId::VisLabel500Num,
   FaceId::Ruler,
+  FaceId::Display,
 ];
 
 fn faces(ui: &Ui) -> Vec<Face> {
@@ -174,6 +178,8 @@ pub struct SlotPlace {
   pub face: FaceId,
   pub color: Color32,
   pub align: Align,
+  /// the face of the numbers among its words, where they have their own (`.k-cap .k-n`)
+  pub nums: Option<FaceId>,
 }
 
 /// What a build hands back.
@@ -204,9 +210,20 @@ pub struct Chrome {
 /// Cascadia Mono).
 const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−";
 
+/// What the generation's own face writes: a number, the end of the count, and what stands for a
+/// sign it lacks (a glyph of 100 points is not made for every letter).
+const DISPLAY_CHARSET: &str = " ,0123456789∞…?";
+
 fn face(ui: &Ui, font: egui::FontId) -> Face {
   let vis = matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font);
-  let charset = if vis { VIS_CHARSET } else { CHARSET };
+  let display = font == font_of(FaceId::Display);
+  let charset = if display {
+    DISPLAY_CHARSET
+  } else if vis {
+    VIS_CHARSET
+  } else {
+    CHARSET
+  };
   let g = ui.painter().layout_no_wrap(charset.into(), font.clone(), Color32::WHITE);
   let mut f = Face { height: g.size().y, ..Default::default() };
   if let Some(row) = g.rows.first() {
@@ -259,7 +276,7 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
 
 /// Whether a font is one of the visuals' (their faces are kerned).
 fn is_vis_font(font: &egui::FontId) -> bool {
-  FACES[4..].iter().any(|&f| font_of(f) == *font)
+  FACES[4..=FaceId::Ruler as usize].iter().any(|&f| font_of(f) == *font)
 }
 
 fn font_of(f: FaceId) -> egui::FontId {
@@ -283,6 +300,7 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::VisTdNum => egui::FontId::new(theme::size("--k-t-body"), theme::numbers()),
     FaceId::VisLabel500Num => egui::FontId::new(theme::size("--k-t-label") * theme::NUM_SCALE, theme::numbers()),
     FaceId::Ruler => egui::FontId::new(9.0 * theme::NUM_SCALE, theme::numbers()),
+    FaceId::Display => egui::FontId::new(theme::size("--k-t-display"), theme::numbers()),
   }
 }
 
@@ -414,6 +432,14 @@ fn css_top(g: &egui::Galley, mid: f32, line: f32) -> f32 {
   baseline - gl.pos.y
 }
 
+/// [`css_top`] with the baseline on the nearest whole pixel, as Chrome sets a line's text.
+fn css_top_round(g: &egui::Galley, mid: f32, line: f32, ppp: f32) -> f32 {
+  let Some(gl) = g.rows.first().and_then(|r| r.row.glyphs.first()) else { return mid - g.size().y / 2.0 };
+  let (asc, desc) = (gl.font_ascent, gl.font_height - gl.font_ascent);
+  let baseline = mid - line / 2.0 + (line - (asc + desc)) / 2.0 + asc;
+  (baseline * ppp).round() / ppp - gl.pos.y
+}
+
 /// A lamp's light as the kit draws it lit (`.k-lamp.is-on`: its family's light picture): its
 /// colour two fifths of the way to white.
 fn lit(c: Color32) -> Color32 {
@@ -507,7 +533,7 @@ impl Build<'_> {
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
     let align = if matches!(slot, Slot::Generation) { Align::Min } else { Align::Max };
-    self.out.slots.push(SlotPlace { slot, rect, face, color, align });
+    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums: None });
     rect
   }
 
@@ -631,9 +657,13 @@ impl Build<'_> {
         // what the engines do in the background: a line the renderer writes at every frame,
         // empty while nothing runs, so that it never has the strip built again
         if s.layout.strip.background {
-          let chars = (crate::layout::BACKGROUND_W / self.out.faces[FaceId::Num as usize].digits(1)).floor() as usize;
+          let chars = ((crate::layout::BACKGROUND_W - 12.0) / self.out.faces[FaceId::Num as usize].digits(1)).floor() as usize;
           let rect = self.slot(ui, Slot::Background, FaceId::Num, chars, Ink::ink2());
-          let r = ui.interact(rect, Id::unique("background"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
+          // the spinner before it, 3 apart (the readout's own, where the readout is closed)
+          let (sr, _) = ui.allocate_exact_size(vec2(12.0, rect.height()), Sense::hover());
+          let spin = Rect::from_center_size(pos2(sr.min.x + 4.5, rect.center().y), vec2(9.0, 9.0));
+          self.slot_at(ui, spin, Slot::Spin, FaceId::Num, Ink::hot(), Align::Min);
+          let r = ui.interact(rect.union(spin), Id::unique("background"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
           r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
           ui.add_space(8.0);
         }
@@ -735,11 +765,11 @@ impl Build<'_> {
   /// What a panel shows: each draws its own plate and head, as the main window's drawing has
   /// them, and the readout has neither.
   fn content(&mut self, ui: &mut Ui, p: &PanelBox) {
-    let area = if p.id == PanelId::Readout { p.rect.shrink(4.0) } else { p.rect };
+    let area = p.rect;
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(ELayout::top_down(Align::Min)));
     cui.set_clip_rect(area);
     match p.id {
-      PanelId::Readout => self.readout(&mut cui, p.step),
+      PanelId::Readout => self.readout(&mut cui, p.rect, p.step),
       PanelId::Drawer => self.drawer(&mut cui, p.rect, p.step),
       PanelId::Frames => self.frames_panel(&mut cui, p.rect, p.step),
       PanelId::Engines => self.engines_panel(&mut cui, p.rect, p.step),
@@ -786,14 +816,33 @@ impl Build<'_> {
     let size = vec2(f.digits(chars).min(ui.available_width().max(8.0)), f.height);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    self.out.slots.push(SlotPlace { slot, rect, face, color, align });
+    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums: None });
     rect
   }
 
   /// A slot at a rectangle of its own.
   fn slot_at(&mut self, ui: &Ui, rect: Rect, slot: Slot, face: FaceId, color: Color32, align: Align) {
+    self.slot_nums(ui, rect, slot, face, None, color, align);
+  }
+
+  /// [`Build::slot_at`] with the numbers among its words in `nums`.
+  #[allow(clippy::too_many_arguments)]
+  fn slot_nums(&mut self, ui: &Ui, rect: Rect, slot: Slot, face: FaceId, nums: Option<FaceId>, color: Color32, align: Align) {
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    self.out.slots.push(SlotPlace { slot, rect, face, color, align });
+    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums });
+  }
+
+  /// A slot in `face` on a CSS line box `line` high from `top`, from `x0` to `x1`: its baseline
+  /// where CSS sets the line's.
+  #[allow(clippy::too_many_arguments)]
+  fn slot_on_line(&mut self, ui: &Ui, slot: Slot, face: FaceId, nums: Option<FaceId>, (x0, x1): (f32, f32), top: f32, line: f32, color: Color32, align: Align) -> Rect {
+    let f = &self.out.faces[face as usize];
+    // (the baseline on the nearest whole pixel, as Chrome sets it: `css_top_round`)
+    let ppp = ui.ctx().pixels_per_point();
+    let base = ((top + (line - f.font_height) / 2.0 + f.ascent) * ppp).round() / ppp;
+    let rect = Rect::from_min_size(pos2(x0, base - f.baseline), vec2((x1 - x0).max(1.0), f.height));
+    self.slot_nums(ui, rect, slot, face, nums, color, align);
+    rect
   }
 
   /// A slot as wide as what is left of the line and `lines` lines high: its text wraps at spaces.
@@ -802,7 +851,7 @@ impl Build<'_> {
     let size = vec2(ui.available_width().max(8.0), f.height * lines.max(1) as f32);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    self.out.slots.push(SlotPlace { slot, rect, face: FaceId::Num, color, align: Align::Min });
+    self.out.slots.push(SlotPlace { slot, rect, face: FaceId::Num, color, align: Align::Min, nums: None });
     rect
   }
 
@@ -1552,7 +1601,11 @@ impl Build<'_> {
     let w = n as f32 * CTL + (n.max(1) - 1) as f32 * CTL_GAP;
     // the row's right end and its top, never on the band inside an edge that sizes the panel
     let (right, top) = match p.id {
-      PanelId::Readout => (r.max.x - 8.0, r.max.y - 8.0 - CTL),
+      // the readout's in its plate's lower corner, over its last line
+      PanelId::Readout => {
+        let plate = readout_plate(r, p.step);
+        (plate.max.x - 8.0, plate.max.y - 8.0 - CTL)
+      }
       // the console's plate is its hive's: its head ten in
       PanelId::Console => (r.max.x - 8.0, r.min.y + 10.0),
       PanelId::Vis(_) => {
@@ -1588,60 +1641,110 @@ impl Build<'_> {
     }
   }
 
-  fn readout(&mut self, ui: &mut Ui, step: usize) {
-    let w = &self.scene.readout;
-    // the generation, the largest thing on screen: as many digits as the panel is wide
-    let chars = (ui.available_width() / self.out.faces[FaceId::Big as usize].digits(1)).floor().max(1.0) as usize;
-    self.slot(ui, Slot::Generation, FaceId::Big, chars, Ink::ink());
-    ui.horizontal_wrapped(|ui| {
-      if w.ticks {
-        self.slot(ui, Slot::Ticks, FaceId::Num, 16, Ink::ink2());
-        ui.label(theme::job("·", theme::body(), Ink::ink3()));
-      }
-      ui.label(theme::job(&w.state, theme::body(), Ink::ink2()));
-      if let Some((words, c)) = &w.held {
-        ui.label(theme::job(&format!("· {words} ·"), theme::body(), Color32::from_rgb(c[0], c[1], c[2])));
-      }
-      self.slot(ui, Slot::Had, FaceId::Num, 16, Ink::ink2());
-      ui.label(theme::job("·", theme::body(), Ink::ink3()));
-      self.slot(ui, Slot::Fps, FaceId::Num, 8, Ink::ink2());
-      for e in &w.extras {
-        ui.label(theme::job(&format!("· {e}"), theme::body(), Ink::ink3()));
-        if e.starts_with("cursor ") {
-          self.slot(ui, Slot::Cursor, FaceId::Num, 9, Ink::ink2());
-        }
-      }
-    });
-    // a line drawn whole or not at all: one whose glyphs the panel's foot would cut through is
-    // left out (19 digits of a coordinate wrapped the state line, and the line under it was cut in
-    // half); the room under its glyphs, before the next row, may be cut
-    let whole = |ui: &mut Ui, text: &str| {
-      let g = ui.painter().layout_job(theme::job(text, theme::body(), Ink::ink3()));
-      if g.mesh_bounds.max.y <= ui.available_height() + 0.5 {
-        ui.label(g);
-      }
+  /// The readout (`frame.status`), as the main window's drawing has it: the generation on its
+  /// plate (`.k-readout`; from the second step `.k-large`, the one number the window is about),
+  /// its name, the state line and the line of what runs in the background with its spinner; from
+  /// the second step the pattern's three lines under the plate (`.about`), and at the last the run
+  /// so far under those. A larger panel gives its plate the room: the number stays at its top, the
+  /// lines at its foot.
+  fn readout(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
+    let w = self.scene.readout.clone();
+    let plate = readout_plate(rect, step);
+    let large = step >= 1;
+    crate::compose::kit::readout_box(ui.painter(), plate);
+    // (`.k-readout` 12 16 12 14, its number 50 at a line of 1; `.k-large` 14 22 14 18, 100 at .9)
+    let (t, r, b, l) = if large { (14.0, 22.0, 14.0, 18.0) } else { (12.0, 16.0, 12.0, 14.0) };
+    let (x0, x1) = (plate.min.x + l, plate.max.x - r);
+    let (face, line, ink) = if large { (FaceId::Display, 90.0, Ink::glow()) } else { (FaceId::Big, 50.0, Ink::ink()) };
+    self.slot_on_line(ui, Slot::Generation, face, None, (x0, x1), plate.min.y + t, line, ink, Align::Min);
+    // the lines at the plate's foot, two apart: the work's, the state line over it, the name over that
+    let work = plate.max.y - b - 13.0;
+    let state = work - 2.0 - 13.0;
+    let label_h = theme::size("--k-t-label") * 1.1;
+    let label = state - 2.0 - label_h;
+    let p = ui.painter().clone();
+    let ppp = ui.ctx().pixels_per_point();
+    let top_of = |g: &egui::Galley, mid: f32, line: f32| css_top_round(g, mid, line, ppp);
+    let lf = egui::FontId::new(theme::size("--k-t-label"), theme::semibold());
+    let g = p.layout_job(theme::job("generation =", lf, Ink::hot()));
+    let gtop = top_of(&g, label + label_h / 2.0, label_h);
+    let gbase = gtop + g.rows.first().and_then(|r| r.row.glyphs.first()).map_or(label_h * 0.8, |gl| gl.pos.y);
+    let gw = g.size().x;
+    said(ui, &p, pos2(x0, gtop), g, Ink::hot());
+    if w.ticks {
+      // the pattern's clock beside the name, on its baseline, at the plate's right
+      let f = &self.out.faces[FaceId::VisCap as usize];
+      let rect = Rect::from_min_size(pos2(x0 + gw + 8.0, gbase - f.baseline), vec2((x1 - x0 - gw - 8.0).max(1.0), f.height));
+      self.slot_nums(ui, rect, Slot::Ticks, FaceId::VisCap, Some(FaceId::VisCapNum), Ink::ink3(), Align::Max);
+    }
+    // the state line: the speed and the run, the engine held in its colour, what else is in force;
+    // one line, cut short at the plate's edge
+    let cap = egui::FontId::new(theme::size("--k-t-cap"), egui::FontFamily::Proportional);
+    let mut job = theme::job(&w.state, cap.clone(), Ink::ink3());
+    if let Some((words, c)) = &w.held {
+      append_job(&mut job, theme::job(&format!(" · {words}"), cap.clone(), Color32::from_rgb(c[0], c[1], c[2])));
+    }
+    for e in &w.extras {
+      append_job(&mut job, theme::job(&format!(" · {e}"), cap.clone(), Ink::ink3()));
+    }
+    job.wrap = egui::text::TextWrapping { max_width: (x1 - x0).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+    let g = p.layout_job(job);
+    said(ui, &p, pos2(x0, top_of(&g, state + 6.5, 13.0)), g, Ink::ink3());
+    // the work: the spinner (9, its foot a pixel under the baseline) and the words after it
+    let f = &self.out.faces[FaceId::Cap as usize];
+    let base = work + (13.0 - f.font_height) / 2.0 + f.ascent;
+    let space = f.glyph(' ').map_or(4.6, |g| g.advance);
+    let spin = Rect::from_min_size(pos2(x0, base + 1.0 - 9.0), vec2(9.0, 9.0));
+    self.slot_at(ui, spin, Slot::Spin, FaceId::Cap, Ink::hot(), Align::Min);
+    self.slot_on_line(ui, Slot::Background, FaceId::Cap, None, (x0 + 9.0 + 2.0 + space, x1), work, 13.0, Ink::ink2(), Align::Min);
+    let r = ui.interact(plate, Id::unique("readout-work"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
+    if !large {
+      return;
+    }
+    // the pattern (`.about`: 4 in from the plate, 10.5 under it, its lines 3 apart): its file, its
+    // size and rule, and the population with the scale, which the renderer writes
+    let (ax0, ax1) = (plate.min.x + 4.0, rect.max.x - 4.0);
+    let top = plate.max.y + ABOUT_GAP;
+    let mono = egui::FontId::new(11.5, egui::FontFamily::Monospace);
+    let g = p.layout_job(one_line(&w.file, mono, Ink::holo2(), ax1 - ax0));
+    // (a file's name of Cascadia lands a pixel lower in egui's rounding than in the browser's, as
+    // in the drawer: measured against the drawing)
+    said(ui, &p, pos2(ax0, css_top(&g, top + 6.9 - 0.5, 13.8)), g, Ink::holo2());
+    let body = egui::FontId::new(theme::size("--k-t-body"), egui::FontFamily::Proportional);
+    let mut job = theme::job(&w.about, body, Ink::ink2());
+    job.wrap = egui::text::TextWrapping { max_width: (ax1 - ax0).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+    let g = p.layout_job(job);
+    let y = top + 13.8 + 3.0;
+    said(ui, &p, pos2(ax0, top_of(&g, y + 7.2, 14.4)), g, Ink::ink2());
+    let y = y + 14.4 + 3.0;
+    self.slot_on_line(ui, Slot::Population, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, ax1), y, 12.0, Ink::ink3(), Align::Min);
+    if step < 2 {
+      return;
+    }
+    // the run so far, the pattern's caption's lines: who held it, the speed asked, the speed had and
+    // the frames a second, the time since the start and the engine of the last stride, how the
+    // platforms compute the rule
+    let mut y = top + ABOUT_H + RUN_GAP;
+    let capf = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
+    let text = |ui: &Ui, p: &egui::Painter, y: f32, t: &str| {
+      let mut job = theme::job(t, capf.clone(), Ink::ink3());
+      job.wrap = egui::text::TextWrapping { max_width: (ax1 - ax0).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+      let g = p.layout_job(job);
+      said(ui, p, pos2(ax0, top_of(&g, y + 6.0, 12.0)), g, Ink::ink3());
     };
-    if step >= 1 {
-      ui.horizontal_wrapped(|ui| {
-        ui.label(theme::job(&w.pattern, theme::body(), Ink::ink3()));
-        if w.population {
-          self.slot(ui, Slot::Population, FaceId::Num, 22, Ink::ink3());
-        }
-      });
-      // how the CPU and the GPU compute the rule, as the engine chose
-      whole(ui, &w.forms);
+    for l in &w.run {
+      text(ui, &p, y, l);
+      y += RUN_LINE;
     }
-    if step >= 2 {
-      ui.separator();
-      for l in &w.run {
-        whole(ui, l);
-      }
-      ui.horizontal(|ui| {
-        self.slot(ui, Slot::RunTime, FaceId::Num, 24, Ink::ink3());
-        ui.label("·");
-        self.slot(ui, Slot::Engine, FaceId::Num, 20, Ink::ink3());
-      });
-    }
+    let half = (ax0 + ax1) / 2.0;
+    self.slot_on_line(ui, Slot::Had, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, half - 8.0), y, 12.0, Ink::ink3(), Align::Min);
+    self.slot_on_line(ui, Slot::Fps, FaceId::VisCap, Some(FaceId::VisCapNum), (half, ax1), y, 12.0, Ink::ink3(), Align::Min);
+    y += RUN_LINE;
+    self.slot_on_line(ui, Slot::RunTime, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, half - 8.0), y, 12.0, Ink::ink3(), Align::Min);
+    self.slot_on_line(ui, Slot::Engine, FaceId::VisCap, Some(FaceId::VisCapNum), (half, ax1), y, 12.0, Ink::ink3(), Align::Min);
+    y += RUN_LINE;
+    text(ui, &p, y, &w.forms);
   }
 
   /// The library of patterns (`file.library`), as the main window's drawing has it (`.drawer`):
@@ -2153,6 +2256,47 @@ impl Columns {
 
 /// `text` on one line of at most `width`, cut with an ellipsis where it is longer (CSS's
 /// `text-overflow: ellipsis`), in one face: a file's name keeps its digits in its own.
+/// The readout's pattern lines (`.about`): 10.5 under the plate, then three lines (13.8, 14.4
+/// and 12 high) 3 apart.
+const ABOUT_GAP: f32 = 10.5;
+const ABOUT_H: f32 = 13.8 + 3.0 + 14.4 + 3.0 + 12.0;
+/// What is left of the panel's whole points under the pattern's last line: the plate is then the
+/// drawing's 166.5 in a panel of 224.
+const ABOUT_REST: f32 = 0.8;
+/// The run so far, at the readout's last step: 10 under the pattern, six caption lines 3 apart.
+const RUN_GAP: f32 = 10.0;
+const RUN_LINE: f32 = 15.0;
+const RUN_LINES: f32 = 6.0;
+
+/// The readout's plate in its panel at `step`: all of it at the first; from the second, what the
+/// pattern's lines under it leave, and at the last the run so far under those.
+fn readout_plate(r: Rect, step: usize) -> Rect {
+  let below = match step {
+    0 => 0.0,
+    1 => ABOUT_GAP + ABOUT_H + ABOUT_REST,
+    _ => ABOUT_GAP + ABOUT_H + RUN_GAP + RUN_LINES * RUN_LINE - 3.0 + ABOUT_REST,
+  };
+  Rect::from_min_max(r.min, pos2(r.max.x, (r.max.y - below).max(r.min.y + 1.0)))
+}
+
+/// A line of the readout painted at `at`, and named for a screen reader as what it says.
+fn said(ui: &Ui, p: &egui::Painter, at: Pos2, g: std::sync::Arc<egui::Galley>, color: Color32) {
+  let rect = Rect::from_min_size(at, g.size());
+  let text = g.text().to_string();
+  p.galley(at, g, color);
+  ui.interact(rect, Id::unique(("readout line", &text)), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+}
+
+/// `b`'s sections after `a`'s, as one job.
+fn append_job(a: &mut egui::text::LayoutJob, b: egui::text::LayoutJob) {
+  let at = a.text.len();
+  a.text.push_str(&b.text);
+  for mut sec in b.sections {
+    sec.byte_range = (sec.byte_range.start + at)..(sec.byte_range.end + at);
+    a.sections.push(sec);
+  }
+}
+
 fn one_line(text: &str, font: egui::FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
   let mut j = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat { font_id: font, color, ..Default::default() });
   j.wrap = egui::text::TextWrapping { max_width: width.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };

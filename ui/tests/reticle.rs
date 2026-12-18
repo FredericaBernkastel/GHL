@@ -30,6 +30,8 @@ fn far(x: i64, y: i64) -> (H, egui_wgpu::RenderState) {
       p.shown = Shown::Closed;
     }
   }
+  // the marks' own pixels, without the chrome's halo around them (`light.halo`)
+  settings.light.halo = false;
   let app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: Config::cpu(), settings, ..Default::default() });
   let (mut h, rs) = harness(app);
   h.state_mut().app.apply(Command::value("view.goto", &format!("{x},{y}")));

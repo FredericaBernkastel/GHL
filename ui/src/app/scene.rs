@@ -56,15 +56,17 @@ pub struct DrawerLine {
 /// The readout's words: the state line and the pattern's line, without their numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadoutWords {
-  /// before the speed had: "playing · 64 gen/s asked"
+  /// the state line's start: the speed, and the run it is: "full speed · 2nd run, after a rewind"
   pub state: String,
   /// after it: what else is in force
   pub extras: Vec<String>,
   /// the engine the run is held on, in its colour (sRGB), for as long as the hold lasts
   pub held: Option<(String, [u8; 3])>,
   pub ticks: bool,
-  pub pattern: String,
-  pub population: bool,
+  /// the pattern's file
+  pub file: String,
+  /// its size and its rule: "650 × 423 cells · Hutton32, 32 states"
+  pub about: String,
   /// the run so far, for the last step
   pub run: Vec<String>,
   /// how the CPU and the GPU compute the rule, as the engine chose: "Hutton32b · CPU: network, 317 gates · GPU: LUT"
@@ -178,10 +180,10 @@ pub enum Slot {
   Engine,
   Progress,
   RunTime,
-  /// the state of the cell under the cursor
-  Cursor,
-  /// what the engines do in the background, with a spinner (`frame.background`)
+  /// what the engines do in the background (`frame.background`)
   Background,
+  /// the spinner before it (`.k-spin`): the quarter it stands at, 0 the upper left and on clockwise
+  Spin,
   /// a line of the run's instruments, its value (`probe.hud`)
   Instrument(u8),
   /// a line of the probe's readings under the cursor (`probe.cell`, `probe.tile`, `probe.node`)
@@ -403,9 +405,13 @@ impl App {
       Activity::Growing { urgency } => format!("growing the memo's tables · {:.0} %", urgency * 100.0),
       _ => "busy in the background".to_string(),
     };
-    // a quarter turn an eighth of a second
-    let spin = ['◜', '◝', '◞', '◟'][(self.background_now.max(0.0) * 8.0) as usize % 4];
-    Some(format!("{spin} {text}"))
+    Some(text)
+  }
+
+  /// The quarter the spinner before the background's line stands at (`Slot::Spin`): a quarter
+  /// turn an eighth of a second.
+  pub fn spin_quarter(&self) -> u8 {
+    ((self.background_now.max(0.0) * 8.0) as usize % 4) as u8
   }
 
   /// Where the GPU's engines stand, as the readout's state line says it: compiling (with the
@@ -431,19 +437,21 @@ impl App {
   /// The readout's words now.
   pub fn readout_words(&self) -> ReadoutWords {
     let st = self.session.status();
-    let mut state = format!(
-      "{} · {}",
-      if st.running {
-        "playing"
-      } else if self.long.is_some() {
-        "stepping"
-      } else {
-        "paused"
-      },
-      self.asked_words()
-    );
-    if self.asked == Asked::Max {
-      state.push_str(" ·");
+    // (as the main window's drawing says it: the speed asked while it plays, "paused" or
+    // "stepping" before it otherwise; the run it is, where it is not the first)
+    let speed = match self.asked {
+      Asked::Max => "full speed".to_string(),
+      _ => self.asked_words(),
+    };
+    let mut state = if st.running {
+      speed
+    } else if self.long.is_some() {
+      format!("stepping · {speed}")
+    } else {
+      format!("paused · {speed}")
+    };
+    if self.rewinds > 0 {
+      state.push_str(&format!(" · {} run, after a rewind", values::ordinal(self.rewinds as u64 + 1)));
     }
     let mut extras = Vec::new();
     // a run held on one engine says so for as long as it lasts, in that engine's colour: the races
@@ -463,9 +471,6 @@ impl App {
     if self.follow.is_some() {
       extras.push("following".into());
     }
-    if let Some((x, y)) = self.cursor {
-      extras.push(format!("cursor {},{}", values::coord(x), values::coord(y)));
-    }
     if let Some(n) = self.blend_note {
       extras.push(n.to_string());
     }
@@ -473,16 +478,7 @@ impl App {
       extras.push("what changed is held at its own light: a large area would flash".into());
     }
     let d = &self.doc;
-    let gain = if self.gain > 0 && !matches!(self.view.scale, Scale::Px(_)) { format!(" ×{}", values::group(1u64 << self.gain.min(62))) } else { String::new() };
-    let pattern = format!(
-      "{} · {} × {} cells · {}, {} states · {}{gain}",
-      d.name,
-      values::group(d.size.0),
-      values::group(d.size.1),
-      d.rule.name(),
-      d.rule.states(),
-      self.view.scale.describe()
-    );
+    let about = format!("{} × {} cells · {}, {} states", values::group(d.size.0), values::group(d.size.1), d.rule.name(), d.rule.states());
     let mut run = vec![format!("held by the {} since {:.1} s", engine_name(self.holder.0), (self.holder.1 - self.started).max(0.0)), format!("asked: {}", self.asked_words())];
     // a speed below one a second, said as the wait between two generations
     if let Asked::PerSecond(e) = self.asked {
@@ -498,11 +494,18 @@ impl App {
       extras,
       held,
       ticks: d.tick.is_some() && self.settings.readout.ticks,
-      pattern,
-      population: self.settings.readout.population,
+      file: d.name.clone(),
+      about,
       run,
       forms: self.forms.clone(),
     }
+  }
+
+  /// The scale the universe is drawn at, as the readout's caption says it: "3 pixels a cell", and
+  /// the gain of a zoomed-out view.
+  pub fn scale_words(&self) -> String {
+    let gain = if self.gain > 0 && !matches!(self.view.scale, Scale::Px(_)) { format!(" ×{}", values::group(1u64 << self.gain.min(62))) } else { String::new() };
+    format!("{}{gain}", self.view.scale.describe())
   }
 
   /// The menus: one a group of the key table, every action a row.
@@ -741,19 +744,21 @@ impl App {
     }
     slots.push((Slot::Had, format!("{} had", values::rate(st.rate))));
     slots.push((Slot::Fps, format!("{:.0} fps", st.frame_rate)));
-    slots.push((Slot::Population, format!("population {}", values::group(st.population))));
+    // the readout's caption: the population, where it is shown, and the scale
+    slots.push((
+      Slot::Population,
+      if self.settings.readout.population { format!("population {} · {}", values::group(st.population), self.scale_words()) } else { self.scale_words() },
+    ));
     slots.push((Slot::Engine, st.engine.map_or(String::new(), |e| e.name().to_string())));
     slots.push((Slot::RunTime, format!("{:.1} s since the start", (self.now - self.started).max(0.0))));
     match self.background_words(st) {
-      Some(b) => slots.push((Slot::Background, b)),
+      Some(b) => {
+        slots.push((Slot::Background, b));
+        slots.push((Slot::Spin, self.spin_quarter().to_string()));
+      }
       // where the line has the file's name's place, it shows the name while nothing runs
       None if self.layout.strip.background && !self.layout.strip.file_name => slots.push((Slot::Background, self.doc.name.clone())),
       None => {}
-    }
-    if let (Some(c), Some((at, s))) = (self.cursor, self.under_cursor) {
-      if c == at {
-        slots.push((Slot::Cursor, format!("state {s}{}", self.state_name(s).map_or(String::new(), |n| format!(" ({n})")))));
-      }
     }
     if let Some(Message::Work { done, total, .. }) = &self.message {
       if *total > 0 {

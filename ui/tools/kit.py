@@ -376,6 +376,10 @@ __LAMP_CSS__
 .k-readout>b{font:400 var(--k-t-big)/1 var(--c-num);color:var(--c-ink)}
 .k-readout>span{font:600 var(--k-t-label)/1.1 var(--c-font);color:var(--c-hot)} .k-readout>span::after{content:" ="}
 .k-readout>small{font:500 var(--k-t-cap)/1.3 var(--c-font);color:var(--c-ink3)}
+.k-readout>small.k-work{font:400 calc(var(--k-t-cap) * .92)/calc(var(--k-t-cap) * 1.3) var(--c-num);color:var(--c-ink2)}
+.k-work>.k-spin{margin-right:2px}
+.k-spin{display:inline-block;flex:none;box-sizing:border-box;width:9px;height:9px;vertical-align:-1px;border:1px solid color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);border-top-color:var(--c-hot);border-radius:50%;transform:rotate(-45deg);animation:k-spin .5s steps(4,end) infinite}
+.k-spin.k-large{width:16px;height:16px;vertical-align:-3px}
 .k-readout.k-small>b{font-size:24px} .k-readout.k-small>span{font-size:var(--k-t-body)}
 .k-readout.k-large{padding:14px 22px 14px 18px} .k-readout.k-large>b{font:400 var(--k-t-display)/.9 var(--c-num);color:var(--c-glow)}
 
@@ -490,6 +494,7 @@ svg text.k-tag{fill:var(--c-ink3)} svg text.k-cap{fill:var(--c-ink2)} svg text.k
 /* A turn is a `transform`, not a `rotate`: on a part of an SVG drawing the browser moves a transform by itself, and
    for the single property it lays the whole page out again at every frame, for as long as the thing turns. */
 @keyframes k-turn{to{transform:rotate(360deg)}}
+@keyframes k-spin{from{transform:rotate(-45deg)}to{transform:rotate(315deg)}}
 @keyframes k-pulse{from{opacity:.45}to{opacity:1}}
 @keyframes k-fall{from{opacity:1}to{opacity:0}}
 .k-in{animation:k-move var(--k-move) var(--k-ease) both,k-fade var(--k-fade) linear both;animation-delay:calc(var(--i,0)*var(--k-step))}
@@ -499,7 +504,7 @@ svg text.k-tag{fill:var(--c-ink3)} svg text.k-cap{fill:var(--c-ink2)} svg text.k
 .k-in-draw{stroke-dasharray:1;animation:k-draw var(--k-move) var(--k-ease) both;animation-delay:calc(var(--i,0)*var(--k-step))}
 .k-turn{transform-box:fill-box;transform-origin:center;animation:k-turn var(--k-turn) linear infinite} .k-turn.is-back{animation-direction:reverse}
 .k-pulse{animation:k-pulse 1.1s ease-in-out infinite alternate}
-@media (prefers-reduced-motion:reduce){[class*="k-in"],.k-turn,.k-pulse{animation:none!important} .k-changed::after{animation:none!important;opacity:0}}
+@media (prefers-reduced-motion:reduce){[class*="k-in"],.k-turn,.k-pulse,.k-spin{animation:none!important} .k-changed::after{animation:none!important;opacity:0}}
 '''
 
 # the controls (ui/tools/controls.py), before the motion
@@ -1034,12 +1039,13 @@ themselves from their far end in the same second. Rings turn slowly, five degree
           f"<code>.k-changed</code> on a square, a cell in the frame it changed: white in a rule of two states; with <code>.is-own</code>, in a rule of more, the state's own colour from the same picture; "
           f"either {GLOW_MAX:g} times as bright as at paper white, falling back to once over <code>--k-fall</code>",
           "ours: the specification's glow"))) + comp(
-        "readout", "Readout", "One number a person looks for, with its name under it in the warm colour and a line of smaller words. Four dots mark its corners.",
-        '''<div class="k-readout k-large"><b>20,480</b><span>generation</span><small>full speed · second run, after a rewind</small></div>
+        "readout", "Readout", "One number a person looks for, with its name under it in the warm colour and a line of smaller words; under those, while the engines work in the background, what runs and for how long. Four dots mark its corners.",
+        '''<div class="k-readout k-large"><b>20,480</b><span>generation</span><small>full speed · 2nd run, after a rewind</small><small class="k-work"><i class="k-spin"></i> racing host recursion · 3 s</small></div>
 <div class="k-readout"><b>44,491</b><span>generations a second</span><small>CPU tiles</small></div>
 <div class="k-readout k-small"><b>545, 300</b><span>cursor</span></div><div class="k-readout k-small"><b>8, 4</b><span>tile</span><small>16/16 strips stepped</small></div>''',
         (("Number", "Share Tech Mono 50; <code>.k-small</code> 24; <code>.k-large</code>, the one number a window is about, 100 in the pale colour", "Light 50: <code>376</code>, <code>278</code>; Regular 100 for a title (ours in Share Tech Mono, every digit of one width)"),
          ("Name", "Semibold 15, warm, with an equals sign after it", "Semibold 15: <code>REALPART =</code>"),
+         ("Work", "<code>small.k-work</code>: what the engines do in the background, in Share Tech Mono at the caption's size and one strength brighter than the words above it; after a <code>.k-spin</code>", "ours"),
          ("Ground", "5 %, a dot of 2 at each corner", "187 × 187 at 5 %, dots of 1.7 at the corners, 9 in from the edge"),
          ("Light", "the number and its name at paper white; the ground and the corners at chrome", "ours"))) + comp(
         "rows", "Rows", "A list a person moves through: a number, words, a tag, and a hairline at the end. One row can be warm in its number, or stronger in its ground. An engine is a row with a bar in its colour.",
@@ -1057,6 +1063,14 @@ themselves from their far end in the same second. Rings turn slowly, five degree
          ("Fill", "<code>--v</code>, in the light hologram colour; <code>.is-hot</code>", "segments of 41.6 × 5.8"),
          ("Caps", "5 × 12 at each end", "end caps on every bar of the reference"),
          ("Head", "the last 2 px of the fill, pale and lit: how far the work has come", "ours: the newest sample of a meter"))) + comp(
+        "spinner", "Spinner", "Work in flight whose end is not known: a quarter of a circle that turns a quarter every eighth of a second, before the words that say what runs and for how long.",
+        '''<div style="display:flex;gap:28px;align-items:center"><i class="k-spin"></i><i class="k-spin k-large"></i>'''
+        '''<span class="k-cap"><i class="k-spin"></i> compiling GPU kernels · <span class="k-n">12</span> s</span>'''
+        '''<span class="k-body"><i class="k-spin k-large"></i> reclaiming memory</span></div>''',
+        (("Arc", "<code>.k-spin</code>: a hairline quarter of a circle of 9, beside a caption's words; <code>.k-large</code> 16, an icon's size", "ours"),
+         ("Track", "the rest of the circle, a hairline at 15 %", "ours"),
+         ("Turn", "a quarter every eighth of a second, in four steps, not a glide: it says the work goes on, not how fast; still where motion is reduced", "ours"),
+         ("Light", "the arc warm at paper white, the track at chrome", "ours"))) + comp(
         "icons", "Icons", f"What stands before a word: at a plate's head, before a command in the palette, before a key's name; and alone on a control too small for its name. {n_l + n_b} of them, {n_l} from Lucide and {n_b} from Lucide Lab, one for every action of the key table and a few for things. The stroke is one pixel at every size.",
         '''<div style="display:flex;gap:26px;align-items:center;color:var(--c-glow)">''' + "".join(f'<svg class="k-icon" style="width:{z}px;height:{z}px"><use href="#i-radar"/></svg>' for z in (16, 24, 40, 64, 96)) + '''</div>
 <div style="display:flex;gap:6px">''' + "".join(f'<span class="k-tool{c}" title="{keys[a]["label"]}">{ic(keys[a]["icon"])}</span>' for a, c in (
@@ -1201,8 +1215,9 @@ themselves from their far end in the same second. Rings turn slowly, five degree
     html += '''
 <h2>What is not in the kit</h2>
 <p>The reference's own icons, which are few and its author's: the kit's are Lucide's. Its particle renders, maps and
-processor drawings: they are pictures of things GHL does not have; GHL's subject is the universe, and it is drawn as it is. Glow is one class on a group
-(<code>.k-glow</code>), a soft shadow that stands in for the program's own, which spreads from what is lit. And the light itself is a stand-in here, as <a href="#light">Light</a> says:
+processor drawings: they are pictures of things GHL does not have; GHL's subject is the universe, and it is drawn as it is. The halo is one class on a group
+(<code>.k-glow</code>), a soft light of the holo blue around the chrome, which the program draws as it is (its switch is on the Light page); the glow that
+spreads from what is lit is the program's own, and has no stand-in here. And the light itself is a stand-in here, as <a href="#light">Light</a> says:
 a browser is handed pictures, the program numbers.</p>
 </main>
 <script>
@@ -1297,9 +1312,10 @@ to the measures in the table.</p>
 <tr><td>Chain, snap line</td><td><code>.k-link</code>, <code>.k-snap</code></td><td>On the seam of two snapped panels, the chain that links them; while a panel is dragged, the line its edge will meet</td><td>Ours: the chain a panel button; the line one pixel, lit</td></tr>
 <tr><td>Tree, grip</td><td><code>.k-tree</code>, <code>.k-grip</code></td><td>The drawer of patterns: folders and files, a row a thing; the grip at its edge puts the drawer away</td><td>Ours: rows of 24, 14 in a level</td></tr>
 <tr><td>Lamp</td><td><code>.k-lamp</code></td><td>The console: a pictogram for every visual and every overlay, in the colour of what it reads, which says whether its thing is on</td><td>Ours: 20 square with a pictogram of 16, on no ground, packed as a honeycomb of islands, a group an island (<code>.k-hive</code>); off, half its colour</td></tr>
-<tr><td>Readout</td><td><code>.k-readout</code></td><td>The generation, the cursor, a rate: one number with its name under it in the warm colour</td><td>Share Tech Mono 50 over Semibold 15, on 5 %, a dot at each corner</td></tr>
+<tr><td>Readout</td><td><code>.k-readout</code></td><td>The generation, the cursor, a rate: one number with its name under it in the warm colour; under the generation's, what runs in the background (<code>.k-work</code>)</td><td>Share Tech Mono 50 over Semibold 15, on 5 %, a dot at each corner</td></tr>
 <tr><td>Rows</td><td><code>.k-row</code></td><td>The library, the recent patterns, the palette's matches, the engines</td><td>42 high at 10 %, 8 apart, a number in Share Tech Mono 20</td></tr>
 <tr><td>Progress</td><td><code>.k-prog</code></td><td>Work in flight</td><td>A tick of 1.4 every 5.8, 6 high, a cap at each end</td></tr>
+<tr><td>Spinner</td><td><code>.k-spin</code></td><td>Work in flight whose end is not known: what the engines do in the background, in the readout</td><td>Ours: a warm hairline quarter of a circle of 9 (16 large) on a track at 15 %, a quarter turn an eighth of a second</td></tr>
 <tr><td>Gauge, dial, reticle</td><td><code>.k-g-*</code></td><td>A share of a whole; the speed asked and had; the cursor</td><td>Discs of 121 and 62 at 15 %, a ring of 110, arcs of 5</td></tr>
 <tr><td>Graphs</td><td><code>.k-c-*</code></td><td>Fans from a root to its points, links between two lists, bars with stems, lines with dots</td><td>Hairlines at a third strength; grids dashed 2 and 4</td></tr>
 <tr><td>Leader, callout</td><td><code>.k-lead</code></td><td>What joins an instrument to the thing it reads</td><td>One elbow, warm; a ring of 12.6 with a point of 3 where it lands</td></tr>

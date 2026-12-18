@@ -556,8 +556,6 @@ fn a_named_state_is_called_by_its_name() {
   wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("read");
   let lines = app.probe_lines();
   assert!(lines[0].1.contains("(electron head)"), "in the probe: {:?}", lines[0]);
-  let d = app.dynamic(&app.session.frame(), &app.session.status());
-  assert!(d.get(Slot::Cursor).is_some_and(|t| t.contains("electron head")), "and in the readout: {:?}", d.get(Slot::Cursor));
 }
 
 /// spec: probe.tile, probe.node
@@ -956,6 +954,9 @@ fn the_instruments_as_the_main_windows_drawing_has_them() {
   // the drawer's rules, as the drawing has them: read from the files' headers
   wait(&mut a, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the library's headers");
   let (mut h, rs) = harness(a);
+  // and the readout's line of what runs in the background, as the drawing has it: the spinner at
+  // its first quarter
+  h.state_mut().pinned = vec![(Slot::Background, "racing host recursion · 3 s".into()), (Slot::Spin, "0".into())];
   snapshot(&mut h, &rs, "instruments_2560x1440");
 }
 

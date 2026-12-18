@@ -97,6 +97,7 @@ impl App {
       "run.rewind" => {
         self.long = None;
         self.session.rewind();
+        self.rewinds += 1;
         self.clear_work();
         true
       }

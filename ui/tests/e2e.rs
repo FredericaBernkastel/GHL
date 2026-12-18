@@ -56,12 +56,13 @@ fn the_readouts_numbers_are_monospace_and_keep_their_places() {
     }
   }
   // the slots that hold one number that changes (not a line of words, as the instruments' and the
-  // probe's readings are, nor the frames' bars): its last digit stays where it is, the
-  // generation's first (it grows to the right, as the readout's drawing has it)
+  // probe's readings are, and the readout's caption and its run so far, nor the frames' bars): its
+  // last digit stays where it is, the generation's first (it grows to the right, as the readout's
+  // drawing has it)
   use ghl_ui::app::scene::Slot as S;
-  let numbers = |s: S| matches!(s, S::Generation | S::Ticks | S::Had | S::Fps | S::Population | S::RunTime | S::FrameStat(6..=8));
+  let numbers = |s: S| matches!(s, S::Generation | S::Ticks | S::FrameStat(6..=8));
   let seen: Vec<S> = w.out_slots.iter().map(|s| s.slot).filter(|&s| numbers(s)).collect();
-  assert!(seen.contains(&S::Fps) && seen.contains(&S::FrameStat(6)), "guard: the readout's and the frames' numbers are on screen: {seen:?}");
+  assert!(seen.contains(&S::Generation) && seen.contains(&S::FrameStat(6)), "guard: the readout's and the frames' numbers are on screen: {seen:?}");
   for s in w.out_slots.iter().filter(|s| numbers(s.slot)) {
     let want = if s.slot == S::Generation { egui::Align::Min } else { egui::Align::Max };
     assert_eq!(s.align, want, "{:?}: a number that grows and shrinks keeps its last digit in place", s.slot);

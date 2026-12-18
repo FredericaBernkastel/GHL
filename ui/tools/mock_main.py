@@ -73,7 +73,7 @@ TOOLS = ((("run.rewind",), ("run.play", "is-on", "pause"), ("run.step",), ("run.
          (("overlay.tiles", "is-on"), ("light.activity", "is-on"), ("full.toggle",), ("own.shot",)))
 TIP = "run.max"              # the tool the pointer rests on
 WORK_H = 236                 # the height of the chart of the tiles at work
-TY = 302                     # the top of the left column: 16 under the readout's lines about the pattern
+TY = 315                     # the top of the left column: 16 under the readout's lines about the pattern
 GAP = 16                     # the least room between two panels that are not snapped (more than the snap's 10)
 # the lamps that are lit: the visuals and overlays the window shows (checked against what it draws)
 LIT = {"overlay.tiles", "visrule.word", "visrule.cells", "visrule.planes", "viseng.selection", "viseng.strips", "viseng.work", "viseng.holder"}
@@ -696,9 +696,11 @@ def main():
     fxl.append(f'<svg class="ptr" viewBox="0 0 16 22" style="left:{tool_x + 18}px;top:22px"><path d="M1.5,1.5v15.5l4,-3.6l2.8,6.6l2.6,-1.1l-2.8,-6.5h5.4z"/></svg>')
 
     # ---- top left: the generation, the pattern, the dial ---------------------------------------------------
-    fxl.append(at(24, 68, item="frame.status", n=4, box=(330, 156), inner=(
-        f'<div class="k-readout k-large"><b>{gen:,}</b><span>generation</span><small>full speed · second run, after a rewind</small></div>' + ctl("corner-b"))))
-    fxl.append(at(28, 232, 300, box=(300, 54), cls="about", inner=(
+    # (and under the state line what runs in the background: the recursion racing the CPU's tiles, as it did 8 times)
+    fxl.append(at(24, 68, item="frame.status", n=4, box=(330, 169), inner=(
+        f'<div class="k-readout k-large"><b>{gen:,}</b><span>generation</span><small>full speed · 2nd run, after a rewind</small>'
+        f'<small class="k-work" data-item="frame.background"><i class="k-spin"></i> racing host recursion · 3 s</small></div>' + ctl("corner-b"))))
+    fxl.append(at(28, 245, 300, box=(300, 54), cls="about", inner=(
         f'<span class="k-file">squares.rle</span><span class="k-body">{bw} × {bh} cells · Hutton32, 32 states</span>'
         f'<span class="k-cap k-dim">population {snap["population"]:,} · {PX} pixels a cell</span>')))
     fxl.append(at(420, 58, 320, 320, item="run.speed", n=5, inner=stage(320, 320, dial(rate, rate_first, fps)) + ctl("corner")))
@@ -1107,7 +1109,7 @@ window shows, and no instrument lies over a live cell.</p>
 <tr><td>The drawer: the folders, the files of the open one, the counts</td><td>The library's folders of patterns as they are on disk: the project's, and two submodules, Hutton32-Computer's and Golly's collection; each file's rule from its own header</td></tr>
 <tr><td>The console: which lamps there are, and which are lit</td><td>The registry of this document: a lamp for every visual of the catalogue and every overlay; lit, the ones this window shows</td></tr>
 <tr><td>The menus and the tools</td><td>The key table: a menu a group, a tool an action with its icon; which tools are on or cannot run follows from the state drawn</td></tr>
-<tr><td>The heights of the frame meter's other bars, and which minute-marks of the dial's inner ring are the recursion's</td><td>Drawn: the bench kept the percentiles and the count of races, not every frame and not the moment of each race</td></tr>
+<tr><td>The heights of the frame meter's other bars, which minute-marks of the dial's inner ring are the recursion's, and the readout's line of what runs in the background (racing host recursion · 3 s)</td><td>Drawn: the bench kept the percentiles and the count of races, not every frame and not the moment of each race</td></tr>
 <tr><td>A lamp's pictogram</td><td>Drawn: a small picture of what its visual shows, not a reading (<code>ui/tools/pictos.py</code>); an overlay's is its action's icon</td></tr>
 </table></div>
 

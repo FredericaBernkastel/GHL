@@ -81,6 +81,9 @@ pub struct LightSettings {
   /// the instruments' glow, none (0) to the reference's 3.4
   pub glow: f32,
   pub sparks: bool,
+  /// the chrome's halo: a soft light of the holo blue around it, as the main window's drawing has
+  /// it (`.k-glow`)
+  pub halo: bool,
   /// keep large areas from flashing
   pub flash_guard: bool,
   /// by rule, the states a change into which does not glow
@@ -89,7 +92,7 @@ pub struct LightSettings {
 
 impl Default for LightSettings {
   fn default() -> Self {
-    LightSettings { hdr: true, paper: None, peak: None, mean: 250.0, afterglow: true, fall: 0.1, glow: 1.0, sparks: false, flash_guard: true, dark_states: BTreeMap::new() }
+    LightSettings { hdr: true, paper: None, peak: None, mean: 250.0, afterglow: true, fall: 0.1, glow: 1.0, sparks: false, halo: true, flash_guard: true, dark_states: BTreeMap::new() }
   }
 }
 

@@ -913,6 +913,11 @@ pub struct Resources {
   /// the overlays' rectangles as quads, and how many
   ov_quads: wgpu::Buffer,
   ov_n: u32,
+  /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
+  /// over the chrome's halo, which is drawn over the overlays' marks
+  ov_marks: u32,
+  /// the chrome's halo (`.k-glow`)
+  pub halo: super::halo::Halo,
   /// the frame's stats, then the ring of sparks
   stats: wgpu::Buffer,
   card: wgpu::Buffer,
@@ -1308,6 +1313,8 @@ impl Resources {
         mapped_at_creation: false,
       }),
       ov_n: 0,
+      ov_marks: 0,
+      halo: super::halo::Halo::new(device, format),
       stats,
       card,
       blend,
@@ -1886,6 +1893,7 @@ impl Resources {
       queue.write_buffer(&self.card, 0, bytes(&c));
     }
     self.sparks_on = l.sparks;
+    self.halo.on = l.halo;
     self.pending = (w > 0 && h > 0).then(|| (w.div_ceil(16), h.div_ceil(16), w.div_ceil(4).div_ceil(8)));
     self.write_slots(queue, &live.dynamic, size, ppp);
     self.write_lamps(device, queue, &live.light.levels, size, ppp);
@@ -2220,40 +2228,136 @@ impl Resources {
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
+      if s.slot == Slot::Spin {
+        // the spinner (`.k-spin`): a hairline circle of the slot's height at 15 % of the chrome,
+        // its quarter in the slot's colour, the quarter the dynamic names (0 the upper left, then
+        // clockwise), each pixel as much as the circle covers it
+        let Some(k) = d.get(Slot::Spin).and_then(|t| t.parse::<u8>().ok()) else { continue };
+        let start = q.len() as u32;
+        let side = (s.rect.height() * ppp).round().max(3.0);
+        let (x0, y0) = ((s.rect.min.x * ppp).round(), (s.rect.min.y * ppp).round());
+        let c = s.color.to_srgba_unmultiplied();
+        let arc = [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0];
+        let t = super::theme::Ink::chrome();
+        let track = [t.r() as f32 / 255.0, t.g() as f32 / 255.0, t.b() as f32 / 255.0, super::theme::strength("--k-s3")];
+        // (the quarter's side of each axis: +1 right or down)
+        let (sx, sy) = match k % 4 {
+          0 => (-1.0, -1.0),
+          1 => (1.0, -1.0),
+          2 => (1.0, 1.0),
+          _ => (-1.0, 1.0),
+        };
+        let mid = side / 2.0;
+        // a ring one pixel wide whose outer edge is the slot's
+        let r = mid - 0.5;
+        for j in 0..side as usize {
+          for i in 0..side as usize {
+            let (dx, dy) = (i as f32 + 0.5 - mid, j as f32 + 0.5 - mid);
+            let cover = (1.0 - ((dx * dx + dy * dy).sqrt() - r).abs()).clamp(0.0, 1.0);
+            if cover < 0.02 || q.len() + 2 >= self.quad_cap {
+              continue;
+            }
+            let on = (0.5 + dx * sx).clamp(0.0, 1.0) * (0.5 + dy * sy).clamp(0.0, 1.0);
+            let px = [x0 + i as f32, y0 + j as f32, 1.0, 1.0];
+            if on < 1.0 {
+              q.push(Quad { rect: px, uv: white, color: [track[0], track[1], track[2], track[3] * cover * (1.0 - on)] });
+            }
+            if on > 0.0 {
+              q.push(Quad { rect: px, uv: white, color: [arc[0], arc[1], arc[2], cover * on] });
+            }
+          }
+        }
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
       let Some(text) = d.get(s.slot) else { continue };
-      let Some(face) = self.faces.get(s.face as usize) else { continue };
-      let small = self.faces.get(1).unwrap_or(face);
+      let Some(main) = self.faces.get(s.face as usize) else { continue };
+      let small = self.faces.get(1).unwrap_or(main);
+      let nums = s.nums.and_then(|f| self.faces.get(f as usize));
       let start = q.len() as u32;
       let c = s.color.to_srgba_unmultiplied();
       let color = [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, c[3] as f32 / 255.0];
-      // the text's width, raised digits in the smaller face, to place it at the slot's right
-      let width: f32 = {
-        let mut raised = false;
-        text
-          .chars()
-          .filter_map(|ch| {
-            if ch == '^' {
-              raised = true;
-              return None;
-            }
-            if raised && !ch.is_ascii_digit() {
-              raised = false;
-            }
-            let f = if raised { small } else { face };
-            f.glyph(ch).map(|g| g.advance)
-          })
-          .sum()
+      let chars: Vec<char> = text.chars().collect();
+      // which of the characters are a number's, set in the numbers' face where the slot has one:
+      // a digit, or a comma or a point between two, and not of a run of digits that touches a
+      // letter (a name's: `hutton32b`), as `theme::job` sets them
+      let numeric: Vec<bool> = {
+        let digit = |i: usize| {
+          let c = chars[i];
+          c.is_ascii_digit() || (matches!(c, ',' | '.') && i > 0 && i + 1 < chars.len() && chars[i - 1].is_ascii_digit() && chars[i + 1].is_ascii_digit())
+        };
+        let mut out: Vec<bool> = (0..chars.len()).map(|i| nums.is_some() && digit(i)).collect();
+        let mut i = 0;
+        while i < out.len() {
+          if !out[i] {
+            i += 1;
+            continue;
+          }
+          let a = i;
+          while i < out.len() && out[i] {
+            i += 1;
+          }
+          let joins = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '-'));
+          if joins(a.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)) {
+            out[a..i].iter_mut().for_each(|n| *n = false);
+          }
+        }
+        out
       };
+      // the text's width in `face`, raised digits in the smaller face and numbers in theirs
+      let width_in = |face: &Face| -> f32 {
+        let mut raised = false;
+        let mut last: Option<(usize, *const Face)> = None;
+        let mut w = 0.0;
+        for (i, &ch) in chars.iter().enumerate() {
+          if ch == '^' {
+            raised = true;
+            continue;
+          }
+          if raised && !ch.is_ascii_digit() {
+            raised = false;
+          }
+          let f = if raised { small } else if numeric[i] { nums.unwrap_or(face) } else { face };
+          let Some(k) = f.slot(ch) else { continue };
+          if let Some((p, pf)) = last {
+            if std::ptr::eq(pf, f) {
+              w += f.kern(p, k);
+            }
+          }
+          last = Some((k, f));
+          w += f.glyphs[k].advance;
+        }
+        w
+      };
+      // the generation in the largest of its faces it fits in whole, on the same baseline: a
+      // number is never cut short
+      let face = if s.slot == Slot::Generation {
+        let mut pick = main;
+        for f in [s.face, FaceId::Big, FaceId::VisRead, FaceId::Read, FaceId::Cap] {
+          let Some(cand) = self.faces.get(f as usize) else { continue };
+          if cand.height > main.height + 0.5 {
+            continue;
+          }
+          pick = cand;
+          if width_in(cand) <= s.rect.width() + 0.5 {
+            break;
+          }
+        }
+        pick
+      } else {
+        main
+      };
+      let width = width_in(face);
       let mut x = match s.align {
         egui::Align::Max => (s.rect.max.x - width).max(s.rect.min.x),
         egui::Align::Center => (s.rect.center().x - width / 2.0).max(s.rect.min.x),
         egui::Align::Min => s.rect.min.x,
       };
-      let mut top = s.rect.min.y + face.baseline;
+      let mut top = s.rect.min.y + main.baseline;
       // a slot two lines high or more takes a text too long for a line onto the next, at a space
       let wraps = s.rect.height() >= face.height * 1.9;
       let mut raised = false;
-      let chars: Vec<char> = text.chars().collect();
+      let mut last: Option<(usize, *const Face)> = None;
       // the line's glyphs so far, each its advance and whether it drew a quad: a text cut at the
       // slot's end gives up its last ones for an ellipsis
       let mut line: Vec<(f32, bool)> = Vec::new();
@@ -2265,6 +2369,7 @@ impl Resources {
             x = s.rect.min.x;
             top += face.height;
             line.clear();
+            last = None;
             continue;
           }
         }
@@ -2279,10 +2384,19 @@ impl Resources {
           (small, face.height * 0.35)
         } else if raised {
           (face, face.height * 0.35)
+        } else if numeric[ci] {
+          (nums.unwrap_or(face), 0.0)
         } else {
           (face, 0.0)
         };
-        let Some(g) = f.glyph(ch).or_else(|| f.glyph('?')) else { continue };
+        let Some(k) = f.slot(ch).or_else(|| f.slot('?')) else { continue };
+        let g = &f.glyphs[k];
+        if let Some((p, pf)) = last {
+          if std::ptr::eq(pf, f) {
+            x += f.kern(p, k);
+          }
+        }
+        last = Some((k, f));
         if x + g.advance > s.rect.max.x + 0.5 {
           if let Some(e) = face.glyph('…') {
             while x + e.advance > s.rect.max.x + 0.5 {
@@ -2363,11 +2477,25 @@ impl CallbackTrait for CellsCallback {
 }
 
 impl Resources {
-  /// The cells and the sparks into `pass`, over a target of `size` pixels.
+  /// The cells, the sparks, the overlays' marks, the chrome's halo, and the rulers and the cursor
+  /// into `pass`, over a target of `size` pixels; into the halo's mask, the rulers and the cursor
+  /// alone, which are of the chrome.
   pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
     let Some(group) = &self.cells_group else { return };
     // the whole target: the fragment shader takes framebuffer coordinates
     pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
+    let marks = |pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>| {
+      if let (false, Some((group, _))) = (range.is_empty(), &self.atlas) {
+        pass.set_pipeline(&self.text);
+        pass.set_bind_group(0, group, &[]);
+        pass.set_vertex_buffer(0, self.ov_quads.slice(..));
+        pass.draw(0..6, range);
+      }
+    };
+    if self.halo.masking {
+      marks(pass, self.ov_marks.min(self.ov_n)..self.ov_n);
+      return;
+    }
     pass.set_pipeline(&self.cells);
     pass.set_bind_group(0, group, &[]);
     pass.draw(0..3, 0..1);
@@ -2378,13 +2506,12 @@ impl Resources {
         pass.draw(0..6, 0..SPARKS as u32);
       }
     }
-    // the overlays' marks, over the cells and the sparks, under the chrome
-    if let (true, Some((group, _))) = (self.ov_n > 0, &self.atlas) {
-      pass.set_pipeline(&self.text);
-      pass.set_bind_group(0, group, &[]);
-      pass.set_vertex_buffer(0, self.ov_quads.slice(..));
-      pass.draw(0..6, 0..self.ov_n);
-    }
+    // the overlays' marks, over the cells and the sparks; the chrome's halo; the rulers, their
+    // numbers and the cursor; then egui's pass draws the chrome over them
+    let split = self.ov_marks.min(self.ov_n);
+    marks(pass, 0..split);
+    self.halo.draw(pass);
+    marks(pass, split..self.ov_n);
   }
 
   /// The overlays' marks of `live` as quads over a target of `size` pixels (`ppp` pixels a
@@ -2417,7 +2544,8 @@ impl Resources {
       q.extend(labels);
       times.push((d.ov, clock() - t0));
     }
-    // over the overlays, the rulers and the cell cursor
+    // over the overlays (and the chrome's halo), the rulers and the cell cursor
+    self.ov_marks = q.len() as u32;
     let m = super::reticle::marks(&live.dynamic, size, ppp);
     let flat = |r: super::overlay::Rect4| Quad { rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
     q.extend(m.rulers.into_iter().map(flat));
@@ -2963,6 +3091,43 @@ impl Resources {
   }
 }
 
+/// The chrome's halo for the frame egui's `prims` draw (`.k-glow`, [`super::halo`]), into `enc`
+/// before egui's own pass: egui's meshes drawn once more into the halo's mask, the universe and the
+/// plates' backdrops keeping out, then spread; [`Resources::draw`] paints it over the universe and
+/// under the rulers. At every frame drawn, by the window and by the tests alike: the slots'
+/// numbers, the visuals and the lamps change without egui's meshes changing.
+pub fn chrome_halo(renderer: &mut egui_wgpu::Renderer, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, prims: &[egui::ClippedPrimitive], sd: &ScreenDescriptor) {
+  let mask = {
+    let Some(r) = renderer.callback_resources.get_mut::<Resources>() else { return };
+    r.halo.drawn = false;
+    if !r.halo.on || sd.size_in_pixels[0] == 0 || sd.size_in_pixels[1] == 0 {
+      return;
+    }
+    let mask = r.halo.prepare(device, queue, sd.size_in_pixels, sd.pixels_per_point, &r.text_uniform);
+    r.halo.masking = true;
+    mask
+  };
+  {
+    let mut pass = enc
+      .begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("the chrome's coverage, for its halo"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+          view: &mask,
+          depth_slice: None,
+          resolve_target: None,
+          ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+        })],
+        ..Default::default()
+      })
+      .forget_lifetime();
+    renderer.render(&mut pass, prims, sd);
+  }
+  if let Some(r) = renderer.callback_resources.get_mut::<Resources>() {
+    r.halo.masking = false;
+    r.halo.spread(enc);
+  }
+}
+
 /// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill.
 pub struct BackdropCallback {
   pub poly: Vec<egui::Pos2>,
@@ -3025,6 +3190,10 @@ impl CallbackTrait for BackdropCallback {
 
   fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
     let Some(r) = res.get::<Resources>() else { return };
+    // a backdrop is the universe's, and keeps out of the chrome's coverage
+    if r.halo.masking {
+      return;
+    }
     let b = &r.backdrop;
     let (Some(t), Some(buf), Some(range)) = (&b.targets, &b.buffer, b.ranges.get(&self.key())) else { return };
     if !b.drawn || range.is_empty() {
