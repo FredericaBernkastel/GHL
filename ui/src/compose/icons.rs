@@ -57,16 +57,24 @@ impl Icons {
   /// The texture of `name` at the context's scale (made on first use, made again when the scale
   /// changes).
   pub fn get(&mut self, ctx: &egui::Context, name: &str) -> Option<egui::TextureId> {
+    self.get_at(ctx, name, SIDE)
+  }
+
+  /// The texture of `name` drawn `side` points a side, its stroke one pixel at that size as the
+  /// kit's icons have it (`vector-effect: non-scaling-stroke`): an icon of 16 drawn at 12 loses
+  /// pixels, and at 24 its strokes grow uneven.
+  pub fn get_at(&mut self, ctx: &egui::Context, name: &str, side: f32) -> Option<egui::TextureId> {
     self.at_scale(ctx);
-    if let Some(t) = self.loaded.get(name) {
+    let key = if side == SIDE { name.to_string() } else { format!("{name} {side}") };
+    if let Some(t) = self.loaded.get(&key) {
       return Some(t.id());
     }
-    let px = (SIDE * self.ppp).round().max(8.0) as u32;
+    let px = (side * self.ppp).round().max(8.0) as u32;
     let rgba = rasterize(name, px)?;
     let image = egui::ColorImage::from_rgba_premultiplied([px as usize, px as usize], &rgba);
-    let t = ctx.load_texture(format!("icon {name}"), image, egui::TextureOptions::NEAREST);
+    let t = ctx.load_texture(format!("icon {key}"), image, egui::TextureOptions::NEAREST);
     let id = t.id();
-    self.loaded.insert(name.to_string(), t);
+    self.loaded.insert(key, t);
     Some(id)
   }
 

@@ -151,6 +151,27 @@ fn the_drawer_lists_the_library_and_typing_narrows_it() {
   assert!(h.size.is_some() && h.population.is_some(), "its box and population, read from the file");
 }
 
+/// spec: file.library
+#[test]
+fn the_open_patterns_folders_open_in_the_drawer_and_its_row_is_marked() {
+  let mut app = app_with(hutton32("misc/squares.rle"));
+  wait(&mut app, Duration::from_secs(60), |a, _| a.library_ready()).expect("the library is read");
+  let rows = app.drawer_rows(1);
+  let at = rows.iter().position(|r| r.name == "squares.rle").expect("the open pattern's row, in the tree");
+  let folder = rows[..at].iter().rev().find(|r| r.folder && r.depth + 1 == rows[at].depth).expect("its folder");
+  assert!(folder.open && folder.name == "misc", "its folder open: {folder:?}");
+  let scene = app.scene();
+  assert!(scene.drawer.iter().any(|l| l.current && l.row.name == "squares.rle"), "its row marked");
+  // a folder closed after that stays closed, until a pattern in it is opened again
+  let i = rows.iter().position(|r| r.folder && r.name == "misc").unwrap();
+  app.library.selected = i;
+  app.apply(Command::Drawer(ghl_ui::app::DrawerCmd::Row(i)));
+  assert!(!app.drawer_rows(1).iter().any(|r| r.name == "squares.rle"), "closed by the person");
+  app.apply(Command::Key(ghl_ui::keys::Press::new(ghl_ui::keys::Key::Char('r'), ghl_ui::keys::Mods::CTRL)));
+  opened(&mut app);
+  assert!(app.drawer_rows(1).iter().any(|r| r.name == "squares.rle"), "and open again with the pattern");
+}
+
 /// spec: file.reload
 #[test]
 fn the_file_is_read_again_as_it_is_now_at_the_same_view() {

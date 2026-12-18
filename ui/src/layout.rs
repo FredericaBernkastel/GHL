@@ -16,8 +16,9 @@ pub const STRIP: f32 = 44.0;
 pub const TOP_MARGIN: f32 = 24.0;
 /// How near an edge comes before it snaps: nearer than this.
 pub const SNAP: f32 = 10.0;
-/// A panel's head: its icon, its name, and the five buttons at its right.
-pub const HEAD: f32 = 28.0;
+/// The drawer's head with its plate around it (`.drawer`: 14 above, the head's line of 30, and 14
+/// under it): what it is moved by, and all of it that stays minimized.
+pub const HEAD: f32 = 58.0;
 /// The size of a chain on a seam.
 pub const BUTTON: f32 = 22.0;
 /// A panel's small button (`.k-ctl > i`): a square of 18 points, its icon of 12, two apart.
