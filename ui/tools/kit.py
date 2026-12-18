@@ -1215,9 +1215,8 @@ themselves from their far end in the same second. Rings turn slowly, five degree
     html += '''
 <h2>What is not in the kit</h2>
 <p>The reference's own icons, which are few and its author's: the kit's are Lucide's. Its particle renders, maps and
-processor drawings: they are pictures of things GHL does not have; GHL's subject is the universe, and it is drawn as it is. The halo is one class on a group
-(<code>.k-glow</code>), a soft light of the holo blue around the chrome, which the program draws as it is (its switch is on the Light page); the glow that
-spreads from what is lit is the program's own, and has no stand-in here. And the light itself is a stand-in here, as <a href="#light">Light</a> says:
+processor drawings: they are pictures of things GHL does not have; GHL's subject is the universe, and it is drawn as it is. Glow is one class on a group
+(<code>.k-glow</code>), a soft shadow that stands in for the program's own, which spreads from what is lit. And the light itself is a stand-in here, as <a href="#light">Light</a> says:
 a browser is handed pictures, the program numbers.</p>
 </main>
 <script>

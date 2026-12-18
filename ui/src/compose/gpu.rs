@@ -914,10 +914,6 @@ pub struct Resources {
   ov_quads: wgpu::Buffer,
   ov_n: u32,
   /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
-  /// over the chrome's halo, which is drawn over the overlays' marks
-  ov_marks: u32,
-  /// the chrome's halo (`.k-glow`)
-  pub halo: super::halo::Halo,
   /// the frame's stats, then the ring of sparks
   stats: wgpu::Buffer,
   card: wgpu::Buffer,
@@ -1313,8 +1309,6 @@ impl Resources {
         mapped_at_creation: false,
       }),
       ov_n: 0,
-      ov_marks: 0,
-      halo: super::halo::Halo::new(device, format),
       stats,
       card,
       blend,
@@ -1893,7 +1887,6 @@ impl Resources {
       queue.write_buffer(&self.card, 0, bytes(&c));
     }
     self.sparks_on = l.sparks;
-    self.halo.on = l.halo;
     self.pending = (w > 0 && h > 0).then(|| (w.div_ceil(16), h.div_ceil(16), w.div_ceil(4).div_ceil(8)));
     self.write_slots(queue, &live.dynamic, size, ppp);
     self.write_lamps(device, queue, &live.light.levels, size, ppp);
@@ -2477,25 +2470,11 @@ impl CallbackTrait for CellsCallback {
 }
 
 impl Resources {
-  /// The cells, the sparks, the overlays' marks, the chrome's halo, and the rulers and the cursor
-  /// into `pass`, over a target of `size` pixels; into the halo's mask, the rulers and the cursor
-  /// alone, which are of the chrome.
+  /// The cells and the sparks into `pass`, over a target of `size` pixels.
   pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
     let Some(group) = &self.cells_group else { return };
     // the whole target: the fragment shader takes framebuffer coordinates
     pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
-    let marks = |pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>| {
-      if let (false, Some((group, _))) = (range.is_empty(), &self.atlas) {
-        pass.set_pipeline(&self.text);
-        pass.set_bind_group(0, group, &[]);
-        pass.set_vertex_buffer(0, self.ov_quads.slice(..));
-        pass.draw(0..6, range);
-      }
-    };
-    if self.halo.masking {
-      marks(pass, self.ov_marks.min(self.ov_n)..self.ov_n);
-      return;
-    }
     pass.set_pipeline(&self.cells);
     pass.set_bind_group(0, group, &[]);
     pass.draw(0..3, 0..1);
@@ -2506,12 +2485,13 @@ impl Resources {
         pass.draw(0..6, 0..SPARKS as u32);
       }
     }
-    // the overlays' marks, over the cells and the sparks; the chrome's halo; the rulers, their
-    // numbers and the cursor; then egui's pass draws the chrome over them
-    let split = self.ov_marks.min(self.ov_n);
-    marks(pass, 0..split);
-    self.halo.draw(pass);
-    marks(pass, split..self.ov_n);
+    // the overlays' marks, over the cells and the sparks, under the chrome
+    if let (true, Some((group, _))) = (self.ov_n > 0, &self.atlas) {
+      pass.set_pipeline(&self.text);
+      pass.set_bind_group(0, group, &[]);
+      pass.set_vertex_buffer(0, self.ov_quads.slice(..));
+      pass.draw(0..6, 0..self.ov_n);
+    }
   }
 
   /// The overlays' marks of `live` as quads over a target of `size` pixels (`ppp` pixels a
@@ -2544,8 +2524,7 @@ impl Resources {
       q.extend(labels);
       times.push((d.ov, clock() - t0));
     }
-    // over the overlays (and the chrome's halo), the rulers and the cell cursor
-    self.ov_marks = q.len() as u32;
+    // over the overlays, the rulers and the cell cursor
     let m = super::reticle::marks(&live.dynamic, size, ppp);
     let flat = |r: super::overlay::Rect4| Quad { rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
     q.extend(m.rulers.into_iter().map(flat));
@@ -3091,43 +3070,6 @@ impl Resources {
   }
 }
 
-/// The chrome's halo for the frame egui's `prims` draw (`.k-glow`, [`super::halo`]), into `enc`
-/// before egui's own pass: egui's meshes drawn once more into the halo's mask, the universe and the
-/// plates' backdrops keeping out, then spread; [`Resources::draw`] paints it over the universe and
-/// under the rulers. At every frame drawn, by the window and by the tests alike: the slots'
-/// numbers, the visuals and the lamps change without egui's meshes changing.
-pub fn chrome_halo(renderer: &mut egui_wgpu::Renderer, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, prims: &[egui::ClippedPrimitive], sd: &ScreenDescriptor) {
-  let mask = {
-    let Some(r) = renderer.callback_resources.get_mut::<Resources>() else { return };
-    r.halo.drawn = false;
-    if !r.halo.on || sd.size_in_pixels[0] == 0 || sd.size_in_pixels[1] == 0 {
-      return;
-    }
-    let mask = r.halo.prepare(device, queue, sd.size_in_pixels, sd.pixels_per_point, &r.text_uniform);
-    r.halo.masking = true;
-    mask
-  };
-  {
-    let mut pass = enc
-      .begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("the chrome's coverage, for its halo"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-          view: &mask,
-          depth_slice: None,
-          resolve_target: None,
-          ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
-        })],
-        ..Default::default()
-      })
-      .forget_lifetime();
-    renderer.render(&mut pass, prims, sd);
-  }
-  if let Some(r) = renderer.callback_resources.get_mut::<Resources>() {
-    r.halo.masking = false;
-    r.halo.spread(enc);
-  }
-}
-
 /// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill.
 pub struct BackdropCallback {
   pub poly: Vec<egui::Pos2>,
@@ -3190,10 +3132,6 @@ impl CallbackTrait for BackdropCallback {
 
   fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
     let Some(r) = res.get::<Resources>() else { return };
-    // a backdrop is the universe's, and keeps out of the chrome's coverage
-    if r.halo.masking {
-      return;
-    }
     let b = &r.backdrop;
     let (Some(t), Some(buf), Some(range)) = (&b.targets, &b.buffer, b.ranges.get(&self.key())) else { return };
     if !b.drawn || range.is_empty() {
