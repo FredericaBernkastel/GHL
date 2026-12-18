@@ -953,6 +953,8 @@ fn the_instruments_as_the_main_windows_drawing_has_them() {
     f.layers.iter().any(|l| l.name == "cell tiles" && !l.marks.is_empty()) && a.probe.tile.is_some() && a.under_cursor.is_some_and(|u| u.0 == (545, 300))
   })
   .expect("the tiles and the readings");
+  // the drawer's rules, as the drawing has them: read from the files' headers
+  wait(&mut a, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the library's headers");
   let (mut h, rs) = harness(a);
   snapshot(&mut h, &rs, "instruments_2560x1440");
 }

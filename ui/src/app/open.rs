@@ -112,6 +112,7 @@ impl App {
         self.settings.opened(opened.path.clone(), opened.rule.name().to_string());
         self.settings.last_folder = opened.path.parent().map(Path::to_path_buf);
         self.replace(u, doc);
+        self.reveal_open();
         self.message = None;
         self.bbox = Some((bb, self.now));
         if !keep_view {
@@ -247,6 +248,7 @@ impl App {
           walk(r, &mut paths);
         }
         self.library.roots = roots;
+        self.reveal_open();
         self.heading = Some(Job::spawn("the library's headers", move |progress| {
           let n = paths.len() as u64;
           paths
@@ -268,6 +270,30 @@ impl App {
         self.heading = None;
         self.library.headers.extend(h);
         self.chrome_dirty = true;
+      }
+    }
+  }
+
+  /// The open pattern's folders opened in the drawer's tree, so that its row, marked, is in it:
+  /// once as it opens, and once the library has been read, for the pattern opened at the start. A
+  /// folder closed after that stays closed.
+  fn reveal_open(&mut self) {
+    let Some(path) = self.doc.path.clone() else { return };
+    fn holding(f: &Folder, p: &Path, out: &mut Vec<PathBuf>) {
+      if p != f.path && p.starts_with(&f.path) {
+        out.push(f.path.clone());
+        for s in &f.folders {
+          holding(s, p, out);
+        }
+      }
+    }
+    let mut folders = Vec::new();
+    for r in &self.library.roots {
+      holding(r, &path, &mut folders);
+    }
+    for f in folders {
+      if !self.settings.open_folders.contains(&f) {
+        self.settings.open_folders.push(f);
       }
     }
   }

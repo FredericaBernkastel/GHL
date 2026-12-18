@@ -17,7 +17,7 @@ use super::{
 use crate::{
   app::{
     hint_labels,
-    scene::{Scene, Slot},
+    scene::{DrawerLine, Scene, Slot},
     Command, Control, DrawerCmd, Focus, PanelCmd, PointerCmd, Request, SettingCmd, Snapping,
   },
   keys::Arg,
@@ -310,7 +310,7 @@ impl Chrome {
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, Ink::plate());
     let p = PanelBox { id, rect, shown: Shown::Open, step: crate::layout::step_for(id, rect.size()), z: 0 };
-    b.content(ui, &p, rect.shrink(8.0));
+    b.content(ui, &p);
     b.out
   }
 
@@ -470,6 +470,11 @@ impl Build<'_> {
 
   fn icon(&mut self, name: &str) -> Option<egui::TextureId> {
     self.icons.get(&self.ctx, name)
+  }
+
+  /// [`Build::icon`] drawn `side` points a side.
+  fn icon_at(&mut self, name: &str, side: f32) -> Option<egui::TextureId> {
+    self.icons.get_at(&self.ctx, name, side)
   }
 
   /// An icon button: its action's label for its name, its key in its tip.
@@ -687,11 +692,7 @@ impl Build<'_> {
       ui.set_min_size(rect.size());
       ui.set_max_size(rect.size());
       let painter = ui.painter().clone();
-      if p.id.has_plate() {
-        painter.rect_filled(rect, 0.0, Ink::plate().gamma_multiply(0.94));
-        painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Ink::line()), StrokeKind::Inside);
-      }
-      // (under the content, as the drawings have it: an instrument's own plate covers it)
+      // (under the content, as the drawings have it: a panel's own plate covers it)
       if focused {
         painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Inside);
       }
@@ -711,16 +712,8 @@ impl Build<'_> {
       if grip.clicked() {
         self.out.intents.push(Command::Panel(PanelCmd::Focus(p.id)));
       }
-      if p.id.has_head() {
-        let mut head_ui = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(8.0, 4.0))).layout(ELayout::left_to_right(Align::Center)));
-        if let Some(t) = self.icon(p.id.icon()) {
-          head_ui.add(egui::Image::new(egui::load::SizedTexture::new(t, vec2(SIDE, SIDE))).tint(Ink::ink2()));
-        }
-        head_ui.label(theme::job(name, theme::label(), Ink::ink()));
-      }
       if !(p.shown == Shown::Min && p.id.has_head()) {
-        let content = if p.id.has_head() { Rect::from_min_max(pos2(rect.min.x, rect.min.y + HEAD), rect.max).shrink(8.0) } else { rect.shrink(4.0) };
-        self.content(ui, p, content);
+        self.content(ui, p);
       }
       // over the content: the edges it is sized by (while it is open), then its buttons
       if p.shown == Shown::Open {
@@ -739,16 +732,15 @@ impl Build<'_> {
     }
   }
 
-  /// What a panel shows, in `content`.
-  fn content(&mut self, ui: &mut Ui, p: &PanelBox, content: Rect) {
-    // the instruments draw their own plates and heads, as the main window's drawing has them
-    let own = matches!(p.id, PanelId::Frames | PanelId::Engines | PanelId::Probe | PanelId::Console | PanelId::Log | PanelId::Vis(_));
-    let area = if own { p.rect } else { content };
+  /// What a panel shows: each draws its own plate and head, as the main window's drawing has
+  /// them, and the readout has neither.
+  fn content(&mut self, ui: &mut Ui, p: &PanelBox) {
+    let area = if p.id == PanelId::Readout { p.rect.shrink(4.0) } else { p.rect };
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(ELayout::top_down(Align::Min)));
     cui.set_clip_rect(area);
     match p.id {
       PanelId::Readout => self.readout(&mut cui, p.step),
-      PanelId::Drawer => self.drawer(&mut cui, p.step),
+      PanelId::Drawer => self.drawer(&mut cui, p.rect, p.step),
       PanelId::Frames => self.frames_panel(&mut cui, p.rect, p.step),
       PanelId::Engines => self.engines_panel(&mut cui, p.rect, p.step),
       PanelId::Probe => self.probe_panel(&mut cui, p.rect, p.step),
@@ -821,7 +813,7 @@ impl Build<'_> {
     let line = font.size;
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), line), Sense::hover());
     let mid = row.center().y;
-    if let Some(t) = self.icon(icon) {
+    if let Some(t) = self.icon_at(icon, 24.0) {
       egui::Image::new(egui::load::SizedTexture::new(t, vec2(24.0, 24.0))).tint(Ink::holo2()).paint_at(ui, Rect::from_center_size(pos2(row.min.x + 12.0, mid), vec2(24.0, 24.0)));
     }
     let g = ui.painter().layout_job(theme::job(name, font, Ink::glow()));
@@ -1546,7 +1538,7 @@ impl Build<'_> {
       let resp = ui.interact(b, Id::unique(("ctl", id, which)), Sense::click()).on_hover_text(format!("{label}  {key}"));
       let over = resp.hovered();
       ui.painter().rect_filled(b, 0.0, if over { bg_on } else { bg });
-      if let Some(t) = self.icon(icon) {
+      if let Some(t) = self.icon_at(icon, 12.0) {
         egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
       }
       self.control(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
@@ -1555,20 +1547,20 @@ impl Build<'_> {
 
   /// Where a panel's `n` small buttons stand.
   fn buttons_row(p: &PanelBox, n: usize) -> Rect {
-    use crate::layout::{CTL, CTL_GAP, GRAB_IN, HEAD};
+    use crate::layout::{CTL, CTL_GAP};
     let r = p.rect;
     let w = n as f32 * CTL + (n.max(1) - 1) as f32 * CTL_GAP;
     // the row's right end and its top, never on the band inside an edge that sizes the panel
     let (right, top) = match p.id {
       PanelId::Readout => (r.max.x - 8.0, r.max.y - 8.0 - CTL),
-      PanelId::Drawer => (r.max.x - 8.0, r.min.y + ((HEAD - CTL) / 2.0).max(GRAB_IN)),
       // the console's plate is its hive's: its head ten in
       PanelId::Console => (r.max.x - 8.0, r.min.y + 10.0),
       PanelId::Vis(_) => {
         let pad = crate::compose::vis::padding(p.step);
         (r.max.x - pad[1], r.min.y + pad[0])
       }
-      // the instruments' plates (`.k-panel`: 14 16 14 20)
+      // the instruments' plates and the drawer's (`.k-panel`: 14 16 14 20; `.drawer>.hd`: 12 in
+      // from its plate's 4)
       _ => (r.max.x - 16.0, r.min.y + 14.0),
     };
     Rect::from_min_size(pos2(right - w, top), vec2(w, CTL))
@@ -1652,75 +1644,199 @@ impl Build<'_> {
     }
   }
 
-  fn drawer(&mut self, ui: &mut Ui, step: usize) {
+  /// The library of patterns (`file.library`), as the main window's drawing has it (`.drawer`):
+  /// on a float plate cut at two corners with its bar, the head, the field that narrows the list,
+  /// and the tree (`.k-tree`), a row of 24 points a folder or a file, the open pattern's marked.
+  /// At its smallest step the open pattern's folder alone, its field only while it is typed in;
+  /// at its largest each file's rule, size and date in columns under heads that sort by them.
+  fn drawer(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
     let s = self.scene;
-    let field_text = if s.drawer_filter.is_empty() { "type to narrow".to_string() } else { s.drawer_filter.clone() };
-    let caret = if s.drawer_typing { "|" } else { "" };
-    let r = ui.add(
-      egui::Button::new(theme::job(&format!("{field_text}{caret}"), theme::body(), if s.drawer_filter.is_empty() { Ink::ink3() } else { Ink::ink() }))
-        .min_size(vec2(ui.available_width(), 22.0))
-        .stroke(Stroke::new(1.0, if s.drawer_typing { Ink::accent() } else { Ink::line() })),
-    );
-    self.control(&r, "Narrow the patterns", Command::Drawer(DrawerCmd::Field));
-    if !s.drawer_ready {
-      ui.label(theme::job("reading the library…", theme::body(), Ink::ink3()));
+    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    // (`.drawer`: 14 4 14 0; its head and its field 20 in from the left and 12 from the right)
+    let inner = Rect::from_min_max(pos2(rect.min.x, rect.min.y + 14.0), pos2(rect.max.x - 4.0, rect.max.y - 14.0));
+    let (left, right) = (inner.min.x + 20.0, inner.max.x - 12.0);
+    let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(left, inner.min.y), pos2(right, inner.min.y + 30.0))).layout(ELayout::top_down(Align::Min)));
+    self.kit_head(&mut hui, "library", "Patterns");
+    let mut y = inner.min.y + 30.0 + 8.0;
+    if step >= 1 || s.drawer_typing || !s.drawer_filter.is_empty() {
+      let h = theme::size("--k-field");
+      self.drawer_field(ui, Rect::from_min_max(pos2(left, y), pos2(right, y + h)));
+      y += h + 8.0;
+    }
+    let cols = (step >= 2).then(|| Columns::of(inner.max.x - 10.0));
+    if let (Some(c), true) = (&cols, s.drawer_ready) {
+      self.drawer_heads(ui, Rect::from_min_max(pos2(inner.min.x, y), pos2(inner.max.x, y + TREE_ROW)), c);
+      y += TREE_ROW;
+    }
+    let tree = Rect::from_min_max(pos2(inner.min.x, y), inner.max);
+    let say = if !s.drawer_ready {
+      Some("Reading the library…".to_string())
+    } else if s.drawer.is_empty() && !s.drawer_filter.is_empty() {
+      Some(format!("No pattern's name holds \u{201c}{}\u{201d}.", s.drawer_filter))
+    } else {
+      None
+    };
+    if let Some(t) = say {
+      let g = ui.painter().layout_job(theme::job_wrapped(&t, theme::kit_font("--k-t-cap"), Ink::ink3(), tree.width() - 40.0));
+      ui.painter().galley(pos2(left, tree.min.y + 8.0), g, Ink::ink3());
       return;
     }
-    if step >= 2 {
-      ui.horizontal(|ui| {
-        for (i, name) in ["Name", "Rule", "Size", "Date"].iter().enumerate() {
-          let on = s.drawer_sort == i as u8;
-          let r = ui.selectable_label(on, *name);
-          self.control(&r, &format!("Sort by {}", name.to_lowercase()), Command::Drawer(DrawerCmd::Sort(i as u8)));
+    let mut tui = ui.new_child(egui::UiBuilder::new().max_rect(tree).layout(ELayout::top_down(Align::Min)));
+    tui.set_clip_rect(tree.intersect(ui.clip_rect()));
+    tui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    // the row chosen by the keys kept in view as it moves, and the open pattern's as it opens, two
+    // rows from the list's ends where it can be, so that its neighbours show
+    let chosen = (s.focus == Focus::Panel(PanelId::Drawer)).then_some(s.drawer_selected);
+    let current = s.drawer.iter().position(|l| l.current);
+    let seen = Id::unique("drawer-in-view");
+    let now = (chosen, current, s.drawer.len());
+    let goal = (self.ctx.data(|d| d.get_temp::<(Option<usize>, Option<usize>, usize)>(seen)) != Some(now)).then(|| chosen.or(current)).flatten();
+    self.ctx.data_mut(|d| d.insert_temp(seen, now));
+    let out = egui::ScrollArea::vertical()
+      .id_salt("drawer-tree")
+      .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+      .auto_shrink([false, false])
+      .show(&mut tui, |ui| {
+        for (i, l) in s.drawer.iter().enumerate() {
+          let (row, resp) = ui.allocate_exact_size(vec2(tree.width(), TREE_ROW), Sense::click());
+          if goal == Some(i) {
+            ui.scroll_to_rect(row.expand2(vec2(0.0, 2.0 * TREE_ROW)), None);
+          }
+          self.drawer_row(ui, row, &resp, l, step, cols.as_ref(), chosen == Some(i));
+          let tip = match (l.size, l.population) {
+            (Some((w, h)), Some(p)) => format!("{}: {w} × {h} cells, population {p}", l.row.name),
+            _ => l.row.name.clone(),
+          };
+          let resp = resp.on_hover_text(tip);
+          self.control(&resp, &l.row.name, Command::Drawer(DrawerCmd::Row(i)));
         }
       });
+    // its scroll bar (`.k-scroll`: three points of the second chrome at 55 %, two from the edge)
+    let (view, whole) = (out.inner_rect.height(), out.content_size.y);
+    if whole > view + 0.5 {
+      let top = out.inner_rect.min.y + out.state.clamped_offset().y / whole * view;
+      ui.painter().rect_filled(Rect::from_min_size(pos2(inner.max.x - 5.0, top), vec2(3.0, view * view / whole)), 0.0, theme::at(Ink::chrome2(), 0.55));
     }
-    let lines = s.drawer.clone();
-    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-      for (i, l) in lines.iter().enumerate() {
-        let selected = i == s.drawer_selected && s.focus == Focus::Panel(PanelId::Drawer);
-        let indent = l.row.depth as f32 * 12.0;
-        let name = if l.row.folder { format!("{}  {}", l.row.name, l.row.count) } else { l.row.name.clone() };
-        let chevron = if l.row.folder { self.icon(if l.row.open { "chevron-down" } else { "chevron-right" }) } else { None };
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
-        if selected || resp.hovered() {
-          ui.painter().rect_filled(rect, 0.0, if selected { Ink::accent().gamma_multiply(0.18) } else { Ink::holo().gamma_multiply(0.12) });
-        }
-        let color = if l.current {
-          Ink::accent()
-        } else if l.row.folder {
-          Ink::ink2()
-        } else {
-          Ink::ink()
-        };
-        if let Some(t) = chevron {
-          ui.painter().image(
-            t,
-            Rect::from_min_size(pos2(rect.min.x + indent, rect.center().y - SIDE / 2.0), vec2(SIDE, SIDE)),
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Ink::ink3(),
-          );
-        }
-        let tx = rect.min.x + 4.0 + indent + if l.row.folder { SIDE } else { 0.0 };
-        paint(ui.painter(), pos2(tx, rect.center().y), Align2::LEFT_CENTER, &name, theme::body(), color);
-        if l.current {
-          ui.painter().circle_filled(pos2(rect.min.x + indent - 2.0, rect.center().y), 2.5, Ink::accent());
-        }
-        if !l.row.folder && s.drawer_rules && step >= 1 {
-          let mut right = l.rule.clone().unwrap_or_default();
-          if step >= 2 {
-            right = format!("{right}   {} KB   {}", l.row.size.div_ceil(1024), date(l.row.modified));
-          }
-          paint(ui.painter(), pos2(rect.max.x - 4.0, rect.center().y), Align2::RIGHT_CENTER, &right, theme::cap(), Ink::ink3());
-        }
-        let tip = match (l.size, l.population) {
-          (Some((w, h)), Some(p)) => format!("{}: {w} × {h} cells, population {p}", l.row.name),
-          _ => l.row.name.clone(),
-        };
-        let resp = resp.on_hover_text(tip);
-        self.control(&resp, &l.row.name, Command::Drawer(DrawerCmd::Row(i)));
+  }
+
+  /// The drawer's field (`.k-field.filter`): the chrome at 15 % (30 % while it is typed in), its
+  /// upper right corner cut, the filter's icon and the words typed, or what typing does.
+  fn drawer_field(&mut self, ui: &mut Ui, r: Rect) {
+    let s = self.scene;
+    let resp = ui.interact(r, Id::unique("drawer-field"), Sense::click());
+    let p = ui.painter();
+    let cut = 6.0;
+    let poly = vec![r.min, pos2(r.max.x - cut, r.min.y), pos2(r.max.x, r.min.y + cut), r.max, pos2(r.min.x, r.max.y)];
+    let strength = theme::strength(if s.drawer_typing { "--k-s4" } else { "--k-s3" });
+    p.add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), strength), Stroke::NONE));
+    let mid = r.center().y;
+    if let Some(t) = self.icon("list-filter") {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::ink()).paint_at(ui, Rect::from_min_size(pos2(r.min.x + 12.0, mid - 8.0), vec2(16.0, 16.0)));
+    }
+    let (text, color) = if s.drawer_filter.is_empty() { ("type to narrow", Ink::ink3()) } else { (s.drawer_filter.as_str(), Ink::ink()) };
+    let x = r.min.x + 36.0;
+    let g = ui.painter().layout_job(one_line(text, theme::kit_font("--k-t-body"), color, r.max.x - 12.0 - x));
+    let top = css_top(&g, mid, theme::size("--k-t-body"));
+    let w = if s.drawer_filter.is_empty() { 0.0 } else { g.size().x };
+    ui.painter().galley(pos2(x, top), g, color);
+    if s.drawer_typing {
+      ui.painter().rect_filled(Rect::from_min_size(pos2(x + w + 1.0, mid - 6.0), vec2(1.0, 12.0)), 0.0, Ink::accent());
+    }
+    self.control(&resp, "Narrow the patterns", Command::Drawer(DrawerCmd::Field));
+  }
+
+  /// The heads of the drawer's columns at its largest step (`.k-tag`), each sorting the files by
+  /// its column; the one they are sorted by in the ink, with its chevron.
+  fn drawer_heads(&mut self, ui: &mut Ui, r: Rect, c: &Columns) {
+    let s = self.scene;
+    let heads = [("Name", r.min.x + 48.0, Align::Min), ("Rule", c.rule, Align::Min), ("Size", c.size, Align::Max), ("Date", c.date, Align::Min)];
+    for (i, (name, x, align)) in heads.into_iter().enumerate() {
+      let on = s.drawer_sort == i as u8;
+      let color = if on { Ink::ink() } else { Ink::ink3() };
+      let mut job = theme::tag_job(name);
+      for sec in &mut job.sections {
+        sec.format.color = color;
       }
-    });
+      let g = ui.painter().layout_job(job);
+      let w = g.size().x;
+      let x0 = if align == Align::Max { x - w } else { x };
+      let top = css_top(&g, r.center().y, theme::size("--k-t-cap") * 1.2);
+      ui.painter().galley(pos2(x0, top), g, color);
+      if on {
+        if let Some(t) = self.icon_at("chevron-down", 12.0) {
+          let cx = if align == Align::Max { x0 - 8.0 } else { x0 + w + 8.0 };
+          egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(color).paint_at(ui, Rect::from_center_size(pos2(cx, r.center().y), vec2(12.0, 12.0)));
+        }
+      }
+      let hit = Rect::from_min_max(pos2(x0 - 4.0, r.min.y), pos2(x0 + w + 16.0, r.max.y));
+      let resp = ui.interact(hit, Id::unique(("drawer-sort", i)), Sense::click());
+      self.control(&resp, &format!("Sort by {}", name.to_lowercase()), Command::Drawer(DrawerCmd::Sort(i as u8)));
+    }
+  }
+
+  /// A row of the drawer's tree (`.k-tree > div`): 8 in and 14 more a level, a folder's chevron
+  /// (12, ink3), its icon or a file's (16, the second holo blue), its name (Rajdhani 500 12, a
+  /// file's Cascadia Mono 11.5 in the second holo blue) cut with an ellipsis, and at the right
+  /// what it holds or its rule (600 10, ink3). The open pattern's on the chrome at 30 % with a hot
+  /// bar of three at its left; the row the keys chose outlined in the accent.
+  #[allow(clippy::too_many_arguments)]
+  fn drawer_row(&mut self, ui: &Ui, row: Rect, resp: &egui::Response, l: &DrawerLine, step: usize, cols: Option<&Columns>, chosen: bool) {
+    let p = ui.painter();
+    if l.current {
+      p.rect_filled(row, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
+      p.rect_filled(Rect::from_min_size(row.min, vec2(3.0, row.height())), 0.0, Ink::hot());
+    } else if resp.hovered() {
+      p.rect_filled(row, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s1")));
+    }
+    if chosen {
+      p.rect_stroke(row, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Inside);
+    }
+    let mid = row.center().y;
+    let x0 = row.min.x + 8.0 + l.row.depth as f32 * 14.0;
+    if l.row.folder {
+      if let Some(t) = self.icon_at(if l.row.open { "chevron-down" } else { "chevron-right" }, 12.0) {
+        egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(Ink::ink3()).paint_at(ui, Rect::from_min_size(pos2(x0, mid - 6.0), vec2(12.0, 12.0)));
+      }
+    }
+    if let Some(t) = self.icon(if l.row.folder { "folder" } else { "file" }) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::holo2()).paint_at(ui, Rect::from_min_size(pos2(x0 + 18.0, mid - 8.0), vec2(16.0, 16.0)));
+    }
+    let right = row.max.x - 10.0;
+    let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
+    let p = ui.painter();
+    // what stands at its right, from the right: a folder's count, a file's rule or its columns
+    let mut name_end = right;
+    let put = |text: &str, font: egui::FontId, x: f32, align: Align| -> f32 {
+      let g = p.layout_job(one_line(text, font.clone(), Ink::ink3(), 200.0));
+      let w = g.size().x;
+      let x0 = if align == Align::Max { x - w } else { x };
+      p.galley(pos2(x0, css_top(&g, mid, font.size)), g, Ink::ink3());
+      x0
+    };
+    if l.row.folder {
+      name_end = put(&l.row.count.to_string(), egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()), right, Align::Max);
+    } else if let Some(c) = cols {
+      put(&date(l.row.modified), egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()), c.date, Align::Min);
+      put(&format!("{} KB", crate::app::values::group(l.row.size.div_ceil(1024))), egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()), c.size, Align::Max);
+      if let Some(rule) = &l.rule {
+        put(rule, cap, c.rule, Align::Min);
+      }
+      name_end = c.rule;
+    } else if step >= 1 && self.scene.drawer_rules {
+      if let Some(rule) = &l.rule {
+        name_end = put(rule, cap, right, Align::Max);
+      }
+    }
+    let (font, color) = if l.row.folder {
+      (theme::kit_font("--k-t-body"), Ink::ink())
+    } else {
+      (egui::FontId::new(11.5, egui::FontFamily::Monospace), if l.current { Ink::ink() } else { Ink::holo2() })
+    };
+    let x = x0 + 40.0;
+    let g = p.layout_job(one_line(&l.row.name, font.clone(), color, name_end - 6.0 - x));
+    // (a name's line of 12 centred on the row's middle at a whole pixel lands a pixel lower in
+    // egui's rounding than in the browser's: measured against the drawing)
+    p.galley(pos2(x, css_top(&g, mid - 0.5, font.size)), g, color);
   }
 
   /// The lamps of closed panels, in the lower left corner: a click opens the panel where it was.
@@ -2014,6 +2130,33 @@ impl Build<'_> {
       painter.galley(at + vec2(3.0, 1.0), g, Ink::on_accent());
     }
   }
+}
+
+/// A row of the drawer's tree (`.k-tree > div`).
+const TREE_ROW: f32 = 24.0;
+
+/// Where the drawer's columns stand at its largest step, from the right end of its rows: the date
+/// (ten digits of the numbers' face at 10), the size written to its right edge, the rule.
+struct Columns {
+  rule: f32,
+  size: f32,
+  date: f32,
+}
+
+impl Columns {
+  fn of(right: f32) -> Self {
+    let date = right - 52.0;
+    let size = date - 16.0;
+    Columns { rule: size - 56.0 - 16.0 - 84.0, size, date }
+  }
+}
+
+/// `text` on one line of at most `width`, cut with an ellipsis where it is longer (CSS's
+/// `text-overflow: ellipsis`), in one face: a file's name keeps its digits in its own.
+fn one_line(text: &str, font: egui::FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
+  let mut j = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat { font_id: font, color, ..Default::default() });
+  j.wrap = egui::text::TextWrapping { max_width: width.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+  j
 }
 
 /// Text painted with its numbers in the monospace face, placed by `align` at `at`.

@@ -64,13 +64,9 @@ impl PanelId {
       PanelId::Vis(_) => "layers",
     }
   }
-  /// Whether it has a head of the board's (the drawer): the readout has none, and the instruments
-  /// draw their own as the main window's drawing has them (a large head, or a tag).
+  /// Whether it is moved by its head alone and minimized to it (the drawer, whose rows take the
+  /// pointer): the others are moved anywhere on them, and minimized to their smallest step.
   pub fn has_head(self) -> bool {
-    matches!(self, PanelId::Drawer)
-  }
-  /// Whether it stands on the board's plate (the drawer): the instruments draw their own, or none.
-  pub fn has_plate(self) -> bool {
     matches!(self, PanelId::Drawer)
   }
   /// Its steps of detail: the least size each needs, in points, the smallest first.
