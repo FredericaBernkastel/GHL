@@ -321,10 +321,16 @@ const UNENDING: u64 = u64::MAX >> 2;
 /// past it.
 pub const END: u64 = 1 << 62;
 
+/// The shortest room [`round_landing`] cuts: 2^20 generations. A shorter one costs the recursion
+/// little wherever it lands, and cut, it is reckoned again sooner: plain cells near the edge then
+/// count their live cells' box more often (the session's test of a long step of plain cells showed
+/// 8 frames with a new generation in 0.4 s against the 10 it asks for).
+pub(crate) const ROUND_FROM: u64 = 1 << 20;
+
 /// A room of `room` generations from generation `gen`, cut to end on the roundest generation
 /// within its second half: the one in `(gen + room / 2, gen + room]` with the most trailing zero
-/// bits (more than half the room, and two generations or more where it is two or more). A room
-/// that reaches the end of the count, or is endless, stays.
+/// bits (more than half the room). A room that reaches the end of the count, or is endless, stays,
+/// and so does one shorter than [`ROUND_FROM`].
 ///
 /// The recursion lands on generations a power of two apart, and its memo holds the states of
 /// those landings: a run cut at the edge to a room of any length lands on a state none of them
@@ -334,7 +340,7 @@ pub const END: u64 = 1 << 62;
 /// strides of 2^60, the last three under a millisecond each (20.6 s in all, the same state at
 /// 2^62: 2026-12-18).
 pub(crate) fn round_landing(gen: u64, room: u64) -> u64 {
-  if room < 2 || gen.saturating_add(room) >= END {
+  if room < ROUND_FROM || gen.saturating_add(room) >= END {
     return room;
   }
   let (lo, end) = (gen + room / 2, gen + room);

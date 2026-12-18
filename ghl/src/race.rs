@@ -1464,13 +1464,13 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
       continue;
     }
     sh.parked.store(false, SeqCst);
-    // (no step longer than the lowest bit of what is left above the shortest step: one that would
-    // be steps what is left to the target in powers of two from the longest down, and the last of
-    // them, short ones, run on the state far ahead, whose memo holds it for long steps alone. Each
-    // low bit costs a step while the climb passes its length instead; the climb keeps its home
-    // length meanwhile ([`Climb::next`]). The bits below the shortest step are the host's)
-    let whole = left & !((1u64 << MIN_STEP) - 1);
-    let most = log2_floor(left).min(whole.trailing_zeros()).min(cpu::hl::MAX_STEP_LOG2 as u32);
+    // (the climb's lengths alone, up to what is left: steps bound to the low bits of what is left,
+    // so that the flight lands on its target exactly, stood at landings far ahead, as the bits a
+    // long step leaves are stepped there on a state whose memo holds it for long steps alone (one
+    // run in the window stood 44 s on one), and the leap came later; rooms that end on round
+    // generations ([`crate::universe::round_landing`]) end the count at the leap without them,
+    // 2026-12-18)
+    let most = log2_floor(left).min(cpu::hl::MAX_STEP_LOG2 as u32);
     h.climb.watch(sh.king.load(SeqCst));
     let mut k = h.climb.next(most, now, &t);
     // (a step after a reclaim, or one taken again, may take what it takes: the memo holds less
@@ -3500,12 +3500,14 @@ mod tests {
 
   /// A room cut at the edge ends on the roundest generation in its second half: the movie's room
   /// of 2^61 - 3678 from the start is cut to 2^60, and every room keeps more than half its
-  /// length, two generations or more where it had two, and stays where it reaches the end.
+  /// length, and stays where it reaches the end or is shorter than 2^20.
   #[test]
   fn a_room_ends_on_the_roundest_generation_of_its_second_half() {
     use crate::universe::round_landing;
     assert_eq!(round_landing(0, (1 << 61) - 3678), 1 << 60);
-    assert_eq!(round_landing((1 << 61) - 5, 100), 69);
+    // (from 5 short of 2^61, a room of 3 * 2^20 ends at 2^61 + 2^21)
+    assert_eq!(round_landing((1 << 61) - 5, 3 << 20), (1 << 21) + 5);
+    assert_eq!(round_landing((1 << 61) - 5, 100), 100);
     assert_eq!(round_landing(7, 1), 1);
     assert_eq!(round_landing(5, u64::MAX), u64::MAX);
     assert_eq!(round_landing(crate::END - 10, 10), 10);
@@ -3520,7 +3522,11 @@ mod tests {
       let gen = next() % (crate::END / 2);
       let room = (next() >> (next() % 62)).max(1).min(crate::END - gen - 1);
       let r = round_landing(gen, room);
-      assert!(r <= room && r > room / 2 && (room < 2 || r >= 2), "{gen} {room} -> {r}");
+      if room < crate::universe::ROUND_FROM {
+        assert_eq!(r, room);
+        continue;
+      }
+      assert!(r <= room && r > room / 2, "{gen} {room} -> {r}");
       // (no generation of the second half is rounder)
       let tz = (gen + r).trailing_zeros();
       let lo = gen + room / 2;
