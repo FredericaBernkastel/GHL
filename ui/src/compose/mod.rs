@@ -4,7 +4,6 @@
 
 pub mod chrome;
 pub mod gpu;
-pub mod halo;
 pub mod icons;
 pub mod kit;
 pub mod overlay;

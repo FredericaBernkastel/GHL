@@ -40,7 +40,7 @@ pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   let size = app.size;
   let ppp = app.scale;
   let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), t: 0.0, pinned: Vec::new() };
-  let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone() }).build_ui_state(
+  let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(egui_kittest::wgpu::WgpuTestRenderer::from_render_state(rs.clone())).build_ui_state(
     |ui, w: &mut World| {
       w.t += 1.0 / 60.0;
       w.app.tick(w.t);
@@ -59,84 +59,6 @@ pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
     world,
   );
   (h, rs)
-}
-
-/// The window drawn as the program draws it: kittest's own renderer, with the chrome's halo made
-/// before egui's pass (`gpu::chrome_halo`), as the window's thread makes it.
-pub struct ProgramRenderer {
-  rs: egui_wgpu::RenderState,
-}
-
-impl egui_kittest::TestRenderer for ProgramRenderer {
-  fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
-    let mut r = self.rs.renderer.write();
-    // (in no order: each texture's deltas are its own)
-    for (id, images) in delta.set.drain() {
-      for image in images {
-        r.update_texture(&self.rs.device, &self.rs.queue, id, &image);
-      }
-    }
-    for id in delta.free.drain() {
-      r.free_texture(&id);
-    }
-  }
-
-  fn render(&mut self, ctx: &egui::Context, output: &egui::FullOutput) -> Result<image::RgbaImage, String> {
-    let (device, queue) = (&self.rs.device, &self.rs.queue);
-    let mut r = self.rs.renderer.write();
-    let mut enc = device.create_command_encoder(&Default::default());
-    let size = ctx.content_rect().size() * ctx.pixels_per_point();
-    let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: ctx.pixels_per_point(), size_in_pixels: [size.x.round() as u32, size.y.round() as u32] };
-    let prims = ctx.tessellate(output.shapes.clone(), ctx.pixels_per_point());
-    let user = r.update_buffers(device, queue, &mut enc, &prims, &sd);
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-      label: Some("the window"),
-      size: wgpu::Extent3d { width: sd.size_in_pixels[0], height: sd.size_in_pixels[1], depth_or_array_layers: 1 },
-      mip_level_count: 1,
-      sample_count: 1,
-      dimension: wgpu::TextureDimension::D2,
-      format: self.rs.target_format,
-      usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-      view_formats: &[],
-    });
-    let view = texture.create_view(&Default::default());
-    ghl_ui::compose::gpu::chrome_halo(&mut r, device, queue, &mut enc, &prims, &sd);
-    {
-      let mut pass = enc
-        .begin_render_pass(&wgpu::RenderPassDescriptor {
-          label: Some("the window"),
-          color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &view,
-            resolve_target: None,
-            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
-            depth_slice: None,
-          })],
-          ..Default::default()
-        })
-        .forget_lifetime();
-      r.render(&mut pass, &prims, &sd);
-    }
-    // the picture's rows, each padded to the copy's alignment
-    let (w, h) = (sd.size_in_pixels[0], sd.size_in_pixels[1]);
-    let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-    let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("the window's pixels"), size: (row * h) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    enc.copy_texture_to_buffer(
-      texture.as_image_copy(),
-      wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
-      wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-    );
-    let index = queue.submit(user.into_iter().chain(std::iter::once(enc.finish())));
-    buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: Some(std::time::Duration::from_secs(10)) }).map_err(|e| format!("{e}"))?;
-    let data = buf.slice(..).get_mapped_range().map_err(|e| format!("{e:?}"))?;
-    let mut px = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h as usize {
-      px.extend_from_slice(&data[y * row as usize..y * row as usize + (w * 4) as usize]);
-    }
-    drop(data);
-    buf.unmap();
-    image::RgbaImage::from_raw(w, h, px).ok_or_else(|| "the picture's size".to_string())
-  }
 }
 
 /// Fill the program's drawing for the newest frame before a render: the cells, the palette,
