@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{e2e::*, *};
 use ghl_ui::{
@@ -15,16 +15,30 @@ use ghl_ui::{
   settings::{Entry, EntryView},
 };
 
-/// The app's clock moved on by `secs` in steps of `step`, each step given a little of the real
-/// time a window's frames would (the universe plays in real time meanwhile: a fiftieth of a
-/// second a step, so that the session has the time to step between the app's questions).
+/// The app's clock moved on by `secs` in steps of `step`, faster than the real time the universe
+/// plays in. A step waits until the universe has moved on a generation and the box the app asked
+/// for at that step has come back: what a window's quarter of a second always holds. Without
+/// the wait, a busy machine (the other tests drawing, a recursion in flight that the box waits
+/// on) could let ten of the app's seconds pass with no box at all, and the saver would leave a
+/// glider as settled.
 fn run_clock(app: &mut App, secs: f64, step: f64) {
   let t0 = app.now;
   let mut t = t0;
   while t < t0 + secs {
     t += step;
+    let before = app.session.status().generation;
     app.tick(t);
     std::thread::sleep(Duration::from_millis(20));
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until {
+      let st = app.session.status();
+      let asked = app.bbox.is_some_and(|(_, at)| at >= t);
+      if !st.running || (st.generation != before && asked) {
+        break;
+      }
+      std::thread::sleep(Duration::from_millis(2));
+      app.tick(t);
+    }
   }
 }
 
