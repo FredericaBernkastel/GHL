@@ -270,6 +270,39 @@ pub const DIAL_JUMP: f32 = 24.0;
 /// The share of the scale up to 2^40: the logarithmic part of its three quarters of a turn.
 pub const DIAL_TOP: f32 = (270.0 - DIAL_JUMP) / 270.0;
 
+/// The speed a press on the dial's scale asks for at `deg` degrees (as `compose::dial::angle`
+/// has them, clockwise from three o'clock): the rung nearest it, from the slowest to 2^40, and as
+/// fast as the frames allow past the middle of the cut; under the dial, between its ends, the
+/// nearer end (`probe.dial-set`).
+pub fn dial_rung_at(deg: f32) -> Asked {
+  use crate::compose::dial::{A0, A1, CUT};
+  let mut a = deg.rem_euclid(360.0);
+  if a < A0 {
+    a += 360.0;
+  }
+  if a > A1 {
+    a = if a - A1 < A0 + 360.0 - a { A1 } else { A0 };
+  }
+  if a >= (CUT.0 + CUT.1) / 2.0 {
+    return Asked::Max;
+  }
+  let (lo, hi) = DIAL_SCALE;
+  let share = (a - A0) / (A1 - A0) / DIAL_TOP;
+  Asked::PerSecond(((lo as f32 + share * (hi - lo) as f32).round() as i32).clamp(lo, hi))
+}
+
+/// The speed a rung of the dial's scale stands for, in words: "2^12 generations a second", "a
+/// generation every 4 seconds", "as fast as the frames allow".
+pub fn dial_rung_words(a: Asked) -> String {
+  match a {
+    Asked::PerSecond(0) => "1 generation a second".to_string(),
+    Asked::PerSecond(e) if e < 0 => format!("A generation every {} seconds", 1u64 << (-e).min(62)),
+    Asked::PerSecond(e) => format!("2^{e} generations a second"),
+    Asked::Max => "As fast as the frames allow".to_string(),
+    Asked::Stride(k) => format!("2^{k} generations a frame"),
+  }
+}
+
 /// Where `rate` generations a second stands on the dial's scale: 0 at its start (and for no rate),
 /// [`DIAL_TOP`] at 2^40 and past it; 1, past the cut, is the speed asked as max.
 pub fn dial_share(rate: f64) -> f32 {
@@ -340,6 +373,8 @@ pub struct DialScene {
   pub asked: Option<f32>,
   /// "asked: 2^6", "asked: max", "asked: 2^12 a frame"
   pub asked_words: String,
+  /// the speed asked, for the name of the scale its mark stands on (`probe.dial-set`)
+  pub ask: Asked,
   /// the figure as the scene was built ([`dial_figure`]), for the room it takes: its digits are all
   /// as wide, so a figure of as many characters fits where it stood
   pub figure: (String, Option<i32>),
@@ -930,6 +965,7 @@ impl App {
       engine_colour: engine_colour(engine),
       asked,
       asked_words,
+      ask: self.asked,
       figure: dial_figure(st.rate),
       fps: format!("{:.0}", fs.shown_rate),
       circuit: self.dial_circuit(&st),

@@ -4,7 +4,9 @@
 //! figure with its power of ten in its middle; the speed asked marked on the scale and named under
 //! it; after a rewind, where the first run stood; around the figure, who held the state in each of
 //! the last sixty seconds; the ring that turns at the speed of the rate; and under the figure the
-//! circuit, which holds the run on an engine or leaves engines out of the race at a click.
+//! circuit, which holds the run on an engine or leaves engines out of the race at a click. The
+//! dial is a control as well: a press or a drag on its scale asks for a speed, the wheel over it
+//! halves or doubles it, and what a click works is lit under the pointer.
 
 mod common;
 
@@ -16,7 +18,7 @@ use ghl_ui::{
     light::Display,
     pages::{Section, Value},
     scene::{dial_drawn, dial_figure, dial_share, dial_turn_speed, engine_colour, DialDraw, Slot, DIAL_TOP, HELD_KEPT},
-    CircuitCmd, Command,
+    Asked, CircuitCmd, Command,
   },
   board::{PanelId, Shown},
   compose::dial::{angle, R},
@@ -409,7 +411,7 @@ fn current_moves_along_the_live_wires_and_a_pulse_runs_into_the_inner_ring() {
       e.off = e.kind.on_gpu().then(|| "no GPU".to_string());
     }
   });
-  let mut draw = |h: &mut H, current: Option<Current>| {
+  let draw = |h: &mut H, current: Option<Current>| {
     h.state_mut().dial = Some(DialDraw { had: dial_share(44_491.0), first: None, engine: tiles, held: vec![Some((tiles, true)); HELD_KEPT], turn: 0.0, light: 1.0, current });
     h.run_steps(3);
     prepare(h, &rs);
@@ -431,4 +433,185 @@ fn current_moves_along_the_live_wires_and_a_pulse_runs_into_the_inner_ring() {
   assert_eq!(at(&still, x, g::YR), at(&moving, x, g::YR), "between two sparks, the bus as it stands");
   let crop = image::imageops::crop_imm(&moving, rect.min.x as u32, rect.min.y as u32 + 180, 320, 140).to_image();
   crop.save(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("dial_current.png")).expect("the current's picture");
+}
+
+/// The dial on the shipped board, its middle, and the engines read for its circuit.
+fn dial_harness() -> (H, egui_wgpu::RenderState, egui::Rect) {
+  let size = egui::vec2(2560.0, 1440.0);
+  let (mut h, rs): (H, _) = harness(app_shipped(size.x, size.y));
+  h.state_mut().app.apply(Command::value("view.goto", "-4000,-4000"));
+  for _ in 0..200 {
+    h.run_steps(1);
+    let a = &h.state().app;
+    if a.probe.engines.is_some() && a.probe.engines_job.is_none() {
+      break;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(10));
+  }
+  h.run_steps(2);
+  let rect = h.state().app.layout.panel(PanelId::Dial).expect("the dial").rect;
+  (h, rs, rect)
+}
+
+/// Where the scale is at a speed of 2^e a second (`None`: as fast as the frames allow, past the cut).
+fn on_scale(rect: egui::Rect, e: Option<i32>, r: f32) -> egui::Pos2 {
+  use ghl_ui::compose::dial::{A1, CUT};
+  let a = e.map_or((CUT.1 + A1) / 2.0, |e| angle(dial_share(2f64.powi(e))));
+  let (s, k) = a.to_radians().sin_cos();
+  rect.center() + egui::vec2(r * k, r * s)
+}
+
+fn press(h: &mut H, at: egui::Pos2) {
+  h.hover_at(at);
+  h.run_steps(2);
+  h.drag_at(at);
+  h.run_steps(2);
+}
+
+fn let_go(h: &mut H, at: egui::Pos2) {
+  h.drop_at(at);
+  h.run_steps(2);
+  h.hover_at(egui::pos2(10.0, 700.0));
+  h.run_steps(2);
+}
+
+fn cursor(h: &H) -> egui::CursorIcon {
+  h.output().platform_output.cursor_icon
+}
+
+/// spec: probe.dial-set
+#[test]
+fn a_press_on_the_dials_scale_asks_for_its_rung_and_a_drag_takes_the_speed_asked_along() {
+  let (mut h, _rs, rect) = dial_harness();
+  // a press at 2^12 asks for it at once: the words under the scale and the run say so
+  let at = on_scale(rect, Some(12), R);
+  press(&mut h, at);
+  assert_eq!(h.state().app.asked, Asked::PerSecond(12), "asked at the press");
+  assert_eq!(h.state().app.scene().dial.expect("the dial").asked_words, "asked: 2^12");
+  // held, the mark follows the pointer from rung to rung, each asked as it is reached, and stays
+  // where it is let go; the dial stays where it is
+  for e in [16, 22, 27, 30] {
+    h.hover_at(on_scale(rect, Some(e), R + 4.0));
+    h.run_steps(2);
+    assert_eq!(h.state().app.asked, Asked::PerSecond(e), "asked at 2^{e} as the mark reached it");
+  }
+  let_go(&mut h, on_scale(rect, Some(30), R + 4.0));
+  assert_eq!(h.state().app.asked, Asked::PerSecond(30), "kept where it was let go");
+  assert_eq!(h.state().app.layout.panel(PanelId::Dial).expect("the dial").rect, rect, "a press on the scale moves no dial");
+  // past the cut, as fast as the frames allow
+  let at = on_scale(rect, None, R);
+  press(&mut h, at);
+  let_go(&mut h, at);
+  assert_eq!(h.state().app.asked, Asked::Max, "past the cut: max");
+  // a speed by frames gives way to the speed a second pressed
+  h.state_mut().app.apply(Command::value("run.stride", "4096"));
+  assert!(matches!(h.state().app.asked, Asked::Stride(_)), "a speed by frames: {:?}", h.state().app.asked);
+  let at = on_scale(rect, Some(6), R);
+  press(&mut h, at);
+  let_go(&mut h, at);
+  assert_eq!(h.state().app.asked, Asked::PerSecond(6), "the speed a second at the rung pressed");
+  // a press anywhere else on the dial still moves it
+  let corner = rect.min + egui::vec2(12.0, 12.0);
+  press(&mut h, corner);
+  for i in 1..=4 {
+    h.hover_at(corner + egui::vec2(0.0, 40.0) * (i as f32 / 4.0));
+    h.run_steps(1);
+  }
+  let_go(&mut h, corner + egui::vec2(0.0, 40.0));
+  assert_eq!(h.state().app.asked, Asked::PerSecond(6), "moving the dial asks for nothing");
+  let moved = h.state().app.layout.panel(PanelId::Dial).expect("the dial").rect;
+  assert!(moved.min.y > rect.min.y + 20.0, "the dial moved: {moved:?}");
+}
+
+/// spec: probe.dial-wheel
+#[test]
+fn the_wheel_over_the_dial_halves_and_doubles_the_speed_asked_and_leaves_the_universe_as_it_is() {
+  let (mut h, _rs, rect) = dial_harness();
+  let at = on_scale(rect, Some(10), R);
+  press(&mut h, at);
+  let_go(&mut h, at);
+  assert_eq!(h.state().app.asked, Asked::PerSecond(10));
+  let scale = h.state().app.view.scale;
+  let centre = h.state().app.view.clone();
+  let wheel = |h: &mut H, notches: f32| {
+    h.hover_at(rect.center() + egui::vec2(0.0, -60.0));
+    h.run_steps(1);
+    h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, notches), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Unknown, modifiers: egui::Modifiers::NONE });
+    h.run_steps(2);
+  };
+  wheel(&mut h, 1.0);
+  assert_eq!(h.state().app.asked, Asked::PerSecond(11), "a notch up: twice the speed");
+  wheel(&mut h, -1.0);
+  wheel(&mut h, -1.0);
+  assert_eq!(h.state().app.asked, Asked::PerSecond(9), "two notches down: a quarter");
+  assert_eq!(h.state().app.view.scale, scale, "the universe under the dial does not zoom");
+  assert_eq!(format!("{:?}", h.state().app.view), format!("{centre:?}"), "nor move");
+}
+
+/// spec: probe.dial-hover
+#[test]
+fn what_a_click_works_on_the_dial_is_lit_under_the_pointer_and_the_pointer_becomes_a_hand() {
+  use ghl_ui::compose::dial::circuit as g;
+  let (mut h, rs, rect) = dial_harness();
+  let c = rect.center();
+  // away from every control: the arrow
+  h.hover_at(c + egui::vec2(0.0, -20.0));
+  h.run_steps(3);
+  assert_eq!(cursor(&h), egui::CursorIcon::Default, "over the figure: the arrow");
+  prepare(&mut h, &rs);
+  let before = h.render().expect("a render");
+  // over the scale at 2^12: a hand, the scale lit in the accent, a tip that names the speed
+  let at = on_scale(rect, Some(12), R + 2.0);
+  h.hover_at(at);
+  for _ in 0..40 {
+    h.step();
+  }
+  assert_eq!(cursor(&h), egui::CursorIcon::PointingHand, "over the scale: a hand");
+  assert!(has(&h, "2^12 generations a second"), "the tip names the speed a press asks for");
+  prepare(&mut h, &rs);
+  let lit = h.render().expect("a render");
+  // (the scale's fine arc between two marks, on its right, clear of the tip over its top)
+  let mid = on_scale(rect, Some(35), R);
+  let (b, l) = (px(&before, mid.x, mid.y), px(&lit, mid.x, mid.y));
+  assert!(l[1] as i32 > b[1] as i32 + 25, "the scale in the accent: {b:?} then {l:?}");
+  // held: a closed hand
+  h.drag_at(at);
+  h.run_steps(2);
+  assert_eq!(cursor(&h), egui::CursorIcon::Grabbing, "the mark held: a closed hand");
+  let_go(&mut h, at);
+  // over an engine's pictogram, its breaker, its switch and the sources: a hand
+  let unit = |x: f32, y: f32| c + egui::vec2(x - 160.0, y - 160.0);
+  for (what, p) in [("the pictogram", unit(g::x(1), g::CY)), ("the breaker", unit(g::x(1), g::YR + 8.0)), ("the switch", unit(g::x(1), g::YH - 8.0)), ("the pin", unit(g::SX, g::YH))] {
+    h.hover_at(p);
+    h.run_steps(3);
+    assert_eq!(cursor(&h), egui::CursorIcon::PointingHand, "over {what}: a hand");
+  }
+  // the accent's corners round the pictogram under the pointer
+  h.hover_at(unit(g::x(1), g::CY));
+  h.run_steps(3);
+  prepare(&mut h, &rs);
+  let over = h.render().expect("a render");
+  let corner = unit(g::x(1) - 9.5, g::CY - 9.5);
+  let (b, o) = (px(&before, corner.x, corner.y + 1.5), px(&over, corner.x, corner.y + 1.5));
+  assert!(o[1] as i32 > b[1] as i32 + 40, "a corner in the accent: {b:?} then {o:?}");
+  // the pictures, beside the drawing's states, for the eye
+  let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+  for (img, name) in [(&lit, "dial_over_scale.png"), (&over, "dial_over_engine.png")] {
+    let crop = image::imageops::crop_imm(img, rect.min.x as u32, rect.min.y as u32 - 40, 420, 420).to_image();
+    crop.save(dir.join(name)).expect("the picture");
+  }
+}
+
+/// spec: probe.race-among
+#[test]
+fn a_click_on_an_engines_pictogram_works_its_breaker() {
+  use ghl_ui::compose::dial::circuit as g;
+  let (mut h, _rs, rect) = dial_harness();
+  let at = rect.center() + egui::vec2(g::x(1) - 160.0, g::CY - 160.0);
+  press(&mut h, at);
+  let_go(&mut h, at);
+  assert_eq!(h.state().app.session.status().left_out, vec![EngineKind::HostCells], "plain cells left out of the race");
+  press(&mut h, at);
+  let_go(&mut h, at);
+  assert!(h.state().app.session.status().left_out.is_empty(), "and taken back");
 }
