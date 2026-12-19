@@ -37,19 +37,20 @@ pub const WINDOW_BORDER: f32 = 6.0;
 /// Under these the window is small: one menu button, panels one at a time.
 pub const SMALL_W: f32 = 1280.0;
 pub const SMALL_H: f32 = 720.0;
-/// The board as drawn is for 2560 × 1440; under 1920 wide the tools leave the strip.
-pub const FULL_W: f32 = 1920.0;
 /// The smallest window Windows is allowed to make.
 pub const MIN_W: f32 = 640.0;
 pub const MIN_H: f32 = 360.0;
 
 /// How much of the top strip there is room for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Strip {
   /// the menus as one button that opens them as a list
   pub menu_button: bool,
   /// the kinds of tools shown, of [`TOOL_KINDS`], the run's first
   pub tool_kinds: usize,
+  /// where the first tool begins: the tools in the middle of the strip, as the main window's
+  /// drawing has them, where they fit there; else as near the middle as they fit after the menus
+  pub tools_x: f32,
   pub file_name: bool,
   /// the line of what the engines do in the background (`frame.background`), while the readout,
   /// whose line it is, is closed, and where there is room for it after the menus and the tools;
@@ -60,29 +61,65 @@ pub struct Strip {
 
 /// The kinds of tools, in the order they stay: the run's, the view's, the file's, the switches.
 pub const TOOL_KINDS: [(&str, &[&str]); 4] = [
-  ("run", &["run.play", "run.step", "run.tick", "run.slower", "run.faster", "run.max", "run.rewind"]),
-  ("view", &["view.zoom-out", "view.zoom-in", "view.fit", "view.one"]),
-  ("file", &["file.open", "file.reload"]),
-  ("switches", &["view.cursor", "view.follow", "frame.left", "keys.hints"]),
+  ("run", &["run.rewind", "run.play", "run.step", "run.slower", "run.faster", "run.max"]),
+  ("edit", &["edit.draw", "edit.select", "edit.copy", "edit.paste", "edit.undo", "edit.redo"]),
+  ("view", &["view.zoom-out", "view.zoom-in", "view.fit", "view.cursor"]),
+  ("switches", &["overlay.tiles", "light.activity", "full.toggle", "own.shot"]),
 ];
-pub const TOOL_W: f32 = 30.0;
-pub const TOOL_GAP: f32 = 10.0;
-pub const NAME_W: f32 = 56.0;
-pub const MENU_BUTTON_W: f32 = 44.0;
-pub const FIELD_W: f32 = 240.0;
+/// A tool (`.k-tool`): a square of 32, 4 from the next (`.k-tools`); between two kinds a hairline
+/// with its room, 19 more (`.k-sep`: 1 wide, 7 either side of it, and the gap after it).
+pub const TOOL_W: f32 = 32.0;
+pub const TOOL_GAP: f32 = 4.0;
+pub const SEP_W: f32 = 19.0;
+/// The program's name with the 24 before it and the 14 after it (`.win .top`, `.brand`: Rajdhani
+/// Bold at 15 points, 23.56 wide, letter-spaced .16 em after each of its three letters).
+pub const NAME_W: f32 = 24.0 + 23.5625 + 3.0 * 0.16 * 15.0 + 14.0;
+/// The menus as one button: `Menus` and 10 either side of it.
+pub const MENU_BUTTON_W: f32 = 20.0 + 39.8125;
+/// The palette's field (`.k-field.pal`): 12 in, the search icon of 16, 10, `Find a command`, 10, its
+/// key in brackets, 12; 183.75 wide in the main window's drawing (egui sets the words 0.44 wider,
+/// 80.375 and 43.8125, and the name gives that up at its end).
+pub const FIELD_W: f32 = 183.75;
+/// The file's name, and the 20 between it and the field.
 pub const FILE_W: f32 = 200.0;
 /// The line of what the engines do in the background.
 pub const BACKGROUND_W: f32 = 277.0;
-pub const WINDOW_BUTTONS_W: f32 = 3.0 * 46.0;
+/// Windows' three buttons (`svg.winbtn`, 140 wide).
+pub const WINDOW_BUTTONS_W: f32 = 140.0;
+/// The strip's right group ends this far from the window's right edge (`.win .top .right`):
+/// Windows' buttons, and 18 before them.
+pub const RIGHT_W: f32 = 158.0;
+/// The least room between the menus and the tools, and between the tools and the field.
+pub const STRIP_GAP: f32 = 16.0;
 
-/// The width of the menus' row, from their names (Rajdhani at the body size: 6.2 points a
-/// character, 16 of padding a menu, as the chrome draws them).
-pub fn menus_width(names: &[&str]) -> f32 {
-  names.iter().map(|n| n.chars().count() as f32 * 6.2 + 16.0).sum()
+/// The label's face as the program has it (Rajdhani Medium at 15 points): each printable ASCII
+/// character's advance, from the space to the tilde, as egui lays it out (`x{c}x` less `xx`). A
+/// name is as wide as its letters' advances, to a tenth of a point.
+const LABEL_ADVANCE: [f32; 95] = [
+  3.812, 3.562, 5.062, 10.125, 7.656, 10.844, 9.031, 2.781, 4.344, 4.344, 6.062, 8.031, 2.906, 4.688, 2.906, 6.000, 7.812, 4.812, 7.219, 7.500, 7.875, 7.344, 7.562, 5.938, 7.875,
+  7.562, 2.906, 2.906, 7.906, 8.125, 8.125, 7.062, 11.250, 8.094, 8.219, 8.125, 8.344, 7.188, 6.844, 8.125, 8.562, 3.625, 7.562, 8.062, 6.750, 10.562, 8.719, 8.281, 7.875, 8.406,
+  8.062, 8.312, 6.406, 8.312, 7.594, 11.938, 7.719, 7.500, 7.406, 4.438, 6.000, 4.438, 7.188, 5.562, 4.156, 7.594, 7.656, 5.969, 7.656, 7.375, 4.781, 7.656, 7.688, 3.312, 3.312,
+  6.656, 3.312, 11.656, 7.688, 7.500, 7.656, 7.594, 4.844, 6.500, 5.219, 7.688, 6.469, 10.281, 6.406, 6.938, 6.281, 4.531, 3.219, 4.531, 8.031,
+];
+
+/// A name's width at the label's size, by [`LABEL_ADVANCE`] (a letter outside ASCII as an M).
+pub fn label_width(name: &str) -> f32 {
+  name.chars().map(|c| (c as usize).checked_sub(32).and_then(|i| LABEL_ADVANCE.get(i)).copied().unwrap_or(10.5625)).sum()
 }
 
-fn tools_width(kinds: usize) -> f32 {
-  TOOL_KINDS[..kinds].iter().map(|(_, t)| t.len() as f32 * TOOL_W + TOOL_GAP).sum()
+/// The width of the menus' row, from their names: each name at the label's size and 10 either
+/// side of it (`.k-menu > span`).
+pub fn menus_width(names: &[&str]) -> f32 {
+  names.iter().map(|n| label_width(n) + 20.0).sum()
+}
+
+/// The width of the first `kinds` kinds of tools, with the hairlines between them.
+pub fn tools_width(kinds: usize) -> f32 {
+  let n: usize = TOOL_KINDS[..kinds].iter().map(|(_, t)| t.len()).sum();
+  if n == 0 {
+    return 0.0;
+  }
+  n as f32 * (TOOL_W + TOOL_GAP) - TOOL_GAP + kinds.saturating_sub(1) as f32 * SEP_W
 }
 
 /// A panel as the layout places it.
@@ -198,24 +235,6 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
   let strip_rect = Rect::from_min_size(Pos2::ZERO, vec2(size.x, STRIP));
   let under = Rect::from_min_max(pos2(0.0, STRIP), pos2(size.x, size.y));
 
-  // the strip: what stays, the run's tools last
-  let menu_button = small;
-  let menus = if menu_button { MENU_BUTTON_W } else { menus_width(menu_names) };
-  let fixed = NAME_W + menus + FIELD_W + WINDOW_BUTTONS_W + 16.0;
-  let mut file_name = size.x - fixed >= FILE_W + tools_width(TOOL_KINDS.len()) || size.x >= FULL_W;
-  let room = size.x - fixed - if file_name { FILE_W } else { 0.0 };
-  let mut tool_kinds = if size.x >= FULL_W { TOOL_KINDS.len() } else { (0..TOOL_KINDS.len()).rev().find(|&k| tools_width(k) <= room).unwrap_or(0) };
-  while tool_kinds > 0 && tools_width(tool_kinds) > room {
-    tool_kinds -= 1;
-  }
-  if fixed + tools_width(tool_kinds) + if file_name { FILE_W } else { 0.0 } > size.x {
-    file_name = false;
-  }
-  let left = size.x - fixed - tools_width(tool_kinds);
-  let field_x = NAME_W + menus + tools_width(tool_kinds) + 8.0;
-  let field = Rect::from_min_size(pos2(field_x.min(size.x - WINDOW_BUTTONS_W - FIELD_W), 8.0), vec2(FIELD_W, STRIP - 16.0));
-  let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - 520.0).max(0.0), STRIP), vec2(520.0f32.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
-
   // the panels: each at its place, kept inside the window under the strip, a group as one; from
   // the front back, so that where panels give way, the one behind is the one that does
   let order = board.back_to_front();
@@ -263,13 +282,41 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     boxes.push(PanelBox { id, rect: r, shown, step, z: z_of(id) });
   }
   boxes.sort_by_key(|b| b.id);
-  // the background's line is the readout's; the strip has it only while the readout is closed
+  // the strip: the program's name and the menus at the left, the tools in the middle, the
+  // palette's field and the file's name at the right, Windows' buttons at the right end. The line
+  // of what runs in the background is the readout's, and the strip's only while the readout is
+  // closed: then it has its room before the field first, for it has no other place. What gives way
+  // then: the file's name first, then the tools a kind at a time, the switches first and the run's
+  // last
   let readout_draws = boxes.iter().any(|b| b.id == PanelId::Readout && b.shown != Shown::Closed);
-  let background = !readout_draws && left >= BACKGROUND_W + 8.0;
-  if background && file_name && left < FILE_W + BACKGROUND_W + 8.0 {
+  let menu_button = small;
+  let menus_end = NAME_W + if menu_button { MENU_BUTTON_W } else { menus_width(menu_names) };
+  let field_x = |file: bool| size.x - RIGHT_W - if file { FILE_W } else { 0.0 } - FIELD_W;
+  // the line's room, with the 20 between it and the field
+  let line = if readout_draws { 0.0 } else { 20.0 + BACKGROUND_W };
+  let line_fits = |file: bool| field_x(file) - line >= menus_end + STRIP_GAP;
+  // where `kinds` kinds of tools begin, before a field at `end`: in the middle, else as near it
+  // as they fit after the menus
+  let tools_at = |kinds: usize, end: f32| -> Option<f32> {
+    if kinds == 0 {
+      return Some(menus_end);
+    }
+    let w = tools_width(kinds);
+    let (lo, hi) = (menus_end + STRIP_GAP, end - STRIP_GAP - w);
+    (hi >= lo).then(|| ((size.x - w) / 2.0).clamp(lo, hi))
+  };
+  let reserve = |file: bool| if line_fits(file) { line } else { 0.0 };
+  let mut file_name = tools_at(TOOL_KINDS.len(), field_x(true) - reserve(true)).is_some();
+  let tool_kinds = (0..=TOOL_KINDS.len()).rev().find(|&k| tools_at(k, field_x(file_name) - reserve(file_name)).is_some()).unwrap_or(0);
+  let tools_x = tools_at(tool_kinds, field_x(file_name) - reserve(file_name)).unwrap_or(menus_end);
+  let tools_end = if tool_kinds > 0 { tools_x + tools_width(tool_kinds) } else { menus_end };
+  if field_x(file_name) < tools_end {
     file_name = false;
   }
-  let strip = Strip { menu_button, tool_kinds, file_name, background };
+  let background = !readout_draws && field_x(file_name) - 20.0 - STRIP_GAP - tools_end >= BACKGROUND_W;
+  let field = Rect::from_min_size(pos2(field_x(file_name).max(0.0), 10.5), vec2(FIELD_W, 23.0));
+  let strip = Strip { menu_button, tool_kinds, tools_x, file_name, background };
+  let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - 520.0).max(0.0), STRIP), vec2(520.0f32.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
 
   let covered: Vec<Rect> = boxes.iter().filter(|b| b.shown.on_screen()).map(|b| b.rect).collect();
   let free = largest_free(under, &covered);

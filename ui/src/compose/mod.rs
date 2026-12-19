@@ -3,7 +3,9 @@
 //! hands it a scene and the session's frame.
 
 pub mod chrome;
+pub mod dial;
 pub mod gpu;
+pub mod halo;
 pub mod icons;
 pub mod kit;
 pub mod overlay;

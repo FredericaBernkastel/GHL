@@ -124,7 +124,7 @@ impl Offscreen {
       egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) },
       egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly })) },
     ];
-    self.paint_prims(app, prims, build, Vec::new())
+    self.paint_prims(app, prims, build, Vec::new(), false)
   }
 
   /// The universe painted with lamps that are on over it, as the chrome hands them to the drawing:
@@ -136,19 +136,40 @@ impl Offscreen {
       let r = l.bar.map_or(l.icon, |b| l.icon.union(b)).expand(1.0);
       prims.push(egui::ClippedPrimitive { clip_rect: r, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(r, LampCallback { i })) });
     }
-    self.paint_prims(app, prims, true, lamps)
+    self.paint_prims(app, prims, true, lamps, false)
   }
 
-  fn paint_prims(&mut self, app: &mut App, prims: Vec<egui::ClippedPrimitive>, build: bool, lamps: Vec<LitLamp>) -> Picture {
+  /// The universe with `shapes` of egui's over it (meshes, and callbacks such as a plate's
+  /// backdrop; one point a pixel), the chrome's halo made from them first, as the window's thread
+  /// makes it (`gpu::chrome_halo`).
+  pub fn paint_chrome(&mut self, app: &mut App, shapes: Vec<egui::ClippedPrimitive>) -> Picture {
+    let full = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(self.size[0] as f32, self.size[1] as f32));
+    let mut prims = vec![egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) }];
+    prims.extend(shapes);
+    self.paint_prims(app, prims, true, Vec::new(), true)
+  }
+
+  fn paint_prims(&mut self, app: &mut App, prims: Vec<egui::ClippedPrimitive>, build: bool, lamps: Vec<LitLamp>, halo: bool) -> Picture {
     let live = live(app, app.session.frame());
     let (device, queue, format, size) = (self.device.clone(), self.queue.clone(), self.format, self.size);
     let r = self.painter.get_or_insert_with(|| {
       let mut r = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::PREDICTABLE);
       r.callback_resources.insert(Resources::new(&device, format, 1.0));
+      // egui's texture of white for its meshes' plain colours (the font atlas, in the program)
+      r.update_texture(
+        &device,
+        &queue,
+        egui::TextureId::default(),
+        &egui::epaint::ImageDelta::full(egui::ColorImage::filled([1, 1], egui::Color32::WHITE), egui::TextureOptions::NEAREST),
+      );
       r
     });
     if let Some(res) = r.callback_resources.get_mut::<Resources>() {
       res.lamps = lamps;
+    }
+    // egui's white at paper white, as the window sets it each frame
+    if format == wgpu::TextureFormat::Rgba16Float {
+      r.set_paper_white(live.light.levels.paper_value());
     }
     let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: 1.0 };
     let mut enc = device.create_command_encoder(&Default::default());
@@ -163,6 +184,9 @@ impl Offscreen {
       res.overlays(&device, &queue, &live, size, 1.0, &|| 0.0);
       res.visuals(&device, &queue, &live, 1.0, app.now, &|| 0.0);
       res.frame_passes(&device, &mut enc, size);
+    }
+    if halo {
+      ghl_ui::compose::gpu::chrome_halo(r, &device, &queue, &mut enc, &prims, &sd);
     }
     let view = self.target.create_view(&Default::default());
     {
@@ -251,8 +275,9 @@ fn live(app: &mut App, frame: Arc<ghl::live::Frame>) -> Live {
 
 /// An app of `w × h` points on the host's engines, with a pattern of its own, and the display in
 /// HDR at a peak of 1000 nits with an SDR white of 200 (the levels of The look).
+/// On black: the light read is the cells' alone.
 pub fn hdr_app(pattern: &std::path::Path, w: f32, h: f32) -> App {
-  let mut a = App::new(app::AppConfig { open: Some(pattern.to_path_buf()), size: vec2(w, h), engines: ghl::Config::cpu(), settings: super::settings(), ..Default::default() });
+  let mut a = App::new(app::AppConfig { open: Some(pattern.to_path_buf()), size: vec2(w, h), engines: ghl::Config::cpu(), settings: super::on_black(), ..Default::default() });
   a.apply(app::Command::Display(app::light::Display::hdr(1000.0, 200.0)));
   a
 }

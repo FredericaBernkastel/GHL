@@ -779,8 +779,8 @@ def page(tokens):
         f"M{polar(100, 100, 82, a)[0]:.1f},{polar(100, 100, 82, a)[1]:.1f}L{polar(100, 100, 88 if a % 45 == 0 else 85, a)[0]:.1f},{polar(100, 100, 88 if a % 45 == 0 else 85, a)[1]:.1f}" for a in range(0, 360, 9))
         + f'"/><path class="k-g-arc is-hot" style="stroke-width:3" d="{arc(100, 100, 85, 250, 292)}"/></g>'
         f'<path class="k-g-fine" d="{arc(100, 100, 70, 135, 405)}"/><path class="k-g-tick" d="' + "".join(
-            f"M{polar(100, 100, 70, 135 + 13.5 * k)[0]:.1f},{polar(100, 100, 70, 135 + 13.5 * k)[1]:.1f}L{polar(100, 100, 76 if k % 5 == 0 else 73, 135 + 13.5 * k)[0]:.1f},{polar(100, 100, 76 if k % 5 == 0 else 73, 135 + 13.5 * k)[1]:.1f}" for k in range(21))
-        + f'"/><path class="k-g-arc" style="stroke:var(--c-eng-tiles);stroke-width:6" d="{arc(100, 100, 63, 135, 135 + 270 * math.log2(44491) / 20)}"/>'
+            f"M{polar(100, 100, 70, 135 + 270 * k / 17)[0]:.1f},{polar(100, 100, 70, 135 + 270 * k / 17)[1]:.1f}L{polar(100, 100, 76 if k % 4 == 1 else 73, 135 + 270 * k / 17)[0]:.1f},{polar(100, 100, 76 if k % 4 == 1 else 73, 135 + 270 * k / 17)[1]:.1f}" for k in range(18))
+        + f'"/><path class="k-g-arc" style="stroke:var(--c-eng-tiles);stroke-width:6" d="{arc(100, 100, 63, 135, 135 + 270 * (math.log2(44491) + 4) / 68)}"/>'
         '<text x="100" y="92" text-anchor="middle" style="font:700 12px var(--c-font);fill:var(--c-eng-tiles)">CPU tiles</text>'
         '<text x="100" y="124" text-anchor="middle" style="font:300 34px var(--c-font);fill:var(--c-ink)">4.45</text>'
         '<text x="100" y="140" text-anchor="middle" style="font:600 10px var(--c-font);fill:var(--c-ink3)">× 10⁴ gen/s</text>'.replace("⁴ gen/s", '<tspan dy="-4" style="font-size:7px">4</tspan><tspan dy="4"> gen/s</tspan>'))
@@ -1088,7 +1088,7 @@ themselves from their far end in the same second. Rings turn slowly, five degree
         (("Gauge", "a disc of 121 at 15 %, a ring of 110 at 0.75, a disc of 62 at 15 %, a point of 5.8", "exactly those (Circle_Graph_04)"),
          ("Arcs", "<code>.k-g-arc</code> 5 wide on the ring; <code>.is-hot</code>, <code>.is-dim</code>", "arcs of 5 px, one of them warm"),
          ("Name, value", "Medium 15 above, Medium 12 beside", "<code>CH_01</code> Medium 15; <code>I = 4;</code> Medium 12"),
-         ("Dial", "the gauge's ring with a scale of 21 marks, a band in the engine's colour, a ring of marks that turns", "ours, from the reference's rings of ticks"),
+         ("Dial", "the gauge's ring with a logarithmic scale of 18 marks, from 2<sup>−4</sup> to 2<sup>64</sup> a second, a band in the engine's colour, a ring of marks that turns", "ours, from the reference's rings of ticks"),
          ("Reticle", "two rings that turn against each other about the cursor's cell and word, in the focus colour", "ours, from its targets"),
          ("Light", "discs, rings and scales at chrome; an arc at paper white; the warm arc is lit, and the reticle's box, which is the focus", "ours"))) + comp(
         "charts", "Graphs", f"Four ways. Fans, as the reference's scene 19 draws a graph: a fibre from a root to every point that belongs to it; here bench-xl's {n_cases} cases from the engine that finished first. Links: a curve a wire between two lists; here the rule's {n_in} inputs and the first {n_gates} gates that read them. Bars with stems, and lines with dots, on dashed grids; here this pattern by run length. A meter: a bar a sample, the newest pale and lit; here the strips stepped in every {m_every}th generation up to {m_gen:,}.",
@@ -1215,8 +1215,9 @@ themselves from their far end in the same second. Rings turn slowly, five degree
     html += '''
 <h2>What is not in the kit</h2>
 <p>The reference's own icons, which are few and its author's: the kit's are Lucide's. Its particle renders, maps and
-processor drawings: they are pictures of things GHL does not have; GHL's subject is the universe, and it is drawn as it is. Glow is one class on a group
-(<code>.k-glow</code>), a soft shadow that stands in for the program's own, which spreads from what is lit. And the light itself is a stand-in here, as <a href="#light">Light</a> says:
+processor drawings: they are pictures of things GHL does not have; GHL's subject is the universe, and it is drawn as it is. The halo is one class on a group
+(<code>.k-glow</code>), a soft light of the holo blue around the chrome, which the program draws as it is (its switch is on the Light page); the glow that
+spreads from what is lit is the program's own, and has no stand-in here. And the light itself is a stand-in here, as <a href="#light">Light</a> says:
 a browser is handed pictures, the program numbers.</p>
 </main>
 <script>

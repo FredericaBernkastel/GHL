@@ -614,6 +614,10 @@ impl App {
         self.toggle_panel(PanelId::Frames);
         true
       }
+      "probe.dial" => {
+        self.toggle_panel(PanelId::Dial);
+        true
+      }
       "probe.log" => {
         self.toggle_panel(PanelId::Log);
         true
@@ -671,6 +675,11 @@ impl App {
         vec![Setting::new("What it reads", "The cell, the tile and the node under the cursor, a few times a second as the cursor or the generation moves", Field::Note)]
       }
       PanelId::Console => vec![Setting::new("Each overlay's settings", "Under Overlays, each by its name", Field::Note)],
+      PanelId::Dial => vec![Setting::new(
+        "The needle glows",
+        "Lit past paper white where the display is in HDR, the glow spreading from it; off, it is as white as paper",
+        Field::Switch(self.settings.dial.needle_glows),
+      )],
       _ => Vec::new(),
     }
   }
@@ -678,6 +687,7 @@ impl App {
   pub fn set_instrument_page(&mut self, p: PanelId, i: usize, v: pages::Value) {
     match (p, i, v) {
       (PanelId::Frames, 0, pages::Value::Num(n)) => self.settings.probe.strip_secs = n.round().clamp(2.0, 60.0),
+      (PanelId::Dial, 0, pages::Value::Bool(on)) => self.settings.dial.needle_glows = on,
       (PanelId::Engines, 1, pages::Value::Index(k)) => {
         let pause = PAUSES[k.min(PAUSES.len() - 1)];
         self.settings.probe.race_pause_ms = pause;

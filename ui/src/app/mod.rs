@@ -485,6 +485,17 @@ pub struct App {
   /// the rewinds since the pattern was opened: the run it is in is one more (the state line's
   /// "2nd run, after a rewind")
   pub rewinds: u32,
+  /// the last rate the first run had before it was rewound: the dial's notch, from the second run
+  /// on
+  pub first_rate: Option<f64>,
+  /// the last rate had while running
+  last_rate: f64,
+  /// what held the state at each of the last seconds since the pattern was opened, the oldest
+  /// first (the dial's inner ring), and when it was last noted
+  pub holders: std::collections::VecDeque<EngineKind>,
+  holders_at: f64,
+  /// the engine the dial names, as the chrome last drew it
+  dial_engine: Option<EngineKind>,
   /// the generation last seen in a frame, and when it changed
   pub changed_at: (u64, f64),
   /// with the blend on, why the frame shown has none (the recursion leapt, it was zoomed out…)
@@ -598,6 +609,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("light.flash", None),
   ("probe.hud", None),
   ("probe.frames", None),
+  ("probe.dial", None),
   ("probe.race", None),
   ("probe.engine", None),
   ("probe.log", None),
@@ -768,6 +780,11 @@ impl App {
       saver: None,
       epoch: 0,
       rewinds: 0,
+      first_rate: None,
+      last_rate: 0.0,
+      holders: std::collections::VecDeque::new(),
+      holders_at: cfg.now,
+      dial_engine: None,
       changed_at: (0, cfg.now),
       blend_note: None,
       saver_shots: None,
@@ -840,6 +857,10 @@ impl App {
     self.started = self.now;
     self.epoch += 1;
     self.rewinds = 0;
+    self.first_rate = None;
+    self.last_rate = 0.0;
+    self.holders.clear();
+    self.holders_at = self.now;
     self.gain = 0;
     self.session_started();
     self.chrome_dirty = true;
@@ -1294,6 +1315,23 @@ impl App {
     self.note_background(&st, now);
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);
+    }
+    // the dial: the last rate had, and what held the state, each second
+    if st.running && st.rate > 0.0 {
+      self.last_rate = st.rate;
+    }
+    if now - self.holders_at >= 1.0 {
+      self.holders_at = now;
+      self.holders.push_back(st.holder);
+      if self.holders.len() > scene::HELD_KEPT {
+        self.holders.pop_front();
+      }
+    }
+    // (its engine's name is the chrome's: drawn again when the engine changes)
+    let engine = st.engine.unwrap_or(st.holder);
+    if self.dial_engine != Some(engine) && self.layout.panel(PanelId::Dial).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max)) {
+      self.dial_engine = Some(engine);
+      self.chrome_dirty = true;
     }
     let frame = self.session.frame();
     let g = frame.generation;

@@ -105,6 +105,38 @@ const SPARK_BUDGET: f32 = 600.0;
 /// A spark's life, in seconds.
 const SPARK_LIFE: f32 = 0.5;
 
+/// The kit's ground (`.k-ground`: `radial-gradient(ellipse 80% 78% at 50% 42%, --c-ramp0 0%,
+/// #020C14 55%, --c-ramp1 100%)`), as WGSL: `ground_srgb` the ramp's colour at a device pixel of a
+/// window `size` pixels, mixed on sRGB values as CSS mixes a gradient, and `ground_lin` the same
+/// in linear light. What an empty cell and the space past the pattern stand on, where the ground
+/// is on; the halo reads it too, to lie over it as the drawing composites the two.
+pub fn ground_wgsl() -> String {
+  use super::theme::color;
+  let v = |c: egui::Color32| format!("vec3f({:.6}, {:.6}, {:.6})", c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
+  let (c0, c1, c2) = (v(color("--c-ramp0")), v(egui::Color32::from_rgb(0x02, 0x0c, 0x14)), v(color("--c-ramp1")));
+  format!(
+    r#"
+// an ordered dither of under half a level of eight bits, by the device pixel: the ramp in steps of
+// a level would show its steps as rings, and the drawings' browser dithers it too
+fn ground_dither(q: vec2f) -> f32 {{
+  var m = array<f32, 16>(0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+  let i = vec2u(vec2i(floor(q)) & vec2i(3));
+  return ((m[i.y * 4u + i.x] + 0.5) / 16.0 - 0.5) / 255.0;
+}}
+fn ground_srgb(q: vec2f, size: vec2f) -> vec3f {{
+  let t = length(vec2f((q.x - 0.5 * size.x) / (0.80 * size.x), (q.y - 0.42 * size.y) / (0.78 * size.y)));
+  var s = mix({c1}, {c2}, clamp((t - 0.55) / 0.45, 0.0, 1.0));
+  if (t < 0.55) {{ s = mix({c0}, {c1}, t / 0.55); }}
+  return max(s + vec3f(ground_dither(q)), vec3f(0.0));
+}}
+fn ground_lin(q: vec2f, size: vec2f) -> vec3f {{
+  let s = ground_srgb(q, size);
+  return select(pow((s + 0.055) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(0.04045));
+}}
+"#
+  )
+}
+
 /// What every shader of the cells reads: one uniform.
 const P_WGSL: &str = r#"
 struct P {
@@ -434,6 +466,21 @@ fn card_at(q: vec2f) -> vec4f {
   return out(vec3f(v));
 }
 
+// how much of an entry is empty, where the ground shows: a cell of the first state; a block by its
+// share of live cells as it is drawn, at its gain; past the cells there are, all of it
+fn empty_of(i: i32, j: i32) -> f32 {
+  if (i < 0 || j < 0 || u32(i) >= p.w || u32(j) >= p.h) { return 1.0; }
+  let v = hist[p.nb + u32(j) * p.w + u32(i)] & 0xffffu;
+  if (p.mode >= 2u) { return 1.0 - min(f32(v) / 65535.0 * p.gain, 1.0); }
+  return select(0.0, 1.0, v == 0u);
+}
+
+// the ground where the ground is on (`.k-ground`), in multiples of paper white; else black
+fn ground_at(q: vec2f) -> vec3f {
+  if ((p.flags & 8192u) == 0u) { return vec3f(0.0); }
+  return ground_lin(q, vec2f(p.vw, p.vh));
+}
+
 // whether a device pixel's middle lies in the universe
 fn inside(q: vec2f) -> bool {
   return q.x >= p.edge.x && q.y >= p.edge.y && q.x < p.edge.z && q.y < p.edge.w;
@@ -454,11 +501,14 @@ fn shade(pos: vec2f) -> vec4f {
   // nothing uploaded yet
   if (!(p.cell > 0.0) || p.w == 0u) { return out(vec3f(0.)); }
   var l: vec3f;
+  // how much of the pixel is empty, where the ground shows instead of the first state's colour
+  var empty = 0.0;
   if (p.cell >= 1.0 && fract(p.cell) == 0.0) {
     // whole pixels a cell: each pixel has its one cell
     let i = i32(floor((pos.x - p.px0) / p.cell));
     let j = i32(floor((pos.y - p.py0) / p.cell));
     l = entry_light(i, j);
+    empty = empty_of(i, j);
     if ((p.flags & 512u) != 0u && p.cell >= 16.0 && i >= 0 && j >= 0 && u32(i) < p.w && u32(j) < p.h) {
       // the state's icon, over the ground, as Golly draws it; lit as the cell is
       let s = hist[p.nb + u32(j) * p.w + u32(i)] & 255u;
@@ -480,10 +530,15 @@ fn shade(pos: vec2f) -> vec4f {
           c = select(pow((rgba.rgb + 0.055) / 1.055, vec3f(2.4)), rgba.rgb / 12.92, rgba.rgb <= vec3f(0.04045));
         }
         l = mix(pal[0].rgb, c * k, rgba.a);
+        // what the icon leaves open is the ground
+        empty = 1.0 - rgba.a;
       }
     }
-    if ((p.flags & 4u) != 0u && p.cell >= 8.0 && inside(pos.xy)) {
-      // the lattice on the first pixel of a cell, mixed in so that no pixel of a cell is lost
+    // a block's empty part is black, a cell's the first state's colour: either way the ground
+    l = max(l + empty * (ground_at(pos.xy) - select(pal[0].rgb, vec3f(0.0), p.mode >= 2u)), vec3f(0.0));
+    if ((p.flags & 4u) != 0u && p.cell >= 4.0 && inside(pos.xy)) {
+      // the lattice on the first pixel of a cell, from four pixels a cell as Golly draws its grid,
+      // mixed in so that no pixel of a cell is lost
       let lx = pos.x - (p.px0 + f32(i) * p.cell);
       let ly = pos.y - (p.py0 + f32(j) * p.cell);
       if (lx < 1.0 || ly < 1.0) {
@@ -510,11 +565,18 @@ fn shade(pos: vec2f) -> vec4f {
       + (entry_light(ix, jy + 1) * wx.x + entry_light(ix + 1, jy + 1) * wx.y + entry_light(ix + 2, jy + 1) * wx.z) * wy.y
       + (entry_light(ix, jy + 2) * wx.x + entry_light(ix + 1, jy + 2) * wx.y + entry_light(ix + 2, jy + 2) * wx.z) * wy.z;
     l = sum / ((b - a) * (d - c));
+    let e = (empty_of(ix, jy) * wx.x + empty_of(ix + 1, jy) * wx.y + empty_of(ix + 2, jy) * wx.z) * wy.x
+      + (empty_of(ix, jy + 1) * wx.x + empty_of(ix + 1, jy + 1) * wx.y + empty_of(ix + 2, jy + 1) * wx.z) * wy.y
+      + (empty_of(ix, jy + 2) * wx.x + empty_of(ix + 1, jy + 2) * wx.y + empty_of(ix + 2, jy + 2) * wx.z) * wy.z;
+    empty = e / ((b - a) * (d - c));
+    // a block's empty part is black, a cell's the first state's colour: either way the ground
+    let z = select(pal[0].rgb, vec3f(0.0), p.mode >= 2u);
+    l = max(l + empty * (ground_at(pos.xy) - z), vec3f(0.0));
   }
   // past the universe's edge there is no cell: no lattice, a faint hatch where cells would be
   if (!inside(pos.xy)) {
     let hatch = (i32(floor(pos.x)) + i32(floor(pos.y))) % 12 == 0;
-    return out(select(vec3f(0.0), p.line.rgb * 0.18, hatch));
+    return out(ground_at(pos.xy) + select(vec3f(0.0), p.line.rgb * 0.18, hatch));
   }
   // the changed cells' overlay: the cell (zoomed out, the block) under the pixel's middle that
   // changed at the last new frame, mixed toward the overlay's colour by its strength
@@ -574,10 +636,10 @@ struct S { size: vec2f, paper: f32, encode: f32 };
 @group(0) @binding(0) var<uniform> screen: S;
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
-struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f };
+struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) color: vec4f, @location(2) @interpolate(flat) light: f32 };
 // a quad of negative width is a glyph turned a quarter against the clock (a ruler's number down
 // the left edge): its texture's rows run up the screen, its box `rect.w` wide and `-rect.z` high
-@vertex fn vs(@builtin(vertex_index) i: u32, @location(0) rect: vec4f, @location(1) uvr: vec4f, @location(2) color: vec4f) -> O {
+@vertex fn vs(@builtin(vertex_index) i: u32, @location(0) rect: vec4f, @location(1) uvr: vec4f, @location(2) color: vec4f, @location(3) light: f32) -> O {
   let c = array<vec2f, 6>(vec2f(0., 0.), vec2f(1., 0.), vec2f(0., 1.), vec2f(1., 0.), vec2f(1., 1.), vec2f(0., 1.))[i];
   var q = rect.xy + c * rect.zw;
   if (rect.z < 0.) { q = rect.xy + vec2f(c.y * rect.w, (1. - c.x) * -rect.z); }
@@ -585,17 +647,26 @@ struct O { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) c
   o.pos = vec4f(q.x / screen.size.x * 2. - 1., 1. - q.y / screen.size.y * 2., 0., 1.);
   o.uv = mix(uvr.xy, uvr.zw, c);
   o.color = color;
+  o.light = light;
   return o;
 }
 fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
-// as egui's own shader blends text: the sRGB colour times the coverage, premultiplied
+// as egui's own shader blends text: the sRGB colour times the coverage, premultiplied; a quad
+// lit past paper white, its colour in linear light times its light, by its coverage
 @fragment fn fs(i: O) -> @location(0) vec4f {
   let a = textureSample(atlas, samp, i.uv).a * i.color.a;
   let g = i.color.rgb * a;
   if (screen.encode > 0.5) { return vec4f(g, a); }
+  if (i.light > 1.0) {
+    return vec4f(vec3f(lin1(i.color.r), lin1(i.color.g), lin1(i.color.b)) * i.light * a * screen.paper, a);
+  }
   return vec4f(vec3f(lin1(g.r), lin1(g.g), lin1(g.b)) * screen.paper, a);
 }
 "#;
+
+/// A part of the dial's squares as drawn, with what it was drawn from: its own inputs, the slot's
+/// rectangle and the pixels a point, as bits.
+type DialCache<K> = ((K, [u32; 4], u32), Vec<super::dial::Mark>);
 
 /// The visuals' quads (`compose::vis`): a glyph or a flat mark from egui's atlas, or a picture
 /// (the rule's icons) from the visuals' own, each with its light: a factor on its colour in linear
@@ -711,6 +782,8 @@ struct Quad {
   rect: [f32; 4],
   uv: [f32; 4],
   color: [f32; 4],
+  /// past 1, lit: its colour in linear light times this, past paper white on a display in HDR
+  light: f32,
 }
 
 fn bytes<T: Copy>(v: &[T]) -> &[u8] {
@@ -914,6 +987,10 @@ pub struct Resources {
   ov_quads: wgpu::Buffer,
   ov_n: u32,
   /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
+  /// over the chrome's halo, which is drawn over the overlays' marks
+  ov_marks: u32,
+  /// the chrome's halo (`.k-glow`)
+  pub halo: super::halo::Halo,
   /// the frame's stats, then the ring of sparks
   stats: wgpu::Buffer,
   card: wgpu::Buffer,
@@ -980,6 +1057,10 @@ pub struct Resources {
   atlas: Option<(wgpu::BindGroup, [f32; 2])>,
   quads: wgpu::Buffer,
   quad_cap: usize,
+  /// the dial's squares as last drawn, its ring that turns and the rest apart, each with what it
+  /// was drawn from: drawn again only when that changes
+  dial_ring: Option<DialCache<u32>>,
+  dial_rest: Option<DialCache<crate::app::scene::DialDraw>>,
   ranges: HashMap<Slot, std::ops::Range<u32>>,
   /// how the last build placed the slots, and its faces
   pub slots: Vec<SlotPlace>,
@@ -1076,7 +1157,7 @@ impl Resources {
         layout_entry(7, fs, ro()),
       ],
     });
-    let src = format!("{P_WGSL}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{CELLS_WGSL}");
+    let src = format!("{P_WGSL}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{CELLS_WGSL}", ground_wgsl());
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cells"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cells"), bind_group_layouts: &[Some(&cells_layout)], immediate_size: 0 });
     let target = [Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })];
@@ -1180,7 +1261,7 @@ impl Resources {
         buffers: &[Some(wgpu::VertexBufferLayout {
           array_stride: std::mem::size_of::<Quad>() as u64,
           step_mode: wgpu::VertexStepMode::Instance,
-          attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4],
+          attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32],
         })],
       },
       primitive: wgpu::PrimitiveState::default(),
@@ -1277,6 +1358,8 @@ impl Resources {
       usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
       mapped_at_creation: false,
     });
+    let backdrop = Backdrop::new(device, format);
+    let halo = super::halo::Halo::new(device, format, &backdrop.layout);
     let mut r = Resources {
       encoding: Encoding::of(format),
       float: matches!(format, wgpu::TextureFormat::Rgba16Float | wgpu::TextureFormat::Rgba32Float),
@@ -1309,6 +1392,8 @@ impl Resources {
         mapped_at_creation: false,
       }),
       ov_n: 0,
+      ov_marks: 0,
+      halo,
       stats,
       card,
       blend,
@@ -1354,6 +1439,8 @@ impl Resources {
       atlas: None,
       quads,
       quad_cap,
+      dial_ring: None,
+      dial_rest: None,
       ranges: HashMap::new(),
       slots: Vec::new(),
       lamps: Vec::new(),
@@ -1376,7 +1463,7 @@ impl Resources {
       net,
       net_layout,
       nets: HashMap::new(),
-      backdrop: Backdrop::new(device, format),
+      backdrop,
     };
     r.make_groups(device);
     r
@@ -1767,7 +1854,8 @@ impl Resources {
       | ((fine as u32) << 7)
       | ((sums as u32) << 8)
       | ((new_frame as u32) << 11)
-      | ((changed_on.is_some() as u32) << 12);
+      | ((changed_on.is_some() as u32) << 12)
+      | ((l.ground as u32) << 13);
     let line = super::theme::Ink::line();
     let mut q = Params::default();
     if let Some((c, a)) = changed_on {
@@ -1887,6 +1975,8 @@ impl Resources {
       queue.write_buffer(&self.card, 0, bytes(&c));
     }
     self.sparks_on = l.sparks;
+    self.halo.on = l.halo;
+    self.halo.ground = l.ground;
     self.pending = (w > 0 && h > 0).then(|| (w.div_ceil(16), h.div_ceil(16), w.div_ceil(4).div_ceil(8)));
     self.write_slots(queue, &live.dynamic, size, ppp);
     self.write_lamps(device, queue, &live.light.levels, size, ppp);
@@ -2196,10 +2286,10 @@ impl Resources {
           let (top, hh) = ((y0 + h - bh).round(), bh.round().max(1.0));
           let full = bw.floor().max(1.0);
           if q.len() + 2 < self.quad_cap {
-            q.push(Quad { rect: [x.floor(), top, full, hh], uv: white, color: c });
+            q.push(Quad { light: 1.0, rect: [x.floor(), top, full, hh], uv: white, color: c });
             let part = bw - full;
             if part > 0.05 {
-              q.push(Quad { rect: [x.floor() + full, top, 1.0, hh], uv: white, color: [c[0], c[1], c[2], c[3] * part] });
+              q.push(Quad { light: 1.0, rect: [x.floor() + full, top, 1.0, hh], uv: white, color: [c[0], c[1], c[2], c[3] * part] });
             }
           }
         }
@@ -2215,9 +2305,32 @@ impl Resources {
         let b = [ink[0] as f32 / 255.0, ink[1] as f32 / 255.0, ink[2] as f32 / 255.0, 1.0];
         let t = ppp.round().max(1.0);
         for r in [[x, y, w, t], [x, y + h - t, w, t], [x, y, t, h], [x + w - t, y, t, h]] {
-          q.push(Quad { rect: r, uv: white, color: b });
+          q.push(Quad { light: 1.0, rect: r, uv: white, color: b });
         }
-        q.push(Quad { rect: [x + t, y + t, w - 2.0 * t, h - 2.0 * t], uv: white, color: [sw[0] as f32 / 255.0, sw[1] as f32 / 255.0, sw[2] as f32 / 255.0, 1.0] });
+        q.push(Quad { light: 1.0, rect: [x + t, y + t, w - 2.0 * t, h - 2.0 * t], uv: white, color: [sw[0] as f32 / 255.0, sw[1] as f32 / 255.0, sw[2] as f32 / 255.0, 1.0] });
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
+      if s.slot == Slot::Dial {
+        // the dial's moving parts (`compose::dial`), the needle at its light
+        let Some(dial) = &d.dial else { continue };
+        let start = q.len() as u32;
+        let at = [s.rect.min.x.to_bits(), s.rect.min.y.to_bits(), s.rect.max.x.to_bits(), s.rect.max.y.to_bits()];
+        let ring_key = (dial.turn.to_bits(), at, ppp.to_bits());
+        if self.dial_ring.as_ref().is_none_or(|(k, _)| *k != ring_key) {
+          self.dial_ring = Some((ring_key, super::dial::ring_marks(dial.turn, s.rect, ppp)));
+        }
+        let rest_key = (crate::app::scene::DialDraw { turn: 0.0, ..dial.clone() }, at, ppp.to_bits());
+        if self.dial_rest.as_ref().is_none_or(|(k, _)| *k != rest_key) {
+          self.dial_rest = Some((rest_key, super::dial::part_marks(dial, s.rect, ppp)));
+        }
+        let parts = self.dial_ring.iter().map(|(_, m)| m).chain(self.dial_rest.iter().map(|(_, m)| m)).flatten();
+        for m in parts {
+          if q.len() + 2 >= self.quad_cap {
+            break;
+          }
+          q.push(Quad { light: m.light, rect: m.rect, uv: white, color: m.rgba });
+        }
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
@@ -2253,10 +2366,10 @@ impl Resources {
             let on = (0.5 + dx * sx).clamp(0.0, 1.0) * (0.5 + dy * sy).clamp(0.0, 1.0);
             let px = [x0 + i as f32, y0 + j as f32, 1.0, 1.0];
             if on < 1.0 {
-              q.push(Quad { rect: px, uv: white, color: [track[0], track[1], track[2], track[3] * cover * (1.0 - on)] });
+              q.push(Quad { light: 1.0, rect: px, uv: white, color: [track[0], track[1], track[2], track[3] * cover * (1.0 - on)] });
             }
             if on > 0.0 {
-              q.push(Quad { rect: px, uv: white, color: [arc[0], arc[1], arc[2], cover * on] });
+              q.push(Quad { light: 1.0, rect: px, uv: white, color: [arc[0], arc[1], arc[2], cover * on] });
             }
           }
         }
@@ -2265,7 +2378,10 @@ impl Resources {
       }
       let Some(text) = d.get(s.slot) else { continue };
       let Some(main) = self.faces.get(s.face as usize) else { continue };
-      let small = self.faces.get(1).unwrap_or(main);
+      // an exponent's digits: a caption's at 64 % of it and raised 0.29 of its size, as the
+      // drawings' `up()` sets them; another's in the state line's numbers, raised 0.35 of a line
+      let up = s.face == FaceId::VisCap;
+      let small = self.faces.get(if up { FaceId::CapUp as usize } else { 1 }).unwrap_or(main);
       let nums = s.nums.and_then(|f| self.faces.get(f as usize));
       let start = q.len() as u32;
       let c = s.color.to_srgba_unmultiplied();
@@ -2307,7 +2423,7 @@ impl Resources {
             raised = true;
             continue;
           }
-          if raised && !ch.is_ascii_digit() {
+          if raised && !exponent(&chars, i) {
             raised = false;
           }
           let f = if raised { small } else if numeric[i] { nums.unwrap_or(face) } else { face };
@@ -2370,10 +2486,12 @@ impl Resources {
           raised = true;
           continue;
         }
-        if raised && !ch.is_ascii_digit() {
+        if raised && !exponent(&chars, ci) {
           raised = false;
         }
-        let (f, lift) = if raised && !std::ptr::eq(small, face) {
+        let (f, lift) = if raised && up {
+          (small, main.size * 0.288)
+        } else if raised && !std::ptr::eq(small, face) {
           (small, face.height * 0.35)
         } else if raised {
           (face, face.height * 0.35)
@@ -2402,7 +2520,7 @@ impl Resources {
             if x + e.advance <= s.rect.max.x + 0.5 && e.uv_max[0] > e.uv_min[0] && q.len() < self.quad_cap {
               let (px, py) = (((x + e.offset.x) * ppp).round(), ((top + e.offset.y) * ppp).round());
               let (gw, gh) = ((e.uv_max[0] - e.uv_min[0]) as f32, (e.uv_max[1] - e.uv_min[1]) as f32);
-              q.push(Quad { rect: [px, py, gw, gh], uv: [e.uv_min[0] as f32 / aw, e.uv_min[1] as f32 / ah, e.uv_max[0] as f32 / aw, e.uv_max[1] as f32 / ah], color });
+              q.push(Quad { light: 1.0, rect: [px, py, gw, gh], uv: [e.uv_min[0] as f32 / aw, e.uv_min[1] as f32 / ah, e.uv_max[0] as f32 / aw, e.uv_max[1] as f32 / ah], color });
             }
           }
           break;
@@ -2412,7 +2530,7 @@ impl Resources {
         if g.uv_max[0] > g.uv_min[0] && q.len() < self.quad_cap {
           let (px, py) = (((x + g.offset.x) * ppp).round(), ((top - lift + g.offset.y) * ppp).round());
           let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
-          q.push(Quad { rect: [px, py, gw, gh], uv: [g.uv_min[0] as f32 / aw, g.uv_min[1] as f32 / ah, g.uv_max[0] as f32 / aw, g.uv_max[1] as f32 / ah], color });
+          q.push(Quad { light: 1.0, rect: [px, py, gw, gh], uv: [g.uv_min[0] as f32 / aw, g.uv_min[1] as f32 / ah, g.uv_max[0] as f32 / aw, g.uv_max[1] as f32 / ah], color });
         }
         x += g.advance;
       }
@@ -2470,11 +2588,25 @@ impl CallbackTrait for CellsCallback {
 }
 
 impl Resources {
-  /// The cells and the sparks into `pass`, over a target of `size` pixels.
+  /// The cells, the sparks, the overlays' marks, the chrome's halo, and the rulers and the cursor
+  /// into `pass`, over a target of `size` pixels; into the halo's mask, the rulers and the cursor
+  /// alone, which are of the chrome.
   pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
     let Some(group) = &self.cells_group else { return };
     // the whole target: the fragment shader takes framebuffer coordinates
     pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
+    let marks = |pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>| {
+      if let (false, Some((group, _))) = (range.is_empty(), &self.atlas) {
+        pass.set_pipeline(&self.text);
+        pass.set_bind_group(0, group, &[]);
+        pass.set_vertex_buffer(0, self.ov_quads.slice(..));
+        pass.draw(0..6, range);
+      }
+    };
+    if self.halo.masking {
+      marks(pass, self.ov_marks.min(self.ov_n)..self.ov_n);
+      return;
+    }
     pass.set_pipeline(&self.cells);
     pass.set_bind_group(0, group, &[]);
     pass.draw(0..3, 0..1);
@@ -2485,13 +2617,12 @@ impl Resources {
         pass.draw(0..6, 0..SPARKS as u32);
       }
     }
-    // the overlays' marks, over the cells and the sparks, under the chrome
-    if let (true, Some((group, _))) = (self.ov_n > 0, &self.atlas) {
-      pass.set_pipeline(&self.text);
-      pass.set_bind_group(0, group, &[]);
-      pass.set_vertex_buffer(0, self.ov_quads.slice(..));
-      pass.draw(0..6, 0..self.ov_n);
-    }
+    // the overlays' marks, over the cells and the sparks; the chrome's halo; the rulers, their
+    // numbers and the cursor; then egui's pass draws the chrome over them
+    let split = self.ov_marks.min(self.ov_n);
+    marks(pass, 0..split);
+    self.halo.draw(pass);
+    marks(pass, split..self.ov_n);
   }
 
   /// The overlays' marks of `live` as quads over a target of `size` pixels (`ppp` pixels a
@@ -2519,14 +2650,15 @@ impl Resources {
         }
       });
       for (_, rs) in rects {
-        q.extend(rs.into_iter().map(|r| Quad { rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba }));
+        q.extend(rs.into_iter().map(|r| Quad { light: 1.0, rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba }));
       }
       q.extend(labels);
       times.push((d.ov, clock() - t0));
     }
-    // over the overlays, the rulers and the cell cursor
+    // over the overlays (and the chrome's halo), the rulers and the cell cursor
+    self.ov_marks = q.len() as u32;
     let m = super::reticle::marks(&live.dynamic, size, ppp);
-    let flat = |r: super::overlay::Rect4| Quad { rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
+    let flat = |r: super::overlay::Rect4| Quad { light: 1.0, rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
     q.extend(m.rulers.into_iter().map(flat));
     if let Some(face) = faces.get(FaceId::Ruler as usize) {
       for l in m.labels {
@@ -2615,6 +2747,11 @@ fn place_frame(v: &ghl::live::View, p: &crate::app::view::Placed) -> (f64, f64, 
   (p.px0 + off(v.x, p.view.x) * p.cell_px, p.py0 + off(v.y, p.view.y) * p.cell_px, p.cell_px * (2f64).powi(lv - lp))
 }
 
+/// Whether the character at `i` is an exponent's, after a `^`: a digit, or a minus at its start.
+fn exponent(chars: &[char], i: usize) -> bool {
+  chars[i].is_ascii_digit() || (matches!(chars[i], '-' | '−') && i > 0 && chars[i - 1] == '^')
+}
+
 /// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points; `whole`, each
 /// letter a whole number of pixels on from the last (figures of a monospace face too small for a
 /// fraction of a pixel to go unseen: each the same distance from the next).
@@ -2629,6 +2766,7 @@ fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: 
       let (px, py) = (((at + g.offset.x) * ppp).round(), ((top + g.offset.y) * ppp).round());
       let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
       q.push(Quad {
+        light: 1.0,
         rect: [px, py, gw, gh],
         uv: [g.uv_min[0] as f32 / atlas[0], g.uv_min[1] as f32 / atlas[1], g.uv_max[0] as f32 / atlas[0], g.uv_max[1] as f32 / atlas[1]],
         color,
@@ -2653,6 +2791,7 @@ fn glyph_quads_up(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atla
       // and along is up
       let (px, py) = (((x + g.offset.y) * ppp).round(), ((y - at - g.offset.x) * ppp).round() - gw);
       q.push(Quad {
+        light: 1.0,
         rect: [px, py, -gw, gh],
         uv: [g.uv_min[0] as f32 / atlas[0], g.uv_min[1] as f32 / atlas[1], g.uv_max[0] as f32 / atlas[0], g.uv_max[1] as f32 / atlas[1]],
         color,
@@ -3070,6 +3209,54 @@ impl Resources {
   }
 }
 
+/// The chrome's halo for the frame egui's `prims` draw (`.k-glow`, [`super::halo`]), into `enc`
+/// before egui's own pass: egui's meshes drawn once more into the halo's mask, the universe and the
+/// plates' backdrops keeping out, then spread; [`Resources::draw`] paints it over the universe and
+/// under the rulers, and each plate's backdrop under its fill. At every frame drawn, by the window
+/// and by the tests alike: the slots' numbers, the visuals and the lamps change without egui's
+/// meshes changing.
+pub fn chrome_halo(
+  renderer: &mut egui_wgpu::Renderer,
+  device: &wgpu::Device,
+  queue: &wgpu::Queue,
+  enc: &mut wgpu::CommandEncoder,
+  prims: &[egui::ClippedPrimitive],
+  sd: &ScreenDescriptor,
+) {
+  let mask = {
+    let Some(r) = renderer.callback_resources.get_mut::<Resources>() else { return };
+    r.halo.drawn = false;
+    if !r.halo.on || sd.size_in_pixels[0] == 0 || sd.size_in_pixels[1] == 0 {
+      return;
+    }
+    // the screen's uniform, which the halo reads, written here as well: the slots write it only
+    // where egui's atlas is bound
+    r.write_screen(queue, sd.size_in_pixels);
+    let mask = r.halo.prepare(device, queue, sd.size_in_pixels, sd.pixels_per_point, &r.text_uniform);
+    r.halo.masking = true;
+    mask
+  };
+  {
+    let mut pass = enc
+      .begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("the chrome's coverage, for its halo"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+          view: &mask,
+          depth_slice: None,
+          resolve_target: None,
+          ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+        })],
+        ..Default::default()
+      })
+      .forget_lifetime();
+    renderer.render(&mut pass, prims, sd);
+  }
+  if let Some(r) = renderer.callback_resources.get_mut::<Resources>() {
+    r.halo.masking = false;
+    r.halo.spread(enc);
+  }
+}
+
 /// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill.
 pub struct BackdropCallback {
   pub poly: Vec<egui::Pos2>,
@@ -3132,6 +3319,10 @@ impl CallbackTrait for BackdropCallback {
 
   fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
     let Some(r) = res.get::<Resources>() else { return };
+    // a backdrop is the universe's, and keeps out of the chrome's coverage
+    if r.halo.masking {
+      return;
+    }
     let b = &r.backdrop;
     let (Some(t), Some(buf), Some(range)) = (&b.targets, &b.buffer, b.ranges.get(&self.key())) else { return };
     if !b.drawn || range.is_empty() {
@@ -3139,6 +3330,11 @@ impl CallbackTrait for BackdropCallback {
     }
     let vp = info.screen_size_px;
     pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
+    // with the chrome's halo, the halo over the backdrop, as it lies under the drawing's plates and
+    // shows through their fills (`halo::Halo::draw_plate`); else the backdrop alone
+    if r.halo.draw_plate(pass, buf, range.clone(), &t.g_a) {
+      return;
+    }
     pass.set_pipeline(&b.plate);
     pass.set_bind_group(0, &t.g_a, &[]);
     pass.set_vertex_buffer(0, buf.slice(..));

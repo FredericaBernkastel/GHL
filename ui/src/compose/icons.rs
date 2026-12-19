@@ -26,6 +26,19 @@ pub fn rasterize(name: &str, px: u32) -> Option<Vec<u8>> {
   Some(pixmap.take())
 }
 
+/// [`rasterize`] `dx`, `dy` pixels into a raster a pixel larger each way: the icon as a browser
+/// draws it where its corner falls between pixels.
+pub fn rasterize_at(name: &str, px: u32, dx: f32, dy: f32) -> Option<Vec<u8>> {
+  let text = svg(name)?;
+  let stroke = format!("stroke-width=\"{:.4}\"", 24.0 / px as f32);
+  let text = text.replace("stroke-width=\"1\"", &stroke).replace("currentColor", "#ffffff");
+  let tree = resvg::usvg::Tree::from_str(&text, &resvg::usvg::Options::default()).ok()?;
+  let mut pixmap = resvg::tiny_skia::Pixmap::new(px + 1, px + 1)?;
+  let s = px as f32 / tree.size().width();
+  resvg::render(&tree, resvg::tiny_skia::Transform::from_row(s, 0.0, 0.0, s, dx, dy), &mut pixmap.as_mut());
+  Some(pixmap.take())
+}
+
 /// An SVG drawn as it is, white on transparent, `px` pixels a side: the console's pictograms, whose
 /// strokes are the drawing's own (1.5 on a 24-unit grid, a pixel at 16).
 pub fn rasterize_svg(text: &str, px: u32) -> Option<Vec<u8>> {
@@ -76,6 +89,29 @@ impl Icons {
     let id = t.id();
     self.loaded.insert(key, t);
     Some(id)
+  }
+
+  /// [`Icons::get_at`] for an icon whose corner falls `dx`, `dy` device pixels into a pixel (each
+  /// to a quarter): rasterized that far in, on a raster a pixel larger each way, so that it is
+  /// drawn from the whole pixel before its corner as a browser draws it. The texture and its side
+  /// in pixels.
+  pub fn get_at_offset(&mut self, ctx: &egui::Context, name: &str, side: f32, dx: f32, dy: f32) -> Option<(egui::TextureId, u32)> {
+    self.at_scale(ctx);
+    let px = (side * self.ppp).round().max(8.0) as u32;
+    let (qx, qy) = (((dx * 4.0).round() as u32).min(3), ((dy * 4.0).round() as u32).min(3));
+    if qx == 0 && qy == 0 {
+      return self.get_at(ctx, name, side).map(|t| (t, px));
+    }
+    let key = format!("{name} {side} +{qx}/4 +{qy}/4");
+    if let Some(t) = self.loaded.get(&key) {
+      return Some((t.id(), px + 1));
+    }
+    let rgba = rasterize_at(name, px, qx as f32 / 4.0, qy as f32 / 4.0)?;
+    let image = egui::ColorImage::from_rgba_premultiplied([px as usize + 1, px as usize + 1], &rgba);
+    let t = ctx.load_texture(format!("icon {key}"), image, egui::TextureOptions::NEAREST);
+    let id = t.id();
+    self.loaded.insert(key, t);
+    Some((id, px + 1))
   }
 
   /// The texture of a pictogram given as SVG, `side` points a side, under `key`.

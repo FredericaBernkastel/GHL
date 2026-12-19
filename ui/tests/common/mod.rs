@@ -72,6 +72,16 @@ pub fn settings() -> Settings {
   Settings::default()
 }
 
+/// The settings as shipped with the universe's ground switched to pure black: for a test that
+/// reads the light of a cell or a lamp, so that what it reads is that light alone (the ground has a
+/// test of its own, `light.ground`).
+#[allow(dead_code)]
+pub fn on_black() -> Settings {
+  let mut s = settings();
+  s.light.ground = false;
+  s
+}
+
 pub fn press(app: &mut App, k: Key) {
   app.apply(Command::Key(Press::plain(k)));
 }

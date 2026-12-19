@@ -21,7 +21,7 @@ use crate::{
     Command, Control, DrawerCmd, Focus, PanelCmd, PointerCmd, Request, SettingCmd, Snapping,
   },
   keys::Arg,
-  layout::{Edges, PanelBox, PanelId, Shown, HEAD},
+  layout::{Edges, PanelBox, PanelId, Shown, HEAD, RIGHT_W, SEP_W, STRIP, TOOL_GAP, TOOL_W, WINDOW_BUTTONS_W},
 };
 
 /// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
@@ -47,6 +47,8 @@ pub struct Face {
   /// the font's ascent and its height, ascent and descent, as CSS lays a line out with them
   pub ascent: f32,
   pub font_height: f32,
+  /// the font's size, in points
+  pub size: f32,
   /// the font's kerning, where a pair has one: what egui adds between the two (the visuals' faces),
   /// a row a glyph of the first, by the second's (`glyphs.len()` square, or none where unkerned)
   pub kern: Vec<f32>,
@@ -139,10 +141,18 @@ pub enum FaceId {
   /// the generation, the one number the window is about (`.k-readout.k-large>b`: Share Tech Mono
   /// at 100): its digits and signs alone
   Display = 18,
+  /// the dial's figure (a number at 50, `.k-n`: Share Tech Mono at 0.92 of it): its digits and
+  /// signs alone
+  DialFigure = 19,
+  /// the dial's frames a second (a number at 20)
+  DialFps = 20,
+  /// a caption's raised digits, an exponent (the drawings' `up()`: 64 % of the caption's 10, a
+  /// number's face at 0.92 of that)
+  CapUp = 21,
 }
 
 /// Every face, in the order of [`FaceId`].
-const FACES: [FaceId; 19] = [
+const FACES: [FaceId; 22] = [
   FaceId::Big,
   FaceId::Num,
   FaceId::Read,
@@ -162,6 +172,9 @@ const FACES: [FaceId; 19] = [
   FaceId::VisLabel500Num,
   FaceId::Ruler,
   FaceId::Display,
+  FaceId::DialFigure,
+  FaceId::DialFps,
+  FaceId::CapUp,
 ];
 
 fn faces(ui: &Ui) -> Vec<Face> {
@@ -213,19 +226,24 @@ const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRS
 /// What the generation's own face writes: a number, the end of the count, and what stands for a
 /// sign it lacks (a glyph of 100 points is not made for every letter).
 const DISPLAY_CHARSET: &str = " ,0123456789∞…?";
+/// The dial's figure's characters: a rate's digits.
+const DIAL_CHARSET: &str = " .,-0123456789";
 
 fn face(ui: &Ui, font: egui::FontId) -> Face {
   let vis = matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font);
   let display = font == font_of(FaceId::Display);
+  let dial = font == font_of(FaceId::DialFigure);
   let charset = if display {
     DISPLAY_CHARSET
+  } else if dial {
+    DIAL_CHARSET
   } else if vis {
     VIS_CHARSET
   } else {
     CHARSET
   };
   let g = ui.painter().layout_no_wrap(charset.into(), font.clone(), Color32::WHITE);
-  let mut f = Face { height: g.size().y, ..Default::default() };
+  let mut f = Face { height: g.size().y, size: font.size, ..Default::default() };
   if let Some(row) = g.rows.first() {
     for gl in &row.row.glyphs {
       f.baseline = row.pos.y + gl.pos.y;
@@ -301,6 +319,9 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::VisLabel500Num => egui::FontId::new(theme::size("--k-t-label") * theme::NUM_SCALE, theme::numbers()),
     FaceId::Ruler => egui::FontId::new(9.0 * theme::NUM_SCALE, theme::numbers()),
     FaceId::Display => egui::FontId::new(theme::size("--k-t-display"), theme::numbers()),
+    FaceId::DialFigure => egui::FontId::new(50.0 * theme::NUM_SCALE, theme::numbers()),
+    FaceId::DialFps => egui::FontId::new(20.0 * theme::NUM_SCALE, theme::numbers()),
+    FaceId::CapUp => egui::FontId::new(theme::size("--k-t-cap") * 0.64 * theme::NUM_SCALE, theme::numbers()),
   }
 }
 
@@ -323,7 +344,7 @@ impl Chrome {
   pub fn panel_window(&mut self, ui: &mut Ui, scene: &Scene, id: PanelId) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons };
+    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None };
     b.out.faces = faces(ui);
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, Ink::plate());
@@ -336,7 +357,7 @@ impl Chrome {
   pub fn ui(&mut self, ui: &mut Ui, scene: &Scene) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons };
+    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None };
     b.out.faces = faces(ui);
     b.universe(ui);
     b.card();
@@ -440,6 +461,91 @@ fn css_top_round(g: &egui::Galley, mid: f32, line: f32, ppp: f32) -> f32 {
   (baseline * ppp).round() / ppp - gl.pos.y
 }
 
+/// A key in its brackets, as the kit's `.k-key` sets it: 600 at `size`, the brackets and their
+/// spaces in the chrome, the key in the glow.
+fn key_job(key: &str, size: f32) -> egui::text::LayoutJob {
+  let f = egui::FontId::new(size, theme::semibold());
+  let mut job = egui::text::LayoutJob::default();
+  job.append("[ ", 0.0, egui::TextFormat { font_id: f.clone(), color: Ink::chrome(), ..Default::default() });
+  job.append(key, 0.0, egui::TextFormat { font_id: f.clone(), color: Ink::glow(), ..Default::default() });
+  job.append(" ]", 0.0, egui::TextFormat { font_id: f, color: Ink::chrome(), ..Default::default() });
+  job
+}
+
+/// Words as a drawing's `<text>` sets them: their baseline at `y` on a whole pixel, from `x`,
+/// about it or up to it (`anchor`); a number in the numbers' face at 0.92 of the size (the
+/// drawings' `.k-n`: a digit, or a point or a comma between two, of no run that touches a letter);
+/// an exponent after a `^` (its digits, a minus at its start) at 64 % and raised 0.29 of the size,
+/// as the drawings' `up()`. Where they lie.
+fn svg_text(p: &egui::Painter, x: f32, y: f32, text: &str, font: egui::FontId, color: Color32, anchor: Align) -> Rect {
+  let chars: Vec<char> = text.chars().collect();
+  let n = chars.len();
+  let digit = |i: usize| {
+    let c = chars[i];
+    c.is_ascii_digit() || (matches!(c, ',' | '.') && i > 0 && i + 1 < n && chars[i - 1].is_ascii_digit() && chars[i + 1].is_ascii_digit())
+  };
+  let mut num: Vec<bool> = (0..n).map(digit).collect();
+  let mut i = 0;
+  while i < n {
+    if !num[i] {
+      i += 1;
+      continue;
+    }
+    let a = i;
+    while i < n && num[i] {
+      i += 1;
+    }
+    let joins = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '-'));
+    if joins(a.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)) {
+      num[a..i].iter_mut().for_each(|v| *v = false);
+    }
+  }
+  // the runs: their words, whether raised, whether a number's
+  let mut runs: Vec<(String, bool, bool)> = Vec::new();
+  let mut up = false;
+  for (i, &ch) in chars.iter().enumerate() {
+    if ch == '^' {
+      up = true;
+      continue;
+    }
+    if up && !(ch.is_ascii_digit() || (matches!(ch, '-' | '−') && i > 0 && chars[i - 1] == '^')) {
+      up = false;
+    }
+    let number = num[i] || up;
+    match runs.last_mut() {
+      Some((t, u, m)) if *u == up && *m == number => t.push(ch),
+      _ => runs.push((ch.to_string(), up, number)),
+    }
+  }
+  let font_of = |up: bool, number: bool| {
+    let size = font.size * if up { 0.64 } else { 1.0 };
+    if number {
+      egui::FontId::new(size * theme::NUM_SCALE, theme::numbers())
+    } else {
+      egui::FontId::new(size, font.family.clone())
+    }
+  };
+  let galleys: Vec<_> = runs.iter().map(|(t, up, number)| p.layout_no_wrap(t.clone(), font_of(*up, *number), color)).collect();
+  let width: f32 = galleys.iter().map(|g| g.size().x).sum();
+  let mut at = match anchor {
+    Align::Min => x,
+    Align::Center => x - width / 2.0,
+    Align::Max => x - width,
+  };
+  let ppp = p.ctx().pixels_per_point();
+  let base = (y * ppp).round() / ppp;
+  let mut bounds = Rect::NOTHING;
+  for ((_, up, _), g) in runs.iter().zip(galleys) {
+    let b = if *up { base - font.size * 0.288 } else { base };
+    let gy = g.rows.first().map_or(g.size().y * 0.8, |r| r.pos.y + r.row.glyphs.first().map_or(0.0, |gl| gl.pos.y));
+    let pos = pos2(at, b - gy);
+    bounds = bounds.union(Rect::from_min_size(pos, g.size()));
+    at += g.size().x;
+    p.galley(pos, g, color);
+  }
+  bounds
+}
+
 /// A lamp's light as the kit draws it lit (`.k-lamp.is-on`: its family's light picture): its
 /// colour two fifths of the way to white.
 fn lit(c: Color32) -> Color32 {
@@ -478,6 +584,8 @@ struct Build<'a> {
   scene: &'a Scene,
   out: Out,
   icons: &'a mut Icons,
+  /// the palette's field as the strip drew it: its list drops from it
+  field: Option<Rect>,
 }
 
 impl Build<'_> {
@@ -546,7 +654,9 @@ impl Build<'_> {
       let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
       ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, CellsCallback));
       if scene.focus == Focus::Universe {
-        ui.painter().rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(1.0, Ink::accent().gamma_multiply(0.5)), StrokeKind::Inside);
+        // under the strip only: the strip has no plate of its own to hide the frame's top behind
+        let under = Rect::from_min_max(pos2(rect.min.x, STRIP), rect.max);
+        ui.painter().with_clip_rect(under).rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(1.0, Ink::accent().gamma_multiply(0.5)), StrokeKind::Inside);
       }
       resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
       resp
@@ -593,14 +703,16 @@ impl Build<'_> {
 
   // ---- the top strip ----------------------------------------------------------------------
 
+  /// The top strip as the main window's drawing has it (`.win .top`): no plate of its own, over the
+  /// universe, the rulers' line its lower edge; the program's name and the menus at its left, the
+  /// tools in its middle, the palette's field and the file's name at its right, Windows' three
+  /// buttons at its right end. Dragging it where nothing else is moves the window.
   fn strip(&mut self) {
     let s = self.scene;
     let rect = s.layout.strip_rect;
     let ctx = self.ctx.clone();
     self.area("strip", Pos2::ZERO, Order::Middle).show(&ctx, |ui| {
       ui.set_min_size(rect.size());
-      ui.painter().rect_filled(rect, 0.0, Ink::plate());
-      ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, Ink::line()));
       // dragging the strip moves the window, as Windows' title bar does
       let drag = ui.interact(rect, Id::unique("strip drag"), Sense::click_and_drag());
       if drag.drag_started() {
@@ -609,76 +721,318 @@ impl Build<'_> {
       if drag.double_clicked() {
         self.out.intents.push(Command::Window(Request::MaximizeToggle));
       }
-      let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(8.0, 6.0))).layout(ELayout::left_to_right(Align::Center)));
-      let ui = &mut child;
-      ui.label(theme::job("GHL", theme::label(), Ink::accent()));
-      ui.add_space(8.0);
+      let mid = rect.center().y;
+      // the program's name, 24 in; 14 after it the menus (`.win .top`: padding 24, gap 14)
+      let mut x = 24.0 + self.brand(ui, pos2(24.0, mid)) + 14.0;
+      let menus = s.menus.clone();
       if s.layout.strip.menu_button {
-        let menus = s.menus.clone();
-        ui.menu_button("Menus", |ui| {
+        self.menu_title(ui, x, "Menus", |b, ui| {
           for (name, rows) in &menus {
-            ui.menu_button(name, |ui| self.menu_rows(ui, rows));
+            ui.menu_button(name, |ui| b.menu_rows(ui, rows));
           }
-        })
-        .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Menus"));
+        });
       } else {
-        let menus = s.menus.clone();
         for (name, rows) in &menus {
-          let r = ui.menu_button(name, |ui| self.menu_rows(ui, rows)).response;
-          // a menu's title is a control: its hint letters show its rows in the palette
-          self.out.controls.push(Control { label: name.clone(), rect: r.rect, command: Command::Menu(name.clone()) });
+          x = self.menu_title(ui, x, name, |b, ui| b.menu_rows(ui, rows));
         }
       }
-      ui.add_space(12.0);
-      let tools = s.tools.clone();
-      let mut kind = usize::MAX;
-      for t in &tools {
-        if t.kind != kind && kind != usize::MAX {
-          ui.add_space(10.0);
-        }
-        kind = t.kind;
-        let label = if t.action == "run.play" && t.icon == "pause" { "Pause".to_string() } else { t.label.clone() };
-        self.icon_button(ui, Btn { icon: &t.icon, label: &label, key: t.key.as_deref(), on: t.on == Some(true), enabled: t.enabled.clone(), command: Command::act(&t.action) });
+      self.tools(ui);
+      // the right end, from the right: Windows' buttons, the file's name, the palette's field, and
+      // before it the line of what runs in the background
+      self.window_buttons(ui, rect);
+      let mut right = rect.max.x - RIGHT_W;
+      if s.layout.strip.file_name {
+        right = self.file_name(ui, right, mid) - 20.0;
       }
-      // the right end, from the right: Windows' buttons, the file's name, the palette's field
-      ui.with_layout(ELayout::right_to_left(Align::Center), |ui| {
-        self.icon_button(ui, Btn { icon: "x", label: "Quit", key: Some("Ctrl+Q"), on: false, enabled: Ok(()), command: Command::act("frame.quit") });
-        self.icon_button(
-          ui,
-          Btn { icon: "square", label: "Maximize or restore the window", key: None, on: false, enabled: Ok(()), command: Command::Window(Request::MaximizeToggle) },
-        );
-        self.icon_button(ui, Btn { icon: "minus", label: "Minimize the window", key: None, on: false, enabled: Ok(()), command: Command::Window(Request::Minimize) });
-        ui.add_space(8.0);
-        if s.layout.strip.file_name {
-          ui.label(theme::job(&s.title, theme::mono(), Ink::ink2()));
-          ui.add_space(8.0);
-        }
-        // what the engines do in the background: a line the renderer writes at every frame,
-        // empty while nothing runs, so that it never has the strip built again
-        if s.layout.strip.background {
-          let chars = ((crate::layout::BACKGROUND_W - 12.0) / self.out.faces[FaceId::Num as usize].digits(1)).floor() as usize;
-          let rect = self.slot(ui, Slot::Background, FaceId::Num, chars, Ink::ink2());
-          // the spinner before it, 3 apart (the readout's own, where the readout is closed)
-          let (sr, _) = ui.allocate_exact_size(vec2(12.0, rect.height()), Sense::hover());
-          let spin = Rect::from_center_size(pos2(sr.min.x + 4.5, rect.center().y), vec2(9.0, 9.0));
-          self.slot_at(ui, spin, Slot::Spin, FaceId::Num, Ink::hot(), Align::Min);
-          let r = ui.interact(rect.union(spin), Id::unique("background"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
-          r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
-          ui.add_space(8.0);
-        }
-        let field = s.layout.field;
-        let text = match &s.palette {
-          Some((_, t, ..)) if !t.is_empty() => t.clone(),
-          _ => "Find a command".to_string(),
-        };
-        let btn = egui::Button::new(theme::job(&format!("{text}   Ctrl+K"), theme::body(), Ink::ink3()))
-          .min_size(vec2(field.width(), field.height()))
-          .stroke(Stroke::new(1.0, if s.palette.is_some() { Ink::accent() } else { Ink::line() }));
-        let r = ui.add(btn);
-        self.control(&r, "Find a command", Command::act("keys.palette"));
-      });
+      let field = self.palette_field(ui, right, mid);
+      self.field = Some(field);
+      if s.layout.strip.background {
+        self.background_line(ui, field.min.x - 20.0, mid);
+      }
+      self.corners(ui);
     });
+  }
+
+  /// The program's name with its left at `at.x`, on the strip's middle: Rajdhani Bold at the
+  /// label's size in the ink, letter-spaced .16 em, on a line of 1.2 (`.win .top .brand`). Its
+  /// width as CSS counts it, the spacing after its last letter in it.
+  fn brand(&mut self, ui: &Ui, at: Pos2) -> f32 {
+    let size = theme::size("--k-t-label");
+    let font = egui::FontId::new(size, theme::bold());
+    let spacing = 0.16 * size;
+    let plain = ui.painter().layout_no_wrap("GHL".to_string(), font.clone(), Ink::ink()).size().x;
+    let mut job = egui::text::LayoutJob::default();
+    for ch in "GHL".chars() {
+      job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: font.clone(), color: Ink::ink(), extra_letter_spacing: spacing, ..Default::default() });
+    }
+    let g = ui.painter().layout_job(job);
+    let top = css_top(&g, at.y, size * 1.2);
+    ui.painter().galley(pos2(at.x, top), g, Ink::ink());
+    plain + 3.0 * spacing
+  }
+
+  /// A menu's title (`.k-menu > span`): 28 high on the strip's middle, 10 either side of its name
+  /// (Rajdhani Medium at the label's size in the ink, on a line of 1); while its menu is open the
+  /// chrome at 30 % under it and its name in the glow (`.is-on`). A click opens its menu under it,
+  /// with `rows` in it. Where it ends.
+  fn menu_title(&mut self, ui: &mut Ui, x: f32, name: &str, rows: impl FnOnce(&mut Self, &mut Ui)) -> f32 {
+    let font = theme::kit_font("--k-t-label");
+    let g = ui.painter().layout_no_wrap(name.to_string(), font.clone(), Color32::PLACEHOLDER);
+    let mid = STRIP / 2.0;
+    let r = Rect::from_min_size(pos2(x, mid - 14.0), vec2(g.size().x + 20.0, 28.0));
+    let resp = ui.interact(r, Id::unique(("menu", name)), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let menu = egui::Popup::menu(&resp);
+    let open = menu.is_open();
+    if open {
+      ui.painter().rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
+    }
+    let top = css_top(&g, mid, font.size);
+    ui.painter().galley(pos2(r.min.x + 10.0, top), g, if open { Ink::glow() } else { Ink::ink() });
+    menu.show(|ui| rows(self, ui));
+    // a menu's title is a control: its hint letters show its rows in the palette
+    self.out.controls.push(Control { label: name.to_string(), rect: r, command: Command::Menu(name.to_string()) });
+    r.max.x
+  }
+
+  /// The tools (`.k-tools`), from the layout's place: each a square of 32 six under the strip's
+  /// top, its upper right corner cut by 8, its icon of 24 in its middle (`.k-tool`); the chrome at
+  /// 15 % under the glow, a switch that is on the hot colour under the ground's, one that cannot
+  /// run now the chrome at 5 % under the third ink. Between two kinds a hairline of the second
+  /// chrome at 70 %, 20 high (`.k-sep`). Resting on one shows its tip under the strip.
+  fn tools(&mut self, ui: &mut Ui) {
+    let s = self.scene;
+    let tools = s.tools.clone();
+    let x0 = s.layout.strip.tools_x;
+    let mid = STRIP / 2.0;
+    for (i, t) in tools.iter().enumerate() {
+      let x = x0 + i as f32 * (TOOL_W + TOOL_GAP) + t.kind as f32 * SEP_W;
+      if i > 0 && tools[i - 1].kind != t.kind {
+        // 7 after the gap that follows the kind's last tool
+        ui.painter().rect_filled(Rect::from_min_size(pos2(x - TOOL_GAP - 8.0, mid - 10.0), vec2(1.0, 20.0)), 0.0, theme::at(Ink::chrome2(), 0.7));
+      }
+      let r = Rect::from_min_size(pos2(x, mid - TOOL_W / 2.0), vec2(TOOL_W, TOOL_W));
+      let ok = t.enabled.is_ok();
+      let on = t.on == Some(true);
+      let label = if t.action == "run.play" && t.icon == "pause" { "Pause".to_string() } else { t.label.clone() };
+      let id = Id::unique(("tool", t.action.as_str()));
+      let resp = if ok { ui.interact(r, id, Sense::click()) } else { ui.add_enabled_ui(false, |ui| ui.interact(r, id, Sense::hover())).inner };
+      let (fill, ink) = if !ok {
+        (theme::at(Ink::chrome(), theme::strength("--k-s1")), Ink::ink3())
+      } else if on {
+        (Ink::hot(), Ink::bg())
+      } else {
+        (theme::at(Ink::chrome(), theme::strength(if resp.hovered() { "--k-s4" } else { "--k-s3" })), Ink::glow())
+      };
+      let cut = 8.0;
+      let poly = vec![r.min, pos2(r.max.x - cut, r.min.y), pos2(r.max.x, r.min.y + cut), r.max, pos2(r.min.x, r.max.y)];
+      ui.painter().add(egui::Shape::convex_polygon(poly, fill, Stroke::NONE));
+      self.icon_crisp(ui, &t.icon, r.min + vec2(4.0, 4.0), 24.0, ink);
+      self.tip(&resp, x.floor() + 8.0, &label, t.key.as_deref(), t.status.as_deref(), t.rate);
+      self.control(&resp, &label, Command::act(&t.action));
+    }
+  }
+
+  /// A control's tip (`.k-tip`), while egui would show one for `resp` (after the pointer has
+  /// rested on it, and as long as it stays; a tool that cannot run shows its own too), hung from
+  /// the strip's lower edge at `x`: the ground's colour with the chrome at 30 % over it, a hairline
+  /// of the glow along its top, 9 14 10 12 in (top, right, bottom, left); the control's name and
+  /// its key on a line of 1.1 (600 at the label's size in the ink, the key in its brackets,
+  /// `.k-key`, 12 after it); under them, 5 lower, `status` (500 at the body's size in the second
+  /// ink, on a line of 1.25), and after it, where `rate`, the rate had ([`Slot::TipRate`]).
+  #[allow(clippy::too_many_arguments)]
+  fn tip(&mut self, resp: &egui::Response, x: f32, label: &str, key: Option<&str>, status: Option<&str>, rate: bool) {
+    // egui's tooltip, for when to show it and for a reader of the screen (the name and the key,
+    // two apart, as egui's own tip was named), with nothing of its own drawn
+    let named = match key {
+      Some(k) => format!("{label}  {k}"),
+      None => label.to_string(),
+    };
+    let mut tooltip = if resp.enabled() { egui::Tooltip::for_enabled(resp) } else { egui::Tooltip::for_disabled(resp) };
+    tooltip.popup = tooltip.popup.frame(egui::Frame::NONE);
+    let shown = tooltip.show(|ui| {
+      let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
+      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tooltip, true, &named));
+      if let Some(t) = status {
+        let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t));
+      }
+    });
+    if shown.is_none() {
+      return;
+    }
+    let ctx = self.ctx.clone();
+    let size = self.scene.layout.size;
+    let label_size = theme::size("--k-t-label");
+    let body = theme::size("--k-t-body");
+    let name_font = egui::FontId::new(label_size, theme::semibold());
+    let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("tool tip")));
+    let name = p.layout_no_wrap(label.to_string(), name_font, Ink::ink());
+    let keys = key.map(|k| p.layout_job(key_job(k, body)));
+    // (its numbers in the numbers' face, as the drawing's `.k-n`)
+    let line = status.map(|t| p.layout_job(theme::job(&if rate { format!("{t} · ") } else { t.to_string() }, theme::kit_font("--k-t-body"), Ink::ink2())));
+    // the rate's room: its words with three significant digits and its power of ten, of as many
+    // digits as the rate's now (its digits are all as wide)
+    let face = self.out.faces[FaceId::VisBody as usize].clone();
+    let rate_w = if rate {
+      let e = crate::app::scene::dial_figure(self.scene.rate).1.unwrap_or(1);
+      let words = format!("0.00 × 10{} generations a second had", e.unsigned_abs());
+      // as the renderer sets them: the numbers in theirs, the words in the body's face
+      let num = &self.out.faces[FaceId::VisBodyNum as usize];
+      words.chars().map(|c| if c.is_ascii_digit() || c == '.' { num.digits(1) } else { face.glyph(c).map_or(num.digits(1), |g| g.advance) }).sum::<f32>().ceil() + 1.0
+    } else {
+      0.0
+    };
+    let row1 = name.size().x + keys.as_ref().map_or(0.0, |k| 12.0 + k.size().x);
+    let row2 = line.as_ref().map_or(0.0, |l| l.size().x) + rate_w;
+    let w = (12.0 + row1.max(row2) + 14.0).round();
+    let h1 = label_size * 1.1;
+    let h = 9.0 + h1 + if line.is_some() || rate { 5.0 + body * 1.25 } else { 0.0 } + 10.0;
+    let x = x.min(size.x - w - 4.0).max(0.0);
+    let r = Rect::from_min_size(pos2(x, STRIP), vec2(w, h));
+    p.rect_filled(r, 0.0, Ink::bg());
+    p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
+    p.rect_filled(Rect::from_min_size(r.min, vec2(w, 1.0)), 0.0, Ink::glow());
+    // the name and the key on one baseline, the name's line centred in its line box
+    let top = css_top(&name, r.min.y + 9.0 + h1 / 2.0, h1);
+    let base = top + name.rows.first().and_then(|rw| rw.row.glyphs.first()).map_or(label_size * 0.8, |g| g.pos.y);
+    let nw = name.size().x;
+    p.galley(pos2(r.min.x + 12.0, top), name, Ink::ink());
+    if let Some(k) = keys {
+      let kb = k.rows.first().and_then(|rw| rw.row.glyphs.first()).map_or(body * 0.8, |g| g.pos.y);
+      p.galley(pos2(r.min.x + 12.0 + nw + 12.0, base - kb), k, Ink::glow());
+    }
+    let mid2 = r.min.y + 9.0 + h1 + 5.0 + body * 1.25 / 2.0;
+    let mut lx = r.min.x + 12.0;
+    if let Some(l) = line {
+      let t2 = css_top(&l, mid2, body * 1.25);
+      lx += l.size().x;
+      p.galley(pos2(r.min.x + 12.0, t2), l, Ink::ink2());
+    }
+    if rate {
+      let rect = Rect::from_min_size(pos2(lx, mid2 - face.height / 2.0), vec2(rate_w, face.height));
+      p.add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot: Slot::TipRate }));
+      self.out.slots.push(SlotPlace { slot: Slot::TipRate, rect, face: FaceId::VisBody, color: Ink::ink2(), align: Align::Min, nums: Some(FaceId::VisBodyNum) });
+    }
+  }
+
+  /// Windows' three buttons (`svg.winbtn`, 140 wide at the strip's right end): minimize, maximize
+  /// or restore, quit, each a drawing of one pixel's line in the second chrome.
+  fn window_buttons(&mut self, ui: &mut Ui, strip: Rect) {
+    let x0 = strip.max.x - WINDOW_BUTTONS_W;
+    let third = WINDOW_BUTTONS_W / 3.0;
+    let buttons = [
+      ("Minimize the window", None, Command::Window(Request::Minimize)),
+      ("Maximize or restore the window", None, Command::Window(Request::MaximizeToggle)),
+      ("Quit", Some("Ctrl+Q"), Command::act("frame.quit")),
+    ];
+    for (i, (label, key, cmd)) in buttons.into_iter().enumerate() {
+      let r = Rect::from_min_size(pos2(x0 + i as f32 * third, 0.0), vec2(third, STRIP));
+      let resp = ui.interact(r, Id::unique(("window button", i)), Sense::click());
+      if resp.hovered() {
+        ui.painter().rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s3")));
+      }
+      self.tip(&resp, r.min.x + 8.0, label, key, None, false);
+      self.control(&resp, label, cmd);
+    }
+    let p = ui.painter();
+    let line = Stroke::new(1.0, Ink::chrome2());
+    p.line_segment([pos2(x0 + 20.5, 22.5), pos2(x0 + 31.5, 22.5)], line);
+    p.rect_stroke(Rect::from_min_max(pos2(x0 + 64.5, 14.5), pos2(x0 + 74.5, 24.5)), 0.0, line, StrokeKind::Middle);
+    p.line_segment([pos2(x0 + 108.5, 14.5), pos2(x0 + 118.5, 24.5)], line);
+    p.line_segment([pos2(x0 + 118.5, 14.5), pos2(x0 + 108.5, 24.5)], line);
+  }
+
+  /// The file's name (`.k-file`: Cascadia Mono at 11.5 points in the second holo blue, on a line of
+  /// 1.2), ending at `right` on the strip's middle. Where it begins.
+  fn file_name(&mut self, ui: &mut Ui, right: f32, mid: f32) -> f32 {
+    let font = egui::FontId::new(11.5, egui::FontFamily::Monospace);
+    let g = ui.painter().layout_no_wrap(self.scene.title.clone(), font, Ink::holo2());
+    let x = right - g.size().x;
+    let top = css_top(&g, mid, 11.5 * 1.2);
+    ui.painter().galley(pos2(x, top), g, Ink::holo2());
+    x
+  }
+
+  /// The palette's field (`.k-field.is-strong.pal`), ending at `right`: 23 high on the strip's
+  /// middle (its top on a whole pixel, as the drawing's fill is), the chrome at 30 % with its upper
+  /// right corner cut by 6; 12 in, the search icon of 16, then 10 apart the action's name (500 at
+  /// the body's size in the ink) and its key in brackets (`.k-key`). While the palette is open,
+  /// what is typed in it instead of the name. Its rectangle.
+  fn palette_field(&mut self, ui: &mut Ui, right: f32, mid: f32) -> Rect {
+    let s = self.scene;
+    let body = theme::size("--k-t-body");
+    let typed = match &s.palette {
+      Some((_, t, ..)) if !t.is_empty() => Some(t.clone()),
+      _ => None,
+    };
+    let text = typed.clone().unwrap_or_else(|| "Find a command".to_string());
+    let g = ui.painter().layout_no_wrap(text, theme::kit_font("--k-t-body"), Ink::ink());
+    let k = ui.painter().layout_job(key_job("Ctrl+K", body));
+    // as wide as the layout has it, its name's or what is typed's room between the icon and the key
+    let w = crate::layout::FIELD_W;
+    let room = w - 12.0 - 16.0 - 10.0 - 10.0 - k.size().x - 12.0;
+    let r = Rect::from_min_max(pos2(right - w, (mid - 11.5).round()), pos2(right, mid + 11.5));
+    let resp = ui.interact(r, Id::unique("palette field"), Sense::click());
+    let p = ui.painter();
+    let cut = 6.0;
+    let edge = mid - 11.5;
+    let poly = vec![r.min, pos2(r.max.x - cut + (r.min.y - edge), r.min.y), pos2(r.max.x, edge + cut), r.max, pos2(r.min.x, r.max.y)];
+    p.add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength("--k-s4")), Stroke::NONE));
+    self.icon_crisp(ui, "search", pos2(r.min.x + 12.0, mid - 8.0), 16.0, Ink::ink());
+    let p = ui.painter();
+    let tx = r.min.x + 38.0;
+    // what is typed past its room shows its end, the caret after it
+    let gw = g.size().x.min(room);
+    let shift = (g.size().x - room).max(0.0);
+    let clip = Rect::from_min_max(pos2(tx, r.min.y), pos2(tx + room + 2.0, r.max.y));
+    p.with_clip_rect(clip).galley(pos2(tx - shift, css_top(&g, mid, body)), g, Ink::ink());
+    if typed.is_some() {
+      p.rect_filled(Rect::from_min_size(pos2(tx + gw + 1.0, mid - 6.0), vec2(1.0, 12.0)), 0.0, Ink::accent());
+    }
+    let kt = css_top(&k, mid, body);
+    p.galley(pos2(tx + room + 10.0, kt), k, Ink::glow());
+    self.control(&resp, "Find a command", Command::act("keys.palette"));
+    r
+  }
+
+  /// What the engines do in the background (`frame.background`), ending at `right`: a line the
+  /// renderer writes at every frame, empty while nothing runs, so that it never has the strip built
+  /// again, and the spinner 3 before it.
+  fn background_line(&mut self, ui: &Ui, right: f32, mid: f32) {
+    let face = self.out.faces[FaceId::Num as usize].clone();
+    let chars = ((crate::layout::BACKGROUND_W - 12.0) / face.digits(1)).floor() as usize;
+    let w = face.digits(chars);
+    let rect = Rect::from_min_size(pos2(right - w, mid - face.height / 2.0), vec2(w, face.height));
+    self.slot_at(ui, rect, Slot::Background, FaceId::Num, Ink::ink2(), Align::Min);
+    let spin = Rect::from_center_size(pos2(rect.min.x - 7.5, mid), vec2(9.0, 9.0));
+    self.slot_at(ui, spin, Slot::Spin, FaceId::Num, Ink::hot(), Align::Min);
+    let r = ui.interact(rect.union(spin), Id::unique("background"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
+  }
+
+  /// The screen's corners (`.k-corner`, the second chrome): a right triangle of the cut's size in
+  /// the upper right corner under the strip, and one in the lower right corner; the lower left
+  /// corner is the console's.
+  fn corners(&mut self, ui: &Ui) {
+    let size = self.scene.layout.size;
+    let c = theme::size("--k-cut");
+    let p = ui.painter();
+    let top = STRIP + 2.0;
+    p.add(egui::Shape::convex_polygon(vec![pos2(size.x - c, top), pos2(size.x, top), pos2(size.x, top + c)], Ink::chrome2(), Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(vec![pos2(size.x, size.y - c), pos2(size.x, size.y), pos2(size.x - c, size.y)], Ink::chrome2(), Stroke::NONE));
+  }
+
+  /// An icon `side` points a side, its top left at `at`, drawn as a browser draws it there: where
+  /// `at` falls between device pixels, rasterized that far into its pixels, so that its strokes on
+  /// the 24-unit grid land where the drawing's do.
+  fn icon_crisp(&mut self, ui: &Ui, name: &str, at: Pos2, side: f32, tint: Color32) {
+    let ppp = self.ctx.pixels_per_point();
+    let (dx, dy) = (at.x * ppp, at.y * ppp);
+    if let Some((t, px)) = self.icons.get_at_offset(&self.ctx, name, side, dx - dx.floor(), dy - dy.floor()) {
+      let r = Rect::from_min_size(pos2(dx.floor() / ppp, dy.floor() / ppp), vec2(px as f32 / ppp, px as f32 / ppp));
+      ui.painter().image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
+    }
   }
 
   fn menu_rows(&mut self, ui: &mut Ui, rows: &[crate::app::scene::MenuRow]) {
@@ -770,6 +1124,7 @@ impl Build<'_> {
     cui.set_clip_rect(area);
     match p.id {
       PanelId::Readout => self.readout(&mut cui, p.rect, p.step),
+      PanelId::Dial => self.dial(&mut cui, p.rect, p.step),
       PanelId::Drawer => self.drawer(&mut cui, p.rect, p.step),
       PanelId::Frames => self.frames_panel(&mut cui, p.rect, p.step),
       PanelId::Engines => self.engines_panel(&mut cui, p.rect, p.step),
@@ -1608,6 +1963,8 @@ impl Build<'_> {
       }
       // the console's plate is its hive's: its head ten in
       PanelId::Console => (r.max.x - 8.0, r.min.y + 10.0),
+      // the dial's in its upper right corner (`.k-ctl.corner`), clear of the bands that size it
+      PanelId::Dial => (r.max.x - 8.0, r.min.y + 8.0),
       PanelId::Vis(_) => {
         let pad = crate::compose::vis::padding(p.step);
         (r.max.x - pad[1], r.min.y + pad[0])
@@ -1639,6 +1996,82 @@ impl Build<'_> {
         painter.line_segment([seam.a, seam.b], Stroke::new(1.0, Ink::accent()));
       }
     }
+  }
+
+  /// The dial (`probe.dial`), as the main window's drawing has it (its callout 5), on no plate:
+  /// a disc, the scale of every speed with its marks, the mark of the speed asked; from the second
+  /// step the scale's names, the engine over the figure and the words of the speed asked. Its
+  /// band, needle, notch and rings are the renderer's (`compose::dial`), and its figures its
+  /// slots. Larger, its picture grows with the panel's shorter side, its words at their sizes.
+  fn dial(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
+    use crate::compose::dial::{angle, A1, BOX, R};
+    let Some(d) = self.scene.dial.clone() else { return };
+    let side = rect.width().min(rect.height());
+    let k = side / BOX;
+    let c = rect.center();
+    let full = step >= 1;
+    let p = ui.painter().clone();
+    let ppp = ui.ctx().pixels_per_point();
+    let hair = 1.0 / ppp;
+    let polar = |r: f32, deg: f32| {
+      let (s, cs) = deg.to_radians().sin_cos();
+      pos2(c.x + r * k * cs, c.y + r * k * s)
+    };
+    let chrome = Ink::chrome();
+    // the disc, the ground at four fifths
+    let bg = Ink::bg();
+    p.circle_filled(c, 150.0 * k, Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 204));
+    // the scale: a fine arc, a mark every four rungs, longer every sixteen
+    let (lo, hi) = crate::app::scene::DIAL_SCALE;
+    let at = |e: i32| angle((e - lo) as f32 / (hi - lo) as f32);
+    let arc: Vec<Pos2> = (0..=120).map(|i| polar(R, angle(i as f32 / 120.0))).collect();
+    p.add(egui::Shape::line(arc, Stroke::new(hair, chrome.gamma_multiply(0.4))));
+    for e in (lo..=hi).step_by(4) {
+      let len = if e % 16 == 0 { 9.0 } else { 4.0 };
+      p.line_segment([polar(R, at(e)), polar(R + len, at(e))], Stroke::new(hair, chrome.gamma_multiply(0.8)));
+    }
+    // the band, the notch, the needle and the rings, over the scale
+    let pic = Rect::from_center_size(c, vec2(side, side));
+    self.slot_at(ui, pic, Slot::Dial, FaceId::VisCap, Ink::ink(), Align::Center);
+    let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
+    if full {
+      // named at 1, 2^16, 2^32 and 2^48: the end has the speed asked
+      for e in [0, 16, 32, 48] {
+        let q = polar(R + 20.0 / k.max(1e-3), at(e));
+        let words = if e == 0 { "1".to_string() } else { format!("2^{e}") };
+        svg_text(&p, q.x, q.y + 3.5, &words, cap.clone(), Ink::ink3(), Align::Center);
+      }
+      svg_text(&p, c.x, c.y - 38.0, &d.engine, egui::FontId::new(15.0, theme::bold()), Color32::from_rgb(d.engine_colour[0], d.engine_colour[1], d.engine_colour[2]), Align::Center);
+      let end = polar(R + 12.0 / k.max(1e-3), A1);
+      svg_text(&p, end.x - 2.0, end.y + 25.0, &d.asked_words, cap.clone(), Ink::ink2(), Align::Center);
+    }
+    // the speed asked: a mark outside the scale pointing at it, as drawn at the scale's end and
+    // turned with it elsewhere
+    if let Some(s) = d.asked {
+      let a = angle(s);
+      let tip = polar(R + 12.0 / k.max(1e-3), a);
+      let (sn, cs) = (a - A1).to_radians().sin_cos();
+      let turned = |x: f32, y: f32| pos2(tip.x + x * cs - y * sn, tip.y + x * sn + y * cs);
+      p.add(egui::Shape::convex_polygon(vec![tip, turned(11.0, -2.0), turned(6.0, 8.0)], Ink::ink(), Stroke::NONE));
+    }
+    // the figure and its lines, about the middle; the frames a second in the scale's gap
+    let line = |y: f32| (y * ppp).round() / ppp;
+    let (figure, power, first, fps, fps_words) = if full { (16.0, 35.0, 51.0, 97.0 * k, 111.0 * k) } else { (12.0, 27.0, 0.0, 58.0, 70.0) };
+    // (a caption's numbers in theirs, as the drawing's `.k-n`)
+    let place = |b: &mut Self, slot: Slot, face: FaceId, y: f32, color: Color32| {
+      let f = &b.out.faces[face as usize];
+      let top = line(c.y + y) - f.baseline;
+      let r = Rect::from_min_size(pos2(c.x - 120.0, top), vec2(240.0, f.height));
+      let nums = (face == FaceId::VisCap).then_some(FaceId::VisCapNum);
+      b.slot_nums(ui, r, slot, face, nums, color, Align::Center);
+    };
+    place(self, Slot::DialRate, FaceId::DialFigure, figure, Ink::ink());
+    place(self, Slot::DialPower, FaceId::VisCap, power, Ink::ink3());
+    if full {
+      place(self, Slot::DialFirst, FaceId::VisCap, first, Ink::ink3());
+    }
+    place(self, Slot::DialFps, FaceId::DialFps, fps, Ink::ink());
+    svg_text(&p, c.x, c.y + fps_words, "frames a second", cap, Ink::ink3(), Align::Center);
   }
 
   /// The readout (`frame.status`), as the main window's drawing has it: the generation on its
@@ -1989,7 +2422,9 @@ impl Build<'_> {
   fn palette(&mut self) {
     let s = self.scene;
     let Some((prompt, text, rows, selected)) = &s.palette else { return };
+    // under the field as the strip drew it, as wide and as high as the layout has it
     let r = s.layout.palette;
+    let r = self.field.map_or(r, |f| Rect::from_min_size(pos2(f.min.x.min(s.layout.size.x - r.width()).max(0.0), r.min.y), r.size()));
     let ctx = self.ctx.clone();
     self.area("palette", r.min, Order::Foreground).show(&ctx, |ui| {
       egui::Frame::new().fill(Ink::plate()).stroke(Stroke::new(1.0, Ink::accent())).inner_margin(8.0).show(ui, |ui| {

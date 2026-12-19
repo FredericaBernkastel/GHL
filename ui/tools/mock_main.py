@@ -324,25 +324,38 @@ def work(w, h, tiles, cur, empty):
     return "".join(o)
 
 
+# the dial's scale: logarithmic over every speed a run can have, from the slowest rung (a generation every 16 s)
+# to 2^64 a second, past the end of the count (2^62) in a second
+DIAL_LO, DIAL_HI = -4, 64
+
+
+def dial_angle(v, a0=135.0, a1=405.0):
+    """Where `v` generations a second stands on the dial's scale, in degrees clockwise from three o'clock."""
+    o = min(max(math.log2(v), DIAL_LO), DIAL_HI) if v > 0 else DIAL_LO
+    return a0 + (a1 - a0) * (o - DIAL_LO) / (DIAL_HI - DIAL_LO)
+
+
 def dial(rate, rate_first, fps):
-    """The dial: the ladder of speeds as a scale, the speed had as a band in its engine's colour with a needle,
+    """The dial: every speed on a logarithmic scale, the speed had as a band in its engine's colour with a needle,
     a notch where the first run stood, and who held the state over the last minute as the inner ring."""
     c, R, a0, a1 = 160, 105, 135.0, 405.0
     o = [f'<circle cx="{c}" cy="{c}" r="150" style="fill:var(--c-bg);fill-opacity:.8"/>',
          '<g class="k-turn"><path class="k-g-tick" d="' + "".join(seg(c, c, 136, 142 if a % 45 == 0 else 139, a) for a in range(0, 360, 9))
          + f'"/><path class="k-g-arc is-hot" style="stroke-width:3" d="{arc(c, c, 139, 250, 292)}"/></g>',
          f'<path class="k-g-fine" d="{arc(c, c, R, a0, a1)}"/>',
-         '<path class="k-g-tick" d="' + "".join(seg(c, c, R, R + (9 if k % 5 == 0 else 4), a0 + (a1 - a0) * k / 20) for k in range(21)) + '"/>']
-    for k in (0, 10):
-        x, y = polar(c, c, R + 20, a0 + (a1 - a0) * k / 20)
-        o.append(T(x, y + 3.5, "1" if k == 0 else "2" + up(k), 10, 600, "--c-ink3", "middle"))
-    ah = a0 + (a1 - a0) * math.log2(rate) / 20
-    af = a0 + (a1 - a0) * math.log2(rate_first) / 20
+         '<path class="k-g-tick" d="' + "".join(seg(c, c, R, R + (9 if e % 16 == 0 else 4), dial_angle(2.0 ** e))
+                                                for e in range(DIAL_LO, DIAL_HI + 1, 4)) + '"/>']
+    # (named at 1, 2^16, 2^32 and 2^48; the end has the speed asked)
+    for e in (0, 16, 32, 48):
+        x, y = polar(c, c, R + 20, dial_angle(2.0 ** e))
+        o.append(T(x, y + 3.5, "1" if e == 0 else "2" + up(e), 10, 600, "--c-ink3", "middle"))
+    ah = dial_angle(rate)
+    af = dial_angle(rate_first)
     o.append(f'<path class="k-g-arc" style="stroke:var(--c-eng-tiles);stroke-width:7" d="{arc(c, c, R - 9, a0, ah)}"/>')
     o.append(f'<path style="fill:none;stroke:var(--c-bg);stroke-width:2" d="{seg(c, c, R - 13.5, R - 4.5, af)}"/>')
     o.append(f'<path data-lit="glow" style="fill:none;stroke:var(--c-glow);stroke-width:2" d="{seg(c, c, R - 24, R + 12, ah)}"/>')
     xm, ym = polar(c, c, R + 12, a1)
-    o.append(f'<path style="fill:var(--c-ink)" d="M{xm:.1f},{ym:.1f}l11,-2l-5,10z"/>' + T(xm - 2, ym + 25, "asked: max, 2" + up(20), 10, 600, "--c-ink2", "middle"))
+    o.append(f'<path style="fill:var(--c-ink)" d="M{xm:.1f},{ym:.1f}l11,-2l-5,10z"/>' + T(xm - 2, ym + 25, "asked: max", 10, 600, "--c-ink2", "middle"))
     # who held the state over the last minute: sixty marks, the newest at the far end
     held = {False: "", True: ""}
     for i in range(60):
@@ -889,7 +902,7 @@ where the focus is on its key.</figcaption>
 <li><span class="cl">2</span><span>The overlay of the CPU's tiles: {snap["held"]} tiles held, {snap["stepped"]} stepped in the last generation, {snap["strips"]} strips of them, a mark at the left of each of the {snap["changed"]} that changed.</span></li>
 <li><span class="cl">3</span><span>The cursor: a cell and the word of 32 cells it lies in, in the focus colour, with a mark on each ruler. This is the one focus mark on screen.</span></li>
 <li><span class="cl">4</span><span>The generation, the largest thing on screen; under it the pattern.</span></li>
-<li><span class="cl">5</span><span>The dial: the scale is the ladder of speeds from 1 to 2<sup>20</sup> generations a second, the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute.</span></li>
+<li><span class="cl">5</span><span>The dial: the scale is every speed a run can have, logarithmic, from a generation every 16&nbsp;s to 2<sup>64</sup> a second; the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute.</span></li>
 <li><span class="cl">6</span><span>The strips stepped in every {m_every}th generation up to this one, the engine's own count, the newest lit.</span></li>
 <li><span class="cl">7</span><span>The tiles at work, a visual that moves with every generation: each of the {snap["held"]} tiles the CPU holds is a point, its live cells across and the strips of it stepped in the last generation up, on a fibre from the root of the {snap["stepped"]} stepped or of the {snap["held"] - snap["stepped"]} asleep ({empty} of those hold no live cell and share one point). The tile under the cursor is in the warm colour.</span></li>
 <li><span class="cl">8</span><span>A bar a frame, the newest lit.</span></li>

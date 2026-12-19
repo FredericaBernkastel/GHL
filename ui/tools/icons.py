@@ -141,7 +141,7 @@ ICONS = (
         ("list-checks", L, ("light.states",), None),
     )),
     ("Instruments", (
-        ("gauge", L, ("probe.hud",), None),
+        ("gauge", L, ("probe.hud", "probe.dial"), None),
         ("activity", L, ("probe.frames",), None),
         ("flag", L, ("probe.race",), None),
         ("pin", L, ("probe.engine",), None),
