@@ -1036,9 +1036,14 @@ pub fn body(rect: egui::Rect, step: usize) -> egui::Rect {
 /// A visual: its body as its step draws it, and its foot: the generation its data are of at the
 /// left, what fetching them costs at the right.
 pub fn draw(pen: &mut Pen, d: &VisDraw) {
-  let p = padding(d.step);
+  draw_body(pen, d);
+  draw_foot(pen, d);
+}
+
+/// A visual's body as its step draws it ([`draw`]): all of it but the foot, which says what
+/// fetching its data took and changes with every fetch where the body may not.
+pub fn draw_body(pen: &mut Pen, d: &VisDraw) {
   let b = body(d.rect, d.step);
-  let foot = d.rect.max.y - p[2] - CAP_LINE;
   let Some(got) = &d.got else {
     pen.cap("waiting for the engine's first frame", b.min.x, b.min.y, super::theme::Ink::ink3());
     return;
@@ -1054,6 +1059,14 @@ pub fn draw(pen: &mut Pen, d: &VisDraw) {
     crate::vis::VisId::TableLoads => forms::table(pen, b, d.step, got, d.also.as_ref()),
     _ => {}
   }
+}
+
+/// A visual's foot ([`draw`]): the generation its data are of at the left, what fetching them
+/// costs at the right; nothing while it waits for its first data.
+pub fn draw_foot(pen: &mut Pen, d: &VisDraw) {
+  let Some(got) = &d.got else { return };
+  let p = padding(d.step);
+  let foot = d.rect.max.y - p[2] - CAP_LINE;
   let gen = format!("generation {}{}", crate::app::values::group(got.generation), if d.frozen { " · held still" } else { "" });
   if !pen.parts.is_empty() {
     pen.part(Part::Panel);

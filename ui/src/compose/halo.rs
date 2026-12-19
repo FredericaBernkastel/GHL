@@ -157,9 +157,35 @@ pub struct Halo {
   pub ground: bool,
   /// egui's meshes are being drawn into the mask: the universe and the backdrops keep out of it
   pub masking: bool,
-  /// the spread coverage is of this frame, and is drawn
+  /// the spread coverage is made, and is drawn
   pub drawn: bool,
+  /// what the mask and its spread were last made of ([`Made`]), and how long they are drawn
+  /// again before they are made anew though egui's build is the same (seconds)
+  pub made: Option<Made>,
+  pub every: f64,
 }
+
+/// What the halo's mask was made of: egui's build, the target's size and the pixels a point, and
+/// the time it was made at (seconds of the frames' clock).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Made {
+  pub build: u64,
+  pub size: [u32; 2],
+  pub ppp: f32,
+  pub at: f64,
+}
+
+impl Made {
+  /// Of the same build, size and scale.
+  pub fn same(&self, o: &Made) -> bool {
+    (self.build, self.size, self.ppp) == (o.build, o.size, o.ppp)
+  }
+}
+
+/// How often the halo is made again where egui's build is the same: a frame of a display at
+/// 120 Hz. The frames drawn between draw it as it was, its glow round a slot's number or a visual's
+/// marks at most that much behind them; a new build or a new size, it is made again at once.
+pub const EVERY: f64 = 1.0 / 120.0;
 
 /// The spread's own format: one channel of half floats.
 const SPREAD: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
@@ -224,6 +250,8 @@ impl Halo {
       ground: true,
       masking: false,
       drawn: false,
+      made: None,
+      every: EVERY,
     }
   }
 
@@ -270,10 +298,10 @@ impl Halo {
   }
 
   /// The mask spread across and down, into `enc` after egui's meshes were drawn into it.
-  pub fn spread(&mut self, enc: &mut wgpu::CommandEncoder) {
+  pub fn spread(&mut self, enc: &mut wgpu::CommandEncoder, timing: Option<&wgpu::QuerySet>) {
     let Some(t) = &self.targets else { return };
-    pass(enc, &t.across, &self.across, &t.g_mask, "the halo across");
-    pass(enc, &t.down, &self.down_the, &t.g_across, "the halo down");
+    pass(enc, &t.across, &self.across, &t.g_mask, "the halo across", None);
+    pass(enc, &t.down, &self.down_the, &t.g_across, "the halo down", timing.map(|q| (q, 9)));
     self.drawn = true;
   }
 
@@ -305,7 +333,7 @@ impl Halo {
 }
 
 /// A full-screen pass of `pipe` reading `group` into `target`.
-fn pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup, label: &str) {
+fn pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup, label: &str, end: Option<(&wgpu::QuerySet, u32)>) {
   let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
     label: Some(label),
     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -315,7 +343,7 @@ fn pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu:
       ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
     })],
     depth_stencil_attachment: None,
-    timestamp_writes: None,
+    timestamp_writes: end.map(|(q, i)| wgpu::RenderPassTimestampWrites { query_set: q, beginning_of_pass_write_index: None, end_of_pass_write_index: Some(i) }),
     occlusion_query_set: None,
     multiview_mask: None,
   });

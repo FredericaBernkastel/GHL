@@ -23,6 +23,9 @@ pub struct Offscreen {
   pub info: wgpu::AdapterInfo,
   /// egui's renderer of [`Offscreen::paint`], with drawing of its own in its resources
   painter: Option<egui_wgpu::Renderer>,
+  /// the frames' clock the chrome's halo is made by, as the window's thread gives it (seconds);
+  /// `None`, made at every paint
+  pub halo_clock: Option<f64>,
 }
 
 /// A frame read back: linear values for a float target, 0 to 255 for an 8-bit one.
@@ -77,7 +80,7 @@ impl Offscreen {
       view_formats: &[],
     });
     let res = Resources::new(&rs.device, format, 1.0);
-    Offscreen { device: rs.device.clone(), queue: rs.queue.clone(), res, format, target, size, info: rs.adapter.get_info(), painter: None }
+    Offscreen { device: rs.device.clone(), queue: rs.queue.clone(), res, format, target, size, info: rs.adapter.get_info(), painter: None, halo_clock: None }
   }
 
   /// The app's newest frame drawn at the app's time, read back.
@@ -186,7 +189,7 @@ impl Offscreen {
       res.frame_passes(&device, &mut enc, size);
     }
     if halo {
-      ghl_ui::compose::gpu::chrome_halo(r, &device, &queue, &mut enc, &prims, &sd);
+      ghl_ui::compose::gpu::chrome_halo(r, &device, &queue, &mut enc, &prims, &sd, self.halo_clock);
     }
     let view = self.target.create_view(&Default::default());
     {
@@ -210,6 +213,11 @@ impl Offscreen {
       res.after_submit();
     }
     pic
+  }
+
+  /// The drawing of [`Offscreen::paint`] and the calls like it, once one was made.
+  pub fn painted(&mut self) -> Option<&mut Resources> {
+    self.painter.as_mut().and_then(|r| r.callback_resources.get_mut::<Resources>())
   }
 
   /// The target read back after the work in `enc`.

@@ -103,7 +103,7 @@ impl egui_kittest::TestRenderer for ProgramRenderer {
       view_formats: &[],
     });
     let view = texture.create_view(&Default::default());
-    ghl_ui::compose::gpu::chrome_halo(&mut r, device, queue, &mut enc, &prims, &sd);
+    ghl_ui::compose::gpu::chrome_halo(&mut r, device, queue, &mut enc, &prims, &sd, None);
     {
       let mut pass = enc
         .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -145,6 +145,27 @@ impl egui_kittest::TestRenderer for ProgramRenderer {
 /// Fill the program's drawing for the newest frame before a render: the cells, the palette,
 /// the slots' texts.
 pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
+  let live = live_of(h);
+  let w = h.state();
+  let (pw, ph) = w.app.viewport_px();
+  let mut r = rs.renderer.write();
+  let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::new(&rs.device, rs.target_format, 1.0));
+  res.slots = w.out_slots.clone();
+  res.faces = w.faces.clone();
+  // (the faces given anew, as the window's thread takes egui's build: what was made with the
+  // last is made again)
+  res.builds += 1;
+  res.lamps = w.lamps.clone();
+  res.bind_atlas(&rs.device, &r);
+  res.upload(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
+  res.overlays(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale, &|| 0.0);
+  res.visuals(&rs.device, &rs.queue, &live, w.app.scale, w.app.now, &|| 0.0);
+  r.callback_resources.insert(res);
+}
+
+/// What the program draws for the newest frame, as the window's thread gives it to its drawing:
+/// what no test can hold the engines or this machine to pinned ([`prepare`]).
+pub fn live_of(h: &mut Harness<'static, World>) -> Live {
   let w = h.state_mut();
   let (frame, mut st) = w.app.frame();
   // The harness steps when the test says, not at a display's pace, so the session's frame rate
@@ -187,7 +208,7 @@ pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
       g.every = Some(1.0 / 60.0);
     }
   }
-  let live = Live {
+  Live {
     frame: frame.clone(),
     placed,
     palette: Arc::new(app::palette_of(&w.app.doc.rule)),
@@ -198,17 +219,7 @@ pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
     visuals,
     pics,
     vis_light,
-  };
-  let mut r = rs.renderer.write();
-  let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::new(&rs.device, rs.target_format, 1.0));
-  res.slots = w.out_slots.clone();
-  res.faces = w.faces.clone();
-  res.lamps = w.lamps.clone();
-  res.bind_atlas(&rs.device, &r);
-  res.upload(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
-  res.overlays(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale, &|| 0.0);
-  res.visuals(&rs.device, &rs.queue, &live, w.app.scale, w.app.now, &|| 0.0);
-  r.callback_resources.insert(res);
+  }
 }
 
 /// Run the harness until the library is read and the chrome is still, then render it with the

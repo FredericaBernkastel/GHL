@@ -932,8 +932,10 @@ impl App {
       Rulers { top: ticks(false), left: ticks(true) }
     });
     let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    // the frame strip's numbers, worked out once for the panels that show them
+    let fs = if shown(PanelId::Engines) || shown(PanelId::Frames) || shown(PanelId::Dial) { self.frame_stats() } else { super::probe::FrameStats::default() };
     if shown(PanelId::Engines) {
-      for (i, (k, v)) in self.instruments().into_iter().enumerate() {
+      for (i, (k, v)) in self.instruments_of(st, frame.generation, &fs).into_iter().enumerate() {
         // the frames shown a second follow from the frames presented: never itself a reason to
         // draw (it would be one at every frame)
         let slot = if k == FRAMES_A_SECOND { Slot::FrameStat(8) } else { Slot::Instrument(i.min(255) as u8) };
@@ -948,7 +950,6 @@ impl App {
     }
     let mut strip = None;
     if shown(PanelId::Frames) || shown(PanelId::Engines) {
-      let fs = self.frame_stats();
       let last = self.probe.log.frames.back().map_or(0.0, |p| p.late_ms);
       slots.push((Slot::FrameStat(0), format!("{last:.2} ms")));
       slots.push((Slot::FrameStat(1), format!("median {:.2} ms", fs.median)));
@@ -1001,7 +1002,7 @@ impl App {
         let (d, e) = dial_figure(f);
         slots.push((Slot::DialFirst, e.map_or(format!("first run {d}"), |e| format!("first run {d} × 10^{e}"))));
       }
-      slots.push((Slot::DialFps, format!("{:.0}", self.frame_stats().shown_rate)));
+      slots.push((Slot::DialFps, format!("{:.0}", fs.shown_rate)));
       let engine = st.engine.unwrap_or(st.holder);
       // (the inner ring from the second step)
       let held = if full {
