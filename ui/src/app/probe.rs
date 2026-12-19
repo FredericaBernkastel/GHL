@@ -189,9 +189,15 @@ impl FrameLog {
       return FrameStats { shown_rate, ..Default::default() };
     }
     let late = v.iter().filter(|&&g| g > late_ms).count();
-    v.sort_by(f32::total_cmp);
-    let at = |q: f32| v[((v.len() - 1) as f32 * q).round() as usize];
-    FrameStats { frames: v.len(), late, median: at(0.5), p99: at(0.99), worst: v[v.len() - 1], shown_rate }
+    // (the two ranks picked, not the whole sorted: thousands of frames at every frame drawn)
+    let n = v.len();
+    let rank = |q: f32| ((n - 1) as f32 * q).round() as usize;
+    let (r50, r99) = (rank(0.5), rank(0.99));
+    let worst = v.iter().copied().max_by(f32::total_cmp).unwrap_or(0.0);
+    let p99 = *v.select_nth_unstable_by(r99, f32::total_cmp).1;
+    // (those under the 99th's rank are no larger than it: the median is among them)
+    let median = if r50 < r99 { *v[..r99].select_nth_unstable_by(r50, f32::total_cmp).1 } else { p99 };
+    FrameStats { frames: n, late, median, p99, worst, shown_rate }
   }
 }
 
@@ -472,9 +478,12 @@ impl App {
   /// The run's instruments as lines: each a reading's name and its value with its unit, from the
   /// session's status at the frame's generation (`probe.hud`).
   pub fn instruments(&self) -> Vec<(String, String)> {
-    let st = self.session.status();
-    let f = self.session.frame();
-    let fs = self.frame_stats();
+    self.instruments_of(&self.session.status(), self.session.frame().generation, &self.frame_stats())
+  }
+
+  /// The instruments as [`App::instruments`] has them, from a status, a generation and the frame
+  /// strip's numbers the caller has already: the renderer's slots at every frame drawn.
+  pub fn instruments_of(&self, st: &Status, generation: u64, fs: &FrameStats) -> Vec<(String, String)> {
     let cells = self.bbox.and_then(|b| b.0).map_or(0.0, |b| b.w as f64 * b.h as f64);
     let mut v = vec![
       ("Generations a second".to_string(), values::rate(st.rate)),
@@ -523,7 +532,7 @@ impl App {
       let from = if k.loaded > 0 { format!("loaded from the cache ({})", bytes(k.loaded)) } else { "compiled".to_string() };
       v.push(("The GPU's kernels".into(), format!("{from}; {} pipelines in {:.2} s; {}", k.pipelines, k.seconds, k.path)));
     }
-    v.push(("At generation".into(), values::group(f.generation)));
+    v.push(("At generation".into(), values::group(generation)));
     v
   }
 

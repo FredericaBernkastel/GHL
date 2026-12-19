@@ -671,6 +671,33 @@ fn the_runs_instruments_read_the_sessions_status() {
 
 /// spec: probe.frames
 #[test]
+fn the_frame_strips_median_99th_percentile_and_worst_are_those_of_its_frames_in_order() {
+  use ghl_ui::app::probe::FrameLog;
+  // (lateness of a few milliseconds, as a frame's, from a generator of its own: the same each run)
+  let mut x = 0x9E37_79B9_7F4A_7C15u64;
+  let mut next = move || {
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    (x % 10_000) as f32 / 1000.0
+  };
+  for n in [1usize, 2, 3, 99, 100, 101, 777, 5000] {
+    let late: Vec<f32> = (0..n).map(|_| next()).collect();
+    let mut log = FrameLog::default();
+    for (k, &l) in late.iter().enumerate() {
+      log.push(Presented { at: k as f64 * 0.002, late_ms: l, work_ms: 0.3, held_ms: 0.0, display_ms: 1.0, generation: k as u64, cause: None });
+    }
+    let s = log.stats((n - 1) as f64 * 0.002, 60.0, 4.0);
+    let mut v = late.clone();
+    v.sort_by(f32::total_cmp);
+    let at = |q: f32| v[((n - 1) as f32 * q).round() as usize];
+    assert_eq!((s.frames, s.median, s.p99, s.worst), (n, at(0.5), at(0.99), v[n - 1]), "{n} frames");
+    assert_eq!(s.late, late.iter().filter(|&&l| l > 4.0).count(), "{n} frames");
+  }
+}
+
+/// spec: probe.frames
+#[test]
 fn every_frames_time_is_kept_and_a_late_one_counted() {
   let mut app = app();
   app.apply(Command::Panel(PanelCmd::Open(PanelId::Frames)));

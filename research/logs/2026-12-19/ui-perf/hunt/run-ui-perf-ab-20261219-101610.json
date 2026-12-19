@@ -1,0 +1,167 @@
+{
+ "kind": "ui-perf-ab",
+ "command": [
+  "ab.py",
+  "run",
+  "--label",
+  "ab1",
+  "--rounds",
+  "3",
+  "--seconds",
+  "10"
+ ],
+ "settings": {
+  "seconds": 10,
+  "rounds": 3
+ },
+ "time": {
+  "unix": 1797653767.883,
+  "local": "2026-12-19T10:16:07+06:00",
+  "utc": "2026-12-19T04:16:07+00:00"
+ },
+ "source": {
+  "commit": "c7ade16eaaf608955a5de3e5036853c2025a65d2",
+  "branch": "master",
+  "commit_time": "2026-12-19T10:02:59+06:00",
+  "commit_subject": "delete AGENTS.md",
+  "commit_tree": "af2098119b341c48ad8e7973edf440bed5dc75ab",
+  "changed_files": 1,
+  "untracked_files": 0,
+  "dirty": true,
+  "working_tree": "cc1c8f44aa1b190209ecc70e44a32d9268f3c779",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ui/src/platform.rs"
+  ]
+ },
+ "programs": {
+  "head": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\501426296417\\scratchpad\\perf\\bin\\head.exe",
+   "bytes": 23147520,
+   "modified": "2026-12-19T10:12:54+06:00",
+   "sha256": "c821c7a37c76eaaaeeb7a3ad65c435d7f9b1b014a1f01aa3793564a5e42c035d"
+  },
+  "base": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\501426296417\\scratchpad\\perf\\bin\\base.exe",
+   "bytes": 22134784,
+   "modified": "2026-12-19T10:12:54+06:00",
+   "sha256": "9d26df43335e8a4323e153901b94603a1824cd36f296e0a7e6e469ceaf41f360"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 325
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

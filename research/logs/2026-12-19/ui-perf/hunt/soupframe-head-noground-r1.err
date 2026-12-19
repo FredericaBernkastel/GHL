@@ -1,0 +1,11 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\head.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab1\soupframe-head-noground-r1.tsv --soup 1920x1080 --one --stride 0 --no-ground
+soup 1920×1080, seed 1 (1920x1080 px, 1 pixel a cell)	frames 4966	fps 496.5	median 1.974 ms	p99 2.820 ms	worst 3.517 ms	over 3 ms 0.30 %	generations/s 5.000e2	holder host cells	frame thread's work median 1.664 ms, p99 2.590 ms	over 20 ms 0	longest still 14.701 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 2.0 s	warm-up's longest gap 105.527 ms	warm-up's longest still 120.890 ms	idle 0.0 %	fps while drawing 496.5	overlays (session/draw ms) none	panels Readout, Dial, Patterns, Frames, Engines, Under the cursor, Overlays, Network, Strips, Selection, Tiles	visuals (session/aside/draw ms, data) visrule.word step 2 0.006/-/0.094 at 55 Hz, viseng.strips step 1 -/-/0.005 at -, viseng.selection step 1 -/-/0.003 at -, viseng.work step 1 -/-/0.004 at -	late frames 13, with a cause 13 (2 the engine's own steps, 3 the display's wait, 7 the interface's drawing, 1 a conversion between engines)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.353/0.658/0.838 upload 0.320/1.142/1.713 compute 0.015/0.026/0.073 draw 0.160/0.264/0.635 submit 0.749/1.052/1.356 after 0.003/0.012/0.107 poll 0.002/0.052/0.208 lock's wait 0.000/0.000/0.002 texture's wait 0.085/0.556/0.875; on the GPU (median/p99 ms): gather 0.019/0.021 light 0.114/0.116 egui 0.107/0.109 last 0.031/0.032
+the longest gap, 3.517 ms, 6.709 s into the measured stretch: before its work 0.013, lock 0.477 (its wait 0.000), upload 1.592, compute 0.019, draw 0.189, texture's wait 0.054, submit 1.030, after 0.005, poll 0.003, the rest 0.136
+ghl-ui: the window lost the focus
+
+process CPU 29.141 s over 13.080 s wall

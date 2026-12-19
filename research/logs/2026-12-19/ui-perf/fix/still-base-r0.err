@@ -1,0 +1,10 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\base.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab3\still-base-r0.tsv C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\block.rle
+block.rle (1920x1080 px, 64 pixels a cell)	frames 1	fps 0.1	median 0.903 ms	p99 0.903 ms	worst 0.903 ms	over 3 ms 0.00 %	generations/s 0.000e0	holder host recursion	frame thread's work median 0.756 ms, p99 0.756 ms	over 20 ms 0	longest still 0.000 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	settled after 2.004 s	warm-up's longest gap 91.614 ms	warm-up's longest still 0.000 ms	idle 99.9 %	fps while drawing 74.3	overlays (session/draw ms) none	panels Readout, Patterns, Overlays	visuals (session/aside/draw ms, data) none	late frames 26, with a cause 26 (23 the display's wait, 1 the machine's other work, 2 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.019/0.010/0.019 upload 0.096/0.095/0.096 compute 0.012/0.011/0.012 draw 0.082/0.081/0.082 submit 0.548/0.528/0.548 after 0.004/0.004/0.004 poll 0.002/0.002/0.002 lock's wait 0.000/0.000/0.000 texture's wait 0.046/0.045/0.046; egui's builds (median/p99/longest ms, count, total ms) 13.806/14.682/415.803 5 470.1; on the GPU (median/p99 ms): gather 0.005/0.005 light 0.007/0.008 egui 0.002/0.002 last 0.031/0.031
+the longest gap, 0.903 ms, 10.003 s into the measured stretch: before its work 10001.800, lock 0.010 (its wait 0.000), upload 0.096, compute 0.011, draw 0.081, texture's wait 0.046, submit 0.548, after 0.004, poll 0.002, the rest 0.000
+ghl-ui: the window lost the focus
+
+process CPU 2.250 s over 12.878 s wall

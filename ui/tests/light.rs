@@ -753,6 +753,38 @@ fn the_chrome_has_a_halo_of_the_holo_blue_and_the_settings_turn_it_off() {
 
 /// spec: light.halo
 #[test]
+fn the_halo_is_made_again_with_each_build_of_egui_and_between_builds_at_most_a_frame_of_120_hz_apart() {
+  use ghl_ui::compose::halo::EVERY;
+  let mut app = hdr_app(&filled(4, 4), 320.0, 180.0);
+  let mut off = Offscreen::new(&app, F16);
+  // the chrome painted with the frames' clock at `t`: when the halo was last made, and the picture
+  let made = |t: f64, app: &mut App, off: &mut Offscreen| {
+    off.halo_clock = Some(t);
+    let pic = off.paint_chrome(app, Vec::new());
+    (off.painted().and_then(|r| r.halo.made).map(|m| m.at), pic.px)
+  };
+  let (first, pic) = made(1.0, &mut app, &mut off);
+  assert_eq!(first, Some(1.0), "made at the first frame");
+  let (kept, again) = made(1.0 + EVERY / 2.0, &mut app, &mut off);
+  assert_eq!(kept, Some(1.0), "drawn again as made within a frame of 120 Hz");
+  assert!(pic == again, "and the frame drawn with it is the frame drawn as it was made");
+  let t = 1.0 + EVERY + 0.001;
+  assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made again a frame of 120 Hz later");
+  // egui's next build: made at once
+  off.painted().expect("the drawing").builds += 1;
+  let t = t + EVERY / 4.0;
+  assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made at once with egui's new build");
+  // switched off: none kept, and made at once when on again
+  app.settings.light.halo = false;
+  let t = t + EVERY / 4.0;
+  assert_eq!(made(t, &mut app, &mut off).0, None, "none while off");
+  app.settings.light.halo = true;
+  let t = t + EVERY / 4.0;
+  assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made at once when on again");
+}
+
+/// spec: light.halo
+#[test]
 fn through_the_chrome_the_halo_in_linear_light_is_as_the_drawing_composites_it_on_srgb_values() {
   use egui::{
     epaint::{Mesh, Primitive},

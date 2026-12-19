@@ -1,0 +1,190 @@
+{
+ "kind": "ui-perf-ab",
+ "command": [
+  "ab.py",
+  "run",
+  "--label",
+  "ab3",
+  "--rounds",
+  "3",
+  "--seconds",
+  "10",
+  "--only",
+  "^(counter|squares|soupframe|still)$",
+  "--variants",
+  "^(head|fix|fix-nohalo|base)$"
+ ],
+ "settings": {
+  "seconds": 10,
+  "rounds": 3
+ },
+ "time": {
+  "unix": 1797668939.789,
+  "local": "2026-12-19T14:28:59+06:00",
+  "utc": "2026-12-19T08:28:59+00:00"
+ },
+ "source": {
+  "commit": "c7ade16eaaf608955a5de3e5036853c2025a65d2",
+  "branch": "master",
+  "commit_time": "2026-12-19T10:02:59+06:00",
+  "commit_subject": "delete AGENTS.md",
+  "commit_tree": "af2098119b341c48ad8e7973edf440bed5dc75ab",
+  "changed_files": 8,
+  "untracked_files": 0,
+  "dirty": true,
+  "working_tree": "bd9997c50de7aefbcf410656580fc0ca7906b2b3",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ui/src/app/probe.rs",
+   "ui/src/app/scene.rs",
+   "ui/src/compose/gpu.rs",
+   "ui/src/compose/halo.rs",
+   "ui/src/compose/vis/mod.rs",
+   "ui/src/platform.rs",
+   "ui/tests/common/e2e.rs",
+   "ui/tests/common/gpu.rs"
+  ]
+ },
+ "programs": {
+  "head": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\501426296417\\scratchpad\\perf\\bin\\head.exe",
+   "bytes": 23152128,
+   "modified": "2026-12-19T10:37:52+06:00",
+   "sha256": "3a2e178450752dfa3d48d1b94ff47a3a1f67811c2a7aa2f24fba4e979a78d359"
+  },
+  "base": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\501426296417\\scratchpad\\perf\\bin\\base.exe",
+   "bytes": 22139904,
+   "modified": "2026-12-19T10:37:52+06:00",
+   "sha256": "a86497391ca9f7f0d0a81598cae5a803e718853d532a1c7ea9584a6df5b8f49f"
+  },
+  "headprof": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\501426296417\\scratchpad\\perf\\bin\\headprof.exe",
+   "bytes": 23158784,
+   "modified": "2026-12-19T10:43:31+06:00",
+   "sha256": "5ade14b5b2b6bd87f269ed7aa10587e6aa6f042720536b9ad9c0287c87fc7da1"
+  },
+  "fix": {
+   "path": "C:\\Users\\bernkastel\\AppData\\Local\\Temp\\claude\\s\\501426296417\\scratchpad\\perf\\bin\\fix.exe",
+   "bytes": 23206400,
+   "modified": "2026-12-19T14:28:37+06:00",
+   "sha256": "89676520da03e406bee6cedd2761bf823f3c4ed5c510a854f63e101337264f42"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 262
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

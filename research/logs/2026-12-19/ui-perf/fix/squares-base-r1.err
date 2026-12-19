@@ -1,0 +1,11 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\base.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab3\squares-base-r1.tsv C:/git/rust/hutton32-gpu\research\hutton32-computer\misc\squares.rle
+squares.rle (1920x1080 px, 2 pixels a cell)	frames 4845	fps 484.4	median 2.088 ms	p99 4.294 ms	worst 5.243 ms	over 3 ms 4.38 %	generations/s 3.494e5	holder shared-tile kernel	frame thread's work median 0.594 ms, p99 1.124 ms	over 20 ms 0	longest still 8.060 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 2.0 s	warm-up's longest gap 111.945 ms	warm-up's longest still 113.229 ms	idle 0.0 %	fps while drawing 484.4	overlays (session/draw ms) none	panels Readout, Patterns, Overlays	visuals (session/aside/draw ms, data) none	late frames 143, with a cause 143 (132 the engine's own steps, 10 the display's wait, 1 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the surface took its configuration at try 6 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.024/0.114/0.376 upload 0.086/0.334/0.780 compute 0.004/0.012/0.234 draw 0.094/0.221/0.434 submit 0.342/0.737/1.346 after 0.002/0.013/0.186 poll 0.002/0.174/0.510 lock's wait 0.000/0.000/0.002 texture's wait 1.252/3.350/4.269; egui's builds (median/p99/longest ms, count, total ms) 17.451/18.743/430.808 5 496.0; on the GPU (median/p99 ms): gather 0.011/0.148 light 0.033/0.153 egui 0.041/0.043 last 0.031/0.032
+the longest gap, 5.243 ms, 0.145 s into the measured stretch: before its work 0.005, lock 0.028 (its wait 0.000), upload 0.064, compute 0.006, draw 0.118, texture's wait 4.006, submit 0.509, after 0.006, poll 0.020, the rest 0.481
+ghl-ui: the window lost the focus
+
+process CPU 26.812 s over 13.178 s wall

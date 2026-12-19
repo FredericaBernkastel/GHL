@@ -1,0 +1,11 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\head.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab1\still-head-r0.tsv C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\block.rle
+block.rle (1920x1080 px, 64 pixels a cell)	frames 1	fps 0.1	median 2.501 ms	p99 2.501 ms	worst 2.501 ms	over 3 ms 0.00 %	generations/s 0.000e0	holder host recursion	frame thread's work median 2.385 ms, p99 2.385 ms	over 20 ms 0	longest still 0.000 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	settled after 2.004 s	warm-up's longest gap 111.070 ms	warm-up's longest still 0.000 ms	idle 99.7 %	fps while drawing 32.9	overlays (session/draw ms) none	panels Readout, Dial, Patterns, Frames, Engines, Under the cursor, Overlays, Network, Strips, Selection, Tiles	visuals (session/aside/draw ms, data) visrule.word step 2 0.000/-/0.877 at -, viseng.strips step 1 -/-/0.005 at -, viseng.selection step 1 -/-/0.003 at -, viseng.work step 1 -/-/0.004 at -	late frames 3, with a cause 3 (1 the machine's other work, 1 the display's wait, 1 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.049/0.032/0.049 upload 1.269/1.256/1.269 compute 0.020/0.019/0.020 draw 0.150/0.150/0.150 submit 0.899/0.856/0.899 after 0.004/0.004/0.004 poll 0.002/0.002/0.002 lock's wait 0.000/0.000/0.000 texture's wait 0.049/0.048/0.049
+the longest gap, 2.501 ms, 10.004 s into the measured stretch: before its work 10001.639, lock 0.032 (its wait 0.000), upload 1.269, compute 0.020, draw 0.150, texture's wait 0.048, submit 0.856, after 0.004, poll 0.002, the rest 0.000
+ghl-ui: the window lost the focus
+
+process CPU 2.859 s over 12.982 s wall

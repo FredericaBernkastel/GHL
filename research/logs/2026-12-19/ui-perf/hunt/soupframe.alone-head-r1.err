@@ -1,0 +1,11 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\head.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab1\soupframe.alone-head-r1.tsv --soup 1920x1080 --one --stride 0 --panels none
+soup 1920×1080, seed 1 (1920x1080 px, 1 pixel a cell)	frames 4999	fps 499.9	median 1.988 ms	p99 2.381 ms	worst 4.305 ms	over 3 ms 0.02 %	generations/s 5.000e2	holder host cells	frame thread's work median 0.733 ms, p99 1.088 ms	over 20 ms 0	longest still 6.157 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 2.0 s	warm-up's longest gap 20.988 ms	warm-up's longest still 56.229 ms	idle 0.0 %	fps while drawing 499.9	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 12, with a cause 12 (5 the engine's own steps, 2 the display's wait, 3 the interface's drawing, 2 a conversion between engines)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.038/0.101/0.212 upload 0.105/0.162/0.452 compute 0.005/0.012/0.036 draw 0.101/0.177/0.420 submit 0.473/0.733/0.972 after 0.003/0.009/0.049 poll 0.002/0.049/0.080 lock's wait 0.000/0.000/0.002 texture's wait 1.167/1.395/3.340; on the GPU (median/p99 ms): gather 0.019/0.021 light 0.114/0.116 egui 0.094/0.095 last 0.031/0.032
+the longest gap, 4.305 ms, 0.194 s into the measured stretch: before its work 0.007, lock 0.039 (its wait 0.000), upload 0.103, compute 0.005, draw 0.130, texture's wait 3.340, submit 0.494, after 0.004, poll 0.057, the rest 0.127
+ghl-ui: the window lost the focus
+
+process CPU 23.688 s over 13.078 s wall

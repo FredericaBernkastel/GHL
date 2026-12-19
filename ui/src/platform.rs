@@ -128,6 +128,12 @@ pub struct Args {
   /// a timing run without HDR output, or without the instruments' glow
   pub no_hdr: bool,
   pub no_glow: bool,
+  /// a timing run without the chrome's halo, the kit's ground (black instead) or the lattice
+  /// between cells (`--no-halo`, `--no-ground`, `--no-grid`): what each costs, against the run
+  /// with it
+  pub no_halo: bool,
+  pub no_ground: bool,
+  pub no_grid: bool,
   /// a timing run's playlist with every entry this many minutes, and where a picture of each
   /// entry is put
   pub minutes: Option<u32>,
@@ -232,6 +238,9 @@ impl Args {
         "--saver" => a.saver = true,
         "--no-hdr" => a.no_hdr = true,
         "--no-glow" => a.no_glow = true,
+        "--no-halo" => a.no_halo = true,
+        "--no-ground" => a.no_ground = true,
+        "--no-grid" => a.no_grid = true,
         "--minutes" => {
           i += 1;
           a.minutes = v.get(i).and_then(|s| s.parse().ok());
@@ -442,6 +451,9 @@ pub fn run(args: Args) {
     if args.no_glow {
       s.light.glow = 0.0;
     }
+    s.light.halo &= !args.no_halo;
+    s.light.ground &= !args.no_ground;
+    s.scale.grid &= !args.no_grid;
     s.engines.leave_one = args.leave_one;
     if let Some(m) = args.minutes {
       s.screen.playlist = s.screen.entries().into_iter().map(|e| Entry { minutes: m, ..e }).collect();
@@ -545,8 +557,21 @@ fn device(window: Arc<Window>) -> (wgpu::Instance, wgpu::Surface<'static>, wgpu:
 /// the wait for the swapchain's next texture.
 static PROF: Mutex<Vec<[f32; 9]>> = Mutex::new(Vec::new());
 
-/// The passes' times on the GPU in a timing run, ms: the gather, the light, egui's pass, the last.
-static GPU_TIMES: Mutex<Vec<[f32; 4]>> = Mutex::new(Vec::new());
+/// Seconds since the frames' clock was first read: what the chrome's halo is made by.
+fn frames_clock() -> f64 {
+  static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+  T0.get_or_init(Instant::now).elapsed().as_secs_f64()
+}
+
+/// The passes' times on the GPU in a timing run, ms: the gather, the light, egui's pass, the last,
+/// the chrome's halo (where it was made).
+static GPU_TIMES: Mutex<Vec<[f32; 5]>> = Mutex::new(Vec::new());
+
+/// egui's builds in a timing run's measured stretch, ms each: the chrome made (`run_ui`) and
+/// tessellated, on egui's thread
+static EGUI_BUILDS: Mutex<Vec<f32>> = Mutex::new(Vec::new());
+/// a timing run's measured stretch has begun: egui's thread times its builds
+static MEASURING: AtomicBool = AtomicBool::new(false);
 
 /// The sections' medians, 99th percentiles and longest.
 fn prof_line() -> String {
@@ -558,8 +583,12 @@ fn prof_line() -> String {
   let mut gpu = String::new();
   if !g.is_empty() {
     gpu.push_str("; on the GPU (median/p99 ms):");
-    for (k, name) in ["gather", "light", "egui", "last"].iter().enumerate() {
-      let mut c: Vec<f32> = g.iter().map(|x| x[k]).collect();
+    for (k, name) in ["gather", "light", "egui", "last", "halo"].iter().enumerate() {
+      // (the halo's where it was made in the frame sampled)
+      let mut c: Vec<f32> = g.iter().map(|x| x[k]).filter(|t| !t.is_nan()).collect();
+      if c.is_empty() {
+        continue;
+      }
       c.sort_by(f32::total_cmp);
       gpu.push_str(&format!(" {name} {:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100]));
     }
@@ -570,6 +599,19 @@ fn prof_line() -> String {
     let mut c: Vec<f32> = v.iter().map(|x| x[k]).collect();
     c.sort_by(f32::total_cmp);
     out.push_str(&format!(" {name} {:.3}/{:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100], c[c.len() - 1]));
+  }
+  let mut b = EGUI_BUILDS.lock().expect("lock poisoned").clone();
+  if !b.is_empty() {
+    b.sort_by(f32::total_cmp);
+    let sum: f32 = b.iter().sum();
+    out.push_str(&format!(
+      "; egui's builds (median/p99/longest ms, count, total ms) {:.3}/{:.3}/{:.3} {} {:.1}",
+      b[b.len() / 2],
+      b[(b.len() - 1) * 99 / 100],
+      b[b.len() - 1],
+      b.len(),
+      sum
+    ));
   }
   out + &gpu
 }
@@ -974,6 +1016,7 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
     };
     let chrome = chromes.entry(key).or_insert_with(|| Chrome::new(mono.clone()));
     let mut outcome = None;
+    let t_build = Instant::now();
     let full = c.run_ui(job.raw, |ui| {
       outcome = Some(match key {
         None => chrome.ui(ui, &job.scene),
@@ -982,6 +1025,9 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
     });
     let out = outcome.unwrap_or_default();
     let prims = c.tessellate(full.shapes, full.pixels_per_point);
+    if MEASURING.load(Ordering::Relaxed) {
+      EGUI_BUILDS.lock().expect("lock poisoned").push(t_build.elapsed().as_secs_f32() * 1e3);
+    }
     let repaint = full.viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |o| o.repaint_delay);
     let (slot, busy) = match &job.target {
       Target::Main => (None, None),
@@ -1184,6 +1230,7 @@ impl Gpu {
     }
     res.slots = slots;
     res.faces = faces;
+    res.builds += 1;
     res.lamps = lamps;
     self.renderer.callback_resources.insert(res);
     self.prims = prims;
@@ -1197,7 +1244,7 @@ impl Gpu {
   /// egui's meshes and the universe into `view`, the chrome's halo made first.
   fn render(&mut self, enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
     let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [self.config.width, self.config.height], pixels_per_point: self.ppp };
-    gpu::chrome_halo(&mut self.renderer, &self.device, &self.queue, enc, &self.prims, &sd);
+    gpu::chrome_halo(&mut self.renderer, &self.device, &self.queue, enc, &self.prims, &sd, Some(frames_clock()));
     let set = self.renderer.callback_resources.get::<Resources>().and_then(|r| r.timing.as_ref()).map(|t| t.set.clone());
     let mut pass = enc
       .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1995,6 +2042,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     }
     if let (Some(secs), false) = (measure, measure_done) {
       let t0 = *measure_from.get_or_insert_with(|| {
+        MEASURING.store(true, Ordering::Relaxed);
         // room for every frame of the run at up to 600 a second: a vector of a million entries
         // that grows copies itself, on this thread
         let n = (secs * 600.0) as usize + 1024;

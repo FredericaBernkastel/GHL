@@ -1,0 +1,11 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\fix.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab3\squares-fix-nohalo-r0.tsv C:/git/rust/hutton32-gpu\research\hutton32-computer\misc\squares.rle --no-halo
+squares.rle (1920x1080 px, 1 pixel a cell)	frames 4732	fps 473.2	median 2.071 ms	p99 4.500 ms	worst 5.447 ms	over 3 ms 6.19 %	generations/s 2.867e5	holder shared-tile kernel	frame thread's work median 1.142 ms, p99 2.283 ms	over 20 ms 0	longest still 7.685 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 2.0 s	warm-up's longest gap 281.062 ms	warm-up's longest still 427.186 ms	idle 0.0 %	fps while drawing 473.2	overlays (session/draw ms) none	panels Readout, Dial, Patterns, Frames, Engines, Under the cursor, Overlays, Network, Strips, Selection, Tiles	visuals (session/aside/draw ms, data) visrule.word step 2 0.043/-/0.099 at 54 Hz, viseng.strips step 1 -/-/0.000 at -, viseng.selection step 1 -/-/0.000 at -, viseng.work step 1 -/-/0.000 at -	late frames 143, with a cause 143 (111 the engine's own steps, 21 the interface's drawing, 11 the display's wait)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+sections (median/p99/longest ms): lock 0.119/0.398/0.634 upload 0.306/1.234/2.023 compute 0.014/0.030/0.218 draw 0.123/0.267/0.687 submit 0.512/1.028/1.638 after 0.003/0.037/0.392 poll 0.002/0.149/0.492 lock's wait 0.000/0.000/0.001 texture's wait 0.558/2.998/3.770; egui's builds (median/p99/longest ms, count, total ms) 15.376/18.126/445.324 6 522.2; on the GPU (median/p99 ms): gather 0.031/0.175 light 0.112/0.266 egui 0.101/0.279 last 0.031/0.033
+the longest gap, 5.447 ms, 8.120 s into the measured stretch: before its work 0.014, lock 0.153 (its wait 0.000), upload 0.436, compute 0.019, draw 0.165, texture's wait 2.530, submit 1.468, after 0.021, poll 0.065, the rest 0.577
+ghl-ui: the window lost the focus
+
+process CPU 30.391 s over 13.346 s wall

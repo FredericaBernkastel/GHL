@@ -892,35 +892,41 @@ fn when_mapped(buf: &wgpu::Buffer) -> Option<wgpu::BufferView> {
 }
 
 /// The passes' times on the GPU, in a timing run: timestamps 0 and 1 the gather, 2 and 3 the
-/// light, 4 and 5 egui's pass (the cells and the chrome), 6 and 7 the last pass.
+/// light, 4 and 5 egui's pass (the cells and the chrome), 6 and 7 the last pass, 8 and 9 the
+/// chrome's halo (its mask and its spread), where it was made in the frame.
 pub struct Timing {
   pub set: wgpu::QuerySet,
   resolve: wgpu::Buffer,
   read: wgpu::Buffer,
-  /// its times copied into `read`, which is mapped or on its way to it
+  /// its times copied into `read`, which is mapped or on its way to it, and whether the halo was
+  /// made in the frame they are of
   busy: bool,
+  busy_halo: bool,
+  /// the chrome's halo made in this frame (its timestamps written)
+  pub halo_made: bool,
   period: f32,
-  /// a frame's times, ms: the gather, the light, egui's pass, the last pass
-  pub samples: Vec<[f32; 4]>,
+  /// a frame's times, ms: the gather, the light, egui's pass, the last pass, the halo (NaN where
+  /// it was not made in the frame)
+  pub samples: Vec<[f32; 5]>,
   frames: u64,
 }
 
 impl Timing {
   pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Timing {
-    let set = device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("pass times"), ty: wgpu::QueryType::Timestamp, count: 8 });
+    let set = device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("pass times"), ty: wgpu::QueryType::Timestamp, count: 10 });
     let resolve = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("pass times"),
-      size: 64,
+      size: 80,
       usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
       mapped_at_creation: false,
     });
     let read = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("pass times"),
-      size: 64,
+      size: 80,
       usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
       mapped_at_creation: false,
     });
-    Timing { set, resolve, read, busy: false, period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
+    Timing { set, resolve, read, busy: false, busy_halo: false, halo_made: false, period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
   }
 
   /// The frame's timestamps resolved; a frame in sixteen read back.
@@ -929,15 +935,17 @@ impl Timing {
     if let Some(view) = self.busy.then(|| when_mapped(&self.read)).flatten() {
       let t: Vec<u64> = view.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect();
       let d = |a: usize| if t[a + 1] > t[a] { (t[a + 1] - t[a]) as f32 * self.period / 1e6 } else { 0.0 };
-      self.samples.push([d(0), d(2), d(4), d(6)]);
+      self.samples.push([d(0), d(2), d(4), d(6), if self.busy_halo { d(8) } else { f32::NAN }]);
       drop(view);
       self.read.unmap();
       self.busy = false;
     }
-    enc.resolve_query_set(&self.set, 0..8, &self.resolve, 0);
+    let halo = std::mem::take(&mut self.halo_made);
+    enc.resolve_query_set(&self.set, 0..10, &self.resolve, 0);
     if !self.busy && self.frames.is_multiple_of(16) {
-      enc.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, 64);
+      enc.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, 80);
       self.busy = true;
+      self.busy_halo = halo;
       return true;
     }
     false
@@ -946,6 +954,95 @@ impl Timing {
   /// After the submit of a frame that copied its times out.
   pub fn map(&self) {
     self.read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+  }
+}
+
+/// How often a visual whose data still flash is made again, in the app's seconds: a frame of a
+/// display at 120 Hz. The frames drawn between show its marks as they were made, at most that
+/// much behind the flash's fall; what it is made of changed, it is made again at once.
+pub const FLASH_STEP: f64 = 1.0 / 120.0;
+
+/// A visual's marks as [`Resources::visuals`] last made them: what they were made of, the app's
+/// time they were made at, and whether every flash in them had fallen back by then.
+struct VisKept {
+  key: VisKey,
+  made: f64,
+  settled: bool,
+  marks: Vec<super::vis::VQuad>,
+  /// its foot, and what that was made of
+  foot_key: FootKey,
+  foot: Vec<super::vis::VQuad>,
+}
+
+/// What a visual's marks are made of but the time: its panel, its step, its data as they came, the
+/// pixels a point, the light, the rule's colours and pictures, egui's atlas and the faces.
+#[derive(Clone, PartialEq)]
+struct VisKey {
+  rect: egui::Rect,
+  step: usize,
+  frozen: bool,
+  got: Option<GotKey>,
+  also: Option<GotKey>,
+  ppp: f32,
+  light: super::vis::Light,
+  palette: Arc<Vec<[u8; 4]>>,
+  pics: usize,
+  atlas: [f32; 2],
+  faces: u64,
+}
+
+/// A visual's data told apart: the allocations they and what goes with them are in, their
+/// generation and the time they came.
+#[derive(Clone, Copy, PartialEq)]
+struct GotKey {
+  data: usize,
+  before: usize,
+  derived: usize,
+  generation: u64,
+  at: f64,
+}
+
+/// What a visual's foot is made of ([`super::vis::draw_foot`]): its panel and step, its data's
+/// generation, what fetching them took and how often they come, the pixels a point and the faces.
+#[derive(Clone, PartialEq)]
+struct FootKey {
+  rect: egui::Rect,
+  step: usize,
+  frozen: bool,
+  got: Option<(u64, f64, Option<f64>, Option<f64>)>,
+  ppp: f32,
+  atlas: [f32; 2],
+  faces: u64,
+}
+
+impl FootKey {
+  fn of(d: &crate::app::visuals::VisDraw, ppp: f32, atlas: [f32; 2], faces: u64) -> FootKey {
+    FootKey { rect: d.rect, step: d.step, frozen: d.frozen, got: d.got.as_ref().map(|g| (g.generation, g.took, g.aside, g.every)), ppp, atlas, faces }
+  }
+}
+
+impl GotKey {
+  fn of(g: &crate::app::visuals::Got) -> GotKey {
+    let ptr = |a: &Arc<dyn std::any::Any + Send + Sync>| Arc::as_ptr(a) as *const u8 as usize;
+    GotKey { data: ptr(&g.data), before: g.before.as_ref().map_or(0, ptr), derived: g.derived.as_ref().map_or(0, ptr), generation: g.generation, at: g.at }
+  }
+}
+
+impl VisKey {
+  fn of(d: &crate::app::visuals::VisDraw, ppp: f32, live: &Live, atlas: [f32; 2], faces: u64) -> VisKey {
+    VisKey {
+      rect: d.rect,
+      step: d.step,
+      frozen: d.frozen,
+      got: d.got.as_ref().map(GotKey::of),
+      also: d.also.as_ref().map(GotKey::of),
+      ppp,
+      light: live.vis_light,
+      palette: live.palette.clone(),
+      pics: live.pics.as_ref().map_or(0, |p| Arc::as_ptr(p) as usize),
+      atlas,
+      faces,
+    }
   }
 }
 
@@ -1065,6 +1162,8 @@ pub struct Resources {
   /// how the last build placed the slots, and its faces
   pub slots: Vec<SlotPlace>,
   pub faces: Vec<Face>,
+  /// egui's builds taken, counted: the build a visual's marks or the chrome's halo were made with
+  pub builds: u64,
   /// the lamps that are on, as the last build placed them: drawn past paper white on a display in
   /// HDR, from an atlas of their own (`LampCallback`)
   pub lamps: Vec<LitLamp>,
@@ -1082,11 +1181,15 @@ pub struct Resources {
   pics: (wgpu::Texture, String),
   atlas_view: Option<wgpu::TextureView>,
   vis_quads: wgpu::Buffer,
+  /// each visual's quads among them: its body's, and its foot's (the feet after every body)
   vis_ranges: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
-  /// the visuals' quads of the last frame, and a visual's own: kept for their room, as a frame's
-  /// tens of thousands of quads in fresh vectors cost their pages' first touches every frame
+  vis_feet: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
+  /// the visuals' quads of the last frame: kept for their room, as a frame's tens of thousands of
+  /// quads in fresh vectors cost their pages' first touches every frame (a visual's own are kept
+  /// with it, [`VisKept`])
   vis_q: Vec<super::vis::VQuad>,
-  pen_q: Vec<super::vis::VQuad>,
+  /// each visual's marks as last made, and what they were made of ([`VisKept`])
+  vis_kept: HashMap<crate::vis::VisId, VisKept>,
   net: wgpu::RenderPipeline,
   net_layout: wgpu::BindGroupLayout,
   nets: HashMap<crate::vis::VisId, NetMesh>,
@@ -1448,6 +1551,7 @@ impl Resources {
       lamp_quads: device.create_buffer(&wgpu::BufferDescriptor { label: Some("lamps"), size: 64 * 64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
       lamp_ranges: Vec::new(),
       faces: Vec::new(),
+      builds: 0,
       vis,
       vis_layout,
       vis_group: None,
@@ -1458,8 +1562,9 @@ impl Resources {
       atlas_view: None,
       vis_quads,
       vis_ranges: HashMap::new(),
+      vis_feet: HashMap::new(),
       vis_q: Vec::new(),
-      pen_q: Vec::new(),
+      vis_kept: HashMap::new(),
       net,
       net_layout,
       nets: HashMap::new(),
@@ -1597,11 +1702,16 @@ impl Resources {
   }
 
   /// The visuals of `live` as quads, a range a visual, drawn by each one's [`VisCallback`]. What
-  /// each took to make, in seconds of `clock`, is returned.
+  /// each took to make, in seconds of `clock`, is returned. A visual's body is made again only
+  /// where what it is made of changed, or where what changed in its data still flashes
+  /// ([`FLASH_STEP`]); its foot, where its numbers changed. The quads are sent where any were made
+  /// again: the feet alone where only they were.
   pub fn visuals(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, ppp: f32, now: f64, clock: &dyn Fn() -> f64) -> Vec<(crate::vis::VisId, f64)> {
-    self.vis_ranges.clear();
     let mut times = Vec::new();
     if live.visuals.is_empty() {
+      self.vis_ranges.clear();
+      self.vis_feet.clear();
+      self.vis_kept.clear();
       return times;
     }
     // the pictures, sent again where the rule changed
@@ -1618,34 +1728,94 @@ impl Resources {
         self.bind_vis(device);
       }
     }
-    let Some((_, atlas)) = self.atlas else { return times };
-    let mut q = std::mem::take(&mut self.vis_q);
-    q.clear();
+    let Some((_, atlas)) = self.atlas else {
+      self.vis_ranges.clear();
+      self.vis_feet.clear();
+      return times;
+    };
+    let (mut bodies, mut feet) = (false, false);
     for d in &live.visuals {
       let t0 = clock();
-      let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
-      let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
-      pen.q = std::mem::take(&mut self.pen_q);
-      pen.q.clear();
-      pen.maps_have = &have;
-      super::vis::draw(&mut pen, d);
-      let (mut marks, nr, maps) = (pen.q, pen.net, pen.maps);
-      self.vis_maps(device, queue, d.id, maps);
-      // a network: its mesh made where it is new, its styles every frame
-      match nr {
-        Some(nr) => self.net_mesh(device, queue, d.id, &nr, ppp),
-        None => {
-          self.nets.remove(&d.id);
-        }
+      let key = VisKey::of(d, ppp, live, atlas, self.builds);
+      let foot_key = FootKey::of(d, ppp, atlas, self.builds);
+      // (a flash falls back from the time its data came: those of every part past it, the marks
+      // stay as they are made now)
+      let settled = [&d.got, &d.also].iter().all(|g| g.as_ref().is_none_or(|g| now - g.at >= live.vis_light.fall));
+      let kept = self.vis_kept.get(&d.id);
+      let body_kept = kept.is_some_and(|k| k.key == key && (k.settled || (!settled && now - k.made < FLASH_STEP)));
+      let foot_kept = kept.is_some_and(|k| k.foot_key == foot_key);
+      if body_kept && foot_kept {
+        times.push((d.id, clock() - t0));
+        continue;
       }
-      let start = q.len() as u32;
-      q.append(&mut marks);
-      self.pen_q = marks;
-      self.vis_ranges.insert(d.id, start..q.len() as u32);
+      let mut k = self.vis_kept.remove(&d.id).unwrap_or_else(|| VisKept { key: key.clone(), made: now, settled, marks: Vec::new(), foot_key: foot_key.clone(), foot: Vec::new() });
+      if !body_kept {
+        bodies = true;
+        let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
+        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
+        pen.q = std::mem::take(&mut k.marks);
+        pen.q.clear();
+        pen.maps_have = &have;
+        super::vis::draw_body(&mut pen, d);
+        let (marks, nr, maps) = (pen.q, pen.net, pen.maps);
+        self.vis_maps(device, queue, d.id, maps);
+        // a network: its mesh made where it is new, its styles with the body
+        match nr {
+          Some(nr) => self.net_mesh(device, queue, d.id, &nr, ppp),
+          None => {
+            self.nets.remove(&d.id);
+          }
+        }
+        (k.key, k.made, k.settled, k.marks) = (key, now, settled, marks);
+      }
+      if !foot_kept || !body_kept {
+        feet = true;
+        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
+        pen.q = std::mem::take(&mut k.foot);
+        pen.q.clear();
+        super::vis::draw_foot(&mut pen, d);
+        (k.foot_key, k.foot) = (foot_key, pen.q);
+      }
+      self.vis_kept.insert(d.id, k);
       times.push((d.id, clock() - t0));
     }
+    // the visuals no longer open forgotten; the bodies laid end to end, then the feet, and sent
+    // where any were made again, or the visuals or their order changed
+    let ids: Vec<crate::vis::VisId> = live.visuals.iter().map(|d| d.id).collect();
+    self.vis_kept.retain(|id, _| ids.contains(id));
+    let mut order = self.vis_ranges.iter().map(|(id, r)| (r.start, *id)).collect::<Vec<_>>();
+    order.sort_unstable_by_key(|&(start, _)| start);
+    let same_order = order.len() == ids.len() && order.iter().zip(&ids).all(|((_, a), b)| a == b);
+    if same_order && !bodies && !feet {
+      return times;
+    }
+    let mut q = std::mem::take(&mut self.vis_q);
+    // (the bodies as they were where only feet were made again: those after them written anew)
+    let from = if same_order && !bodies { self.vis_ranges.values().map(|r| r.end).max().unwrap_or(0) as usize } else { 0 };
+    q.truncate(from);
+    if from == 0 {
+      q.clear();
+      self.vis_ranges.clear();
+      for id in &ids {
+        let Some(k) = self.vis_kept.get(id) else { continue };
+        let start = q.len() as u32;
+        q.extend_from_slice(&k.marks);
+        self.vis_ranges.insert(*id, start..q.len() as u32);
+      }
+    }
+    let tail = q.len();
+    self.vis_feet.clear();
+    for id in &ids {
+      let Some(k) = self.vis_kept.get(id) else { continue };
+      let start = q.len() as u32;
+      q.extend_from_slice(&k.foot);
+      self.vis_feet.insert(*id, start..q.len() as u32);
+    }
     if !q.is_empty() {
-      let need = (q.len() * std::mem::size_of::<super::vis::VQuad>()) as u64;
+      let size = std::mem::size_of::<super::vis::VQuad>();
+      let need = (q.len() * size) as u64;
+      // (a buffer made anew has none of the bodies: they are sent too)
+      let mut at = tail;
       if need > self.vis_quads.size() {
         self.vis_quads = device.create_buffer(&wgpu::BufferDescriptor {
           label: Some("visuals"),
@@ -1653,8 +1823,12 @@ impl Resources {
           usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
           mapped_at_creation: false,
         });
+        at = 0;
       }
-      queue.write_buffer(&self.vis_quads, 0, bytes(&q));
+      let at = if from == 0 { 0 } else { at };
+      if at < q.len() {
+        queue.write_buffer(&self.vis_quads, (at * size) as u64, bytes(&q[at..]));
+      }
     }
     self.vis_q = q;
     times
@@ -1692,9 +1866,14 @@ impl Resources {
     }
   }
 
+  /// The app's time a visual's body was last made at ([`Resources::visuals`]; for tests).
+  pub fn visual_made(&self, v: crate::vis::VisId) -> Option<f64> {
+    self.vis_kept.get(&v).map(|k| k.made)
+  }
+
   /// How many quads a visual drew (for tests).
   pub fn visual_quads(&self, v: crate::vis::VisId) -> u32 {
-    self.vis_ranges.get(&v).map_or(0, |r| r.end - r.start)
+    [self.vis_ranges.get(&v), self.vis_feet.get(&v)].into_iter().flatten().map(|r| r.end - r.start).sum()
   }
 
   /// This frame's cells, light and numbers, into the buffers: `size` the target in pixels, `ppp`
@@ -2821,14 +3000,18 @@ impl CallbackTrait for VisCallback {
       pass.draw_indexed(0..m.n, 0, 0..1);
     }
     let group = r.maps.get(&self.vis).and_then(|m| m.group.as_ref()).or(r.vis_group.as_ref());
-    let (Some(group), Some(range)) = (group, r.vis_ranges.get(&self.vis)) else { return };
-    if range.is_empty() {
+    let Some(group) = group else { return };
+    let ranges = [r.vis_ranges.get(&self.vis), r.vis_feet.get(&self.vis)];
+    if ranges.iter().all(|x| x.is_none_or(|x| x.is_empty())) {
       return;
     }
     pass.set_pipeline(&r.vis);
     pass.set_bind_group(0, group, &[]);
     pass.set_vertex_buffer(0, r.vis_quads.slice(..));
-    pass.draw(0..6, range.clone());
+    // its body, then its foot
+    for range in ranges.into_iter().flatten().filter(|x| !x.is_empty()) {
+      pass.draw(0..6, range.clone());
+    }
   }
 }
 
@@ -3212,9 +3395,11 @@ impl Resources {
 /// The chrome's halo for the frame egui's `prims` draw (`.k-glow`, [`super::halo`]), into `enc`
 /// before egui's own pass: egui's meshes drawn once more into the halo's mask, the universe and the
 /// plates' backdrops keeping out, then spread; [`Resources::draw`] paints it over the universe and
-/// under the rulers, and each plate's backdrop under its fill. At every frame drawn, by the window
-/// and by the tests alike: the slots' numbers, the visuals and the lamps change without egui's
-/// meshes changing.
+/// under the rulers, and each plate's backdrop under its fill. Made again with each build of egui's
+/// and each size, and else at most every [`super::halo::Halo::every`]: the slots' numbers, the
+/// visuals, the lamps, the rulers and the cursor change without egui's meshes changing, and the
+/// halo of what they drew is at most that much behind them (`now`, seconds of the frames' clock;
+/// `None`, made at every call, as the tests draw).
 pub fn chrome_halo(
   renderer: &mut egui_wgpu::Renderer,
   device: &wgpu::Device,
@@ -3222,19 +3407,33 @@ pub fn chrome_halo(
   enc: &mut wgpu::CommandEncoder,
   prims: &[egui::ClippedPrimitive],
   sd: &ScreenDescriptor,
+  now: Option<f64>,
 ) {
-  let mask = {
+  let (mask, set) = {
     let Some(r) = renderer.callback_resources.get_mut::<Resources>() else { return };
-    r.halo.drawn = false;
     if !r.halo.on || sd.size_in_pixels[0] == 0 || sd.size_in_pixels[1] == 0 {
+      r.halo.drawn = false;
+      r.halo.made = None;
       return;
     }
     // the screen's uniform, which the halo reads, written here as well: the slots write it only
     // where egui's atlas is bound
     r.write_screen(queue, sd.size_in_pixels);
     let mask = r.halo.prepare(device, queue, sd.size_in_pixels, sd.pixels_per_point, &r.text_uniform);
+    let made = now.map(|at| super::halo::Made { build: r.builds, size: sd.size_in_pixels, ppp: sd.pixels_per_point, at });
+    if let (true, Some(m), Some(was)) = (r.halo.drawn, made, r.halo.made) {
+      if m.same(&was) && m.at - was.at < r.halo.every {
+        return;
+      }
+    }
+    r.halo.made = made;
+    r.halo.drawn = false;
     r.halo.masking = true;
-    mask
+    let set = r.timing.as_mut().map(|t| {
+      t.halo_made = true;
+      t.set.clone()
+    });
+    (mask, set)
   };
   {
     let mut pass = enc
@@ -3246,6 +3445,7 @@ pub fn chrome_halo(
           resolve_target: None,
           ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
         })],
+        timestamp_writes: set.as_ref().map(|q| wgpu::RenderPassTimestampWrites { query_set: q, beginning_of_pass_write_index: Some(8), end_of_pass_write_index: None }),
         ..Default::default()
       })
       .forget_lifetime();
@@ -3253,7 +3453,7 @@ pub fn chrome_halo(
   }
   if let Some(r) = renderer.callback_resources.get_mut::<Resources>() {
     r.halo.masking = false;
-    r.halo.spread(enc);
+    r.halo.spread(enc, set.as_ref());
   }
 }
 

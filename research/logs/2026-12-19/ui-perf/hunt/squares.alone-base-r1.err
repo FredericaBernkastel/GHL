@@ -1,0 +1,12 @@
+C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\bin\base.exe --size 1920x1080 --measure 10 --settle-at-most 2 --log C:\Users\bernkastel\AppData\Local\Temp\claude\s\501426296417\scratchpad\perf\logs\ab1\squares.alone-base-r1.tsv C:/git/rust/hutton32-gpu\research\hutton32-computer\misc\squares.rle --panels none
+squares.rle (1920x1080 px, 2 pixels a cell)	frames 4890	fps 488.9	median 2.059 ms	p99 4.235 ms	worst 5.672 ms	over 3 ms 3.72 %	generations/s 3.564e5	holder shared-tile kernel	frame thread's work median 0.512 ms, p99 1.031 ms	over 20 ms 0	longest still 9.205 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 2.0 s	warm-up's longest gap 149.176 ms	warm-up's longest still 149.176 ms	idle 0.0 %	fps while drawing 488.9	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 99, with a cause 99 (83 the engine's own steps, 15 the display's wait, 1 a conversion between engines)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 1920x1080 px at 1, a frame every 2.000 ms
+ghl-ui: the window has the focus
+ghl-ui: the surface took its configuration at try 8 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the surface took its configuration at try 16 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+sections (median/p99/longest ms): lock 0.024/0.097/0.272 upload 0.081/0.295/1.281 compute 0.005/0.011/0.251 draw 0.074/0.203/0.507 submit 0.287/0.664/1.562 after 0.003/0.015/0.305 poll 0.002/0.151/0.552 lock's wait 0.000/0.000/0.001 texture's wait 1.309/3.327/4.441; on the GPU (median/p99 ms): gather 0.011/0.124 light 0.033/0.174 egui 0.037/0.038 last 0.031/0.032
+the longest gap, 5.672 ms, 8.459 s into the measured stretch: before its work 0.005, lock 0.027 (its wait 0.000), upload 0.089, compute 0.005, draw 0.164, texture's wait 3.507, submit 1.562, after 0.004, poll 0.033, the rest 0.275
+ghl-ui: the window lost the focus
+
+process CPU 26.797 s over 13.023 s wall

@@ -171,6 +171,52 @@ fn a_cell_that_changed_since_the_generation_before_flashes_and_falls_back_in_a_t
   assert_eq!(level(0.2, &mut a), 3.0, "back to its light after the fall");
 }
 
+/// spec: vis.live
+#[test]
+fn a_visuals_body_is_made_again_at_once_for_new_data_and_kept_while_nothing_it_shows_changes() {
+  use common::e2e::*;
+  use ghl_ui::compose::gpu::{Resources, FLASH_STEP};
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  open(&mut a, VisId::Word);
+  word_data(&mut a, 544, 300, 1);
+  let (mut h, rs) = harness(a);
+  h.run_steps(2);
+  prepare(&mut h, &rs);
+  let at = h.state().app.visuals.got[&Fetch::Word].at;
+  let fall = live_of(&mut h).vis_light.fall;
+  // the program's drawing given the frame at `t`, `change` done to the visual's data first: when
+  // it last made the visual's body
+  let mut made = |t: f64, change: &dyn Fn(&mut ghl_ui::app::visuals::Got)| {
+    let mut live = live_of(&mut h);
+    for d in live.visuals.iter_mut().filter(|d| d.id == VisId::Word) {
+      change(d.got.as_mut().expect("the word's data"));
+    }
+    let scale = h.state().app.scale;
+    let mut r = rs.renderer.write();
+    let res = r.callback_resources.get_mut::<Resources>().expect("the program's drawing");
+    res.visuals(&rs.device, &rs.queue, &live, scale, t, &|| 0.0);
+    res.visual_made(VisId::Word)
+  };
+  let same = |_: &mut ghl_ui::app::visuals::Got| {};
+  // (the first: made, whatever the last frame was)
+  made(at - 10.0, &|g| g.generation += 1);
+  // while what changed in its data still flashes: made a frame of 120 Hz at a time, kept between
+  let t0 = at + 0.001;
+  assert_eq!(made(t0, &same), Some(t0), "made: what changed flashes from its data's coming");
+  assert_eq!(made(t0 + FLASH_STEP / 2.0, &same), Some(t0), "kept within a frame of 120 Hz");
+  let t1 = t0 + FLASH_STEP + 0.001;
+  assert_eq!(made(t1, &same), Some(t1), "made again a frame of 120 Hz later");
+  // the flash fallen back: made once more, as it stays, and then kept
+  let t2 = at + fall + 0.01;
+  assert_eq!(made(t2, &same), Some(t2), "made as the flash leaves it");
+  assert_eq!(made(t2 + 5.0, &same), Some(t2), "kept while nothing it shows changes");
+  // what fetching took is its foot's alone: the body kept
+  assert_eq!(made(t2 + 5.1, &|g| g.took *= 3.0), Some(t2), "a new cost in the foot keeps the body");
+  // new data: made at once, within a frame of the last
+  let t3 = t2 + 5.1 + FLASH_STEP / 4.0;
+  assert_eq!(made(t3, &|g| g.generation += 1), Some(t3), "new data made at once");
+}
+
 /// A visual at each of its four steps at the drawings' scene, a snapshot a step (compared with its
 /// drawing, `ui/mock/vis/ITEM.html`, crop by crop): the first three at their sizes at 620, 120,
 /// the fourth maximized; the view away from the pattern, as the drawings' page has nothing under
