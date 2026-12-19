@@ -15,6 +15,9 @@ use crate::layout::STRIP;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum PanelId {
   Readout,
+  /// the speed asked and had as one round gauge, with who held the state over the last minute
+  /// (`probe.dial`)
+  Dial,
   Drawer,
   /// every frame's time, and why a late one was late (`probe.frames`, `probe.cause`)
   Frames,
@@ -32,7 +35,7 @@ pub enum PanelId {
 
 impl PanelId {
   /// The panels that are not visuals.
-  pub const ALL: [PanelId; 7] = [PanelId::Readout, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
+  pub const ALL: [PanelId; 8] = [PanelId::Readout, PanelId::Dial, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
 
   /// Every panel: those that are not visuals, then the visuals in their drawings' order.
   pub fn all() -> impl Iterator<Item = PanelId> {
@@ -42,6 +45,7 @@ impl PanelId {
   pub fn name(self) -> &'static str {
     match self {
       PanelId::Readout => "Readout",
+      PanelId::Dial => "Dial",
       PanelId::Drawer => "Patterns",
       PanelId::Frames => "Frames",
       PanelId::Engines => "Engines",
@@ -53,7 +57,7 @@ impl PanelId {
   }
   pub fn icon(self) -> &'static str {
     match self {
-      PanelId::Readout => "gauge",
+      PanelId::Readout | PanelId::Dial => "gauge",
       PanelId::Drawer => "library",
       PanelId::Frames => "activity",
       PanelId::Engines => "cpu",
@@ -76,6 +80,8 @@ impl PanelId {
     // then the run so far under those)
     const READOUT: [Vec2; 3] = [vec2(280.0, 123.0), vec2(320.0, 224.0), vec2(460.0, 336.0)];
     const DRAWER: [Vec2; 3] = [vec2(200.0, 140.0), vec2(280.0, 240.0), vec2(560.0, 420.0)];
+    // (the dial without its names, its engine, its first run and its inner ring; then as drawn)
+    const DIAL: [Vec2; 2] = [vec2(200.0, 200.0), vec2(320.0, 320.0)];
     // (the instruments' steps as the main window's drawing has them at its own sizes: Frames 256 ×
     // 190, Under the cursor 220 × 210, the console 296 × 164)
     const FRAMES: [Vec2; 3] = [vec2(256.0, 90.0), vec2(256.0, 190.0), vec2(560.0, 400.0)];
@@ -87,6 +93,7 @@ impl PanelId {
     const LOG: [Vec2; 3] = [vec2(300.0, 80.0), vec2(420.0, 200.0), vec2(720.0, 420.0)];
     match self {
       PanelId::Readout => &READOUT,
+      PanelId::Dial => &DIAL,
       PanelId::Drawer => &DRAWER,
       PanelId::Frames => &FRAMES,
       PanelId::Engines => &ENGINES,
@@ -122,6 +129,7 @@ impl PanelId {
     match self {
       // (its plate, and the pattern's lines under it)
       PanelId::Readout => r(24.0, 68.0, 364.0, 224.0),
+      PanelId::Dial => r(420.0, 58.0, 320.0, 320.0),
       PanelId::Drawer => r(0.0, 315.0, 288.0, 529.0),
       PanelId::Frames => r(2304.0, 68.0, 256.0, 190.0),
       PanelId::Engines => r(2305.0, 432.0, 255.0, 114.0),
@@ -153,13 +161,15 @@ impl PanelId {
     }
   }
   /// Whether it is on the board as shipped, or closed to its lamp: open, the panels the main
-  /// window's drawing has (the readout, the drawer, Tiles, Frames, the engines, Under the cursor,
-  /// Selection, the network, Strips and the console); the rest are opened by their keys and lamps.
+  /// window's drawing has (the readout, the dial, the drawer, Tiles, Frames, the engines, Under the
+  /// cursor, Selection, the network, Strips and the console); the rest are opened by their keys and
+  /// lamps.
   pub fn shipped_open(self) -> bool {
     use crate::vis::VisId;
     matches!(
       self,
       PanelId::Readout
+        | PanelId::Dial
         | PanelId::Drawer
         | PanelId::Frames
         | PanelId::Engines

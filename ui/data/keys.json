@@ -661,6 +661,15 @@
   "icon": "activity"
  },
  {
+  "action": "probe.dial",
+  "label": "The dial of speed",
+  "key": "Ctrl+I",
+  "where": "anywhere but a text field",
+  "group": "Instruments",
+  "item": "probe.dial",
+  "icon": "gauge"
+ },
+ {
   "action": "probe.race",
   "label": "Race the engines now",
   "key": "X",

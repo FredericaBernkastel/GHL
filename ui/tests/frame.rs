@@ -32,6 +32,7 @@ fn the_default_preset_at_generation_zero_paused_and_fitted_within_a_second() {
   use ghl_ui::vis::VisId;
   let drawn = [
     PanelId::Readout,
+    PanelId::Dial,
     PanelId::Drawer,
     PanelId::Frames,
     PanelId::Engines,
@@ -59,7 +60,7 @@ fn the_default_preset_at_generation_zero_paused_and_fitted_within_a_second() {
 fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_its_order_and_detail() {
   use ghl_ui::board::{Place, AS_DRAWN};
   let drawn: Vec<(PanelId, egui::Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
-  assert_eq!(drawn.len(), 10, "guard: the drawing's ten panels");
+  assert_eq!(drawn.len(), 11, "guard: the drawing's eleven panels");
   let at = |w: f32, h: f32| -> Vec<(egui::Rect, usize)> {
     let app = app_shipped(w, h);
     drawn.iter().map(|&(id, _)| app.layout.panel(id).map(|p| (p.rect, p.step)).expect("open")).collect()

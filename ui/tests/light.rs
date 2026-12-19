@@ -426,7 +426,7 @@ fn without_hdr_a_lit_thing_is_white_or_its_own_colour_and_a_picture_is_in_standa
     open: Some(scratch("sdr-glider.rle", GLIDER.as_bytes())),
     size: egui::vec2(320.0, 180.0),
     engines: ghl::Config::cpu(),
-    settings: settings(),
+    settings: on_black(),
     ..Default::default()
   });
   assert!(!app.levels().hdr && !app.levels().afterglow, "a display without HDR: no light added");
@@ -593,13 +593,230 @@ fn the_settings_windows_light_page_has_every_level_and_switch() {
   h.state_mut().app.settings_at(Section::Light);
   common::e2e::snapshot(&mut h, &rs, "settings_light");
   assert_eq!(h.state().app.settings.light, ghl_ui::settings::LightSettings::default(), "drawing the page changes no setting");
-  for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Glow", "Sparks", "Keep large areas from flashing", "Test card"] {
+  for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Glow", "Halo", "Ground", "Sparks", "Keep large areas from flashing", "Test card"] {
     assert!(common::e2e::has(&h, name), "{name} on the page");
   }
   // the keys walk it: down to paper white, a step right raises it
   press(&mut h.state_mut().app, Key::Down);
   press(&mut h.state_mut().app, Key::Right);
   assert_eq!(h.state().app.paper(), 300.0);
+}
+
+/// The kit's ground (`.k-ground`) at the device pixel `(x, y)` of a window `w` × `h` pixels, as
+/// sRGB values: `radial-gradient(ellipse 80% 78% at 50% 42%, #041A2A 0%, #020C14 55%, #000 100%)`.
+fn ground_at(x: u32, y: u32, w: f32, h: f32) -> [f32; 3] {
+  let (qx, qy) = (x as f32 + 0.5, y as f32 + 0.5);
+  let t = (((qx - 0.5 * w) / (0.8 * w)).powi(2) + ((qy - 0.42 * h) / (0.78 * h)).powi(2)).sqrt();
+  let mix = |a: [f32; 3], b: [f32; 3], k: f32| [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  let (c0, c1, c2) = ([4.0, 26.0, 42.0], [2.0, 12.0, 20.0], [0.0, 0.0, 0.0]);
+  if t < 0.55 {
+    mix(c0, c1, t / 0.55)
+  } else {
+    mix(c1, c2, ((t - 0.55) / 0.45).clamp(0.0, 1.0))
+  }
+}
+
+/// spec: light.ground
+#[test]
+fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_first_state_black() {
+  use common::e2e::*;
+  use ghl_ui::{
+    app::{pages::Value, PanelCmd},
+    layout::{PanelId, Shown},
+  };
+  // the ground's own pixels: from four pixels a cell the lattice lies on the cells' first pixels
+  // (`scale.grid`)
+  let mut a = app();
+  a.settings.scale.grid = false;
+  let (mut h, rs) = harness(a);
+  h.run_steps(4);
+  let shot = |h: &mut egui_kittest::Harness<'static, World>| {
+    prepare(h, &rs);
+    h.render().expect("a render")
+  };
+  let on = shot(&mut h);
+  assert!(h.state().app.settings.light.ground, "on as shipped");
+  // places of the universe whose cell is empty, away from the strip, the rulers and every panel
+  // (and the halo around them)
+  let (wf, hf) = h.state().app.viewport_px();
+  let (w, hh) = (wf as u32, hf as u32);
+  let app = &h.state().app;
+  let panels: Vec<egui::Rect> = app.layout.panels.iter().filter(|p| p.shown.on_screen()).map(|p| p.rect.expand(30.0)).collect();
+  let mut places = Vec::new();
+  for gy in 0..24 {
+    for gx in 0..40 {
+      let (x, y) = (40 + gx * (w - 80) / 40, 74 + gy * (hh - 100) / 24);
+      if panels.iter().any(|r| r.contains(egui::pos2(x as f32, y as f32))) {
+        continue;
+      }
+      let (cx, cy) = app.view.cell_at(wf, hf, x as f64 + 0.5, y as f64 + 0.5);
+      let st: Vec<u8> = app.session.with(move |u| {
+        let mut st = vec![0u8; 9];
+        u.read_region(ghl::Rect { x: cx - 1, y: cy - 1, w: 3, h: 3 }, &mut st);
+        st
+      });
+      if st.iter().all(|&s| s == 0) {
+        places.push((x, y));
+      }
+    }
+  }
+  assert!(places.len() >= 40, "guard: places of empty universe to read: {}", places.len());
+  let mut blue = 0.0f32;
+  for &(x, y) in &places {
+    let want = ground_at(x, y, w as f32, hh as f32);
+    let got = on.get_pixel(x, y).0;
+    // (within a level and a half: the dither's half a level, and the rounding's)
+    for k in 0..3 {
+      assert!((got[k] as f32 - want[k]).abs() <= 1.5, "at {x}, {y}: the ground {want:?}, drawn {got:?}");
+    }
+    blue = blue.max(got[2] as f32);
+  }
+  assert!(blue >= 20.0, "guard: places where the ramp is well above black, its deepest blue {blue}");
+  // switched off on the Light page: pure black there at the next frame
+  let i = h.state().app.page(Section::Light).iter().position(|s| s.name == "Ground").expect("the ground's switch on the Light page");
+  h.state_mut().app.set(Section::Light, i, Value::Bool(false));
+  assert!(!h.state().app.settings.light.ground, "the switch sets it");
+  h.run_steps(2);
+  let off = shot(&mut h);
+  for &(x, y) in &places {
+    assert_eq!(off.get_pixel(x, y).0, [0, 0, 0, 255], "at {x}, {y}: black with the ground off");
+  }
+  // on again, the tile under the cursor enlarged in its panel (maximized, so that it has room for
+  // the picture): its empty cells black, the ground being the universe's alone
+  h.state_mut().app.set(Section::Light, i, Value::Bool(true));
+  let b = h.state().app.session.with(|u| u.bounding_box()).expect("cells");
+  {
+    let a = &mut h.state_mut().app;
+    a.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
+    a.apply(Command::Panel(PanelCmd::Button(PanelId::Probe, "max")));
+    a.cursor = Some((b.x + b.w as i64 / 2, b.y + b.h as i64 / 2));
+  }
+  // the probe reads its tile off the engine in the background: its picture once it is there
+  for _ in 0..1000 {
+    if h.state().app.probe.tile.is_some() {
+      break;
+    }
+    h.run_steps(1);
+    std::thread::sleep(std::time::Duration::from_millis(10));
+  }
+  h.run_steps(4);
+  let with_tile = shot(&mut h);
+  let probe = h.state().app.layout.panel(PanelId::Probe).filter(|p| p.shown == Shown::Max).map(|p| p.rect).expect("the probe maximized");
+  assert!(h.state().app.scene().tile.is_some_and(|t| t.cells.contains(&0)), "guard: the tile has empty cells");
+  let black = (probe.min.y as u32..probe.max.y as u32)
+    .flat_map(|y| (probe.min.x as u32..probe.max.x as u32).map(move |x| (x, y)))
+    .filter(|&(x, y)| with_tile.get_pixel(x, y).0 == [0, 0, 0, 255])
+    .count();
+  assert!(black >= 200, "the tile's empty cells are black in its picture: {black} black pixels in the panel");
+}
+
+/// spec: light.halo
+#[test]
+fn the_chrome_has_a_halo_of_the_holo_blue_and_the_settings_turn_it_off() {
+  use common::e2e::*;
+  use ghl_ui::app::{pages::Value, scene::Slot};
+  let (mut h, rs) = harness(app_sized(1920.0, 1080.0));
+  h.run_steps(4);
+  let shot = |h: &mut egui_kittest::Harness<'static, World>| {
+    prepare(h, &rs);
+    h.render().expect("a render")
+  };
+  let on = shot(&mut h);
+  assert!(h.state().app.settings.light.halo, "on as shipped");
+  // switched off on the Light page
+  let i = h.state().app.page(Section::Light).iter().position(|s| s.name == "Halo").expect("the halo's switch on the Light page");
+  assert!(matches!(h.state().app.page(Section::Light)[i].field, Field::Switch(true)));
+  h.state_mut().app.set(Section::Light, i, Value::Bool(false));
+  assert!(!h.state().app.settings.light.halo, "the switch sets it");
+  h.run_steps(2);
+  let off = shot(&mut h);
+  let px = |img: &image::RgbaImage, x: f32, y: f32| img.get_pixel(x as u32, y as u32).0.map(|c| c as i32);
+  // beside the readout's generation, in the gap a figure's width wide after its last: lit by the
+  // halo in the holo blue (blue over red), and dark without it
+  let g = h.state().out_slots.iter().find(|s| s.slot == Slot::Generation).map(|s| s.rect).expect("the generation's slot");
+  let row = g.center().y;
+  let lit: Vec<(f32, [i32; 4], [i32; 4])> = (0..60).map(|k| g.min.x + k as f32).map(|x| (x, px(&on, x, row), px(&off, x, row))).filter(|(_, a, b)| a != b).collect();
+  assert!(!lit.is_empty(), "the halo lights what is around the generation's figures");
+  for (x, a, b) in &lit {
+    let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    assert!(d[2] > 0 && d[2] >= d[0], "at {x}: the holo blue added, not white: {a:?} over {b:?}");
+  }
+  // the whole: what the halo adds is near the chrome alone, and with it off nothing is added
+  let changed = on.pixels().zip(off.pixels()).filter(|(a, b)| a != b).count();
+  assert!(changed > 1000, "the chrome all around has its halo: {changed} pixels");
+  let size = h.state().app.size;
+  let far = |x: f32, y: f32| h.state().app.layout.panels.iter().filter(|p| p.shown != ghl_ui::layout::Shown::Closed).all(|p| !p.rect.expand(16.0).contains(egui::pos2(x, y)));
+  let (cx, cy) = (size.x * 0.6, size.y * 0.6);
+  assert!(far(cx, cy), "guard: a place of the universe away from every panel");
+  assert_eq!(px(&on, cx, cy), px(&off, cx, cy), "the universe away from the chrome as it is");
+}
+
+/// spec: light.halo
+#[test]
+fn through_the_chrome_the_halo_in_linear_light_is_as_the_drawing_composites_it_on_srgb_values() {
+  use egui::{
+    epaint::{Mesh, Primitive},
+    pos2, ClippedPrimitive, Color32, Rect,
+  };
+  use ghl_ui::compose::{
+    gpu::BackdropCallback,
+    theme::{self, Ink},
+  };
+  // the universe empty where the chrome lies (the block of cells in its middle), the display in
+  // HDR at an SDR white of 200 nits; over it, as the chrome: a square of the ground at 80 %, as the
+  // dial's disc is, and a float plate (its backdrop, and its fill as `kit::float_plate` draws it)
+  let mut app = hdr_app(&filled(4, 4), 320.0, 180.0);
+  at(&mut app, 8, 2, 2);
+  let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(320.0, 180.0));
+  let disc = Rect::from_min_max(pos2(20.0, 20.0), pos2(100.0, 100.0));
+  let plate = Rect::from_min_max(pos2(220.0, 116.0), pos2(310.0, 172.0));
+  let mesh = |r: Rect, c: Color32| {
+    let mut m = Mesh::default();
+    m.add_colored_rect(r, c);
+    ClippedPrimitive { clip_rect: full, primitive: Primitive::Mesh(m) }
+  };
+  let shapes = || {
+    let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
+    vec![
+      mesh(disc, theme::at(Ink::bg(), 0.8)),
+      ClippedPrimitive { clip_rect: plate, primitive: Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly })) },
+      mesh(plate, ghl_ui::compose::kit::plate_fill()),
+    ]
+  };
+  // on the kit's ground and on black: the same chrome on a target that keeps sRGB values, as the
+  // drawing composites, and on the window's, in linear light (1.0 = 80 nits)
+  for ground in [true, false] {
+    app.settings.light.ground = ground;
+    let mut srgb = Offscreen::new(&app, wgpu::TextureFormat::Rgba8Unorm);
+    let bare = srgb.paint_chrome(&mut app, Vec::new());
+    let drawn = srgb.paint_chrome(&mut app, shapes());
+    let mut f16 = Offscreen::new(&app, F16);
+    let lit = f16.paint_chrome(&mut app, shapes());
+    let paper = app.paper() / 80.0;
+    let enc = |l: f32| {
+      let l = (l / paper).max(0.0);
+      255.0 * if l <= 0.003_130_8 { 12.92 * l } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 }
+    };
+    // inside the square and the plate (deep, and two pixels in from an edge), and beside them (off
+    // the hatch past the universe's edge, every twelfth diagonal)
+    let at_px = [(61, 60), (22, 60), (25, 24), (16, 60), (62, 105), (265, 146), (222, 146), (216, 146), (265, 176)];
+    for (x, y) in at_px {
+      let under = if ground { ground_at(x, y, 320.0, 180.0) } else { [0.0; 3] };
+      let b = bare.at(x, y);
+      assert!((0..3).all(|k| (b[k] - under[k]).abs() <= 1.5), "guard: the universe is its ground at {x}, {y}: {b:?} against {under:?}");
+      let (got, want) = (lit.at(x, y), drawn.at(x, y));
+      for k in 0..3 {
+        assert!((enc(got[k]) - want[k]).abs() <= 2.0, "at {x}, {y} on the ground {ground}: {:.1} in linear light, {} as drawn ({got:?} against {want:?})", enc(got[k]), want[k]);
+      }
+    }
+    // and the halo is seen through the square as the drawing has it: the holo blue at 70 % of its
+    // cover over the ground, the square letting a fifth through
+    let (h, p) = (Ink::holo(), theme::at(Ink::bg(), 0.8));
+    let deep = drawn.at(61, 60);
+    let g = if ground { ground_at(61, 60, 320.0, 180.0)[2] } else { 0.0 };
+    let want = p.b() as f32 + 0.2 * (0.7 * 0.8 * h.b() as f32 + (1.0 - 0.7 * 0.8) * g);
+    assert!((deep[2] - want).abs() <= 2.0, "blue under the square {} against {want:.1} on the ground {ground}", deep[2]);
+  }
 }
 
 /// spec: light.card
@@ -683,7 +900,7 @@ fn a_lamp_that_is_on_stands_at_the_top_of_the_displays_range() {
   }
   assert!(pic.nits(250, 28) < 1.0, "and nothing beside it");
   // on a display without HDR: the colour two fifths of the way to white, at paper white
-  let mut app = App::new(ghl_ui::app::AppConfig { open: Some(scratch("sdr-lamp.rle", GLIDER.as_bytes())), size: egui::vec2(320.0, 180.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  let mut app = App::new(ghl_ui::app::AppConfig { open: Some(scratch("sdr-lamp.rle", GLIDER.as_bytes())), size: egui::vec2(320.0, 180.0), engines: ghl::Config::cpu(), settings: on_black(), ..Default::default() });
   assert!(!app.levels().hdr, "guard: no HDR");
   at(&mut app, 8, 1, 1);
   app.tick(1.0);

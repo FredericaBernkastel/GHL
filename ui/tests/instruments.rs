@@ -863,6 +863,8 @@ fn the_instruments_and_overlays_as_drawn() {
   let at = a.session.with(|u| u.bounding_box()).map(|b| (b.x + 40, b.y + 40)).unwrap();
   a.cursor = Some(at);
   wait(&mut a, Duration::from_secs(10), |a, f| f.layers.len() >= 3 && a.probe.node.is_some()).expect("the layers and the readings");
+  // the drawer's rules, read from the files' headers: the picture is the same from run to run
+  wait(&mut a, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the library's headers");
   let (mut h, rs) = harness(a);
   snapshot(&mut h, &rs, "instruments_1920x1080");
 }

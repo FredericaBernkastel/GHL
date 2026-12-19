@@ -30,6 +30,10 @@ fn far(x: i64, y: i64) -> (H, egui_wgpu::RenderState) {
       p.shown = Shown::Closed;
     }
   }
+  // the marks' own pixels, without the chrome's halo around them (`light.halo`), on black
+  // (`light.ground`)
+  settings.light.halo = false;
+  settings.light.ground = false;
   let app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: Config::cpu(), settings, ..Default::default() });
   let (mut h, rs) = harness(app);
   h.state_mut().app.apply(Command::value("view.goto", &format!("{x},{y}")));
@@ -208,6 +212,9 @@ fn runs(hits: impl Iterator<Item = (i64, bool)>) -> Vec<f64> {
 #[test]
 fn the_rulers_number_the_cells_along_the_top_and_the_left_edge_and_go_with_them() {
   let (mut h, rs) = far(4096, 4096);
+  // the ticks' own pixels: from four pixels a cell the lattice runs under the rulers, its heavy
+  // lines as blue as a tick (`scale.grid`)
+  h.state_mut().app.settings.scale.grid = false;
   ch(&mut h.state_mut().app, 'c');
   let s = h.state().app.scale as f64;
   let check = |h: &H, img: &image::RgbaImage| -> (f64, f64) {

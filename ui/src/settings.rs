@@ -53,6 +53,20 @@ impl Default for ReadoutSettings {
   }
 }
 
+/// The dial's settings (the settings' Panels › Dial).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DialSettings {
+  /// the needle lit by the glow's light, where the display has the light
+  pub needle_glows: bool,
+}
+
+impl Default for DialSettings {
+  fn default() -> Self {
+    DialSettings { needle_glows: true }
+  }
+}
+
 /// The drawer's settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DrawerSettings {
@@ -81,6 +95,12 @@ pub struct LightSettings {
   /// the instruments' glow, none (0) to the reference's 3.4
   pub glow: f32,
   pub sparks: bool,
+  /// the chrome's halo: a soft light of the holo blue around it, as the main window's drawing has
+  /// it (`.k-glow`)
+  pub halo: bool,
+  /// the universe's ground: empty cells and the space past the pattern on the kit's ramp of deep
+  /// navy, as the drawings have it (`.k-ground`); off, pure black
+  pub ground: bool,
   /// keep large areas from flashing
   pub flash_guard: bool,
   /// by rule, the states a change into which does not glow
@@ -89,7 +109,20 @@ pub struct LightSettings {
 
 impl Default for LightSettings {
   fn default() -> Self {
-    LightSettings { hdr: true, paper: None, peak: None, mean: 250.0, afterglow: true, fall: 0.1, glow: 1.0, sparks: false, flash_guard: true, dark_states: BTreeMap::new() }
+    LightSettings {
+      hdr: true,
+      paper: None,
+      peak: None,
+      mean: 250.0,
+      afterglow: true,
+      fall: 0.1,
+      glow: 1.0,
+      sparks: false,
+      halo: true,
+      ground: true,
+      flash_guard: true,
+      dark_states: BTreeMap::new(),
+    }
   }
 }
 
@@ -97,7 +130,7 @@ impl Default for LightSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScaleSettings {
-  /// the lattice between cells from eight pixels a cell
+  /// the lattice between cells from four pixels a cell
   pub grid: bool,
   /// each state's icon from sixteen pixels a cell, where the rule has icons
   pub icons: bool,
@@ -251,6 +284,7 @@ pub struct Settings {
   pub last_folder: Option<PathBuf>,
   pub pointer_off: bool,
   pub readout: ReadoutSettings,
+  pub dial: DialSettings,
   pub drawer: DrawerSettings,
   /// the folders of the drawer that are open
   pub open_folders: Vec<PathBuf>,
@@ -290,6 +324,7 @@ impl Default for Settings {
       last_folder: None,
       pointer_off: false,
       readout: ReadoutSettings::default(),
+      dial: DialSettings::default(),
       drawer: DrawerSettings { rules: true, folders: patterns },
       open_folders: Vec::new(),
       window: None,

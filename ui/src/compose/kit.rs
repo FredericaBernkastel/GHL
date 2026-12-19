@@ -24,14 +24,19 @@ pub fn float_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar_right: 
   let poly =
     vec![pos2(r.min.x + tl, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, r.max.y - br), pos2(r.max.x - br, r.max.y), pos2(r.min.x, r.max.y), pos2(r.min.x, r.min.y + tl)];
   p.add(egui_wgpu::Callback::new_paint_callback(r, super::gpu::BackdropCallback { poly: poly.clone() }));
-  p.add(Shape::convex_polygon(poly.clone(), theme::at(Ink::bg(), 0.82), Stroke::NONE));
-  p.add(Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength("--k-s2")), Stroke::NONE));
+  p.add(Shape::convex_polygon(poly, plate_fill(), Stroke::NONE));
   if bar_right {
     // the bar follows the cut: its lower end is the corner's slope
     let x0 = r.max.x - BAR;
     let bottom = |x: f32| if br > 0.0 { r.max.y - (x - (r.max.x - br)).max(0.0) } else { r.max.y };
     p.add(Shape::convex_polygon(vec![pos2(x0, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, bottom(r.max.x)), pos2(x0, bottom(x0))], Ink::chrome2(), Stroke::NONE));
   }
+}
+
+/// A float plate's fill: the chrome at a tenth over the ground at 82 %, composited once as the
+/// drawing composites them, and drawn as one colour (`theme::over`).
+pub fn plate_fill() -> Color32 {
+  theme::over(theme::at(Ink::chrome(), theme::strength("--k-s2")), theme::at(Ink::bg(), 0.82))
 }
 
 /// A readout's box (`.k-readout`): the chrome at a twentieth, a square of two pixels of the second

@@ -97,6 +97,9 @@ impl App {
       "run.rewind" => {
         self.long = None;
         self.session.rewind();
+        if self.rewinds == 0 && self.last_rate > 0.0 {
+          self.first_rate = Some(self.last_rate);
+        }
         self.rewinds += 1;
         self.clear_work();
         true

@@ -5,7 +5,7 @@
 use egui::{vec2, Rect};
 use ghl_ui::{
   keys::Keymap,
-  layout::{layout, menus_width, Board, Overlap, Shown, BACKGROUND_W, FIELD_W, FILE_W, MENU_BUTTON_W, MIN_H, NAME_W, STRIP, TOOL_GAP, TOOL_KINDS, TOOL_W, WINDOW_BUTTONS_W},
+  layout::{layout, menus_width, tools_width, Board, Overlap, Shown, BACKGROUND_W, FIELD_W, FILE_W, MENU_BUTTON_W, MIN_H, NAME_W, RIGHT_W, STRIP, STRIP_GAP, TOOL_KINDS},
 };
 
 #[test]
@@ -30,11 +30,22 @@ fn none_is_cut_panels_that_give_way_never_overlap_and_the_viewport_is_centred() 
           }
         }
         assert_eq!(l.viewport().center(), window.center(), "the viewport's centre is the centre of its rectangle");
-        // the strip holds what it shows
-        let tools: f32 = TOOL_KINDS[..l.strip.tool_kinds].iter().map(|t| t.1.len() as f32 * TOOL_W + TOOL_GAP).sum();
-        let menus = if l.strip.menu_button { MENU_BUTTON_W } else { menus_width(&names) };
-        let need = NAME_W + menus + tools + FIELD_W + WINDOW_BUTTONS_W + if l.strip.file_name { FILE_W } else { 0.0 } + if l.strip.background { BACKGROUND_W } else { 0.0 };
-        assert!(need <= w as f32 + 0.5, "the strip's parts fit at {w}: {need}");
+        // the strip holds what it shows, none over another: the menus, the tools between them and
+        // the field, the field, the file's name and Windows' buttons
+        let menus_end = NAME_W + if l.strip.menu_button { MENU_BUTTON_W } else { menus_width(&names) };
+        let s = &l.strip;
+        if s.tool_kinds > 0 {
+          assert!(s.tools_x >= menus_end + STRIP_GAP - 0.01, "the tools after the menus at {w}: {}", s.tools_x);
+          assert!(s.tools_x + tools_width(s.tool_kinds) <= l.field.min.x - STRIP_GAP + 0.01, "the tools before the field at {w}");
+        }
+        assert!(l.field.min.x >= menus_end - 0.01, "the field after the menus at {w}: {:?}", l.field);
+        assert_eq!(l.field.width(), FIELD_W);
+        let right = l.field.max.x + if s.file_name { FILE_W } else { 0.0 } + RIGHT_W;
+        assert!(right <= w as f32 + 0.5, "the field, the name and Windows' buttons fit at {w}: {right}");
+        if s.background {
+          let end = if s.tool_kinds > 0 { s.tools_x + tools_width(s.tool_kinds) } else { menus_end };
+          assert!(l.field.min.x - 20.0 - BACKGROUND_W >= end, "room for the background's line at {w}");
+        }
         assert!(l.free.width() > 0.0 && l.free.height() > 0.0);
       }
     }
@@ -46,8 +57,26 @@ fn under_1920_the_switches_leave_first_and_under_1280_one_menu_button() {
   let k = Keymap::default();
   let names: Vec<&str> = k.menus().iter().map(|m| m.0).collect();
   let b = Board::default();
-  assert_eq!(layout(vec2(2560.0, 1440.0), 1.0, &b, &names, Overlap::Overlap).strip.tool_kinds, 4);
+  // as drawn: every tool in the middle of the strip (the first at 893.5, `.barw`), the file's name
+  let l = layout(vec2(2560.0, 1440.0), 1.0, &b, &names, Overlap::Overlap);
+  assert_eq!(l.strip.tool_kinds, 4);
+  assert_eq!(l.strip.tools_x, (2560.0 - tools_width(4)) / 2.0);
+  assert_eq!(l.strip.tools_x, 893.5, "where the drawing has the first tool");
+  assert!(l.strip.file_name);
+  // the file's name leaves first; then the switches, then the others, the run's last
+  let l = layout(vec2(1920.0, 1080.0), 1.0, &b, &names, Overlap::Overlap);
+  assert!(l.strip.tool_kinds == 4 && !l.strip.file_name, "at 1920 every tool, and not the name");
+  // (under 1280 the menus fold into one button, and the tools have their room again)
+  for widths in [1280..1920, 640..1280] {
+    let mut last = 4;
+    for w in widths.rev().step_by(8) {
+      let k = layout(vec2(w as f32, 1000.0), 1.0, &b, &names, Overlap::Overlap).strip.tool_kinds;
+      assert!(k <= last, "a kind that left at a width stays away narrower: {k} at {w}");
+      last = k;
+    }
+  }
   assert!(layout(vec2(1700.0, 1000.0), 1.0, &b, &names, Overlap::Overlap).strip.tool_kinds < 4, "a kind has left");
+  assert_eq!(TOOL_KINDS[3].0, "switches", "the kind that leaves first");
   assert!(!layout(vec2(1300.0, 800.0), 1.0, &b, &names, Overlap::Overlap).strip.menu_button);
   assert!(layout(vec2(1200.0, 800.0), 1.0, &b, &names, Overlap::Overlap).strip.menu_button);
 }

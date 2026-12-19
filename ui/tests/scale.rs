@@ -10,9 +10,9 @@ use ghl_ui::app::{App, AppConfig, Command, PointerCmd, Scale, ViewState};
 const F16: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// An app of `w × h` points with a pattern of its own, on the host's engines, without HDR: paper
-/// white is 1.0 in the target.
+/// white is 1.0 in the target. On black (`light.ground`): a pixel read is its cells' light alone.
 fn sized(path: std::path::PathBuf, w: f32, h: f32) -> App {
-  App::new(AppConfig { open: Some(path), size: vec2(w, h), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() })
+  App::new(AppConfig { open: Some(path), size: vec2(w, h), engines: ghl::Config::cpu(), settings: on_black(), ..Default::default() })
 }
 
 fn view(app: &mut App, scale: Scale, cx: i64, cy: i64) {
@@ -179,7 +179,7 @@ fn past_a_pixel_a_cell_cells_are_sharp_squares_of_whole_pixels() {
 
 /// spec: scale.grid
 #[test]
-fn from_eight_pixels_a_cell_the_lattice_lies_between_cells_heavier_every_ten() {
+fn from_four_pixels_a_cell_the_lattice_lies_between_cells_heavier_every_ten() {
   let rows: String = (0..30).map(|_| "30o$").collect();
   let mut app = sized(scratch("grid-block.rle", format!("x = 30, y = 30, rule = B3/S23\n{rows}!\n").as_bytes()), 320.0, 180.0);
   view(&mut app, Scale::Px(10), 15, 15);
@@ -196,17 +196,27 @@ fn from_eight_pixels_a_cell_the_lattice_lies_between_cells_heavier_every_ten() {
   let heavy = pic.at(first(10), y)[1];
   assert!(light < 1.0 && light > 0.5, "a line, and no pixel of the cell lost to it: {light}");
   assert!(heavy < light && heavy > 0.5, "heavier every ten cells: {heavy}");
-  // switched off, and under eight pixels a cell, there is none
+  // switched off, there is none
   app.settings.scale.grid = false;
   let pic = off.render(&mut app);
   assert_eq!(pic.at(first(13), y)[1], 1.0);
   app.settings.scale.grid = true;
-  view(&mut app, Scale::Px(7), 15, 15);
-  let pic = off.render(&mut app);
-  let p = app.view.placed(pw, ph);
-  let x7 = (p.px0 + (13 - p.view.x) as f64 * 7.0) as u32;
-  let y7 = (p.py0 + (13 - p.view.y) as f64 * 7.0) as u32 + 3;
-  assert_eq!(pic.at(x7, y7)[1], 1.0, "no lattice at seven pixels a cell");
+  // from four pixels a cell, where Golly draws its grid, a line on the cell's first column; at
+  // three, none
+  for (n, drawn) in [(4u32, true), (3, false)] {
+    view(&mut app, Scale::Px(n), 15, 15);
+    let pic = off.render(&mut app);
+    let p = app.view.placed(pw, ph);
+    let x = (p.px0 + (13 - p.view.x) as f64 * n as f64).ceil() as u32;
+    let y = (p.py0 + (13 - p.view.y) as f64 * n as f64).ceil() as u32 + n / 2;
+    let g = pic.at(x, y)[1];
+    if drawn {
+      assert!(g < 1.0 && g > 0.5, "a line at {n} pixels a cell, and no pixel of the cell lost to it: {g}");
+      assert_eq!(pic.at(x + 1, y)[1], 1.0, "the cell's other pixels are its own at {n} pixels a cell");
+    } else {
+      assert_eq!(g, 1.0, "no lattice at {n} pixels a cell");
+    }
+  }
 }
 
 /// The rule's colours in linear light.
@@ -393,7 +403,7 @@ fn a_frame_of_several_generations_shows_each_cell_by_the_root_of_its_shares() {
     )),
     size: vec2(320.0, 180.0),
     engines: cfg,
-    settings: settings(),
+    settings: on_black(),
     ..Default::default()
   });
   app.settings.scale.grid = false;

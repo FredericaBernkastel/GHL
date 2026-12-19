@@ -32,6 +32,11 @@ pub struct Tool {
   pub key: Option<String>,
   pub on: Option<bool>,
   pub enabled: Result<(), String>,
+  /// its tip's second line (`keys.tip`): where a switch stands, the speed a speed's tool asks
+  /// now, why a tool cannot run; none for an action that is neither
+  pub status: Option<String>,
+  /// the tip says the rate had after its line, as the dial says it ([`Slot::TipRate`])
+  pub rate: bool,
 }
 
 /// A key on the keys panel.
@@ -94,6 +99,8 @@ pub struct Scene {
   pub title: String,
   pub menus: Vec<(String, Vec<MenuRow>)>,
   pub tools: Vec<Tool>,
+  /// the rate had as the scene was built: the room a tip gives the rate it says live
+  pub rate: f64,
   pub focus: Focus,
   pub readout: ReadoutWords,
   pub drawer: Vec<DrawerLine>,
@@ -145,6 +152,8 @@ pub struct Scene {
   pub rates: Vec<(f32, f32)>,
   /// the tile under the cursor as the probe last read it (the probe's picture)
   pub tile: Option<TileScene>,
+  /// what of the dial stands, where it is on the board
+  pub dial: Option<DialScene>,
 }
 
 /// The tile under the cursor as drawn (`probe.tile`): where it is, its 64 × 64 cells, their
@@ -199,13 +208,27 @@ pub enum Slot {
   Cost(u8),
   /// the swatch of the state under the cursor (`Dynamic::swatch`)
   Swatch,
+  /// the dial's moving parts: its band, needle and notch, its inner ring and the ring that turns
+  /// (`Dynamic::dial`)
+  Dial,
+  /// the dial's figure: the rate had in three significant digits
+  DialRate,
+  /// under the figure, its power of ten and its unit
+  DialPower,
+  /// under those, where the first run stood, from the second run on
+  DialFirst,
+  /// under the scale, the frames the display presented a second
+  DialFps,
+  /// in a speed's tool's tip, the rate had as the dial says it: `4.45 × 10^4 generations a second
+  /// had`
+  TipRate,
 }
 
 impl Slot {
   /// Whether its text follows from the frames presented: such a slot is drawn anew with the next
   /// frame, and is never itself a reason to draw one (it would be one at every frame).
   pub fn of_frames(self) -> bool {
-    matches!(self, Slot::FrameStat(_) | Slot::Strip)
+    matches!(self, Slot::FrameStat(_) | Slot::Strip | Slot::DialFps)
   }
 }
 
@@ -235,6 +258,89 @@ pub struct Dynamic {
   pub strip: Option<Strip>,
   /// the colour of the state under the cursor, sRGB, for its swatch
   pub swatch: Option<[u8; 3]>,
+  /// the dial's moving parts, where the dial is shown
+  pub dial: Option<DialDraw>,
+}
+
+/// The dial's scale (`probe.dial`): logarithmic over every speed a run can have, from the slowest
+/// rung of the ladder, a generation every 16 s, to 2^64 a second, past the end of the count
+/// (2^62) in a second; the powers of two at its two ends.
+pub const DIAL_SCALE: (i32, i32) = (crate::app::SLOWEST, 64);
+
+/// Where `rate` generations a second stands on the dial's scale: 0 at its start (and for no rate),
+/// 1 at its end.
+pub fn dial_share(rate: f64) -> f32 {
+  let (lo, hi) = (DIAL_SCALE.0 as f64, DIAL_SCALE.1 as f64);
+  // (no rate, or none to read: at the start)
+  if rate.is_nan() || rate <= 0.0 {
+    return 0.0;
+  }
+  ((rate.log2().clamp(lo, hi) - lo) / (hi - lo)) as f32
+}
+
+/// Where the dial draws a share of its scale: to a 2048th of it, a fifth of a pixel at the band's
+/// radius as drawn, so that a rate that wavers by a percent or so leaves the band and the needle
+/// where they are and asks for no frame.
+pub fn dial_drawn(share: f32) -> f32 {
+  (share * 2048.0).round() / 2048.0
+}
+
+/// A rate as the dial writes it: three significant digits, and its power of ten where that is
+/// not 0 (`4.45` and `Some(4)` for 44,491; `0` and none for no rate).
+pub fn dial_figure(rate: f64) -> (String, Option<i32>) {
+  if rate.is_nan() || rate <= 0.0 || rate.is_infinite() {
+    return ("0".into(), None);
+  }
+  let mut e = rate.log10().floor() as i32;
+  let mut digits = format!("{:.2}", rate / 10f64.powi(e));
+  // (9.996 is 10.00: one more power of ten)
+  if digits.starts_with("10") {
+    e += 1;
+    digits = format!("{:.2}", rate / 10f64.powi(e));
+  }
+  (digits, (e != 0).then_some(e))
+}
+
+/// The seconds the dial's inner ring holds, a mark each.
+pub const HELD_KEPT: usize = 60;
+
+/// Where the dial's ring that turns stands at the app's time `now`, in degrees clockwise: once
+/// round in 72 seconds (the kit's `--k-turn`), a step every 24th of a second, some half a pixel
+/// at its radius.
+pub fn dial_turn(now: f64) -> f32 {
+  ((now.max(0.0) * 24.0).floor() / 24.0 * 5.0).rem_euclid(360.0) as f32
+}
+
+/// The dial as the chrome draws what of it stands: its engine's name and colour, and the speed
+/// asked, where it is on the scale and in words (`probe.dial`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DialScene {
+  pub engine: String,
+  pub engine_colour: [u8; 3],
+  /// where on the scale the speed asked is ([`dial_share`]), at its end for as fast as the frames
+  /// allow; none for a speed by frames
+  pub asked: Option<f32>,
+  /// "asked: 2^6", "asked: max", "asked: 2^12 a frame"
+  pub asked_words: String,
+}
+
+/// The dial's moving parts as the renderer draws them (`Slot::Dial`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DialDraw {
+  /// where the rate had stands on the scale ([`dial_share`]): the band's end and the needle
+  pub had: f32,
+  /// where the first run stood, from the second run on: the notch
+  pub first: Option<f32>,
+  /// the band's colour, sRGB: the engine of the last stride's
+  pub engine: [u8; 3],
+  /// the inner ring's marks, a second each, the oldest first: the colour of the engine that held
+  /// the state in that second and whether it holds it now; none for a second before the pattern
+  /// was opened (no marks at the first step, where the ring is not drawn)
+  pub held: Vec<Option<([u8; 3], bool)>>,
+  /// where the ring that turns stands, in degrees clockwise
+  pub turn: f32,
+  /// the needle's light: the factor on its colour in linear light (1, paper white)
+  pub light: f32,
 }
 
 /// The cell cursor as the renderer draws it (ui/spec.html, the main window's drawing, its
@@ -302,7 +408,7 @@ impl Dynamic {
   /// follow from the frames presented (`Slot::of_frames`), the cursor, the lost line.
   pub fn differs(&self, other: &Dynamic) -> bool {
     let own = |d: &Dynamic| d.slots.iter().filter(|(s, _)| !s.of_frames()).cloned().collect::<Vec<_>>();
-    self.lost != other.lost || self.cursor != other.cursor || own(self) != own(other)
+    self.lost != other.lost || self.cursor != other.cursor || self.dial != other.dial || own(self) != own(other)
   }
 }
 
@@ -542,6 +648,7 @@ impl App {
       "light.sparks" => self.settings.light.sparks,
       "light.card" => self.card,
       "light.flash" => self.settings.light.flash_guard,
+      "overlay.tiles" => self.overlays.on(crate::app::overlays::Ov::Tiles),
       _ => return None,
     })
   }
@@ -553,14 +660,30 @@ impl App {
       for a in actions.iter() {
         let Some(r) = self.keymap.row(a) else { continue };
         let playing = *a == "run.play" && self.session.status().running;
+        // play is a switch too: on, and drawn as pause, while the pattern runs
+        let on = self.switch(a);
+        let enabled = self.can(a);
+        let speed = matches!(*a, "run.slower" | "run.faster");
+        let status = match (&enabled, on) {
+          (Err(why), _) => Some(why.clone()),
+          (Ok(()), Some(on)) if *a == "run.play" => Some(if on { "running" } else { "paused" }.to_string()),
+          (Ok(()), Some(on)) => Some(if on { "on" } else { "off" }.to_string()),
+          (Ok(()), None) if speed => Some(match self.asked {
+            Asked::Max => "as fast as the frames allow".to_string(),
+            _ => self.asked_words(),
+          }),
+          (Ok(()), None) => None,
+        };
         v.push(Tool {
           kind: k,
           action: r.action.clone(),
           label: r.label.clone(),
           icon: if playing { "pause".into() } else { r.icon.clone() },
           key: r.key.clone(),
-          on: if *a == "run.play" { None } else { self.switch(a) },
-          enabled: self.can(a),
+          on,
+          rate: enabled.is_ok() && (speed || *a == "run.max"),
+          enabled,
+          status,
         });
       }
     }
@@ -658,6 +781,7 @@ impl App {
       title: self.doc.name.clone(),
       menus: self.menus(),
       tools: self.tools(),
+      rate: self.session.status().rate,
       focus: self.focus,
       readout: self.readout_words(),
       drawer,
@@ -706,7 +830,21 @@ impl App {
         cursor: self.under_cursor.map(|c| c.0),
         strips: t.strips,
       }),
+      dial: self.layout.panel(PanelId::Dial).filter(|b| matches!(b.shown, Shown::Open | Shown::Max)).map(|_| self.dial_scene()),
     }
+  }
+
+  /// What of the dial stands: the engine of the last stride (before the first, the holder), and
+  /// the speed asked.
+  pub fn dial_scene(&self) -> DialScene {
+    let st = self.session.status();
+    let engine = st.engine.unwrap_or(st.holder);
+    let (asked, asked_words) = match self.asked {
+      Asked::PerSecond(e) => (Some(dial_share(2f64.powi(e))), format!("asked: 2^{e}")),
+      Asked::Max => (Some(1.0), "asked: max".to_string()),
+      Asked::Stride(k) => (None, format!("asked: 2^{k} a frame")),
+    };
+    DialScene { engine: engine.name().to_string(), engine_colour: engine_colour(engine), asked, asked_words }
   }
 
   /// The console's lamps, island by island, and the legend of the overlays shown.
@@ -743,6 +881,9 @@ impl App {
       slots.push((Slot::Ticks, format!("{} ticks + {}", values::group(since / t), since % t)));
     }
     slots.push((Slot::Had, format!("{} had", values::rate(st.rate))));
+    // (a speed's tool's tip, where one is up: the rate had as the dial says it)
+    let (digits, power) = dial_figure(st.rate);
+    slots.push((Slot::TipRate, power.map_or(format!("{digits} generations a second had"), |e| format!("{digits} × 10^{e} generations a second had"))));
     slots.push((Slot::Fps, format!("{:.0} fps", st.frame_rate)));
     // the readout's caption: the population, where it is shown, and the scale
     slots.push((
@@ -849,7 +990,36 @@ impl App {
         slots.push((Slot::Cost(i.min(255) as u8), text));
       }
     }
-    Dynamic { slots, lost: self.lost(), cursor, rulers, strip, swatch }
+    let mut dial = None;
+    if shown(PanelId::Dial) {
+      let full = self.layout.panel(PanelId::Dial).is_some_and(|b| b.step >= 1);
+      let (digits, power) = dial_figure(st.rate);
+      slots.push((Slot::DialRate, digits));
+      let unit = if full { "generations a second" } else { "gen/s" };
+      slots.push((Slot::DialPower, power.map_or(unit.to_string(), |e| format!("× 10^{e} {unit}"))));
+      if let (true, Some(f)) = (full, self.first_rate) {
+        let (d, e) = dial_figure(f);
+        slots.push((Slot::DialFirst, e.map_or(format!("first run {d}"), |e| format!("first run {d} × 10^{e}"))));
+      }
+      slots.push((Slot::DialFps, format!("{:.0}", self.frame_stats().shown_rate)));
+      let engine = st.engine.unwrap_or(st.holder);
+      // (the inner ring from the second step)
+      let held = if full {
+        (0..HELD_KEPT).map(|i| (i + self.holders.len()).checked_sub(HELD_KEPT).and_then(|k| self.holders.get(k)).map(|&h| (engine_colour(h), h == st.holder))).collect()
+      } else {
+        Vec::new()
+      };
+      let lv = self.levels();
+      dial = Some(DialDraw {
+        had: dial_drawn(dial_share(st.rate)),
+        first: self.first_rate.map(|f| dial_drawn(dial_share(f))),
+        engine: engine_colour(engine),
+        held,
+        turn: dial_turn(self.now),
+        light: if self.settings.dial.needle_glows { self.vis_light(&lv).lit } else { 1.0 },
+      });
+    }
+    Dynamic { slots, lost: self.lost(), cursor, rulers, strip, swatch, dial }
   }
 }
 

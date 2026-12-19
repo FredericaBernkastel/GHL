@@ -136,6 +136,15 @@ pub fn at(c: Color32, p: f32) -> Color32 {
   Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (p.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+/// `top` over `under`, both premultiplied, composited once as the drawings composite layers: on
+/// sRGB values. Drawn as one colour, it lies over what is under it as the two would in the
+/// drawing, on a target in linear light too (`halo`).
+pub fn over(top: Color32, under: Color32) -> Color32 {
+  let k = 1.0 - top.a() as f32 / 255.0;
+  let ch = |t: u8, u: u8| (t as f32 + u as f32 * k).round().min(255.0) as u8;
+  Color32::from_rgba_premultiplied(ch(top.r(), under.r()), ch(top.g(), under.g()), ch(top.b(), under.b()), ch(top.a(), under.a()))
+}
+
 /// The kit's sizes as the main window's drawing sets them, for the instruments drawn after it: a
 /// token's size in pixels, as points (`--k-t-head` 30, `--k-t-cap` 10, `--k-t-body` 12).
 pub fn kit_font(token: &str) -> FontId {
@@ -183,6 +192,11 @@ pub fn mono() -> FontId {
 /// Rajdhani SemiBold, the kit's weight 600.
 pub fn semibold() -> FontFamily {
   FontFamily::Name("semibold".into())
+}
+
+/// Rajdhani at 700: the dial's engine.
+pub fn bold() -> FontFamily {
+  FontFamily::Name("bold".into())
 }
 
 /// The family numbers are set in: Share Tech Mono (decided 2026-12-06), every digit as wide as the
@@ -250,6 +264,7 @@ pub const SHARE_TECH_MONO: &[u8] = include_bytes!("../../fonts/share-tech-mono/S
 /// Rajdhani, shipped with the program.
 pub const RAJDHANI_MEDIUM: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-Medium.ttf");
 pub const RAJDHANI_SEMIBOLD: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-SemiBold.ttf");
+pub const RAJDHANI_BOLD: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-Bold.ttf");
 
 /// The fonts and the style of the kit on an egui context. `mono`: Cascadia Mono's bytes, where
 /// Windows has it.
@@ -260,6 +275,9 @@ pub fn install(ctx: &egui::Context, cascadia: Option<Vec<u8>>) {
   fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "rajdhani".into());
   // the kit's 600: captions, tags and the terms of the visuals (`.k-cap`, `.k-tag`, `dt`)
   fonts.families.insert(semibold(), vec!["rajdhani-semibold".into(), "rajdhani".into()]);
+  // the kit's 700: the dial's engine
+  fonts.font_data.insert("rajdhani-bold".into(), egui::FontData::from_static(RAJDHANI_BOLD).into());
+  fonts.families.insert(bold(), vec!["rajdhani-bold".into(), "rajdhani".into()]);
   fonts.font_data.insert("share-tech-mono".into(), egui::FontData::from_static(SHARE_TECH_MONO).into());
   // the numbers' family: Share Tech Mono, and Rajdhani for a sign it lacks
   fonts.families.insert(numbers(), vec!["share-tech-mono".into(), "rajdhani".into()]);

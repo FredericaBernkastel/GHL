@@ -26,7 +26,7 @@ pub enum Section {
 }
 
 impl Section {
-  pub const ALL: [Section; 20] = [
+  pub const ALL: [Section; 21] = [
     Section::Light,
     Section::Scale,
     Section::Screen,
@@ -41,6 +41,7 @@ impl Section {
     Section::Overlay(super::overlays::Ov::Changed),
     Section::Panels,
     Section::Panel(PanelId::Readout),
+    Section::Panel(PanelId::Dial),
     Section::Panel(PanelId::Drawer),
     Section::Panel(PanelId::Frames),
     Section::Panel(PanelId::Engines),
@@ -200,6 +201,8 @@ impl App {
             "Line work, plates and numbers spread light onto what is around them; the cells never",
             Field::Number { value: l.glow, min: 0.0, max: light::GLOW_MAX, step: 0.2, unit: "×" },
           ),
+          Setting::new("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", Field::Switch(l.halo)),
+          Setting::new("Ground", "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black", Field::Switch(l.ground)),
           Setting::new("Sparks", "A cell that changed gives off a spark that drifts off it and fades", Field::Switch(l.sparks)),
           Setting::new(
             "Keep large areas from flashing",
@@ -210,7 +213,7 @@ impl App {
         ]
       }
       Section::Scale => vec![
-        Setting::new("The lattice", "Lines between the cells from eight pixels a cell, heavier every ten", Field::Switch(self.settings.scale.grid)),
+        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid", Field::Switch(self.settings.scale.grid)),
         Setting::new("Each state's icon", "From sixteen pixels a cell, a cell of a rule that has icons is drawn with its state's icon", Field::Switch(self.settings.scale.icons)),
         Setting::new(
           "Blend the generations within a frame",
@@ -362,15 +365,25 @@ impl App {
           }
           (9, _) => {
             if let Some(b) = on(&v) {
-              l.sparks = b;
+              l.halo = b;
             }
           }
           (10, _) => {
             if let Some(b) = on(&v) {
-              l.flash_guard = b;
+              l.ground = b;
             }
           }
           (11, _) => {
+            if let Some(b) = on(&v) {
+              l.sparks = b;
+            }
+          }
+          (12, _) => {
+            if let Some(b) = on(&v) {
+              l.flash_guard = b;
+            }
+          }
+          (13, _) => {
             if let Some(b) = on(&v) {
               self.card = b;
             }
