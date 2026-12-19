@@ -57,7 +57,7 @@ pub use later::Later;
 pub use link::{link_bytes, LinkBytes};
 pub use trace::{start_records, stop_records, take_records, Part, TraceKind, TraceRecord, TRACE_RING};
 pub use tuning::{PlainCells, Racers, Tuning};
-pub use universe::{Config, Core, Engines, Interrupt, Root, Snapshot, Universe, END, RACE_RECORDS, RACE_SLICE};
+pub use universe::{Config, Core, Engines, Interrupt, Root, Snapshot, Universe, END, LEFT_OUT, RACE_ENGINES, RACE_RECORDS, RACE_SLICE};
 
 #[cfg(feature = "gpu")]
 pub use gpu::{

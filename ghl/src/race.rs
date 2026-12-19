@@ -2302,7 +2302,7 @@ impl Core {
     if self.race.aim.saturating_sub(self.generation) < 64 {
       return None;
     }
-    let racers = self.config.tuning.racers;
+    let racers = self.racers();
     // (blocks of 64×64 cells are whole nodes of the quadtree only up to that base tile)
     let blocks = self.host.a <= 6 || self.host_out();
     let can = |e: EngineKind| match e {
@@ -2986,7 +2986,7 @@ impl Core {
     // the GPU's grid outgrew what a run of strides keeps there: its state comes to the quadtree,
     // and the recursion holds it from here on
     #[cfg(feature = "gpu")]
-    if self.cpu_bulk() && self.gpu_outgrown() {
+    if self.cpu_bulk() && self.gpu_outgrown() && !self.host_left_out() {
       self.gpu_to_host();
     }
     let rep = if !self.cpu_bulk() {
@@ -3161,11 +3161,18 @@ impl Core {
         break;
       }
       let left = target - self.generation;
+      // (with the recursion left out of the race, the GPU keeps a grid however large, as a hold
+      // on it has it)
       #[cfg(feature = "gpu")]
-      if self.gpu_outgrown() {
+      if self.gpu_outgrown() && !self.host_left_out() {
         self.gpu_to_host();
       }
       let king = self.king();
+      if king == EngineKind::Host && self.host_left_out() && self.pinned().is_none() {
+        // (the state came home in this call and the recursion is left out of the race: the next
+        // call gives it to an engine of the race, [`Core::place`])
+        break;
+      }
       if king == EngineKind::Host {
         if self.race.observed {
           // (observers read the quadtree between strides: the recursion stays on this thread)

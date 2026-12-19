@@ -321,6 +321,22 @@ const UNENDING: u64 = u64::MAX >> 2;
 /// past it.
 pub const END: u64 = 1 << 62;
 
+/// The engines of a run, in the order [`Universe::engines`] lists them: those a run is held on
+/// ([`Universe::hold`]) and raced among ([`Universe::race_among`]).
+pub const RACE_ENGINES: [EngineKind; 5] = [EngineKind::Host, EngineKind::HostCells, EngineKind::GpuPlain, EngineKind::GpuSharedTile, EngineKind::GpuMemo];
+
+/// Why [`Universe::engines`] says an engine takes no strides that the caller left out of the race
+/// ([`Universe::race_among`]).
+pub const LEFT_OUT: &str = "left out of the race: no stride or trial goes to it unless the run is held on it";
+
+/// Every engine of [`RACE_ENGINES`], a bit each.
+const ALL_RACING: u8 = (1 << RACE_ENGINES.len()) - 1;
+
+/// The bit of `k` among [`RACE_ENGINES`].
+fn race_bit(k: EngineKind) -> Option<u8> {
+  RACE_ENGINES.iter().position(|&e| e == k).map(|i| 1 << i)
+}
+
 /// The shortest room [`round_landing`] cuts: 2^20 generations. A shorter one costs the recursion
 /// little wherever it lands, and cut, it is reckoned again sooner: plain cells near the edge then
 /// count their live cells' box more often (the session's test of a long step of plain cells showed
@@ -403,6 +419,12 @@ pub struct Core {
   /// the engine a front end holds the run on ([`Universe::hold`]): a fixed regime set at run time,
   /// by the engine it names, over `config.regime` ([`Core::regime`])
   pub(crate) hold: Option<EngineKind>,
+  /// the engines a front end left out of the race ([`Universe::race_among`]): bit `i` for
+  /// `RACE_ENGINES[i]`; none by default
+  left_out: u8,
+  /// the engine that takes the state for the run in progress where the recursion is left out of
+  /// the race and holds it ([`Core::place`]): a fixed regime as a hold's, for the call it is set in
+  stand_in: Option<EngineKind>,
   /// plain cells on sparse tiles, where the rule and the CPU have that engine
   #[cfg(target_arch = "x86_64")]
   tiles: Option<cpu::tiles::Tiles>,
@@ -665,6 +687,8 @@ impl Universe {
       work_total: [0; 8],
       tiles_ahead: false,
       hold: None,
+      left_out: 0,
+      stand_in: None,
       tiles_at: None,
       census: (NONE, 0, false, 0),
       host_step_cap: 62,
@@ -901,6 +925,7 @@ impl Universe {
     let mut left = generations;
     loop {
       let room = c.room(left);
+      c.place();
       let r = c.run(room, None, &hub);
       let ran = r.generations;
       rep.then(r);
@@ -946,6 +971,7 @@ impl Universe {
       if room == 0 {
         break;
       }
+      c.place();
       let r = c.stride(1u64 << log2_floor(room), &hub);
       for (e, et) in &r.by_engine {
         rep.add(*e, et.generations, et.cell_updates, et.wall);
@@ -1003,6 +1029,8 @@ impl Universe {
     let mut c = self.core.write().unwrap();
     let room = c.room(generations);
     #[cfg(target_arch = "x86_64")]
+    c.place();
+    #[cfg(target_arch = "x86_64")]
     let rep = if c.cpu_bulk() {
       c.race_tend();
       c.run_for(budget, room, generations >= UNENDING, &hub, &watch)
@@ -1045,25 +1073,94 @@ impl Universe {
     self.core.read().unwrap().race.pause
   }
 
-  /// The engines a run can be held on ([`Universe::hold`]), in a fixed order, each with why not
-  /// where the rule, the machine or the universe's settings leave it out: the recursion; plain
-  /// cells on the host; the GPU's plain kernel, shared-tile kernel and memo, where a GPU is
-  /// attached.
+  /// The engines of a run ([`RACE_ENGINES`], in that order), each with why not where it takes no
+  /// strides: the rule, the machine or the universe's settings leave it out, or the caller left it
+  /// out of the race ([`Universe::race_among`], with the text [`LEFT_OUT`]; the rule's or the
+  /// machine's reason comes first where both are). The recursion; plain cells on the host; the
+  /// GPU's plain kernel, shared-tile kernel and memo, where a GPU is attached. A run can be held
+  /// on each but those the rule, the machine or the settings leave out ([`Universe::hold`]): on one
+  /// left out of the race as well.
   pub fn engines(&self) -> Vec<(EngineKind, std::result::Result<(), String>)> {
     self.core.read().unwrap().engines()
   }
 
+  /// Race only `engines` from the next stride on: strides, trials and the GPU's choice of kernel
+  /// go to them alone, the others as if the rule or the machine left them out
+  /// ([`Universe::engines`] says which were left out). Giving every engine back races them all, as
+  /// a universe does that was never told. The hold is apart from it ([`Universe::hold`]): a run is
+  /// held on any engine, one left out included, and let go of it races among these again.
+  ///
+  /// A race in flight ends with the change (the recursion lands, a trial ends undecided); where
+  /// the engine that holds the state is left out, the state comes home first, as for a hold, and
+  /// an engine of the set takes it from there. With one engine of the set that can run, the run
+  /// goes to it as if held there, with no race. The recursion is the state's home: left out, the
+  /// strides go to plain cells where the content suits them, else to the GPU's kernels, else to
+  /// its memo, whichever of them are in the set; content that none of them takes (plain cells
+  /// alone in the set, on content not theirs) runs on the recursion, as a hold on plain cells has
+  /// it. The GPU's memo takes part where the GPU's own epochs run (held, or standing in for the
+  /// recursion), never in a trial, as when every engine races. The choice lapses while no engine of
+  /// it can run (the GPU given up, with only the GPU's engines in it): every engine races then.
+  ///
+  /// `Err`, and nothing changes: an empty set, an engine that is not one of [`RACE_ENGINES`], or a
+  /// set of which no engine can run here.
+  pub fn race_among(&mut self, engines: &[EngineKind]) -> std::result::Result<(), String> {
+    if engines.is_empty() {
+      return Err("at least one engine stays in the race".to_string());
+    }
+    let mut kept = 0u8;
+    for &k in engines {
+      match race_bit(k) {
+        Some(b) => kept |= b,
+        None => return Err(format!("the {} is not one of the race's engines", k.name())),
+      }
+    }
+    let left_out = ALL_RACING & !kept;
+    let mut c = self.core_mut();
+    let able = c.able();
+    if !able.iter().any(|(k, r)| r.is_ok() && race_bit(*k).is_some_and(|b| kept & b != 0)) {
+      let why: Vec<String> = able.iter().filter(|(k, _)| race_bit(*k).is_some_and(|b| kept & b != 0)).filter_map(|(k, r)| r.as_ref().err().map(|w| format!("the {}: {w}", k.name()))).collect();
+      return Err(format!("none of the engines given can run here ({})", why.join("; ")));
+    }
+    if left_out == c.left_out {
+      return Ok(());
+    }
+    c.race_stop();
+    c.left_out = left_out;
+    // the engine that holds the state, left out (and no hold keeps it there): the state comes home
+    if c.hold.is_none() && c.holder_out() {
+      c.sync_host();
+      #[cfg(feature = "gpu")]
+      if let Some(g) = c.gpu.as_mut() {
+        g.invalidate();
+      }
+    }
+    c.stand_in = None;
+    c.race_due_now();
+    Ok(())
+  }
+
+  /// The engines the caller left out of the race ([`Universe::race_among`]), in the order of
+  /// [`RACE_ENGINES`]; empty while every engine races.
+  pub fn left_out(&self) -> Vec<EngineKind> {
+    let c = self.core.read().unwrap();
+    RACE_ENGINES.into_iter().filter(|&k| race_bit(k).is_some_and(|b| c.left_out & b != 0)).collect()
+  }
+
   /// Hold the run on `engine` from the next stride on, or let it go (`None`): every stride goes
   /// to that engine, no other is tried against it, until the hold is let go of and the engines
-  /// race again. The state comes home to the quadtree first (a recursion in flight lands, a trial
-  /// ends, plain cells or the GPU give their state back), and the held engine takes it from
-  /// there. Plain cells take only content that suits them (`scheduling.md`, section 4): held on
-  /// them, a universe of other content runs on the recursion, as with a fixed regime
-  /// ([`Config::regime`]). A hold on a GPU engine lapses if the GPU is given up. `Err`: why the
-  /// engine cannot hold the run ([`Universe::engines`]); the hold is then as it was.
+  /// race again, among those left in the race ([`Universe::race_among`]); an engine left out of
+  /// the race is held as any other. The state comes home to the quadtree first (a recursion in
+  /// flight lands, a trial ends, plain cells or the GPU give their state back), and the held
+  /// engine takes it from there. Plain cells take only content that suits them (`scheduling.md`,
+  /// section 4): held on them, a universe of other content runs on the recursion, as with a fixed
+  /// regime ([`Config::regime`]). A hold on a GPU engine lapses if the GPU is given up. `Err`: why
+  /// the rule, the machine or the settings leave the engine out ([`Universe::engines`]); the hold
+  /// is then as it was.
   pub fn hold(&mut self, engine: Option<EngineKind>) -> std::result::Result<(), String> {
     if let Some(k) = engine {
-      match self.engines().into_iter().find(|e| e.0 == k) {
+      // (an engine left out of the race is held all the same)
+      let able = self.core.read().unwrap().able();
+      match able.into_iter().find(|e| e.0 == k) {
         Some((_, Ok(()))) => {}
         Some((_, Err(why))) => return Err(why),
         None => return Err(format!("a run is not held on the {}", k.name())),
@@ -1078,6 +1175,7 @@ impl Universe {
       g.invalidate();
     }
     c.hold = engine;
+    c.stand_in = None;
     Ok(())
   }
 
@@ -2394,7 +2492,7 @@ impl Core {
       }
       let active = self.active_cells();
       self.active = active;
-      match crate::sched::epoch::floor_for(active, &self.sched.thresholds, self.host.a + 1) {
+      let r = match crate::sched::epoch::floor_for(active, &self.sched.thresholds, self.host.a + 1) {
         None if self.config.race => self.sched.racer.choose(),
         None => Regime::SharedTile,
         Some(f) => {
@@ -2407,6 +2505,23 @@ impl Core {
           }
           Regime::Memo
         }
+      };
+      // (an engine the caller left out of the race: the first of the race's in it, the
+      // recursion where none is)
+      match self.among_in() {
+        Some(among) => {
+          let has = |r: Regime| {
+            let k = match r {
+              Regime::HostRecursion => EngineKind::Host,
+              Regime::PlainCells => EngineKind::GpuPlain,
+              Regime::SharedTile => EngineKind::GpuSharedTile,
+              Regime::Memo => EngineKind::GpuMemo,
+            };
+            race_bit(k).is_some_and(|b| among & b != 0)
+          };
+          [r, Regime::SharedTile, Regime::PlainCells, Regime::Memo].into_iter().find(|&x| has(x)).unwrap_or(Regime::HostRecursion)
+        }
+        None => r,
       }
     }
     #[cfg(not(feature = "gpu"))]
@@ -3921,14 +4036,15 @@ fn sparse_side_run(e: &mut cpu::sparse::Sparse, gens: u64, memory_limit: u64, ca
 /// Bulk runs on the host: the recursion against plain cells on tiles.
 #[cfg(target_arch = "x86_64")]
 impl Core {
-  /// The regime the run is fixed to: the one of the engine it is held on ([`Universe::hold`]), or
+  /// The regime the run is fixed to: the one of the engine every stride goes to
+  /// ([`Core::pinned`]: the hold, the one engine of the race, the stand-in for the recursion), or
   /// the configured one. A hold on a GPU engine lapses with the GPU.
   pub(crate) fn regime(&self) -> Option<Regime> {
     #[cfg(feature = "gpu")]
     let gpu = self.gpu.is_some();
     #[cfg(not(feature = "gpu"))]
     let gpu = false;
-    match self.hold {
+    match self.pinned() {
       Some(EngineKind::Host) => Some(Regime::HostRecursion),
       Some(EngineKind::HostCells) => Some(Regime::PlainCells),
       Some(EngineKind::GpuPlain) if gpu => Some(Regime::PlainCells),
@@ -3936,6 +4052,126 @@ impl Core {
       Some(EngineKind::GpuMemo) if gpu => Some(Regime::Memo),
       _ => self.config.regime,
     }
+  }
+
+  /// The engine every stride goes to, with no race: the one the run is held on
+  /// ([`Universe::hold`]); else the one engine left in the race that can run
+  /// ([`Universe::race_among`]); else the one standing in for the recursion left out of the race
+  /// in the call in progress ([`Core::place`]).
+  pub(crate) fn pinned(&self) -> Option<EngineKind> {
+    if self.hold.is_some() {
+      return self.hold;
+    }
+    let among = self.among_in()?;
+    if among.count_ones() == 1 {
+      return RACE_ENGINES.into_iter().find(|&k| race_bit(k) == Some(among));
+    }
+    self.stand_in
+  }
+
+  /// The engines of [`RACE_ENGINES`] the rule, the machine and the settings let run, a bit each:
+  /// those [`Core::able`] says `Ok` of.
+  fn able_bits(&self) -> u8 {
+    let mut bits = 1;
+    if self.tiles.is_some() || self.sparse.is_some() {
+      bits |= 2;
+    }
+    #[cfg(feature = "gpu")]
+    if self.gpu_attached() {
+      bits |= 4 | 8 | 16;
+    }
+    bits
+  }
+
+  /// The engines left in the race that can run, a bit each ([`race_bit`]), while the caller left
+  /// some that can run out of it and no hold is in force; `None` while every engine races, and
+  /// while none left in can run (the choice lapses).
+  fn among_in(&self) -> Option<u8> {
+    if self.left_out == 0 || self.hold.is_some() {
+      return None;
+    }
+    let able = self.able_bits();
+    let among = able & !self.left_out;
+    (among != 0 && among != able).then_some(among)
+  }
+
+  /// The recursion is left out of the race ([`Universe::race_among`]).
+  pub(crate) fn host_left_out(&self) -> bool {
+    self.among_in().is_some_and(|among| among & 1 == 0)
+  }
+
+  /// The engines that may race ([`Tuning::racers`]), less those the caller left out of the race:
+  /// the GPU's while one of its kernels is in it (its memo races in no trial).
+  pub(crate) fn racers(&self) -> crate::tuning::Racers {
+    let mut r = self.config.tuning.racers;
+    if let Some(among) = self.among_in() {
+      let has = |k: EngineKind| race_bit(k).is_some_and(|b| among & b != 0);
+      r.host &= has(EngineKind::Host);
+      r.plain &= has(EngineKind::HostCells);
+      r.gpu &= has(EngineKind::GpuPlain) || has(EngineKind::GpuSharedTile);
+    }
+    r
+  }
+
+  /// The engine that holds the state is one the caller left out of the race (the recursion at
+  /// home is not: it is where the state comes back to).
+  fn holder_out(&self) -> bool {
+    let out = |k: EngineKind| race_bit(k).is_some_and(|b| self.left_out & b != 0);
+    #[cfg(feature = "gpu")]
+    if let Some(g) = self.gpu.as_ref().filter(|g| g.holds_state()) {
+      return if g.holds_dense() { out(EngineKind::GpuPlain) && out(EngineKind::GpuSharedTile) } else { out(EngineKind::GpuMemo) };
+    }
+    self.tiles_ahead && out(EngineKind::HostCells)
+  }
+
+  /// Before a run: the GPU's kernels the race lets its dense grid use, and where the recursion is
+  /// left out of the race ([`Universe::race_among`]) and holds the state, the engine of the race
+  /// that takes it for this run ([`Core::stand_in`]): plain cells where the content suits them,
+  /// else the GPU's shared-tile kernel, its plain kernel, its memo, the first of them in the race.
+  /// An engine of the race that holds the state keeps it: plain cells and the GPU's dense grid as
+  /// kings among the others, the GPU's memo standing in. Cleared, the run goes as the race has it.
+  pub(crate) fn place(&mut self) {
+    self.stand_in = None;
+    let among = self.among_in();
+    let has = |k: EngineKind| race_bit(k).is_some_and(|b| among.is_none_or(|a| a & b != 0));
+    #[cfg(feature = "gpu")]
+    {
+      // (a hold, or one engine of the race, on the GPU takes its kernels as a hold always has)
+      let pinned = among.is_none() || among.is_some_and(|a| a.count_ones() == 1);
+      let kernels = if pinned { (true, true) } else { (has(EngineKind::GpuSharedTile), has(EngineKind::GpuPlain)) };
+      if let Some(g) = self.gpu.as_mut() {
+        g.set_kernels(kernels.0, kernels.1);
+      }
+    }
+    let Some(among) = among else { return };
+    if among.count_ones() == 1 || among & 1 != 0 {
+      return;
+    }
+    #[cfg(feature = "gpu")]
+    if let Some(g) = self.gpu.as_ref().filter(|g| g.holds_state()) {
+      if g.holds_dense() && (has(EngineKind::GpuPlain) || has(EngineKind::GpuSharedTile)) {
+        return;
+      }
+      if !g.holds_dense() && has(EngineKind::GpuMemo) {
+        self.stand_in = Some(EngineKind::GpuMemo);
+        return;
+      }
+    }
+    if self.tiles_ahead && has(EngineKind::HostCells) {
+      return;
+    }
+    let tiles = has(EngineKind::HostCells) && self.tiles_eligible();
+    self.stand_in = Some(if tiles {
+      EngineKind::HostCells
+    } else if has(EngineKind::GpuSharedTile) {
+      EngineKind::GpuSharedTile
+    } else if has(EngineKind::GpuPlain) {
+      EngineKind::GpuPlain
+    } else if has(EngineKind::GpuMemo) {
+      EngineKind::GpuMemo
+    } else {
+      EngineKind::HostCells
+    });
   }
 
   /// The engine the run is held on, while the hold is in force ([`Universe::hold`]).
@@ -3947,8 +4183,23 @@ impl Core {
     self.hold.filter(|k| !k.on_gpu() || gpu)
   }
 
-  /// The engines a run can be held on, each with why not where it cannot ([`Universe::engines`]).
+  /// The engines of a run, each with why not where it takes no strides ([`Universe::engines`]):
+  /// [`Core::able`], an engine the caller left out of the race with [`LEFT_OUT`].
   pub(crate) fn engines(&self) -> Vec<(EngineKind, std::result::Result<(), String>)> {
+    self
+      .able()
+      .into_iter()
+      .map(|(k, r)| match r {
+        Ok(()) if race_bit(k).is_some_and(|b| self.left_out & b != 0) => (k, Err(LEFT_OUT.to_string())),
+        r => (k, r),
+      })
+      .collect()
+  }
+
+  /// The engines a run can be held on, each with why not where the rule, the machine or the
+  /// settings leave it out ([`Universe::hold`]). The GPU's are while its engines are out on a
+  /// trial as well (they are the universe's still, [`Core::gpu_attached`]).
+  pub(crate) fn able(&self) -> Vec<(EngineKind, std::result::Result<(), String>)> {
     #[cfg(target_arch = "x86_64")]
     let cells = if self.tiles.is_some() || self.sparse.is_some() {
       Ok(())
@@ -3960,7 +4211,7 @@ impl Core {
     #[cfg(not(target_arch = "x86_64"))]
     let cells: std::result::Result<(), String> = Err("plain cells on the host need an x86-64 processor".to_string());
     #[cfg(feature = "gpu")]
-    let gpu: std::result::Result<(), String> = if self.gpu.is_some() { Ok(()) } else { Err("no GPU: the universe runs on the host's engines".to_string()) };
+    let gpu: std::result::Result<(), String> = if self.gpu_attached() { Ok(()) } else { Err("no GPU: the universe runs on the host's engines".to_string()) };
     #[cfg(not(feature = "gpu"))]
     let gpu: std::result::Result<(), String> = Err("built without the GPU's engines".to_string());
     vec![(EngineKind::Host, Ok(())), (EngineKind::HostCells, cells), (EngineKind::GpuPlain, gpu.clone()), (EngineKind::GpuSharedTile, gpu.clone()), (EngineKind::GpuMemo, gpu)]
@@ -3970,7 +4221,7 @@ impl Core {
   /// no trace, no fixed step.
   fn cpu_bulk(&self) -> bool {
     #[cfg(feature = "gpu")]
-    if self.gpu.is_some() && self.regime().is_some_and(|r| r != Regime::HostRecursion) && self.hold != Some(EngineKind::HostCells) {
+    if self.gpu.is_some() && self.regime().is_some_and(|r| r != Regime::HostRecursion) && self.pinned() != Some(EngineKind::HostCells) {
       return false;
     }
     self.policy.is_none() && !self.config.trace && self.config.host_step_log2.is_none() && !matches!(self.regime(), Some(Regime::Memo) | Some(Regime::SharedTile))
@@ -4258,7 +4509,7 @@ impl Core {
     #[cfg(feature = "gpu")]
     let (g_lo, g_hi) = self.config.tuning.race.gpu_generations;
     #[cfg(feature = "gpu")]
-    let gpu_wanted = (host || twin) && (twin || (g_lo..=g_hi).contains(&gens)) && self.regime().is_none() && self.config.tuning.racers.gpu && self.gpu.is_some();
+    let gpu_wanted = (host || twin) && (twin || (g_lo..=g_hi).contains(&gens)) && self.regime().is_none() && self.racers().gpu && self.gpu.is_some();
     #[cfg(feature = "gpu")]
     if gpu_wanted && !twin && (!tiles || few) {
       let tl = Instant::now();
@@ -4731,7 +4982,7 @@ impl Core {
         if rest == 0 {
           break;
         }
-        let racers = self.config.tuning.racers;
+        let racers = self.racers();
         // (plain cells that hold the state run whoever races, as they alone have it)
         let for_tiles = only != Some(Regime::HostRecursion) && (self.tiles_ahead || (racers.plain && self.tiles_eligible()));
         let (host, tiles) = if (only == Some(Regime::PlainCells) && for_tiles) || (no_host && self.tiles_ahead) {
@@ -4795,7 +5046,7 @@ impl Core {
   #[cfg(feature = "gpu")]
   fn feed_gpu(&mut self, gens: u64) -> bool {
     let (lo, hi) = self.config.tuning.race.gpu_generations;
-    if !self.tiles_ahead || !(lo..=hi).contains(&gens) || self.regime().is_some() || !self.config.tuning.racers.gpu {
+    if !self.tiles_ahead || !(lo..=hi).contains(&gens) || self.regime().is_some() || !self.racers().gpu {
       return false;
     }
     let (until, generation) = (self.race_until, self.generation);

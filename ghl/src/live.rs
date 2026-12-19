@@ -297,6 +297,13 @@ pub struct Status {
   /// the last hold asked for that the universe refused, and why; cleared by the next hold or
   /// release that takes ([`Session::hold`])
   pub hold_refused: Option<(EngineKind, String)>,
+  /// the engines left out of the race ([`Session::race_among`], [`crate::Universe::left_out`]), in
+  /// the order of [`crate::RACE_ENGINES`]: no stride or trial goes to them unless the run is held
+  /// on one; empty while every engine races
+  pub left_out: Vec<EngineKind>,
+  /// the last choice of the race's engines that the universe refused, and why; cleared by the next
+  /// choice that takes ([`Session::race_among`])
+  pub among_refused: Option<String>,
   /// the session's thread stopped on a panic, with its message ([`Session::stopped`]): no stride,
   /// frame or command follows
   pub stopped: Option<String>,
@@ -517,6 +524,7 @@ enum Cmd {
   FrameInterval(Duration),
   RacePause(Option<Duration>),
   Hold(Option<EngineKind>),
+  RaceAmong(Vec<EngineKind>),
   Edit(Vec<((i64, i64), u8)>),
   Paste(Box<Pattern>, (i64, i64)),
   ClearRect(Rect),
@@ -622,7 +630,7 @@ impl Session {
       blend: None,
     };
     let gpu = if universe.has_gpu() { GpuState::Ready { seconds: 0.0 } } else { GpuState::None };
-    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new(), long_strides: Vec::new(), held: None, hold_refused: None, stopped: None, edge: None, end: universe.generation() >= crate::END };
+    let status = Status { running: false, generation: universe.generation(), speed: config.speed, rate: 0.0, frame_rate: 0.0, engine: None, holder, stride: (0, Duration::ZERO), population: 0, pending_steps: 0, origin: universe.generation(), frames: 0, interrupts: 0, races: Default::default(), gpu, background: Vec::new(), long_strides: Vec::new(), held: None, hold_refused: None, left_out: universe.left_out(), among_refused: None, stopped: None, edge: None, end: universe.generation() >= crate::END };
     let shared = Arc::new(Shared {
       queue: Mutex::new(VecDeque::new()),
       wake: Condvar::new(),
@@ -779,6 +787,17 @@ impl Session {
   /// ([`Status::hold_refused`]); [`Session::engines`] says beforehand which can hold it.
   pub fn hold(&self, engine: Option<EngineKind>) {
     self.send(Cmd::Hold(engine), true);
+  }
+  /// Race only `engines` from the next stride on, or every engine again (all of them given): the
+  /// others take no stride and no trial, as if the rule or the machine left them out
+  /// ([`Universe::race_among`]). The hold is apart from it: a run is held on any engine, one left
+  /// out included ([`Session::hold`]), and let go of it races among these. The status says which
+  /// are left out ([`Status::left_out`]), or why the universe refused the choice
+  /// ([`Status::among_refused`]): an empty set, an engine that does not race, or none that can run
+  /// here. The choice is the universe's, kept until another is made: a front end that makes it per
+  /// pattern gives every engine back when another opens.
+  pub fn race_among(&self, engines: &[EngineKind]) {
+    self.send(Cmd::RaceAmong(engines.to_vec()), true);
   }
   /// The engines a run can be held on, each with why not where it cannot ([`Universe::engines`]),
   /// a GPU engine with where the session's GPU stands ([`Status::gpu`]): its kernels being
@@ -1069,6 +1088,9 @@ struct Sim {
   long_seq: u64,
   /// a hold's outcome for the status: `Some(None)` a hold that took, `Some(Some(..))` one refused
   hold_refused: Option<Option<(EngineKind, String)>>,
+  /// a choice of the race's engines for the status: `Some(None)` one that took, `Some(Some(..))`
+  /// one refused, with why
+  among_refused: Option<Option<String>>,
   /// the generation at which the run stopped at the universe's edge ([`Status::edge`])
   edge: Option<u64>,
   population: u128,
@@ -1132,6 +1154,7 @@ impl Sim {
       long: VecDeque::new(),
       long_seq: 0,
       hold_refused: None,
+      among_refused: None,
       edge: None,
       population: 0,
       population_at: now - Duration::from_secs(1),
@@ -1292,6 +1315,9 @@ impl Sim {
           if k.is_none() {
             self.u.race_soon();
           }
+        }
+        Cmd::RaceAmong(engines) => {
+          self.among_refused = Some(self.u.race_among(&engines).err());
         }
         Cmd::Edit(cells) => {
           self.u.set_cells(&cells);
@@ -1660,7 +1686,7 @@ impl Sim {
     self.report_slow();
     // (what is read of the universe is read before the status's lock is taken: a front end's
     // frames thread takes it every frame)
-    let (generation, holder, races, held) = (self.u.generation(), self.u.holder(), self.u.races(), self.u.held());
+    let (generation, holder, races, held, left_out) = (self.u.generation(), self.u.holder(), self.u.races(), self.u.held(), self.u.left_out());
     let mut background = Vec::new();
     if let Some((since, gates)) = *self.sh.compiling.lock().unwrap() {
       background.push(crate::Activity::CompilingKernels { since, gates });
@@ -1686,11 +1712,15 @@ impl Sim {
     st.races = races;
     st.background = background;
     st.held = held;
+    st.left_out = left_out;
     // (a rewind, a restore or a load leaves the generation the run stopped at)
     st.edge = self.edge.filter(|&g| g == generation);
     st.end = generation >= crate::END;
     if let Some(r) = self.hold_refused.take() {
       st.hold_refused = r;
+    }
+    if let Some(r) = self.among_refused.take() {
+      st.among_refused = r;
     }
   }
 
