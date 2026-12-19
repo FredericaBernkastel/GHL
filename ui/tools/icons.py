@@ -163,6 +163,8 @@ ICONS = (
         ("grid-lines", B, (), "The selection or a tile, cell by cell"),
         ("cpu", L, (), "The engines of the host"),
         ("lambda", L, (), "The race of the engines: the source of the race's bus on the dial's circuit"),
+        ("pointer", L, (), "The pointer over a control a click works, as the drawings show the cursor"),
+        ("hand-grab", L, (), "The pointer holding what it drags, as the drawings show the cursor"),
         ("database", L, (), "The memo"),
         ("binary", L, (), "A row of cells as a word"),
         ("triangle-exclamation-point", L, (), "Something was refused, or lost"),

@@ -173,6 +173,8 @@ pub enum Command {
   /// a switch, breaker or source of the dial's circuit clicked (`probe.hold-switch`,
   /// `probe.race-among`)
   Circuit(CircuitCmd),
+  /// a speed asked on the dial's scale, pressed or dragged to (`probe.dial-set`)
+  Ask(Asked),
 }
 
 /// What the dial's circuit was asked.
@@ -1028,6 +1030,7 @@ impl App {
         self.chrome_dirty = true;
       }
       Command::Circuit(c) => self.circuit(c),
+      Command::Ask(a) => self.ask_speed(a),
       Command::Window(r) => {
         if r == Request::Quit {
           self.quit = true;

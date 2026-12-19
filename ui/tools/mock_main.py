@@ -350,7 +350,7 @@ def dial_turn_speed(v):
     return DIAL_TURN_MOST * (min(max(math.log2(v), DIAL_LO), DIAL_HI) - DIAL_LO) / (DIAL_HI - DIAL_LO)
 
 
-def dial(rate, rate_first, fps):
+def dial(rate, rate_first, fps, ask=math.inf, held=False, ghost=None):
     """The dial: every speed on a logarithmic scale, the speed had as a band in its engine's colour with a needle,
     a notch where the first run stood, and who held the state over the last minute as the inner ring."""
     c, R, a0, a1 = 160, 105, 135.0, 405.0
@@ -369,8 +369,10 @@ def dial(rate, rate_first, fps):
          '<path class="k-g-tick" d="' + "".join(seg(c, c, R, R + (9 if e % 10 == 0 else 4), dial_angle(2.0 ** e))
                                                 for e in range(DIAL_LO, DIAL_HI + 1, 2))
          + seg(c, c, R, R + 9, a1) + slash(cut0) + slash(cut1) + '"/>']
-    # (named at 1, 2^10, 2^20, 2^30 and 2^40, and past the cut, max)
+    # (named at 1, 2^10, 2^20, 2^30 and 2^40, and past the cut, max; a name the mark or its ghost stands on gives way)
     for e in (0, 10, 20, 30, 40):
+        if 2.0 ** e in (ask, ghost):
+            continue
         x, y = polar(c, c, R + 20, dial_angle(2.0 ** e))
         o.append(T(x, y + 3.5, "1" if e == 0 else "2" + up(e), 10, 600, "--c-ink3", "middle"))
     # (max over the scale's last piece, clear of the mark of the speed asked at its end)
@@ -381,8 +383,19 @@ def dial(rate, rate_first, fps):
     o.append(f'<path class="k-g-arc" style="stroke:var(--c-eng-tiles);stroke-width:7" d="{arc(c, c, R - 9, a0, ah)}"/>')
     o.append(f'<path style="fill:none;stroke:var(--c-bg);stroke-width:2" d="{seg(c, c, R - 13.5, R - 4.5, af)}"/>')
     o.append(f'<path data-lit="glow" style="fill:none;stroke:var(--c-glow);stroke-width:2" d="{seg(c, c, R - 24, R + 12, ah)}"/>')
-    xm, ym = polar(c, c, R + 12, dial_angle(math.inf))
-    o.append(f'<path style="fill:var(--c-ink)" d="M{xm:.1f},{ym:.1f}l11,-2l-5,10z"/>' + T(xm - 2, ym + 25, "asked: max", 10, 600, "--c-ink2", "middle"))
+    # the speed asked: its mark outside the scale, turned to point at its rung (held by the pointer, in the accent), and
+    # its words under the scale's end; under the pointer over the scale, a ghost of the mark at the rung a press asks for
+    def mark(v, style):
+        a = dial_angle(v)
+        x, y = polar(c, c, R + 12, a)
+        return f'<path style="{style}" transform="rotate({a - a1:.2f} {x:.1f} {y:.1f})" d="M{x:.1f},{y:.1f}l11,-2l-5,10z"/>'
+    if ghost is not None:
+        o.append(f'<path data-item="probe.dial-hover" class="k-g-fine" style="stroke:var(--c-accent);stroke-opacity:.7" d="{arc(c, c, R, a0, cut0)}{arc(c, c, R, cut1, a1)}"/>')
+        o.append(mark(ghost, "fill:none;stroke:var(--c-accent);stroke-width:1;stroke-linejoin:round"))
+    o.append(mark(ask, "fill:var(--c-accent)" if held else "fill:var(--c-ink)"))
+    xm, ym = polar(c, c, R + 12, a1)
+    words = "asked: max" if ask == math.inf else "asked: 2" + up(round(math.log2(ask)))
+    o.append(T(xm - 2, ym + 25, words, 10, 600, "--c-ink2", "middle"))
     # who held the state over the last minute: sixty marks, the newest at the far end
     held = {False: "", True: ""}
     for i in range(60):
@@ -406,7 +419,13 @@ FLOW = 12.0                  # a spark and its gap of the current that moves alo
 PULSE = 1.0                  # seconds from one pulse into the inner ring to the next: a mark of the ring a second
 
 
-def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251):
+def corners(x0, y0, x1, y1, n=3.0):
+    """The accent's corners round what a click works: four strokes `n` long at the corners of the box."""
+    return (f"M{x0},{y0 + n}V{y0}H{x0 + n}M{x1 - n},{y0}H{x1}V{y0 + n}"
+            f"M{x1},{y1 - n}V{y1}H{x1 - n}M{x0 + n},{y1}H{x0}V{y1 - n}")
+
+
+def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251, hover=None, flow=True):
     """The dial's circuit, after a station's electrical page, under the figure and with no word in it, drawn in the
     dial's own hairlines: the race's bus above the engines and the hold's below, a source at the left of each (the
     race's lambda; the pin) lit while it feeds. An engine is wired up to the race's bus through a breaker (closed while
@@ -510,9 +529,13 @@ def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251
             continue
         member, pinned = n in members, n == holds
         fed = member and race_on
+        # (under the pointer, an engine's pictogram and the breaker it works are drawn in the accent, its corners round it)
+        lit_b = "var(--c-accent)" if n == hover else colour(n)
         o.append(f'<g data-item="probe.race-among">' + junction(x, yr, holo if fed else chrome, 1 if fed else .5, "holo" if fed else None)
                  + L(f"M{x},{yr}V{yr + 3}", holo if fed else chrome, .95 if fed else .4)
-                 + switch(x, yr + 4.6, yr + 11.4, member, colour(n), fed) + "</g>")
+                 + switch(x, yr + 4.6, yr + 11.4, member, lit_b, fed or n == hover) + "</g>")
+        if n == hover:
+            o.append(f'<path data-item="probe.dial-hover" d="{corners(x - 9.5, cy - 9.5, x + 9.5, cy + 9.5)}" style="fill:none;stroke:var(--c-accent);stroke-width:1"/>')
         o.append(L(f"M{x},{yr + 13}V{cy - 8}", colour(n), .95 if fed else (.6 if member else .35)))
         if fed or pinned:
             o.append(f'<g class="m-lamp" style="--e:{colour(n)}">' + pg(n, x, cy, 14, "on", lit_of(n)) + "</g>")
@@ -538,7 +561,7 @@ def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251
                       f'd="M{x0 - ux * FLOW:.1f},{y0 - uy * FLOW:.1f}L{x1:.1f},{y1:.1f}"/></g>')
         k += 1
     pulse = f'<path class="m-pulse" style="fill:none;--len:{n_out:.1f}px" d="{out}"/>'
-    o += clips + dashes + [pulse.replace('style="--len:', f'style="stroke:{hc};--len:')]
+    o += (clips + dashes + [pulse.replace('style="--len:', f'style="stroke:{hc};--len:')]) if flow else []
     css = ("<style>.m-flow{fill:none;stroke:#fff;stroke-width:1;stroke-linecap:round;stroke-dasharray:1.5 10.5;animation:f .9s linear infinite}"
            "@keyframes f{to{transform:translate(var(--fx),var(--fy))}}"
            f".m-pulse{{fill:none;stroke:#fff;stroke-width:1;stroke-linecap:round;stroke-dasharray:7 var(--len);stroke-dashoffset:7;animation:p {PULSE}s linear infinite}}"
@@ -1342,6 +1365,51 @@ reading; the dust is dressing and nothing else.</p>
 </section>'''
 
 
+def cursor(name, x, y, side=18):
+    """The pointer as the drawings show it, its hot spot at `x`, `y`: an icon in white over a dark outline."""
+    k = side / 24
+    hot = {"pointer": (8.5, 2.5), "hand-grab": (12, 7)}[name]
+    body = icons.shapes(name, icons.L)
+    g = lambda stroke, w: (f'<g transform="translate({x - hot[0] * k:.2f},{y - hot[1] * k:.2f}) scale({k:.4f})" fill="none" stroke="{stroke}" '
+                           f'stroke-width="{w / k:.2f}" stroke-linecap="round" stroke-linejoin="round">{body}</g>')
+    return g("#000", 3.2) + g("#fff", 1.2)
+
+
+def dial_states(st):
+    """The dial as a control, three times: the pointer over its scale, the mark held and dragged, the pointer over an
+    engine's pictogram; each the main window's dial with what a click works lit in the accent, the pointer drawn."""
+    rate, first, fps = st["rate"], st["rate_first"], st["fps"]
+    members, off = ("host", "host-cells"), ("gpu-plain", "gpu-shared-tile", "gpu-memo")
+    c, R = 160, 105
+
+    def one(svg, over, tip, words):
+        t = ""
+        if tip:
+            x, y, b, sp = tip
+            t = f'<div class="k-tip" style="position:absolute;left:{x}px;top:{y}px;z-index:2"><b><span>{b}</span></b><span>{sp}</span></div>'
+        return (f'<div style="position:relative;width:320px;flex:none">{stage(320, 320, svg + over)}{t}'
+                f'<p style="margin:8px 0 0;font:500 12px/1.4 var(--c-font);color:var(--c-ink2)">{words}</p></div>')
+    e8, e30 = 2.0 ** 12, 2.0 ** 30
+    x8, y8 = polar(c, c, R, dial_angle(e8))
+    x30, y30 = polar(c, c, R + 12, dial_angle(e30))
+    circ = lambda hover=None: dial_circuit(members, off=off, hover=hover, flow=False)[0]
+    a = one(dial(rate, first, fps, ghost=e8) + circ(), cursor("pointer", x8, y8),
+            (x8 + 12, y8 - 68, "2<sup>12</sup> generations a second", "A click asks for it; drag the mark, or turn the wheel"),
+            "Over the scale: the scale in the accent, a ghost of the mark at the rung a press asks for, the pointer a hand; the tip above it, clear of the figure.")
+    b = one(dial(rate, first, fps, ask=e30, held=True) + circ(), cursor("hand-grab", x30 + 4, y30 + 3),
+            None, "The mark held and dragged: the speed asked at each rung it reaches, the run after it; it stays where it is let go.")
+    xe, ye = 160 - 24 + 18, 251
+    cc = one(dial(rate, first, fps) + circ("host-cells"), cursor("pointer", xe + 2, ye + 1),
+             (xe + 10, ye + 14, "Leave CPU tiles out of the race", "Its breaker opens; a click again closes it"),
+             "Over an engine: the accent's corners round its pictogram, the breaker it works in the accent; the tip under it, the dial's lower half.")
+    return ('<figure class="dialfig" id="fig-dial-control">'
+            '<div class="app" style="display:flex;gap:28px;flex-wrap:wrap;padding:18px;background:#02070C;border:1px solid var(--rule);border-radius:8px">'
+            + a + b + cc + "</div>"
+            '<figcaption><b>The dial as a control.</b> <span data-badge="probe.dial-set"></span> <span data-badge="probe.dial-hover"></span> '
+            "What a click works, lit under the pointer, in the main window\'s dial at 44,491 generations a second: the scale, the "
+            "mark held, an engine\'s pictogram. Drawn by ui/tools/mock_main.py.</figcaption></figure>")
+
+
 def splice(figure, st):
     s = open(SPEC, encoding="utf-8", newline="").read()
     crlf = "\r\n" in s
@@ -1358,6 +1426,10 @@ def splice(figure, st):
     else:
         i = s.index('<section id="s-view"')
         s = s[:i] + sec + "\n\n" + s[i:]
+    # the dial as a control, in its own sub-section
+    k0, k1 = s.find("<!-- dial-control -->"), s.find("<!-- /dial-control -->")
+    if k0 >= 0 and k1 > k0:
+        s = s[:k0] + "<!-- dial-control -->\n" + kit.numbers(dial_states(st)) + "\n" + s[k1:]
     if crlf:
         s = s.replace("\n", "\r\n")
     open(SPEC, "w", encoding="utf-8", newline="").write(s)

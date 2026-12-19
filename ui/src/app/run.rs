@@ -613,6 +613,16 @@ impl App {
       PointerCmd::Move(_) => {}
     }
   }
+
+  /// A speed asked on the dial's scale (`probe.dial-set`): a speed a second, or as fast as the
+  /// frames allow, in place of whatever was asked (a speed by frames too); the run takes it.
+  pub(super) fn ask_speed(&mut self, a: Asked) {
+    if self.asked != a {
+      self.asked = a;
+      self.session.set_speed(a.speed());
+      self.chrome_dirty = true;
+    }
+  }
 }
 
 const HALF_I64: i64 = 1 << 61;

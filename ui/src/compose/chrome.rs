@@ -926,6 +926,53 @@ impl Build<'_> {
     }
   }
 
+  /// A tip of the dial's (`.k-tip`, as [`Build::tip`] draws one), while egui would show one for
+  /// `resp`: its name (a power of two raised, as the scale's names), and under it `body`, hung
+  /// from the pointer clear of the dial's figure about `c`: above the pointer over the dial's upper
+  /// half, under it over the lower (`probe.dial-hover`).
+  fn dial_tip(&mut self, resp: &egui::Response, label: &str, body: Option<&str>, c: Pos2) {
+    let mut tooltip = egui::Tooltip::for_enabled(resp);
+    tooltip.popup = tooltip.popup.frame(egui::Frame::NONE);
+    let shown = tooltip.show(|ui| {
+      let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
+      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tooltip, true, label));
+      if let Some(t) = body {
+        let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t));
+      }
+    });
+    let (Some(_), Some(at)) = (shown, self.ctx.pointer_hover_pos()) else { return };
+    let size = self.scene.layout.size;
+    let label_size = theme::size("--k-t-label");
+    let body_size = theme::size("--k-t-body");
+    let name_font = egui::FontId::new(label_size, theme::semibold());
+    let p = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("dial tip")));
+    // the name's width as it is set, measured where nothing is drawn
+    let mut quiet = p.clone();
+    quiet.set_invisible();
+    let nw = svg_text(&quiet, 0.0, 0.0, label, name_font.clone(), Ink::ink(), Align::Min).width();
+    let line = body.map(|t| p.layout_job(theme::job(t, theme::kit_font("--k-t-body"), Ink::ink2())));
+    let w = (12.0 + nw.max(line.as_ref().map_or(0.0, |l| l.size().x)) + 14.0).round();
+    let h1 = label_size * 1.1;
+    let h = 9.0 + h1 + if line.is_some() { 5.0 + body_size * 1.25 } else { 0.0 } + 10.0;
+    let min = if at.y < c.y { pos2(at.x + 12.0, at.y - 8.0 - h) } else { pos2(at.x + 12.0, at.y + 16.0) };
+    let min = pos2(min.x.min(size.x - w - 4.0).max(0.0), min.y.min(size.y - h - 4.0).max(0.0));
+    let ppp = self.ctx.pixels_per_point();
+    let r = Rect::from_min_size(((min.to_vec2() * ppp).round() / ppp).to_pos2(), vec2(w, h));
+    p.rect_filled(r, 0.0, Ink::bg());
+    p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
+    p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 1.0)), 0.0, Ink::glow());
+    // the name's baseline as its line box centres it, set as the scale's names are
+    let probe = p.layout_no_wrap(label.replace('^', ""), name_font.clone(), Ink::ink());
+    let top = css_top(&probe, r.min.y + 9.0 + h1 / 2.0, h1);
+    let base = top + probe.rows.first().and_then(|rw| rw.row.glyphs.first()).map_or(label_size * 0.8, |g| g.pos.y);
+    svg_text(&p, r.min.x + 12.0, base, label, name_font, Ink::ink(), Align::Min);
+    if let Some(l) = line {
+      let t2 = css_top(&l, r.min.y + 9.0 + h1 + 5.0 + body_size * 1.25 / 2.0, body_size * 1.25);
+      p.galley(pos2(r.min.x + 12.0, t2), l, Ink::ink2());
+    }
+  }
+
   /// Windows' three buttons (`svg.winbtn`, 140 wide at the strip's right end): minimize, maximize
   /// or restore, quit, each a drawing of one pixel's line in the second chrome.
   fn window_buttons(&mut self, ui: &mut Ui, strip: Rect) {
@@ -2015,7 +2062,10 @@ impl Build<'_> {
   /// needle, notch, rings and current are the renderer's (`compose::dial`), and its figures its
   /// slots. Larger, its picture grows with the panel's shorter side, its words at their sizes.
   fn dial(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    use crate::compose::dial::{angle, A1, BOX, CUT, R};
+    use crate::{
+      app::{scene::dial_rung_at, Asked},
+      compose::dial::{angle, A0, A1, BOX, CUT, R},
+    };
     let Some(d) = self.scene.dial.clone() else { return };
     let side = rect.width().min(rect.height());
     let k = side / BOX;
@@ -2029,6 +2079,65 @@ impl Build<'_> {
       pos2(c.x + r * k * cs, c.y + r * k * s)
     };
     let chrome = Ink::chrome();
+    let pic = Rect::from_center_size(c, vec2(side, side));
+    // the scale as a control (`probe.dial-set`): over its band, from inside the speed had out to
+    // its names, a press asks for the rung nearest the pointer, and held, the mark follows the
+    // pointer from rung to rung, each asked as it is reached; a press elsewhere on the dial moves
+    // it, as before. (Its widget is there only while the pointer is over the band or holds the
+    // mark, so that the rest of the dial is the panel's grip.)
+    let ctx = ui.ctx().clone();
+    let layer = ui.layer_id();
+    let on_band = |q: Pos2| {
+      let v = q - c;
+      let mut a = v.y.atan2(v.x).to_degrees().rem_euclid(360.0);
+      if a < A0 {
+        a += 360.0;
+      }
+      let r = v.length();
+      a <= A1 && r >= (R - 16.0) * k && r <= R * k + 30.0 && ctx.layer_id_at(q) == Some(layer)
+    };
+    let rung_at = |q: Pos2| {
+      let v = q - c;
+      dial_rung_at(v.y.atan2(v.x).to_degrees())
+    };
+    let id = Id::unique("dial scale");
+    let hover = ctx.pointer_hover_pos();
+    // (the press's origin read first: no call on the context inside its input's lock)
+    let origin = ctx.input(|i| i.pointer.primary_down().then(|| i.pointer.press_origin()).flatten());
+    let pressed_on = origin.is_some_and(on_band);
+    let scale = (hover.is_some_and(on_band) || pressed_on || ctx.is_being_dragged(id)).then(|| ui.interact(pic, id, Sense::click_and_drag()));
+    if let Some(r) = &scale {
+      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "Ask for a speed on the dial's scale"));
+    }
+    let held = scale.as_ref().is_some_and(|r| r.is_pointer_button_down_on() || r.dragged());
+    let over = !held && scale.as_ref().is_some_and(|r| r.hovered()) && hover.is_some_and(on_band);
+    let ghost = if over { hover.map(rung_at) } else { None };
+    if held {
+      if let Some(a) = scale.as_ref().and_then(|r| r.interact_pointer_pos()).map(rung_at) {
+        if a != d.ask {
+          self.out.intents.push(Command::Ask(a));
+        }
+      }
+      ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if over {
+      ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    // the wheel over the dial halves or doubles the speed asked, as [ and ] do
+    // (`probe.dial-wheel`); the universe under it neither zooms nor moves
+    if ui.rect_contains_pointer(rect) {
+      let n: f32 = ctx.input(|i| {
+        i.events
+          .iter()
+          .filter_map(|e| if let egui::Event::MouseWheel { delta, unit, .. } = e { Some(if *unit == egui::MouseWheelUnit::Point { delta.y / 40.0 } else { delta.y }) } else { None })
+          .sum()
+      });
+      if n.abs() >= 0.5 {
+        let act = if n > 0.0 { "run.faster" } else { "run.slower" };
+        for _ in 0..n.round().abs() as usize {
+          self.out.intents.push(Command::act(act));
+        }
+      }
+    }
     // the disc, the ground at four fifths
     let bg = Ink::bg();
     p.circle_filled(c, 150.0 * k, Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 204));
@@ -2043,6 +2152,12 @@ impl Build<'_> {
     let faint = Stroke::new(hair, chrome.gamma_multiply(0.4));
     p.add(egui::Shape::line(fine(angle(0.0), CUT.0), faint));
     p.add(egui::Shape::line(fine(CUT.1, A1), faint));
+    if over {
+      // under the pointer, the scale in the accent
+      let lit = Stroke::new(hair, Ink::accent().gamma_multiply(0.7));
+      p.add(egui::Shape::line(fine(angle(0.0), CUT.0), lit));
+      p.add(egui::Shape::line(fine(CUT.1, A1), lit));
+    }
     let tick = Stroke::new(hair, chrome.gamma_multiply(0.8));
     for e in (lo..=hi).step_by(2) {
       let len = if e % 10 == 0 { 9.0 } else { 4.0 };
@@ -2056,12 +2171,15 @@ impl Build<'_> {
       p.line_segment([m - v, m + v], tick);
     }
     // the band, the notch, the needle, the rings and the current, over the scale
-    let pic = Rect::from_center_size(c, vec2(side, side));
     self.slot_at(ui, pic, Slot::Dial, FaceId::VisCap, Ink::ink(), Align::Center);
     let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
     if full {
-      // named at 1, 2^10, 2^20, 2^30 and 2^40, and over the scale's last piece, max
+      // named at 1, 2^10, 2^20, 2^30 and 2^40, and over the scale's last piece, max; a name the
+      // mark or its ghost stands on gives way to it (the words under the scale say the speed)
       for e in [0, 10, 20, 30, 40] {
+        if d.ask == Asked::PerSecond(e) || ghost == Some(Asked::PerSecond(e)) {
+          continue;
+        }
         let q = polar(R + 20.0 / k.max(1e-3), at(e));
         let words = if e == 0 { "1".to_string() } else { format!("2^{e}") };
         svg_text(&p, q.x, q.y + 3.5, &words, cap.clone(), Ink::ink3(), Align::Center);
@@ -2073,13 +2191,27 @@ impl Build<'_> {
       svg_text(&p, end.x - 2.0, end.y + 25.0, &d.asked_words, cap.clone(), Ink::ink2(), Align::Center);
     }
     // the speed asked: a mark outside the scale pointing at it, as drawn at the scale's end and
-    // turned with it elsewhere
-    if let Some(s) = d.asked {
-      let a = angle(s);
+    // turned with it elsewhere, in the accent while the pointer holds it; under the pointer over
+    // the scale, a ghost of it in the accent's outline at the rung a press asks for
+    let mark = |share: f32| {
+      let a = angle(share);
       let tip = polar(R + 12.0 / k.max(1e-3), a);
       let (sn, cs) = (a - A1).to_radians().sin_cos();
       let turned = |x: f32, y: f32| pos2(tip.x + x * cs - y * sn, tip.y + x * sn + y * cs);
-      p.add(egui::Shape::convex_polygon(vec![tip, turned(11.0, -2.0), turned(6.0, 8.0)], Ink::ink(), Stroke::NONE));
+      vec![tip, turned(11.0, -2.0), turned(6.0, 8.0)]
+    };
+    let share_of = |a: Asked| match a {
+      Asked::PerSecond(e) => crate::app::scene::dial_share(2f64.powi(e)),
+      _ => 1.0,
+    };
+    if let Some(g) = ghost {
+      p.add(egui::Shape::closed_line(mark(share_of(g)), Stroke::new(hair, Ink::accent())));
+    }
+    if let Some(s) = d.asked {
+      p.add(egui::Shape::convex_polygon(mark(s), if held { Ink::accent() } else { Ink::ink() }, Stroke::NONE));
+    }
+    if let (Some(r), Some(g)) = (&scale, ghost) {
+      self.dial_tip(r, &crate::app::scene::dial_rung_words(g), Some("A click asks for it; drag the mark, or turn the wheel"), c);
     }
     // the readings, 15 to 16 apart, ink to ink: the figure and its power of ten on one line at 30,
     // centred as a whole, gens/s under it, the frames a second with FPS after them
@@ -2180,6 +2312,24 @@ impl Build<'_> {
     wire(&[(g::x(0), g::CY), (g::x(hi), g::CY)], chrome, 0.35);
     wire(&[(g::x(hi), g::CY), (g::x(hi) + g::PLATE / 2.0, g::CY)], hc, 0.95);
     wire(&g::output(hi), hc, 0.95);
+    // what a click works shows that it is one (`probe.dial-hover`): the accent's corners round
+    // it, what it works drawn in the accent, the pointer a hand, a tip clear of the figure
+    let ppp = ui.ctx().pixels_per_point();
+    let snap = |q: Pos2| pos2(((q.x * ppp).floor() + 0.5) / ppp, ((q.y * ppp).floor() + 0.5) / ppp);
+    let corners = |x0: f32, y0: f32, x1: f32, y1: f32| {
+      let n = 3.0;
+      let s = Stroke::new(hair, Ink::accent());
+      for [a, b, q] in [
+        [(x0, y0 + n), (x0, y0), (x0 + n, y0)],
+        [(x1 - n, y0), (x1, y0), (x1, y0 + n)],
+        [(x1, y1 - n), (x1, y1), (x1 - n, y1)],
+        [(x0 + n, y1), (x0, y1), (x0, y1 - n)],
+      ] {
+        p.add(egui::Shape::line(vec![snap(at(a.0, a.1)), snap(at(b.0, b.1)), snap(at(q.0, q.1))], s));
+      }
+    };
+    let hand = egui::CursorIcon::PointingHand;
+    let accent = Ink::accent();
     for (i, e) in cir.engines.iter().enumerate() {
       let x = g::x(i);
       let name = e.kind.name();
@@ -2192,47 +2342,82 @@ impl Build<'_> {
         dashed((x, g::CY + 8.0), (x, g::YH), ink3, 0.35);
         self.circuit_pictogram(ui, pic, at(x, g::CY), g::PICTOGRAM * k, ink3, 0.35, false);
         let r = Rect::from_center_size(at(x, (g::YR + g::YH) / 2.0), vec2(12.0 * k, (g::YH - g::YR) * k));
-        ui.interact(r, Id::unique(("circuit off", i)), Sense::hover()).on_hover_text(format!("{name}: {why}"));
+        let r = ui.interact(r, Id::unique(("circuit off", i)), Sense::hover());
+        self.dial_tip(&r, name, Some(why), c);
         continue;
       }
       let pinned = cir.held == Some(e.kind);
       let fed = e.member && race_on;
+      // where a click works: the breaker, the engine's pictogram (its breaker too), the switch
+      let breaker = ui.interact(Rect::from_min_max(at(x - 6.0, g::YR - 2.0), at(x + 6.0, g::CY - 7.0)), Id::unique(("circuit breaker", i)), Sense::click()).on_hover_cursor(hand);
+      let plate = ui.interact(Rect::from_center_size(at(x, g::CY), vec2(g::PLATE + 2.0, g::PLATE + 2.0) * k), Id::unique(("circuit engine", i)), Sense::click()).on_hover_cursor(hand);
+      let sw = ui.interact(Rect::from_min_max(at(x - 6.0, g::CY + 7.0), at(x + 6.0, g::YH + 2.0)), Id::unique(("circuit switch", i)), Sense::click()).on_hover_cursor(hand);
+      let lit_breaker = breaker.hovered() || plate.hovered();
       // the breaker, up to the race's bus
       junction(x, g::YR, if fed { holo } else { chrome }, if fed { 1.0 } else { 0.5 });
       wire(&[(x, g::YR), (x, g::YR + 3.0)], if fed { holo } else { chrome }, if fed { 0.95 } else { 0.4 });
-      switch(x, g::YR + 4.6, g::YR + 11.4, e.member, col, fed, true);
+      switch(x, g::YR + 4.6, g::YR + 11.4, e.member, if lit_breaker { accent } else { col }, fed || lit_breaker, true);
       wire(&[(x, g::YR + 13.0), (x, g::CY - 8.0)], col, if fed { 0.95 } else if e.member { 0.6 } else { 0.35 });
       // the engine: a lamp while it runs
       self.circuit_pictogram(ui, pic, at(x, g::CY), g::PICTOGRAM * k, col, if fed || pinned { 1.0 } else { 0.45 }, fed || pinned);
       // the switch, down to the hold's bus
       let (hw, ho) = if pinned { (holo, 0.95) } else { (chrome, 0.4) };
       wire(&[(x, g::CY + 8.0), (x, g::YH - 13.0)], hw, ho);
-      switch(x, g::YH - 11.4, g::YH - 4.6, pinned, hw, pinned, false);
+      switch(x, g::YH - 11.4, g::YH - 4.6, pinned, if sw.hovered() { accent } else { hw }, pinned || sw.hovered(), false);
       wire(&[(x, g::YH - 3.0), (x, g::YH)], hw, ho);
       junction(x, g::YH, if pinned { holo } else { chrome }, if pinned { 1.0 } else { 0.5 });
-      // what a click does: the breaker opens or closes, the switch holds the run here or lets it go
-      let breaker = Rect::from_min_max(at(x - 6.0, g::YR - 2.0), at(x + 6.0, g::CY - 7.0));
-      let label = if e.member { format!("Leave {name} out of the race") } else { format!("Take {name} back into the race") };
-      let r = ui.interact(breaker, Id::unique(("circuit breaker", i)), Sense::click()).on_hover_text(&label);
-      self.control(&r, &label, Command::Circuit(CircuitCmd::Breaker(e.kind)));
-      let sw = Rect::from_min_max(at(x - 6.0, g::CY + 7.0), at(x + 6.0, g::YH + 2.0));
+      if breaker.hovered() {
+        corners(x - 4.0, g::YR + 2.5, x + 8.0, g::YR + 13.5);
+      }
+      if plate.hovered() {
+        corners(x - 9.5, g::CY - 9.5, x + 9.5, g::CY + 9.5);
+      }
+      if sw.hovered() {
+        corners(x - 4.0, g::YH - 13.5, x + 8.0, g::YH - 2.5);
+      }
+      // what a click does: the breaker opens or closes (from the pictogram too), the switch holds
+      // the run here or lets it go
+      let (label, body) = if e.member {
+        (format!("Leave {name} out of the race"), "Its breaker opens; a click again closes it")
+      } else {
+        (format!("Take {name} back into the race"), "Its breaker closes; a click again opens it")
+      };
+      self.dial_tip(&breaker, &label, Some(body), c);
+      self.control(&breaker, &label, Command::Circuit(CircuitCmd::Breaker(e.kind)));
+      self.dial_tip(&plate, &label, Some(body), c);
+      let words = format!("{name}: {}", if e.member { "leave it out of the race" } else { "take it back into the race" });
+      plate.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &words));
+      if plate.clicked() {
+        self.out.intents.push(Command::Circuit(CircuitCmd::Breaker(e.kind)));
+      }
       let (label, cmd) = if pinned { (format!("Let the run go from {name}: the engines race again"), CircuitCmd::Hold(None)) } else { (format!("Hold the run on {name}"), CircuitCmd::Hold(Some(e.kind))) };
-      let r = ui.interact(sw, Id::unique(("circuit switch", i)), Sense::click()).on_hover_text(&label);
-      self.control(&r, &label, Command::Circuit(cmd));
+      self.dial_tip(&sw, &label, None, c);
+      self.control(&sw, &label, Command::Circuit(cmd));
     }
     // the sources: the race's lets a hold go; the pin's holds the run on the engine that runs now
+    let half = g::SOURCE / 2.0 + 2.5;
     let race = Rect::from_center_size(at(g::SX, g::YR), vec2(g::SOURCE, g::SOURCE) * k);
     let r = ui.interact(race, Id::unique("circuit race"), Sense::click());
     if race_on {
-      r.on_hover_text("The engines race among those whose breakers are closed");
+      self.dial_tip(&r, "The engines race among those whose breakers are closed", None, c);
     } else {
+      let r = r.on_hover_cursor(hand);
+      if r.hovered() {
+        corners(g::SX - half, g::YR - half, g::SX + half, g::YR + half);
+        p.rect_stroke(race, 0.0, Stroke::new(hair, accent), StrokeKind::Middle);
+      }
       let label = "Let the run go: the engines race again";
-      let r = r.on_hover_text(label);
+      self.dial_tip(&r, label, None, c);
       self.control(&r, label, Command::Circuit(CircuitCmd::Hold(None)));
     }
     let pin = Rect::from_center_size(at(g::SX, g::YH), vec2(g::SOURCE, g::SOURCE) * k);
     let label = format!("Hold the run on {}, the engine that holds the state now", cir.holder.name());
-    let r = ui.interact(pin, Id::unique("circuit pin"), Sense::click()).on_hover_text(&label);
+    let r = ui.interact(pin, Id::unique("circuit pin"), Sense::click()).on_hover_cursor(hand);
+    if r.hovered() {
+      corners(g::SX - half, g::YH - half, g::SX + half, g::YH + half);
+      p.rect_stroke(pin, 0.0, Stroke::new(hair, accent), StrokeKind::Middle);
+    }
+    self.dial_tip(&r, &label, None, c);
     self.control(&r, &label, Command::Circuit(CircuitCmd::Hold(Some(cir.holder))));
   }
 
