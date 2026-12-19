@@ -1,12 +1,16 @@
 """The console's honeycomb as the main window's drawing has it, as data for the program.
 
-    python ui/tools/export_hive.py            # writes ui/data/hive.json
+    python ui/tools/export_hive.py            # writes ui/data/hive.json and ui/data/circuit.json
 
 The drawing (ui/spec.html, The main window, drawn: the console, `vis.lamps`) is made by
 ui/tools/mock_main.py from ui/tools/pictos.py. This reads it back from the specification: the
 islands' words and their places, every lamp's place, family, action or item and pictogram, the
 outline round each island; the program draws the console from it, so that it is the drawing's
 (ui/tests/instruments.rs holds the file equal to the specification's).
+
+The dial's circuit (`probe.circuit`) draws its engines and its two sources as pictograms: ui/data/circuit.json has
+each as an SVG at the size the drawing gives it (the engines 14, the sources 11), its stroke a pixel at that size,
+from ui/tools/pictos.py (the engines) and the icons (the race's lambda, the pin), as ui/tools/mock_main.py draws them.
 """
 import json
 import os
@@ -48,7 +52,29 @@ def hive(spec_text):
     return {"w": float(size.group(1)), "h": float(size.group(2)), "tags": tags, "lamps": lamps, "outline": islands}
 
 
+def circuit():
+    """The circuit's pictograms, white on a 24-unit grid with a stroke of a pixel at their size."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import icons
+    import pictos
+
+    def doc(body, side):
+        body = body.replace("#fff", "#ffffff")
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" '
+                f'stroke-width="{24 / side:.4f}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+    out = {n: doc(d, 14) for n, _, d, _ in pictos.CORE if d is not None and n != "race"}
+    out["race"] = doc(icons.shapes("lambda", icons.L), 11)
+    out["pin"] = doc(icons.shapes("pin", icons.L), 11)
+    return out
+
+
 def main():
+    c = circuit()
+    out = os.path.join(UI, "data", "circuit.json")
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(c, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    print(f"{out}: {len(c)} pictograms")
     spec = open(os.path.join(UI, "spec.html"), encoding="utf-8").read()
     h = hive(spec)
     out = os.path.join(UI, "data", "hive.json")

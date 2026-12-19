@@ -2499,11 +2499,14 @@ impl Resources {
         if self.dial_ring.as_ref().is_none_or(|(k, _)| *k != ring_key) {
           self.dial_ring = Some((ring_key, super::dial::ring_marks(dial.turn, s.rect, ppp)));
         }
-        let rest_key = (crate::app::scene::DialDraw { turn: 0.0, ..dial.clone() }, at, ppp.to_bits());
+        let rest_key = (crate::app::scene::DialDraw { turn: 0.0, current: None, ..dial.clone() }, at, ppp.to_bits());
         if self.dial_rest.as_ref().is_none_or(|(k, _)| *k != rest_key) {
           self.dial_rest = Some((rest_key, super::dial::part_marks(dial, s.rect, ppp)));
         }
-        let parts = self.dial_ring.iter().map(|(_, m)| m).chain(self.dial_rest.iter().map(|(_, m)| m)).flatten();
+        // (the circuit's current moves at every frame while the run plays: a few short lines, drawn
+        // anew, the band and the rings kept)
+        let current = super::dial::current_marks(dial, s.rect, ppp);
+        let parts = self.dial_ring.iter().map(|(_, m)| m).chain(self.dial_rest.iter().map(|(_, m)| m)).flatten().chain(current.iter());
         for m in parts {
           if q.len() + 2 >= self.quad_cap {
             break;

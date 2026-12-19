@@ -1,19 +1,22 @@
 //! The dial as a person reads it (ui/spec.html, Probe and instruments: The dial; the main
-//! window's drawing, its callout 5): the speed had as a band on one logarithmic scale of every
-//! speed, in the colour of the engine that gives it, the needle across its end and the figure in
-//! its middle; the speed asked marked on the scale and named under it; after a rewind, where the
-//! first run stood; around the figure, who held the state in each of the last sixty seconds.
+//! window's drawing, its callout 5): the speed had as a band on one logarithmic scale to 2^40, cut
+//! and then max, in the colour of the engine that gives it, the needle across its end and the
+//! figure with its power of ten in its middle; the speed asked marked on the scale and named under
+//! it; after a rewind, where the first run stood; around the figure, who held the state in each of
+//! the last sixty seconds; the ring that turns at the speed of the rate; and under the figure the
+//! circuit, which holds the run on an engine or leaves engines out of the race at a click.
 
 mod common;
 
 use common::{e2e::*, *};
+use egui_kittest::kittest::Queryable;
 use ghl::EngineKind;
 use ghl_ui::{
   app::{
     light::Display,
     pages::{Section, Value},
-    scene::{dial_drawn, dial_figure, dial_share, engine_colour, DialDraw, Slot, HELD_KEPT},
-    Command,
+    scene::{dial_drawn, dial_figure, dial_share, dial_turn_speed, engine_colour, DialDraw, Slot, DIAL_TOP, HELD_KEPT},
+    CircuitCmd, Command,
   },
   board::{PanelId, Shown},
   compose::dial::{angle, R},
@@ -25,10 +28,11 @@ fn the_dial_reads_the_rate_had_and_the_speed_asked_on_one_logarithmic_scale_of_e
   // the scale: from the slowest rung, a generation every 16 s, to 2^64 a second, past the end of
   // the count reached in a second
   assert_eq!(dial_share(2f64.powi(-4)), 0.0);
-  assert_eq!(dial_share(2f64.powi(64)), 1.0);
-  assert!((dial_share(2f64.powi(30)) - 0.5).abs() < 1e-6, "2^30 a second at the top");
+  assert_eq!(dial_share(2f64.powi(40)), DIAL_TOP, "2^40 before the cut");
+  assert!((angle(DIAL_TOP) - (405.0 - 24.0)).abs() < 1e-3, "24 degrees before the end");
+  assert!((dial_share(2f64.powi(18)) - 0.5 * DIAL_TOP).abs() < 1e-6, "2^18 halfway to 2^40");
   assert_eq!(dial_share(0.0), 0.0, "no rate: at the start");
-  assert_eq!(dial_share(1e300), 1.0, "past the end: at the end");
+  assert_eq!(dial_share(2f64.powi(64)), DIAL_TOP, "past 2^40: at 2^40, never past the cut");
   assert_eq!(dial_figure(44_491.0), ("4.45".to_string(), Some(4)));
   assert_eq!(dial_figure(9_996.0), ("1.00".to_string(), Some(4)), "rounded up to the next power");
   assert_eq!(dial_figure(5.0), ("5.00".to_string(), None));
@@ -48,8 +52,8 @@ fn the_dial_reads_the_rate_had_and_the_speed_asked_on_one_logarithmic_scale_of_e
   let engine = st.engine.unwrap_or(st.holder);
   assert_eq!(dial.engine, engine_colour(engine));
   let (digits, power) = dial_figure(st.rate);
-  assert_eq!(d.get(Slot::DialRate), Some(digits.as_str()));
-  assert_eq!(d.get(Slot::DialPower).map(str::to_string), Some(power.map_or("generations a second".to_string(), |e| format!("× 10^{e} generations a second"))));
+  assert_eq!(d.get(Slot::DialRate).map(str::to_string), Some(power.map_or(digits.clone(), |_| format!("{digits} × 10"))), "the figure and its ten on one line");
+  assert_eq!(d.get(Slot::DialPower).map(str::to_string), power.map(|e| e.to_string()), "its power raised after it");
   // the frames a second are those the display presented
   assert_eq!(d.get(Slot::DialFps).map(str::to_string), Some(format!("{:.0}", app.frame_stats().shown_rate)));
   // the engine named over the figure; the speed asked at its rung, at the end for as fast as the
@@ -80,7 +84,6 @@ fn after_a_rewind_the_dial_keeps_where_the_first_run_stood_and_its_ring_the_last
   run_for(&mut app, 2.5);
   let d = app.dynamic(&app.session.frame(), &app.session.status());
   assert!(d.dial.as_ref().is_some_and(|d| d.first.is_none()), "no notch in the first run");
-  assert!(d.get(Slot::DialFirst).is_none());
   // the inner ring: a mark a second, the newest at the end; the seconds before the pattern was
   // opened are none
   let dial = d.dial.clone().expect("the dial");
@@ -101,8 +104,6 @@ fn after_a_rewind_the_dial_keeps_where_the_first_run_stood_and_its_ring_the_last
   run_for(&mut app, 0.5);
   let d = app.dynamic(&app.session.frame(), &app.session.status());
   assert_eq!(d.dial.as_ref().and_then(|d| d.first), Some(dial_drawn(dial_share(first))));
-  let (digits, power) = dial_figure(first);
-  assert_eq!(d.get(Slot::DialFirst).map(str::to_string), Some(power.map_or(format!("first run {digits}"), |e| format!("first run {digits} × 10^{e}"))));
   // a second rewind keeps the first run's
   app.apply(Command::act("run.rewind"));
   assert_eq!(app.first_rate, Some(first), "the first run's, not the second's");
@@ -152,15 +153,28 @@ fn the_dial_is_drawn_as_the_main_windows_drawing_has_it() {
   let held: Vec<Option<([u8; 3], bool)>> = (0..HELD_KEPT).map(|i| Some(if (21..24).contains(&i) { (recursion, false) } else { (tiles, true) })).collect();
   let had = dial_share(44_491.0);
   let first = dial_share(34_300.0);
-  h.state_mut().dial = Some(DialDraw { had, first: Some(first), engine: tiles, held, turn: 0.0, light: 1.0 });
+  h.state_mut().dial = Some(DialDraw { had, first: Some(first), engine: tiles, held, turn: 0.0, light: 1.0, current: None });
   // and its figures, asked for as fast as the frames allow
   h.state_mut().app.apply(Command::act("run.max"));
   h.state_mut().pinned = vec![
-    (Slot::DialRate, "4.45".into()),
-    (Slot::DialPower, "× 10^4 generations a second".into()),
-    (Slot::DialFirst, "first run 3.43 × 10^4".into()),
+    (Slot::DialRate, "4.45 × 10".into()),
+    (Slot::DialPower, "4".into()),
     (Slot::DialFps, "473".into()),
   ];
+  // what stands as the drawing has it: CPU tiles over 4.45 × 10^4 at 473 FPS, every breaker
+  // closed and no hold, plain cells holding the state, the GPU's engines left out by the machine
+  h.state_mut().dial_scene = Some(|d| {
+    d.engine = "CPU tiles".into();
+    d.engine_colour = engine_colour(EngineKind::HostCells);
+    d.figure = ("4.45".into(), Some(4));
+    d.fps = "473".into();
+    d.circuit.held = None;
+    d.circuit.holder = EngineKind::HostCells;
+    for e in &mut d.circuit.engines {
+      e.member = true;
+      e.off = e.kind.on_gpu().then(|| "no GPU".to_string());
+    }
+  });
   h.run_steps(3);
   prepare(&mut h, &rs);
   let img = h.render().expect("a render");
@@ -185,15 +199,22 @@ fn the_dial_is_drawn_as_the_main_windows_drawing_has_it() {
   assert!(near(on(R - 29.0, mid(22.0)), recursion, 12), "the recursion's second: {:?}", on(R - 29.0, mid(22.0)));
   let t = on(R - 29.0, mid(40.0));
   assert!(t[0] > 150 && t[1] > 100 && t[2] < 40, "a second of the tiles: {t:?}");
-  // the scale: a long mark at 2^32, in the chrome's blue
-  let at32 = angle(36.0 / 68.0);
-  let m = on(R + 6.0, at32);
-  assert!(m[2] > m[0] + 20, "the scale's mark at 2^32: {m:?}");
-  // the figure's lines are the renderer's, centred under the engine
+  // the scale: a long mark at 2^30, in the chrome's blue; past 2^40 the scale is cut
+  let at30 = angle(dial_share(2f64.powi(30)));
+  let m = on(R + 6.0, at30);
+  assert!(m[2] > m[0] + 20, "the scale's mark at 2^30: {m:?}");
+  let gap = on(R, (ghl_ui::compose::dial::CUT.0 + ghl_ui::compose::dial::CUT.1) / 2.0);
+  assert!(gap.iter().take(3).all(|&v| v < 40), "no scale in the cut: {gap:?}");
+  // the figure and its power of ten on one line, centred under the engine as a whole
   let slots = &h.state().out_slots;
   let figure = slots.iter().find(|s| s.slot == Slot::DialRate).expect("the figure's slot");
-  assert!((figure.rect.center().x - c.x).abs() < 0.5, "centred");
-  for s in [Slot::DialPower, Slot::DialFirst, Slot::DialFps, Slot::Dial] {
+  let up = slots.iter().find(|s| s.slot == Slot::DialPower).expect("its power's slot");
+  assert!((up.rect.min.x - figure.rect.max.x).abs() < 1.5, "the power right after the figure");
+  assert!(up.rect.max.y < figure.rect.max.y, "raised");
+  // the circuit: the output lit in plain cells' colour where it rises to the ring
+  let rise = [px(&img, c.x + 65.5, c.y + 76.0), px(&img, c.x + 66.5, c.y + 76.0)];
+  assert!(rise.iter().any(|p| p[0] > 90 && p[0] as i32 > p[2] as i32 + 50), "the output's rise: {rise:?}");
+  for s in [Slot::DialPower, Slot::DialFps, Slot::Dial] {
     assert!(slots.iter().any(|p| p.slot == s), "{s:?} placed");
   }
   // the picture, beside the drawing's, for the eye
@@ -216,7 +237,7 @@ fn a_small_dial_shows_the_band_and_the_figure_and_a_large_one_grows_its_picture(
     p.place = Place::of(r, size);
     p.shown = Shown::Open;
     app.relayout();
-    h.state_mut().dial = Some(DialDraw { had, first: None, engine: tiles, held: Vec::new(), turn: 0.0, light: 1.0 });
+    h.state_mut().dial = Some(DialDraw { had, first: None, engine: tiles, held: Vec::new(), turn: 0.0, light: 1.0, current: None });
     h.run_steps(3);
     prepare(h, &rs);
     let img = h.render().expect("a render");
@@ -229,8 +250,8 @@ fn a_small_dial_shows_the_band_and_the_figure_and_a_large_one_grows_its_picture(
   let app = &h.state().app;
   let d = app.dynamic(&app.session.frame(), &app.session.status());
   assert!(d.dial.as_ref().is_some_and(|d| d.held.is_empty()), "no inner ring");
-  assert!(d.get(Slot::DialPower).is_some_and(|t| t.ends_with("gen/s")), "{:?}", d.get(Slot::DialPower));
-  assert!(!h.state().out_slots.iter().any(|s| s.slot == Slot::DialFirst), "no first run");
+  assert!(!h.state().out_slots.iter().any(|s| s.slot == Slot::DialPower) || d.get(Slot::DialPower).is_some(), "the figure's power where it has one");
+  assert!(h.query_by_label_contains("Hold the run on").is_none(), "no circuit at the first step");
   let k = 200.0 / 320.0;
   let c = b.rect.center();
   let on = |img: &image::RgbaImage, r: f32, deg: f32| {
@@ -252,4 +273,162 @@ fn a_small_dial_shows_the_band_and_the_figure_and_a_large_one_grows_its_picture(
   assert!(!near(on(R - 9.0, 180.0), tiles, 60), "not where it is drawn at 320");
   let large = image::imageops::crop_imm(&img, b.rect.min.x as u32, b.rect.min.y as u32, 640, 480).to_image();
   webp_snapshot(&large, "dial_large");
+}
+
+/// spec: probe.dial
+#[test]
+fn the_ring_turns_at_the_speed_of_the_rate_on_its_logarithm_and_stands_still_while_paused() {
+  assert_eq!(dial_turn_speed(0.0), 0.0, "no rate: still");
+  assert_eq!(dial_turn_speed(2f64.powi(-4)), 0.0, "the slowest rung: still");
+  assert!((dial_turn_speed(2f64.powi(18)) - 15.0).abs() < 1e-9, "halfway up the logarithm, half the speed");
+  assert_eq!(dial_turn_speed(2f64.powi(40)), 30.0, "2^40: once round in twelve seconds");
+  assert_eq!(dial_turn_speed(2f64.powi(60)), 30.0, "and no faster past it");
+  let mut app = app_shipped(2560.0, 1440.0);
+  let before = app.dial_turned;
+  run_for(&mut app, 0.5);
+  assert_eq!(app.dial_turned, before, "paused, the ring stands");
+  app.apply(Command::act("run.play"));
+  run_for(&mut app, 1.5);
+  let st = app.session.status();
+  assert!(st.running && st.rate > 0.0, "guard: a rate");
+  assert!(app.dial_turned > before, "playing, it turns");
+  let d = app.dynamic(&app.session.frame(), &st);
+  assert_eq!(d.dial.as_ref().map(|d| d.turn), Some(ghl_ui::app::scene::dial_turn(app.dial_turned)), "drawn where it has turned to");
+}
+
+/// The circuit of the dial as the app has it, once the session has answered.
+fn circuit(app: &mut ghl_ui::app::App) -> ghl_ui::app::scene::Circuit {
+  app.session.settle();
+  // (the engines are read on a thread of their own while the dial is shown)
+  for _ in 0..50 {
+    if app.probe.engines.is_some() && app.probe.engines_job.is_none() {
+      break;
+    }
+    run_for(app, 0.1);
+  }
+  app.session.settle();
+  app.dial_circuit(&app.session.status())
+}
+
+/// spec: probe.circuit
+#[test]
+fn the_circuit_shows_which_engines_race_which_holds_the_run_and_lights_the_output_from_the_holder() {
+  let mut app = app_shipped(2560.0, 1440.0);
+  run_for(&mut app, 0.5);
+  let c = circuit(&mut app);
+  assert_eq!(c.engines.iter().map(|e| e.kind).collect::<Vec<_>>(), ghl::RACE_ENGINES.to_vec(), "every engine of the race, in its order");
+  assert!(c.engines.iter().all(|e| e.member), "as opened, every breaker closed");
+  assert_eq!(c.held, None, "no hold: the race's bus is live");
+  assert_eq!(c.holder, app.session.status().holder, "the output lit from what holds the state");
+  // the engines the rule or the machine leaves out, as the session says, with why
+  for (k, r) in app.session.engines() {
+    let e = c.engines.iter().find(|e| e.kind == k).expect("the engine");
+    assert_eq!(e.off.is_some(), r.is_err(), "{}: {:?}", k.name(), r);
+  }
+  // playing, current moves along what is live and the pulse runs into the ring once a second
+  app.apply(Command::act("run.play"));
+  run_for(&mut app, 1.5);
+  let st = app.session.status();
+  let d = app.dynamic(&app.session.frame(), &st);
+  let cur = d.dial.and_then(|d| d.current).expect("current while the run plays");
+  assert_eq!(cur.fed, app.dial_circuit(&st).fed());
+  assert_eq!(cur.holder, ghl_ui::app::scene::Circuit::index(st.holder));
+  app.apply(Command::act("run.play"));
+  app.session.settle();
+  let d = app.dynamic(&app.session.frame(), &app.session.status());
+  assert!(d.dial.and_then(|d| d.current).is_none(), "paused: no current");
+}
+
+/// spec: probe.hold-switch
+#[test]
+fn a_click_on_an_engines_switch_holds_the_run_there_and_the_races_source_lets_it_go() {
+  let mut app = app_shipped(2560.0, 1440.0);
+  run_for(&mut app, 0.5);
+  app.apply(Command::Circuit(CircuitCmd::Hold(Some(EngineKind::HostCells))));
+  let c = circuit(&mut app);
+  assert_eq!(c.held, Some(EngineKind::HostCells), "held on plain cells: its switch closed");
+  // another switch moves the hold in one click, whichever engine runs
+  app.apply(Command::Circuit(CircuitCmd::Hold(Some(EngineKind::Host))));
+  assert_eq!(circuit(&mut app).held, Some(EngineKind::Host));
+  // held, the run goes to it
+  app.apply(Command::act("run.play"));
+  run_for(&mut app, 1.0);
+  assert_eq!(app.session.status().holder, EngineKind::Host, "the recursion holds the state");
+  // the race's source lets it go
+  app.apply(Command::Circuit(CircuitCmd::Hold(None)));
+  assert_eq!(circuit(&mut app).held, None, "released: the engines race again");
+}
+
+/// spec: probe.race-among
+#[test]
+fn a_click_on_a_breaker_leaves_its_engine_out_of_the_race_and_another_takes_it_back() {
+  let mut app = app_shipped(2560.0, 1440.0);
+  run_for(&mut app, 0.5);
+  app.apply(Command::Circuit(CircuitCmd::Breaker(EngineKind::HostCells)));
+  let c = circuit(&mut app);
+  assert!(!c.engines[1].member, "plain cells' breaker open");
+  assert_eq!(app.session.status().left_out, vec![EngineKind::HostCells], "left out of the race");
+  // playing, no stride goes to it
+  app.apply(Command::act("run.play"));
+  run_for(&mut app, 1.0);
+  assert_ne!(app.session.status().engine, Some(EngineKind::HostCells), "no stride on plain cells");
+  // the choice is the pattern's: a rewind keeps it, another pattern opened has every engine race
+  app.apply(Command::act("run.rewind"));
+  assert!(!circuit(&mut app).engines[1].member, "kept through a rewind");
+  // closed again, it races
+  app.apply(Command::Circuit(CircuitCmd::Breaker(EngineKind::HostCells)));
+  let c = circuit(&mut app);
+  assert!(c.engines.iter().all(|e| e.member) && app.session.status().left_out.is_empty(), "every breaker closed");
+  // the last breaker of an engine that can run stays closed
+  let runs: Vec<EngineKind> = c.engines.iter().filter(|e| e.off.is_none()).map(|e| e.kind).collect();
+  for k in &runs[1..] {
+    app.apply(Command::Circuit(CircuitCmd::Breaker(*k)));
+  }
+  let c = circuit(&mut app);
+  assert_eq!(c.engines.iter().filter(|e| e.member && e.off.is_none()).count(), 1, "one left: {:?}", app.session.status().left_out);
+  app.apply(Command::Circuit(CircuitCmd::Breaker(runs[0])));
+  let c = circuit(&mut app);
+  assert!(c.engines.iter().find(|e| e.kind == runs[0]).is_some_and(|e| e.member), "the last stays in");
+  assert!(app.message.as_ref().is_some_and(|m| m.text().contains("stays in the race")), "and says so: {:?}", app.message);
+}
+
+/// spec: probe.circuit
+#[test]
+fn current_moves_along_the_live_wires_and_a_pulse_runs_into_the_inner_ring() {
+  use ghl_ui::{app::scene::Current, compose::dial::circuit as g};
+  let size = egui::vec2(2560.0, 1440.0);
+  let (mut h, rs): (H, _) = harness(app_shipped(size.x, size.y));
+  h.state_mut().app.apply(Command::value("view.goto", "-4000,-4000"));
+  let rect = h.state().app.layout.panel(PanelId::Dial).expect("the dial").rect;
+  let tiles = engine_colour(EngineKind::HostCells);
+  h.state_mut().dial_scene = Some(|d| {
+    d.circuit.held = None;
+    d.circuit.holder = EngineKind::HostCells;
+    for e in &mut d.circuit.engines {
+      e.member = true;
+      e.off = e.kind.on_gpu().then(|| "no GPU".to_string());
+    }
+  });
+  let mut draw = |h: &mut H, current: Option<Current>| {
+    h.state_mut().dial = Some(DialDraw { had: dial_share(44_491.0), first: None, engine: tiles, held: vec![Some((tiles, true)); HELD_KEPT], turn: 0.0, light: 1.0, current });
+    h.run_steps(3);
+    prepare(h, &rs);
+    h.render().expect("a render")
+  };
+  let still = draw(&mut h, None);
+  // halfway between two sparks, the pulse at three tenths of its second
+  let cur = Current { fed: vec![true, true, false, false, false], held: None, holder: 1, colour: tiles, flow: 0.5, pulse: Some(0.3), light: 1.0 };
+  let moving = draw(&mut h, Some(cur));
+  let c = rect.center();
+  let at = |img: &image::RgbaImage, x: f32, y: f32| [px(img, c.x + x - 160.0, c.y + y - 160.0 - 0.5), px(img, c.x + x - 160.0, c.y + y - 160.0 + 0.5)];
+  // a spark on the race's bus, six units on from its source and a pixel and a half long: whiter
+  // than the bus's blue
+  let x = g::SX + g::SOURCE / 2.0 + 6.75;
+  let (a, b) = (at(&still, x, g::YR), at(&moving, x, g::YR));
+  assert!(b.iter().map(|p| p[0]).max() > a.iter().map(|p| p[0]).max().map(|r| r.saturating_add(20)), "a spark on the race's bus: {a:?} then {b:?}");
+  // and none between two sparks
+  let x = g::SX + g::SOURCE / 2.0 + 12.0;
+  assert_eq!(at(&still, x, g::YR), at(&moving, x, g::YR), "between two sparks, the bus as it stands");
+  let crop = image::imageops::crop_imm(&moving, rect.min.x as u32, rect.min.y as u32 + 180, 320, 140).to_image();
+  crop.save(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("dial_current.png")).expect("the current's picture");
 }

@@ -854,6 +854,40 @@ impl App {
     v
   }
 
+  /// The dial's circuit clicked: a switch holds the run on its engine (the closed one, or the race's
+  /// source, lets it go); a breaker leaves its engine out of the race or takes it back, the last one
+  /// that can run here staying in (`probe.hold-switch`, `probe.race-among`).
+  pub(super) fn circuit(&mut self, c: super::CircuitCmd) {
+    match c {
+      super::CircuitCmd::Hold(None) => {
+        let _ = self.hold_value("release");
+      }
+      super::CircuitCmd::Hold(Some(k)) => {
+        if let Err(why) = self.hold_value(k.name()) {
+          self.message = Some(Message::Refusal(super::refusal::Refusal::Value { asked: format!("hold the run on {}", k.name()), why }));
+        }
+      }
+      super::CircuitCmd::Breaker(k) => {
+        let st = self.session.status();
+        let c = self.dial_circuit(&st);
+        let mut set: Vec<ghl::EngineKind> = c.engines.iter().filter(|e| e.member).map(|e| e.kind).collect();
+        if let Some(i) = set.iter().position(|e| *e == k) {
+          set.remove(i);
+          if !c.engines.iter().any(|e| e.off.is_none() && set.contains(&e.kind)) {
+            let why = "the last engine that can run here stays in the race: close another's breaker first".to_string();
+            self.message = Some(Message::Refusal(super::refusal::Refusal::Value { asked: format!("leave {} out of the race", k.name()), why }));
+            return;
+          }
+        } else {
+          set.push(k);
+          set.sort_by_key(|e| crate::app::scene::Circuit::index(*e));
+        }
+        self.session.race_among(&set);
+      }
+    }
+    self.chrome_dirty = true;
+  }
+
   /// Hold the run on the engine named, or release it.
   pub(super) fn hold_value(&mut self, text: &str) -> Result<(), String> {
     let t = text.trim();

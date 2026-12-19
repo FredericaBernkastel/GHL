@@ -92,6 +92,24 @@ VISUALS = (
     ("visres.again", "results", '<circle cx="12" cy="13.5" r="7.5"/>' + p("M12 13.5V9.5M10 3H14M12 3V6")),
 )
 
+# the dial's circuit (ui/tools/mock_main.py): a pictogram for each engine a run can be held on (`Session::engines`, in
+# its order), in the colour of where it runs, and for the two sources that say how the engines are chosen. A pictogram
+# says how the engine computes (a quadtree, plain cells, a tile at a time); the GPU's wear a chip's legs round it.
+CHIP = box(5, 5, 14, 14) + p("M9 2V5M12 2V5M15 2V5M9 19V22M12 19V22M15 19V22M2 9H5M2 12H5M2 15H5M19 9H22M19 12H22M19 15H22")
+QUAD = "M12 3V21M3 12H21M16.5 3V12M12 7.5H21"
+GLIDER = "".join(box(4.25 + 6 * c, 4.25 + 6 * r, 3.5, 3.5, True) for c, r in ((1, 0), (2, 1), (0, 2), (1, 2), (2, 2)))
+RACE = p("M4 3.5V20.5") + box(4, 5.5, 11, 3, True) + box(4, 10.5, 16, 3, True) + box(4, 15.5, 7, 3, True)
+# (what it stands for, its family, the drawing, and where the first draft, a core map, had it in a flower of seven)
+CORE = (
+    ("host", "memo", box(3, 3, 18, 18) + p(QUAD), (0, 1)),
+    ("host-cells", "tiles", box(3, 3, 18, 18) + p("M9 3V21M15 3V21M3 9H21M3 15H21") + GLIDER, (0, 2)),
+    ("gpu-plain", "gpu", CHIP + p("M5 9.7H19M5 14.3H19M9.7 5V19M14.3 5V19"), (1, 2)),
+    ("gpu-shared-tile", "gpu", CHIP + box(8.5, 8.5, 7, 7, True), (2, 2)),
+    ("gpu-memo", "gpu", CHIP + p("M12 5V19M5 12H19M15.5 5V12M12 8.5H19"), (2, 1)),
+    ("pin", "race", None, (1, 0)),           # the action's icon: a run held on one engine
+    ("race", "race", RACE, (1, 1)),          # the visual of the races' own
+)
+
 # an overlay: its action (whose icon it wears), its family
 OVERLAYS = (("overlay.bbox", "results"), ("overlay.tiles", "tiles"), ("overlay.events", "events"), ("overlay.nodes", "memo"),
             ("overlay.gpu", "gpu"), ("overlay.outcomes", "memo"), ("overlay.changed", "results"))
@@ -148,8 +166,8 @@ def lamps():
         out.append((item.split(".")[0], item, None, fam, mask(drawing)))
     assert len({o[1] for o in out}) == len(out)
     # every visual of the catalogue has a lamp: the items of the four areas of visuals, but for the three that are
-    # not visuals (a control of all of them, a capability, an action on a case)
-    want = {i for i, v in items.items() if i.split(".")[0] in ("visrule", "vismemo", "viseng", "visres") and v["state"] != "cut"} - {"vismemo.level", "vismemo.elsewhere", "visres.case"}
+    # not visuals (a control of all of them, a capability, an action on a case, a panel matching the drawing)
+    want = {i for i, v in items.items() if i.split(".")[0] in ("visrule", "vismemo", "viseng", "visres") and v["state"] != "cut"} - {"vismemo.level", "vismemo.elsewhere", "visres.case", "visrule.drawn"}
     have = {o[1] for o in out if o[0] != "overlay"}
     assert want == have, (sorted(want - have), sorted(have - want))
     return out, {a["id"]: a["name"] for a in reg["areas"]}

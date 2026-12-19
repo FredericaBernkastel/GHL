@@ -141,18 +141,22 @@ pub enum FaceId {
   /// the generation, the one number the window is about (`.k-readout.k-large>b`: Share Tech Mono
   /// at 100): its digits and signs alone
   Display = 18,
-  /// the dial's figure (a number at 50, `.k-n`: Share Tech Mono at 0.92 of it): its digits and
-  /// signs alone
+  /// the dial's figure's digits (a number at 30, `.k-n`: Share Tech Mono at 0.92 of it): its
+  /// digits and signs alone
   DialFigure = 19,
   /// the dial's frames a second (a number at 20)
   DialFps = 20,
   /// a caption's raised digits, an exponent (the drawings' `up()`: 64 % of the caption's 10, a
   /// number's face at 0.92 of that)
   CapUp = 21,
+  /// the dial's figure's words, its times sign (Rajdhani at 30)
+  DialWords = 22,
+  /// the figure's power of ten, raised (64 % of its 30, a number's face at 0.92 of that)
+  DialUp = 23,
 }
 
 /// Every face, in the order of [`FaceId`].
-const FACES: [FaceId; 22] = [
+const FACES: [FaceId; 24] = [
   FaceId::Big,
   FaceId::Num,
   FaceId::Read,
@@ -175,6 +179,8 @@ const FACES: [FaceId; 22] = [
   FaceId::DialFigure,
   FaceId::DialFps,
   FaceId::CapUp,
+  FaceId::DialWords,
+  FaceId::DialUp,
 ];
 
 fn faces(ui: &Ui) -> Vec<Face> {
@@ -319,9 +325,11 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::VisLabel500Num => egui::FontId::new(theme::size("--k-t-label") * theme::NUM_SCALE, theme::numbers()),
     FaceId::Ruler => egui::FontId::new(9.0 * theme::NUM_SCALE, theme::numbers()),
     FaceId::Display => egui::FontId::new(theme::size("--k-t-display"), theme::numbers()),
-    FaceId::DialFigure => egui::FontId::new(50.0 * theme::NUM_SCALE, theme::numbers()),
+    FaceId::DialFigure => egui::FontId::new(30.0 * theme::NUM_SCALE, theme::numbers()),
     FaceId::DialFps => egui::FontId::new(20.0 * theme::NUM_SCALE, theme::numbers()),
     FaceId::CapUp => egui::FontId::new(theme::size("--k-t-cap") * 0.64 * theme::NUM_SCALE, theme::numbers()),
+    FaceId::DialWords => egui::FontId::new(30.0, egui::FontFamily::Proportional),
+    FaceId::DialUp => egui::FontId::new(30.0 * 0.64 * theme::NUM_SCALE, theme::numbers()),
   }
 }
 
@@ -703,8 +711,9 @@ impl Build<'_> {
 
   // ---- the top strip ----------------------------------------------------------------------
 
-  /// The top strip as the main window's drawing has it (`.win .top`): no plate of its own, over the
-  /// universe, the rulers' line its lower edge; the program's name and the menus at its left, the
+  /// The top strip as the main window's drawing has it (`.win .top`): on a float plate as wide as
+  /// the window, the universe blurred under it as under every panel, the rulers' line its lower
+  /// edge; the program's name and the menus at its left, the
   /// tools in its middle, the palette's field and the file's name at its right, Windows' three
   /// buttons at its right end. Dragging it where nothing else is moves the window.
   fn strip(&mut self) {
@@ -713,6 +722,7 @@ impl Build<'_> {
     let ctx = self.ctx.clone();
     self.area("strip", Pos2::ZERO, Order::Middle).show(&ctx, |ui| {
       ui.set_min_size(rect.size());
+      crate::compose::kit::float_plate(ui.painter(), rect, false, false, false);
       // dragging the strip moves the window, as Windows' title bar does
       let drag = ui.interact(rect, Id::unique("strip drag"), Sense::click_and_drag());
       if drag.drag_started() {
@@ -1999,12 +2009,13 @@ impl Build<'_> {
   }
 
   /// The dial (`probe.dial`), as the main window's drawing has it (its callout 5), on no plate:
-  /// a disc, the scale of every speed with its marks, the mark of the speed asked; from the second
-  /// step the scale's names, the engine over the figure and the words of the speed asked. Its
-  /// band, needle, notch and rings are the renderer's (`compose::dial`), and its figures its
+  /// a disc, the scale of every speed to 2^40 with its marks, cut, and its end as fast as the
+  /// frames allow; the mark of the speed asked; from the second step the scale's names, the engine
+  /// over the figure, the words of the speed asked and the circuit (`probe.circuit`). Its band,
+  /// needle, notch, rings and current are the renderer's (`compose::dial`), and its figures its
   /// slots. Larger, its picture grows with the panel's shorter side, its words at their sizes.
   fn dial(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    use crate::compose::dial::{angle, A1, BOX, R};
+    use crate::compose::dial::{angle, A1, BOX, CUT, R};
     let Some(d) = self.scene.dial.clone() else { return };
     let side = rect.width().min(rect.height());
     let k = side / BOX;
@@ -2021,27 +2032,43 @@ impl Build<'_> {
     // the disc, the ground at four fifths
     let bg = Ink::bg();
     p.circle_filled(c, 150.0 * k, Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 204));
-    // the scale: a fine arc, a mark every four rungs, longer every sixteen
+    // the scale: a fine arc to the cut and from it to the end, a mark every two rungs, longer every
+    // ten and at the end; a stroke across each end of the cut, at 45° to the marks there
     let (lo, hi) = crate::app::scene::DIAL_SCALE;
-    let at = |e: i32| angle((e - lo) as f32 / (hi - lo) as f32);
-    let arc: Vec<Pos2> = (0..=120).map(|i| polar(R, angle(i as f32 / 120.0))).collect();
-    p.add(egui::Shape::line(arc, Stroke::new(hair, chrome.gamma_multiply(0.4))));
-    for e in (lo..=hi).step_by(4) {
-      let len = if e % 16 == 0 { 9.0 } else { 4.0 };
-      p.line_segment([polar(R, at(e)), polar(R + len, at(e))], Stroke::new(hair, chrome.gamma_multiply(0.8)));
+    let at = |e: i32| angle(crate::app::scene::dial_share(2f64.powi(e)));
+    let fine = |a0: f32, a1: f32| -> Vec<Pos2> {
+      let n = ((a1 - a0) / 2.0).ceil().max(2.0) as usize;
+      (0..=n).map(|i| polar(R, a0 + (a1 - a0) * i as f32 / n as f32)).collect()
+    };
+    let faint = Stroke::new(hair, chrome.gamma_multiply(0.4));
+    p.add(egui::Shape::line(fine(angle(0.0), CUT.0), faint));
+    p.add(egui::Shape::line(fine(CUT.1, A1), faint));
+    let tick = Stroke::new(hair, chrome.gamma_multiply(0.8));
+    for e in (lo..=hi).step_by(2) {
+      let len = if e % 10 == 0 { 9.0 } else { 4.0 };
+      p.line_segment([polar(R, at(e)), polar(R + len, at(e))], tick);
     }
-    // the band, the notch, the needle and the rings, over the scale
+    p.line_segment([polar(R, A1), polar(R + 9.0, A1)], tick);
+    let slant = ((CUT.0 + CUT.1) / 2.0 + 45.0).to_radians();
+    for a in [CUT.0, CUT.1] {
+      let m = polar(R, a);
+      let v = vec2(slant.cos(), slant.sin()) * 6.0 * k;
+      p.line_segment([m - v, m + v], tick);
+    }
+    // the band, the notch, the needle, the rings and the current, over the scale
     let pic = Rect::from_center_size(c, vec2(side, side));
     self.slot_at(ui, pic, Slot::Dial, FaceId::VisCap, Ink::ink(), Align::Center);
     let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
     if full {
-      // named at 1, 2^16, 2^32 and 2^48: the end has the speed asked
-      for e in [0, 16, 32, 48] {
+      // named at 1, 2^10, 2^20, 2^30 and 2^40, and over the scale's last piece, max
+      for e in [0, 10, 20, 30, 40] {
         let q = polar(R + 20.0 / k.max(1e-3), at(e));
         let words = if e == 0 { "1".to_string() } else { format!("2^{e}") };
         svg_text(&p, q.x, q.y + 3.5, &words, cap.clone(), Ink::ink3(), Align::Center);
       }
-      svg_text(&p, c.x, c.y - 38.0, &d.engine, egui::FontId::new(15.0, theme::bold()), Color32::from_rgb(d.engine_colour[0], d.engine_colour[1], d.engine_colour[2]), Align::Center);
+      let q = polar(R + 22.0 / k.max(1e-3), A1 - 9.0);
+      svg_text(&p, q.x, q.y + 3.5, "max", cap.clone(), Ink::ink3(), Align::Center);
+      svg_text(&p, c.x, c.y - 34.0, &d.engine, egui::FontId::new(15.0, theme::bold()), Color32::from_rgb(d.engine_colour[0], d.engine_colour[1], d.engine_colour[2]), Align::Center);
       let end = polar(R + 12.0 / k.max(1e-3), A1);
       svg_text(&p, end.x - 2.0, end.y + 25.0, &d.asked_words, cap.clone(), Ink::ink2(), Align::Center);
     }
@@ -2054,24 +2081,179 @@ impl Build<'_> {
       let turned = |x: f32, y: f32| pos2(tip.x + x * cs - y * sn, tip.y + x * sn + y * cs);
       p.add(egui::Shape::convex_polygon(vec![tip, turned(11.0, -2.0), turned(6.0, 8.0)], Ink::ink(), Stroke::NONE));
     }
-    // the figure and its lines, about the middle; the frames a second in the scale's gap
+    // the readings, 15 to 16 apart, ink to ink: the figure and its power of ten on one line at 30,
+    // centred as a whole, gens/s under it, the frames a second with FPS after them
     let line = |y: f32| (y * ppp).round() / ppp;
-    let (figure, power, first, fps, fps_words) = if full { (16.0, 35.0, 51.0, 97.0 * k, 111.0 * k) } else { (12.0, 27.0, 0.0, 58.0, 70.0) };
-    // (a caption's numbers in theirs, as the drawing's `.k-n`)
-    let place = |b: &mut Self, slot: Slot, face: FaceId, y: f32, color: Color32| {
-      let f = &b.out.faces[face as usize];
-      let top = line(c.y + y) - f.baseline;
-      let r = Rect::from_min_size(pos2(c.x - 120.0, top), vec2(240.0, f.height));
-      let nums = (face == FaceId::VisCap).then_some(FaceId::VisCapNum);
-      b.slot_nums(ui, r, slot, face, nums, color, Align::Center);
-    };
-    place(self, Slot::DialRate, FaceId::DialFigure, figure, Ink::ink());
-    place(self, Slot::DialPower, FaceId::VisCap, power, Ink::ink3());
-    if full {
-      place(self, Slot::DialFirst, FaceId::VisCap, first, Ink::ink3());
+    let faces = &self.out.faces;
+    let (words, nums, up) = (&faces[FaceId::DialWords as usize], &faces[FaceId::DialFigure as usize], &faces[FaceId::DialUp as usize]);
+    let (digits, power) = &d.figure;
+    let main = power.map_or(digits.clone(), |_| format!("{digits} × 10"));
+    let w_main: f32 = main.chars().map(|ch| if ch.is_ascii_digit() || ch == '.' || ch == '-' { nums.digits(1) } else { words.glyph(ch).map_or(nums.digits(1), |g| g.advance) }).sum();
+    let w_up = power.map_or(0.0, |e| up.digits(e.to_string().chars().count()));
+    let x0 = c.x - (w_main + w_up) / 2.0;
+    let base = line(c.y + 3.0);
+    let (wb, ub) = (words.baseline, up.baseline);
+    let (wh, uh) = (words.height, up.height);
+    self.slot_nums(ui, Rect::from_min_size(pos2(x0, base - wb), vec2(w_main.ceil() + 1.0, wh)), Slot::DialRate, FaceId::DialWords, Some(FaceId::DialFigure), Ink::ink(), Align::Min);
+    if power.is_some() {
+      // (raised by .45 of its own size, as the drawing's `up()`)
+      let ubase = line(c.y + 3.0 - 0.45 * 30.0 * 0.64);
+      self.slot_at(ui, Rect::from_min_size(pos2(x0 + w_main, ubase - ub), vec2(w_up.ceil() + 1.0, uh)), Slot::DialPower, FaceId::DialUp, Ink::ink(), Align::Min);
     }
-    place(self, Slot::DialFps, FaceId::DialFps, fps, Ink::ink());
-    svg_text(&p, c.x, c.y + fps_words, "frames a second", cap, Ink::ink3(), Align::Center);
+    svg_text(&p, c.x, c.y + 14.0, "gens/s", cap.clone(), Ink::ink3(), Align::Center);
+    let fps_face = &self.out.faces[FaceId::DialFps as usize];
+    let w_fps = fps_face.digits(d.fps.chars().count());
+    let unit = p.layout_no_wrap("FPS".into(), cap.clone(), Ink::ink3());
+    let fx = c.x - (w_fps + 5.0 + unit.size().x) / 2.0;
+    let fbase = line(c.y + 45.0);
+    let (fb, fh) = (fps_face.baseline, fps_face.height);
+    self.slot_at(ui, Rect::from_min_size(pos2(fx, fbase - fb), vec2(w_fps.ceil() + 1.0, fh)), Slot::DialFps, FaceId::DialFps, Ink::ink(), Align::Min);
+    svg_text(&p, fx + w_fps + 5.0, fbase, "FPS", cap, Ink::ink3(), Align::Min);
+    if full {
+      self.dial_circuit(ui, c, k, &d.circuit);
+    }
+  }
+
+  /// The dial's circuit (`probe.circuit`), as the main window's drawing has it, in the dial's
+  /// hairlines about its middle `c`, `k` points a unit of the drawing: the race's bus over the
+  /// engines and the hold's under them, the race's λ and the pin at their left, lit while each
+  /// feeds; each engine's breaker up to the race's bus and its switch down to the hold's; the
+  /// output's rail under the engines' plates, lit from the engine that holds the state on into the
+  /// inner ring. The sources that feed and the engines that run are lamps: lit past white where the
+  /// display has the light, a halo of their colour round them. A click on a switch holds the run
+  /// on its engine (on the closed one, or on the race's source, lets it go); on the pin's source,
+  /// holds it on the engine that runs now; on a breaker, opens or closes it.
+  fn dial_circuit(&mut self, ui: &mut Ui, c: Pos2, k: f32, cir: &crate::app::scene::Circuit) {
+    use crate::app::CircuitCmd;
+    use crate::compose::dial::circuit as g;
+    let p = ui.painter().clone();
+    let hair = 1.0 / ui.ctx().pixels_per_point();
+    let at = |x: f32, y: f32| pos2(c.x + (x - 160.0) * k, c.y + (y - 160.0) * k);
+    let (chrome, holo, ink3, bg) = (Ink::chrome(), Ink::holo(), Ink::ink3(), Ink::bg());
+    let wire = |pts: &[(f32, f32)], col: Color32, op: f32| {
+      p.add(egui::Shape::line(pts.iter().map(|&(x, y)| at(x, y)).collect(), Stroke::new(hair, col.gamma_multiply(op))));
+    };
+    let dashed = |a: (f32, f32), b: (f32, f32), col: Color32, op: f32| {
+      p.extend(egui::Shape::dashed_line(&[at(a.0, a.1), at(b.0, b.1)], Stroke::new(hair, col.gamma_multiply(op)), 2.0 * k, 2.0 * k));
+    };
+    let junction = |x: f32, y: f32, col: Color32, op: f32| p.circle_filled(at(x, y), 1.5 * k, col.gamma_multiply(op));
+    let contact = |x: f32, y: f32, col: Color32, op: f32| p.circle(at(x, y), 1.6 * k, bg, Stroke::new(hair, col.gamma_multiply(op)));
+    // contacts at y0 and y1 and a blade: closed, between them; open, lifted off the far one
+    let switch = |x: f32, y0: f32, y1: f32, closed: bool, col: Color32, live: bool, up: bool| {
+      let op = if live { 1.0 } else if closed { 0.75 } else { 0.5 };
+      if closed {
+        wire(&[(x, y0 + 1.6), (x, y1 - 1.6)], col, op);
+      } else if up {
+        wire(&[(x + 0.6, y1 - 1.5), (x + 5.5, y0 + 0.5)], col, op);
+      } else {
+        wire(&[(x + 0.6, y0 + 1.5), (x + 5.5, y1 - 0.5)], col, op);
+      }
+      contact(x, y0, col, op);
+      contact(x, y1, col, op);
+    };
+    let colour = |e: ghl::EngineKind| {
+      let [r, gg, b] = crate::app::scene::engine_colour(e);
+      Color32::from_rgb(r, gg, b)
+    };
+    let race_on = cir.held.is_none();
+    // the sources, lit while each feeds
+    for (name, y, on) in [("race", g::YR, race_on), ("pin", g::YH, !race_on)] {
+      let r = Rect::from_center_size(at(g::SX, y), vec2(g::SOURCE, g::SOURCE) * k);
+      p.rect(r, 0.0, bg, Stroke::new(hair, if on { holo } else { chrome.gamma_multiply(0.4) }), StrokeKind::Middle);
+      self.circuit_pictogram(ui, name, at(g::SX, y), g::SOURCE_PICTOGRAM * k, holo, if on { 1.0 } else { 0.45 }, on);
+    }
+    // the race's bus, live while the engines race; the hold's, lit from the pin to the engine held
+    wire(&[(g::SX + g::SOURCE / 2.0, g::YR), (g::END, g::YR)], if race_on { holo } else { chrome }, if race_on { 0.95 } else { 0.4 });
+    wire(&[(g::END, g::YR - 3.5), (g::END, g::YR + 3.5)], if race_on { holo } else { chrome }, if race_on { 0.95 } else { 0.4 });
+    match cir.held.map(crate::app::scene::Circuit::index) {
+      Some(h) => {
+        wire(&[(g::SX + g::SOURCE / 2.0, g::YH), (g::x(h), g::YH)], holo, 0.95);
+        wire(&[(g::x(h), g::YH), (g::END, g::YH)], chrome, 0.4);
+      }
+      None => wire(&[(g::SX + g::SOURCE / 2.0, g::YH), (g::END, g::YH)], chrome, 0.4),
+    }
+    wire(&[(g::END, g::YH - 3.5), (g::END, g::YH + 3.5)], chrome, 0.4);
+    // the output: a rail under the engines' plates, lit from the one that holds the state, in its
+    // colour, on into the inner ring's newest mark
+    let hi = crate::app::scene::Circuit::index(cir.holder);
+    let hc = colour(cir.holder);
+    wire(&[(g::x(0), g::CY), (g::x(hi), g::CY)], chrome, 0.35);
+    wire(&[(g::x(hi), g::CY), (g::x(hi) + g::PLATE / 2.0, g::CY)], hc, 0.95);
+    wire(&g::output(hi), hc, 0.95);
+    for (i, e) in cir.engines.iter().enumerate() {
+      let x = g::x(i);
+      let name = e.kind.name();
+      p.rect_filled(Rect::from_center_size(at(x, g::CY), vec2(g::PLATE, g::PLATE) * k), 0.0, bg);
+      let col = colour(e.kind);
+      let pic = crate::compose::kit::circuit_name(e.kind);
+      if let Some(why) = &e.off {
+        // left out by the rule or the machine: dashed, no switch; its tip says why
+        dashed((x, g::YR), (x, g::CY - 8.0), ink3, 0.35);
+        dashed((x, g::CY + 8.0), (x, g::YH), ink3, 0.35);
+        self.circuit_pictogram(ui, pic, at(x, g::CY), g::PICTOGRAM * k, ink3, 0.35, false);
+        let r = Rect::from_center_size(at(x, (g::YR + g::YH) / 2.0), vec2(12.0 * k, (g::YH - g::YR) * k));
+        ui.interact(r, Id::unique(("circuit off", i)), Sense::hover()).on_hover_text(format!("{name}: {why}"));
+        continue;
+      }
+      let pinned = cir.held == Some(e.kind);
+      let fed = e.member && race_on;
+      // the breaker, up to the race's bus
+      junction(x, g::YR, if fed { holo } else { chrome }, if fed { 1.0 } else { 0.5 });
+      wire(&[(x, g::YR), (x, g::YR + 3.0)], if fed { holo } else { chrome }, if fed { 0.95 } else { 0.4 });
+      switch(x, g::YR + 4.6, g::YR + 11.4, e.member, col, fed, true);
+      wire(&[(x, g::YR + 13.0), (x, g::CY - 8.0)], col, if fed { 0.95 } else if e.member { 0.6 } else { 0.35 });
+      // the engine: a lamp while it runs
+      self.circuit_pictogram(ui, pic, at(x, g::CY), g::PICTOGRAM * k, col, if fed || pinned { 1.0 } else { 0.45 }, fed || pinned);
+      // the switch, down to the hold's bus
+      let (hw, ho) = if pinned { (holo, 0.95) } else { (chrome, 0.4) };
+      wire(&[(x, g::CY + 8.0), (x, g::YH - 13.0)], hw, ho);
+      switch(x, g::YH - 11.4, g::YH - 4.6, pinned, hw, pinned, false);
+      wire(&[(x, g::YH - 3.0), (x, g::YH)], hw, ho);
+      junction(x, g::YH, if pinned { holo } else { chrome }, if pinned { 1.0 } else { 0.5 });
+      // what a click does: the breaker opens or closes, the switch holds the run here or lets it go
+      let breaker = Rect::from_min_max(at(x - 6.0, g::YR - 2.0), at(x + 6.0, g::CY - 7.0));
+      let label = if e.member { format!("Leave {name} out of the race") } else { format!("Take {name} back into the race") };
+      let r = ui.interact(breaker, Id::unique(("circuit breaker", i)), Sense::click()).on_hover_text(&label);
+      self.control(&r, &label, Command::Circuit(CircuitCmd::Breaker(e.kind)));
+      let sw = Rect::from_min_max(at(x - 6.0, g::CY + 7.0), at(x + 6.0, g::YH + 2.0));
+      let (label, cmd) = if pinned { (format!("Let the run go from {name}: the engines race again"), CircuitCmd::Hold(None)) } else { (format!("Hold the run on {name}"), CircuitCmd::Hold(Some(e.kind))) };
+      let r = ui.interact(sw, Id::unique(("circuit switch", i)), Sense::click()).on_hover_text(&label);
+      self.control(&r, &label, Command::Circuit(cmd));
+    }
+    // the sources: the race's lets a hold go; the pin's holds the run on the engine that runs now
+    let race = Rect::from_center_size(at(g::SX, g::YR), vec2(g::SOURCE, g::SOURCE) * k);
+    let r = ui.interact(race, Id::unique("circuit race"), Sense::click());
+    if race_on {
+      r.on_hover_text("The engines race among those whose breakers are closed");
+    } else {
+      let label = "Let the run go: the engines race again";
+      let r = r.on_hover_text(label);
+      self.control(&r, label, Command::Circuit(CircuitCmd::Hold(None)));
+    }
+    let pin = Rect::from_center_size(at(g::SX, g::YH), vec2(g::SOURCE, g::SOURCE) * k);
+    let label = format!("Hold the run on {}, the engine that holds the state now", cir.holder.name());
+    let r = ui.interact(pin, Id::unique("circuit pin"), Sense::click()).on_hover_text(&label);
+    self.control(&r, &label, Command::Circuit(CircuitCmd::Hold(Some(cir.holder))));
+  }
+
+  /// A pictogram of the dial's circuit at `mid`, `side` points a side, in `col` at `op`; `lit`: a
+  /// lamp, lit past white where the display has the light, a halo of its colour round it.
+  #[allow(clippy::too_many_arguments)]
+  fn circuit_pictogram(&mut self, ui: &Ui, name: &str, mid: Pos2, side: f32, col: Color32, op: f32, lit: bool) {
+    let Some(svg) = crate::compose::kit::circuit_pictogram(name) else { return };
+    let side = side.round();
+    let ppp = ui.ctx().pixels_per_point();
+    let min = ((mid - vec2(side, side) / 2.0) * ppp).round() / ppp;
+    let r = Rect::from_min_size(min, vec2(side, side));
+    let key = format!("circuit {name}");
+    if lit {
+      // (the drawing's drop shadow of 3 at four fifths, as a soft square round the pictogram)
+      ui.painter().add(egui::epaint::RectShape::filled(r, 0.0, col.gamma_multiply(0.35)).with_blur_width(6.0));
+      let mask = self.icons.mask_svg(&self.ctx, &key, svg, side);
+      self.lit_lamp(ui, r, None, col, mask);
+    } else if let Some(t) = self.icons.get_svg(&self.ctx, &key, svg, side) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col.gamma_multiply(op)).paint_at(ui, r);
+    }
   }
 
   /// The readout (`frame.status`), as the main window's drawing has it: the generation on its

@@ -601,3 +601,29 @@ fn a_quit_leaves_no_stride_in_flight_and_the_kernels_in_the_cache() {
   // the time is the library's to measure on a quiet machine (0.08 s); here other tests share the GPU
   println!("kernels: {first:.2} s for the first context, {secs:.2} s for the next, from the cache");
 }
+
+/// The strip lies on a float plate as wide as the window, as every panel does: the universe under
+/// it is blurred and dimmed, never drawn over it, and the cells under its words read as a haze.
+#[test]
+fn the_strip_lies_on_a_plate_with_the_universe_blurred_under_it() {
+  let mut app = app_default();
+  // squares.rle at 8 pixels a cell: its cells under the whole window, the strip's too
+  app.apply(Command::value("view.scale", "8 px"));
+  let (mut h, rs) = harness(app);
+  h.run_steps(3);
+  prepare(&mut h, &rs);
+  let img = h.render().expect("a render");
+  // the strip's top rows, above its words and icons, across the window: the plate's haze, no cell
+  // at its own brightness
+  let row: Vec<[u8; 4]> = (0..img.width()).map(|x| img.get_pixel(x, 3).0).collect();
+  let brightest = row.iter().map(|p| p[0].max(p[1]).max(p[2])).max().unwrap_or(0);
+  assert!(brightest < 110, "under the strip, the cells dimmed by its plate: {brightest}");
+  let (lo, hi) = row.iter().fold((255u8, 0u8), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
+  assert!(hi > lo + 4, "and the universe blurred under it, not black: {lo}..{hi}");
+  // just under the strip, the cells are as bright as a cell is
+  let below: Vec<[u8; 4]> = (0..img.width()).map(|x| img.get_pixel(x, 50).0).collect();
+  assert!(below.iter().any(|p| p[0].max(p[1]).max(p[2]) > 150), "guard: cells under the strip's edge, at their own brightness");
+  // the strip, for the eye
+  let top = image::imageops::crop_imm(&img, 0, 0, img.width(), 120).to_image();
+  top.save(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("strip.png")).expect("the strip's picture");
+}

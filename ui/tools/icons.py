@@ -162,6 +162,7 @@ ICONS = (
         ("rows-3", L, (), "Strips of plain cells"),
         ("grid-lines", B, (), "The selection or a tile, cell by cell"),
         ("cpu", L, (), "The engines of the host"),
+        ("lambda", L, (), "The race of the engines: the source of the race's bus on the dial's circuit"),
         ("database", L, (), "The memo"),
         ("binary", L, (), "A row of cells as a word"),
         ("triangle-exclamation-point", L, (), "Something was refused, or lost"),

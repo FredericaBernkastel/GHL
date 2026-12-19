@@ -561,7 +561,7 @@ def stage(w, h, inner, style=""):
             continue
         cls = (re.search(r'class="([^"]*)"', attrs) or (0, ""))[1].split()
         st = (re.search(r'style="([^"]*)"', attrs) or (0, ""))[1]
-        geom = " ".join(f'{k}="{v}"' for k, v in re.findall(r'(?<![-\w])(d|cx|cy|r|x|y|width|height|x1|y1|x2|y2)="([^"]*)"', attrs))
+        geom = " ".join(f'{k}="{v}"' for k, v in re.findall(r'(?<![-\w])(d|cx|cy|r|x|y|width|height|x1|y1|x2|y2|transform)="([^"]*)"', attrs))
         width = next((LIT_STROKE[c] for c in cls if c in LIT_STROKE), None)
         own = re.search(r"stroke-width:([\d.]+)", st)
         if width is None and not own and "stroke:" not in st:

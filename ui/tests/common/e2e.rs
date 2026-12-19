@@ -34,6 +34,9 @@ pub struct World {
   /// the dial's moving parts as given instead of as the app has them: a rate no test can make the
   /// engines hold at the moment it renders
   pub dial: Option<ghl_ui::app::scene::DialDraw>,
+  /// what of the dial stands, changed as given before the chrome draws it: the room of a figure
+  /// and the engine of a run no test can make the engines have at the moment it renders
+  pub dial_scene: Option<fn(&mut ghl_ui::app::scene::DialScene)>,
 }
 
 /// A harness over `app`, at the app's size and scale, rendering with wgpu.
@@ -42,12 +45,15 @@ pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
   let size = app.size;
   let ppp = app.scale;
-  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), t: 0.0, pinned: Vec::new(), dial: None };
+  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), t: 0.0, pinned: Vec::new(), dial: None, dial_scene: None };
   let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone() }).build_ui_state(
     |ui, w: &mut World| {
       w.t += 1.0 / 60.0;
       w.app.tick(w.t);
-      let scene = w.app.scene();
+      let mut scene = w.app.scene();
+      if let (Some(f), Some(d)) = (w.dial_scene, scene.dial.as_mut()) {
+        f(d);
+      }
       let out = w.chrome.ui(ui, &scene);
       w.app.controls = out.controls;
       w.out_slots = out.slots;

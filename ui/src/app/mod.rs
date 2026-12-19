@@ -170,6 +170,19 @@ pub enum Command {
   Overlay(overlays::Ov),
   /// the chrome handed the reading to the clipboard (`probe.copy`)
   Copied,
+  /// a switch, breaker or source of the dial's circuit clicked (`probe.hold-switch`,
+  /// `probe.race-among`)
+  Circuit(CircuitCmd),
+}
+
+/// What the dial's circuit was asked.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CircuitCmd {
+  /// an engine's switch to the hold's bus: hold the run on it; the race's source, or the switch
+  /// closed: let it go
+  Hold(Option<EngineKind>),
+  /// an engine's breaker to the race's bus: open it (the engine left out of the race) or close it
+  Breaker(EngineKind),
 }
 
 impl Command {
@@ -494,8 +507,12 @@ pub struct App {
   /// first (the dial's inner ring), and when it was last noted
   pub holders: std::collections::VecDeque<EngineKind>,
   holders_at: f64,
-  /// the engine the dial names, as the chrome last drew it
-  dial_engine: Option<EngineKind>,
+  /// what of the dial stands, as the chrome last drew it: drawn again when it changes
+  dial_seen: Option<scene::DialScene>,
+  /// the degrees the dial's ring has turned, at its speed of the rate had (`scene::dial_turn_speed`)
+  pub dial_turned: f64,
+  /// where the session's GPU stood when the engines were last read: read again when it moves
+  engines_gpu: Option<ghl::live::GpuState>,
   /// the generation last seen in a frame, and when it changed
   pub changed_at: (u64, f64),
   /// with the blend on, why the frame shown has none (the recursion leapt, it was zoomed out…)
@@ -784,7 +801,9 @@ impl App {
       last_rate: 0.0,
       holders: std::collections::VecDeque::new(),
       holders_at: cfg.now,
-      dial_engine: None,
+      dial_seen: None,
+      dial_turned: 0.0,
+      engines_gpu: None,
       changed_at: (0, cfg.now),
       blend_note: None,
       saver_shots: None,
@@ -860,6 +879,9 @@ impl App {
     self.first_rate = None;
     self.last_rate = 0.0;
     self.holders.clear();
+    // (the engines of another universe: read again; every engine races in it)
+    self.probe.engines = None;
+    self.engines_gpu = None;
     self.holders_at = self.now;
     self.gain = 0;
     self.session_started();
@@ -1005,6 +1027,7 @@ impl App {
         self.palette = Some(Palette { first, ..Palette::commands() });
         self.chrome_dirty = true;
       }
+      Command::Circuit(c) => self.circuit(c),
       Command::Window(r) => {
         if r == Request::Quit {
           self.quit = true;
@@ -1327,11 +1350,23 @@ impl App {
         self.holders.pop_front();
       }
     }
-    // (its engine's name is the chrome's: drawn again when the engine changes)
-    let engine = st.engine.unwrap_or(st.holder);
-    if self.dial_engine != Some(engine) && self.layout.panel(PanelId::Dial).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max)) {
-      self.dial_engine = Some(engine);
-      self.chrome_dirty = true;
+    // the dial's ring turns at the speed of the rate had (still while paused)
+    self.dial_turned = (self.dial_turned + dt * scene::dial_turn_speed(if st.running { st.rate } else { 0.0 })).rem_euclid(360.0);
+    if self.layout.panel(PanelId::Dial).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max)) {
+      // its circuit says which engines the rule or the machine leaves out: read once a pattern is
+      // open, and again when the GPU's kernels are ready or fail
+      if self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
+        self.engines_gpu = Some(st.gpu.clone());
+        let s = self.session.clone();
+        self.probe.engines_job = Some(crate::work::Job::spawn("the engines a run can be held on", move |_| s.engines()));
+      }
+      // what of it stands is the chrome's (its engine's name, the room of its figures, the
+      // circuit): drawn again when it changes
+      let d = self.dial_scene();
+      if self.dial_seen.as_ref() != Some(&d) {
+        self.dial_seen = Some(d);
+        self.chrome_dirty = true;
+      }
     }
     let frame = self.session.frame();
     let g = frame.generation;
