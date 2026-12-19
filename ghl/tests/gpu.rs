@@ -835,3 +835,57 @@ fn the_gpus_epoch_and_traffic_are_counted() {
   use ghl::link::Purpose;
   assert!(d.to(Purpose::State) > 0 && d.to(Purpose::Steps) > 0 && d.from(Purpose::Steps) > 0, "{d:?}");
 }
+
+/// A race among the engines chosen goes to them alone on a universe with a GPU: without the
+/// recursion, plain cells and the GPU's engines take the state from it; the GPU's engines alone;
+/// one kernel alone, as if held there; the recursion beside the plain kernel. The GPU's dense grid
+/// counts as either kernel (its strides are the shared-tile kernel's, whichever variant ran). The
+/// state is the host's after each.
+#[test]
+fn a_race_goes_to_the_gpus_engines_chosen() {
+  use ghl::EngineKind as K;
+  use std::time::Duration;
+  let Ok(ctx) = ghl::GpuContext::new() else {
+    eprintln!("no GPU, skipping");
+    return;
+  };
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(500, 400, 2, 97);
+  let mut u = Universe::with_gpu(rule.clone(), Config { calibrate: false, detect_cycles: false, ..Config::default() }, ctx).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  assert!(u.engines().iter().all(|e| e.1.is_ok()), "{:?}", u.engines());
+  let dense = |k: K| matches!(k, K::GpuPlain | K::GpuSharedTile);
+  let sets: [(&[K], &str); 4] = [
+    (&[K::HostCells, K::GpuPlain, K::GpuSharedTile, K::GpuMemo], "without the recursion"),
+    (&[K::GpuPlain, K::GpuSharedTile, K::GpuMemo], "the GPU's engines"),
+    (&[K::GpuSharedTile], "the shared-tile kernel alone"),
+    (&[K::Host, K::GpuPlain], "the recursion and the plain kernel"),
+  ];
+  for (among, what) in sets {
+    u.race_among(among).unwrap();
+    assert_eq!(u.held(), None);
+    let mut ran: Vec<K> = Vec::new();
+    for _ in 0..40 {
+      let r = u.step_within(Duration::from_millis(4), 1024);
+      for (k, t) in &r.by_engine {
+        if t.generations > 0 && !ran.contains(k) {
+          ran.push(*k);
+        }
+      }
+    }
+    assert!(!ran.is_empty(), "{what}: nothing ran");
+    for k in &ran {
+      assert!(among.contains(k) || (dense(*k) && among.iter().any(|&a| dense(a))), "{what}: a stride of the {k:?}; all: {ran:?}");
+    }
+    let at = u.generation();
+    assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), at), "{what}: the state at generation {at}");
+  }
+  // every engine given back
+  u.race_among(&ghl::RACE_ENGINES).unwrap();
+  assert!(u.left_out().is_empty());
+  for _ in 0..20 {
+    u.step_within(Duration::from_millis(4), 1024);
+  }
+  let at = u.generation();
+  assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), at), "every engine again: the state at generation {at}");
+}

@@ -1062,3 +1062,137 @@ fn a_session_that_stopped_says_so() {
   assert!(s.frame_after(u64::MAX - 1, Duration::from_millis(10)).is_none());
   drop(s);
 }
+
+/// The engines that ran a run of calls, each call a stride of `step`; every kind in a set.
+fn engines_of(u: &mut Universe, calls: usize, step: impl Fn(&mut Universe) -> ghl::StepReport) -> Vec<EngineKind> {
+  let mut seen = Vec::new();
+  for _ in 0..calls {
+    let r = step(u);
+    for (k, t) in &r.by_engine {
+      if t.generations > 0 && !seen.contains(k) {
+        seen.push(*k);
+      }
+    }
+  }
+  seen
+}
+
+/// A race among the engines chosen goes to them alone, by strides and within a time budget,
+/// whatever the content suits: the recursion alone where it is left alone, plain cells alone where
+/// they are; a set that cannot be raced among is refused with why and changes nothing; the hold
+/// stays apart (a run is held on an engine left out of the race, and let go of it races among the
+/// set again); every engine given back, the universe races them all; the state is the recursion's
+/// throughout.
+#[test]
+fn the_race_goes_only_to_the_engines_left_in_it() {
+  use ghl::{LEFT_OUT, RACE_ENGINES};
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(300, 200, 2, 35, 97);
+  let mut u = universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() });
+  let mut reference = Reference::new(&rule, &g);
+  let state = |u: &Universe, reference: &mut Reference, what: &str| {
+    let r = reference.at(u.generation());
+    assert_eq!(u.fingerprint(), r.fingerprint(), "{what}: the state at generation {}", u.generation());
+  };
+  let ok = |u: &Universe, k: EngineKind| u.engines().into_iter().find(|e| e.0 == k).unwrap().1;
+  assert!(ok(&u, EngineKind::Host).is_ok() && ok(&u, EngineKind::HostCells).is_ok());
+  // what cannot be raced among: refused, and nothing changes
+  assert!(u.race_among(&[]).unwrap_err().contains("at least one"));
+  assert!(u.race_among(&[EngineKind::GpuMemoHost]).unwrap_err().contains("not one of the race's engines"));
+  let why = u.race_among(&[EngineKind::GpuSharedTile, EngineKind::GpuMemo]).unwrap_err();
+  assert!(why.contains("none of the engines given can run") && why.contains("GPU"), "{why}");
+  assert!(u.left_out().is_empty());
+  // the recursion alone: no stride or trial goes to plain cells, though the content suits them
+  u.race_among(&[EngineKind::Host]).unwrap();
+  assert_eq!(u.left_out(), vec![EngineKind::HostCells, EngineKind::GpuPlain, EngineKind::GpuSharedTile, EngineKind::GpuMemo]);
+  assert_eq!(u.held(), None, "a race of one is not a hold");
+  assert_eq!(ok(&u, EngineKind::HostCells), Err(LEFT_OUT.to_string()));
+  assert!(ok(&u, EngineKind::GpuPlain).unwrap_err().contains("GPU"), "the machine's reason comes first");
+  assert!(ok(&u, EngineKind::Host).is_ok());
+  let ran = engines_of(&mut u, 24, |u| u.advance(64));
+  assert_eq!(ran, vec![EngineKind::Host], "strides of the recursion alone");
+  let ran = engines_of(&mut u, 30, |u| u.step_within(Duration::from_millis(4), 256));
+  assert_eq!(ran, vec![EngineKind::Host], "a time budget of the recursion alone");
+  state(&u, &mut reference, "the recursion alone");
+  // held on plain cells, left out of the race: the hold takes; let go of, the recursion alone again
+  u.hold(Some(EngineKind::HostCells)).unwrap();
+  assert_eq!(u.held(), Some(EngineKind::HostCells));
+  let ran = engines_of(&mut u, 8, |u| u.advance(64));
+  assert_eq!(ran, vec![EngineKind::HostCells], "held on plain cells");
+  state(&u, &mut reference, "held on plain cells");
+  u.hold(None).unwrap();
+  let ran = engines_of(&mut u, 8, |u| u.advance(64));
+  assert_eq!(ran, vec![EngineKind::Host], "the hold let go of: the race among the set");
+  // plain cells alone: they take the state, and the recursion runs none of it
+  u.race_among(&[EngineKind::HostCells, EngineKind::GpuMemo]).unwrap();
+  assert_eq!(u.left_out(), vec![EngineKind::Host, EngineKind::GpuPlain, EngineKind::GpuSharedTile]);
+  let ran = engines_of(&mut u, 16, |u| u.advance(64));
+  assert_eq!(ran, vec![EngineKind::HostCells], "strides of plain cells alone");
+  let ran = engines_of(&mut u, 20, |u| u.step_within(Duration::from_millis(4), 256));
+  assert_eq!(ran, vec![EngineKind::HostCells], "a time budget of plain cells alone");
+  assert_eq!(u.holder(), EngineKind::HostCells);
+  state(&u, &mut reference, "plain cells alone");
+  // the recursion alone again: plain cells hold the state and are left out, so it comes home
+  u.race_among(&[EngineKind::Host]).unwrap();
+  assert_eq!(u.holder(), EngineKind::Host, "the state came home");
+  let ran = engines_of(&mut u, 8, |u| u.advance(64));
+  assert_eq!(ran, vec![EngineKind::Host]);
+  // every engine given back: none is left out, and the universe races as one never told
+  u.race_among(&RACE_ENGINES).unwrap();
+  assert!(u.left_out().is_empty());
+  assert!(u.engines().iter().take(2).all(|e| e.1.is_ok()));
+  engines_of(&mut u, 20, |u| u.step_within(Duration::from_millis(4), 256));
+  state(&u, &mut reference, "every engine again");
+}
+
+/// A session races among the engines chosen: its status says which are left out, or why a choice
+/// was refused; frames come from the engines of the race alone, each the universe at its
+/// generation; every engine given back, none is left out.
+#[test]
+fn a_session_races_among_the_engines_chosen() {
+  use ghl::{LEFT_OUT, RACE_ENGINES};
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(200, 160, 2, 35, 99);
+  let mut reference = Reference::new(&rule, &g);
+  let view = View::cells(-10, -10, 220, 180);
+  let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view, speed: Speed::PerSecond(400.0), frame_interval: Duration::from_millis(4), ..Default::default() });
+  assert!(s.status().left_out.is_empty());
+  for (among, k) in [(EngineKind::Host, EngineKind::HostCells), (EngineKind::HostCells, EngineKind::Host)] {
+    s.race_among(&[among]);
+    settled(&s);
+    let st = s.status();
+    assert!(st.left_out.contains(&k) && !st.left_out.contains(&among), "{:?}", st.left_out);
+    assert_eq!((st.held, st.among_refused.clone()), (None, None));
+    let engines = s.engines();
+    assert_eq!(engines.iter().find(|e| e.0 == k).unwrap().1, Err(LEFT_OUT.to_string()), "{engines:?}");
+    s.play();
+    let t = Instant::now();
+    let mut seq = settled(&s).seq;
+    let mut frames = 0;
+    while t.elapsed() < Duration::from_millis(500) {
+      let Some(f) = s.frame_after(seq, Duration::from_millis(100)) else { continue };
+      seq = f.seq;
+      frames += 1;
+      assert_eq!(f.holder, among, "frame {} of a race among {among:?}", f.seq);
+      if frames % 10 == 1 {
+        check(&f, &mut reference, &format!("a race among {among:?}"));
+      }
+    }
+    s.pause();
+    check(&settled(&s), &mut reference, &format!("a race among {among:?}, paused"));
+    assert!(frames >= 10, "{frames} frames of a race among {among:?}");
+  }
+  // refused: why, and the choice in force stays
+  s.race_among(&[]);
+  settled(&s);
+  let st = s.status();
+  assert!(st.among_refused.as_deref().is_some_and(|w| w.contains("at least one")), "{:?}", st.among_refused);
+  assert_eq!(st.left_out.first(), Some(&EngineKind::Host));
+  // every engine given back
+  s.race_among(&RACE_ENGINES);
+  s.step(9);
+  let f = settled(&s);
+  check(&f, &mut reference, "every engine again");
+  let st = s.status();
+  assert_eq!((st.left_out.clone(), st.among_refused.clone()), (Vec::new(), None));
+}

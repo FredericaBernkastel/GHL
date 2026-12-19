@@ -97,6 +97,9 @@ pub struct GpuCore {
   /// in the last epoch it ran, epochs since a trial of another and the epochs to wait before the
   /// next, trials made, and the share of tiles that changed in the last epoch of the active tile
   variant_best: usize,
+  /// the variants the race lets the dense grid use ([`GpuCore::set_kernels`]): the active tile's,
+  /// the plain kernel
+  kernels_on: (bool, bool),
   variant_per_gen: f64,
   since_trial: u32,
   trial_gap: u32,
@@ -197,6 +200,7 @@ impl GpuCore {
       table_growths: 0,
       wave_cap: config.gpu_wave_capacity.unwrap_or(4096).max(1),
       variant_best: 0,
+      kernels_on: (true, true),
       variant_per_gen: f64::INFINITY,
       since_trial: 0,
       trial_gap: config.tuning.gpu.trial_gap.0,
@@ -320,6 +324,13 @@ impl GpuCore {
   }
   /// Room in the dense grids made from here on for so many generations beyond the run asked for
   /// (see `horizon`).
+  /// The variants the dense grid's epochs may use from here on ([`GpuCore::dense_advance`]): the
+  /// active tile's (the shared-tile kernel) and the plain kernel, as the caller left them in the
+  /// race ([`crate::Universe::race_among`]). With neither, both. The active tile's variants still
+  /// hand a run's last generations below one dispatch to the plain kernel over their light cone.
+  pub(crate) fn set_kernels(&mut self, tile: bool, plain: bool) {
+    self.kernels_on = if tile || plain { (tile, plain) } else { (true, true) };
+  }
   pub(crate) fn set_horizon(&mut self, generations: u64) {
     self.horizon = generations;
   }
@@ -592,8 +603,15 @@ impl GpuCore {
     let _for = crate::link::purpose(crate::link::Purpose::Steps);
     let nvar = self.kernels.variants();
     let plain = nvar - 1;
+    // (the variants the race allows: the plain kernel alone, or the active tile's alone)
+    let (tile_on, plain_on) = self.kernels_on;
+    let allowed = |v: usize| if v == plain { plain_on } else { tile_on };
+    if !allowed(self.variant_best) {
+      self.variant_best = if tile_on { 0 } else { plain };
+      self.variant_per_gen = f64::INFINITY;
+    }
     let dense = self.changed_share >= self.tuning.plain_share;
-    let mut others: Vec<usize> = (0..nvar).filter(|&v| v != self.variant_best && (v != plain || dense)).collect();
+    let mut others: Vec<usize> = (0..nvar).filter(|&v| v != self.variant_best && allowed(v) && (v != plain || dense)).collect();
     if dense {
       // the plain kernel first where it can win
       others.sort_by_key(|&v| v != plain);
