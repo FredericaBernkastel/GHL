@@ -89,6 +89,26 @@ pub fn hive() -> &'static Hive {
   H.get_or_init(|| serde_json::from_str(include_str!("../../data/hive.json")).expect("data/hive.json, exported from ui/spec.html"))
 }
 
+/// The dial's circuit's pictograms (`data/circuit.json`, written by ui/tools/export_hive.py from
+/// the drawing's own): an engine's by its name in the drawing (`host`, `host-cells`, `gpu-plain`,
+/// `gpu-shared-tile`, `gpu-memo`), the sources' as `race` and `pin`; white on a 24-unit grid, a
+/// stroke of a pixel at the size the drawing gives each.
+pub fn circuit_pictogram(name: &str) -> Option<&'static str> {
+  static C: OnceLock<std::collections::HashMap<String, String>> = OnceLock::new();
+  C.get_or_init(|| serde_json::from_str(include_str!("../../data/circuit.json")).expect("data/circuit.json, from ui/tools/export_hive.py")).get(name).map(String::as_str)
+}
+
+/// The circuit's name of an engine's pictogram (`circuit_pictogram`).
+pub fn circuit_name(k: ghl::EngineKind) -> &'static str {
+  match k {
+    ghl::EngineKind::HostCells => "host-cells",
+    ghl::EngineKind::GpuPlain => "gpu-plain",
+    ghl::EngineKind::GpuSharedTile => "gpu-shared-tile",
+    ghl::EngineKind::GpuMemo => "gpu-memo",
+    _ => "host",
+  }
+}
+
 /// A lamp's colour by its family (`.k-lamp.is-…`).
 pub fn family_colour(family: &str) -> Color32 {
   match family {

@@ -1,8 +1,10 @@
 //! The dial (ui/spec.html, Probe and instruments: The dial; the main window's drawing, its
 //! callout 5): its geometry in the drawing's units, a box of 320 with the dial about its middle,
 //! and its moving parts — the band, the notch, the needle, the inner ring and the ring that turns —
-//! in squares of device pixels, each at its share of coverage, as the reticle is drawn. What of it
-//! stands (the disc, the scale and its names, the words) is the chrome's.
+//! in squares of device pixels, each at its share of coverage, as the reticle is drawn; and the
+//! current that moves along the circuit's live wires and the pulse into the inner ring. What of it
+//! stands (the disc, the scale and its names, the words, the circuit's wires and pictograms) is the
+//! chrome's: [`circuit`] is the geometry both draw from.
 
 use super::theme::Ink;
 use crate::app::scene::DialDraw;
@@ -19,6 +21,104 @@ pub const A1: f32 = 405.0;
 /// Where a share of the scale (`scene::dial_share`) stands, in degrees.
 pub fn angle(share: f32) -> f32 {
   A0 + (A1 - A0) * share.clamp(0.0, 1.0)
+}
+
+/// The degrees from 2^40 to the scale's end, past its cut: as fast as the frames allow (max).
+pub const JUMP: f32 = crate::app::scene::DIAL_JUMP;
+/// Where the scale is cut, from 2^40 on: its two ends, in degrees (a stroke across each).
+pub const CUT: (f32, f32) = (A1 - JUMP + 6.0, A1 - 12.0);
+
+/// The dial's circuit (`probe.circuit`) in the drawing's units, as ui/tools/mock_main.py draws it
+/// (`dial_circuit`): the race's bus over the engines and the hold's under them, a source at the left
+/// of each, the engines on the output's rail; the rail from the engine that holds the state turns up
+/// with a round corner and in at 45° to the inner ring's newest mark.
+pub mod circuit {
+  /// The engines' row.
+  pub const CY: f32 = 251.0;
+  /// The race's bus and the hold's.
+  pub const YR: f32 = CY - 22.0;
+  pub const YH: f32 = CY + 22.0;
+  /// The sources' middles, on their buses.
+  pub const SX: f32 = 160.0 - 46.0;
+  /// A source's box, a side.
+  pub const SOURCE: f32 = 15.0;
+  /// An engine's pictogram and the plate behind it, a side.
+  pub const PICTOGRAM: f32 = 14.0;
+  pub const PLATE: f32 = 13.0;
+  /// A source's pictogram, a side.
+  pub const SOURCE_PICTOGRAM: f32 = 11.0;
+  /// The buses' right ends, where each has a short bar across.
+  pub const END: f32 = 160.0 - 24.0 + 18.0 * 4.0 + 4.0;
+  /// The round corners' radius.
+  const F: f32 = 4.0;
+  /// A spark of the current and its gap, along a live wire; the seconds it takes to move by it.
+  pub const FLOW: f32 = 12.0;
+  pub const FLOW_SECONDS: f32 = 0.9;
+  /// The pulse into the inner ring: its length, and the share of its second it takes to run in.
+  pub const PULSE: f32 = 7.0;
+  pub const PULSE_RUN: f32 = 0.7;
+
+  /// The engine at `i` (in `ghl::RACE_ENGINES`' order): its column.
+  pub fn x(i: usize) -> f32 {
+    160.0 - 24.0 + 18.0 * i as f32
+  }
+
+  /// Where the output ends: the middle of the inner ring's newest mark, on its outer edge.
+  pub fn ring_end() -> (f32, f32) {
+    let (s, k) = (135.0f32 + 270.0 * 59.5 / 60.0).to_radians().sin_cos();
+    (160.0 + 78.0 * k, 160.0 + 78.0 * s)
+  }
+
+  /// The output's path from the engine at `i`, as points: along the rail from its plate, round up at
+  /// the rail's right, up, round in at 45° and on to the ring ([`ring_end`]).
+  pub fn output(i: usize) -> Vec<(f32, f32)> {
+    let (px, py) = ring_end();
+    let rx = x(4) + 18.0;
+    let yc = py + (rx - px);
+    let quad = |a: (f32, f32), c: (f32, f32), b: (f32, f32), out: &mut Vec<(f32, f32)>| {
+      for k in 1..=8 {
+        let t = k as f32 / 8.0;
+        let u = 1.0 - t;
+        out.push((u * u * a.0 + 2.0 * u * t * c.0 + t * t * b.0, u * u * a.1 + 2.0 * u * t * c.1 + t * t * b.1));
+      }
+    };
+    let mut v = vec![(x(i) + PLATE / 2.0, CY), (rx - F, CY)];
+    quad((rx - F, CY), (rx, CY), (rx, CY - F), &mut v);
+    v.push((rx, yc + F));
+    let d = F * std::f32::consts::FRAC_1_SQRT_2;
+    quad((rx, yc + F), (rx, yc), (rx - d, yc - d), &mut v);
+    v.push((px, py));
+    v
+  }
+
+  /// The straight runs of the output a spark moves along: the rail and the rise.
+  pub fn output_runs(i: usize) -> [((f32, f32), (f32, f32)); 2] {
+    let (px, py) = ring_end();
+    let rx = x(4) + 18.0;
+    let yc = py + (rx - px);
+    [((x(i) + PLATE / 2.0, CY), (rx - F, CY)), ((rx, CY - F), (rx, yc + F))]
+  }
+
+  /// The wires current moves along, each from where it flows: the race's bus while the engines race
+  /// (to its end), or the hold's to the engine held; each engine fed from the race's bus, down to
+  /// its plate; the engine held, up from the hold's bus. `fed`: whose breaker is closed and which can
+  /// run, in the engines' order.
+  pub fn live(fed: &[bool], held: Option<usize>) -> Vec<((f32, f32), (f32, f32))> {
+    let mut v = Vec::new();
+    match held {
+      Some(h) => v.push(((SX + SOURCE / 2.0, YH), (x(h), YH))),
+      None => v.push(((SX + SOURCE / 2.0, YR), (END, YR))),
+    }
+    if held.is_none() {
+      for (i, _) in fed.iter().enumerate().filter(|(_, f)| **f) {
+        v.push(((x(i), YR), (x(i), CY - 8.0)));
+      }
+    }
+    if let Some(h) = held {
+      v.push(((x(h), YH), (x(h), CY + 8.0)));
+    }
+    v
+  }
 }
 
 /// A square of device pixels at its colour (sRGB, its alpha the coverage) and light (past 1, lit).
@@ -138,10 +238,87 @@ fn spoke(out: &mut Vec<Mark>, (cx, cy): (f32, f32), deg: f32, r0: f32, r1: f32, 
 
 /// The dial's moving parts, drawn about the middle of `rect` (points; its side the drawing's box
 /// at its scale), `ppp` device pixels a point: the ring that turns, the band with the notch and
-/// the needle over it, and the inner ring where it is shown.
+/// the needle over it, the inner ring where it is shown, and the circuit's current and pulse.
 pub fn marks(d: &DialDraw, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   let mut out = ring_marks(d.turn, rect, ppp);
   out.extend(part_marks(d, rect, ppp));
+  out.extend(current_marks(d, rect, ppp));
+  out
+}
+
+/// A line from `a` to `b` (device pixels), `w` wide, butt ends.
+fn line(out: &mut Vec<Mark>, a: (f32, f32), b: (f32, f32), w: f32, c: [f32; 4], light: f32) {
+  let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+  let n = (dx * dx + dy * dy).sqrt();
+  if n < 1e-3 {
+    return;
+  }
+  let (k, s) = (dx / n, dy / n);
+  let reach = w / 2.0 + 1.0;
+  let (x0, x1) = (a.0.min(b.0) - reach, a.0.max(b.0) + reach);
+  let (y0, y1) = (a.1.min(b.1) - reach, a.1.max(b.1) + reach);
+  let mut pen = Pen { out, light, run: None };
+  for j in y0.floor() as i32..y1.ceil() as i32 {
+    for i in x0.floor() as i32..x1.ceil() as i32 {
+      let (px, py) = (i as f32 + 0.5 - a.0, j as f32 + 0.5 - a.1);
+      let (along, across) = (px * k + py * s, py * k - px * s);
+      pen.pixel(i, j, c, overlap(along - 0.5, along + 0.5, 0.0, n) * overlap(across - 0.5, across + 0.5, -w / 2.0, w / 2.0));
+    }
+    pen.flush();
+  }
+}
+
+/// The part of a path (points of the drawing) from `s0` to `s1` along it, as its pieces.
+fn along(path: &[(f32, f32)], s0: f32, s1: f32) -> Vec<((f32, f32), (f32, f32))> {
+  let mut v = Vec::new();
+  let mut at = 0.0;
+  for w in path.windows(2) {
+    let (a, b) = (w[0], w[1]);
+    let n = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let (lo, hi) = (s0.max(at), s1.min(at + n));
+    if hi > lo && n > 0.0 {
+      let p = |s: f32| (a.0 + (b.0 - a.0) * (s - at) / n, a.1 + (b.1 - a.1) * (s - at) / n);
+      v.push((p(lo), p(hi)));
+    }
+    at += n;
+  }
+  v
+}
+
+/// The circuit's current: a spark a pixel wide and a pixel and a half long every [`circuit::FLOW`]
+/// along each live wire, moved on by its phase, lit; and the pulse, [`circuit::PULSE`] long, along
+/// the output from the engine that holds the state into the inner ring, in its colour, lit.
+pub fn current_marks(d: &DialDraw, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
+  let mut out = Vec::new();
+  let Some(c) = &d.current else { return out };
+  let (o, u) = frame(rect, ppp);
+  let at = |p: (f32, f32)| (o.0 + (p.0 - 160.0) * u, o.1 + (p.1 - 160.0) * u);
+  let glow = rgba(Ink::glow(), 1.0);
+  let w = 1.0;
+  let mut wires = circuit::live(&c.fed, c.held);
+  wires.extend(circuit::output_runs(c.holder));
+  for (a, b) in wires {
+    let n = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let path = [a, b];
+    let mut s = c.flow * circuit::FLOW - circuit::FLOW;
+    while s < n {
+      for (p, q) in along(&path, s.max(0.0), (s + 1.5).min(n)) {
+        line(&mut out, at(p), at(q), w, glow, c.light);
+      }
+      s += circuit::FLOW;
+    }
+  }
+  if let Some(t) = c.pulse {
+    let path = circuit::output(c.holder);
+    let len: f32 = path.windows(2).map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt()).sum();
+    // (from wholly before the rail's start to its end in the first seven tenths of the second)
+    let head = (t / circuit::PULSE_RUN).min(1.0) * (len + circuit::PULSE);
+    if t < circuit::PULSE_RUN {
+      for (p, q) in along(&path, head - circuit::PULSE, head) {
+        line(&mut out, at(p), at(q), w, srgb(c.colour, 1.0), c.light);
+      }
+    }
+  }
   out
 }
 
@@ -232,7 +409,7 @@ mod tests {
   use super::*;
 
   fn draw(had: f32) -> DialDraw {
-    DialDraw { had, first: Some(0.25), engine: [0xE6, 0x9F, 0x00], held: vec![None; 60], turn: 0.0, light: 1.0 }
+    DialDraw { had, first: Some(0.25), engine: [0xE6, 0x9F, 0x00], held: vec![None; 60], turn: 0.0, light: 1.0, current: None }
   }
 
   /// The coverage the marks give a pixel of a colour.

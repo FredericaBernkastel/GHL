@@ -1054,3 +1054,25 @@ fn the_gpus_grid_and_its_tiles_are_drawn_in_its_colour() {
   let q = &r.iter().find(|(o, _)| *o == Ov::Gpu).expect("drawn").1;
   assert!(!q.is_empty() && q.iter().all(|x| (x.rgba[0] - 0xD5 as f32 / 255.0).abs() < 0.01), "in the GPU's colour");
 }
+
+/// spec: probe.circuit
+#[test]
+fn the_circuits_pictograms_are_the_drawings_own() {
+  // every shape of each pictogram of data/circuit.json is one the main window's drawing has in
+  // its dial (ui/tools/export_hive.py writes the file from what the drawing is drawn from)
+  let spec = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("spec.html")).expect("spec.html");
+  let at = spec.find("data-item=\"probe.circuit\"").expect("the circuit in the drawing");
+  let dial = &spec[at.saturating_sub(60_000)..(at + 20_000).min(spec.len())];
+  for name in ["host", "host-cells", "gpu-plain", "gpu-shared-tile", "gpu-memo", "race", "pin"] {
+    let svg = ghl_ui::compose::kit::circuit_pictogram(name).unwrap_or_else(|| panic!("{name}'s pictogram"));
+    let shapes: Vec<&str> = svg.split(" d=\"").skip(1).filter_map(|r| r.split('"').next()).collect();
+    assert!(!shapes.is_empty() || svg.contains("<rect"), "{name}: shapes");
+    for d in shapes {
+      assert!(dial.contains(&format!("d=\"{d}\"")), "{name}'s path {d} is the drawing's: run ui/tools/export_hive.py again");
+    }
+    assert!(ghl_ui::compose::icons::rasterize_svg(svg, 14).is_some(), "{name} rasterizes");
+  }
+  for k in ghl::RACE_ENGINES {
+    assert!(ghl_ui::compose::kit::circuit_pictogram(ghl_ui::compose::kit::circuit_name(k)).is_some(), "{} has its pictogram", k.name());
+  }
+}

@@ -324,37 +324,64 @@ def work(w, h, tiles, cur, empty):
     return "".join(o)
 
 
-# the dial's scale: logarithmic over every speed a run can have, from the slowest rung (a generation every 16 s)
-# to 2^64 a second, past the end of the count (2^62) in a second
-DIAL_LO, DIAL_HI = -4, 64
+# the dial's scale: logarithmic from the slowest rung (a generation every 16 s) to 2^40 a second, then cut, and
+# past the cut its end, as fast as the frames allow ("max")
+DIAL_LO, DIAL_HI = -4, 40
+DIAL_JUMP = 24.0             # degrees from 2^40 to max; the scale is cut between them
 
 
 def dial_angle(v, a0=135.0, a1=405.0):
-    """Where `v` generations a second stands on the dial's scale, in degrees clockwise from three o'clock."""
+    """Where `v` generations a second stands on the dial's scale, in degrees clockwise from three o'clock: past 2^40
+    at 2^40, and `math.inf` (as fast as the frames allow) at the scale's end, past the cut."""
+    if v == math.inf:
+        return a1
     o = min(max(math.log2(v), DIAL_LO), DIAL_HI) if v > 0 else DIAL_LO
-    return a0 + (a1 - a0) * (o - DIAL_LO) / (DIAL_HI - DIAL_LO)
+    return a0 + (a1 - DIAL_JUMP - a0) * (o - DIAL_LO) / (DIAL_HI - DIAL_LO)
+
+
+DIAL_TURN_MOST = 30.0        # degrees a second the ring turns at 2^40 and past it: once round in twelve seconds
+
+
+def dial_turn_speed(v):
+    """How fast the dial's ring turns at `v` generations a second, in degrees a second: in proportion to where the
+    rate stands on the scale's logarithm, still at its slowest rung, DIAL_TURN_MOST at 2^40."""
+    if v <= 0:
+        return 0.0
+    return DIAL_TURN_MOST * (min(max(math.log2(v), DIAL_LO), DIAL_HI) - DIAL_LO) / (DIAL_HI - DIAL_LO)
 
 
 def dial(rate, rate_first, fps):
     """The dial: every speed on a logarithmic scale, the speed had as a band in its engine's colour with a needle,
     a notch where the first run stood, and who held the state over the last minute as the inner ring."""
     c, R, a0, a1 = 160, 105, 135.0, 405.0
+    top = a1 - DIAL_JUMP                        # 2^40
+    cut0, cut1 = top + 6, a1 - 12               # the cut in the scale between 2^40 and max
+
+    def slash(a):                               # where the scale is cut, a stroke across it at 45° to its marks
+        x, y = polar(c, c, R, a)
+        m = math.radians((cut0 + cut1) / 2 + 45)
+        dx, dy = 6 * math.cos(m), 6 * math.sin(m)
+        return f"M{x - dx:.1f},{y - dy:.1f}L{x + dx:.1f},{y + dy:.1f}"
     o = [f'<circle cx="{c}" cy="{c}" r="150" style="fill:var(--c-bg);fill-opacity:.8"/>',
-         '<g class="k-turn"><path class="k-g-tick" d="' + "".join(seg(c, c, 136, 142 if a % 45 == 0 else 139, a) for a in range(0, 360, 9))
+         f'<g class="k-turn" style="--k-turn:{360 / dial_turn_speed(rate):.1f}s"><path class="k-g-tick" d="' + "".join(seg(c, c, 136, 142 if a % 45 == 0 else 139, a) for a in range(0, 360, 9))
          + f'"/><path class="k-g-arc is-hot" style="stroke-width:3" d="{arc(c, c, 139, 250, 292)}"/></g>',
-         f'<path class="k-g-fine" d="{arc(c, c, R, a0, a1)}"/>',
-         '<path class="k-g-tick" d="' + "".join(seg(c, c, R, R + (9 if e % 16 == 0 else 4), dial_angle(2.0 ** e))
-                                                for e in range(DIAL_LO, DIAL_HI + 1, 4)) + '"/>']
-    # (named at 1, 2^16, 2^32 and 2^48; the end has the speed asked)
-    for e in (0, 16, 32, 48):
+         f'<path class="k-g-fine" d="{arc(c, c, R, a0, cut0)}{arc(c, c, R, cut1, a1)}"/>',
+         '<path class="k-g-tick" d="' + "".join(seg(c, c, R, R + (9 if e % 10 == 0 else 4), dial_angle(2.0 ** e))
+                                                for e in range(DIAL_LO, DIAL_HI + 1, 2))
+         + seg(c, c, R, R + 9, a1) + slash(cut0) + slash(cut1) + '"/>']
+    # (named at 1, 2^10, 2^20, 2^30 and 2^40, and past the cut, max)
+    for e in (0, 10, 20, 30, 40):
         x, y = polar(c, c, R + 20, dial_angle(2.0 ** e))
         o.append(T(x, y + 3.5, "1" if e == 0 else "2" + up(e), 10, 600, "--c-ink3", "middle"))
+    # (max over the scale's last piece, clear of the mark of the speed asked at its end)
+    x, y = polar(c, c, R + 22, a1 - 9)
+    o.append(T(x, y + 3.5, "max", 10, 600, "--c-ink3", "middle"))
     ah = dial_angle(rate)
     af = dial_angle(rate_first)
     o.append(f'<path class="k-g-arc" style="stroke:var(--c-eng-tiles);stroke-width:7" d="{arc(c, c, R - 9, a0, ah)}"/>')
     o.append(f'<path style="fill:none;stroke:var(--c-bg);stroke-width:2" d="{seg(c, c, R - 13.5, R - 4.5, af)}"/>')
     o.append(f'<path data-lit="glow" style="fill:none;stroke:var(--c-glow);stroke-width:2" d="{seg(c, c, R - 24, R + 12, ah)}"/>')
-    xm, ym = polar(c, c, R + 12, a1)
+    xm, ym = polar(c, c, R + 12, dial_angle(math.inf))
     o.append(f'<path style="fill:var(--c-ink)" d="M{xm:.1f},{ym:.1f}l11,-2l-5,10z"/>' + T(xm - 2, ym + 25, "asked: max", 10, 600, "--c-ink2", "middle"))
     # who held the state over the last minute: sixty marks, the newest at the far end
     held = {False: "", True: ""}
@@ -363,14 +390,172 @@ def dial(rate, rate_first, fps):
     o.append(f'<path style="fill:none;stroke:var(--c-eng-tiles);stroke-width:4;stroke-opacity:.8" d="{held[False]}"/>'
              f'<path style="fill:none;stroke:var(--c-eng-recursion);stroke-width:4" d="{held[True]}"/>')
     digits, e = sci(rate)
-    d1, e1 = sci(rate_first)
-    o += [T(c, c - 38, "CPU tiles", 15, 700, "--c-eng-tiles", "middle"),
-          T(c, c + 16, digits, 50, 300, "--c-ink", "middle", ' class="tn"'),
-          T(c, c + 35, "× 10" + up(e) + " generations a second", 10, 600, "--c-ink3", "middle"),
-          T(c, c + 51, f"first run {d1} × 10" + up(e1), 10, 600, "--c-ink3", "middle"),
-          T(c, c + 97, f"{fps:.0f}", 20, 600, "--c-ink", "middle", ' class="tn"'),
-          T(c, c + 111, "frames a second", 10, 600, "--c-ink3", "middle")]
+    # the readings stand 15 to 16 pixels apart, ink to ink (the figure's unit right under it), down to the circuit
+    o += [T(c, c - 34, "CPU tiles", 15, 700, "--c-eng-tiles", "middle"),
+          # the figure and its power of ten on one line at one size, a head's: at the size of a plate's one number
+          # the line would be half as wide again as the inner ring
+          T(c, c + 3, f"{digits} × 10{up(e)}", 30, 300, "--c-ink", "middle", ' class="tn"'),
+          T(c, c + 14, "gens/s", 10, 600, "--c-ink3", "middle"),
+          T(c, c + 45, f'{fps:.0f}<tspan dx="5" style="font-size:10px;fill:var(--c-ink3)">FPS</tspan>', 20, 600, "--c-ink", "middle", ' class="tn"')]
     return "".join(o)
+
+
+# the circuit's engines, in `Session::engines`' order
+ENGINES = ("host", "host-cells", "gpu-plain", "gpu-shared-tile", "gpu-memo")
+FLOW = 12.0                  # a spark and its gap of the current that moves along a live wire
+PULSE = 1.0                  # seconds from one pulse into the inner ring to the next: a mark of the ring a second
+
+
+def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251):
+    """The dial's circuit, after a station's electrical page, under the figure and with no word in it, drawn in the
+    dial's own hairlines: the race's bus above the engines and the hold's below, a source at the left of each (the
+    race's lambda; the pin) lit while it feeds. An engine is wired up to the race's bus through a breaker (closed while
+    a stride may go to it, open while it is left out) and down to the hold's through a switch (closed on the engine the
+    run is held on); one the rule or the machine leaves out has dashed wires and no switch. The engines stand on the
+    output's rail: from the one that holds the state it is lit in that engine's colour, turns up and in, and ends on
+    the newest mark of the inner ring, the minute's record of who held it; a pulse runs along it into the ring once a
+    second, as the ring takes a mark. Current moves along what is live. (svg, html): the drawing, and the light of what
+    moves, which a stage's still masks cannot carry."""
+    chrome, holo, ink3, bg = "var(--k-chrome)", "var(--c-holo)", "var(--c-ink3)", "var(--c-bg)"
+    tok = dict(pictos.FAMILIES)
+    fam = {n: f for n, f, _, _ in pictos.CORE}
+    draw = {n: d for n, _, d, _ in pictos.CORE}
+    draw["pin"] = icons.shapes("pin", icons.L)
+    draw["race"] = icons.shapes("lambda", icons.L)
+
+    def colour(n):
+        return f"var({tok[fam[n]]})"
+
+    def lit_of(n):
+        return {"memo": "eng-recursion", "tiles": "eng-tiles", "gpu": "eng-gpu", "race": "holo"}[fam[n]]
+
+    def L(d, stroke, op=1.0, more="", lit=None):
+        a = f' data-lit="{lit}"' if lit else ""
+        return f'<path{a} d="{d}" style="fill:none;stroke:{stroke};stroke-width:1;stroke-opacity:{op}{more}"/>'
+
+    def junction(x, y, fill, op=1.0, lit=None):
+        a = f' data-lit="{lit}"' if lit else ""
+        return f'<circle{a} cx="{x:.1f}" cy="{y:.1f}" r="1.5" style="fill:{fill};opacity:{op}"/>'
+
+    def contact(x, y, col, op):
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.6" style="fill:{bg};stroke:{col};stroke-width:1;stroke-opacity:{op}"/>'
+
+    def pg(n, x, y, size, state, lit=None):
+        """A pictogram at one pixel's stroke whatever its size; `lit`: each of its shapes lit, for the stage's light."""
+        c_ = ink3 if state == "off" else colour(n)
+        op = {"on": 1, "half": .45, "off": .35}[state]
+        k, w = size / 24, 24 / size
+        tf = f"translate({x - size / 2:.2f},{y - size / 2:.2f}) scale({k:.4f})"
+        body = draw[n].replace("#fff", "currentColor")
+        if not lit:
+            return (f'<g transform="{tf}" style="color:{c_};opacity:{op}" fill="none" stroke="currentColor" stroke-width="{w:.2f}" '
+                    f'stroke-linecap="round" stroke-linejoin="round">{body}</g>')
+        def shape(m):   # a filled part is lit as a fill, a line as a line of one pixel
+            tag, attrs = m.group(1), m.group(2)
+            if 'fill="currentColor"' in attrs:
+                attrs = attrs.replace('fill="currentColor"', "").replace('stroke="none"', "")
+                return f'<{tag} data-lit="{lit}" transform="{tf}"{attrs} style="fill:{c_}"/>'
+            return f'<{tag} data-lit="{lit}" transform="{tf}"{attrs} style="stroke:{c_};stroke-width:{w:.2f}"/>'
+        body = re.sub(r"<(path|circle|rect|line)\b([^>]*?)/>", shape, body)
+        return f'<g style="color:{c_};opacity:{op}" fill="none" stroke-linecap="round" stroke-linejoin="round">{body}</g>'
+
+    def switch(x, y0, y1, closed, col, live, up=True):
+        """Contacts at y0 and y1 and a blade: closed, between them; open, lifted off the far one."""
+        op = 1 if live else (.75 if closed else .5)
+        o = contact(x, y0, col, op) + contact(x, y1, col, op)
+        if closed:
+            return L(f"M{x},{y0 + 1.6}V{y1 - 1.6}", col, op) + o
+        if up:      # the blade turns on its lower contact
+            return L(f"M{x + .6},{y1 - 1.5}L{x + 5.5},{y0 + .5}", col, op) + o
+        return L(f"M{x + .6},{y0 + 1.5}L{x + 5.5},{y1 - .5}", col, op) + o
+
+    def source(x, y, n, on, item):
+        a = ' data-lit="holo"' if on else ""
+        lamp = f' class="m-lamp" style="--e:{holo}"' if on else ""
+        return (f'<g data-item="{item}"{lamp}><rect{a} x="{x - 7.5}" y="{y - 7.5}" width="15" height="15" style="fill:{bg};stroke:{holo if on else chrome};'
+                f'stroke-width:1;stroke-opacity:{1 if on else .4}"/>' + pg(n, x, y, 11, "on" if on else "half", "holo" if on else None) + "</g>")
+
+    xs = [c - 24 + 18 * i for i in range(5)]
+    yr, yh, sx = cy - 22, cy + 22, c - 46
+    end = xs[-1] + 4
+    live = []                                    # the wires current moves along, each in the direction it flows
+    o = [source(sx, yr, "race", not holds, "probe.hold-switch"), source(sx, yh, "pin", bool(holds), "probe.hold-switch")]
+    race_on = not holds
+    o.append(L(f"M{sx + 7.5},{yr}H{end}M{end},{yr - 3.5}V{yr + 3.5}", holo if race_on else chrome, .95 if race_on else .4))
+    if holds:
+        x = xs[ENGINES.index(holds)]
+        o.append(L(f"M{sx + 7.5},{yh}H{x}", holo, .95) + L(f"M{x},{yh}H{end}", chrome, .4))
+        live.append((sx + 7.5, yh, x, yh))
+    else:
+        o.append(L(f"M{sx + 7.5},{yh}H{end}", chrome, .4))
+        live.append((sx + 7.5, yr, end, yr))
+    o.append(L(f"M{end},{yh - 3.5}V{yh + 3.5}", chrome, .4))
+    # the output: a rail under the engines' plates; from the holder it is lit, turns up with a round corner and in at
+    # 45° (the ring's end stands at 44.5°), and ends flush on the middle of the ring's newest mark
+    ring_r, a_mark = 78, 135 + 270 * 59.5 / 60
+    px, py = polar(c, c, ring_r, a_mark)
+    X, f = xs[-1] + 18, 4.0
+    yc = py + (X - px)                           # where the 45° line through the mark meets the rise
+    hx = xs[ENGINES.index(holder)]
+    hc, hl = colour(holder), lit_of(holder)
+    out = (f"M{hx + 6.5},{cy}H{X - f}Q{X},{cy} {X},{cy - f}V{yc + f:.2f}"
+           f"Q{X},{yc:.2f} {X - f * .7071:.2f},{yc - f * .7071:.2f}L{px:.2f},{py:.2f}")
+    o.append('<g data-item="probe.circuit">' + L(f"M{xs[0]},{cy}H{hx}", chrome, .35) + L(f"M{hx},{cy}H{hx + 6.5}", hc, .95) + L(out, hc, .95) + "</g>")
+    # the pulse: a dash of light along the output, once a second
+    n_out = (X - f - hx - 6.5) + (math.pi / 2 * f) + (cy - f - yc - f) + (math.pi / 4 * f) + math.hypot(X - f * .7071 - px, yc - f * .7071 - py)
+    for n, x in zip(ENGINES, xs):
+        o.append(f'<rect x="{x - 6.5}" y="{cy - 6.5}" width="13" height="13" style="fill:{bg}"/>')
+        if n in off:
+            o.append(L(f"M{x},{yr}V{cy - 8}M{x},{cy + 8}V{yh}", ink3, .35, ";stroke-dasharray:2 2") + pg(n, x, cy, 14, "off"))
+            continue
+        member, pinned = n in members, n == holds
+        fed = member and race_on
+        o.append(f'<g data-item="probe.race-among">' + junction(x, yr, holo if fed else chrome, 1 if fed else .5, "holo" if fed else None)
+                 + L(f"M{x},{yr}V{yr + 3}", holo if fed else chrome, .95 if fed else .4)
+                 + switch(x, yr + 4.6, yr + 11.4, member, colour(n), fed) + "</g>")
+        o.append(L(f"M{x},{yr + 13}V{cy - 8}", colour(n), .95 if fed else (.6 if member else .35)))
+        if fed or pinned:
+            o.append(f'<g class="m-lamp" style="--e:{colour(n)}">' + pg(n, x, cy, 14, "on", lit_of(n)) + "</g>")
+        else:
+            o.append(pg(n, x, cy, 14, "half"))
+        if fed:
+            live.append((x, yr, x, cy - 8))
+        hw = (holo, .95) if pinned else (chrome, .4)
+        o.append(f'<g data-item="probe.hold-switch">' + L(f"M{x},{cy + 8}V{yh - 13}", *hw)
+                 + switch(x, yh - 11.4, yh - 4.6, pinned, holo if pinned else chrome, pinned, up=False)
+                 + L(f"M{x},{yh - 3}V{yh}", *hw) + junction(x, yh, holo if pinned else chrome, 1 if pinned else .5, "holo" if pinned else None) + "</g>")
+        if pinned:
+            live.append((x, yh, x, cy + 8))
+    # current, and the pulse: drawn here, and lit again by layers of their own (a stage's masks are still pictures)
+    clips, dashes, k = [], [], 0
+    for x0, y0, x1, y1 in live + [(hx + 6.5, cy, X - f, cy), (X, cy - f, X, yc + f)]:
+        nn = math.hypot(x1 - x0, y1 - y0)
+        ux, uy = (x1 - x0) / nn, (y1 - y0) / nn
+        nx, ny = -uy * 2, ux * 2
+        pts = f"{x0 + nx:.1f},{y0 + ny:.1f} {x1 + nx:.1f},{y1 + ny:.1f} {x1 - nx:.1f},{y1 - ny:.1f} {x0 - nx:.1f},{y0 - ny:.1f}"
+        clips.append(f'<clipPath id="m-flow{k}"><polygon points="{pts}"/></clipPath>')
+        dashes.append(f'<g clip-path="url(#m-flow{k})"><path class="m-flow" style="fill:none;--fx:{ux * FLOW:.2f}px;--fy:{uy * FLOW:.2f}px" '
+                      f'd="M{x0 - ux * FLOW:.1f},{y0 - uy * FLOW:.1f}L{x1:.1f},{y1:.1f}"/></g>')
+        k += 1
+    pulse = f'<path class="m-pulse" style="fill:none;--len:{n_out:.1f}px" d="{out}"/>'
+    o += clips + dashes + [pulse.replace('style="--len:', f'style="stroke:{hc};--len:')]
+    css = ("<style>.m-flow{fill:none;stroke:#fff;stroke-width:1;stroke-linecap:round;stroke-dasharray:1.5 10.5;animation:f .9s linear infinite}"
+           "@keyframes f{to{transform:translate(var(--fx),var(--fy))}}"
+           f".m-pulse{{fill:none;stroke:#fff;stroke-width:1;stroke-linecap:round;stroke-dasharray:7 var(--len);stroke-dashoffset:7;animation:p {PULSE}s linear infinite}}"
+           "@keyframes p{70%,100%{stroke-dashoffset:calc(-1 * var(--len))}}</style>")
+
+    def layer(lit, inner):
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" fill="none">{css}{inner}</svg>'
+        return f"""<i class="k-light is-moving" style="--lit:var(--k-lit-{lit});--k-m:url('data:image/svg+xml,{urllib.parse.quote(svg, safe=" =/:,.-")}')"></i>"""
+    lights = layer("glow", "".join(clips + dashes)) + layer(hl, pulse)
+    return "".join(o), lights
+
+
+def dial_stage(rate, rate_first, fps):
+    """The dial on its stage, with the circuit as drawn: the engines race, on the CPU alone (the GPU's three left out
+    by the machine), and plain cells hold the state."""
+    svg, lights = dial_circuit(("host", "host-cells"), off=("gpu-plain", "gpu-shared-tile", "gpu-memo"))
+    return stage(320, 320, dial(rate, rate_first, fps) + svg)[:-6] + lights + "</div>"
 
 
 def frames(w, h, fps, gap99, gapmax):
@@ -690,7 +875,7 @@ def main():
     flat = [(t[0], k) for k, kind in enumerate(TOOLS) for t in kind]
     bar_w = len(flat) * 32 + (len(flat) - 1) * 4 + (len(TOOLS) - 1) * 19     # a tool 32, 4 apart; a hairline with its room 19
     btn = "".join(f'<path d="M{20 + 44 * i + .5},{(22 if i == 0 else 14) + .5}{d}"/>' for i, d in enumerate(("h11", "h10v10h-10z", "l10,10m0,-10l-10,10")))
-    fxl.append(at(0, 0, W, RY, cls="top", inner=(
+    fxl.append(at(0, 0, W, RY, cls="top k-plate k-float", inner=(
         '<span class="k-label brand">GHL</span>'
         '<span class="menuw" data-item="frame.menu"><span class="cl">14</span><span class="k-menu">' + "".join(f"<span>{m}</span>" for m in MENUS) + "</span></span>"
         f'<span class="barw" data-item="frame.toolbar" style="width:{bar_w}px"><span class="cl">15</span><span class="k-tools">{tools}</span></span>'
@@ -716,7 +901,7 @@ def main():
     fxl.append(at(28, 245, 300, box=(300, 54), cls="about", inner=(
         f'<span class="k-file">squares.rle</span><span class="k-body">{bw} × {bh} cells · Hutton32, 32 states</span>'
         f'<span class="k-cap k-dim">population {snap["population"]:,} · {PX} pixels a cell</span>')))
-    fxl.append(at(420, 58, 320, 320, item="run.speed", n=5, inner=stage(320, 320, dial(rate, rate_first, fps)) + ctl("corner")))
+    fxl.append(at(420, 58, 320, 320, item="run.speed", n=5, inner=dial_stage(rate, rate_first, fps) + ctl("corner")))
 
     # ---- left: the drawer of patterns with its grip, the tiles at work on its lower edge, the console of lamps ----
     plate = '<div class="k-plate k-float k-s2 k-cut-tl k-cut-br k-bar-r k-panel fill">'
@@ -902,7 +1087,7 @@ where the focus is on its key.</figcaption>
 <li><span class="cl">2</span><span>The overlay of the CPU's tiles: {snap["held"]} tiles held, {snap["stepped"]} stepped in the last generation, {snap["strips"]} strips of them, a mark at the left of each of the {snap["changed"]} that changed.</span></li>
 <li><span class="cl">3</span><span>The cursor: a cell and the word of 32 cells it lies in, in the focus colour, with a mark on each ruler. This is the one focus mark on screen.</span></li>
 <li><span class="cl">4</span><span>The generation, the largest thing on screen; under it the pattern.</span></li>
-<li><span class="cl">5</span><span>The dial: the scale is every speed a run can have, logarithmic, from a generation every 16&nbsp;s to 2<sup>64</sup> a second; the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute.</span></li>
+<li><span class="cl">5</span><span>The dial: the scale is logarithmic from a generation every 16&nbsp;s to 2<sup>40</sup> a second, then cut, and past the cut <em>max</em>, as fast as the frames allow; the figure is the speed had with its power of ten, on one line at one size, in generations a second (<em>gens/s</em>), and under the scale the frames a second (<em>FPS</em>); the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute. The outer ring turns at the speed of the rate, on its logarithm (here once in 27 seconds; still while paused, once in twelve at 2<sup>40</sup>). Under the figure, the circuit, after a station's electrical page: the race's bus above the engines feeds those whose breakers are closed, the hold's below feeds the one engine whose switch is closed (here none: the engines race, and the GPU's three are dashed, as the run is on the CPU alone); the engine that holds the state lights the output's rail, which turns up and in at 45° and ends on the newest mark of the inner ring, a pulse running in once a second as the ring takes its mark; the sources that feed and the engines that run are lamps, lit past white on a display in HDR; current moves along what is live, in sparks.</span></li>
 <li><span class="cl">6</span><span>The strips stepped in every {m_every}th generation up to this one, the engine's own count, the newest lit.</span></li>
 <li><span class="cl">7</span><span>The tiles at work, a visual that moves with every generation: each of the {snap["held"]} tiles the CPU holds is a point, its live cells across and the strips of it stepped in the last generation up, on a fibre from the root of the {snap["stepped"]} stepped or of the {snap["held"] - snap["stepped"]} asleep ({empty} of those hold no live cell and share one point). The tile under the cursor is in the warm colour.</span></li>
 <li><span class="cl">8</span><span>A bar a frame, the newest lit.</span></li>
@@ -946,7 +1131,16 @@ STYLE = '''<style>
 .win .o-line{fill:none;stroke:var(--c-eng-tiles)} .win .o-fill{fill:var(--c-eng-tiles)}
 .win .sp{width:3px;height:3px;animation:m-spark 2.4s linear infinite}
 @keyframes m-spark{from{translate:0 0;opacity:.95}to{translate:5px -44px;opacity:0}}
-@media (prefers-reduced-motion:reduce){.win .dust g,.win .sp{animation:none}}
+/* the dial's circuit: current along its live wires, moved by a transform; a pulse into the inner ring once a second;
+   the lamps lit in their own colours where the display has the light */
+.win .m-flow{fill:none;stroke:var(--c-glow);stroke-width:1;stroke-linecap:round;stroke-dasharray:1.5 10.5;animation:m-flow .9s linear infinite}
+.win .m-lamp{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--e) 80%,transparent))}
+@keyframes m-flow{to{transform:translate(var(--fx),var(--fy))}}
+.win .m-pulse{fill:none;stroke-width:1;stroke-linecap:round;stroke-dasharray:7 var(--len);stroke-dashoffset:7;filter:brightness(1.6);animation:m-pulse 1s linear infinite}
+@keyframes m-pulse{70%,100%{stroke-dashoffset:calc(-1 * var(--len))}}
+.win{--k-lit-holo:url("kit/light/lamp-holo.jpg");--k-lit-eng-tiles:url("kit/light/lamp-eng-tiles.jpg");--k-lit-eng-recursion:url("kit/light/lamp-eng-recursion.jpg");--k-lit-eng-gpu:url("kit/light/lamp-eng-gpu.jpg")}
+.win:not(.is-seen) .k-light.is-moving{display:none!important}
+@media (prefers-reduced-motion:reduce){.win .dust g,.win .sp,.win .m-flow,.win .m-pulse{animation:none}.win .k-light.is-moving{display:none!important}}
 /* the drawing moves only while it is on screen: its script says when that is */
 .win:not(.is-seen) *,.win:not(.is-seen) *::before,.win:not(.is-seen) *::after{animation-play-state:paused!important}
 /* the top strip: the menus at the left, the tools in the middle, the way to every command and the file at the right */

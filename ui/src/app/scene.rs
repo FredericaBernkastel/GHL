@@ -208,16 +208,15 @@ pub enum Slot {
   Cost(u8),
   /// the swatch of the state under the cursor (`Dynamic::swatch`)
   Swatch,
-  /// the dial's moving parts: its band, needle and notch, its inner ring and the ring that turns
-  /// (`Dynamic::dial`)
+  /// the dial's moving parts: its band, needle and notch, its inner ring, the ring that turns and
+  /// the circuit's current (`Dynamic::dial`)
   Dial,
-  /// the dial's figure: the rate had in three significant digits
+  /// the dial's figure: the rate had in three significant digits and, where it has one, the ten
+  /// whose power it is (`4.45 × 10`)
   DialRate,
-  /// under the figure, its power of ten and its unit
+  /// the figure's power of ten, raised after it (`4`)
   DialPower,
-  /// under those, where the first run stood, from the second run on
-  DialFirst,
-  /// under the scale, the frames the display presented a second
+  /// under the figure, the frames the display presented a second
   DialFps,
   /// in a speed's tool's tip, the rate had as the dial says it: `4.45 × 10^4 generations a second
   /// had`
@@ -262,20 +261,24 @@ pub struct Dynamic {
   pub dial: Option<DialDraw>,
 }
 
-/// The dial's scale (`probe.dial`): logarithmic over every speed a run can have, from the slowest
-/// rung of the ladder, a generation every 16 s, to 2^64 a second, past the end of the count
-/// (2^62) in a second; the powers of two at its two ends.
-pub const DIAL_SCALE: (i32, i32) = (crate::app::SLOWEST, 64);
+/// The dial's scale (`probe.dial`): logarithmic from the slowest rung of the ladder, a generation
+/// every 16 s, to 2^40 a second; a rate past it stands at 2^40. Then the scale is cut, and its end
+/// is as fast as the frames allow (max), [`DIAL_JUMP`] degrees on.
+pub const DIAL_SCALE: (i32, i32) = (crate::app::SLOWEST, 40);
+/// The degrees of the scale from 2^40, across its cut, to max at its end.
+pub const DIAL_JUMP: f32 = 24.0;
+/// The share of the scale up to 2^40: the logarithmic part of its three quarters of a turn.
+pub const DIAL_TOP: f32 = (270.0 - DIAL_JUMP) / 270.0;
 
 /// Where `rate` generations a second stands on the dial's scale: 0 at its start (and for no rate),
-/// 1 at its end.
+/// [`DIAL_TOP`] at 2^40 and past it; 1, past the cut, is the speed asked as max.
 pub fn dial_share(rate: f64) -> f32 {
   let (lo, hi) = (DIAL_SCALE.0 as f64, DIAL_SCALE.1 as f64);
   // (no rate, or none to read: at the start)
   if rate.is_nan() || rate <= 0.0 {
     return 0.0;
   }
-  ((rate.log2().clamp(lo, hi) - lo) / (hi - lo)) as f32
+  ((rate.log2().clamp(lo, hi) - lo) / (hi - lo)) as f32 * DIAL_TOP
 }
 
 /// Where the dial draws a share of its scale: to a 2048th of it, a fifth of a pixel at the band's
@@ -304,15 +307,30 @@ pub fn dial_figure(rate: f64) -> (String, Option<i32>) {
 /// The seconds the dial's inner ring holds, a mark each.
 pub const HELD_KEPT: usize = 60;
 
-/// Where the dial's ring that turns stands at the app's time `now`, in degrees clockwise: once
-/// round in 72 seconds (the kit's `--k-turn`), a step every 24th of a second, some half a pixel
-/// at its radius.
-pub fn dial_turn(now: f64) -> f32 {
-  ((now.max(0.0) * 24.0).floor() / 24.0 * 5.0).rem_euclid(360.0) as f32
+/// The fastest the dial's ring turns, in degrees a second: at 2^40 generations a second and past
+/// it, once round in twelve seconds.
+pub const DIAL_TURN_MOST: f64 = 30.0;
+
+/// How fast the dial's ring turns at `rate` generations a second, in degrees a second: in
+/// proportion to where the rate stands on the scale's logarithm, from still at the slowest rung (and
+/// with no rate) to [`DIAL_TURN_MOST`] at 2^40.
+pub fn dial_turn_speed(rate: f64) -> f64 {
+  let (lo, hi) = (DIAL_SCALE.0 as f64, DIAL_SCALE.1 as f64);
+  if rate.is_nan() || rate <= 0.0 {
+    return 0.0;
+  }
+  DIAL_TURN_MOST * (rate.log2().clamp(lo, hi) - lo) / (hi - lo)
+}
+
+/// Where the dial draws its ring that has turned `turn` degrees: to a fifth of a degree, some half a
+/// pixel at its radius, so that it asks for a frame only when it has moved by that.
+pub fn dial_turn(turn: f64) -> f32 {
+  ((turn.rem_euclid(360.0) * 5.0).floor() / 5.0) as f32
 }
 
 /// The dial as the chrome draws what of it stands: its engine's name and colour, and the speed
-/// asked, where it is on the scale and in words (`probe.dial`).
+/// asked, where it is on the scale and in words (`probe.dial`); the room its figures take; its
+/// circuit (`probe.circuit`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DialScene {
   pub engine: String,
@@ -322,6 +340,66 @@ pub struct DialScene {
   pub asked: Option<f32>,
   /// "asked: 2^6", "asked: max", "asked: 2^12 a frame"
   pub asked_words: String,
+  /// the figure as the scene was built ([`dial_figure`]), for the room it takes: its digits are all
+  /// as wide, so a figure of as many characters fits where it stood
+  pub figure: (String, Option<i32>),
+  /// the frames a second as the scene was built, for theirs
+  pub fps: String,
+  pub circuit: Circuit,
+}
+
+/// The dial's circuit as drawn (`probe.circuit`): each engine of the race, whether it is in it and
+/// what the rule or the machine says of it; the hold; the engine that holds the state.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Circuit {
+  /// in `ghl::RACE_ENGINES`' order
+  pub engines: Vec<CircuitEngine>,
+  /// the engine the run is held on, while the hold is in force
+  pub held: Option<EngineKind>,
+  /// the engine that holds the state: the output is lit from it
+  pub holder: EngineKind,
+}
+
+/// An engine of the dial's circuit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CircuitEngine {
+  pub kind: EngineKind,
+  /// why the rule or the machine leaves it out, where they do: its wires dashed, no switch
+  pub off: Option<String>,
+  /// its breaker closed: a stride may go to it (`Status::left_out` has it not)
+  pub member: bool,
+}
+
+impl Circuit {
+  /// Where an engine stands among the circuit's, the recursion's place for one that is not of the
+  /// race (its cycle's).
+  pub fn index(k: EngineKind) -> usize {
+    ghl::RACE_ENGINES.iter().position(|e| *e == k).unwrap_or(0)
+  }
+
+  /// Whose breaker is closed and which can run, in the engines' order.
+  pub fn fed(&self) -> Vec<bool> {
+    self.engines.iter().map(|e| e.member && e.off.is_none()).collect()
+  }
+}
+
+/// The circuit's current as the renderer moves it, while the run plays (`Slot::Dial`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Current {
+  /// [`Circuit::fed`]
+  pub fed: Vec<bool>,
+  /// the engine held ([`Circuit::index`]), while the hold is in force
+  pub held: Option<usize>,
+  /// the engine that holds the state, and its colour, sRGB: the pulse's
+  pub holder: usize,
+  pub colour: [u8; 3],
+  /// the sparks' phase, a share of the way to the next (`compose::dial::circuit::FLOW`)
+  pub flow: f32,
+  /// the pulse's phase in its second, from the inner ring's last mark; none in the second's last
+  /// three tenths, where it has run in
+  pub pulse: Option<f32>,
+  /// the light of the sparks and the pulse: the factor on their colours in linear light
+  pub light: f32,
 }
 
 /// The dial's moving parts as the renderer draws them (`Slot::Dial`).
@@ -341,6 +419,8 @@ pub struct DialDraw {
   pub turn: f32,
   /// the needle's light: the factor on its colour in linear light (1, paper white)
   pub light: f32,
+  /// the circuit's current, while the run plays
+  pub current: Option<Current>,
 }
 
 /// The cell cursor as the renderer draws it (ui/spec.html, the main window's drawing, its
@@ -844,7 +924,30 @@ impl App {
       Asked::Max => (Some(1.0), "asked: max".to_string()),
       Asked::Stride(k) => (None, format!("asked: 2^{k} a frame")),
     };
-    DialScene { engine: engine.name().to_string(), engine_colour: engine_colour(engine), asked, asked_words }
+    let fs = self.frame_stats();
+    DialScene {
+      engine: engine.name().to_string(),
+      engine_colour: engine_colour(engine),
+      asked,
+      asked_words,
+      figure: dial_figure(st.rate),
+      fps: format!("{:.0}", fs.shown_rate),
+      circuit: self.dial_circuit(&st),
+    }
+  }
+
+  /// The dial's circuit as the status has it: which engines race, which the rule or the machine
+  /// leaves out (as last read, `probe.engine`), the hold, the engine that holds the state.
+  pub fn dial_circuit(&self, st: &Status) -> Circuit {
+    let engines = ghl::RACE_ENGINES
+      .iter()
+      .map(|&k| {
+        // (an engine left out of the race at its breaker is not the rule's or the machine's doing)
+        let off = self.probe.engines.as_ref().and_then(|v| v.iter().find(|(e, _)| *e == k)).and_then(|(_, r)| r.as_ref().err()).filter(|w| w.as_str() != ghl::LEFT_OUT).cloned();
+        CircuitEngine { kind: k, off, member: !st.left_out.contains(&k) }
+      })
+      .collect();
+    Circuit { engines, held: st.held, holder: st.holder }
   }
 
   /// The console's lamps, island by island, and the legend of the overlays shown.
@@ -995,12 +1098,9 @@ impl App {
     if shown(PanelId::Dial) {
       let full = self.layout.panel(PanelId::Dial).is_some_and(|b| b.step >= 1);
       let (digits, power) = dial_figure(st.rate);
-      slots.push((Slot::DialRate, digits));
-      let unit = if full { "generations a second" } else { "gen/s" };
-      slots.push((Slot::DialPower, power.map_or(unit.to_string(), |e| format!("× 10^{e} {unit}"))));
-      if let (true, Some(f)) = (full, self.first_rate) {
-        let (d, e) = dial_figure(f);
-        slots.push((Slot::DialFirst, e.map_or(format!("first run {d}"), |e| format!("first run {d} × 10^{e}"))));
+      slots.push((Slot::DialRate, power.map_or(digits.clone(), |_| format!("{digits} × 10"))));
+      if let Some(e) = power {
+        slots.push((Slot::DialPower, e.to_string()));
       }
       slots.push((Slot::DialFps, format!("{:.0}", fs.shown_rate)));
       let engine = st.engine.unwrap_or(st.holder);
@@ -1016,12 +1116,33 @@ impl App {
         first: self.first_rate.map(|f| dial_drawn(dial_share(f))),
         engine: engine_colour(engine),
         held,
-        turn: dial_turn(self.now),
+        turn: dial_turn(self.dial_turned),
         light: if self.settings.dial.needle_glows { self.vis_light(&lv).lit } else { 1.0 },
+        current: (full && st.running).then(|| {
+          let c = self.dial_circuit(&st);
+          // (to a 48th of the way between two sparks, a quarter of a pixel; the pulse to a 60th of
+          // its second)
+          let flow = ((self.now / ghl_flow_seconds()).rem_euclid(1.0) * 48.0).floor() as f32 / 48.0;
+          let t = ((self.now - self.holders_at).clamp(0.0, 1.0) * 60.0).floor() as f32 / 60.0;
+          Current {
+            fed: c.fed(),
+            held: c.held.map(Circuit::index),
+            holder: Circuit::index(c.holder),
+            colour: engine_colour(c.holder),
+            flow,
+            pulse: (t < crate::compose::dial::circuit::PULSE_RUN).then_some(t),
+            light: self.vis_light(&lv).lit,
+          }
+        }),
       });
     }
     Dynamic { slots, lost: self.lost(), cursor, rulers, strip, swatch, dial }
   }
+}
+
+/// The seconds a spark of the dial's current takes to move to where the next stood.
+fn ghl_flow_seconds() -> f64 {
+  crate::compose::dial::circuit::FLOW_SECONDS as f64
 }
 
 /// A cost a frame in milliseconds, in six characters at most: "0.34ms", "12.5ms", "125ms".
