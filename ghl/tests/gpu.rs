@@ -819,14 +819,70 @@ fn the_gpus_epoch_and_traffic_are_counted() {
   assert!(e.tiles_stepped > 0 && e.stepped.iter().all(|&n| n as usize <= e.dispatches.len()));
   // the cones: each dispatch's rectangle holds the one before, and every tile stepped lies in the last
   for w in e.dispatches.windows(2) {
-    let (a, b) = (w[0].0, w[1].0);
+    let (a, b) = (w[0].rect, w[1].rect);
     assert!(b.0 <= a.0 && b.1 <= a.1 && b.2 >= a.2 && b.3 >= a.3, "{a:?} then {b:?}");
   }
-  let last = e.dispatches.last().unwrap().0;
+  let last = e.dispatches.last().unwrap().rect;
   for (i, &n) in e.stepped.iter().enumerate() {
     let (tx, ty) = (i as u32 % e.nx, i as u32 / e.nx);
     assert!(n == 0 || (tx >= last.0 && tx < last.2 && ty >= last.1 && ty < last.3), "tile ({tx}, {ty}) stepped {n} times outside {last:?}");
   }
+  // dispatch by dispatch, against the host stepped alongside from the epoch's start: the tiles that
+  // changed and the live ones after it as each dispatch counted them, each changed tile among
+  // those it stepped, and each tile it stepped within its rectangle
+  let recorded = e.dispatches.len().min(ghl::inspect::EPOCH_DISPATCHES);
+  assert!(e.dispatches.iter().enumerate().all(|(d, x)| x.changed.is_some() == (d < recorded) && x.live.is_some() == (d < recorded)));
+  assert_eq!(e.stepped_by.len(), e.stepped.len());
+  for (i, (&n, &by)) in e.stepped.iter().zip(&e.stepped_by).enumerate() {
+    assert!(by.count_ones() <= n && (e.dispatches.len() > recorded || by.count_ones() == n), "tile {i}: stepped {n} times, by {by:#x}");
+  }
+  let start = e.start.expect("cells were live at the epoch's start");
+  let (tw, th) = (e.tile.0 as i64, e.tile.1 as i64);
+  let first = e.dispatches[0].rect;
+  assert!(first.0 as i64 <= (start.0 - e.x - e.k as i64).max(0) / tw && first.2 as i64 >= (start.2 - e.x + e.k as i64 - 1).min(e.w as i64 - 1) / tw + 1, "the first dispatch {first:?} covers the start {start:?} wider by k");
+  let mut h = Universe::new(rule.clone(), Config::cpu()).unwrap();
+  h.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  h.step(e.generation - e.generations);
+  let grid = Rect::new(e.x, e.y, e.w, e.h);
+  let mut before = vec![0u8; grid.area() as usize];
+  h.read_region(grid, &mut before);
+  let mut after = before.clone();
+  let tile_of = |i: usize| ((i as u64 % e.w) as i64 / tw, (i as u64 / e.w) as i64 / th);
+  for d in 0..recorded {
+    h.step(e.k as u64);
+    h.read_region(grid, &mut after);
+    let mut changed = vec![false; e.stepped.len()];
+    let mut live = vec![false; e.stepped.len()];
+    for (i, (&a, &b)) in before.iter().zip(&after).enumerate() {
+      let (tx, ty) = tile_of(i);
+      let t = (ty * e.nx as i64 + tx) as usize;
+      changed[t] |= a != b;
+      live[t] |= b != 0;
+    }
+    let x = e.dispatches[d];
+    let count = |v: &[bool]| v.iter().filter(|&&c| c).count() as u32;
+    assert_eq!((x.changed, x.live), (Some(count(&changed)), Some(count(&live))), "dispatch {d}: the tiles changed and live");
+    for (t, &by) in e.stepped_by.iter().enumerate() {
+      let (tx, ty) = (t as u32 % e.nx, t as u32 / e.nx);
+      let stepped = by >> d & 1 == 1;
+      assert!(!changed[t] || stepped, "dispatch {d}: tile ({tx}, {ty}) changed unstepped");
+      assert!(!stepped || (tx >= x.rect.0 && tx < x.rect.2 && ty >= x.rect.1 && ty < x.rect.3), "dispatch {d}: tile ({tx}, {ty}) stepped outside {:?}", x.rect);
+    }
+    std::mem::swap(&mut before, &mut after);
+  }
+  eprintln!("the last epoch: {} dispatches of k {} ({recorded} checked one by one), {} tiles, {} stepped", e.dispatches.len(), e.k, e.stepped.len(), e.tiles_stepped);
+  // an epoch of more dispatches than are recorded one by one: the first are, the rest only counted
+  let mut config = gpu_config(Regime::SharedTile);
+  config.tuning.gpu.epoch_start = Some(1 << 12);
+  config.tuning.gpu.epoch_band = 1e9;
+  let mut long = Universe::new(rule.clone(), config).unwrap();
+  long.load(&Pattern::Cells(random(200, 200, 2, 7)), (0, 0)).unwrap();
+  long.step(1 << 12);
+  let le = long.gpu_epoch().expect("the GPU holds the state");
+  assert!(le.dispatches.len() > ghl::inspect::EPOCH_DISPATCHES, "{} dispatches of k {} in {} generations", le.dispatches.len(), le.k, le.generations);
+  assert!(le.dispatches.iter().enumerate().all(|(d, x)| x.changed.is_some() == (d < ghl::inspect::EPOCH_DISPATCHES)));
+  assert!(le.dispatches[..ghl::inspect::EPOCH_DISPATCHES].iter().all(|x| x.live.is_some_and(|n| n > 0)));
+  assert!(le.stepped.iter().zip(&le.stepped_by).all(|(&n, &by)| by.count_ones() <= n) && le.stepped_by.iter().any(|&by| by != 0));
   // the work: the dispatches and tiles of every epoch, the last among them
   let w = u.work();
   assert!(w.dispatches >= e.dispatches.len() as u64 && w.gpu_tiles >= e.tiles_stepped, "{w:?}");

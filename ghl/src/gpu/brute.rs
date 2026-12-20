@@ -46,7 +46,7 @@ pub struct DenseKernels {
 }
 
 /// Bytes of one uniform record of the active-tile kernel.
-const RECORD: u64 = 48;
+const RECORD: u64 = 64;
 /// Tiles in a dispatch's rectangle from which the active tiles are listed first and only they are
 /// launched: a tile that is launched to find itself idle costs about 18 ns, the scan and its
 /// dispatch about 5 µs (`GHL_LIST_FROM` tries another).
@@ -445,6 +445,8 @@ pub struct DenseGrid {
   /// past the last, each way) and whether it went over the scan's list, the generations a dispatch
   /// advances, and the tiles stepped summed over its dispatches (from the record, once read)
   pub epoch_regions: Vec<((u32, u32, u32, u32), bool)>,
+  /// where cells could be live when the epoch began, the box its dispatches' rectangles grow from
+  pub epoch_start: Option<(i64, i64, i64, i64)>,
   pub epoch_k: u32,
   pub epoch_stepped: u64,
   /// dispatches of every kernel on this grid in the last call of [`DenseGrid::step`]
@@ -597,8 +599,10 @@ impl DenseGrid {
     let stride = (ctx.limits.min_uniform_buffer_offset_alignment as u64).max(RECORD);
     let tile_uni = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("tiles"), size: k.max_dispatches * stride, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let list = ctx.storage("active tiles", tiles * 4);
-    // (the record's eight words, and a word per tile: the dispatches of the epoch that stepped it)
-    let acc = ctx.storage("epoch record", (8 + tiles) * 4);
+    // (the record's eight words, a word per tile: the dispatches of the epoch that stepped it, two
+    // words per tile: which of the first dispatches did, and two words per one of those: the tiles
+    // it changed and the live ones after it; `kernels::NOTE_FN`)
+    let acc = ctx.storage("epoch record", (8 + 3 * tiles + 2 * crate::inspect::EPOCH_DISPATCHES as u64) * 4);
     let bound_out = ctx.storage("bound", 16);
     let small_staging = ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("small read"), size: 48, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
     let record_staging = || ctx.device.create_buffer(&wgpu::BufferDescriptor { label: Some("record read"), size: AHEAD_BYTES, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -648,7 +652,7 @@ impl DenseGrid {
     let plain_r_bg = [pb(0), pb(1)];
     let live = cells.and_then(|g| g.bbox()).map(|(a, b, c, d)| (x0 + a as i64, y0 + b as i64, x0 + c as i64, y0 + d as i64));
     let census = cells.map(|c| Census { population: c.population() as u64, bbox: live });
-    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), exact: None, box_asked: Default::default(), born: std::time::Instant::now(), live, activity: Activity::default(), ahead: Default::default(), ahead_staging, ahead_turn: 0, stepped: 0, measured: None, spreading: false, ahead_done: None, ahead_took: [0.0; 64], ahead_at: None })
+    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_start: None, epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), exact: None, box_asked: Default::default(), born: std::time::Instant::now(), live, activity: Activity::default(), ahead: Default::default(), ahead_staging, ahead_turn: 0, stepped: 0, measured: None, spreading: false, ahead_done: None, ahead_took: [0.0; 64], ahead_at: None })
   }
 
   /// Base tiles into the grid made empty: `words`, their bit-planes one tile after another
@@ -889,6 +893,7 @@ impl DenseGrid {
     if active {
       self.epoch_dispatches = 0;
       self.epoch_regions.clear();
+      self.epoch_start = self.live;
       self.epoch_stepped = 0;
       self.epoch_k = 0;
     }
@@ -932,7 +937,7 @@ impl DenseGrid {
         let (nx, ny) = (r.2 - r.0, r.3 - r.1);
         let listed = nx * ny >= list_from;
         any_list |= listed;
-        let rec = [self.ww, self.h, parity, force, r.0, r.1, self.ntx, self.nty, nx, ny, listed as u32, i as u32];
+        let rec = [self.ww, self.h, parity, force, r.0, r.1, self.ntx, self.nty, nx, ny, listed as u32, i as u32, (j + i).min(u32::MAX as u64) as u32, 0, 0, 0];
         let at = (i * self.stride) as usize;
         records[at..at + RECORD as usize].copy_from_slice(bytemuck::cast_slice(&rec));
         regions.push((r, listed));
@@ -1242,10 +1247,18 @@ impl DenseGrid {
     Census { population: pop, bbox: (pop > 0).then(|| (self.x0 + x0 as i64, self.y0 + y0 as i64, self.x0 + x1 as i64, self.y0 + y1 as i64)) }
   }
 
-  /// Per tile, row by row: the dispatches of the active-tile kernel's last epoch that stepped it
-  /// (a read-back of a word per tile; blocks).
-  pub fn epoch_counts(&self, ctx: &GpuContext) -> Vec<u32> {
-    ctx.read_u32(&self.acc, 8, self.ntx as u64 * self.nty as u64)
+  /// The active-tile kernel's last epoch in detail (a read-back of three words per tile; blocks):
+  /// per tile, row by row, how many of its dispatches stepped it, and which of the first
+  /// [`crate::inspect::EPOCH_DISPATCHES`] (bit `d`: dispatch `d`); and for each of those dispatches,
+  /// the tiles that changed in it and the tiles holding a live cell after it.
+  pub fn epoch_detail(&self, ctx: &GpuContext) -> (Vec<u32>, Vec<u64>, Vec<(u32, u32)>) {
+    let tiles = self.ntx as usize * self.nty as usize;
+    let w = ctx.read_u32(&self.acc, 8, 3 * tiles as u64 + 2 * crate::inspect::EPOCH_DISPATCHES as u64);
+    let (counts, rest) = w.split_at(tiles);
+    let (bits, per) = rest.split_at(2 * tiles);
+    let bits = bits.as_chunks::<2>().0.iter().map(|&[lo, hi]| lo as u64 | (hi as u64) << 32).collect();
+    let per = per.as_chunks::<2>().0.iter().map(|&[changed, live]| (changed, live)).collect();
+    (counts.to_vec(), bits, per)
   }
 
   /// The tiles the last dispatch of the active-tile kernel covered: the first, and one past the

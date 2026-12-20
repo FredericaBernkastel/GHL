@@ -94,6 +94,9 @@ pub struct Work {
   pub tiles: u64,
   /// strips of 64×4 plain cells stepped (16 to a tile), summed over those generations
   pub strips: u64,
+  /// strips of those that came out different from two generations before, summed over those
+  /// generations (the bits [`CellTile::stepped`] reports of the last one)
+  pub strips_changed: u64,
   /// cells the events evaluated, summed over those generations
   pub events: u64,
   /// nodes the recursion made (new entries of its levels' tables), those reclaimed since included
@@ -111,6 +114,7 @@ impl Work {
       generations: self.generations.saturating_sub(before.generations),
       tiles: self.tiles.saturating_sub(before.tiles),
       strips: self.strips.saturating_sub(before.strips),
+      strips_changed: self.strips_changed.saturating_sub(before.strips_changed),
       events: self.events.saturating_sub(before.events),
       nodes: self.nodes.saturating_sub(before.nodes),
       dispatches: self.dispatches.saturating_sub(before.dispatches),
@@ -202,6 +206,8 @@ pub struct CellTile {
   pub stepped: Option<(u32, u16)>,
   /// on the list for the next generation
   pub active: bool,
+  /// live cells in the current generation (of the 4,096)
+  pub live: u32,
 }
 
 /// The GPU's dense grid and its active tiles ([`crate::Universe::gpu_tiles`]).
@@ -229,10 +235,30 @@ pub struct GpuTiles {
   pub kernel: String,
 }
 
+/// The dispatches at the start of an epoch on the GPU that are recorded one by one
+/// ([`GpuEpoch::stepped_by`], [`GpuDispatch::changed`]).
+pub const EPOCH_DISPATCHES: usize = 64;
+
+/// A dispatch of the active-tile kernel in the GPU's last epoch ([`GpuEpoch::dispatches`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GpuDispatch {
+  /// its rectangle of tiles: the first, and one past the last, each way
+  pub rect: (u32, u32, u32, u32),
+  /// it went over a list of the tiles to step (a scan made it), else over every tile of the
+  /// rectangle, each testing its own activity
+  pub listed: bool,
+  /// the tiles that changed in it, and those holding a live cell after it: recorded for the
+  /// epoch's first [`EPOCH_DISPATCHES`] dispatches (`None` after them)
+  pub changed: Option<u32>,
+  pub live: Option<u32>,
+}
+
 /// The GPU's last epoch on its dense grid ([`crate::Universe::gpu_epoch`]): the dispatches of the
 /// active-tile kernel it was made of, each over the tiles that cells could have reached by its end
 /// (the box of the live cells at the epoch's start, wider by the generations of a dispatch on every
-/// side, dispatch by dispatch), and per tile how many of them stepped it.
+/// side, dispatch by dispatch, rounded out to tiles), and per tile how many of them stepped it and
+/// which. An epoch replays dispatch by dispatch from it: the tiles each one stepped, those stepped
+/// so far, and what each one changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GpuEpoch {
   /// the grid's first cell and its cells across and down, a tile's cells across and down, and the
@@ -245,20 +271,26 @@ pub struct GpuEpoch {
   pub nx: u32,
   pub ny: u32,
   /// the generations a dispatch advances a tile (0: the epoch ran on the plain kernel alone, and
-  /// `dispatches` and `stepped` are empty)
+  /// `dispatches`, `stepped` and `stepped_by` are empty)
   pub k: u32,
+  /// where cells could be live when the epoch began, in cells (`(x0, y0, x1, y1)`, one past the
+  /// last): dispatch `d`'s rectangle is this box wider by `k (d + 1)` cells each way, rounded out to
+  /// tiles and within the grid (the first after a change of the grid also holds the tiles flagged
+  /// before it). `None`: nothing was live
+  pub start: Option<(i64, i64, i64, i64)>,
   /// the epoch's generations, the generation it ended at, and its time on the session's thread
   /// (recording, the GPU's work and the read-back of its record)
   pub generations: u64,
   pub generation: u64,
   pub took: std::time::Duration,
-  /// each dispatch's rectangle of tiles: the first, and one past the last, each way; and whether
-  /// the dispatch went over a list of the tiles to step (a scan made it), else over every tile of
-  /// the rectangle, each testing its own activity. A run's last generations below a dispatch go
-  /// to the plain kernel and are not among them
-  pub dispatches: Vec<((u32, u32, u32, u32), bool)>,
-  /// per tile, row by row: the dispatches that stepped it
+  /// the dispatches, in order. A run's last generations below a dispatch go to the plain kernel and
+  /// are not among them
+  pub dispatches: Vec<GpuDispatch>,
+  /// per tile, row by row: how many dispatches stepped it
   pub stepped: Vec<u32>,
+  /// per tile, row by row: which of the epoch's first [`EPOCH_DISPATCHES`] dispatches stepped it
+  /// (bit `d`: dispatch `d`)
+  pub stepped_by: Vec<u64>,
   /// the tiles stepped, summed over the dispatches (the sum of `stepped`)
   pub tiles_stepped: u64,
   /// the kernel's variant

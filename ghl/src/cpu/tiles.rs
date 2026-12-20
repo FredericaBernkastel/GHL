@@ -115,6 +115,9 @@ pub struct Tiles {
   pub tile_gens: u64,
   /// strips stepped, summed over the generations run
   pub strip_gens: u64,
+  /// strips that came out different from two generations before, summed over the generations run
+  /// (the bits [`Tiles::tiles_in`] reports of the last one)
+  pub changed_strip_gens: u64,
   /// generations run
   pub gens: u64,
   /// tiles there were after the last [`Tiles::compact_if_sparse`]
@@ -182,6 +185,7 @@ impl Tiles {
       pop: Vec::new(),
       tile_gens: 0,
       strip_gens: 0,
+      changed_strip_gens: 0,
       gens: 0,
       compacted: 0,
       wrote: Vec::new(),
@@ -345,7 +349,8 @@ impl Tiles {
   /// the strips stepped, the mask of the strips that changed), and whether the next generation
   /// steps it.
   #[allow(clippy::type_complexity)]
-  pub fn tiles_in(&self, tx0: i64, ty0: i64, tx1: i64, ty1: i64) -> Vec<((i32, i32), Option<(u32, u16)>, bool)> {
+  #[allow(clippy::type_complexity)]
+  pub fn tiles_in(&self, tx0: i64, ty0: i64, tx1: i64, ty1: i64) -> Vec<((i32, i32), Option<(u32, u16)>, bool, u32)> {
     let inside = |p: (i32, i32)| (p.0 as i64) >= tx0 && (p.0 as i64) < tx1 && (p.1 as i64) >= ty0 && (p.1 as i64) < ty1;
     let mut stepped: FxHashMap<u32, (u32, u16)> = FxHashMap::default();
     if self.next.len() == self.flags.len() {
@@ -355,7 +360,9 @@ impl Tiles {
         }
       }
     }
-    (0..self.len() as u32).filter(|&t| inside(self.pos[t as usize])).map(|t| (self.pos[t as usize], stepped.get(&t).copied(), self.stamp[t as usize] == self.round)).collect()
+    // (the live cells as counted since the tile last changed, else from its rows)
+    let live = |t: u32| self.tile_population_counted(t).unwrap_or_else(|| self.count_live(t));
+    (0..self.len() as u32).filter(|&t| inside(self.pos[t as usize])).map(|t| (self.pos[t as usize], stepped.get(&t).copied(), self.stamp[t as usize] == self.round, live(t))).collect()
   }
   /// Tile coordinates of tile `t`.
   pub fn position(&self, t: u32) -> (i32, i32) {
@@ -557,17 +564,23 @@ impl Tiles {
   pub fn tile_population(&mut self, t: u32) -> u32 {
     let at = t as usize * 2 + self.cur;
     if self.pop[at] == POP_STALE {
-      let mut n = 0u32;
-      for y in 0..T {
-        let mut any = 0u64;
-        for k in 0..self.planes {
-          any |= self.rows[self.base(t, self.cur, k) + y];
-        }
-        n += any.count_ones();
-      }
-      self.pop[at] = n;
+      self.pop[at] = self.count_live(t);
     }
     self.pop[at]
+  }
+
+  /// Live cells of tile `t` in the current generation, from its rows: a cell is live where any of
+  /// its planes is set.
+  fn count_live(&self, t: u32) -> u32 {
+    let mut n = 0u32;
+    for y in 0..T {
+      let mut any = 0u64;
+      for k in 0..self.planes {
+        any |= self.rows[self.base(t, self.cur, k) + y];
+      }
+      n += any.count_ones();
+    }
+    n
   }
 
   /// Live cells of the current generation, from the tiles' counts: the tiles stepped since the
@@ -1087,6 +1100,7 @@ impl Tiles {
       let f = self.flags[i] as u32;
       self.mask[t as usize] = (self.flags[i] >> 32) as u16;
       self.strip_gens += (self.flags[i] >> 48).count_ones() as u64;
+      self.changed_strip_gens += ((self.flags[i] >> 32) as u16).count_ones() as u64;
       self.mask_round[t as usize] = self.round;
       self.pop[t as usize * 2 + (self.cur ^ 1)] = POP_STALE;
       // (the flags compare the rows written with those they overwrote: rows that came out as they

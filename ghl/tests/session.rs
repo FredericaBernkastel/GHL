@@ -691,8 +691,9 @@ fn a_custom_overlay_carries_data() {
 }
 
 /// The engines count what they do: plain cells the tiles and strips of a rule with a gate network
-/// and the cells the events evaluate of one without, the recursion the nodes it makes; summed over
-/// the universe's life and carried by every sample, with the events' grid.
+/// (the strips stepped and those that changed, and each tile's live cells) and the cells the events
+/// evaluate of one without, the recursion the nodes it makes; summed over the universe's life and
+/// carried by every sample, with the events' grid (also read as it stands).
 #[test]
 fn the_engines_count_their_work() {
   let everywhere = Rect::new(-1 << 20, -1 << 20, 2 << 20, 2 << 20);
@@ -705,6 +706,7 @@ fn the_engines_count_their_work() {
   u.step(20);
   let w0 = u.work();
   assert!(w0.generations >= 20 && w0.tiles > 0 && w0.strips > 0 && w0.strips <= 16 * w0.tiles && w0.events == 0, "{w0:?}");
+  assert!(w0.strips_changed > 0 && w0.strips_changed <= w0.strips, "a soup changes, and only strips stepped change: {w0:?}");
   u.step(1);
   let w1 = u.work();
   let d = w1.since(&w0);
@@ -712,9 +714,25 @@ fn the_engines_count_their_work() {
   assert_eq!(d.generations, 1, "{d:?}");
   assert_eq!(d.tiles, stepped.len() as u64);
   assert_eq!(d.strips, stepped.iter().map(|s| s.0.count_ones() as u64).sum::<u64>());
+  assert_eq!(d.strips_changed, stepped.iter().map(|s| s.1.count_ones() as u64).sum::<u64>(), "the strips changed are those the tiles report");
+  // each tile's live cells are those of its 64×64 cells, of a rule of many planes too
+  for (rule, g) in [(rule.clone(), g.clone()), (Rule::named("Hutton32b").unwrap(), soup(200, 150, 32, 25, 76))] {
+    let mut u = universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() });
+    u.hold(Some(EngineKind::HostCells)).unwrap();
+    u.step(7);
+    let tiles = u.cell_tiles(everywhere);
+    assert!(!tiles.is_empty(), "{}: plain cells hold the state", rule.name());
+    let mut cells = vec![0u8; 4096];
+    for t in &tiles {
+      u.read_region(Rect::new(t.x, t.y, 64, 64), &mut cells);
+      assert_eq!(t.live, cells.iter().filter(|&&c| c != 0).count() as u32, "{}: tile ({}, {})", rule.name(), t.x, t.y);
+    }
+    assert_eq!(tiles.iter().map(|t| t.live as u128).sum::<u128>(), u.population(), "{}: the tiles' live cells add up", rule.name());
+  }
   let s = obs.sample();
   assert_eq!(s.work, w1);
   assert!(s.events_grid.is_none());
+  assert_eq!(u.events_grid(), None, "tiles keep no events' grid");
   // a rule without a network on events: a generation evaluates the cells listed before it
   let (rule, g) = rules().remove(2);
   let mut u = universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() });
@@ -729,6 +747,7 @@ fn the_engines_count_their_work() {
   assert_eq!((d.generations, d.events), (1, listed));
   let grid = obs.sample().events_grid.expect("the events' grid");
   assert!(grid.w >= 90 && grid.h >= 80 && grid.contains(0, 0), "{grid:?}");
+  assert_eq!(u.events_grid(), Some(grid), "read as it stands, the grid of the sample");
   // the recursion counts the nodes it makes
   let rule = Rule::named("B3/S23").unwrap();
   let mut u = universe(&rule, &soup(200, 200, 2, 35, 75), Config { regime: Some(Regime::HostRecursion), detect_cycles: false, ..Config::cpu() });
@@ -1195,4 +1214,67 @@ fn a_session_races_among_the_engines_chosen() {
   check(&f, &mut reference, "every engine again");
   let st = s.status();
   assert_eq!((st.left_out.clone(), st.among_refused.clone()), (Vec::new(), None));
+}
+
+
+/// The population in the status is that of the state the session rests on: counted again once a
+/// run's last strides or an edit come within a quarter of a second of the last count, though
+/// nothing reports after them (squares.rle stepped to generation 20,480 once said 94,857 of
+/// 94,849 cells for good).
+#[test]
+fn the_status_counts_the_population_it_rests_on() {
+  let text = ghl::io::read_text(sources::pattern("hutton32-computer/misc/squares.rle")).unwrap();
+  let (g, rule) = ghl::io::read_rle(&text).unwrap();
+  let rule = Rule::named(if rule.is_empty() { "Hutton32b" } else { &rule }).unwrap();
+  let s = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig { view: View::cells(0, 0, 256, 256), ..Default::default() });
+  let at_rest = |s: &Session, what: &str| {
+    settled(s);
+    let st = s.status();
+    let exact = s.read(|u| u.population());
+    assert_eq!(st.population, exact, "{what}: the status's population at generation {}", st.generation);
+  };
+  for n in [20480, 1, 63, 4096] {
+    s.step(n);
+    at_rest(&s, &format!("a step of {n}"));
+  }
+  // an edit right after a count
+  s.step(1);
+  settled(&s);
+  s.edit(vec![((10, 10), 1), ((11, 10), 1), ((12, 10), 1)]);
+  at_rest(&s, "an edit");
+  s.rewind();
+  at_rest(&s, "a rewind");
+}
+
+/// A universe clocks its strides: each call's wall time adds up, a pause between calls and an
+/// edit keep the clock, and a restore or a clear sets it back to zero.
+#[test]
+fn a_universe_clocks_its_strides() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let mut u = universe(&rule, &soup(200, 200, 2, 35, 75), Config::cpu());
+  assert_eq!(u.ran(), Duration::ZERO, "a new universe");
+  let kept = u.snapshot();
+  let mut calls = Duration::ZERO;
+  let t = Instant::now();
+  u.step(64);
+  calls += t.elapsed();
+  let stepped = u.ran();
+  assert!(stepped > Duration::ZERO && stepped <= calls, "{stepped:?} of {calls:?}");
+  std::thread::sleep(Duration::from_millis(50));
+  u.set_cells(&[((5, 5), 1), ((6, 5), 1), ((7, 5), 1)]);
+  assert_eq!(u.ran(), stepped, "a pause and an edit keep the clock");
+  let t = Instant::now();
+  u.advance(256);
+  calls += t.elapsed();
+  let t = Instant::now();
+  u.step_within(Duration::from_millis(20), 1 << 20);
+  calls += t.elapsed();
+  let ran = u.ran();
+  assert!(ran > stepped && ran <= calls && calls - ran < Duration::from_millis(5), "{ran:?} of {calls:?}");
+  u.restore(&kept).unwrap();
+  assert_eq!(u.ran(), Duration::ZERO, "a restore");
+  u.step(1);
+  assert!(u.ran() > Duration::ZERO);
+  u.clear();
+  assert_eq!(u.ran(), Duration::ZERO, "a clear");
 }
