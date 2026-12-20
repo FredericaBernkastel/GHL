@@ -1338,8 +1338,9 @@ impl GpuCore {
     })
   }
 
-  /// The dense grid's last epoch: each dispatch's rectangle, and per tile the dispatches that
-  /// stepped it (a read-back of a word per tile), while the GPU holds the state.
+  /// The dense grid's last epoch: each dispatch's rectangle and what it changed, and per tile the
+  /// dispatches that stepped it (a read-back of three words per tile), while the GPU holds the
+  /// state.
   pub fn epoch(&self) -> Option<crate::inspect::GpuEpoch> {
     self.ctx.quietly(None, || self.epoch_in())
   }
@@ -1349,6 +1350,12 @@ impl GpuCore {
     let (generations, generation, took) = self.last_epoch?;
     let (w, h) = d.cells();
     let (tw, th) = d.tile_cells();
+    let (stepped, stepped_by, per) = if d.epoch_regions.is_empty() { Default::default() } else { d.epoch_detail(&self.ctx) };
+    let dispatches = d.epoch_regions.iter().enumerate().map(|(i, &(rect, listed))| {
+      let n = per.get(i).copied();
+      crate::inspect::GpuDispatch { rect, listed, changed: n.map(|n| n.0), live: n.map(|n| n.1) }
+    });
+    let dispatches = dispatches.collect();
     Some(crate::inspect::GpuEpoch {
       x: d.x0,
       y: d.y0,
@@ -1361,8 +1368,10 @@ impl GpuCore {
       generations,
       generation,
       took,
-      dispatches: d.epoch_regions.clone(),
-      stepped: if d.epoch_regions.is_empty() { Vec::new() } else { d.epoch_counts(&self.ctx) },
+      start: d.epoch_start,
+      dispatches,
+      stepped,
+      stepped_by,
       tiles_stepped: d.epoch_stepped,
       kernel: self.kernels.variant_name(d.variant()).to_string(),
     })

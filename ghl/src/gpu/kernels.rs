@@ -271,7 +271,7 @@ var<workgroup> sb: array<u32, {n}>;
 /// of them, a one that the host wrote, and the tiles listed); any other tile has its flag carried
 /// over, as the active-tile kernel does for a tile it skips.
 pub fn scan_tiles() -> String {
-  "struct P { ww: u32, h: u32, gen: u32, force: u32, ox: u32, oy: u32, ntx: u32, nty: u32, nx: u32, ny: u32, mode: u32, slot: u32 };
+  "struct P { ww: u32, h: u32, gen: u32, force: u32, ox: u32, oy: u32, ntx: u32, nty: u32, nx: u32, ny: u32, mode: u32, slot: u32, disp: u32, q0: u32, q1: u32, q2: u32 };
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> fin: array<u32>;
 @group(0) @binding(2) var<storage, read_write> fout: array<u32>;
@@ -300,15 +300,20 @@ ACTIVE_FN@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) i
   atomicMax(&args[s + 1u], idx / 1024u + 1u);
 }
 "
-  .replace("ACTIVE_FN", &format!("{ACTIVE_FN}{NOTE_FN}"))
+  .replace("ACTIVE_FN", &format!("{ACTIVE_FN}{}", note_fn()))
 }
 
 /// What a tile's flag adds to the epoch's record `acc`: the box of the tiles with a flag (first
 /// and one past the last, each way), and the tiles that changed and that hold a live cell, summed
 /// over the dispatches. The host reads these words at the end of an epoch instead of every tile's
 /// flags. A tile the active-tile kernel stepped adds one to word 6 (the tiles stepped, summed over
-/// the dispatches) and one to its own word `8 + tile` (the dispatches that stepped it), which the
-/// host reads only when asked ([`crate::Universe::gpu_epoch`]).
+/// the dispatches) and one to its own word `8 + tile` (the dispatches that stepped it).
+///
+/// The epoch's first [`crate::inspect::EPOCH_DISPATCHES`] dispatches are recorded one by one
+/// besides (`p.disp`: the dispatch's place in its epoch): a stepped tile sets bit `disp` of its two
+/// words at `8 + tiles + 2 tile`, and the dispatch counts its changed and live tiles in the two
+/// words at `8 + 3 tiles + 2 disp`. The host reads these words only when asked
+/// ([`crate::Universe::gpu_epoch`]).
 const NOTE_FN: &str = "fn note(tx: u32, ty: u32, f: u32) {
   if (f == 0u) { return; }
   atomicMin(&acc[0], tx);
@@ -317,6 +322,11 @@ const NOTE_FN: &str = "fn note(tx: u32, ty: u32, f: u32) {
   atomicMax(&acc[3], ty + 1u);
   if ((f & 1u) != 0u) { atomicAdd(&acc[4], 1u); }
   if ((f & 2u) != 0u) { atomicAdd(&acc[5], 1u); }
+  if (p.disp < EPOCH_DISPATCHESu) {
+    let at = 8u + 3u * p.ntx * p.nty + 2u * p.disp;
+    if ((f & 1u) != 0u) { atomicAdd(&acc[at], 1u); }
+    if ((f & 2u) != 0u) { atomicAdd(&acc[at + 1u], 1u); }
+  }
 }
 ";
 
@@ -324,6 +334,11 @@ const NOTE_FN: &str = "fn note(tx: u32, ty: u32, f: u32) {
 /// neighbour changed in the strip of `k` cells along the edge they share (both strips, for a
 /// neighbour at a corner). Bits of a flag: 0 the tile changed, 1 it holds a live cell, 2 to 5 a
 /// change in its top, bottom, left and right strip.
+/// [`NOTE_FN`] with the count of dispatches recorded one by one.
+fn note_fn() -> String {
+  NOTE_FN.replace("EPOCH_DISPATCHES", &crate::inspect::EPOCH_DISPATCHES.to_string())
+}
+
 const ACTIVE_FN: &str = "fn wakes(tx: i32, ty: i32, own: u32) -> u32 {
   let n = flag(tx, ty - 1);
   let s = flag(tx, ty + 1);
@@ -457,7 +472,7 @@ pub fn active_tile(r: &RuleSource, tw: u32, th: u32, k: u32, quiet: bool) -> Str
   let nd = needs(&r.positions);
   let z = zero(b);
   let mut s = String::from(
-    "struct P { ww: u32, h: u32, gen: u32, force: u32, ox: u32, oy: u32, ntx: u32, nty: u32, nx: u32, ny: u32, mode: u32, slot: u32 };
+    "struct P { ww: u32, h: u32, gen: u32, force: u32, ox: u32, oy: u32, ntx: u32, nty: u32, nx: u32, ny: u32, mode: u32, slot: u32, disp: u32, q0: u32, q1: u32, q2: u32 };
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> src: array<u32>;
 @group(0) @binding(2) var<storage, read_write> dst: array<u32>;
@@ -482,7 +497,7 @@ fn flag(x: i32, y: i32) -> u32 {{
   if (x < 0 || y < 0 || x >= i32(p.ntx) || y >= i32(p.nty)) {{ return 0u; }}
   return fin[u32(y) * p.ntx + u32(x)];
 }}
-{ACTIVE_FN}{NOTE_FN}@compute @workgroup_size({ew}, {eh}) fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {{
+{ACTIVE_FN}{note}@compute @workgroup_size({ew}, {eh}) fn main(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {{
   let lx = lid.x;
   let ly = lid.y;
   let first = lx == 0u && ly == 0u;
@@ -518,7 +533,8 @@ fn flag(x: i32, y: i32) -> u32 {{
   if (inside) {{ v = {src}; }}
   if (first) {{ atomicStore(&chg, 0u); }}
 ",
-    src = arr(b, "src", "gi")
+    src = arr(b, "src", "gi"),
+    note = note_fn()
   );
   for kk in 0..b {
     let _ = writeln!(s, "  sa[li + {kk}u] = v[{kk}];");
@@ -584,10 +600,14 @@ fn flag(x: i32, y: i32) -> u32 {{
     note(u32(tx), u32(ty), fl);
     atomicAdd(&acc[6], 1u);
     atomicAdd(&acc[8u + fi], 1u);
+    if (p.disp < {nd_rec}u) {{
+      atomicOr(&acc[8u + p.ntx * p.nty + 2u * fi + (p.disp >> 5u)], 1u << (p.disp & 31u));
+    }}
   }}
 }}
 ",
-    top = 2 * k
+    top = 2 * k,
+    nd_rec = crate::inspect::EPOCH_DISPATCHES
   );
   s
 }

@@ -433,8 +433,8 @@ pub struct Core {
   /// the engines' own counters as last read (the tiles' generations, tiles and strips, the events'
   /// generations and cells, the recursion's nodes, the GPU's dispatches and tiles stepped), and
   /// what they add up to in the universe's life ([`Core::work`])
-  work_raw: [u64; 8],
-  work_total: [u64; 8],
+  work_raw: [u64; 9],
+  work_total: [u64; 9],
   /// the tiles (or the events' grid) hold the state of `generation`, newer than the host's quadtree
   tiles_ahead: bool,
   /// the host root and generation whose state the tiles hold as well, while they do
@@ -508,6 +508,8 @@ pub struct Universe {
   hub: Arc<Hub>,
   /// the deadline of runs within a time budget, once one was made
   watch: Option<Arc<Watch>>,
+  /// the time spent in strides since the state was last set whole ([`Universe::ran`])
+  ran: Duration,
 }
 
 /// The class of the kernel that computes `rule` on the GPU (`gpu`) or on the CPU, by its form
@@ -683,8 +685,8 @@ impl Universe {
       #[cfg(target_arch = "x86_64")]
       tiles: None,
       sparse: None,
-      work_raw: [0; 8],
-      work_total: [0; 8],
+      work_raw: [0; 9],
+      work_total: [0; 9],
       tiles_ahead: false,
       hold: None,
       left_out: 0,
@@ -740,7 +742,7 @@ impl Universe {
     });
     #[cfg(target_arch = "x86_64")]
     let core = Core { sparse, tiles, ..core };
-    Ok(Universe { core: Arc::new(RwLock::new(core)), hub, watch: None })
+    Ok(Universe { core: Arc::new(RwLock::new(core)), hub, watch: None, ran: Duration::ZERO })
   }
 
   /// The core to read from, its quadtree current: a state the tiles are ahead with is brought
@@ -897,6 +899,8 @@ impl Universe {
     c.generation = 0;
     c.after_edit(&hub);
     hub.clear_history();
+    drop(c);
+    self.ran = Duration::ZERO;
   }
 
   /// Write the universe as RLE or macrocell.
@@ -912,6 +916,13 @@ impl Universe {
   /// meanwhile, or a live cell comes to the universe's edge ([`Universe::edge`]): the report then
   /// says how far it came, and which stopped it.
   pub fn step(&mut self, generations: u64) -> StepReport {
+    let t0 = Instant::now();
+    let rep = self.step_timed(generations);
+    self.ran += t0.elapsed();
+    rep
+  }
+
+  fn step_timed(&mut self, generations: u64) -> StepReport {
     let hub = self.hub.clone();
     let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let mut c = self.core_mut();
@@ -958,6 +969,13 @@ impl Universe {
   /// of two serves the recursion best. The result is the same cell for cell; an [`Interrupt`]
   /// ends it early.
   pub fn advance(&mut self, generations: u64) -> StepReport {
+    let t0 = Instant::now();
+    let rep = self.advance_timed(generations);
+    self.ran += t0.elapsed();
+    rep
+  }
+
+  fn advance_timed(&mut self, generations: u64) -> StepReport {
     let hub = self.hub.clone();
     let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let mut c = self.core_mut();
@@ -1023,6 +1041,13 @@ impl Universe {
   /// fell behind uses to catch up, and a session's step to show how far it is, a frame's time at a
   /// time. Its strides grow up to what is left, beyond the 2^30 generations of `step_for`'s.
   pub fn step_within(&mut self, budget: Duration, generations: u64) -> StepReport {
+    let t0 = Instant::now();
+    let rep = self.step_within_timed(budget, generations);
+    self.ran += t0.elapsed();
+    rep
+  }
+
+  fn step_within_timed(&mut self, budget: Duration, generations: u64) -> StepReport {
     let hub = self.hub.clone();
     let (_account, before) = (crate::trace::within(&hub.parts), hub.parts.snapshot());
     let watch = self.watch.get_or_insert_with(|| Watch::new(hub.interrupt.clone())).clone();
@@ -1047,6 +1072,17 @@ impl Universe {
     rep.end = c.stopped_at_end(generations, rep.generations);
     rep.parts = hub.parts.since(&before);
     rep
+  }
+
+  /// The time the universe spent in its strides ([`Universe::step`], [`Universe::advance`],
+  /// [`Universe::step_for`], [`Universe::step_within`]: each call's wall time, whatever engine ran
+  /// it and with the races' trials it waited for) since its state was last set whole: its making,
+  /// a [`Universe::restore`] or a [`Universe::clear`]. Edits and pastes keep it, and so does the
+  /// time between calls: a paused run or a paced one's rests are not in it, nor what a recursion
+  /// flying across calls ([`Universe::set_flight_across_calls`]) runs between them. Generations
+  /// reached divided by it is the pace of the run to there.
+  pub fn ran(&self) -> Duration {
+    self.ran
   }
 
   /// Let the recursion's flight go on when [`Universe::step_for`] or [`Universe::step_within`]
@@ -1308,6 +1344,8 @@ impl Universe {
     c.root = mark.root;
     c.generation = mark.generation;
     c.after_edit(&hub);
+    drop(c);
+    self.ran = Duration::ZERO;
     Ok(())
   }
 
@@ -1574,17 +1612,26 @@ impl Universe {
   // ---- introspection --------------------------------------------------------------------------
 
   /// The tiles of plain cells that touch `rect`, as the host's engine keeps them: which exist,
-  /// which the last generation stepped (and how many of their strips), which the next one steps.
+  /// which the last generation stepped (and how many of their strips), which the next one steps,
+  /// and the live cells of each.
   /// Empty while the recursion or the GPU holds the state alone.
   pub fn cell_tiles(&self, rect: Rect) -> Vec<inspect::CellTile> {
     let c = self.core.read().unwrap();
     #[cfg(target_arch = "x86_64")]
     if let (true, Some(t)) = (c.tiles_ahead || c.tiles_at == Some((c.root, c.generation)), c.tiles.as_ref()) {
       let (tx0, ty0, nx, ny) = rect.tiles(6);
-      return t.tiles_in(tx0, ty0, tx0 + nx as i64, ty0 + ny as i64).into_iter().map(|(p, stepped, active)| inspect::CellTile { x: p.0 as i64 * 64, y: p.1 as i64 * 64, stepped, active }).collect();
+      return t.tiles_in(tx0, ty0, tx0 + nx as i64, ty0 + ny as i64).into_iter().map(|(p, stepped, active, live)| inspect::CellTile { x: p.0 as i64 * 64, y: p.1 as i64 * 64, stepped, active, live }).collect();
     }
     let _ = (&c, rect);
     Vec::new()
+  }
+
+  /// The rectangle the events keep a state per cell of, as [`inspect::Sample::events_grid`] has it
+  /// at an epoch's end: read as it stands, without an observer's sync of the quadtree. `None` for a
+  /// rule plain cells run on tiles, before the events took a state, and while they are out on a
+  /// race's thread.
+  pub fn events_grid(&self) -> Option<Rect> {
+    self.core.read().unwrap().events_grid()
   }
 
   /// The cells in `rect` that the events evaluate in the next generation (a rule without a gate
@@ -1635,8 +1682,8 @@ impl Universe {
   }
 
   /// The GPU's last epoch on its dense grid, while it holds the state: each dispatch's rectangle
-  /// and per tile the dispatches that stepped it ([`inspect::GpuEpoch`]; a read-back of a word per
-  /// tile).
+  /// and what it changed, and per tile the dispatches that stepped it ([`inspect::GpuEpoch`]; a
+  /// read-back of three words per tile).
   #[cfg(feature = "gpu")]
   pub fn gpu_epoch(&self) -> Option<inspect::GpuEpoch> {
     self.ask(false, |c| c.gpu.as_ref().and_then(|g| g.epoch()))
@@ -2959,10 +3006,10 @@ impl Core {
   pub fn work(&mut self) -> Work {
     // each engine's counters as they are now, where it is home (an engine out on a race's thread
     // is counted when it comes back; the recursion's stand-in is not counted at all)
-    let mut now: [Option<u64>; 8] = [None; 8];
+    let mut now: [Option<u64>; 9] = [None; 9];
     #[cfg(target_arch = "x86_64")]
     if let Some(t) = &self.tiles {
-      (now[0], now[1], now[2]) = (Some(t.gens), Some(t.tile_gens), Some(t.strip_gens));
+      (now[0], now[1], now[2], now[8]) = (Some(t.gens), Some(t.tile_gens), Some(t.strip_gens), Some(t.changed_strip_gens));
     }
     if let Some(e) = &self.sparse {
       (now[3], now[4]) = (Some(e.gens), Some(e.events));
@@ -2981,16 +3028,21 @@ impl Core {
       self.work_total[i] += if v >= last { v - last } else { v };
       self.work_raw[i] = v;
     }
-    let [tg, tiles, strips, eg, events, nodes, dispatches, gpu_tiles] = self.work_total;
-    Work { generations: tg + eg, tiles, strips, events, nodes, dispatches, gpu_tiles }
+    let [tg, tiles, strips, eg, events, nodes, dispatches, gpu_tiles, strips_changed] = self.work_total;
+    Work { generations: tg + eg, tiles, strips, strips_changed, events, nodes, dispatches, gpu_tiles }
+  }
+
+  /// The events' grid ([`Universe::events_grid`]).
+  pub(crate) fn events_grid(&self) -> Option<Rect> {
+    self.sparse.as_ref().filter(|e| e.area() > 0).map(|e| {
+      let (x0, y0, w, h, _) = e.grid();
+      Rect::new(x0, y0, w as u64, h as u64)
+    })
   }
 
   pub(crate) fn sample(&mut self, regime: Regime, gens: u64, engines: Vec<EngineUse>, levels: Vec<LevelCounters>, wall: Duration) -> Sample {
     let work = self.work();
-    let events_grid = self.sparse.as_ref().filter(|e| e.area() > 0).map(|e| {
-      let (x0, y0, w, h, _) = e.grid();
-      Rect::new(x0, y0, w as u64, h as u64)
-    });
+    let events_grid = self.events_grid();
     Sample {
       work,
       link: crate::link_bytes(),

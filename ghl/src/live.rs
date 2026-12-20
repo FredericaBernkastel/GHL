@@ -1095,6 +1095,10 @@ struct Sim {
   edge: Option<u64>,
   population: u128,
   population_at: Instant,
+  /// the generation and the changes the population was counted at ([`Sim::report_slow`])
+  population_of: Option<(u64, u64)>,
+  /// changes of the state other than strides (edits, a clear, a rewind), counted
+  changes: u64,
   interrupts: u64,
   /// callers of [`Session::settle`]
   waiters: Vec<mpsc::Sender<()>>,
@@ -1158,6 +1162,8 @@ impl Sim {
       edge: None,
       population: 0,
       population_at: now - Duration::from_secs(1),
+      population_of: None,
+      changes: 0,
       interrupts: 0,
       waiters: Vec::new(),
       cold: true,
@@ -1335,6 +1341,7 @@ impl Sim {
         }
         Cmd::Clear => {
           self.u.clear();
+          self.changes += 1;
           self.origin_gen = 0;
           self.origin_dirty = true;
           self.pending = 0;
@@ -1343,6 +1350,7 @@ impl Sim {
         }
         Cmd::Rewind => {
           self.edge = None;
+          self.changes += 1;
           // edits made at the origin and not yet kept are the origin: nothing to go back from
           if !(self.origin_dirty && self.u.generation() == self.origin_gen) {
             self.u.restore(&self.origin).expect("the session's kept state");
@@ -1408,6 +1416,7 @@ impl Sim {
 
   fn edited(&mut self) {
     self.dirty = true;
+    self.changes += 1;
     // (an edit may take the cell at the edge back)
     self.edge = None;
     self.clock_reset();
@@ -1724,14 +1733,22 @@ impl Sim {
     }
   }
 
-  /// The slower part of the status: what a front end shows a few times a second.
+  /// The slower part of the status: what a front end shows a few times a second. The population is
+  /// counted a few times a second while the run goes on, and once more as soon as the session
+  /// comes to rest on a state it was not counted at (a run's last strides, an edit within a
+  /// quarter of a second of the last count): nothing reports again until the next command.
   fn report_slow(&mut self) {
     let now = Instant::now();
-    if now.duration_since(self.population_at) < Duration::from_millis(250) {
+    let of = (self.u.generation(), self.changes);
+    let at_rest = !self.running && self.pending == 0 && self.population_of != Some(of);
+    if now.duration_since(self.population_at) < Duration::from_millis(250) && !at_rest {
       return;
     }
     self.population = self.u.population_tracked();
     self.population_at = now;
+    // (the recursion in flight answers with the population of its last time home: counted again
+    // once it is home)
+    self.population_of = (!self.u.flying()).then_some(of);
     #[cfg(feature = "gpu")]
     if let (false, Some(e)) = (self.u.has_gpu(), self.u.gpu_error()) {
       let mut st = self.sh.status.lock().unwrap();
