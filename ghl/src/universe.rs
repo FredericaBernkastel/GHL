@@ -3194,9 +3194,29 @@ impl Core {
       }
       return;
     }
-    self.sync_host();
-    let r = self.root;
+    let r = self.whole_state();
     self.host.coverage(r.id, r.level, r.x, r.y, bx0, by0, level as usize, nx, ny, out);
+  }
+
+  /// The whole state as a root of the host's quadtree, for a read of all of it: a copy of the
+  /// GPU's grid where the GPU holds the state, which it goes on holding (a run held on it stays
+  /// there), else the quadtree brought up to date.
+  fn whole_state(&mut self) -> Root {
+    // (the recursion's engine comes home first, as for a sync: the copy is made in it)
+    if self.host_out() {
+      self.race_home();
+    }
+    #[cfg(feature = "gpu")]
+    if let Some(g) = self.gpu.as_mut().filter(|g| g.holds_state()) {
+      match g.copy_to_host(&mut self.host, self.config.align_log2 as usize) {
+        Ok(r) => return self.normalise(r),
+        Err(e) => {
+          self.gpu_failed(&e);
+        }
+      }
+    }
+    self.sync_host();
+    self.root
   }
 
   /// [`Universe::blend_begin`]: from the cells of `rect` now, where plain cells hold the state.
@@ -3299,8 +3319,7 @@ impl Core {
       done = true;
     }
     if !done {
-      self.sync_host();
-      let r = self.root;
+      let r = self.whole_state();
       self.host.colours(r.id, r.level, r.x, r.y, bx0, by0, level as usize, ny, pal, &mut out);
     }
     out.finish(mean);

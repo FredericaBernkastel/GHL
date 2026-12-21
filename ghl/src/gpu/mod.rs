@@ -1017,6 +1017,17 @@ impl GpuCore {
   /// device is lost (or wgpu raised an error): the GPU keeps what it held, and the host's quadtree
   /// holds what it did (the nodes made of what came back are of no harm until the next reclaim).
   pub fn download(&mut self, host: &mut Engine, align: usize) -> Result<Root> {
+    self.to_host(host, align, false)
+  }
+
+  /// A copy of the GPU's state in the host's quadtree, the GPU holding the state on
+  /// ([`GpuCore::download`] that keeps it): for a read of the whole state, which then leaves a run
+  /// held on the GPU where it is.
+  pub fn copy_to_host(&mut self, host: &mut Engine, align: usize) -> Result<Root> {
+    self.to_host(host, align, true)
+  }
+
+  fn to_host(&mut self, host: &mut Engine, align: usize, keep: bool) -> Result<Root> {
     let _for = crate::link::purpose(crate::link::Purpose::State);
     self.ctx.check()?;
     let w = self.ctx.watch();
@@ -1034,7 +1045,12 @@ impl GpuCore {
       }
     };
     match w.end() {
-      Ok(()) => Ok(root),
+      Ok(()) => {
+        if keep {
+          self.state = state;
+        }
+        Ok(root)
+      }
       Err(e) => {
         self.state = state;
         Err(e)

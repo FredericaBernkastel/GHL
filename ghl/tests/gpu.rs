@@ -945,3 +945,58 @@ fn a_race_goes_to_the_gpus_engines_chosen() {
   let at = u.generation();
   assert_eq!(u.fingerprint(), host_run(&rule, &g, (0, 0), at), "every engine again: the state at generation {at}");
 }
+
+/// A read of the whole state at a zoom (`Universe::colours`, `Universe::coverage`) leaves a run held
+/// on the GPU where it is: it reads a copy of the GPU's grid, and the GPU goes on with the state
+/// and its epoch. (Each read once brought the state to the quadtree, so that a session's custom
+/// overlay that took the colours every so often ended a held GPU run on the host.)
+#[test]
+fn a_zoomed_out_read_leaves_the_state_on_the_gpu() {
+  use ghl::EngineKind;
+  let Ok(ctx) = ghl::GpuContext::new() else {
+    eprintln!("no GPU, skipping");
+    return;
+  };
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(192, 160, 2, 5);
+  let mut u = Universe::with_gpu(rule.clone(), Config { calibrate: false, detect_cycles: false, ..Config::default() }, ctx).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.hold(Some(EngineKind::GpuSharedTile)).unwrap();
+  let mut h = Universe::new(rule.clone(), Config::cpu()).unwrap();
+  h.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  let (nx, ny, level) = (48usize, 40usize, 3u32);
+  let palette = [[0.0f32; 3], [1.0; 3]];
+  let zoomed = |u: &mut Universe| {
+    let (mut live, mut mean, mut cover) = (vec![0u32; nx * ny], vec![0u32; nx * ny], vec![0u32; nx * ny]);
+    u.colours(-8, -8, level, nx, ny, &palette, &mut live, &mut mean);
+    u.coverage(-8, -8, level, nx, ny, &mut cover);
+    (live, mean, cover)
+  };
+  for gens in [512u64, 1024] {
+    u.step(gens);
+    h.step(gens);
+    let epoch = u.gpu_epoch().expect("the GPU holds the state").generation;
+    let read = zoomed(&mut u);
+    assert_eq!(u.holder(), EngineKind::GpuSharedTile, "after the read at generation {}", u.generation());
+    assert_eq!(u.gpu_epoch().map(|e| e.generation), Some(epoch), "the epoch after the read");
+    assert_eq!(read, zoomed(&mut h), "the zoomed-out read at generation {}", u.generation());
+    assert!(read.0.iter().any(|&n| n > 0));
+  }
+  assert_eq!(u.fingerprint(), h.fingerprint(), "the state after the runs");
+  // a session's frames of a zoomed-out view made by the host (no frame device) take the colours
+  // and the coverage at every frame: the held run stays on the GPU through them
+  use ghl::live::{Session, SessionConfig, View};
+  for palette in [None, Some(vec![[0.0f32; 3], [1.0; 3]])] {
+    let Ok(ctx) = ghl::GpuContext::new() else { return };
+    let mut u = Universe::with_gpu(rule.clone(), Config { calibrate: false, detect_cycles: false, ..Config::default() }, ctx).unwrap();
+    u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+    let s = Session::new(u, SessionConfig { view: View { x: -8, y: -8, w: 128, h: 104, level: 1 }, palette: palette.clone(), ..Default::default() });
+    s.hold(Some(EngineKind::GpuSharedTile));
+    s.settle();
+    s.step(1024);
+    s.settle();
+    let (holder, epoch) = s.with(|u| (u.holder(), u.gpu_epoch().map(|e| e.generation)));
+    assert_eq!((holder, epoch), (EngineKind::GpuSharedTile, Some(1024)), "a session's zoomed-out frames (palette {palette:?})");
+    assert!(s.frame().generation == 1024);
+  }
+}
