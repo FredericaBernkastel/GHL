@@ -81,6 +81,11 @@ impl App {
   }
 
   fn close_panel(&mut self, id: PanelId) {
+    // a visual drawn over the cells is an overlay, with no panel: closed, it is turned off
+    if let Some(ov) = super::overlays::Ov::over_cells(id) {
+      self.overlay_off(ov);
+      return;
+    }
     self.end_gesture_on(id);
     if self.layout.small && self.settings.board.called == Some(id) {
       // over a small window, closed to its lamp: the board keeps it open for the larger window
@@ -100,6 +105,11 @@ impl App {
 
   /// Open a panel where it was, in front (its lamp, its menu row, the palette, its key).
   pub(super) fn open_panel(&mut self, id: PanelId) {
+    // a visual drawn over the cells is an overlay, with no panel: opened, it is turned on
+    if let Some(ov) = super::overlays::Ov::over_cells(id) {
+      self.overlay_on(ov);
+      return;
+    }
     self.settings.board.open(id);
     // over a small window it is the one panel open there
     self.settings.board.called = Some(id);
@@ -109,6 +119,14 @@ impl App {
 
   /// A panel opened where it was, or closed to its lamp if it is open: the key of an instrument.
   pub(super) fn toggle_panel(&mut self, id: PanelId) {
+    if let Some(ov) = super::overlays::Ov::over_cells(id) {
+      if self.overlays.on(ov) {
+        self.overlay_off(ov);
+      } else {
+        self.overlay_on(ov);
+      }
+      return;
+    }
     match self.settings.board.panel(id).shown {
       Shown::Closed => self.open_panel(id),
       _ => self.close_panel(id),
@@ -280,7 +298,15 @@ impl App {
   /// for 0.3 s after the pointer leaves; on the band outside its edge that sizes it, it is still
   /// over it.
   pub(super) fn hover(&mut self, at: Option<Pos2>) {
-    let near = |b: &layout::PanelBox| b.rect.expand(if b.shown == Shown::Open { layout::GRAB_OUT } else { 0.0 });
+    // (a visual drawn on no plate has its head over its top edge: the pointer there is over it)
+    let near = |b: &layout::PanelBox| {
+      let above = match b.id {
+        PanelId::Vis(v) if b.shown == Shown::Open => crate::vis::above(v, b.step, b.rect.size()),
+        _ => 0.0,
+      };
+      let r = egui::Rect::from_min_max(egui::pos2(b.rect.min.x, b.rect.min.y - above), b.rect.max);
+      r.expand(if b.shown == Shown::Open { layout::GRAB_OUT } else { 0.0 })
+    };
     let front = at.and_then(|p| self.layout.drawn().into_iter().rev().find(|b| near(b).contains(p)).map(|b| b.id));
     let mut changed = false;
     for b in &self.layout.panels {

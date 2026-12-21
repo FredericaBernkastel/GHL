@@ -18,6 +18,12 @@ pub mod saver;
 pub mod scene;
 pub mod values;
 pub mod view;
+pub mod vis_eng;
+pub mod vis_film;
+pub mod vis_epoch;
+pub mod vis_lanes;
+pub mod vis_lengths;
+pub mod vis_race;
 pub mod visuals;
 
 mod input;
@@ -26,7 +32,12 @@ mod panels;
 mod run;
 mod settings_window;
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+  collections::HashMap,
+  path::PathBuf,
+  sync::{Arc, Mutex},
+  time::Duration,
+};
 
 use egui::{pos2, vec2, Pos2, Vec2};
 use ghl::{
@@ -53,10 +64,16 @@ pub use view::{Scale, ViewState};
 #[derive(Clone, Default)]
 pub struct Hooks {
   pub session: Option<SessionHook>,
+  /// the device a copy of the universe is timed on, where there is one (Run lengths)
+  pub gpu: Option<GpuHook>,
 }
 
 /// What is done with every new session (the platform's: the GPU and the frame device).
 pub type SessionHook = Arc<dyn Fn(&Session) + Send + Sync>;
+
+/// The GPU's device the platform shares with the engines, for universes of the app's own beside
+/// the session's (the copies Run lengths times).
+pub type GpuHook = Arc<dyn Fn() -> Option<ghl::GpuContext> + Send + Sync>;
 
 /// A pattern being read, where it is read from, and whether the view stays as it is (a reload).
 struct Opening {
@@ -449,6 +466,8 @@ pub struct App {
   pub fullscreen: bool,
   /// anything the chrome draws changed since it was last built
   pub chrome_dirty: bool,
+  /// Selection's leads as the chrome last drew them
+  pub sel_lead_shown: Option<scene::SelLead>,
   pub quit: bool,
   /// the box of the live cells, as last asked, and when
   pub bbox: Option<(Option<ghl::Rect>, f64)>,
@@ -462,6 +481,9 @@ pub struct App {
   bbox_job: Option<Job<Result<Watch, ghl::live::Stopped>>>,
   /// the state under the cell cursor, as last read, and of which cell
   pub under_cursor: Option<((i64, i64), u8)>,
+  /// the rectangle selected (`edit.select`): Selection shows it; none, the tile under the cursor.
+  /// No gesture sets it yet (phase 5)
+  pub selected: Option<ghl::Rect>,
   hooks: Hooks,
   frame_interval: Duration,
   /// the draws the renderer takes to send one frame (`set_frame_parts`)
@@ -615,6 +637,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("vis.middle", Some(P4)),
   ("vis.none", Some(P4)),
   ("vis.lock-all", Some(P4)),
+  ("vis.time", None),
   ("light.hdr", None),
   ("light.paper-up", None),
   ("light.paper-down", None),
@@ -768,6 +791,7 @@ impl App {
       requests: Vec::new(),
       fullscreen: false,
       chrome_dirty: true,
+      sel_lead_shown: None,
       quit: false,
       bbox: Some((bb, cfg.now)),
       now: cfg.now,
@@ -778,6 +802,7 @@ impl App {
       heading: None,
       bbox_job: None,
       under_cursor: None,
+      selected: None,
       hooks: cfg.hooks,
       frame_interval: cfg.frame_interval,
       frame_parts: 1,
@@ -834,6 +859,10 @@ impl App {
   /// gets its colours, so that zoomed out a block is the mean of its cells' colours; the blend as
   /// set.
   fn session_started(&mut self) {
+    // Film's strip is of this session's run: begun at its origin before its overlay is asked for
+    // (the thread of the session before keeps its own)
+    self.visuals.film_state = Arc::new(Mutex::new(vis_film::FilmState::begun(self.session.status().origin)));
+    self.visuals.film = Default::default();
     self.send_view();
     self.session.set_speed(self.asked.speed());
     self.session.set_palette((self.doc.rule.states() > 2).then(|| self.linear_palette()));
@@ -1184,6 +1213,7 @@ impl App {
         self.setting(SettingCmd::Close(action == "own.ok"));
         true
       }
+      "vis.time" => self.time_lengths(),
       _ => false,
     }
   }
@@ -1339,6 +1369,12 @@ impl App {
       }
     }
     self.note_background(&st, now);
+    // Selection's leads follow the view and the rectangle, with no input to build the chrome anew
+    let lead = self.sel_lead();
+    if lead != self.sel_lead_shown {
+      self.sel_lead_shown = lead;
+      self.chrome_dirty = true;
+    }
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);
     }
@@ -1355,14 +1391,15 @@ impl App {
     }
     // the dial's ring turns at the speed of the rate had (still while paused)
     self.dial_turned = (self.dial_turned + dt * scene::dial_turn_speed(if st.running { st.rate } else { 0.0 })).rem_euclid(360.0);
+    // the dial's circuit and the Engines panel's rows say which engines the rule or the machine
+    // leaves out: read once a pattern is open, and again when the GPU's kernels are ready or fail
+    let shown = |id: PanelId| self.layout.panel(id).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max));
+    if (shown(PanelId::Dial) || shown(PanelId::Engines)) && self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
+      self.engines_gpu = Some(st.gpu.clone());
+      let s = self.session.clone();
+      self.probe.engines_job = Some(crate::work::Job::spawn("the engines a run can be held on", move |_| s.engines()));
+    }
     if self.layout.panel(PanelId::Dial).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max)) {
-      // its circuit says which engines the rule or the machine leaves out: read once a pattern is
-      // open, and again when the GPU's kernels are ready or fail
-      if self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
-        self.engines_gpu = Some(st.gpu.clone());
-        let s = self.session.clone();
-        self.probe.engines_job = Some(crate::work::Job::spawn("the engines a run can be held on", move |_| s.engines()));
-      }
       // what of it stands is the chrome's (its engine's name, the room of its figures, the
       // circuit): drawn again when it changes
       let d = self.dial_scene();
@@ -1380,6 +1417,8 @@ impl App {
     self.visuals_changed();
     self.visual_params();
     self.take_visuals(&frame);
+    self.session_visuals(&frame);
+    self.epochs_seen(&frame);
     // what each overlay's layer took on the session's thread, with the frame it came with
     if frame.seq != self.overlays.costed {
       self.overlays.costed = frame.seq;
@@ -1453,7 +1492,7 @@ impl App {
     // what changed still glows, its sparks still drift
     let l = self.levels();
     let glowing = (l.afterglow || l.sparks) && self.now - self.changed_at.1 < (l.fall as f64).max(if l.sparks { 0.5 } else { 0.0 }) + 0.05;
-    self.session.frame().seq != shown_seq || self.chrome_dirty || self.drag.is_some() || !self.held.is_empty() || self.opening.is_some() || glowing || self.saver.is_some()
+    self.session.frame().seq != shown_seq || self.chrome_dirty || self.drag.is_some() || !self.held.is_empty() || self.opening.is_some() || glowing || self.saver.is_some() || self.visuals_playing() || self.epoch_playing()
   }
 
   /// Where `own.shot` saves: the pictures folder, the file named by pattern and generation.

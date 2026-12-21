@@ -154,6 +154,21 @@ pub struct Scene {
   pub tile: Option<TileScene>,
   /// what of the dial stands, where it is on the board
   pub dial: Option<DialScene>,
+  /// Selection drawn as the main window's drawing has it: its miniature and its rectangle in the
+  /// universe, joined by two dashed lines
+  pub sel_lead: Option<SelLead>,
+  /// the engines as the Engines panel at its smallest has them (`viseng.holder`): a row a family,
+  /// what it did
+  pub engine_rows: Vec<super::vis_race::EngineRow>,
+}
+
+/// Selection as the main window's drawing has it (callout 9), in points: its miniature, and the
+/// rectangle it shows where the universe shows it (none where it is off the screen). Two dashed
+/// lines in the warm colour join the rectangle's right corners to the miniature's left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelLead {
+  pub picture: egui::Rect,
+  pub on_screen: Option<egui::Rect>,
 }
 
 /// The tile under the cursor as drawn (`probe.tile`): where it is, its 64 × 64 cells, their
@@ -946,6 +961,8 @@ impl App {
         strips: t.strips,
       }),
       dial: self.layout.panel(PanelId::Dial).filter(|b| matches!(b.shown, Shown::Open | Shown::Max)).map(|_| self.dial_scene()),
+      sel_lead: self.sel_lead(),
+      engine_rows: self.visuals.engine_rows.clone(),
     }
   }
 
@@ -1187,5 +1204,31 @@ pub fn cost_ms(ms: f64) -> String {
     m if m < 9.995 => format!("{m:.2}ms"),
     m if m < 99.95 => format!("{m:.1}ms"),
     m => format!("{m:.0}ms"),
+  }
+}
+
+impl App {
+  /// Selection drawn as the main window's drawing has it, where it is ([`SelLead`]): from its
+  /// panel and the rectangle its data show, placed by the view.
+  pub fn sel_lead(&self) -> Option<SelLead> {
+    use crate::vis::VisId;
+    let b = self.layout.panel(PanelId::Vis(VisId::Selection)).filter(|b| b.shown == Shown::Open)?;
+    if !crate::compose::vis::sel::is_drawn(VisId::Selection, b.step, b.rect.size()) {
+      return None;
+    }
+    let got = self.visuals.got.get(&super::visuals::Fetch::Cells)?;
+    let d = got.data.downcast_ref::<super::vis_eng::CellsData>()?;
+    let r = d.sel.as_ref()?.rect;
+    let picture = crate::compose::vis::sel::drawn_target(b.rect, r.w, r.h);
+    // where the universe shows it: from its first cell's corner to its last's, in points
+    let (w, h) = self.viewport_px();
+    let c = 1.0 / self.view.scale.cells_per_px();
+    let (ax, ay) = self.view.pixel_of(w, h, r.x, r.y);
+    let (bx, by) = self.view.pixel_of(w, h, r.x.saturating_add(r.w as i64 - 1), r.y.saturating_add(r.h as i64 - 1));
+    let s = self.scale as f64;
+    let on = egui::Rect::from_min_max(egui::pos2(((ax - c / 2.0) / s) as f32, ((ay - c / 2.0) / s) as f32), egui::pos2(((bx + c / 2.0) / s) as f32, ((by + c / 2.0) / s) as f32));
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2((w / s) as f32, (h / s) as f32));
+    let on_screen = (on.is_finite() && screen.intersects(on)).then_some(on);
+    Some(SelLead { picture, on_screen })
   }
 }

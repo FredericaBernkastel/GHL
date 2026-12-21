@@ -64,6 +64,8 @@ impl Section {
         super::overlays::Ov::Gpu => "Overlays: the GPU's grid",
         super::overlays::Ov::Outcomes => "Overlays: hit or missed",
         super::overlays::Ov::Changed => "Overlays: changed cells",
+        super::overlays::Ov::Epoch => "Overlays: epoch",
+        super::overlays::Ov::Cone => "Overlays: light cone",
         _ => "Overlays: one's own",
       },
       Section::Panels => "Panels",

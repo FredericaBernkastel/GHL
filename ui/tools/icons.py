@@ -39,7 +39,7 @@ ICONS = (
         ("pause", L, (), "Pause: what Play is drawn as while the pattern runs"),
         ("step-forward", L, ("run.step",), None),
         ("skip-forward", L, ("run.tick",), None),
-        ("timer", L, ("run.set-tick",), None),
+        ("timer", L, ("run.set-tick", "vis.time"), None),
         ("chevrons-right", L, ("run.step-n",), None),
         ("turtle", L, ("run.slower",), None),
         ("rabbit", L, ("run.faster",), None),

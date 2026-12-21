@@ -317,6 +317,34 @@ fn the_gear_opens_the_settings_at_the_panels_section_and_a_change_shows_at_once(
   assert!(h.state().app.readout_words().ticks, "Cancel takes back what was changed");
 }
 
+/// The settings window keeps the size it settles at, frame after frame, its OK and Cancel on the
+/// screen: on every page, at the smallest window and the largest. (A separator between its two
+/// columns took the height the row had a frame before, and the row took the separator's: the
+/// window grew by its footer with every frame, off the screen.)
+#[test]
+fn the_settings_window_keeps_its_size_from_frame_to_frame_with_its_buttons_on_the_screen() {
+  for size in [vec2(1920.0, 1080.0), vec2(2560.0, 1440.0)] {
+    let (mut h, _rs) = harness(app_sized(size.x, size.y));
+    for section in [Section::Light, Section::Panel(PanelId::Readout), Section::Overlays] {
+      h.state_mut().app.settings_at(section);
+      // (a few frames for egui to size the window it has not drawn before)
+      h.run_steps(6);
+      let place = |h: &egui_kittest::Harness<'static, World>| {
+        let ok = h.query_by_label("OK: close the settings and keep what was changed").map(|n| n.rect()).expect("OK in the window");
+        let cancel = h.query_by_label("Cancel: take back what was changed since the settings opened").map(|n| n.rect()).expect("Cancel in the window");
+        (ok, cancel)
+      };
+      let first = place(&h);
+      h.run_steps(60);
+      let later = place(&h);
+      assert_eq!(first, later, "{size:?}, {section:?}: the window keeps its size, a second on");
+      for r in [later.0, later.1] {
+        assert!(r.max.y <= size.y && r.max.x <= size.x, "{size:?}, {section:?}: {r:?} on the screen");
+      }
+    }
+  }
+}
+
 /// spec: frame.panel-keys
 #[test]
 fn p_m_and_the_arrows_move_the_panel_snapping_and_enter_keeps_it() {
@@ -555,7 +583,7 @@ fn at_640_by_360_the_universe_strip_and_readout_are_whole() {
 /// spec: frame.gpu
 #[test]
 fn the_gpus_engines_arrive_while_the_universe_plays_on_the_host() {
-  let hooks = ghl_ui::app::Hooks { session: Some(std::sync::Arc::new(|s: &ghl::live::Session| s.attach_gpu(None))) };
+  let hooks = ghl_ui::app::Hooks { session: Some(std::sync::Arc::new(|s: &ghl::live::Session| s.attach_gpu(None))), gpu: None };
   let mut app = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(1280.0, 720.0), hooks, settings: settings(), ..Default::default() });
   press(&mut app, Key::Space);
   let f = wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("plays on the host from the first frame");

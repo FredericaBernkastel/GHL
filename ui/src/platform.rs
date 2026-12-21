@@ -2585,6 +2585,7 @@ impl ApplicationHandler<Wake> for Platform {
     let ctx = GpuContext::from_device(device.clone(), queue.clone(), info);
     let gpu_slot: Arc<Mutex<Option<GpuContext>>> = Arc::new(Mutex::new(Some(ctx)));
     let hook_slot = gpu_slot.clone();
+    let timing_slot = gpu_slot.clone();
     // every frame a session publishes wakes the frames' thread, which sleeps with nothing new to
     // draw; the first session is made before the state they share, which is found at each frame
     let frames_of: Arc<OnceLock<Weak<Shared>>> = Arc::new(OnceLock::new());
@@ -2603,6 +2604,8 @@ impl ApplicationHandler<Wake> for Platform {
           }
         }));
       })),
+      // (the copies Run lengths times run on the window's device, as the session's engines do)
+      gpu: Some(Arc::new(move || timing_slot.lock().expect("lock poisoned").clone())),
     };
     let started = Instant::now();
     let pts = vec2(size.width as f32 / scale, size.height as f32 / scale);

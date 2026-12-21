@@ -84,6 +84,8 @@ fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32
       _ => (d.marks.then(|| rgba(c, f)), Some(rgba(c, 0.6)), false),
     },
     Ov::Changed => (Some(rgba(c, f)), None, false),
+    // (drawn by `epoch`, the dispatch the replay shows)
+    Ov::Epoch | Ov::Cone => (None, None, false),
     Ov::Own(_) | Ov::Built(_) => {
       let col = match d.ramp {
         Some((_, true)) => id_tint(m.value),
@@ -174,18 +176,33 @@ fn one(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut V
   if d.ov == Ov::Tiles && tiles(layer, d, p, vw, vh, out, room) {
     return;
   }
+  if matches!(d.ov, Ov::Epoch | Ov::Cone) {
+    epoch(layer, d, p, vw, vh, out, room);
+    return;
+  }
   let most = layer.marks.iter().map(|m| m.value).max().unwrap_or(0);
+  marks_with(layer, d, p, vw, vh, out, room, &|m| style(d, m, most), &|_| true);
+}
+
+/// How a mark is drawn: its fill, its outline, and whether it has a corner mark.
+type MarkStyle<'a> = dyn Fn(&Mark) -> (Option<[f32; 4]>, Option<[f32; 4]>, bool) + 'a;
+
+/// The marks of a layer that `keep` keeps, each drawn as `style` has it: one by one, or averaged
+/// into blocks of pixels where they are small, too many, or the view is zoomed out past the
+/// overlay's scales.
+#[allow(clippy::too_many_arguments)]
+fn marks_with(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut Vec<Rect4>, room: usize, style: &MarkStyle<'_>, keep: &dyn Fn(&Mark) -> bool) {
   // zoomed out past its scales, or too many marks: averaged into blocks of pixels
   let past = p.view.level as i32 > d.least;
   let mut grid: Vec<[f32; 4]> = Vec::new();
   let (gw, gh) = ((vw / BLOCK).ceil() as usize, (vh / BLOCK).ceil() as usize);
   let mut averaged = false;
-  for m in &layer.marks {
+  for m in layer.marks.iter().filter(|m| keep(m)) {
     let (x, y, w, h) = place(p, m);
     if x + w < 0.0 || y + h < 0.0 || x > vw as f64 || y > vh as f64 {
       continue;
     }
-    let (fill, line, corner) = style(d, m, most);
+    let (fill, line, corner) = style(m);
     let small = w < 2.0 || h < 2.0;
     if past || small || out.len() + 6 > room {
       // into the blocks it covers, by the share of each it covers
@@ -239,3 +256,118 @@ fn one(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut V
     }
   }
 }
+
+/// The epochs' overlays (`viseng.epoch`, `viseng.cone`), at the dispatch the replay shows. Epoch:
+/// each tile the epoch stepped shaded by the dispatches that have stepped it so far, from 0.4 of
+/// its strength for one to twice it for every one replayed, those the dispatch shown steps
+/// framed; once played, each by all the dispatches of the epoch that stepped it. The dispatch's
+/// rectangle dashed in the warm colour, a spark at each corner. Light cone: the rectangles of the
+/// dispatches before the one shown faint, its own in the warm colour with a spark at each corner,
+/// the live cells' box at the epoch's start dashed in the accent; once played, every rectangle
+/// faint.
+fn epoch(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut Vec<Rect4>, room: usize) {
+  use crate::app::vis_epoch::{so_far, EpochRecord, RECT, START, TILE_ALL, TILE_BITS};
+  let Some(rec) = layer.data::<EpochRecord>() else { return };
+  // (the dispatch the interface's replay shows, where it is of this record; else its first)
+  let shown = match d.replay {
+    Some((seq, s)) if seq == rec.seq => s,
+    _ => rec.shown(0.0),
+  };
+  let c = d.colour;
+  if d.ov == Ov::Epoch {
+    let (n, most) = (rec.recorded().max(1) as f32, rec.most.max(1) as f32);
+    // (as the drawing ramps it, a tenth for one dispatch to a half for all, at the overlay's own
+    // strength: twice it at the most, as every overlay's fills together keep half a cell's light)
+    let shade = |k: f32, of: f32| rgba(c, d.fill * (0.4 + 1.6 * (k / of).min(1.0)));
+    let style = |m: &Mark| match (m.kind, shown) {
+      (TILE_BITS, Some(s)) => {
+        let k = so_far(m.value, s);
+        let framed = d.marks && (m.value >> s.min(63)) & 1 == 1;
+        ((k > 0).then(|| shade(k as f32, n)), framed.then(|| rgba(c, 0.9)), false)
+      }
+      (TILE_ALL, None) => (Some(shade(m.value as f32, most)), None, false),
+      _ => (None, None, false),
+    };
+    let keep = |m: &Mark| match shown {
+      Some(_) => m.kind == TILE_BITS,
+      None => m.kind == TILE_ALL,
+    };
+    marks_with(layer, d, p, vw, vh, out, room, &style, &keep);
+  }
+  let hot = crate::compose::theme::Ink::hot();
+  let hot = [hot.r(), hot.g(), hot.b()];
+  let spark = [0, 1, 2].map(|k| ((hot[k] as u16 + 255) / 2) as u8);
+  let rect_of = |m: &Mark| {
+    let (x, y, w, h) = place(p, m);
+    (x as f32, y as f32, w as f32, h as f32)
+  };
+  let lead = |out: &mut Vec<Rect4>, (x, y, w, h): (f32, f32, f32, f32), dash: bool| {
+    if dash {
+      dashed(out, x, y, w, h, d.line, (4.0, 3.0), (vw, vh), rgba(hot, 1.0));
+    } else {
+      outline(out, x, y, w, h, d.line, rgba(hot, 1.0));
+    }
+    for (cx, cy) in [(x, y), (x + w, y), (x, y + h), (x + w, y + h)] {
+      out.push(Rect4 { x: cx - 1.5, y: cy - 1.5, w: 3.0, h: 3.0, rgba: rgba(spark, 1.0) });
+    }
+  };
+  let shown_rect = |s: usize| layer.marks.iter().find(|m| m.kind == RECT && m.value == s as u64);
+  match d.ov {
+    Ov::Epoch => {
+      if let Some(m) = shown.and_then(shown_rect) {
+        lead(out, rect_of(m), true);
+      }
+    }
+    _ => {
+      // the rectangles before the one shown, each once (the grid's edge clamps many to one)
+      let ch = crate::compose::theme::Ink::chrome2();
+      let faint = rgba([ch.r(), ch.g(), ch.b()], 0.55);
+      let mut drawn: Vec<ghl::Rect> = Vec::new();
+      for m in layer.marks.iter().filter(|m| d.marks && m.kind == RECT && shown.is_none_or(|s| m.value < s as u64)) {
+        if out.len() + 8 > room || drawn.contains(&m.rect) {
+          continue;
+        }
+        drawn.push(m.rect);
+        let (x, y, w, h) = rect_of(m);
+        outline(out, x, y, w, h, 1.0, faint);
+      }
+      if let Some(m) = layer.marks.iter().find(|m| m.kind == START) {
+        let (x, y, w, h) = rect_of(m);
+        let a = crate::compose::theme::Ink::accent();
+        dashed(out, x, y, w, h, 1.0, (2.0, 3.0), (vw, vh), rgba([a.r(), a.g(), a.b()], 1.0));
+      }
+      if let Some(m) = shown.and_then(shown_rect) {
+        lead(out, rect_of(m), false);
+      }
+    }
+  }
+}
+
+/// The outline of a rectangle as dashes of `pattern.0` pixels every `pattern.0 + pattern.1`, only
+/// where it lies on the target (a rectangle zoomed in far is many times the screen).
+#[allow(clippy::too_many_arguments)]
+fn dashed(out: &mut Vec<Rect4>, x: f32, y: f32, w: f32, h: f32, t: f32, pattern: (f32, f32), (vw, vh): (f32, f32), c: [f32; 4]) {
+  let (on, step) = (pattern.0, pattern.0 + pattern.1);
+  // an edge from `a0` along `len`, at `at` across it; the part on the target, from a dash's start
+  let mut edge = |a0: f32, len: f32, at: f32, across: f32, along_x: bool| {
+    if at + t < 0.0 || at > across {
+      return;
+    }
+    let lim = if along_x { vw } else { vh };
+    let lo = ((0.0 - a0) / step).floor().max(0.0) * step;
+    let hi = (lim - a0).min(len);
+    let mut s = lo;
+    while s < hi {
+      let l = on.min(len - s);
+      if l > 0.0 {
+        out.push(if along_x { Rect4 { x: a0 + s, y: at, w: l, h: t, rgba: c } } else { Rect4 { x: at, y: a0 + s, w: t, h: l, rgba: c } });
+      }
+      s += step;
+    }
+  };
+  edge(x, w, y, vh, true);
+  edge(x, w, y + h - t, vh, true);
+  edge(y, h, x, vw, false);
+  edge(y, h, x + w - t, vw, false);
+}
+
