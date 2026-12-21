@@ -37,6 +37,12 @@ impl PanelId {
   /// The panels that are not visuals.
   pub const ALL: [PanelId; 8] = [PanelId::Readout, PanelId::Dial, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
 
+  /// Whether it is ever a panel: a visual drawn over the cells is an overlay, with none
+  /// ([`crate::vis::VisId::over_cells`]).
+  pub fn has_panel(self) -> bool {
+    !matches!(self, PanelId::Vis(v) if v.over_cells())
+  }
+
   /// Every panel: those that are not visuals, then the visuals in their drawings' order.
   pub fn all() -> impl Iterator<Item = PanelId> {
     PanelId::ALL.into_iter().chain(crate::vis::ALL.iter().map(|i| PanelId::Vis(i.id)))

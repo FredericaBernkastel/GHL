@@ -42,6 +42,12 @@ pub struct World {
 /// A harness over `app`, at the app's size and scale, rendering with wgpu.
 pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+  harness_on(app, rs)
+}
+
+/// [`harness`] on a device the test made: the one its app's engines run on, as the program has
+/// them on the window's ([`gpu_render_state`]).
+pub fn harness_on(app: App, rs: egui_wgpu::RenderState) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
   let size = app.size;
   let ppp = app.scale;
@@ -231,8 +237,10 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
 /// Run the harness until the library is read and the chrome is still, then render it with the
 /// program's drawing.
 pub fn snapshot(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, name: &str) {
+  // (the drawer's rows with their rules: the files' headers read, as a window has them a moment
+  // after it opens)
   for _ in 0..3000 {
-    if h.state().app.library_ready() {
+    if h.state().app.headers_ready() {
       break;
     }
     h.run_steps(1);
@@ -308,4 +316,33 @@ pub fn has(h: &Harness<'static, World>, label: &str) -> bool {
 pub fn apply(h: &mut Harness<'static, World>, c: Command) {
   h.state_mut().app.apply(c);
   h.run_steps(2);
+}
+
+/// A device for a test's window, and the engines' hook onto it: the app's session runs its GPU's
+/// engines and makes its frames on the device the window draws with, as the program's does, and the device is asked
+/// for what the program's is (`platform::request`): all of the adapter's limits, and its pipeline
+/// cache and timestamps where it has them. (wgpu's default limits allow 256 invocations a
+/// workgroup: the engines' active tile then takes a smaller shape than the program's.)
+pub fn gpu_render_state() -> (egui_wgpu::RenderState, ghl_ui::app::Hooks) {
+  let mut setup = egui_kittest::wgpu::default_wgpu_setup();
+  if let egui_wgpu::WgpuSetup::CreateNew(c) = &mut setup {
+    c.device_descriptor = std::sync::Arc::new(|adapter: &wgpu::Adapter| wgpu::DeviceDescriptor {
+      label: Some("the test's window"),
+      required_features: adapter.features() & (wgpu::Features::PIPELINE_CACHE | wgpu::Features::TIMESTAMP_QUERY),
+      required_limits: adapter.limits(),
+      ..Default::default()
+    });
+  }
+  let rs = egui_kittest::wgpu::create_render_state(setup, egui_wgpu::RendererOptions::PREDICTABLE);
+  let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
+  // (and its frames made on the device, as the program's are: a view zoomed out made from the
+  // host's quadtree brings the GPU's state home, and the GPU no longer holds it)
+  let hooks = ghl_ui::app::Hooks {
+    session: Some(std::sync::Arc::new(move |s: &ghl::live::Session| {
+      s.set_frame_device(Some(ctx.clone()));
+      s.attach_gpu(Some(ctx.clone()));
+    })),
+    gpu: None,
+  };
+  (rs, hooks)
 }

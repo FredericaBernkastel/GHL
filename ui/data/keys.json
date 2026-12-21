@@ -546,6 +546,15 @@
   "icon": "lock-keyhole"
  },
  {
+  "action": "vis.time",
+  "label": "Time each engine by run length, or stop the timing",
+  "key": "F T",
+  "where": "anywhere but a text field",
+  "group": "Visuals (F, then)",
+  "item": "viseng.lengths",
+  "icon": "timer"
+ },
+ {
   "action": "light.hdr",
   "label": "HDR output on or off",
   "key": "L H",

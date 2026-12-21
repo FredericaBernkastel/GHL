@@ -684,6 +684,31 @@ impl App {
         vec![Setting::new("What it reads", "The cell, the tile and the node under the cursor, a few times a second as the cursor or the generation moves", Field::Note)]
       }
       PanelId::Console => vec![Setting::new("Each overlay's settings", "Under Overlays, each by its name", Field::Note)],
+      PanelId::Vis(crate::vis::VisId::RunLengths) => {
+        use super::vis_lengths::{LIMITS, LIMIT_SHIPPED};
+        let m = self.settings.vis.lengths_minutes;
+        vec![
+          Setting::new(
+            "Stop the timing after",
+            "All of it, every engine and the race at every run length; what was timed by then is kept. Started again (F T), it times the universe as it then is",
+            Field::Choice {
+              index: LIMITS.iter().position(|&l| l == m).unwrap_or(0),
+              options: LIMITS
+                .iter()
+                .map(|&l| {
+                  let words = if l == 1 { "a minute".to_string() } else { format!("{l} minutes") };
+                  if l == LIMIT_SHIPPED {
+                    format!("{words} (as shipped)")
+                  } else {
+                    words
+                  }
+                })
+                .collect(),
+            },
+          ),
+          Setting::new("What it times", "Each engine alone and the race, on a copy of the universe as the timing began; the universe on screen runs on beside it", Field::Note),
+        ]
+      }
       PanelId::Dial => vec![Setting::new(
         "The needle glows",
         "Lit past paper white where the display is in HDR, the glow spreading from it; off, it is as white as paper",
@@ -697,6 +722,13 @@ impl App {
     match (p, i, v) {
       (PanelId::Frames, 0, pages::Value::Num(n)) => self.settings.probe.strip_secs = n.round().clamp(2.0, 60.0),
       (PanelId::Dial, 0, pages::Value::Bool(on)) => self.settings.dial.needle_glows = on,
+      (PanelId::Vis(crate::vis::VisId::RunLengths), 0, pages::Value::Index(k)) => {
+        let l = super::vis_lengths::LIMITS;
+        self.settings.vis.lengths_minutes = l[k.min(l.len() - 1)];
+        if let Some(t) = &self.visuals.lengths {
+          t.set_limit(std::time::Duration::from_secs(60 * u64::from(self.settings.vis.lengths_minutes)));
+        }
+      }
       (PanelId::Engines, 1, pages::Value::Index(k)) => {
         let pause = PAUSES[k.min(PAUSES.len() - 1)];
         self.settings.probe.race_pause_ms = pause;

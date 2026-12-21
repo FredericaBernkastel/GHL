@@ -83,6 +83,67 @@ pub struct Info {
   pub overlay: bool,
 }
 
+/// How the main window's drawing draws a visual it ships with at its first step made larger
+/// (`ui/tools/mock_main.py`): under the kit's head with the visual's icon (not its lamp) and its
+/// name, its picture grown into the room (ui/spec.html, A layout for every size).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Drawn {
+  pub icon: &'static str,
+  pub name: &'static str,
+  /// its foot (the generation, what a fetch costs) under its picture: where the drawing leaves room
+  pub foot: bool,
+  /// on a plate of its own with the kit's head on it; else on none, its head a caption
+  /// [`HEAD_ABOVE`] over its top edge (Selection, the drawing's callout 9)
+  pub plate: bool,
+}
+
+/// The room over a visual drawn on no plate for its head (`.tile-hd`: 28 over its top).
+pub const HEAD_ABOVE: f32 = 28.0;
+
+/// The room under a visual drawn on no plate for its key (`.tile-k`: 6 under its foot, a line of
+/// a tag).
+pub const BELOW: f32 = 20.0;
+
+/// The room a visual at `step` in a panel of `size` draws over its panel's top edge: its head,
+/// where it is drawn on no plate.
+pub fn above(id: VisId, step: usize, size: Vec2) -> f32 {
+  if shown_step(id, step, size) == DRAWN && id.drawn().is_some_and(|d| !d.plate) {
+    HEAD_ABOVE
+  } else {
+    0.0
+  }
+}
+
+/// The step a visual drawn as the main window's drawing has it is drawn at ([`shown_step`]): its
+/// panel and its head as the second step's, its body as the drawing lays it out.
+pub const DRAWN: usize = 4;
+
+/// The least height at which a visual at its first step is drawn as the main window's drawing has
+/// it: the drawing's panels are 256 to 334 tall; under this, the first step's one reading.
+pub const DRAWN_H: f32 = 200.0;
+
+impl VisId {
+  /// How the main window's drawing draws it, where it does.
+  pub fn drawn(self) -> Option<Drawn> {
+    match self {
+      VisId::Strips => Some(Drawn { icon: "rows-3", name: "Strips", foot: true, plate: true }),
+      VisId::Tiles => Some(Drawn { icon: "chart-scatter", name: "Tiles", foot: false, plate: true }),
+      VisId::Selection => Some(Drawn { icon: "grid-lines", name: "Selection", foot: false, plate: false }),
+      _ => None,
+    }
+  }
+}
+
+/// The step a visual is drawn at in a panel of `size` at layout step `step`: [`DRAWN`] where the
+/// main window's drawing draws it and the first step is made larger to at least [`DRAWN_H`].
+pub fn shown_step(id: VisId, step: usize, size: Vec2) -> usize {
+  if step == 0 && size.y >= DRAWN_H && id.drawn().is_some() {
+    DRAWN
+  } else {
+    step
+  }
+}
+
 /// The smallest a panel goes: its one reading.
 pub const S1: Vec2 = vec2(288.0, 104.0);
 const S3: Vec2 = vec2(760.0, 520.0);
@@ -148,6 +209,13 @@ impl VisId {
       return Some(VisId::Network);
     }
     ALL.iter().find(|i| i.item == item).map(|i| i.id)
+  }
+  /// Whether it is drawn over the cells in the viewport, as an overlay with no panel (ui/spec.html,
+  /// Visuals: a visual is drawn in one of two places): Epoch and Light cone. (Gate, Quadtree and
+  /// Computed are overlays too as the spec has them; Gate is drawn in a panel until its marks over
+  /// the viewport are built, and the other two are not built yet.)
+  pub fn over_cells(self) -> bool {
+    matches!(self, VisId::Epoch | VisId::LightCone)
   }
   /// Whether it has a padlock: a panel about the word or the tile under the cursor, or the
   /// selection (ui/spec.html, Holding a panel on its cells).

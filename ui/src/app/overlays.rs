@@ -29,6 +29,12 @@ pub enum Ov {
   Gpu,
   Outcomes,
   Changed,
+  /// the visuals drawn over the cells (ui/spec.html, Visuals: where a visual is drawn): the GPU's
+  /// last epoch, each tile by the dispatches that stepped it (`viseng.epoch`), and the rectangle
+  /// each dispatch had to cover (`viseng.cone`). Opened by name as visuals are, not from the
+  /// console's lamps of the overlays
+  Epoch,
+  Cone,
   /// one's own: a mapping of the settings (`OverlaySettings::own`), by its index
   Own(u8),
   /// one's own: a function a build of one's own registered (`AppConfig::own_overlays`), by its index
@@ -48,11 +54,19 @@ impl Ov {
       Ov::Gpu => "overlay.gpu",
       Ov::Outcomes => "overlay.outcomes",
       Ov::Changed => "overlay.changed",
-      Ov::Own(_) | Ov::Built(_) => return None,
+      Ov::Epoch | Ov::Cone | Ov::Own(_) | Ov::Built(_) => return None,
     })
   }
   pub fn of_action(a: &str) -> Option<Ov> {
     Ov::BUILT_IN.into_iter().find(|o| o.action() == Some(a))
+  }
+  /// The overlay a visual drawn over the cells is: opened by name as the visuals are, turned on
+  /// and off with no panel of its own (ui/spec.html, Visuals: where a visual is drawn).
+  pub fn over_cells(id: crate::board::PanelId) -> Option<Ov> {
+    match id {
+      crate::board::PanelId::Vis(v) if v.over_cells() => Some(if v == crate::vis::VisId::Epoch { Ov::Epoch } else { Ov::Cone }),
+      _ => None,
+    }
   }
   /// The name of a built-in overlay, as the table of the overlays has it.
   pub fn builtin_name(self) -> &'static str {
@@ -64,6 +78,8 @@ impl Ov {
       Ov::Gpu => "The GPU's grid",
       Ov::Outcomes => "Hit or missed",
       Ov::Changed => "Changed cells",
+      Ov::Epoch => "Epoch",
+      Ov::Cone => "Light cone",
       Ov::Own(_) | Ov::Built(_) => "One's own",
     }
   }
@@ -77,6 +93,8 @@ impl Ov {
       Ov::Gpu => "Grid",
       Ov::Outcomes => "Hits",
       Ov::Changed => "Changed",
+      Ov::Epoch => "Epoch",
+      Ov::Cone => "Cone",
       Ov::Own(_) | Ov::Built(_) => "Own",
     }
   }
@@ -89,6 +107,8 @@ impl Ov {
       Ov::Gpu => "gpu",
       Ov::Outcomes => "target",
       Ov::Changed => "diff",
+      Ov::Epoch => "grid-3x3",
+      Ov::Cone => "triangle",
       Ov::Own(_) => "square-function",
       Ov::Built(_) => "file-code",
     }
@@ -99,7 +119,7 @@ impl Ov {
       Ov::Bbox | Ov::Changed => "Cells",
       Ov::Tiles | Ov::Events => "Tiles",
       Ov::Nodes | Ov::Outcomes => "Memo",
-      Ov::Gpu => "GPU",
+      Ov::Gpu | Ov::Epoch | Ov::Cone => "GPU",
       Ov::Own(_) | Ov::Built(_) => "Own",
     }
   }
@@ -114,7 +134,7 @@ impl Ov {
       Ov::Tiles => [0xE6, 0x9F, 0x00],
       Ov::Events => [0x56, 0xB4, 0xE9],
       Ov::Nodes | Ov::Outcomes => [0xCC, 0x79, 0xA7],
-      Ov::Gpu => [0xD5, 0x5E, 0x00],
+      Ov::Gpu | Ov::Epoch | Ov::Cone => [0xD5, 0x5E, 0x00],
       Ov::Own(_) | Ov::Built(_) => [0xC6, 0xDB, 0xE0],
     }
   }
@@ -128,6 +148,8 @@ impl Ov {
       Ov::Gpu => "gpu tiles".into(),
       Ov::Outcomes => "outcomes".into(),
       Ov::Changed => "changed".into(),
+      // (the two draw from one layer: the epoch's record, with the marks of the tiles in view)
+      Ov::Epoch | Ov::Cone => super::vis_epoch::EPOCH_LAYER.into(),
       Ov::Own(i) => format!("own {i}"),
       Ov::Built(i) => format!("built {i}"),
     }
@@ -313,6 +335,9 @@ pub struct OverlayDraw {
   pub least: i32,
   /// whether it draws its secondary marks (see the overlay's settings)
   pub marks: bool,
+  /// the epochs' overlays: the record their replay is of, and the dispatch it shows now (`None`:
+  /// the whole epoch)
+  pub replay: Option<(u64, Option<usize>)>,
   /// for one's own made in the settings: the ramp its number is drawn in, and whether the number
   /// is an ID (hashed to a tint)
   pub ramp: Option<(Ramp, bool)>,
@@ -495,6 +520,7 @@ impl App {
   pub fn engine_overlays(&self) -> Vec<Overlay> {
     let mut v: Vec<Overlay> = Vec::new();
     let level = self.settings.overlays.nodes_level;
+    let mut epoch = false;
     for o in &self.overlays.list {
       match o.ov {
         Ov::Bbox => v.push(Overlay::BoundingBox),
@@ -504,6 +530,17 @@ impl App {
         Ov::Gpu => v.push(Overlay::GpuTiles),
         Ov::Outcomes => v.push(Overlay::Outcomes),
         Ov::Changed => {}
+        // (one layer for the two: the record taken once an epoch, the tiles in view marked from it)
+        Ov::Epoch | Ov::Cone if !epoch => {
+          epoch = true;
+          let (state, params) = (self.visuals.epoch_fetch.clone(), self.visuals.params.clone());
+          v.push(Overlay::Custom(Arc::new(move |u, view| {
+            let running = params.lock().expect("lock poisoned").running;
+            let rec = state.lock().expect("lock poisoned").turn(u, running);
+            super::vis_epoch::epoch_layer(&rec, view)
+          })));
+        }
+        Ov::Epoch | Ov::Cone => {}
         Ov::Own(i) => {
           if let Some(own) = self.settings.overlays.own.get(i as usize).cloned() {
             let key = o.ov.layer_name();
@@ -525,7 +562,11 @@ impl App {
     if self.follow.is_some() && !self.overlays.on(Ov::Bbox) {
       v.push(Overlay::BoundingBox);
     }
-    // and the visuals' fetches, which draw nothing
+    // and the visuals' fetches, which draw nothing: the run's points with every frame, whatever is
+    // open (what a visual keeps of the run is kept with it), and what the open visuals read
+    v.push(super::vis_eng::run_overlay());
+    v.push(super::vis_race::race_overlay(self.visuals.race_seen.clone()));
+    v.push(super::vis_film::film_overlay(self.visuals.film_state.clone(), self.linear_palette()));
     v.extend(self.visual_overlays());
     v
   }
@@ -573,6 +614,14 @@ impl App {
     }
     self.overlay_on(ov);
     true
+  }
+
+  /// An overlay turned off, where it is on.
+  pub fn overlay_off(&mut self, ov: Ov) {
+    if let Some(i) = self.overlays.list.iter().position(|o| o.ov == ov) {
+      self.overlays.list.remove(i);
+      self.overlays_changed();
+    }
   }
 
   /// An overlay turned on as it is, unasked what it costs: a timing run's, which measures that.
@@ -729,6 +778,8 @@ impl App {
       Ov::Gpu => "the GPU's grid outlined in its vermilion; the box of its live cells dashed; the tiles of the last dispatch filled, a tile that changed brighter".to_string(),
       Ov::Outcomes => "each tile of the last sweep: found in the memo (outlined), a miss to be computed (filled), empty (nothing)".to_string(),
       Ov::Changed => "each cell whose state differs from the frame before, in the accent".to_string(),
+      Ov::Epoch => "tiles shaded by the dispatches that stepped them so far; the dispatch's own framed, its rectangle dashed".to_string(),
+      Ov::Cone => "the dispatch's rectangle in the warm colour, those before it faint; the live box at the start dashed".to_string(),
       Ov::Own(i) => self.settings.overlays.own.get(i as usize).map_or(String::new(), |o| format!("{} mapped {}", o.field.name(), o.ramp.name())),
       Ov::Built(i) => self.overlays.built.get(i as usize).map_or(String::new(), |b| format!("{}, from a build of one's own", b.name)),
     };
@@ -744,6 +795,16 @@ impl App {
         Ov::Events if l.marks.is_empty() && holder != ghl::EngineKind::HostCells => {
           Some(format!("the state is held by {}; the events show while the CPU's plain cells step a rule without a network", holder.name()))
         }
+        // the epoch's count at the dispatch the replay shows, or why there is no epoch
+        Ov::Epoch | Ov::Cone => l.data::<super::vis_epoch::EpochRecord>().map(|rec| {
+          let d = self.epoch_shown(rec);
+          let w = if ov == Ov::Epoch { super::vis_epoch::epoch_words(rec, d) } else { super::vis_epoch::cone_words(rec, d) };
+          if l.text.is_empty() {
+            w
+          } else {
+            format!("{w}; {}", l.text.join("; "))
+          }
+        }),
         _ => None,
       };
       v.push(why.unwrap_or_else(|| l.text.join("; ")));
@@ -965,6 +1026,8 @@ fn marks_words(ov: Ov) -> &'static str {
     Ov::Bbox => "Its width and height written on it",
     Ov::Events => "A dot on each cell",
     Ov::Changed => "Each cell that changed marked",
+    Ov::Epoch => "The frames of the tiles the dispatch shown steps",
+    Ov::Cone => "The rectangles of the dispatches before the one shown",
     Ov::Own(_) | Ov::Built(_) => "Its marks",
   }
 }
@@ -974,6 +1037,8 @@ impl App {
   /// to half a cell's light.
   pub fn overlay_draws(&self) -> Vec<OverlayDraw> {
     let k = self.overlays.fill_factor();
+    let frame = self.session.frame();
+    let epoch = frame.layers.iter().find(|l| l.name == super::vis_epoch::EPOCH_LAYER).and_then(|l| l.data::<super::vis_epoch::EpochRecord>());
     self
       .overlays
       .list
@@ -984,7 +1049,11 @@ impl App {
           Ov::Own(i) => self.settings.overlays.own.get(i as usize).map(|own| (own.ramp, own.field.range().is_none())),
           _ => None,
         };
-        OverlayDraw { ov: o.ov, layer: o.ov.layer_name(), colour: o.ov.colour(), fill: o.strength * k, line: st.line, least: st.least, marks: st.marks, ramp }
+        let replay = match o.ov {
+          Ov::Epoch | Ov::Cone => epoch.map(|rec| (rec.seq, self.epoch_shown(rec))),
+          _ => None,
+        };
+        OverlayDraw { ov: o.ov, layer: o.ov.layer_name(), colour: o.ov.colour(), fill: o.strength * k, line: st.line, least: st.least, marks: st.marks, ramp, replay }
       })
       .collect()
   }

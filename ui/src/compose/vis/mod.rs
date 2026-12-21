@@ -15,11 +15,19 @@
 // index in parallel rows of data: positional arguments and indexed loops are this module's nature.
 #![allow(clippy::too_many_arguments, clippy::needless_range_loop, reason = "drawing calls: a place, a size, a light")]
 
+pub mod eng;
+pub mod film;
+pub mod events;
+pub mod lanes;
+pub mod lengths;
 pub mod forms;
 pub mod graph;
 pub mod inview;
 pub mod net;
+pub mod plot;
+pub mod race;
 pub mod rule;
+pub mod sel;
 
 use super::{
   chrome::{Face, FaceId},
@@ -106,6 +114,9 @@ pub struct Pen<'a> {
   pub palette: &'a [[u8; 4]],
   /// a network to draw under the marks, where the visual has one
   pub net: Option<NetReq>,
+  /// flat marks drawn under the vector marks ([`Pen::fill_under`]: a chart's grid, as a drawing's
+  /// grid lies under its lines)
+  pub under: Vec<VQuad>,
   /// the maps drawn, in the order drawn ([`Pen::map`]), and those the renderer holds already
   pub maps: Vec<MapUse>,
   pub maps_have: &'a [(u64, u32, u32, u32)],
@@ -344,7 +355,7 @@ pub fn key_runs(text: &str) -> Vec<(bool, String)> {
 impl<'a> Pen<'a> {
   pub fn new(faces: &'a [Face], ppp: f32, atlas: [f32; 2], pics: Option<&'a Pics>, light: Light, now: f64, palette: &'a [[u8; 4]]) -> Pen<'a> {
     let white = [0.5 / atlas[0], 0.5 / atlas[1], 0.5 / atlas[0], 0.5 / atlas[1]];
-    Pen { q: Vec::new(), faces, ppp, atlas, white, pics, light, now, palette, net: None, maps: Vec::new(), maps_have: &[], wide: None, parts: Vec::new() }
+    Pen { q: Vec::new(), faces, ppp, atlas, white, pics, light, now, palette, net: None, under: Vec::new(), maps: Vec::new(), maps_have: &[], wide: None, parts: Vec::new() }
   }
 
   /// A visual maximized in its three parts ([`Wide::of`]), kept for a test to see.
@@ -386,6 +397,16 @@ impl<'a> Pen<'a> {
     let (x0, y0, x1, y1) = ((x * s).round(), (y * s).round(), ((x + w) * s).round(), ((y + h) * s).round());
     if x1 > x0 && y1 > y0 {
       self.q.push(VQuad { rect: [x0, y0, x1 - x0, y1 - y0], uv: self.white, color, extra: [0.0, light, 0.0, 0.0] });
+    }
+  }
+
+  /// A flat rectangle ([`Pen::fill`]) drawn under the visual's vector marks.
+  pub fn fill_under(&mut self, x: f32, y: f32, w: f32, h: f32, color: [f32; 4], light: f32) {
+    let n = self.q.len();
+    self.fill(x, y, w, h, color, light);
+    if self.q.len() > n {
+      let q = self.q.pop().expect("the rectangle just drawn");
+      self.under.push(q);
     }
   }
 
@@ -647,6 +668,14 @@ impl<'a> Pen<'a> {
   }
 }
 
+/// A row of [`Pen::kv_list`]: a heading, or a name, its number and the number's unit.
+pub enum KvRow<'s> {
+  Head(&'s str),
+  Row(&'s str, String, Option<&'s str>),
+  /// a name and words in the numbers' face after a swatch of their colour (an engine's)
+  Swatch(&'s str, String, egui::Color32),
+}
+
 impl<'a> Pen<'a> {
   /// A list's heading (`.v-h`: a tag over a hairline of the chrome at half, four below it): its
   /// height, 17.
@@ -674,6 +703,68 @@ impl<'a> Pen<'a> {
       self.line(FaceId::VisCap, FaceId::VisCapNum, u, x + w - uw + 4.0, ub, CAP_LINE, rgba(Ink::ink3()), 1.0);
     }
     KV_LINE
+  }
+
+  /// A list of names and numbers laid out as the drawings' grid (`.v-kv`): the numbers in a
+  /// column as wide as the widest of them, the names left of it fourteen apart, wrapped at their
+  /// words where they are wider, each row on its number's baseline and five under the last; a
+  /// heading (`.v-h`) where a row is one, ten more above it where it is not the first. Its height.
+  pub fn kv_list(&mut self, rows: &[KvRow], x: f32, top: f32, w: f32) -> f32 {
+    let unit_w = |p: &Self, u: Option<&str>| u.map_or(0.0, |u| 4.0 + p.width(FaceId::VisCap, u, 0.0));
+    let col = rows
+      .iter()
+      .filter_map(|r| match r {
+        KvRow::Row(_, v, u) => Some(self.width(FaceId::VisLabelNum, v, 0.0) + unit_w(self, *u)),
+        KvRow::Swatch(_, v, _) => Some(SWATCH + SWATCH_GAP + self.width(FaceId::VisLabelNum, v, 0.0)),
+        KvRow::Head(_) => None,
+      })
+      .fold(0.0f32, f32::max);
+    let room = (w - col - 14.0).max(24.0);
+    let bv = self.baseline(FaceId::VisLabelNum, 0.0, KV_LINE);
+    let bn = self.baseline(FaceId::VisBody, 0.0, BODY_LINE);
+    let base = bv.max(bn);
+    let mut y = top;
+    for (k, r) in rows.iter().enumerate() {
+      if k > 0 {
+        y += 5.0;
+      }
+      match r {
+        KvRow::Head(t) => {
+          if k > 0 {
+            y += 10.0;
+          }
+          y += self.h(t, x, y, w);
+        }
+        KvRow::Swatch(name, value, c) => {
+          let lines = self.wrap(FaceId::VisBody, FaceId::VisBodyNum, name, room);
+          let (nt, vt) = (y + base - bn, y + base - bv);
+          for (i, l) in lines.iter().enumerate() {
+            self.line(FaceId::VisBody, FaceId::VisBodyNum, l, x, nt + i as f32 * BODY_LINE, BODY_LINE, rgba(Ink::ink2()), 1.0);
+          }
+          let vw = self.width(FaceId::VisLabelNum, value, 0.0);
+          let vx = x + w - vw;
+          self.fill(vx - SWATCH_GAP - SWATCH, vt + (KV_LINE - SWATCH) / 2.0, SWATCH, SWATCH, rgba(*c), 1.0);
+          self.num(FaceId::VisLabelNum, value, vx, vt, KV_LINE, rgba(Ink::ink()), 1.0);
+          y = (nt + lines.len().max(1) as f32 * BODY_LINE).max(vt + KV_LINE);
+        }
+        KvRow::Row(name, value, unit) => {
+          let lines = self.wrap(FaceId::VisBody, FaceId::VisBodyNum, name, room);
+          let (nt, vt) = (y + base - bn, y + base - bv);
+          for (i, l) in lines.iter().enumerate() {
+            self.line(FaceId::VisBody, FaceId::VisBodyNum, l, x, nt + i as f32 * BODY_LINE, BODY_LINE, rgba(Ink::ink2()), 1.0);
+          }
+          let uw = unit_w(self, *unit);
+          let vw = self.width(FaceId::VisLabelNum, value, 0.0);
+          self.num(FaceId::VisLabelNum, value, x + w - uw - vw, vt, KV_LINE, rgba(Ink::ink()), 1.0);
+          if let Some(u) = unit {
+            let ub = y + base - self.baseline(FaceId::VisCap, 0.0, CAP_LINE);
+            self.line(FaceId::VisCap, FaceId::VisCapNum, u, x + w - uw + 4.0, ub, CAP_LINE, rgba(Ink::ink3()), 1.0);
+          }
+          y = (nt + lines.len().max(1) as f32 * BODY_LINE).max(vt + KV_LINE);
+        }
+      }
+    }
+    y - top
   }
 
   /// Words that wrap at their spaces within `w`: the lines.
@@ -716,6 +807,67 @@ impl<'a> Pen<'a> {
       }
     }
     y - top
+  }
+}
+
+impl<'a> Pen<'a> {
+  /// A paragraph (`p.k-body`: the body at 12 on lines of 14.4, the second ink) wrapped at its words
+  /// within `w`, a name between backticks set as a file's (`.k-file`: the mono face, the second
+  /// holo blue); its height.
+  pub fn para(&mut self, text: &str, x: f32, top: f32, w: f32) -> f32 {
+    // the words, each its runs with whether each is of a name: a name and the words it touches
+    // with no space between (`(Session::status):`) are one word, broken nowhere
+    let mut words: Vec<Vec<(String, bool)>> = Vec::new();
+    let mut glue = false;
+    for (k, part) in text.split('`').enumerate() {
+      let code = k % 2 == 1;
+      let toks: Vec<&str> = part.split(' ').collect();
+      for (i, t) in toks.iter().enumerate() {
+        if t.is_empty() {
+          continue;
+        }
+        match words.last_mut() {
+          Some(last) if i == 0 && glue => last.push((t.to_string(), code)),
+          _ => words.push(vec![(t.to_string(), code)]),
+        }
+      }
+      // the next part's first word joins this one's last where no space parts them
+      glue = !part.is_empty() && !part.ends_with(' ') || part.is_empty() && glue;
+    }
+    let space = self.width(FaceId::VisBody, " ", 0.0);
+    let run_w = |pen: &Pen, (t, code): &(String, bool)| if *code { pen.width(FaceId::VisMono, t, 0.0) } else { pen.line_width(FaceId::VisBody, FaceId::VisBodyNum, t) };
+    let wide = |pen: &Pen, wd: &Vec<(String, bool)>| wd.iter().map(|r| run_w(pen, r)).sum::<f32>();
+    let mut lines: Vec<Vec<Vec<(String, bool)>>> = vec![Vec::new()];
+    let mut at = 0.0;
+    for wd in words {
+      let ww = wide(self, &wd);
+      let line = lines.last_mut().expect("a line");
+      if !line.is_empty() && at + space + ww > w {
+        lines.push(vec![wd]);
+        at = ww;
+      } else {
+        at += if line.is_empty() { ww } else { space + ww };
+        lines.last_mut().expect("a line").push(wd);
+      }
+    }
+    for (k, line) in lines.iter().enumerate() {
+      let ly = top + k as f32 * BODY_LINE;
+      let base = self.baseline(FaceId::VisBody, ly, BODY_LINE);
+      let mut cx = x;
+      for (i, wd) in line.iter().enumerate() {
+        if i > 0 {
+          cx += space;
+        }
+        for (t, code) in wd {
+          cx += if *code {
+            self.run(FaceId::VisMono, t, cx, base, rgba(Ink::holo2()), 1.0, 0.0)
+          } else {
+            self.line(FaceId::VisBody, FaceId::VisBodyNum, t, cx, ly, BODY_LINE, rgba(Ink::ink2()), 1.0)
+          };
+        }
+      }
+    }
+    lines.len() as f32 * BODY_LINE
   }
 }
 
@@ -774,6 +926,13 @@ impl<'a> Pen<'a> {
 
   /// A key's words as a caption, their runs and numbers six apart ([`key_runs`]); the width.
   pub fn key_text(&mut self, text: &str, x: f32, top: f32, color: egui::Color32) -> f32 {
+    self.items_text(text, x, top, 6.0, color)
+  }
+
+  /// Words as a caption in a row of flex items `gap` apart (a `.k-cap` that is a flex box, as the
+  /// main window's drawing sets Selection's head: `.tile-h`, eight apart): its runs of words and
+  /// its numbers each an item ([`key_runs`]); the width.
+  pub fn items_text(&mut self, text: &str, x: f32, top: f32, gap: f32, color: egui::Color32) -> f32 {
     // the items are centred on the row (`align-items: center`): a number's line is its own face's
     // size at the caption's leading of 1.2
     let base = self.baseline(FaceId::VisCap, top, CAP_LINE);
@@ -782,7 +941,7 @@ impl<'a> Pen<'a> {
     let mut at = x;
     for (k, (num, t)) in key_runs(text).iter().enumerate() {
       if k > 0 {
-        at += 6.0;
+        at += gap;
       }
       at += if *num { self.run(FaceId::VisCapNum, t, at, nbase, rgba(color), 1.0, 0.0) } else { self.run(FaceId::VisCap, t, at, base, rgba(color), 1.0, 0.0) };
     }
@@ -889,26 +1048,46 @@ pub struct Td {
   pub bits: Option<u32>,
   /// its numbers at the words' size (a table of numbers, `table.v-num`)
   pub full: bool,
+  /// a state as its chip (eng.js `chip`): its icon of 15 on black in a line of the grid's colour,
+  /// its number after it
+  pub state: Option<u8>,
+  /// a swatch of eight before its words (eng.js `sw8`: an engine's colour)
+  pub swatch: Option<egui::Color32>,
 }
 
 impl Td {
   pub fn new(text: impl Into<String>) -> Td {
-    Td { text: text.into(), mono: false, color: Ink::ink(), bits: None, full: false }
+    Td { text: text.into(), mono: false, color: Ink::ink(), bits: None, full: false, state: None, swatch: None }
   }
   pub fn dim(text: impl Into<String>) -> Td {
-    Td { text: text.into(), mono: false, color: Ink::ink3(), bits: None, full: false }
+    Td { text: text.into(), mono: false, color: Ink::ink3(), bits: None, full: false, state: None, swatch: None }
   }
   pub fn mono(text: impl Into<String>) -> Td {
-    Td { text: text.into(), mono: true, color: Ink::holo2(), bits: None, full: false }
+    Td { text: text.into(), mono: true, color: Ink::holo2(), bits: None, full: false, state: None, swatch: None }
   }
   pub fn bits(v: u32) -> Td {
-    Td { text: String::new(), mono: false, color: Ink::ink(), bits: Some(v), full: false }
+    Td { text: String::new(), mono: false, color: Ink::ink(), bits: Some(v), full: false, state: None, swatch: None }
   }
   /// A cell of a table of numbers: its numbers at the words' size.
   pub fn num(text: impl Into<String>) -> Td {
-    Td { text: text.into(), mono: false, color: Ink::ink(), bits: None, full: true }
+    Td { text: text.into(), mono: false, color: Ink::ink(), bits: None, full: true, state: None, swatch: None }
+  }
+  /// Words after a swatch of their colour (an engine's).
+  pub fn swatch(text: impl Into<String>, c: egui::Color32) -> Td {
+    Td { swatch: Some(c), ..Td::new(text) }
+  }
+  /// A state as its chip: its icon, its number.
+  pub fn state(s: u8) -> Td {
+    Td { text: s.to_string(), mono: false, color: Ink::ink(), bits: None, full: true, state: Some(s), swatch: None }
   }
 }
+
+/// A chip's icon's side, and the room between it and its number (eng.js `chip`: 15; `.v-key`: 6).
+const CHIP: f32 = 15.0;
+const CHIP_GAP: f32 = 6.0;
+/// A swatch's side, and the room after it (eng.js `sw8`: 8, its margin 6).
+pub const SWATCH: f32 = 8.0;
+pub const SWATCH_GAP: f32 = 6.0;
 
 impl<'a> Pen<'a> {
   /// A table of numbers (`table.v-t`): its heads as tags, right-aligned but the first, five over
@@ -916,14 +1095,22 @@ impl<'a> Pen<'a> {
   /// as wide as `w`, the room past its content shared among its columns by their widths, as a
   /// browser lays out a table that is stretched. Its height.
   pub fn table(&mut self, head: &[&str], rows: &[Vec<Td>], x: f32, top: f32, w: f32) -> f32 {
+    self.table_on(head, rows, None, x, top, w)
+  }
+
+  /// A table ([`Pen::table`]) with one row the one now (`tr.is-on`: the chrome at the third
+  /// strength behind it).
+  pub fn table_on(&mut self, head: &[&str], rows: &[Vec<Td>], on: Option<usize>, x: f32, top: f32, w: f32) -> f32 {
     let n = head.len();
     let cell_w = |pen: &Pen, t: &Td| {
       if t.bits.is_some() {
         96.0
+      } else if t.state.is_some() {
+        CHIP + 1.0 + CHIP_GAP + pen.width(FaceId::VisTdNum, &t.text, 0.0)
       } else if t.mono {
         pen.width(FaceId::VisMono, &t.text, 0.0)
       } else {
-        pen.line_width(FaceId::VisBody, if t.full { FaceId::VisTdNum } else { FaceId::VisBodyNum }, &t.text)
+        t.swatch.map_or(0.0, |_| SWATCH + SWATCH_GAP) + pen.line_width(FaceId::VisBody, if t.full { FaceId::VisTdNum } else { FaceId::VisBodyNum }, &t.text)
       }
     };
     let mut cw: Vec<f32> = head.iter().map(|h| self.width(FaceId::VisCap, &h.to_uppercase(), CAP * 0.06)).collect();
@@ -956,7 +1143,13 @@ impl<'a> Pen<'a> {
       self.tag(h, hx, top, Ink::ink3());
     }
     let mut y = top + CAP_LINE + 5.0;
-    for r in rows {
+    for (ri, r) in rows.iter().enumerate() {
+      if on == Some(ri) {
+        let mut c = rgba(Ink::chrome());
+        c[3] *= super::theme::strength("--k-s3");
+        let right = cx[n - 1] + cw[n - 1];
+        self.fill(x, y, right - x, TD_LINE + 4.0, c, 1.0);
+      }
       for (k, t) in r.iter().enumerate().take(n) {
         let tw = cell_w(self, t);
         let tx = if k == 0 { cx[0] } else { cx[k] + cw[k] - tw };
@@ -968,11 +1161,24 @@ impl<'a> Pen<'a> {
             let c = if v >> i & 1 == 1 { rgba(Ink::ink()) } else { [108.0 / 255.0, 141.0 / 255.0, 224.0 / 255.0, 0.22] };
             self.fill(bx + i as f32 * 3.0, by, 2.0, 2.0, c, 1.0);
           }
+        } else if let Some(s) = t.state {
+          // the state's icon on black in a line of the grid's colour, centred on the row; its
+          // number six after it
+          let (ix, iy) = (tx + 1.0, y + 2.0 + (TD_LINE - CHIP) / 2.0);
+          self.fill(ix - 1.0, iy - 1.0, CHIP + 2.0, CHIP + 2.0, rgba(rule::GRID), 1.0);
+          self.fill(ix, iy, CHIP, CHIP, [0.0, 0.0, 0.0, 1.0], 1.0);
+          self.icon(CHIP as u32, s, ix, iy, 1.0, 1.0);
+          self.line(FaceId::VisBody, FaceId::VisTdNum, &t.text, ix + CHIP + CHIP_GAP, y + 2.0, TD_LINE, rgba(t.color), 1.0);
         } else if t.mono {
           // a word in the mono face, on its own line of 14 centred on the row's
           let top = y + 2.0 + (TD_LINE - 14.0) / 2.0;
           self.num(FaceId::VisMono, &t.text, tx, top, 14.0, rgba(t.color), 1.0);
         } else {
+          let mut tx = tx;
+          if let Some(c) = t.swatch {
+            self.fill(tx, y + 2.0 + (TD_LINE - SWATCH) / 2.0, SWATCH, SWATCH, rgba(c), 1.0);
+            tx += SWATCH + SWATCH_GAP;
+          }
           self.line(FaceId::VisBody, if t.full { FaceId::VisTdNum } else { FaceId::VisBodyNum }, &t.text, tx, y + 2.0, TD_LINE, rgba(t.color), 1.0);
         }
       }
@@ -1026,6 +1232,14 @@ fn margins(step: usize) -> (f32, f32) {
   }
 }
 
+/// How much larger `b`, a body of `id` at `step`, is than its body at the step's least size: room
+/// a picture grows into as the panel grows (ui/spec.html, A layout for every size).
+pub fn extra(id: crate::vis::VisId, step: usize, b: egui::Rect) -> egui::Vec2 {
+  let least = id.info().steps[step.min(3)];
+  let at = body(egui::Rect::from_min_size(egui::Pos2::ZERO, least), step.min(3));
+  (b.size() - at.size()).max(egui::Vec2::ZERO)
+}
+
 /// The body of a visual's panel: under its head, over its foot.
 pub fn body(rect: egui::Rect, step: usize) -> egui::Rect {
   let p = padding(step);
@@ -1057,6 +1271,15 @@ pub fn draw_body(pen: &mut Pen, d: &VisDraw) {
     crate::vis::VisId::WireShare => inview::share(pen, b, d.step, got),
     crate::vis::VisId::Paths => forms::paths(pen, b, d.step, got),
     crate::vis::VisId::TableLoads => forms::table(pen, b, d.step, got, d.also.as_ref()),
+    crate::vis::VisId::Strips => eng::strips(pen, b, d.step, got),
+    crate::vis::VisId::Tiles => eng::work(pen, b, d.step, got),
+    crate::vis::VisId::Selection => sel::selection(pen, d.rect, b, d.step, got),
+    crate::vis::VisId::Holder => race::holder(pen, b, d.step, got),
+    crate::vis::VisId::Races => race::races(pen, b, d.step, got),
+    crate::vis::VisId::Film => film::film(pen, b, d.step, got),
+    crate::vis::VisId::RunLengths => lengths::lengths(pen, b, d.step, got),
+    crate::vis::VisId::Events => events::events(pen, b, d.step, got),
+    crate::vis::VisId::Lanes => lanes::lanes(pen, b, d.step, got),
     _ => {}
   }
 }
@@ -1065,15 +1288,48 @@ pub fn draw_body(pen: &mut Pen, d: &VisDraw) {
 /// costs at the right; nothing while it waits for its first data.
 pub fn draw_foot(pen: &mut Pen, d: &VisDraw) {
   let Some(got) = &d.got else { return };
+  // (drawn as the main window's drawing has it: where that leaves room for it)
+  if d.step == crate::vis::DRAWN && d.id.drawn().is_some_and(|dr| !dr.foot) {
+    return;
+  }
   let p = padding(d.step);
   let foot = d.rect.max.y - p[2] - CAP_LINE;
-  let gen = format!("generation {}{}", crate::app::values::group(got.generation), if d.frozen { " · held still" } else { "" });
+  // (Film's, the generation of the newest raster kept, as its drawing has it)
+  let generation = match got.data.downcast_ref::<crate::app::vis_race::SesData>() {
+    Some(s) if d.id == crate::vis::VisId::Film => s.film.newest().map_or(0, |f| f.generation),
+    _ => got.generation,
+  };
+  let held = if d.frozen { " · held still" } else { "" };
+  // (Run lengths', the timings taken: its data are of a copy, not of a generation of the run)
+  let lanes = got.data.downcast_ref::<crate::app::vis_lanes::LanesData>();
+  let gen = match got.data.downcast_ref::<crate::app::vis_race::SesData>() {
+    Some(s) if d.id == crate::vis::VisId::RunLengths => format!("{}{held}", lengths::taken_words(s)),
+    // (Lanes', the dispatch's generation as it plays, and how far it is)
+    _ if lanes.is_some() => format!("{}{held}", lanes::gen_words(lanes.expect("Lanes' data"), lanes::shown_at(pen.now, lanes.expect("Lanes' data"), got))),
+    _ => format!("generation {}{held}", crate::app::values::group(generation)),
+  };
   if !pen.parts.is_empty() {
     pen.part(Part::Panel);
   }
   pen.cap(&gen, d.rect.min.x + p[3], foot, super::theme::Ink::ink2());
-  let cost = cost_words(got, d.step);
-  let w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &cost);
+  // (the session's visuals read its status, so often a second)
+  let cost = match got.data.downcast_ref::<crate::app::vis_race::SesData>() {
+    Some(s) if d.id == crate::vis::VisId::Film => film::cost_words(s, d.step),
+    Some(s) if d.id == crate::vis::VisId::RunLengths => lengths::cost_words(s, d.step),
+    Some(_) => race::cost_words(d.step),
+    None if lanes.is_some() => lanes::cost_words(d.step, lanes.is_some_and(|l| l.why.is_none())),
+    None => cost_words(got, d.step),
+  };
+  // (where the long words do not fit beside the generation, their short part: as at the first step)
+  let room = d.rect.width() - p[1] - p[3] - pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &gen) - 16.0;
+  let mut w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &cost);
+  let cost = match cost.rsplit_once(" · ") {
+    Some((_, short)) if w > room => {
+      w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, short);
+      short.to_string()
+    }
+    _ => cost,
+  };
   pen.cap(&cost, d.rect.max.x - p[1] - w, foot, super::theme::Ink::ink3());
 }
 

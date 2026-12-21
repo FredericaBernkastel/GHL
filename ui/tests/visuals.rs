@@ -856,3 +856,37 @@ fn maximized_each_visual_fits_its_middle_between_its_sides_and_stays_in_the_wind
     }
   }
 }
+
+/// Every face's letters are egui's images of them at a whole pixel, and a pair's kerning is the
+/// font's: the renderer sets glyphs on whole pixels, and an image egui made at a fraction of one
+/// (it keeps four) drew the letter moved by it ("visu al", "b and"); a ligature read as kerning
+/// put a letter's width between its two ("f i").
+#[test]
+fn every_letter_is_egui_s_image_of_it_at_a_whole_pixel() {
+  use common::e2e::*;
+  let size = egui::vec2(1920.0, 1080.0);
+  let a = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: ghl::Config::cpu(), settings: apart(size), ..Default::default() });
+  let (mut h, _rs) = harness(a);
+  h.run_steps(3);
+  let faces = h.state().faces.clone();
+  assert!(faces.len() > 20, "the faces built");
+  let painter = egui::Painter::new(h.ctx.clone(), egui::LayerId::background(), egui::Rect::EVERYTHING);
+  for (i, f) in faces.iter().enumerate() {
+    let font = ghl_ui::compose::chrome::face_font(i).expect("the face's font");
+    for g in &f.glyphs {
+      // the letter alone, at the start of a line: at a whole pixel
+      let alone = painter.layout_no_wrap(g.chr.to_string(), font.clone(), egui::Color32::WHITE);
+      let a = &alone.rows[0].row.glyphs[0];
+      assert_eq!((g.uv_min, g.uv_max), (a.uv_rect.min, a.uv_rect.max), "face {i} ({font:?}): {:?} is the image at a whole pixel", g.chr);
+      assert!((g.advance - a.advance_width).abs() < 1e-3, "face {i}: {:?}'s own advance", g.chr);
+    }
+    // no kerning a letter's width: none is (a ligature's, read as kerning, was)
+    for x in 0..f.glyphs.len() {
+      for y in 0..f.glyphs.len() {
+        let k = f.kern(x, y);
+        assert!(k.abs() < 0.5 * f.size, "face {i}: {:?}{:?} kerned by {k}", f.glyphs[x].chr, f.glyphs[y].chr);
+      }
+    }
+  }
+}
+

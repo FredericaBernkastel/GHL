@@ -136,7 +136,8 @@ fn held(h: &mut H, id: PanelId, at: Pos2, by: Vec2) -> Rect {
 #[test]
 fn every_edge_and_corner_of_every_panel_takes_the_pointer_either_side_of_its_line_and_lights() {
   let (mut h, _rs) = harness(app());
-  for id in PanelId::all() {
+  // (a visual drawn over the cells has no panel to press)
+  for id in PanelId::all().filter(|id| id.has_panel()) {
     let r = alone(&mut h, id, None);
     let name = id.name();
     for (e, words) in Edges::ALL {
@@ -278,7 +279,8 @@ fn overlap(a: Rect, b: Rect) -> f32 {
 #[test]
 fn every_panels_buttons_lie_inside_it_in_a_row_clear_of_its_edges_whatever_its_size() {
   let (mut h, _rs) = harness(app());
-  for id in PanelId::all() {
+  // (a visual drawn over the cells has no panel to press)
+  for id in PanelId::all().filter(|id| id.has_panel()) {
     let name = id.name();
     let first = alone(&mut h, id, None);
     let steps = id.steps();
@@ -289,8 +291,15 @@ fn every_panels_buttons_lie_inside_it_in_a_row_clear_of_its_edges_whatever_its_s
       hover(&mut h, r.center());
       h.run_steps(3);
       let bs: Vec<Rect> = BUTTONS.iter().map(|(w, _)| button(&h, id, w)).collect();
+      // (a visual drawn on no plate, as the main window's drawing has Selection, has its head and
+      // its buttons over its top edge)
+      let above = match id {
+        PanelId::Vis(v) => ghl_ui::vis::above(v, h.state().app.layout.panel(id).map_or(0, |p| p.step), r.size()),
+        _ => 0.0,
+      };
+      let whole = Rect::from_min_max(egui::pos2(r.min.x, r.min.y - above), r.max);
       for (b, (w, _)) in bs.iter().zip(BUTTONS) {
-        assert!(r.contains_rect(*b), "{name} at {size:?}: \"{w}\" {b:?} lies inside the panel {r:?}");
+        assert!(whole.contains_rect(*b), "{name} at {size:?}: \"{w}\" {b:?} lies inside the panel {whole:?}");
         assert_eq!(b.size(), vec2(CTL, CTL), "{name}: \"{w}\" is the kit's small button");
         for (e, words) in Edges::ALL {
           for z in grab_zones(r, e, under(&h)) {
@@ -326,7 +335,8 @@ fn a_panel_that_comes_under_a_still_pointer_shows_its_buttons_and_one_that_leave
 #[test]
 fn every_panels_buttons_do_what_they_say_pressed_by_the_pointer_where_they_are_drawn() {
   let (mut h, _rs) = harness(app());
-  for id in PanelId::all() {
+  // (a visual drawn over the cells has no panel to press)
+  for id in PanelId::all().filter(|id| id.has_panel()) {
     let name = id.name();
     let r = alone(&mut h, id, None);
     let shown = |h: &H| h.state().app.layout.panel(id).map(|b| b.shown);

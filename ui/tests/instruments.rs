@@ -1025,7 +1025,7 @@ fn the_gpus_grid_and_its_tiles_are_drawn_in_its_colour() {
   // a device of the test's own for the engines, as the window's is
   let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
   let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
-  let hooks = ghl_ui::app::Hooks { session: Some(Arc::new(move |s: &ghl::live::Session| s.attach_gpu(Some(ctx.clone())))) };
+  let hooks = ghl_ui::app::Hooks { session: Some(Arc::new(move |s: &ghl::live::Session| s.attach_gpu(Some(ctx.clone())))), gpu: None };
   let mut app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), engines: ghl::Config::default(), settings: settings(), hooks, ..Default::default() });
   // the GPU's kernels ready, then the run held on its plain kernel
   let ready = wait(&mut app, Duration::from_secs(120), |a, _| matches!(a.session.status().gpu, ghl::live::GpuState::Ready { .. } | ghl::live::GpuState::Failed(_)));

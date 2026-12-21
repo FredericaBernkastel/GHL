@@ -119,6 +119,20 @@ pub struct Params {
   /// thread asks nothing of the universe at every frame for it (a dense grid on the GPU answers the
   /// box from its last epoch while it is wanted, but its first ask after a while is a census)
   pub bbox: Option<ghl::Rect>,
+  /// the rectangle Selection shows: the one selected, or (`true`) the tile under the cursor; none,
+  /// the busiest tile plain cells hold (where Selection is open)
+  pub sel: Option<(ghl::Rect, bool)>,
+  /// Selection is open with no rectangle to show: it follows the busiest tile ([`TileFollow`])
+  ///
+  /// [`TileFollow`]: super::vis_eng::TileFollow
+  pub sel_follow: bool,
+  /// the cell under the cursor, where one is placed: the tile the engine's visuals ring
+  pub cursor: Option<(i64, i64)>,
+  /// Selection is open: the universe about the live cells is read for its locator
+  pub sel_open: bool,
+  /// the pixels across and down of the largest picture an open Events draws of the cells in view
+  /// (none: no picture)
+  pub events_room: (usize, usize),
 }
 
 /// One visual's data as they came with a frame.
@@ -175,6 +189,18 @@ pub struct Visuals {
   /// the threads beside the run that work out the visuals of the cells in view
   pub view_aside: Option<Arc<crate::work::Aside<ViewJob, ViewData>>>,
   pub lut_aside: Option<Arc<crate::work::Aside<LutJob, LutData>>>,
+  pub lanes_aside: Option<Arc<crate::work::Aside<super::vis_lanes::LanesJob, super::vis_lanes::LanesData>>>,
+  /// Lanes' window in flight and what it last asked, kept as the session's overlays are made
+  /// again (the view moved, the cursor did): a dispatch plays on from where it was
+  pub lanes_fetch: Arc<Mutex<super::vis_lanes::LanesFetch>>,
+  /// the generation of Lanes' dispatch a test's picture holds (none: as it plays)
+  pub lanes_at: Option<usize>,
+  /// the epochs' overlays' record, taken on the session's thread once an epoch (`vis_epoch`)
+  pub epoch_fetch: Arc<Mutex<super::vis_epoch::EpochFetch>>,
+  /// the record whose replay is shown, and the moment the interface first saw it (seq, seconds)
+  pub epoch_seen: Option<(u64, f64)>,
+  /// the dispatch a test's picture holds the replay at (`Some(None)`: the whole epoch)
+  pub epoch_at: Option<Option<usize>>,
   /// what wakes the frames' thread when one of them is done
   pub wake: crate::work::Wake,
   /// what copying the cells for them took on the session's thread, with the last frame
@@ -184,6 +210,34 @@ pub struct Visuals {
   pub lut_shared: Option<Arc<LutKept>>,
   /// the word followed where no cursor names one, picked on the session's thread
   pub lively: Arc<Mutex<Lively>>,
+  /// the run, a point a frame, kept whatever is open (`vis:run`), and as last handed to the
+  /// visuals that draw it
+  pub run: super::vis_eng::RunLog,
+  pub run_shared: Option<Arc<super::vis_eng::RunLog>>,
+  pub run_seen: u64,
+  /// Selection's rectangle along the run
+  pub sel_hist: super::vis_eng::SelHistory,
+  /// the locator the plain cells' data carry (its address), and when it came
+  pub locator_seen: (usize, f64),
+  /// the session as kept whatever is open (`vis:races`, and its status twenty times a second); the
+  /// newest race kept, as the session's thread reads it; the session (`App::epoch`) it is of; and
+  /// when the visuals were last handed it
+  pub session: super::vis_race::SesLog,
+  pub race_seen: Arc<std::sync::atomic::AtomicU64>,
+  pub race_frame: u64,
+  pub session_begun: u64,
+  pub session_at: f64,
+  /// the engines' rows as the Engines panel last drew them
+  pub engine_rows: Vec<super::vis_race::EngineRow>,
+  /// a session handed to Holder and Races as it is, in place of this one (a test's picture of the
+  /// session its drawing plays)
+  pub session_pin: Option<Arc<super::vis_race::SesData>>,
+  /// Film's strip: where the session's thread stands in it, and the run lengths kept
+  pub film_state: Arc<Mutex<super::vis_film::FilmState>>,
+  pub film: super::vis_film::Film,
+  /// Run lengths' timing on a copy of the universe, in flight or over, and as it was last drawn
+  pub lengths: Option<super::vis_lengths::Lengths>,
+  pub lengths_view: Option<Arc<super::vis_lengths::LengthsView>>,
 }
 
 /// How long the word followed may stand still before another is picked.
@@ -302,7 +356,8 @@ pub struct VisDraw {
   pub id: VisId,
   /// the panel, in points
   pub rect: egui::Rect,
-  /// its step of detail, 0 its one reading to 3 maximized
+  /// its step of detail, 0 its one reading to 3 maximized, or [`crate::vis::DRAWN`]: its first step
+  /// drawn as the main window's drawing has it
   pub step: usize,
   pub got: Option<Got>,
   /// the data of its second part, where it has one (`Fetch::also`)
@@ -320,6 +375,15 @@ pub enum Fetch {
   View,
   /// the entries of a lookup table the cells in view address
   Lut,
+  /// the tiles plain cells hold, each one's live cells, and the selection's cells
+  Cells,
+  /// the cells the next generation evaluates by events, and the cells in view
+  Events,
+  /// a tile's window of the GPU's grid, stepped beside the run through a dispatch lane by lane
+  Lanes,
+  /// the session as the app keeps it: its status a tenth of a second, its races (`vis_race`); made
+  /// on the frames' thread, of nothing the session's thread reads for it
+  Session,
 }
 
 impl Fetch {
@@ -329,6 +393,10 @@ impl Fetch {
       VisId::Word | VisId::GateRows | VisId::BitPlanes | VisId::Network | VisId::Paths => Some(Fetch::Word),
       VisId::Gate | VisId::WireShare => Some(Fetch::View),
       VisId::TableLoads => Some(Fetch::Word),
+      VisId::Strips | VisId::Tiles | VisId::Selection => Some(Fetch::Cells),
+      VisId::Events => Some(Fetch::Events),
+      VisId::Lanes => Some(Fetch::Lanes),
+      VisId::Holder | VisId::Races | VisId::Film | VisId::RunLengths => Some(Fetch::Session),
       _ => None,
     }
   }
@@ -346,6 +414,10 @@ impl Fetch {
       Fetch::Word => "vis:word",
       Fetch::View => "vis:view",
       Fetch::Lut => "vis:lut",
+      Fetch::Cells => "vis:cells",
+      Fetch::Events => "vis:events",
+      Fetch::Lanes => "vis:lanes",
+      Fetch::Session => "vis:session",
     }
   }
   pub fn of_layer(name: &str) -> Option<Fetch> {
@@ -353,6 +425,9 @@ impl Fetch {
       "vis:word" => Some(Fetch::Word),
       "vis:view" => Some(Fetch::View),
       "vis:lut" => Some(Fetch::Lut),
+      "vis:cells" => Some(Fetch::Cells),
+      "vis:events" => Some(Fetch::Events),
+      "vis:lanes" => Some(Fetch::Lanes),
       _ => None,
     }
   }
@@ -875,6 +950,8 @@ impl App {
       let params = self.visuals.params.clone();
       let name = f.layer();
       match f {
+        // (made on the frames' thread: `App::session_visuals`)
+        Fetch::Session => {}
         Fetch::Word => {
           let nets = self.visuals.nets.clone();
           let lively = self.visuals.lively.clone();
@@ -951,6 +1028,88 @@ impl App {
             Layer { name: name.into(), ..Default::default() }
           })))
         }
+        Fetch::Cells => {
+          // asked at a frame while the run moves (at most every `FETCH_EVERY`), and at once where
+          // what it is about moved: plain cells' tiles are the host's, read at the cut; the
+          // selection's cells come when whatever holds the state has them, at a later cut
+          type Key = (Option<(ghl::Rect, bool)>, Option<ghl::Rect>, bool, Option<(i64, i64)>, bool);
+          type Kept = Option<(Arc<super::vis_eng::Locator>, crate::work::Stamp)>;
+          let state = Mutex::new((None::<super::vis_eng::CellsRead>, None::<(u64, Key, crate::work::Stamp)>, None::<Arc<dyn Any + Send + Sync>>, super::vis_eng::TileFollow::default(), None as Kept));
+          v.push(Overlay::Custom(Arc::new(move |u, view| {
+            let p = params.lock().expect("lock poisoned").clone();
+            let (g, here): (u64, Key) = (u.generation(), (p.sel, p.bbox, p.sel_follow, p.cursor, p.sel_open));
+            // (the tiles whose live cells a frame counts are those nearest the view's middle)
+            let vr = view.rect();
+            let middle = (vr.x.saturating_add((vr.w / 2).min(i64::MAX as u64) as i64), vr.y.saturating_add((vr.h / 2).min(i64::MAX as u64) as i64));
+            let mut st = state.lock().expect("lock poisoned");
+            let (pending, asked, last, follow, kept) = &mut *st;
+            // (the locator read last is kept with the data: read again where it is due)
+            let mut fin = |r: super::vis_eng::CellsRead, kept: &mut Kept| {
+              let d = r.finish(kept.as_ref().map(|k| &*k.0));
+              if let Some(l) = &d.locator {
+                if kept.as_ref().is_none_or(|k| !Arc::ptr_eq(&k.0, l)) {
+                  *kept = Some((l.clone(), crate::work::Stamp::now()));
+                }
+              }
+              *last = Some(Arc::new(d) as Arc<dyn Any + Send + Sync>);
+            };
+            if let Some(r) = pending.take() {
+              if r.ready() || !p.running {
+                fin(r, kept);
+              } else {
+                *pending = Some(r);
+              }
+            }
+            if pending.is_none() && due(asked.as_ref().map(|(ag, ak, at)| (*ag != g, *ak != here, *at)), p.running) {
+              let locate = p.sel_open.then(|| {
+                let due = kept.as_ref().is_none_or(|(l, at)| l.generation != g && (!p.running || at.elapsed() >= super::vis_eng::LOCATOR_EVERY));
+                (kept.as_ref().map(|k| k.0.clone()), due)
+              });
+              let r = super::vis_eng::CellsRead::ask(u, p.bbox, p.sel, p.sel_follow.then_some(follow), p.cursor, locate, middle);
+              if p.running && !r.ready() {
+                *pending = Some(r);
+              } else {
+                fin(r, kept);
+              }
+              *asked = Some((g, here, crate::work::Stamp::now()));
+            }
+            Layer { name: name.into(), payload: last.clone(), ..Default::default() }
+          })))
+        }
+        Fetch::Events => {
+          // asked at a frame while the run moves (at most every `FETCH_EVERY`), and at once where
+          // the view moved or the picture asked for grew: the list is the engine's, at the cut
+          let palette = self.linear_palette();
+          let pattern = self.doc.name.clone();
+          type Key = (ghl::Rect, (usize, usize));
+          let state = Mutex::new((None::<(u64, Key, crate::work::Stamp)>, None::<Arc<dyn Any + Send + Sync>>));
+          v.push(Overlay::Custom(Arc::new(move |u, view| {
+            let p = params.lock().expect("lock poisoned").clone();
+            let r = p.area.unwrap_or_else(|| view.rect());
+            let (g, here): (u64, Key) = (u.generation(), (r, p.events_room));
+            let mut st = state.lock().expect("lock poisoned");
+            let (asked, last) = &mut *st;
+            if due(asked.as_ref().map(|(ag, ak, at)| (*ag != g, *ak != here, *at)), p.running) {
+              *last = Some(Arc::new(super::vis_eng::events_read(u, &pattern, r, p.events_room, &palette)) as Arc<dyn Any + Send + Sync>);
+              *asked = Some((g, here, crate::work::Stamp::now()));
+            }
+            Layer { name: name.into(), payload: last.clone(), ..Default::default() }
+          })))
+        }
+        Fetch::Lanes => {
+          // a window asked where the dispatch shown has played (or the cursor's tile, or the
+          // holder, changed), read at a later cut, stepped beside the run
+          let Some(aside) = self.visuals.lanes_aside.clone() else { continue };
+          let state = self.visuals.lanes_fetch.clone();
+          v.push(Overlay::Custom(Arc::new(move |u, view| {
+            let p = params.lock().expect("lock poisoned").clone();
+            let middle = view_rect(p.bbox, view).map(|r| (r.x + (r.w / 2) as i64, r.y + (r.h / 2) as i64));
+            if let Some(job) = state.lock().expect("lock poisoned").turn(u, p.cursor, middle, p.running) {
+              aside.give(job);
+            }
+            Layer { name: name.into(), payload: None, ..Default::default() }
+          })))
+        }
         Fetch::View => {
           let Some(aside) = self.visuals.view_aside.clone() else { continue };
           let lively = self.visuals.lively.clone();
@@ -993,6 +1152,15 @@ impl App {
     v
   }
 
+  /// Whether a visual plays what it was handed while the universe may stand (Lanes' dispatch, a
+  /// generation at a time, and its last generation's glow): the window is drawn again meanwhile.
+  pub(super) fn visuals_playing(&self) -> bool {
+    self.visuals.fetching.contains(&Fetch::Lanes)
+      && self.visuals.got.get(&Fetch::Lanes).is_some_and(|g| {
+        g.data.downcast_ref::<super::vis_lanes::LanesData>().is_some_and(|d| d.why.is_none() && self.now - g.at < (d.k as f64 + 1.0) / super::vis_lanes::LANES_RATE + self.levels().fall as f64)
+      })
+  }
+
   /// The fetches the open visuals need, after the board changed: the session is asked for the new
   /// list where it differs.
   pub(super) fn visuals_changed(&mut self) {
@@ -1008,6 +1176,10 @@ impl App {
       }
       if want.contains(&Fetch::Lut) && self.visuals.lut_aside.is_none() {
         self.visuals.lut_aside = Some(Arc::new(crate::work::Aside::new("visuals: a table's entries", self.visuals.wake.clone(), |job: LutJob| eval_lut(&job))));
+      }
+      if want.contains(&Fetch::Lanes) && self.visuals.lanes_aside.is_none() {
+        let leaf = super::vis_lanes::LeafCache::default();
+        self.visuals.lanes_aside = Some(Arc::new(crate::work::Aside::new("visuals: a workgroup's lanes", self.visuals.wake.clone(), move |job| super::vis_lanes::work(job, &leaf))));
       }
       self.visuals.fetching = want;
       self.visuals.got.retain(|f, _| self.visuals.fetching.contains(f));
@@ -1033,7 +1205,26 @@ impl App {
     let bbox = self.bbox.and_then(|(b, _)| b);
     // until a cursor is placed (a click on the cells, the cell cursor's keys), the busiest word
     let follow = self.under_cursor.is_none();
-    let want = Params { word, follow, up, gate, area, running, bbox };
+    // Selection's rectangle, where it is open: the one selected (`edit.select`), else the tile
+    // under the cursor
+    let sel_open = self.layout.panels.iter().any(|p| p.id == PanelId::Vis(VisId::Selection) && matches!(p.shown, Shown::Open | Shown::Max));
+    let sel = if sel_open {
+      self.selected.filter(|r| r.w > 0 && r.h > 0).map(|r| (r, false)).or_else(|| self.under_cursor.map(|((x, y), _)| (ghl::Rect::new(x.div_euclid(64) * 64, y.div_euclid(64) * 64, 64, 64), true)))
+    } else {
+      None
+    };
+    let sel_follow = sel_open && sel.is_none();
+    let cursor = self.under_cursor.map(|(c, _)| c);
+    // (the largest picture an open Events draws: a maximized one's)
+    let events_room = self
+      .layout
+      .panels
+      .iter()
+      .filter(|p| p.id == PanelId::Vis(VisId::Events) && matches!(p.shown, Shown::Open | Shown::Max))
+      .map(|p| super::vis_eng::EVENTS_ROOM[if p.shown == Shown::Max { 3 } else { p.step.min(3) }])
+      .max_by_key(|r| r.0 * r.1)
+      .unwrap_or((0, 0));
+    let want = Params { word, follow, up, gate, area, running, bbox, sel, sel_follow, cursor, sel_open, events_room };
     let changed = {
       let mut g = self.visuals.params.lock().expect("lock poisoned");
       let changed = *g != want;
@@ -1047,8 +1238,103 @@ impl App {
     }
   }
 
+  /// The session as Holder and Races draw it: its status noted twenty times a second, the races
+  /// that came with the frame kept, and where one of them is open, handed to it as often (the
+  /// session's status is read so often; time moves the pictures where nothing runs). A session
+  /// pinned (`Visuals::session_pin`) is handed as it is.
+  pub(super) fn session_visuals(&mut self, frame: &ghl::live::Frame) {
+    use super::vis_race::{SesData, SES_EVERY};
+    use std::sync::atomic::Ordering;
+    let now = self.now;
+    // another session (another pattern): what was kept is of the one before. (A rewind is not: the
+    // session's status is the wall's, and the universe's races go on being counted.)
+    if self.epoch != self.visuals.session_begun || self.visuals.session.began == 0.0 && self.visuals.session.points.is_empty() {
+      self.visuals.session_begun = self.epoch;
+      self.visuals.session.begin(self.started);
+      self.visuals.race_seen.store(0, Ordering::Relaxed);
+    }
+    if frame.seq != self.visuals.race_frame {
+      self.visuals.race_frame = frame.seq;
+      let layer = |name: &str| frame.layers.iter().find(|l| l.name == name).and_then(|l| l.payload.clone());
+      if let Some(recs) = layer(super::vis_race::RACE_LAYER).as_ref().and_then(|d| d.downcast_ref::<Vec<ghl::RaceRecord>>()) {
+        self.visuals.session.merge(recs, now, |r| r.at.elapsed().as_secs_f64());
+        self.visuals.race_seen.store(self.visuals.session.last_seq, Ordering::Relaxed);
+      }
+    }
+    // Run lengths' timing: stopped once its visual is gone from the board
+    self.lengths_closed();
+    // Film's strip: what the session's thread kept since the last tick
+    let st = self.session.status();
+    let state = self.visuals.film_state.clone();
+    self.visuals.film.take(&state, now, &st);
+    if let Some(d) = self.visuals.session_pin.clone() {
+      let rows = super::vis_race::engine_rows(&d.log, &d.circuit, &d.gpu);
+      if rows != self.visuals.engine_rows {
+        self.visuals.engine_rows = rows;
+        self.chrome_dirty = true;
+      }
+      let same = self.visuals.got.get(&Fetch::Session).is_some_and(|g| std::ptr::eq(Arc::as_ptr(&g.data) as *const u8, Arc::as_ptr(&d) as *const u8));
+      if self.visuals.fetching.contains(&Fetch::Session) && !same {
+        let generation = d.now_point().map_or(0, |p| p.generation);
+        self.visuals.got.insert(Fetch::Session, Got { data: d, before: None, generation, at: now, took: self.visuals.pin.unwrap_or(0.0), derived: None, aside: None, every: None });
+      }
+      return;
+    }
+    self.visuals.session.note(&st, now);
+    // the Engines panel's rows: the chrome drawn again where one of them says something new
+    if matches!(self.settings.board.panel(crate::board::PanelId::Engines).shown, crate::board::Shown::Open | crate::board::Shown::Max | crate::board::Shown::Undocked) {
+      let rows = super::vis_race::engine_rows(&self.visuals.session, &self.dial_circuit(&st), &st.gpu);
+      if rows != self.visuals.engine_rows {
+        self.visuals.engine_rows = rows;
+        self.chrome_dirty = true;
+      }
+    }
+    if !self.visuals.fetching.contains(&Fetch::Session) || self.visuals.frozen {
+      return;
+    }
+    let due = self.visuals.got.get(&Fetch::Session).is_none_or(|_| now - self.visuals.session_at >= SES_EVERY - 1e-9 || now < self.visuals.session_at);
+    if !due {
+      return;
+    }
+    let t = crate::work::Stamp::now();
+    let lengths = self.lengths_view();
+    let data = SesData {
+      now,
+      lengths,
+      film: Arc::new(self.visuals.film.clone()),
+      log: Arc::new(self.visuals.session.clone()),
+      circuit: self.dial_circuit(&st),
+      gpu: st.gpu.clone(),
+      not_held: st.races.not_held,
+    };
+    let took = self.visuals.pin.unwrap_or(t.elapsed().as_secs_f64());
+    self.visuals.session_at = now;
+    let prev = self.visuals.got.remove(&Fetch::Session);
+    self.visuals.got.insert(
+      Fetch::Session,
+      Got { data: Arc::new(data), before: prev.map(|g| g.data), generation: st.generation, at: now, took, derived: None, aside: None, every: None },
+    );
+  }
+
   /// The visuals' data that came with `frame`, kept unless the visuals are held still.
   pub(super) fn take_visuals(&mut self, frame: &ghl::live::Frame) {
+    // the run's point of this frame, kept whether or not the visuals are held still: it is the
+    // run's, not theirs
+    if frame.seq != self.visuals.run_seen {
+      self.visuals.run_seen = frame.seq;
+      if let Some(p) = frame.layers.iter().find(|l| l.name == super::vis_eng::RUN_LAYER).and_then(|l| l.payload.as_ref()).and_then(|d| d.downcast_ref::<super::vis_eng::RunPoint>()) {
+        let mut p = *p;
+        p.at = self.now;
+        // (a test's picture holds plain cells' own time, measured a few times a second, as it
+        // holds what the fetches took: its pin's time a generation)
+        if let Some(pin) = self.visuals.pin {
+          let g = p.generation;
+          p.plain = p.plain.map(|t| ghl::EngineTime { generations: g, cell_updates: t.cell_updates, wall: std::time::Duration::from_secs_f64(pin * g as f64) });
+        }
+        self.visuals.run.note(p);
+        self.visuals.run_shared = None;
+      }
+    }
     if self.visuals.frozen {
       return;
     }
@@ -1071,6 +1357,7 @@ impl App {
     let ready: Vec<(Fetch, Arc<dyn Any + Send + Sync>)> = [
       (Fetch::View, self.visuals.view_aside.as_ref().and_then(|a| a.latest()).map(|d| d as Arc<dyn Any + Send + Sync>)),
       (Fetch::Lut, self.visuals.lut_aside.as_ref().and_then(|a| a.latest()).map(|d| d as Arc<dyn Any + Send + Sync>)),
+      (Fetch::Lanes, self.visuals.lanes_aside.as_ref().and_then(|a| a.latest()).map(|d| d as Arc<dyn Any + Send + Sync>)),
     ]
     .into_iter()
     .filter(|(f, _)| self.visuals.fetching.contains(f))
@@ -1084,10 +1371,33 @@ impl App {
 
   /// A visual's data taken: new data replace the old, which are kept as the generation before.
   fn take(&mut self, id: Fetch, data: Arc<dyn Any + Send + Sync>, took: f64, frame_generation: u64) {
+    // (a test's picture holds what the events' list took, as it holds what the fetches took; and
+    // Lanes' dispatch at a generation)
+    let data = match (self.visuals.pin, data.downcast_ref::<super::vis_eng::EventsData>()) {
+      (Some(p), Some(d)) => Arc::new(super::vis_eng::EventsData { took: p / 10.0, ..d.clone() }) as Arc<dyn Any + Send + Sync>,
+      _ => data,
+    };
+    let data = match (self.visuals.lanes_at, data.downcast_ref::<super::vis_lanes::LanesData>()) {
+      (Some(gi), Some(d)) if d.frames.len() > gi + 1 => Arc::new(d.played_to(gi)) as Arc<dyn Any + Send + Sync>,
+      _ => data,
+    };
     {
       // data worked out beside the run are of their own generation, and come when they are ready
-      let aside = data.downcast_ref::<ViewData>().map(|d| (d.generation, d.took)).or_else(|| data.downcast_ref::<LutData>().map(|d| (d.generation, d.took)));
-      let generation = aside.map(|a| a.0).or_else(|| data.downcast_ref::<WordData>().map(|d| d.generation)).unwrap_or(frame_generation);
+      let aside = data
+        .downcast_ref::<ViewData>()
+        .map(|d| (d.generation, d.took))
+        .or_else(|| data.downcast_ref::<LutData>().map(|d| (d.generation, d.took)))
+        .or_else(|| data.downcast_ref::<super::vis_lanes::LanesData>().map(|d| (d.generation, d.took)));
+      // (a window of Lanes read anew, of the same generation or not, plays from its first)
+      let replay = data.downcast_ref::<super::vis_lanes::LanesData>().is_some_and(|d| {
+        self.visuals.got.get(&id).and_then(|g| g.data.downcast_ref::<super::vis_lanes::LanesData>()).is_none_or(|o| o.seq != d.seq)
+      });
+      let generation = aside
+        .map(|a| a.0)
+        .or_else(|| data.downcast_ref::<WordData>().map(|d| d.generation))
+        .or_else(|| data.downcast_ref::<super::vis_eng::CellsData>().map(|d| d.generation))
+        .or_else(|| data.downcast_ref::<super::vis_eng::EventsData>().map(|d| d.generation))
+        .unwrap_or(frame_generation);
       let aside_took = aside.map(|a| self.visuals.pin.unwrap_or(a.1));
       if let Some(g) = self.visuals.got.get_mut(&id) {
         if Arc::ptr_eq(&g.data, &data) {
@@ -1114,7 +1424,7 @@ impl App {
       match self.visuals.got.get_mut(&id) {
         // a frame of the same generation again (the view moved, the cursor did): the data are
         // new, and what they are weighed against is still the generation before
-        Some(g) if g.generation == generation => {
+        Some(g) if g.generation == generation && !replay => {
           g.data = data;
           g.took = took;
           g.aside = aside_took;
@@ -1170,6 +1480,28 @@ impl App {
             let shared = self.visuals.lut_shared.get_or_insert_with(|| Arc::new(self.visuals.lut_kept.clone()));
             g.derived = Some(shared.clone());
           }
+        }
+      }
+      // the run, as it stands, and Selection's rectangle along it, with the plain cells' data
+      if id == Fetch::Cells {
+        if let Some(g) = self.visuals.got.get_mut(&id) {
+          if let Some(d) = g.data.downcast_ref::<super::vis_eng::CellsData>() {
+            self.visuals.sel_hist.note(d);
+            // (a locator read anew: what changed in it glows from now)
+            let l = d.locator.as_ref().map_or(0, |l| Arc::as_ptr(l) as usize);
+            if self.visuals.locator_seen.0 != l {
+              self.visuals.locator_seen = (l, self.now);
+            }
+          }
+          let run = self.visuals.run_shared.get_or_insert_with(|| Arc::new(self.visuals.run.clone())).clone();
+          g.derived = Some(Arc::new(super::vis_eng::CellsKept { run, sel: Arc::new(self.visuals.sel_hist.clone()), locator_at: self.visuals.locator_seen.1 }));
+        }
+      }
+      // the run, as it stands, with the events' data: the cells they evaluated along it
+      if id == Fetch::Events {
+        if let Some(g) = self.visuals.got.get_mut(&id) {
+          let run = self.visuals.run_shared.get_or_insert_with(|| Arc::new(self.visuals.run.clone())).clone();
+          g.derived = Some(run as Arc<dyn Any + Send + Sync>);
         }
       }
       // the network's bands weighed with every generation (`net::Ages`); the kernel's paths noted
@@ -1250,7 +1582,7 @@ impl App {
         PanelId::Vis(id) => Some(VisDraw {
           id,
           rect: p.rect,
-          step: p.step,
+          step: crate::vis::shown_step(id, p.step, p.rect.size()),
           got: Fetch::of(id).and_then(|f| self.visuals.got.get(&f)).cloned(),
           also: Fetch::also(id).and_then(|f| self.visuals.got.get(&f)).cloned(),
           frozen: self.visuals.frozen,

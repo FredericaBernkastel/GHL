@@ -969,6 +969,8 @@ struct VisKept {
   made: f64,
   settled: bool,
   marks: Vec<super::vis::VQuad>,
+  /// how many of its marks, the first, lie under its vector marks (a chart's grid: `Pen::under`)
+  under: u32,
   /// its foot, and what that was made of
   foot_key: FootKey,
   foot: Vec<super::vis::VQuad>,
@@ -1184,6 +1186,8 @@ pub struct Resources {
   /// each visual's quads among them: its body's, and its foot's (the feet after every body)
   vis_ranges: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
   vis_feet: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
+  /// how many of each visual's body's quads, its first, are drawn under its vector marks
+  vis_under: HashMap<crate::vis::VisId, u32>,
   /// the visuals' quads of the last frame: kept for their room, as a frame's tens of thousands of
   /// quads in fresh vectors cost their pages' first touches every frame (a visual's own are kept
   /// with it, [`VisKept`])
@@ -1563,6 +1567,7 @@ impl Resources {
       vis_quads,
       vis_ranges: HashMap::new(),
       vis_feet: HashMap::new(),
+      vis_under: HashMap::new(),
       vis_q: Vec::new(),
       vis_kept: HashMap::new(),
       net,
@@ -1711,6 +1716,7 @@ impl Resources {
     if live.visuals.is_empty() {
       self.vis_ranges.clear();
       self.vis_feet.clear();
+      self.vis_under.clear();
       self.vis_kept.clear();
       return times;
     }
@@ -1748,7 +1754,7 @@ impl Resources {
         times.push((d.id, clock() - t0));
         continue;
       }
-      let mut k = self.vis_kept.remove(&d.id).unwrap_or_else(|| VisKept { key: key.clone(), made: now, settled, marks: Vec::new(), foot_key: foot_key.clone(), foot: Vec::new() });
+      let mut k = self.vis_kept.remove(&d.id).unwrap_or_else(|| VisKept { key: key.clone(), made: now, settled, marks: Vec::new(), under: 0, foot_key: foot_key.clone(), foot: Vec::new() });
       if !body_kept {
         bodies = true;
         let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
@@ -1757,7 +1763,17 @@ impl Resources {
         pen.q.clear();
         pen.maps_have = &have;
         super::vis::draw_body(&mut pen, d);
-        let (marks, nr, maps) = (pen.q, pen.net, pen.maps);
+        // (the marks under its vector marks first: they are drawn before them)
+        let under = pen.under.len() as u32;
+        let marks = if under == 0 {
+          pen.q
+        } else {
+          let mut m = std::mem::take(&mut pen.under);
+          m.extend_from_slice(&pen.q);
+          m
+        };
+        let (nr, maps) = (pen.net, pen.maps);
+        k.under = under;
         self.vis_maps(device, queue, d.id, maps);
         // a network: its mesh made where it is new, its styles with the body
         match nr {
@@ -1796,11 +1812,13 @@ impl Resources {
     if from == 0 {
       q.clear();
       self.vis_ranges.clear();
+      self.vis_under.clear();
       for id in &ids {
         let Some(k) = self.vis_kept.get(id) else { continue };
         let start = q.len() as u32;
         q.extend_from_slice(&k.marks);
         self.vis_ranges.insert(*id, start..q.len() as u32);
+        self.vis_under.insert(*id, k.under);
       }
     }
     let tail = q.len();
@@ -2994,7 +3012,20 @@ impl CallbackTrait for VisCallback {
     let Some(r) = res.get::<Resources>() else { return };
     let vp = info.screen_size_px;
     pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
-    // the network under the visual's other marks
+    let group = r.maps.get(&self.vis).and_then(|m| m.group.as_ref()).or(r.vis_group.as_ref());
+    let body = r.vis_ranges.get(&self.vis).cloned().unwrap_or(0..0);
+    // the marks that lie under its vector marks (a chart's grid), then those (the network, the
+    // curves), then the rest of its body and its foot
+    let under = r.vis_under.get(&self.vis).copied().unwrap_or(0).min(body.len() as u32);
+    let quads = |pass: &mut wgpu::RenderPass<'static>, range: std::ops::Range<u32>| {
+      if let (Some(group), false) = (group, range.is_empty()) {
+        pass.set_pipeline(&r.vis);
+        pass.set_bind_group(0, group, &[]);
+        pass.set_vertex_buffer(0, r.vis_quads.slice(..));
+        pass.draw(0..6, range);
+      }
+    };
+    quads(pass, body.start..body.start + under);
     if let Some(m) = r.nets.get(&self.vis) {
       pass.set_pipeline(&r.net);
       pass.set_bind_group(0, &m.group, &[]);
@@ -3002,18 +3033,9 @@ impl CallbackTrait for VisCallback {
       pass.set_index_buffer(m.idx.slice(..), wgpu::IndexFormat::Uint32);
       pass.draw_indexed(0..m.n, 0, 0..1);
     }
-    let group = r.maps.get(&self.vis).and_then(|m| m.group.as_ref()).or(r.vis_group.as_ref());
-    let Some(group) = group else { return };
-    let ranges = [r.vis_ranges.get(&self.vis), r.vis_feet.get(&self.vis)];
-    if ranges.iter().all(|x| x.is_none_or(|x| x.is_empty())) {
-      return;
-    }
-    pass.set_pipeline(&r.vis);
-    pass.set_bind_group(0, group, &[]);
-    pass.set_vertex_buffer(0, r.vis_quads.slice(..));
-    // its body, then its foot
-    for range in ranges.into_iter().flatten().filter(|x| !x.is_empty()) {
-      pass.draw(0..6, range.clone());
+    quads(pass, body.start + under..body.end);
+    if let Some(foot) = r.vis_feet.get(&self.vis) {
+      quads(pass, foot.clone());
     }
   }
 }

@@ -709,14 +709,14 @@ const tileOfCell = (env, cx, cy, tw) => [((cx - env.C.origin[0]) / env.TW - REG.
       spot(edge[0], w + 6, Math.max(2, env.gi * z)); spot(edge[1], w + 6, Math.min(h - 2, (env.WH - env.gi) * z));
     } };
   };
-  const legend = () => keys(key(`--sw:${C.gpu}`, 'a lane that ran'), key('--sw:rgba(108,141,224,.3)', 'skipped: its nine words are empty'), key('--sw:rgba(108,141,224,.08)', 'outside the band'), key('--sw:var(--c-accent)', 'the tile', 'is-ring'));
+  const legend = () => keys(key(`--sw:${C.gpu}`, 'a lane that ran'), key('--sw:rgba(108,141,224,.3)', 'skipped: its five words are empty'), key('--sw:rgba(108,141,224,.08)', 'outside the band'), key('--sw:var(--c-accent)', 'the tile', 'is-ring'));
   const TERM = [['Workgroup', 'The GPU\'s unit of work for one tile: it loads the tile with the cells around it, steps them 16 generations on its own, and writes the tile back.'],
     ['Window', 'What a workgroup loads: the 64 × 48 tile, 32 cells more at the left and right and 16 above and below. Sixteen generations of the tile depend on nothing outside it.'],
     ['Lane', 'One word of 32 cells of one row of the window: 4 across, 80 down. A lane is one thread\'s work in a generation.'],
     ['Band', 'The rows a generation still has to step: one fewer above and below with every generation, since the rows at the edge no longer reach the tile.'],
-    ['Skipped', 'A lane whose own word and the eight words around it are empty: it stays empty, and the thread does nothing.']];
+    ['Skipped', 'A lane whose own word and the four words around it are empty: it stays empty, and the thread does nothing.']];
   const gen = env => env.gi ? `generation ${N(env.g)} · ${env.gi} of ${env.K}` : `generation ${N(env.g)} · as loaded`;
-  const cost = () => 'a generation a frame · computed for the visual';
+  const cost = () => '6 generations a second · computed for the visual';
   const inBand = env => env.gi ? (env.WH - 2 * env.gi) * env.nw : 0;
   V.def('viseng.lanes', {
     packs: ['a', 'c'], fps: 6, env: async () => V.noted(await V.envC(true), keep), gen, cost,
@@ -744,18 +744,18 @@ const tileOfCell = (env, cx, cy, tw) => [((cx - env.C.origin[0]) / env.TW - REG.
       },
       4(body, env) {
         const p = picture(env, 10, 24), Cj = env.C, T = Cj.lanes_tile;
-        const kv = V.kv(['The workgroup', ['tile', 'its tile, in the GPU\'s grid', `${T[0]}, ${T[1]}`], ['win', 'its window', `${env.WW} × ${env.WH} cells`], ['lanes', 'lanes', `${env.nw} × ${env.WH}`], ['d', 'dispatch'],
+        const kv = V.kv(['The workgroup', ['tile', 'its tile, in the GPU\'s grid', `${T[0]}, ${T[1]}`], ['win', 'its window', `${env.WW} × ${env.WH} cells`], ['lanes', 'lanes', `${env.nw} × ${env.WH}`], ['d', 'stepped in the last epoch'],
           'This generation', ['g', 'generation'], ['band', 'rows in the band'], ['ran', 'lanes that ran'], ['skip', 'lanes skipped'], 'The dispatch so far', ['sum', 'lanes that ran'], ['sk', 'lanes skipped'], ['all', 'had none been skipped'], ['ok', 'the tile it writes back']]);
         const t = V.table(['generation', 'rows in the band', 'ran', 'skipped'], 'v-num', env.K);
         const L = V.wide(body, [kv, block('The generations of this dispatch', t)], [], [V.terms(TERM.concat([GPU_TERMS.dispatch])),
-          readFrom('Computed for the visual on the host, with the rule\'s own network: 16 generations of the window of one tile, as the GPU\'s workgroup steps them. The page checks the tile it ends with against the grid\'s.')]);
+          readFrom('Computed for the visual on the host, with the rule\'s own network (', V.file('Network::eval64'), '), as the GPU\'s workgroup steps it: the window of one tile of the GPU\'s grid (', V.file('Universe::gpu_epoch'), '), read from the universe (', V.file('Universe::read_later'), '), through the generations of one dispatch, a band of rows a generation and the lanes the kernel skips. The tile it ends with is checked against the host\'s own kernel on the same window (', V.file('cpu::Leaf'), ').')]);
         L.M.append(p.e, legend());
         return () => {
           p.set(); const v = note(env);
-          kv.put.d(`${env.d + 1} of ${env.loop}`); kv.put.g(env.gi ? `${N(env.g)}: ${env.gi} of ${env.K}` : `${N(env.g)}: loaded`); kv.put.band(env.gi ? `${env.WH - 2 * env.gi} of ${env.WH}` : '–');
+          kv.put.d(`${Cj.dispatches.filter(x => x.stepped.includes(T[1] * Cj.ntx + T[0])).length} of ${Cj.dispatches.length}`); kv.put.g(env.gi ? `${N(env.g)}: ${env.gi} of ${env.K}` : `${N(env.g)}: loaded`); kv.put.band(env.gi ? `${env.WH - 2 * env.gi} of ${env.WH}` : '–');
           kv.put.ran(env.gi ? `${env.ran} of ${inBand(env)}` : '–'); kv.put.skip(env.gi ? env.skipped : '–'); kv.put.sum(N(env.totals.ran)); kv.put.sk(N(env.totals.skipped));
           let all = 0; for (let k = 1; k <= env.gi; k++) all += (env.WH - 2 * k) * env.nw; kv.put.all(N(all));
-          kv.put.ok(env.tileOk ? 'is the grid\'s' : 'after generation 16');
+          kv.put.ok(env.gi === env.K ? 'is the host\'s' : 'after generation 16');
           t.fill(v.map((a, k) => ({ on: k === env.gi - 1, cells: [N(env.g0 + k + 1), env.WH - 2 * (k + 1), a[0], a[1]] })));
         };
       },

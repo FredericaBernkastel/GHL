@@ -246,6 +246,10 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
   for &id in order.iter().rev() {
     let p = board.panel(id);
     let mut shown = p.shown;
+    // a visual drawn over the cells has no panel: the board keeps its place, the layout none
+    if !id.has_panel() {
+      shown = Shown::Closed;
+    }
     if small && id != PanelId::Readout && Some(id) != small_open && shown != Shown::Undocked {
       shown = Shown::Closed;
     }

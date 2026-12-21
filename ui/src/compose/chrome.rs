@@ -187,6 +187,11 @@ fn faces(ui: &Ui) -> Vec<Face> {
   FACES.iter().map(|&f| face(ui, font_of(f))).collect()
 }
 
+/// The font of the face at place `i` of a build's faces ([`Out::faces`]).
+pub fn face_font(i: usize) -> Option<egui::FontId> {
+  FACES.get(i).map(|&f| font_of(f))
+}
+
 /// A slot as a build placed it. A number that changes by itself is written in a monospace face,
 /// at the right of its slot where it grows and shrinks (a rate, a count), so that none of its
 /// digits moves; the generation, which only grows, from the left.
@@ -227,7 +232,7 @@ pub struct Chrome {
 /// What the visuals and the rulers write: the letters, the figures and the signs of their words
 /// (Rajdhani has no spinner's quarter circles, which the chrome's numbers' faces draw from
 /// Cascadia Mono).
-const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−";
+const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−—≈";
 
 /// What the generation's own face writes: a number, the end of the count, and what stands for a
 /// sign it lacks (a glyph of 100 points is not made for every letter).
@@ -248,24 +253,32 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
   } else {
     CHARSET
   };
-  let g = ui.painter().layout_no_wrap(charset.into(), font.clone(), Color32::WHITE);
-  let mut f = Face { height: g.size().y, size: font.size, ..Default::default() };
-  if let Some(row) = g.rows.first() {
+  // a letter a row, each at the start of its row: every glyph's image is the one egui makes at a
+  // whole pixel. (egui keeps a glyph's image in four bins of a pixel's fraction; laid out in one
+  // line, each letter's image was the one for the fraction its place in that line had, and the
+  // renderer, which sets glyphs on whole pixels, drew it moved by as much, up to three quarters
+  // of a pixel: "visu al", "b and".) A letter alone has its own advance, no neighbour's kerning
+  let rows = charset.chars().map(String::from).collect::<Vec<_>>().join("\n");
+  let g = ui.painter().layout_no_wrap(rows, font.clone(), Color32::WHITE);
+  let mut f = Face { height: g.rows.first().map_or(0.0, |r| r.row.size.y), size: font.size, ..Default::default() };
+  for (k, row) in g.rows.iter().enumerate() {
     for gl in &row.row.glyphs {
-      f.baseline = row.pos.y + gl.pos.y;
-      f.ascent = gl.font_ascent;
-      f.font_height = gl.font_height;
+      // (a line's metrics are the font's, the same for every letter in it)
+      if k == 0 {
+        f.baseline = row.pos.y + gl.pos.y;
+        f.ascent = gl.font_ascent;
+        f.font_height = gl.font_height;
+      }
       f.glyphs.push(Glyph { chr: gl.chr, uv_min: gl.uv_rect.min, uv_max: gl.uv_rect.max, offset: gl.uv_rect.offset, advance: gl.advance_width });
     }
   }
   let mut f = f.indexed();
   if vis {
     // every pair of the visuals' letters once, in one line, a space after each pair. The shaper
-    // kerns by the advance of a pair's first: what that is past the letter's own advance (its
-    // advance before a space, as the charset's line runs letters into each other) is the pair's
-    // kerning. Where egui puts the second is a whole pixel, not the kerning: read as kerning, its
-    // rounding moved each digit by up to a point by its neighbours, and a number shifted as it
-    // changed
+    // kerns by the advance of a pair's first: what that is past the letter's own advance is the
+    // pair's kerning. Where egui puts the second is a whole pixel, not the kerning: read as
+    // kerning, its rounding moved each digit by up to a point by its neighbours, and a number
+    // shifted as it changed
     let chars: Vec<char> = VIS_CHARSET.chars().filter(|c| !c.is_whitespace()).collect();
     let mut pairs = String::with_capacity(chars.len() * chars.len() * 2);
     for &a in &chars {
@@ -279,14 +292,15 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
     if let Some(row) = g.rows.first() {
       let gl = &row.row.glyphs;
       let triples = || (0..gl.len().saturating_sub(1)).step_by(3).map(|k| (&gl[k], &gl[k + 1]));
-      for (_, b) in triples() {
-        if let Some(j) = f.slot(b.chr) {
-          f.glyphs[j].advance = b.advance_width;
-        }
-      }
       let n = f.glyphs.len();
       for (a, b) in triples() {
         let (Some(i), Some(j)) = (f.slot(a.chr), f.slot(b.chr)) else { continue };
+        // (a pair the shaper set as one glyph, a ligature such as fi: its first carries both
+        // letters' advances and its second none. The renderer sets letters one by one: read as
+        // kerning, it put a letter's width of space between the two)
+        if b.advance_width.abs() < 0.01 && f.glyphs[j].advance > 0.01 {
+          continue;
+        }
         let kern = a.advance_width - f.glyphs[i].advance;
         if kern.abs() > 0.01 {
           f.kern.resize(n * n, 0.0);
@@ -378,6 +392,9 @@ impl Chrome {
     }
     // a visual maximized covers the board: the panels under it are not drawn
     let max_vis = scene.layout.panels.iter().any(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_)));
+    if !max_vis {
+      b.sel_lead();
+    }
     // from back to front: the panel handled last is drawn over the others and takes the pointer
     // where they overlap
     let mut layers = Vec::new();
@@ -1145,7 +1162,17 @@ impl Build<'_> {
       whole.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Pane, true, name));
       // moved by its head, or anywhere where it has none; a maximized panel is the window, and
       // is not moved
-      let head = if p.id.has_head() { Rect::from_min_size(rect.min, vec2(rect.width(), HEAD)) } else { rect };
+      let above = match p.id {
+        PanelId::Vis(v) => crate::vis::above(v, p.step, rect.size()),
+        _ => 0.0,
+      };
+      let head = if above > 0.0 {
+        Rect::from_min_max(pos2(rect.min.x, rect.min.y - above), pos2(rect.max.x, rect.min.y))
+      } else if p.id.has_head() {
+        Rect::from_min_size(rect.min, vec2(rect.width(), HEAD))
+      } else {
+        rect
+      };
       let sense = if p.shown == Shown::Max { Sense::click() } else { Sense::click_and_drag() };
       let grip = ui.interact(head, Id::unique(("grip", p.id)), sense);
       grip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TitleBar, p.shown != Shown::Max, format!("Move {name}")));
@@ -1178,7 +1205,13 @@ impl Build<'_> {
   fn content(&mut self, ui: &mut Ui, p: &PanelBox) {
     let area = p.rect;
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(ELayout::top_down(Align::Min)));
-    cui.set_clip_rect(area);
+    // (a visual drawn on no plate draws its head over its top edge and its key under its foot)
+    let above = match p.id {
+      PanelId::Vis(v) => crate::vis::above(v, p.step, p.rect.size()),
+      _ => 0.0,
+    };
+    let clip = if above > 0.0 { Rect::from_min_max(pos2(area.min.x, area.min.y - above), pos2(area.max.x, area.max.y + crate::vis::BELOW)) } else { area };
+    cui.set_clip_rect(clip);
     match p.id {
       PanelId::Readout => self.readout(&mut cui, p.rect, p.step),
       PanelId::Dial => self.dial(&mut cui, p.rect, p.step),
@@ -1188,7 +1221,7 @@ impl Build<'_> {
       PanelId::Probe => self.probe_panel(&mut cui, p.rect, p.step),
       PanelId::Console => self.console(&mut cui, p.rect, p.step),
       PanelId::Log => self.log_panel(&mut cui, p.rect, p.step),
-      PanelId::Vis(v) => self.vis_panel(&mut cui, p.rect, p.step, v),
+      PanelId::Vis(v) => self.vis_panel(&mut cui, p.rect, crate::vis::shown_step(v, p.step, p.rect.size()), v),
     }
   }
 
@@ -1381,6 +1414,10 @@ impl Build<'_> {
   /// a row cut; where the height is left after them all, the generations a second of the last
   /// minute as a chart.
   fn engines_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
+    if step == 0 {
+      self.engine_rows(ui, rect);
+      return;
+    }
     crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
     let inner = Self::inside(rect);
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
@@ -1431,6 +1468,37 @@ impl Build<'_> {
       if room.height() >= 96.0 {
         self.rates_chart(&cui, room);
       }
+    }
+  }
+
+  /// The engines at the Engines panel's smallest (`viseng.holder`), as the main window's drawing
+  /// has them: on no plate, a tag head, and a row a family of engines (`.k-row.k-eng`: 28 high, two
+  /// apart, eight under the head): a bar of three in its colour four in from the row's top and
+  /// bottom, its name in the numbers' face at the label's size in its colour fourteen in, and what
+  /// it did twelve after it in the body's face in the second ink, cut short with an ellipsis.
+  fn engine_rows(&mut self, ui: &mut Ui, rect: Rect) {
+    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(ELayout::top_down(Align::Min)));
+    self.tag_head(&mut cui, "cpu", "Engines");
+    let p = cui.painter().clone();
+    let name_font = egui::FontId::new(theme::size("--k-t-label"), theme::numbers());
+    let body = theme::kit_font("--k-t-body");
+    let mut y = rect.min.y + 26.0;
+    for r in &self.scene.engine_rows {
+      if y + 28.0 > rect.max.y + 0.5 {
+        break;
+      }
+      let c = Ink::eng(r.family.colour());
+      p.rect_filled(Rect::from_min_size(pos2(rect.min.x, y + 4.0), vec2(3.0, 20.0)), 0.0, c);
+      let mid = y + 14.0;
+      let g = p.layout_job(egui::text::LayoutJob::simple_singleline(r.family.name().to_string(), name_font.clone(), c));
+      let nx = rect.min.x + 14.0;
+      let wx = nx + g.size().x + 12.0;
+      p.galley(pos2(nx, css_top(&g, mid, theme::size("--k-t-label"))), g, c);
+      let mut j = theme::job(&r.words, body.clone(), Ink::ink2());
+      j.wrap = egui::text::TextWrapping { max_width: (rect.max.x - 14.0 - wx).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+      let gw = p.layout_job(j);
+      p.galley(pos2(wx, css_top(&gw, mid, theme::size("--k-t-body") * 1.2)), gw, Ink::ink2());
+      y += 30.0;
     }
   }
 
@@ -1717,6 +1785,23 @@ impl Build<'_> {
     }
   }
 
+  /// The height the legend's rows take at `inner` points wide ([`Build::legend_rows`]).
+  fn legend_height(&self, c: &crate::app::scene::ConsoleScene, inner: f32) -> f32 {
+    let measure = egui::Painter::new(self.ctx.clone(), egui::LayerId::background(), Rect::EVERYTHING);
+    let gap = self.ctx.global_style().spacing.item_spacing.y;
+    let slot = self.out.faces[FaceId::Cap as usize].height * 2.0;
+    6.0 + c
+      .legend
+      .iter()
+      .map(|(_, name, key)| {
+        let name_h = measure.layout_job(theme::job(name, theme::cap(), Ink::ink())).size().y.max(10.0);
+        let mut job = theme::job(key, theme::cap(), Ink::ink3());
+        job.wrap.max_width = inner;
+        name_h + measure.layout_job(job).size().y + slot + 3.0 * gap
+      })
+      .sum::<f32>()
+  }
+
   /// The legend beside the console where the console is not large enough to hold it (O L): a
   /// float plate over its upper edge.
   fn legend_plate(&mut self) {
@@ -1726,8 +1811,11 @@ impl Build<'_> {
       return;
     }
     let Some(p) = s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open)) else { return };
-    let h = c.legend.len() as f32 * 58.0 + 24.0;
-    let r = Rect::from_min_size(pos2(p.rect.min.x, p.rect.min.y - h - 6.0), vec2(p.rect.width().max(296.0), h));
+    // as tall as its rows hold: each overlay's name, what its marks stand for wrapped to the
+    // plate's width, and the engine's two lines
+    let w = p.rect.width().max(296.0);
+    let h = self.legend_height(&c, w - 28.0) + 20.0;
+    let r = Rect::from_min_size(pos2(p.rect.min.x, p.rect.min.y - h - 6.0), vec2(w, h));
     let ctx = self.ctx.clone();
     self.area("legend", r.min, Order::Middle).show(&ctx, |ui| {
       ui.set_min_size(r.size());
@@ -1842,6 +1930,20 @@ impl Build<'_> {
   /// with its bar, its head (at its smallest a tag with a lamp of 16, else the kit's head with a
   /// lamp of 24), and the rest drawn by the renderer (`compose::vis`): its body, its foot.
   fn vis_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize, v: crate::vis::VisId) {
+    // drawn on no plate (Selection, as the main window's drawing has it): its head a caption over
+    // its top edge, its icon of 16 in the caption's ink at the miniature's left (the renderer
+    // writes its words)
+    if let (crate::vis::DRAWN, Some(dr)) = (step, v.drawn()) {
+      if !dr.plate {
+        let left = self.scene.sel_lead.map_or_else(|| crate::compose::vis::sel::drawn_target(rect, 64, 64).min.x, |l| l.picture.min.x);
+        if let Some(t) = self.icon_at(dr.icon, 16.0) {
+          let at = pos2(left, rect.min.y - crate::vis::HEAD_ABOVE + 1.0);
+          egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::ink2()).paint_at(ui, Rect::from_min_size(at, vec2(16.0, 16.0)));
+        }
+        ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::VisCallback { vis: v }));
+        return;
+      }
+    }
     crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
     let pad = crate::compose::vis::padding(step);
     let at = pos2(rect.min.x + pad[3], rect.min.y + pad[0]);
@@ -1851,6 +1953,18 @@ impl Build<'_> {
     let svg = hive.lamps.iter().find(|h| h.key == info.item).map(|h| h.svg.clone());
     let (side, line) = if step == 0 { (16.0, 16.0) } else { (24.0, 30.0) };
     let mid = at.y + line / 2.0;
+    // drawn as the main window's drawing has it: the kit's head, its icon in the second holo blue
+    if let (crate::vis::DRAWN, Some(dr)) = (step, v.drawn()) {
+      if let Some(t) = self.icon_at(dr.icon, 24.0) {
+        egui::Image::new(egui::load::SizedTexture::new(t, vec2(24.0, 24.0))).tint(Ink::holo2()).paint_at(ui, Rect::from_center_size(pos2(at.x + 12.0, mid), vec2(24.0, 24.0)));
+      }
+      let font = theme::kit_font("--k-t-head");
+      let g = ui.painter().layout_job(theme::job(dr.name, font, Ink::glow()));
+      let top = css_top(&g, mid, line);
+      ui.painter().galley(pos2(at.x + 34.0, top), g, Ink::glow());
+      ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::VisCallback { vis: v }));
+      return;
+    }
     // (its lamp, on while its panel is open: lit by the renderer)
     if let Some(svg) = svg.as_deref() {
       let r = Rect::from_min_size(pos2(at.x, mid - side / 2.0), vec2(side, side));
@@ -2022,8 +2136,9 @@ impl Build<'_> {
       PanelId::Console => (r.max.x - 8.0, r.min.y + 10.0),
       // the dial's in its upper right corner (`.k-ctl.corner`), clear of the bands that size it
       PanelId::Dial => (r.max.x - 8.0, r.min.y + 8.0),
-      PanelId::Vis(_) => {
-        let pad = crate::compose::vis::padding(p.step);
+      PanelId::Vis(v) if crate::vis::above(v, p.step, r.size()) > 0.0 => (r.max.x, r.min.y - crate::vis::above(v, p.step, r.size())),
+      PanelId::Vis(v) => {
+        let pad = crate::compose::vis::padding(crate::vis::shown_step(v, p.step, r.size()));
         (r.max.x - pad[1], r.min.y + pad[0])
       }
       // the instruments' plates and the drawer's (`.k-panel`: 14 16 14 20; `.drawer>.hd`: 12 in
@@ -2866,7 +2981,7 @@ impl Build<'_> {
         ui.set_width(w - 20.0);
         ui.label(theme::job("Settings", theme::head(), Ink::ink()));
         ui.separator();
-        ui.horizontal_top(|ui| {
+        let cols = ui.horizontal_top(|ui| {
           ui.vertical(|ui| {
             ui.set_width(180.0);
             for (id, _) in sections {
@@ -2874,7 +2989,10 @@ impl Build<'_> {
               self.control(&r, &format!("Settings: {}", id.name().to_lowercase()), Command::Setting(SettingCmd::Section(*id)));
             }
           });
-          ui.separator();
+          // the line between the two columns, drawn once both are laid out over the row's height.
+          // (egui's separator in a row takes the height the row had a frame before, and the row
+          // takes the separator's: the window grew by its footer every frame, off the screen)
+          let (_, gap) = ui.allocate_space(vec2(6.0, 0.0));
           ui.vertical(|ui| {
             let Some((_, items)) = sections.iter().find(|(id, _)| id == section) else { return };
             egui::ScrollArea::vertical().max_height(h - 120.0).auto_shrink([false, true]).show(ui, |ui| {
@@ -2980,7 +3098,10 @@ impl Build<'_> {
               }
             });
           });
+          gap
         });
+        let r = cols.response.rect;
+        ui.painter().vline(cols.inner.center().x, r.y_range(), ui.visuals().widgets.noninteractive.bg_stroke);
         ui.separator();
         ui.horizontal(|ui| {
           let ok = ui.button("OK");
@@ -2991,6 +3112,29 @@ impl Build<'_> {
         });
       });
     });
+  }
+
+  /// Selection's leads, as the main window's drawing has them (callout 9: `.k-lead`, over the
+  /// universe and under the panels): the rectangle framed where the universe shows it, a line of
+  /// the warm colour a point inside its edge, and from its right corners two dashed lines (3 on,
+  /// 3 off) to the miniature's left corners. Drawn where the rectangle's right corners are on the
+  /// universe and left of the miniature.
+  fn sel_lead(&mut self) {
+    let Some(l) = self.scene.sel_lead else { return };
+    let Some(t) = l.on_screen else { return };
+    let area = Rect::from_min_max(pos2(0.0, STRIP), pos2(self.scene.size.x, self.scene.size.y));
+    let (a, b) = (pos2(t.max.x, t.min.y), pos2(t.max.x, t.max.y));
+    if !(area.contains(a) && area.contains(b)) || t.max.x >= l.picture.min.x - 4.0 {
+      return;
+    }
+    let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Background, Id::unique("selection leads"))).with_clip_rect(area);
+    let stroke = Stroke::new(1.0, Ink::hot());
+    // (the frame a half point in from the edge, a line of a point at least a point across)
+    let inner = Rect::from_min_max(t.min, pos2(t.max.x.max(t.min.x + 1.0), t.max.y.max(t.min.y + 1.0)));
+    painter.rect_stroke(inner, 0.0, stroke, StrokeKind::Inside);
+    for (from, to) in [(a, l.picture.left_top()), (b, l.picture.left_bottom())] {
+      painter.extend(egui::Shape::dashed_line(&[from, to], stroke, 3.0, 3.0));
+    }
   }
 
   /// The test card's numbers, on its steps and patches.

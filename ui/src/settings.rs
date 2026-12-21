@@ -300,6 +300,22 @@ pub struct Settings {
   pub probe: crate::app::probe::ProbeSettings,
   /// what the panels do together (the settings' Panels)
   pub panels: PanelSettings,
+  /// the visuals' own settings, each under its gear
+  pub vis: VisSettings,
+}
+
+/// The visuals' own settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VisSettings {
+  /// the minutes Run lengths' timing may take, all of it (`viseng.lengths`)
+  pub lengths_minutes: u32,
+}
+
+impl Default for VisSettings {
+  fn default() -> Self {
+    VisSettings { lengths_minutes: crate::app::vis_lengths::LIMIT_SHIPPED }
+  }
 }
 
 /// What the panels do together.
@@ -335,6 +351,7 @@ impl Default for Settings {
       overlays: Default::default(),
       probe: Default::default(),
       panels: PanelSettings::default(),
+      vis: VisSettings::default(),
     }
   }
 }
