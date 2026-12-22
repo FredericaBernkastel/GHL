@@ -385,9 +385,32 @@ impl Level {
   /// The table as it lies in memory, for figures and diagnostics: per slot `None` if it is empty,
   /// else how many slots past its home (the slot its hash points at) the node in it lies.
   pub fn slot_displacements(&self) -> Vec<Option<u32>> {
+    self.slots_in(0..self.slots.len()).map(|s| s.map(|(_, d)| d)).collect()
+  }
+
+  /// Slots of the table.
+  pub(crate) fn num_slots(&self) -> usize {
+    self.slots.len()
+  }
+
+  /// A stretch of the table as it lies in memory (`range` within it): per slot the node in it, if
+  /// any, and how many slots past its home it lies. Reads the nodes of the stretch alone, each
+  /// asked of the cache some slots ahead.
+  pub(crate) fn slots_in(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = Option<(u32, u32)>> + '_ {
     let n = self.slots.len();
-    let home = |id: u32| (node_hash(self.nodes[id as usize].ch) >> self.shift) as usize;
-    self.slots.iter().enumerate().map(|(i, &s)| if s as u32 == NONE { None } else { Some(((i + n - home(s as u32)) & (n - 1)) as u32) }).collect()
+    let end = range.end;
+    range.map(move |i| {
+      #[cfg(target_arch = "x86_64")]
+      if let Some(node) = self.slots[..end].get(i + 16).and_then(|&s| self.nodes.get(s as u32 as usize)) {
+        // SAFETY: every x86-64 CPU has SSE, which is all the instruction asks for; it reads nothing
+        unsafe { std::arch::x86_64::_mm_prefetch(node as *const Node as *const i8, std::arch::x86_64::_MM_HINT_T0) };
+      }
+      let id = self.slots[i] as u32;
+      (id != NONE).then(|| {
+        let home = (node_hash(self.nodes[id as usize].ch) >> self.shift) as usize;
+        (id, ((i + n - home) & (n - 1)) as u32)
+      })
+    })
   }
 
   /// The node an entry of the table names.
@@ -718,6 +741,12 @@ pub struct Engine {
   /// keep)
   #[cfg(test)]
   pub(crate) asks: Option<Vec<(usize, u32)>>,
+  /// the next step is recorded ([`super::record`]), unless that is held off; the last one that was;
+  /// and the generation the next step begins at, for its record
+  pub(super) recorder: Option<Box<super::record::Recorder>>,
+  pub(super) record_held: bool,
+  pub(super) recorded: Option<Arc<crate::inspect::StepRecord>>,
+  pub(super) at: u64,
   empty: Vec<u32>,
   pub stats: EngineStats,
   /// brute-forced windows per level, and their cell-updates (whole windows every generation)
@@ -795,6 +824,10 @@ impl Engine {
       asked: Asked::default(),
       #[cfg(test)]
       asks: None,
+      recorder: None,
+      record_held: false,
+      recorded: None,
+      at: 0,
       empty: Vec::new(),
       stats: EngineStats::default(),
       brute_win: Vec::new(),
@@ -1375,7 +1408,7 @@ impl Engine {
   /// Find-or-insert for the recursion's own keys: the level exists, the hash is at hand. Probes
   /// are not counted here (`LevelStats::finds` counts those of the level-synchronous recursion).
   #[inline(always)]
-  fn intern_hashed(&mut self, l: usize, ch: [u32; 4], hash: u64) -> u32 {
+  pub(super) fn intern_hashed(&mut self, l: usize, ch: [u32; 4], hash: u64) -> u32 {
     debug_assert!(l > self.a && l < self.levels.len());
     phase!(3);
     let lv = Self::level_fast(&mut self.levels, l);
@@ -1395,7 +1428,7 @@ impl Engine {
 
   /// The nine overlapping level-`(l-1)` nodes of a level-`l` node, row by row.
   #[inline]
-  fn nine(&mut self, l: usize, m: u32) -> [u32; 9] {
+  pub(super) fn nine(&mut self, l: usize, m: u32) -> [u32; 9] {
     phase!(2);
     let [nw, ne, sw, se] = self.ch_fast(l, m);
     let (cnw, cne, csw, cse) = (self.ch_fast(l - 1, nw), self.ch_fast(l - 1, ne), self.ch_fast(l - 1, sw), self.ch_fast(l - 1, se));
@@ -1414,7 +1447,7 @@ impl Engine {
 
   /// The four level-`(l-1)` windows made of the nine centred level-`(l-2)` nodes of a level-`l`
   /// node, for steps shorter than the level's natural step.
-  fn four_centres(&mut self, l: usize, m: u32) -> [u32; 4] {
+  pub(super) fn four_centres(&mut self, l: usize, m: u32) -> [u32; 4] {
     let c = self.ch(l, m);
     // 4x4 array of level-(l-2) nodes
     let mut g = [[0u32; 4]; 4];
@@ -1941,7 +1974,7 @@ impl Engine {
   /// RESULT of one window of level `a + 1`, stepped in registers or, for a rule without a network
   /// on small base tiles, cell by cell; `None` without such a kernel.
   #[inline]
-  fn brute_direct(&mut self, id: u32) -> Option<u32> {
+  pub(super) fn brute_direct(&mut self, id: u32) -> Option<u32> {
     let l = self.a + 1;
     let gens = 1usize << (l - 2).min(self.step_log2);
     let w = self.geom.words();
@@ -2008,14 +2041,14 @@ impl Engine {
   /// Mark node `(l, id)`: a computation of its full result (`slow` false) or of its slow one
   /// begins ([`Engine::asked`]).
   #[inline]
-  fn began(&mut self, l: usize, id: u32, slow: bool) {
+  pub(super) fn began(&mut self, l: usize, id: u32, slow: bool) {
     self.asked.mark(l << 1 | slow as usize, id);
   }
 
   /// A computation asks for the result of node `(l, id)`: a reclaim keeps it (noted in tests only;
   /// the reclaim finds it from the computation's node, [`Engine::began`]).
   #[inline(always)]
-  fn ask(&mut self, l: usize, id: u32) {
+  pub(super) fn ask(&mut self, l: usize, id: u32) {
     #[cfg(test)]
     if let Some(asks) = &mut self.asks {
       asks.push((l, id));
@@ -2071,6 +2104,12 @@ impl Engine {
       Some(c) => c.load(Ordering::Relaxed),
       None => false,
     }
+  }
+  /// The depth-first recursion gives its step up: its node budget ran out, a table could not grow,
+  /// or another thread stopped it.
+  #[inline(always)]
+  pub(super) fn over_budget(&self) -> bool {
+    self.node_count > self.node_budget || self.short || self.cancelled()
   }
   pub(super) fn add_node_count(&mut self, n: u64) {
     self.node_count += n;
@@ -2128,7 +2167,7 @@ impl Engine {
         }
       }
     } else if full {
-      if self.node_count > self.node_budget || self.short || self.cancelled() {
+      if self.over_budget() {
         return NONE;
       }
       // (what a computation asks for, a reclaim keeps: the strides after it ask for it again; it
@@ -2192,7 +2231,7 @@ impl Engine {
     }
     let (level, root, ox, oy) = self.padded(root, level, ox, oy, min_level);
     self.stepping(level, root);
-    let res = self.result_fast(level, root);
+    let res = if self.recording() { self.result_recorded(level, root, ox, oy) } else { self.result_fast(level, root) };
     if res == NONE {
       return None;
     }

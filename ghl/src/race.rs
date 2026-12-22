@@ -1476,7 +1476,11 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
     // (a step after a reclaim, or one taken again, may take what it takes: the memo holds less
     // than the pace was learned with)
     let again = std::mem::take(&mut h.retake) || h.climb.retaking();
-    let limit = if again { None } else { h.climb.limit(&t) };
+    // (a step that is recorded says nothing of the pace either, and takes longer: on one thread, up
+    // to as many times as there are threads)
+    let recording = h.e.recording();
+    h.e.begins_at(at);
+    let limit = if again { None } else { h.climb.limit(&t).map(|d| if recording { d.saturating_mul(4) } else { d }) };
     let serial = sh.serial.fetch_add(1, SeqCst) + 1;
     sh.step_k.store(k, SeqCst);
     sh.limit.store(limit.map_or(u64::MAX, |d| d.as_nanos().min(u64::MAX as u128 / 2) as u64), SeqCst);
@@ -1485,7 +1489,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
     let t0 = Instant::now();
     // (tries: the times this step did not fit the memory; lifted: the shortest step does not fit,
     // and only the allocator limits it)
-    let (mut tries, mut lifted, mut plain) = (0u32, false, !again);
+    let (mut tries, mut lifted, mut plain) = (0u32, false, !again && !recording);
     // (the lengths in a row that did not fit: the next is shorter by 1, 2, 4, 8 exponents)
     let mut shorter = 0u32;
     // (the bytes of the memo's room the step filled, counted from `mark`; the reclaims' time)
@@ -1932,7 +1936,11 @@ impl Core {
       e.set_floor_lut(floor_lut);
       e
     });
-    let e = std::mem::replace(&mut self.host, *spare);
+    let mut e = std::mem::replace(&mut self.host, *spare);
+    if !king {
+      // (a challenger is judged by its time: it records no step)
+      e.record_none();
+    }
     let marks = std::mem::take(&mut self.marks);
     self.tiles_at = None;
     let climb = if king { self.race.climb.take().unwrap_or_else(|| Climb::new(MIN_STEP, true)) } else { Climb::new(first, false) };

@@ -5,7 +5,8 @@
 //!   history: always on;
 //! * **maps** (IDs, the outcome of the last sweep, the engine per region, memo slots): answered at
 //!   once when the universe is not stepping, else at its next epoch boundary ([`Pending`]);
-//! * **traces**: one step wave by wave ([`StepTrace`]), recorded by the engine as it steps.
+//! * **traces**: one step wave by wave ([`StepTrace`]), recorded by the engine as it steps; and one
+//!   step of a universe that runs, window by window ([`StepRecord`]), recorded when it is asked for.
 //!
 //! Debug data are read from the engine's own structures and never recomputed by a second
 //! implementation; the one exception is the signal trace of the rule's network, a pure function of
@@ -19,7 +20,7 @@ use std::{
 use crate::{
   query::{Memory, Rect},
   sched::{FloorRow, Rates, Regime},
-  tile::TileId,
+  tile::{TileGeom, TileId},
   universe::Core,
 };
 
@@ -57,9 +58,10 @@ pub struct LevelCounters {
   pub level: u32,
   /// cells on a side of the level's nodes, `u32::MAX` from level 32 on ([`side_of`])
   pub side: u32,
-  /// windows asked for, before deduplication
+  /// windows asked for, before deduplication, and the distinct ones (requests after per-wave
+  /// deduplication): counted by the level-synchronous recursion alone ([`crate::Config`]'s `trace`,
+  /// a controller by regions, the GPU's memo). The depth-first one counts its misses, and these are 0
   pub windows: u64,
-  /// distinct windows (requests after per-wave deduplication)
   pub distinct: u64,
   pub misses: u64,
   pub inserts: u64,
@@ -135,6 +137,8 @@ pub struct Sample {
   pub region_side: u32,
   pub regime: Regime,
   pub engines: Vec<EngineUse>,
+  /// the recursion's levels, for an epoch of one step of it. Empty for a stride's sample, as a
+  /// session's all are; what one step of those asked for: [`StepRecord`]
   pub levels: Vec<LevelCounters>,
   pub depth: Depth,
   pub overflows: u32,
@@ -349,6 +353,9 @@ pub struct LevelInfo {
   pub results: u64,
   /// the empty node's ID (the empty tile at the base level), once it exists
   pub empty: Option<TileId>,
+  /// `nonempty`, `distinct` and `results` were counted ([`crate::Universe::level_infos`] counts for
+  /// as long as it may); else they are 0
+  pub counted: bool,
 }
 
 /// A tile's content: cells of a base tile, or the four children of a node.
@@ -388,7 +395,8 @@ pub enum RegionEngine {
   Cells,
 }
 
-/// Occupancy and probe lengths of a memo table.
+/// Occupancy and probe lengths of a memo table: the GPU's where it holds the state, else the host's
+/// own (an entry a node of the level, whether or not its result is memoized).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MemoStats {
   pub level: u32,
@@ -514,6 +522,308 @@ impl StepTrace {
     t.sort_by_key(|x| x.0);
     t
   }
+}
+
+// ---- a step of the recursion as it ran ---------------------------------------------------------
+
+/// The asks a [`StepRecord`] lists at most: a step that asks for more counts them all, and lists the
+/// first.
+pub const STEP_ASKS: usize = 1 << 18;
+/// The floor windows a [`StepRecord`] keeps the cells of at most, the first the step computed.
+pub const STEP_WINDOWS: usize = 4096;
+
+/// What the recursion had for a window it asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Answer {
+  /// the memo held its result from before the step
+  Found,
+  /// the step had asked for it already, here or elsewhere: found as well
+  Again,
+  /// made of its parts, windows a level below
+  Made,
+  /// computed at the floor, cell by cell
+  Computed,
+}
+
+/// A window a step of the recursion asked for ([`StepRecord::asks`]): a node, and where and when in
+/// the step it lay. Its result is its centre, a quarter of its side in and half of it wide, a
+/// quarter of its side of generations on (fewer where the step is shorter).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ask {
+  /// the window's first cell, its side `2^level` cells
+  pub x: i64,
+  pub y: i64,
+  /// the generations into the step its cells are of
+  pub t: u64,
+  /// its node, until the next reclaim ([`StepRecord::epoch`])
+  pub id: TileId,
+  pub level: u8,
+  pub answer: Answer,
+}
+
+/// A level of the recursion in one step ([`StepRecord::levels`]). Empty windows are counted apart;
+/// every other window asked for is one of the four answers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StepLevel {
+  pub level: u32,
+  /// windows without a live cell, wherever they lay
+  pub empty: u64,
+  pub found: u64,
+  pub again: u64,
+  pub made: u64,
+  pub computed: u64,
+  /// the level's nodes before the step and after it: the IDs from `first_new` to `nodes` are of
+  /// nodes the step made
+  pub first_new: u32,
+  pub nodes: u32,
+}
+
+impl StepLevel {
+  /// Windows with a live cell asked for, each time one was.
+  pub fn asked(&self) -> u64 {
+    self.found + self.again + self.made + self.computed
+  }
+  /// Different windows asked for: those the memo held before the step, and those it did not.
+  pub fn distinct(&self) -> u64 {
+    self.found + self.missed()
+  }
+  /// Different windows the memo did not hold: made of their parts, or computed at the floor.
+  pub fn missed(&self) -> u64 {
+    self.made + self.computed
+  }
+}
+
+/// The windows of one level that begin at one time of a step ([`StepRecord::waves`]): a wave of the
+/// recursion taken level by level, each window counted by its answer. (The recursion on the host
+/// goes window by window, depth first: a window that several waves ask for is found, made or
+/// computed in the one that came to it first, and asked for again in the others.)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StepWave {
+  pub level: u32,
+  /// generations into the step
+  pub t: u64,
+  pub found: u64,
+  pub again: u64,
+  pub made: u64,
+  pub computed: u64,
+}
+
+/// A square of a step's map ([`StepRecord::map`]): the smallest window whose result lay over it, at
+/// any time of the step.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StepSquare {
+  /// [`Answer::Computed`], or [`Answer::Found`] (where it was asked for again as well); `None`:
+  /// nothing but empty windows lay there
+  pub answer: Option<Answer>,
+  /// the level of that window
+  pub level: u8,
+  /// floor windows computed whose results lay over the square: for a square of the map's finest
+  /// level, those of so many of the step's [`StepRecord::slices`]
+  pub computed: u32,
+}
+
+/// A window computed at the floor ([`StepRecord::window`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FloorWindow {
+  pub level: u32,
+  pub id: TileId,
+  /// its first cell, and the generations into the step its cells are of
+  pub x: i64,
+  pub y: i64,
+  pub t: u64,
+  /// the generations it was stepped
+  pub generations: u64,
+  /// its `side × side` cells before, row by row, and the `side / 2` a side of its middle after
+  pub side: u32,
+  pub cells: Vec<u8>,
+  pub result: Vec<u8>,
+}
+
+/// The floor windows of a record, as the engine keeps their cells: the bit-plane words of each
+/// one's base tiles, quarter by quarter, and of its result's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Windows {
+  geom: Option<TileGeom>,
+  list: Vec<KeptWindow>,
+  words: Vec<u32>,
+}
+
+/// A window of [`Windows`]: what [`FloorWindow`] says of it, and where its words begin.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct KeptWindow {
+  level: u32,
+  id: TileId,
+  /// `(x, y, t)`
+  at: (i64, i64, u64),
+  generations: u64,
+  first: usize,
+}
+
+impl Windows {
+  pub(crate) fn new(geom: TileGeom) -> Windows {
+    Windows { geom: Some(geom), ..Default::default() }
+  }
+  pub(crate) fn len(&self) -> usize {
+    self.list.len()
+  }
+  pub(crate) fn push(&mut self, level: u32, id: TileId, at: (i64, i64, u64), generations: u64, words: impl FnOnce(&mut Vec<u32>)) {
+    self.list.push(KeptWindow { level, id, at, generations, first: self.words.len() });
+    words(&mut self.words);
+  }
+  fn get(&self, i: usize) -> Option<FloorWindow> {
+    let geom = self.geom?;
+    let &KeptWindow { level, id, at: (x, y, t), generations, first } = self.list.get(i)?;
+    let mut words = self.words[first..].chunks_exact(geom.words());
+    let side = 1usize << level;
+    let mut square = |side: usize| {
+      let mut cells = vec![0u8; side * side];
+      Self::unpack(&geom, &mut words, &mut cells, side, (0, 0), side);
+      cells
+    };
+    let (cells, result) = (square(side), square(side / 2));
+    Some(FloorWindow { level, id, x, y, t, generations, side: side as u32, cells, result })
+  }
+  /// The tiles of a square of `s` cells a side into its place in `cells`, `w` cells a row.
+  fn unpack<'a>(geom: &TileGeom, words: &mut impl Iterator<Item = &'a [u32]>, cells: &mut [u8], w: usize, (x, y): (usize, usize), s: usize) {
+    if s > geom.side {
+      let h = s / 2;
+      for (dx, dy) in [(0, 0), (h, 0), (0, h), (h, h)] {
+        Self::unpack(geom, words, cells, w, (x + dx, y + dy), h);
+      }
+      return;
+    }
+    let tile = geom.unpack(words.next().expect("the words of every tile of a window"));
+    for (j, row) in tile.chunks_exact(s).enumerate() {
+      cells[(y + j) * w + x..][..s].copy_from_slice(row);
+    }
+  }
+}
+
+/// A step of the host's recursion as it ran, window by window
+/// ([`crate::Universe::record_next_step`], [`crate::Universe::rehearse_step`]): what it asked for,
+/// where and when in the step each window lay, and what of it the memo held.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StepRecord {
+  /// the generation it began at, and the log2 of its generations
+  pub generation: u64,
+  pub step: u32,
+  /// the base tile's level
+  pub tile: u32,
+  /// the time it took, longer than it takes unrecorded, over all the times it was taken: a
+  /// step given up (the universe wanted the engine, or its time was over) is taken again from the
+  /// root, and finds what the attempts before it memoized. The record is of all of them together,
+  /// each window counted by what the first ask for it met
+  pub took: std::time::Duration,
+  pub attempts: u32,
+  /// the reclaims the memo had before it: its IDs are of the nodes as they were numbered then
+  /// ([`MemoPart::epoch`])
+  pub epoch: u64,
+  /// per level, from the floor's lowest up to the root's
+  pub levels: Vec<StepLevel>,
+  /// every window with a live cell asked for, in order; [`STEP_ASKS`] at most, and how many are left
+  /// out (the levels count them all)
+  pub asks: Vec<Ask>,
+  pub asks_left_out: u64,
+  pub(crate) windows: Windows,
+  /// the floor windows computed beyond the [`STEP_WINDOWS`] whose cells are kept
+  pub windows_left_out: u64,
+}
+
+impl StepRecord {
+  /// The floor windows whose cells are kept, in the order they were computed.
+  pub fn num_windows(&self) -> usize {
+    self.windows.len()
+  }
+  /// The cells of floor window `i` before and after.
+  pub fn window(&self, i: usize) -> Option<FloorWindow> {
+    self.windows.get(i)
+  }
+
+  /// The times of the step at which windows of the floor begin: the step's generations by those a
+  /// floor window is stepped.
+  pub fn slices(&self) -> u64 {
+    1 << self.step.saturating_sub(self.tile - 1)
+  }
+
+  /// The asks listed, by level and by the time they begin at: from the root's level down, and
+  /// within a level in the order of time.
+  pub fn waves(&self) -> Vec<StepWave> {
+    let mut waves: std::collections::BTreeMap<(std::cmp::Reverse<u32>, u64), StepWave> = Default::default();
+    for a in &self.asks {
+      let level = a.level as u32;
+      let w = waves.entry((std::cmp::Reverse(level), a.t)).or_insert(StepWave { level, t: a.t, ..Default::default() });
+      *match a.answer {
+        Answer::Found => &mut w.found,
+        Answer::Again => &mut w.again,
+        Answer::Made => &mut w.made,
+        Answer::Computed => &mut w.computed,
+      } += 1;
+    }
+    waves.into_values().collect()
+  }
+
+  /// What the step did where: per square of side `2^level` that `rect` touches (row-major over
+  /// [`Rect::tiles`]), the smallest window whose result lay over it at any time of the step, by the
+  /// asks listed. The finest level is a base tile's half, of which every floor window's result is
+  /// made; a finer one asked for is that one. Returns the level taken (no squares where they are
+  /// more than [`crate::TILES_MOST`]).
+  pub fn map(&self, rect: Rect, level: u32) -> (u32, Vec<StepSquare>) {
+    let level = level.max(self.tile.saturating_sub(1));
+    if !crate::query::tiles_fit(&rect, level) {
+      return (level, Vec::new());
+    }
+    let (tx, ty, nx, ny) = rect.tiles(level);
+    let mut map = vec![StepSquare::default(); nx * ny];
+    for a in self.asks.iter().filter(|a| a.answer != Answer::Made) {
+      // (the squares its centre touches, within the map)
+      let quarter = 1i128 << (a.level - 2);
+      let along = |v: i64, t0: i64, n: usize| {
+        let (from, to) = (v as i128 + quarter, v as i128 + 3 * quarter);
+        let square = |c: i128| ((c >> level) - t0 as i128).clamp(0, n as i128) as usize;
+        square(from)..square(to + (1i128 << level) - 1)
+      };
+      let (xs, computed) = (along(a.x, tx, nx), a.answer == Answer::Computed);
+      for j in along(a.y, ty, ny) {
+        for s in &mut map[j * nx..][xs.clone()] {
+          s.computed += computed as u32;
+          let known = s.answer.is_some();
+          if !known || a.level < s.level || (a.level == s.level && computed) {
+            *s = StepSquare { answer: Some(if computed { Answer::Computed } else { Answer::Found }), level: a.level, computed: s.computed };
+          }
+        }
+      }
+    }
+    (level, map)
+  }
+}
+
+/// A slot of the recursion's own table on the host ([`MemoPart`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemoSlot {
+  /// the node in it, [`crate::NONE`] in an empty slot
+  pub id: TileId,
+  /// its result for the engine's step, [`crate::NONE`] while the memo holds none
+  pub result: TileId,
+  /// how many slots past its home it lies
+  pub displacement: u32,
+}
+
+/// A stretch of a level's table on the host as it lies in memory
+/// ([`crate::Universe::memo_part`]), and the size of the whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemoPart {
+  pub level: u32,
+  pub generation: u64,
+  /// the memo's reclaims: each renumbers the nodes and lays the tables out anew, so the parts of
+  /// one table are of one epoch and one number of slots
+  pub epoch: u64,
+  /// the table's slots, the nodes in them, and the bytes of both
+  pub slots: u64,
+  pub entries: u64,
+  pub bytes: u64,
+  /// the stretch: its first slot, and its slots
+  pub first: u64,
+  pub part: Vec<MemoSlot>,
 }
 
 // ---- pending answers --------------------------------------------------------------------------
@@ -767,8 +1077,8 @@ impl Observer {
   pub fn regions(&self, rect: Rect) -> Pending<Vec<RegionInfo>> {
     self.ask(|p| Request::Regions(rect, p), |c| c.regions(rect))
   }
-  /// Entries, slots, bytes and the probe-length histogram of a level's table: computed now when
-  /// the universe is not stepping, else the value of its last epoch boundary.
+  /// Entries, slots, bytes and the probe-length histogram of a level's table, by a pass over all of
+  /// it: computed now when the universe is not stepping, else the value of its last epoch boundary.
   pub fn memo_stats(&self, level: u32) -> MemoStats {
     if let Some(core) = self.core.upgrade() {
       if let Ok(c) = core.try_read() {
@@ -781,6 +1091,7 @@ impl Observer {
     }
     self.hub.memo_cache.lock().unwrap().get(&level).cloned().unwrap_or(MemoStats { level, ..Default::default() })
   }
+  /// The slots `slots` of a level's table as they lie in memory, at the cost of those alone.
   pub fn memo_map(&self, level: u32, slots: Range<u64>) -> Pending<Vec<Slot>> {
     let s2 = slots.clone();
     self.ask(|p| Request::MemoMap(level, s2, p), |c| c.memo_map(level, slots))

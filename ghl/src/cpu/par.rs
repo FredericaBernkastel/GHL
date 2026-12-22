@@ -527,13 +527,13 @@ pub enum ParStep {
 impl Engine {
   /// Whether [`Engine::step_root_par`] can run this engine's step: a window kernel for the floor,
   /// the rule's own floor, and a step of at least half a base tile's side (so that no level
-  /// brute-forces through the atlas).
+  /// brute-forces through the atlas). A step that is recorded ([`super::record`]) stays on one.
   pub fn can_step_on_threads(&self) -> bool {
     #[cfg(target_arch = "x86_64")]
     let kernel = self.win.is_some() || self.cell_win.is_some();
     #[cfg(not(target_arch = "x86_64"))]
     let kernel = self.cell_win.is_some();
-    kernel && self.floor() == self.a + 1 && self.step_log2() >= self.a
+    kernel && self.floor() == self.a + 1 && self.step_log2() >= self.a && !self.recording()
   }
 
   /// The level from which the requests of a half-step are offered to idle threads: a request below
