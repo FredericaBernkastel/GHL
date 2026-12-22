@@ -9,7 +9,7 @@ use std::{
   time::{Duration, Instant},
 };
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
   cpu::{self, reclaim, BruteWave, Engine, LevelStats},
@@ -19,7 +19,7 @@ use crate::{
   query::{Contender, EngineKind, EngineTime, Fingerprint, Memory, RaceRecord, Rect, Stats, StepReport, TileSummary},
   rule::Rule,
   sched::{cost, Controller, KernelClass, Mode, Policy, PolicyKind, Rates, Regime, Scheduler},
-  tile::{self, TileId, NONE},
+  tile::{TileId, NONE},
   tuning::{PlainCells, Tuning},
   Error, Result,
 };
@@ -399,6 +399,9 @@ pub struct Core {
   pub(crate) taps: Taps,
   trace: Option<HostTrace>,
   gpu_trace: Option<StepTrace>,
+  /// the last step rehearsed, and what it was asked for: the state's root and generation, and the
+  /// step's log2 ([`Universe::rehearse_step`])
+  rehearsed: Option<(Root, u64, u32, Arc<inspect::StepRecord>)>,
   /// what [`Universe::colours`] keeps from frame to frame
   blocks: crate::blocks::Scratch,
   /// the view whose generations are counted, since when, and whether an edit came between
@@ -671,6 +674,7 @@ impl Universe {
       taps: Taps::empty(),
       trace: None,
       gpu_trace: None,
+      rehearsed: None,
       blocks: Default::default(),
       blend: None,
       totals: Vec::new(),
@@ -1706,7 +1710,8 @@ impl Universe {
   /// fly. Drop it when the look is done.
   pub fn observer(&self) -> Observer {
     self.hub.observers.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    self.core.write().unwrap().sync_host();
+    // (as any read of the quadtree: a recursion in flight lands, and a trial against it goes on)
+    drop(self.core());
     Observer { hub: self.hub.clone(), core: Arc::downgrade(&self.core) }
   }
   /// Which maps are kept current at epoch boundaries; none by default.
@@ -1723,6 +1728,59 @@ impl Universe {
     let mut c = self.core_mut();
     c.race_home();
     c.trace_step()
+  }
+
+  /// Record the next step the host's recursion takes, window by window ([`Universe::step_record`]):
+  /// what a front end asks a few times a second while it shows one. That step takes a fifth to two
+  /// thirds longer (soups, 2^6 and 2^9 generations), and runs on one thread where others may take
+  /// several; every other step, and a universe never asked, pays nothing. `false`, and nothing asked: plain cells or the GPU hold the state, or a trial is in
+  /// progress, in which the step would count against the recursion. (It waits through duels for the
+  /// same reason, and is dropped where the recursion loses the state and leaves as a challenger.)
+  /// Brings a recursion in flight home: call it where one is
+  /// ([`crate::live::Session::read_when_home`]).
+  pub fn record_next_step(&self) -> bool {
+    drop(self.landed());
+    let mut c = self.core.write().unwrap();
+    let takes = c.recursion_holds() && !c.racing();
+    if takes {
+      c.host.record_next();
+    }
+    takes
+  }
+  /// The last step recorded ([`Universe::record_next_step`]): of the generation it says, whatever
+  /// ran since. `None` before the first one, after an edit or a load, and while the recursion's
+  /// engine is out as a challenger.
+  pub fn step_record(&self) -> Option<Arc<inspect::StepRecord>> {
+    self.landed().host.recorded()
+  }
+  /// The step the recursion would take from here, recorded, and the universe left where it is: for
+  /// a universe that stands still. Of `2^step` generations, or as long as the recursion's last one;
+  /// shorter where the edge is nearer. The memo is the engine's own, so the record says what the
+  /// step would find; and it keeps what the step made, so that the step itself, once it is taken,
+  /// finds all of it. (Asked again at the same state, the first record is the answer.) `None`:
+  /// plain cells or the GPU hold the state, the rule alternates and the generation is odd, or the
+  /// step was not done `within` that time or did not fit the memory.
+  pub fn rehearse_step(&self, step: Option<u32>, within: Duration) -> Option<Arc<inspect::StepRecord>> {
+    drop(self.landed());
+    self.core.write().unwrap().rehearse_step(step, within)
+  }
+
+  /// The slots `slots` of a level's table on the host, as they lie in memory, for as many of them as
+  /// are read `within` that time ([`inspect::MemoPart`]; at least the first thousand): a table of
+  /// millions is read a stretch at a time. It costs what the stretch does, whatever the table's
+  /// size. `None`: plain cells or the GPU hold the state, or the level has no table.
+  pub fn memo_part(&self, level: u32, slots: std::ops::Range<u64>, within: Duration) -> Option<inspect::MemoPart> {
+    let c = self.landed();
+    if c.recursion_holds() { c.memo_part(level, slots, within) } else { None }
+  }
+
+  /// Every level of the quadtree from the base tile to the root, in one walk over its distinct
+  /// nodes from the root down, for as long as `within`: the levels it did not come to have
+  /// [`LevelInfo::counted`] false, and the sizes of their tables all the same. Empty where plain
+  /// cells or the GPU hold the state.
+  pub fn level_infos(&self, within: Duration) -> Vec<LevelInfo> {
+    let c = self.landed();
+    if c.recursion_holds() { c.level_infos(within) } else { Vec::new() }
   }
 
   /// Give the universe the GPU's engines: the kernels of its rule, compiled elsewhere
@@ -2003,6 +2061,49 @@ impl Core {
     Ok(())
   }
 
+  /// The quadtree holds the state, and its engine is here.
+  fn recursion_holds(&self) -> bool {
+    #[cfg(feature = "gpu")]
+    let gpu_holds = self.gpu.as_ref().is_some_and(|g| g.holds_state());
+    #[cfg(not(feature = "gpu"))]
+    let gpu_holds = false;
+    !self.tiles_ahead && !gpu_holds && !self.host_out()
+  }
+
+  /// [`Universe::rehearse_step`].
+  fn rehearse_step(&mut self, step: Option<u32>, within: Duration) -> Option<Arc<inspect::StepRecord>> {
+    let odd = self.rule.alternates() && self.generation & 1 == 1;
+    if !self.recursion_holds() || odd {
+      return None;
+    }
+    let last = self.host.step_log2();
+    let k = step.unwrap_or(last as u32).clamp(self.rule.alternates() as u32, cpu::hl::MAX_STEP_LOG2 as u32);
+    let k = log2_floor(match self.edge_room(1 << k) {
+      0 => return None,
+      room => room,
+    });
+    if self.rule.alternates() && k == 0 {
+      return None;
+    }
+    if let Some((root, generation, step, record)) = &self.rehearsed {
+      if (*root, *generation, *step) == (self.root, self.generation, k) {
+        return Some(record.clone());
+      }
+    }
+    let r = self.root;
+    let limit = self.config.host_memory_limit;
+    let room = ((limit as f64 * self.config.tuning.memory.node_share) as u64).saturating_sub(self.host.nodes_created());
+    self.host.set_step(k as usize);
+    self.host.set_node_budget(room);
+    self.host.set_memory_limit(limit);
+    self.host.begins_at(self.generation);
+    let record = self.host.rehearse(r.id, r.level, r.x, r.y, self.min_level(), within);
+    self.host.set_step(last);
+    self.host.set_node_budget(u64::MAX);
+    self.rehearsed = record.clone().map(|record| (r, self.generation, k, record));
+    record
+  }
+
   /// Whether a GPU's engines are the universe's (here, or out on a chase).
   fn gpu_attached(&self) -> bool {
     #[cfg(feature = "gpu")]
@@ -2229,6 +2330,7 @@ impl Core {
     self.sched.cycles.reset();
     self.trace = None;
     self.gpu_trace = None;
+    self.host.forget_record();
   }
 
   fn after_edit(&mut self, hub: &Hub) {
@@ -2261,6 +2363,7 @@ impl Core {
     }
     self.trace = None;
     self.gpu_trace = None;
+    self.host.forget_record();
   }
 
   // ---- edits --------------------------------------------------------------------------------
@@ -2670,6 +2773,9 @@ impl Core {
     }
     let bbox_cells = self.bbox_cells_cached();
     let gen0 = self.generation;
+    self.host.begins_at(gen0);
+    // (a step that is recorded says nothing of the recursion's pace)
+    let recording = self.host.recording();
     let r = self.root;
     let min_level = self.min_level();
     let mut nonempty: FxHashSet<(i64, i64)> = Default::default();
@@ -2768,14 +2874,14 @@ impl Core {
     }
     let cu = bbox_cells * gens as f64;
     self.account(EngineKind::Host, gens, cu, wall);
-    if self.config.host_step_log2.is_none() && !with_policy {
+    if self.config.host_step_log2.is_none() && !with_policy && !recording {
       // within a time budget the step shrinks to fit it; a bulk run only lengthens it, since a
       // longer HashLife step costs less per generation
       let target = self.config.epoch_target.as_secs_f64();
       let floor = if self.bulk { self.sched.host_step_log2 } else { 0 };
       self.sched.adapt_host_step(wall.as_secs_f64(), target, floor);
     }
-    if self.sched.racer.current == Some(Regime::HostRecursion) {
+    if self.sched.racer.current == Some(Regime::HostRecursion) && !recording {
       self.sched.racer.report(Regime::HostRecursion, gens as f64 / wall.as_secs_f64().max(1e-9));
     }
     self.after_host_step();
@@ -2968,6 +3074,7 @@ impl Core {
     }
     self.sched.cycles.reset();
     self.trace = None;
+    self.rehearsed = None;
     #[cfg(feature = "gpu")]
     if let Some(g) = self.gpu.as_mut() {
       g.host_reclaimed();
@@ -3667,12 +3774,9 @@ impl Core {
     }
   }
 
-  /// The level's table in the GPU's layout (entries with a memoized result).
-  fn level_table(&self, level: u32) -> Option<(Vec<u32>, u32, f64, u64)> {
-    let lv = self.host.levels.get(level as usize)?;
-    let n = self.host.results_at(level as usize);
-    let (t, mask, avg) = tile::build_table(lv.nodes.iter().filter_map(|node| Some((node.ch, self.host.node_result(level as usize, node))).filter(|r| r.1 != NONE)), n, 10);
-    Some((t, mask, avg, n as u64))
+  /// The host's table of `level`, where the level has one.
+  fn table_of(&self, level: u32) -> Option<&cpu::Level> {
+    self.host.levels.get(level as usize).filter(|lv| lv.num_slots() > 0)
   }
 
   pub(crate) fn memo_stats(&self, level: u32) -> MemoStats {
@@ -3682,15 +3786,16 @@ impl Core {
         return m;
       }
     }
-    let Some((t, mask, avg, n)) = self.level_table(level) else {
+    let Some(lv) = self.table_of(level) else {
       return MemoStats { level, ..Default::default() };
     };
-    let mut hist = vec![0u64; 32];
-    for d in tile::displacements(&t, mask).flatten() {
+    let (mut hist, mut probes) = (vec![0u64; 32], 0u64);
+    for (_, d) in lv.slots_in(0..lv.num_slots()).flatten() {
       hist[(d as usize).min(31)] += 1;
+      probes += d as u64 + 1;
     }
-    let slots = mask as u64 + 1;
-    MemoStats { level, entries: n, slots, bytes: slots * 32, load: n as f64 / slots as f64, avg_probes: avg, displacement: hist }
+    let (entries, slots) = (lv.len() as u64, lv.num_slots() as u64);
+    MemoStats { level, entries, slots, bytes: lv.memory_bytes(), load: entries as f64 / slots as f64, avg_probes: probes as f64 / entries.max(1) as f64, displacement: hist }
   }
 
   pub(crate) fn memo_map(&self, level: u32, slots: Range<u64>) -> Vec<Slot> {
@@ -3700,17 +3805,31 @@ impl Core {
         return m;
       }
     }
-    let Some((t, mask, _, _)) = self.level_table(level) else { return Vec::new() };
-    let disp: Vec<Option<u32>> = tile::displacements(&t, mask).collect();
-    (slots.start..slots.end.min(mask as u64 + 1))
-      .map(|s| {
-        let b = s as usize * 8;
-        match disp[s as usize] {
-          None => Slot { state: SlotState::Empty, key: [NONE; 4], value: NONE, displacement: 0 },
-          Some(d) => Slot { state: SlotState::Committed, key: [t[b], t[b + 1], t[b + 2], t[b + 3]], value: t[b + 4], displacement: d },
-        }
-      })
-      .collect()
+    let Some(part) = self.memo_part(level, slots, Duration::MAX) else { return Vec::new() };
+    let slot = |s: inspect::MemoSlot| match s.id {
+      NONE => Slot { state: SlotState::Empty, key: [NONE; 4], value: NONE, displacement: 0 },
+      id => Slot { state: SlotState::Committed, key: self.host.ch(level as usize, id), value: s.result, displacement: s.displacement },
+    };
+    part.part.into_iter().map(slot).collect()
+  }
+
+  /// [`Universe::memo_part`].
+  pub(crate) fn memo_part(&self, level: u32, slots: Range<u64>, within: Duration) -> Option<inspect::MemoPart> {
+    let t0 = Instant::now();
+    let lv = self.table_of(level)?;
+    let end = slots.end.min(lv.num_slots() as u64);
+    let first = slots.start.min(end);
+    let mut part = Vec::with_capacity((end - first).min(1 << 16) as usize);
+    for s in lv.slots_in(first as usize..end as usize) {
+      if part.len() & 1023 == 1023 && t0.elapsed() >= within {
+        break;
+      }
+      part.push(match s {
+        None => inspect::MemoSlot { id: NONE, result: NONE, displacement: 0 },
+        Some((id, displacement)) => inspect::MemoSlot { id, result: self.host.node_result(level as usize, &lv.nodes[id as usize]), displacement },
+      });
+    }
+    Some(inspect::MemoPart { level, generation: self.generation, epoch: self.host.reclaim_epoch(), slots: lv.num_slots() as u64, entries: lv.len() as u64, bytes: lv.memory_bytes(), first, part })
   }
 
   pub(crate) fn memo_lookup(&self, level: u32, key: [TileId; 4]) -> Option<MemoEntry> {
@@ -3746,22 +3865,84 @@ impl Core {
     Planes { x: x0, y, words, cells: (0..32).map(|i| cell(i, 0)).collect() }
   }
 
+  /// What a level's own table says of it at once.
+  fn level_table(&self, l: usize) -> LevelInfo {
+    let mut info = LevelInfo { level: l as u32, side: 1u64 << l, ..Default::default() };
+    info.empty = self.host.empty_ids().get(l).copied().filter(|&z| z != NONE);
+    if l == self.host.a {
+      info.entries = self.host.num_tiles() as u64;
+    } else if let Some(lv) = self.host.levels.get(l) {
+      info.entries = lv.len() as u64;
+    }
+    info
+  }
+
+  /// [`Universe::level_infos`]: the nodes level by level from the root down, each once with the
+  /// places it lies at counted.
+  pub(crate) fn level_infos(&self, within: Duration) -> Vec<LevelInfo> {
+    const TURN: usize = 1024;
+    let t0 = Instant::now();
+    let late = || t0.elapsed() >= within;
+    let (h, r) = (&self.host, self.root);
+    let mut at: FxHashMap<u32, u64> = Default::default();
+    if !self.is_empty() {
+      at.insert(r.id, 1);
+    }
+    let mut going = true;
+    let mut infos = Vec::with_capacity(r.level + 1 - h.a);
+    for l in (h.a..=r.level).rev() {
+      let mut info = self.level_table(l);
+      if going && l > h.a {
+        let mut results = 0u64;
+        for nodes in h.levels[l].nodes.chunks(TURN * 64) {
+          results += nodes.iter().filter(|n| h.node_result(l, n) != NONE).count() as u64;
+          going &= !late();
+          if !going {
+            break;
+          }
+        }
+        info.results = if going { results } else { 0 };
+      }
+      if going {
+        info.nonempty = at.values().fold(0, |n, &m| n.saturating_add(m));
+        info.distinct = at.len() as u64;
+        info.counted = true;
+      }
+      infos.push(info);
+      if going && l > h.a {
+        let mut below: FxHashMap<u32, u64> = Default::default();
+        for (i, (&id, &places)) in at.iter().enumerate() {
+          if i % TURN == TURN - 1 && late() {
+            going = false;
+            break;
+          }
+          for c in h.ch(l, id) {
+            if !h.is_empty(l - 1, c) {
+              let n = below.entry(c).or_default();
+              *n = n.saturating_add(places);
+            }
+          }
+        }
+        at = below;
+      }
+    }
+    infos.reverse();
+    infos
+  }
+
   pub(crate) fn level_info(&self, level: u32) -> LevelInfo {
     let l = level as usize;
     let r = self.root;
-    let mut info = LevelInfo { level, side: 1u64 << level, ..Default::default() };
-    info.empty = self.host.empty_ids().get(l).copied().filter(|&z| z != NONE);
+    let mut info = self.level_table(l);
     if l < self.host.a || l > r.level {
       return info;
     }
+    info.counted = true;
     info.nonempty = self.host.count_nonempty(r.id, r.level, l);
     let mut seen: FxHashSet<u32> = Default::default();
     distinct_at(&self.host, r.id, r.level, l, &mut seen, &mut FxHashSet::default());
     info.distinct = seen.len() as u64;
-    if l == self.host.a {
-      info.entries = self.host.num_tiles() as u64;
-    } else if let Some(lv) = self.host.levels.get(l) {
-      info.entries = lv.nodes.len() as u64;
+    if l > self.host.a && l < self.host.levels.len() {
       info.results = self.host.results_at(l) as u64;
     }
     info
@@ -4572,6 +4753,9 @@ impl Core {
     let mut start = self.root;
     let mut epoch = self.host.reclaim_epoch();
     let mut cap = self.host_step_cap;
+    // (no step is recorded beside other engines: it would count against the recursion)
+    self.host.begins_at(generation);
+    self.host.hold_record(true);
     let all = cpu::leaf::threads();
     let few = self.census.3 <= self.config.tuning.race.few_tiles;
     // the GPU joins a run long enough to pay for its upload and short enough for plain cells to
@@ -4659,6 +4843,7 @@ impl Core {
       (true, false, false) => {
         // the recursion alone: an interrupt makes it give up its step
         self.host.set_cancel(Some(self.interrupt.clone()));
+        self.host.hold_record(false);
         let out = host_run(&mut self.host, &mut start, gens, min_level, &mut cap, limit, &self.config.tuning.memory, self.config.threads.unwrap_or(1), None, Some(&self.interrupt), &mut self.marks);
         self.host.set_cancel(None);
         if out.1 == gens {
@@ -4974,7 +5159,9 @@ impl Core {
       (EngineKind::HostCells, gens)
     } else {
       let before = t.elapsed();
-      self.duel(gens, host, tiles, tiles_done, before)
+      let done = self.duel(gens, host, tiles, tiles_done, before);
+      self.host.hold_record(false);
+      done
     };
     crate::trace::part(crate::trace::Part::Conversion, synced);
     if tracing() {

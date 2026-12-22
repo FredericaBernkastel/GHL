@@ -10,6 +10,7 @@ pub mod hl;
 pub mod leaf;
 pub mod par;
 pub mod reclaim;
+mod record;
 pub mod simd;
 pub mod sparse;
 #[cfg(target_arch = "x86_64")]
