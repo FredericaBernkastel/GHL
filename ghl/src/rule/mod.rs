@@ -769,6 +769,8 @@ impl Rule {
   }
 
   /// Index of a neighbourhood in the table: `cells[i]` is the state of [`Neighbourhood::fields`]`[i]`.
+  /// Only for a rule whose index fits a word (bits a state × cells of the neighbourhood ≤ 63);
+  /// a wider one has no table to index.
   #[inline]
   pub fn index(&self, cells: &[u8]) -> usize {
     let b = self.0.bits;

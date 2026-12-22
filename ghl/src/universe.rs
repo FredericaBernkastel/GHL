@@ -1160,7 +1160,8 @@ impl Universe {
     if left_out == c.left_out {
       return Ok(());
     }
-    c.race_stop();
+    // (every engine home, a challenger's too: one of the set may be out on a trial)
+    c.race_home();
     c.left_out = left_out;
     // the engine that holds the state, left out (and no hold keeps it there): the state comes home
     if c.hold.is_none() && c.holder_out() {
@@ -1203,7 +1204,8 @@ impl Universe {
       }
     }
     let mut c = self.core_mut();
-    c.race_stop();
+    // (every engine home, a challenger's too: the one held may be out on a trial)
+    c.race_home();
     c.sync_host();
     // (the quadtree holds the state alone: whichever engine is held takes it from there)
     #[cfg(feature = "gpu")]
@@ -1235,7 +1237,8 @@ impl Universe {
     self.core_as_is().race_due_now();
   }
 
-  /// The races held so far among the engines of a run of strides.
+  /// The races held so far among the engines, and those due that were not held: the
+  /// [`race_records`](Self::race_records) counted, each as it was recorded.
   pub fn races(&self) -> crate::query::Races {
     self.peek().races
   }
@@ -2971,8 +2974,14 @@ impl Core {
     }
   }
 
-  /// A race is over: it joins the last ones, under the next number.
+  /// A race is over: it joins the last ones, under the next number, and is counted held or not
+  /// held as it says ([`crate::query::Races`]: the count and the records come from one place).
   pub(crate) fn race_record(&mut self, mut r: crate::query::RaceRecord) {
+    if r.held {
+      self.races.held += 1;
+    } else {
+      self.races.not_held += 1;
+    }
     self.race_seq += 1;
     r.seq = self.race_seq;
     if self.race_log.len() == RACE_RECORDS {
@@ -4272,7 +4281,8 @@ impl Core {
   /// trial as well (they are the universe's still, [`Core::gpu_attached`]).
   pub(crate) fn able(&self) -> Vec<(EngineKind, std::result::Result<(), String>)> {
     #[cfg(target_arch = "x86_64")]
-    let cells = if self.tiles.is_some() || self.sparse.is_some() {
+    // (plain cells out on a trial are the universe's all the same)
+    let cells = if self.tiles.is_some() || self.sparse.is_some() || self.cells_out() {
       Ok(())
     } else if self.config.tuning.plain_cells == PlainCells::Off {
       Err("plain cells are off in the universe's tuning".to_string())
@@ -4866,23 +4876,24 @@ impl Core {
         // interrupted. Plain cells that ran beside the others stopped after a whole generation
         // and keep what they ran; else the host holds the state after the whole steps the
         // recursion did before it gave one up (the state the run began with, if none), and
-        // nothing else holds one
+        // nothing else holds one. The duel is recorded either way, below
         let ran = tiles_done + cells_beside.load(SeqCst);
         if (!host && tiles) || (host && tiles && ran > 0 && self.plain_fits()) {
           self.generation += ran;
           self.tiles_ahead = true;
           self.tiles_at = None;
-          return (EngineKind::HostCells, ran);
-        }
-        self.tiles_ahead = false;
-        self.tiles_at = None;
-        match host_out {
-          Some((r, ran)) if ran > 0 => {
-            self.generation += ran;
-            self.root = r;
-            (EngineKind::Host, ran)
+          (EngineKind::HostCells, ran)
+        } else {
+          self.tiles_ahead = false;
+          self.tiles_at = None;
+          match host_out {
+            Some((r, ran)) if ran > 0 => {
+              self.generation += ran;
+              self.root = r;
+              (EngineKind::Host, ran)
+            }
+            _ => (EngineKind::Host, 0),
           }
-          _ => (EngineKind::Host, 0),
         }
       }
       (1, Some((r, _))) => {
@@ -5416,6 +5427,9 @@ fn word_of(rule: &Rule, x: i64, y: i64, buf: &[u8]) -> inspect::Word {
   let at = |dx: i64, dy: i64| buf[((dy + 1) * 34 + dx + 1) as usize];
   let nbhd = rule.neighbourhood();
   let index_bits = rule.planes() as usize * nbhd.cells();
+  // a rule's index fits a table only up to 63 bits; past that it has no entries to read (and a
+  // shift of 64 or more would overflow)
+  let indexed = index_bits <= 63;
   let rows = rule.transitions();
   let (mut cells, mut next, mut lanes_rows, mut entries) = (Vec::with_capacity(32), Vec::with_capacity(32), Vec::with_capacity(32), Vec::with_capacity(32));
   let mut paths: Vec<(u8, u32)> = Vec::new();
@@ -5424,7 +5438,9 @@ fn word_of(rule: &Rule, x: i64, y: i64, buf: &[u8]) -> inspect::Word {
     let c = at(lane, 0);
     cells.push(c);
     next.push(rule.next(&fields));
-    entries.push(rule.index(&fields) as u64);
+    if indexed {
+      entries.push(rule.index(&fields) as u64);
+    }
     match paths.iter_mut().find(|p| p.0 == c) {
       Some(p) => p.1 |= 1 << lane,
       None => paths.push((c, 1 << lane)),
@@ -5441,8 +5457,8 @@ fn word_of(rule: &Rule, x: i64, y: i64, buf: &[u8]) -> inspect::Word {
     next,
     paths,
     rows: rows.map(|_| lanes_rows),
-    entries: (index_bits <= 63).then_some(entries),
-    lut_bytes: if index_bits <= 63 { 1 << index_bits } else { u64::MAX },
+    entries: indexed.then_some(entries),
+    lut_bytes: if indexed { 1 << index_bits } else { u64::MAX },
   }
 }
 

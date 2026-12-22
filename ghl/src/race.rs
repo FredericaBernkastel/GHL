@@ -1834,6 +1834,11 @@ impl Core {
     self.race.trial.is_some() || !self.race.retiring.is_empty() || self.host_out()
   }
 
+  /// Plain cells (their tiles or their events) are out as a challenger, or on their way back.
+  pub(crate) fn cells_out(&self) -> bool {
+    self.race.trial.as_ref().is_some_and(|t| t.lane.as_ref().is_some_and(|l| l.kind == EngineKind::HostCells)) || self.race.retiring.iter().any(|l| l.kind == EngineKind::HostCells)
+  }
+
   /// Engines that are out and run on the host's cores.
   pub(crate) fn race_cores(&self) -> usize {
     self.host_out() as usize + self.race.trial.as_ref().is_some_and(|t| t.lane.as_ref().is_some_and(|l| l.kind == EngineKind::HostCells)) as usize + self.race.retiring.iter().filter(|l| l.kind == EngineKind::HostCells).count()
@@ -2139,6 +2144,10 @@ impl Core {
     if let Some(t) = self.race.trial.take() {
       let mut rec = trial_record(&t, t.king, "cut short from outside: an edit, a read or a pause".into());
       rec.winner = None;
+      if t.ran_from.is_some() {
+        self.races.chased += 1;
+        self.races.from_gpu += (t.king == EngineKind::GpuSharedTile) as u64;
+      }
       self.race_record(rec);
       if let Some(l) = t.lane {
         l.stop();
@@ -2332,7 +2341,6 @@ impl Core {
   /// that size, or the moment passed; `copy`: what the attempt took the king's thread): it is
   /// counted and recorded, and the next one waits ([`Core::trial_rests`]).
   fn trial_unheld(&mut self, x: EngineKind, why: Ended, copy: Duration) {
-    self.races.not_held += 1;
     self.trial_rests(x, Duration::ZERO, why, copy);
     let text = match why {
       Ended::Refused => "not held: the challenger does not take a state of that size",
@@ -2753,12 +2761,10 @@ impl Core {
     if tracing() {
       crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {:?} lost against {:?} after {:.3} s: {why}", t.x, t.king, took.as_secs_f64()));
     }
+    // (held or not held, as its record says, [`Core::race_record`])
     if t.ran_from.is_some() {
-      self.races.held += 1;
       self.races.chased += 1;
       self.races.from_gpu += (t.king == EngineKind::GpuSharedTile) as u64;
-    } else {
-      self.races.not_held += 1;
     }
     let rec = trial_record(&t, t.king, if t.ran_from.is_some() { format!("lost: {why}") } else { format!("not held: {why}") });
     self.race_record(rec);
@@ -2820,6 +2826,10 @@ impl Core {
             self.reap(false);
             self.trial_rests(t.x, took, Ended::Ran, t.copy_took);
             (rec.winner, rec.why) = (Some(t.king), "lost: it failed as it was to take the state".into());
+            if t.ran_from.is_some() {
+              self.races.chased += 1;
+              self.races.from_gpu += (t.king == EngineKind::GpuSharedTile) as u64;
+            }
             self.race_record(rec);
             return false;
           }
@@ -2893,7 +2903,7 @@ impl Core {
     self.sched.cycles.reset();
     self.trace = None;
     self.bbox_cache = (NONE, 0, 0, 0.0);
-    self.races.held += 1;
+    // (held, as its record says)
     self.races.chased += 1;
     self.races.changed += 1;
     self.races.leapt += (t.x == EngineKind::Host) as u64;
@@ -3053,6 +3063,7 @@ impl Core {
       let gen0 = self.generation;
       let fed = king == EngineKind::HostCells && self.feed_gpu(gens);
       let lent = king == EngineKind::GpuSharedTile && self.lend(None);
+      let held0 = self.races.held;
       let rep = self.run_cpu(gens, self.regime(), hub);
       if lent || fed {
         // a grid still lent took no part: where the GPU held the state it is the state yet if
@@ -3068,15 +3079,15 @@ impl Core {
           }
         }
       }
-      self.races.held += (rep.by_engine.len() > 1 || rep.generations > 0) as u64;
-      self.races.from_gpu += lent as u64;
+      // (the duels it held are counted as they are recorded, [`Core::race_record`]; of those, one
+      // the GPU ran from its own grid)
+      self.races.from_gpu += (lent && self.races.held > held0) as u64;
       rep
     }
     #[cfg(not(feature = "gpu"))]
     {
-      let rep = self.run_cpu(gens, self.regime(), hub);
-      self.races.held += (rep.generations > 0) as u64;
-      rep
+      // (the duels it held are counted as they are recorded, [`Core::race_record`])
+      self.run_cpu(gens, self.regime(), hub)
     }
   }
 
@@ -3473,6 +3484,9 @@ impl Core {
     false
   }
   pub(crate) fn gpu_out(&self) -> bool {
+    false
+  }
+  pub(crate) fn cells_out(&self) -> bool {
     false
   }
   pub(crate) fn race_busy(&self) -> bool {
