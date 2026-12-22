@@ -254,3 +254,35 @@ fn a_word_as_a_kernel_takes_it() {
   u.read_region(Rect::new(x, y, 32, 1), &mut row);
   assert_eq!(w.next, row, "the word's next states are the next generation's");
 }
+
+/// A word of a rule whose index is too wide for a table (Golly's Display256: 8 bits a state on
+/// Moore's nine cells, 72 bits) is read without an index: its cells, next states and paths, but no
+/// entries, and no table's footprint.
+#[test]
+fn a_word_of_a_rule_too_wide_for_a_table() {
+  let rule = Rule::load(sources::golly().join("Rules/Display256.rule")).unwrap();
+  assert_eq!((rule.states(), rule.planes()), (256, 8));
+  let mut u = Universe::new(rule, Config::cpu()).unwrap();
+  let mut s = 7u32;
+  let cells: Vec<((i64, i64), u8)> = (0..48i64 * 8)
+    .map(|i| {
+      s ^= s << 13;
+      s ^= s >> 17;
+      s ^= s << 5;
+      ((i % 48, i / 48), (s >> 8) as u8)
+    })
+    .collect();
+  u.set_cells(&cells);
+  let (x, y) = (4, 3);
+  let w = u.word(x, y);
+  let mut row = vec![0u8; 32];
+  u.read_region(Rect::new(x, y, 32, 1), &mut row);
+  assert_eq!(w.cells, row);
+  assert!(w.paths.len() > 8, "a word of many states: {}", w.paths.len());
+  assert_eq!((w.entries, w.lut_bytes), (None, u64::MAX));
+  assert_eq!(u.lut_footprint(Rect::new(x, y, 32, 1)), None);
+  assert_eq!(u.word_later(x, y).finish().ok(), Some(u.word(x, y)));
+  u.step(1);
+  u.read_region(Rect::new(x, y, 32, 1), &mut row);
+  assert_eq!(w.next, row, "the word's next states are the next generation's");
+}

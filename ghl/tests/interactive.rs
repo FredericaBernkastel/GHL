@@ -54,6 +54,14 @@ fn records_are_whole(u: &Universe, name: &str) -> Vec<ghl::RaceRecord> {
     assert!(u.race_records(Some(last.seq)).is_empty());
     assert_eq!(u.race_records(Some(last.seq - 1)).len(), 1);
   }
+  // the races counted are those recorded, held or not held as each record says (all of them
+  // while the log has not dropped its first)
+  let races = u.races();
+  assert_eq!(races.held + races.not_held, records.last().map_or(0, |r| r.seq), "{name}: every race recorded is counted: {races:?}");
+  if records.first().is_none_or(|r| r.seq == 1) {
+    let held = records.iter().filter(|r| r.held).count() as u64;
+    assert_eq!((races.held, races.not_held), (held, records.len() as u64 - held), "{name}: the races counted are those recorded: {races:?}");
+  }
   records
 }
 
@@ -769,6 +777,38 @@ fn an_interrupt_after_a_reclaim_within_the_step_keeps_the_state() {
     assert_eq!(u.fingerprint(), v.fingerprint(), "after {ms} ms: a run after an interrupt");
   }
   assert!(interrupted >= 3 && reclaims > 0, "{interrupted} steps were interrupted, after {reclaims} reclaims");
+}
+
+/// Duels interrupted at any moment, before either side made a generation among them, are counted
+/// as they are recorded: held, undecided where nobody ran a generation, and the state is the one
+/// a plain run has at the generation reached.
+#[test]
+fn interrupted_duels_are_counted_as_recorded() {
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(2000, 2000, 2, 35, 61);
+  let mut u = Universe::new(rule.clone(), Config { detect_cycles: false, ..Config::cpu() }).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  let mut cut = 0u32;
+  for i in 0..48u64 {
+    let wait = Duration::from_micros([200, 500, 1000, 2000, 4000, 8000][i as usize % 6]);
+    u.race_again();
+    let flag = u.interrupt();
+    let raiser = std::thread::spawn(move || {
+      std::thread::sleep(wait);
+      flag.raise();
+    });
+    let rep = u.advance(1 << 12);
+    raiser.join().unwrap();
+    cut += rep.interrupted as u32;
+    records_are_whole(&u, &format!("round {i}, interrupt after {wait:?}"));
+  }
+  let undecided = u.race_records(None).iter().filter(|r| r.duel && r.winner.is_none()).count() as u32;
+  let mut v = reference(&rule);
+  v.load(&Pattern::Cells(g), (0, 0)).unwrap();
+  v.step(u.generation());
+  assert_eq!(u.fingerprint(), v.fingerprint(), "the state after the interrupted duels, at generation {}", u.generation());
+  eprintln!("{cut} of 48 strides interrupted, {undecided} duels undecided; {:?}", u.races());
+  assert!(cut > 0, "some strides were interrupted");
 }
 
 /// Strides stay with an engine: after a duel the following strides are run by its winner alone.

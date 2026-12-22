@@ -1278,3 +1278,46 @@ fn a_universe_clocks_its_strides() {
   u.clear();
   assert_eq!(u.ran(), Duration::ZERO, "a clear");
 }
+
+/// Plain cells out on a race's trial are still the universe's: they can run here, and a hold on
+/// them is taken (the trial ends and they come home), as is a race among them. (While a trial
+/// had their tiles, they were said to be no plain cells for the rule, and the hold was refused.)
+#[test]
+fn plain_cells_out_on_a_trial_can_be_held() {
+  let text = ghl::io::read_text(sources::pattern("hutton32-computer/misc/squares.rle")).unwrap();
+  let (g, rule) = ghl::io::read_rle(&text).unwrap();
+  let rule = Rule::named(if rule.is_empty() { "Hutton32b" } else { &rule }).unwrap();
+  let mut u = universe(&rule, &g, Config::cpu());
+  let mut reference = universe(&rule, &g, Config::cpu());
+  // strides until plain cells are out on a trial: what the universe says of its engines then
+  let on_trial = |u: &mut Universe| {
+    let t = Instant::now();
+    loop {
+      assert!(t.elapsed() < Duration::from_secs(20), "no trial of plain cells came");
+      u.race_soon();
+      u.advance(64);
+      if u.background().iter().any(|a| matches!(a, ghl::Activity::Racing { challengers, .. } if challengers.contains(&EngineKind::HostCells))) {
+        let engines = u.engines();
+        assert!(engines.iter().any(|e| e.0 == EngineKind::HostCells && e.1.is_ok()), "plain cells on a trial: {engines:?}");
+        return;
+      }
+    }
+  };
+  let held_by_plain_cells = |u: &mut Universe, reference: &mut Universe, what: &str| {
+    for _ in 0..4 {
+      u.advance(64);
+    }
+    assert_eq!(u.holder(), EngineKind::HostCells, "{what}");
+    reference.step(u.generation() - reference.generation());
+    assert_eq!(u.fingerprint(), reference.fingerprint(), "{what}: the state at generation {}", u.generation());
+  };
+  on_trial(&mut u);
+  u.hold(Some(EngineKind::HostCells)).expect("a hold on plain cells out on a trial");
+  assert!(u.background().is_empty(), "the trial ended: {:?}", u.background());
+  held_by_plain_cells(&mut u, &mut reference, "held");
+  // a race among plain cells alone, chosen while they are out on a trial
+  u.hold(None).unwrap();
+  on_trial(&mut u);
+  u.race_among(&[EngineKind::HostCells]).expect("a race among plain cells out on a trial");
+  held_by_plain_cells(&mut u, &mut reference, "racing among plain cells alone");
+}
