@@ -177,20 +177,20 @@ fn a_rules_rows_give_its_table() {
       }
       let by_fields: Vec<u8> = fields.iter().map(|p| cells[order.iter().position(|q| q == p).unwrap()]).collect();
       let want = rule.next(&by_fields);
-      let got = match t.row_of(&cells) {
+      let taken = t.taken(&cells);
+      let got = match taken {
         Some(k) => {
           matched += 1;
-          match t.rows[k].next {
+          match t.rows[k.row].next {
             Next::State(s) => s,
-            // (the bound variable's state: under a symmetry it may sit elsewhere, so it is the one
-            // the matching found; the rule's table says which)
-            Next::Same(p) if t.symmetries == "none" => cells[p],
-            Next::Same(_) => want,
+            // (the bound variable's state: under a symmetry it sits where the row lies)
+            Next::Same(p) => cells[k.at[p] as usize],
           }
         }
         None => cells[0],
       };
-      assert_eq!(got, want, "{}: neighbourhood {cells:?} (table order), row {:?}", rule.name(), t.row_of(&cells));
+      assert_eq!(got, want, "{}: neighbourhood {cells:?} (table order), {taken:?}", rule.name());
+      assert_eq!(t.row_of(&cells), taken.map(|k| k.row));
     }
     assert!(matched > total / 10, "{}: {matched} of {total} neighbourhoods took a row", rule.name());
   }

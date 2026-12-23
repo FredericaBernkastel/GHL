@@ -50,7 +50,7 @@ use crate::{Error, Result};
 /// The cells of a radius-1 neighbourhood and the neighbourhoods of Golly's HashLife family, shared
 /// with the other crates of the workspace.
 pub use ca_rule::{Neighbourhood, Pos};
-pub use rows::{Field, Next, StateSet, Transition, Transitions};
+pub use rows::{Field, Next, StateSet, Taken, Transition, Transitions};
 
 /// What computes a generation of a rule on one platform.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
