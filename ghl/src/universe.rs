@@ -61,7 +61,10 @@ pub struct Config {
   pub host_step_log2: Option<u32>,
   /// the engine per region; the uniform floor by default (see [`Controller::Uniform`])
   pub controller: Controller,
-  /// measure the scheduler's constants at start-up (GPU)
+  /// measure the scheduler's constants at start-up, for a universe made with its GPU. One that is
+  /// given it later ([`Universe::attach_gpu`]) goes on with the shipped rates: what they decide
+  /// in a run by default, the base tile, was chosen when it was made. `ghl::gpu::measure` measures
+  /// them alone
   pub calibrate: bool,
   /// race the host recursion and the dense kernels in the latency-bound regime
   pub race: bool,
@@ -528,9 +531,22 @@ fn kernel_class(rule: &Rule, gpu: bool) -> KernelClass {
   }
 }
 
+/// Whether the CPU runs the rule's gate network (compiled) or its adder tree, not lookups.
+fn on_network(rule: &Rule) -> bool {
+  matches!(rule.cpu_use(), crate::rule::Use::Network | crate::rule::Use::Adder)
+}
+
+/// The base tile of a universe of `rule`, log2 of its side: the configuration's, else by `rates`
+/// for a rule on its network, and the smallest for one on lookups.
+pub(crate) fn base_tile_of(rule: &Rule, config: &Config, rates: &Rates) -> u32 {
+  let t = config.tuning.tiles;
+  let a = config.base_tile_log2.unwrap_or_else(|| if on_network(rule) { rates.base_tile_log2().clamp(t.network.0, t.network.1) } else { t.lookups });
+  if rule.alternates() { a.max(2) } else { a }
+}
+
 /// The paper's rates for `rule`: the GPU's by its form on the GPU, the host's by its form on the
 /// CPU.
-fn paper_rates(rule: &Rule) -> Rates {
+pub(crate) fn paper_rates(rule: &Rule) -> Rates {
   Rates { host_r_b: Rates::paper(kernel_class(rule, false)).host_r_b, ..Rates::paper(kernel_class(rule, true)) }
 }
 
@@ -616,12 +632,8 @@ impl Universe {
     // lost to those lookups on the CPU (`Network::platforms`: a network compiled at run time, which
     // the CPU interprets, and the embedded networks measured slower there); a network that won
     // runs compiled on 8×8 tiles and up and on the CPU's tiles of plain cells
-    let cpu_network = matches!(rule.cpu_use(), crate::rule::Use::Network | crate::rule::Use::Adder);
-    let tt = config.tuning.tiles;
-    let mut a = config.base_tile_log2.unwrap_or_else(|| if cpu_network { rates.base_tile_log2().clamp(tt.network.0, tt.network.1) } else { tt.lookups });
-    if rule.alternates() {
-      a = a.max(2);
-    }
+    let cpu_network = on_network(&rule);
+    let a = base_tile_of(&rule, &config, &rates);
     if !(1..=6).contains(&a) {
       return Err(Error::Config(format!("base tiles of 2x2 to 64x64 cells, not 2^{a}")));
     }

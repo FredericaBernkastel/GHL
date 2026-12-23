@@ -1000,3 +1000,43 @@ fn a_zoomed_out_read_leaves_the_state_on_the_gpu() {
     assert!(s.frame().generation == 1024);
   }
 }
+
+/// The machine's rates measured without a universe: every one is there, what follows from them is
+/// what a universe made with them has, and a universe given its GPU later keeps the shipped ones.
+#[test]
+fn rates_are_measured_without_a_universe() {
+  if !has_gpu() {
+    return;
+  }
+  let ctx = ghl::GpuContext::new().unwrap();
+  for name in ["B3/S23", "Hutton32b"] {
+    let config = Config { calibrate: false, ..Config::default() };
+    let mut u = Universe::new(Rule::named(name).unwrap(), config).unwrap();
+    let t = std::time::Instant::now();
+    let c = ghl::gpu::measure(&ctx, &u.rule(), &u.config()).unwrap();
+    eprintln!("{name}: {c:?}, in {:.2} s", t.elapsed().as_secs_f64());
+    let r = &c.rates;
+    assert!(r.measured);
+    for v in [r.r_b, r.r_p, r.r_i, r.dispatch_s, r.readback_s, r.wave_s] {
+      assert!(v.is_finite() && v > 0.0, "{name}: {r:?}");
+    }
+    assert!((c.rho - r.r_b / r.r_p).abs() < 1e-9 * c.rho);
+    assert!(c.r_b.len() == 2 && c.r_b[0].1 == r.r_b && c.r_p[0].1 == r.r_p, "{name}: {c:?}");
+    // a universe scheduled with them
+    let mut with = Config { calibrate: false, ..Config::default() };
+    with.tuning.costs.rates = Some(r.clone());
+    let v = Universe::new(Rule::named(name).unwrap(), with).unwrap();
+    let o = v.observer();
+    let of = o.calibration();
+    assert_eq!((c.base_tile, c.floor_window, c.a1, c.a2, c.rho), (of.base_tile, of.floor_window, of.a1, of.a2, of.rho), "{name}");
+    assert_eq!(c.floor_table(), o.floor_table());
+    // one that gets its GPU later
+    u.attach_gpu(ghl::gpu::GpuCore::new(ctx.clone(), &u.rule(), &u.config()).unwrap());
+    assert!(!u.observer().calibration().rates.measured, "{name}: scheduled with the shipped rates");
+  }
+  // one made with its GPU measures them itself, and lies on the base tile they give
+  let u = Universe::with_gpu(Rule::named("B3/S23").unwrap(), Config::default(), ctx).unwrap();
+  let c = u.observer().calibration();
+  assert!(c.rates.measured && c.r_b.len() == 2);
+  assert_eq!((c.base_tile, 1 << u.base_tile_log2()), (1 << c.rates.base_tile_log2().clamp(3, 6), c.base_tile), "{c:?}");
+}

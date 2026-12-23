@@ -76,6 +76,10 @@ impl Rates {
   pub fn base_tile_log2(&self) -> u32 {
     base_tile_for_rho(self.rho())
   }
+  /// The depth's thresholds from the dispatch time, with the work of plain cells scaled to `R_B`.
+  pub fn thresholds(&self) -> DepthThresholds {
+    depth_thresholds(self.dispatch_s, [377e-9 * 3.0e11 / self.r_b, 59e-9, 33e-9], 65536.0)
+  }
 }
 
 /// The smallest tile side `2^a` (a in 2..=6) with `V = t^2 * t/2 > rho`.

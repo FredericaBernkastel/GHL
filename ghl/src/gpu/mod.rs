@@ -16,6 +16,7 @@ pub mod sweep;
 
 use std::time::{Duration, Instant};
 
+pub use calibrate::measure;
 pub use context::{GpuContext, KernelCache, SubmitsHeld};
 use rustc_hash::FxHashMap;
 
