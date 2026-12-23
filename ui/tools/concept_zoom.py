@@ -4,6 +4,7 @@
     python ui/tools/concept_zoom.py data       the data only
     python ui/tools/concept_zoom.py frames     the frames (HTML) only, from the data written before
     python ui/tools/concept_zoom.py shots      the pictures only, from the frames written before
+    python ui/tools/concept_zoom.py anim       the animated preview only, from the data written before
 
 Not a part of the specification: sketches of an idea, drawn from the run the mockups are drawn from, so that the
 idea can be judged on real cells. Everything is written to research/out/ui/concept (not kept in git).
@@ -13,6 +14,11 @@ idea can be judged on real cells. Everything is written to research/out/ui/conce
                    of the states as `Hutton32b.rule` ships them
     *.html         a frame each, 2560 x 1440: ui/tools/concept_zoom.mjs lays the network out and draws it
     *.png          the frames as Chrome draws them
+    anim.json      the cells round the cursor, a generation after another from 20,480: one period of them if they
+                   repeat, as they do here; and how bright this machine's display shows paper white while in
+                   HDR, which the page needs to light a gate's flash at 1000 nits and cannot read itself
+    anim.html      the one graph running, drawn live in the page: ui/tools/concept_anim.mjs packs it, and
+                   ui/tools/concept_anim.js is the page's own code and the model of how a shape follows its signals
 
 What the frames show is computed, not typed: a cell's wires are the signals of the rule's network
 (ghl/src/rule/generated/hutton32.netlist) for that cell's own five inputs, and concept_zoom.mjs refuses to draw unless
@@ -41,6 +47,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(ROOT, "research", "tools"))
 OUT = os.path.join(ROOT, "research", "out", "ui", "concept")
 WINDOW = (24, 366, 96, 54)      # x, y, cells across, cells down: every frame's cells and a ring around them
+PATCH = (62, 388, 19, 11)        # the cells the animated preview draws; it reads two cells further out on every side
+RUN = 48                        # generations of them, when they do not repeat sooner
 CHROME = [p for p in (r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
                       r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe") if os.path.exists(p)]
 
@@ -83,6 +91,63 @@ def data():
     print("data: %s at generation %d, %d x %d cells from %d, %d" % (meta["pattern"], meta["at"], w, h, x0, y0))
 
 
+def paper_white():
+    """How bright this machine's display shows paper white while in HDR, in nits, as Windows has it set (Settings,
+    Display, HDR, the brightness of SDR content); None where no display is in HDR or Windows will not say. A page
+    cannot read it, so the page that is made here is told it."""
+    import ctypes
+    if not hasattr(ctypes, "windll"):
+        return None
+    u = ctypes.windll.user32
+    n, m = ctypes.c_uint32(), ctypes.c_uint32()
+    if u.GetDisplayConfigBufferSizes(2, ctypes.byref(n), ctypes.byref(m)):       # 2: the paths in use
+        return None
+    paths, modes = (ctypes.c_ubyte * (72 * n.value))(), (ctypes.c_ubyte * (64 * m.value))()
+    if u.QueryDisplayConfig(2, ctypes.byref(n), paths, ctypes.byref(m), modes, None):
+        return None
+
+    def ask(kind, i):
+        # the header (what is asked, the answer's size, the path's adapter and target), then a word of answer
+        q = (ctypes.c_uint32 * 8)(kind, 32 if kind == 9 else 24)
+        ctypes.memmove(ctypes.byref(q, 8), ctypes.byref(paths, 72 * i + 20), 12)
+        return None if u.DisplayConfigGetDeviceInfo(q) else q[5]
+
+    for i in range(n.value):
+        colour, level = ask(9, i), ask(11, i)        # 9: advanced colour, on in bit 1; 11: SDR white, in thousandths of 80 nits
+        if colour is not None and colour & 2 and level:
+            return level * 80 / 1000
+    return None
+
+
+def anim():
+    import mock_vis as mv
+    D = os.path.join(mv.DUMP, "tiles")
+    meta = mv.js(D, "tiles.json")
+    fx, fy, fw, fh = meta["frame"]
+    x0, y0, w, h = PATCH[0] - 2, PATCH[1] - 2, PATCH[2] + 4, PATCH[3] + 4
+    assert fx <= x0 and x0 + w <= fx + fw and fy <= y0 and y0 + h <= fy + fh
+
+    def cut(c):
+        return b"".join(bytes(c[(y - fy) * fw + x0 - fx:(y - fy) * fw + x0 - fx + w]) for y in range(y0, y0 + h))
+    lead = bytearray(mv.rd(D, "cells0.bin"))
+    run = []                                                # from generation `at`: the dump starts a generation before it
+    for d in mv.deltas(mv.rd(D, "cells_delta.bin"), meta["frames"] - 1):
+        for i, v in d:
+            lead[i] = v
+        run.append(cut(lead))
+    # the cells repeat every `period` generations if they did so for as long as the dump saw them
+    period = next((p for p in range(1, RUN + 1) if all(run[i] == run[i + p] for i in range(len(run) - p))), 0)
+    gens = period or RUN
+    j = dict(at=meta["at"], window=[x0, y0, w, h], patch=list(PATCH), gens=gens, period=period, seen=len(run),
+             cells=base64.b64encode(b"".join(run[:gens + 1])).decode())
+    j["white"] = paper_white()
+    json.dump(j, open(os.path.join(OUT, "anim.json"), "w", encoding="utf-8"), separators=(",", ":"))
+    print("anim: paper white is %s" % ("%g nits on this machine's display, as Windows has it" % j["white"] if j["white"] else "not to be read here: the page takes 200 nits, the kit's"))
+    print("anim: %d generations from %d, %d x %d cells from %d, %d; %s" % (gens, meta["at"], w, h, x0, y0,
+          "they repeat every %d for the %d generations seen" % (period, len(run)) if period else "no period up to %d" % RUN))
+    subprocess.run(["node", os.path.join(HERE, "concept_anim.mjs"), OUT], check=True)
+
+
 def frames():
     subprocess.run(["node", os.path.join(HERE, "concept_zoom.mjs"), OUT] + sys.argv[2:], check=True)
 
@@ -90,7 +155,7 @@ def frames():
 def shots():
     assert CHROME, "no Chrome or Edge found"
     for name in sorted(os.listdir(OUT)):
-        if not name.endswith(".html") or (len(sys.argv) > 2 and name[:-5] not in sys.argv[2:]):
+        if not name.endswith(".html") or name == "anim.html" or (len(sys.argv) > 2 and name[:-5] not in sys.argv[2:]):
             continue
         out = os.path.join(OUT, name[:-5] + ".png")
         if os.path.exists(out):
@@ -110,3 +175,5 @@ if __name__ == "__main__":
         frames()
     if what in ("all", "shots"):
         shots()
+    if what in ("all", "anim"):
+        anim()

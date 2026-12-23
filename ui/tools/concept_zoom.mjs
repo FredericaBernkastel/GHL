@@ -453,9 +453,9 @@ const LOOM = { name: "alt-loom", cellPx: 860, centre: [64, 391.6], focus: [63, 3
     "A column is a gate, in the engine's order: tied from the rails it reads to its own.", "Neighbours' bits are taken from their rails: slanted across a wall, straight down a gutter."] };
 
 // Run as a program, this draws the frames. Imported, it draws nothing: the measurements beside this file
-// (concept_reach.mjs, concept_coupling.mjs, concept_morph.mjs) take the network, the cells and the layout from here, so
-// that what they measure is what the frames show.
-export { D, NET, N, NIN, GRAPH, FORCE, evaluate, cell, placed };
+// (concept_reach.mjs, concept_coupling.mjs, concept_morph.mjs) and the animated preview (concept_anim.mjs) take the network,
+// the cells and the layout from here, so that what they measure and what moves is what the frames show.
+export { D, ROOT, C, VAC, FOCUS, NET, N, NIN, GRAPH, FORCE, evaluate, cell, placed };
 if (path.resolve(process.argv[1] || "").toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
   for (const f of FRAMES) if (!ONLY.length || ONLY.includes(f.name)) frame({ focus: FOCUS, ...f });
   if (!ONLY.length || ONLY.includes(LOOM.name)) loom(LOOM);
