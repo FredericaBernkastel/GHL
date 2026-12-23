@@ -335,6 +335,10 @@ fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
   m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// How long after the last stride of the steps asked for a paused session keeps a trial that is on:
+/// a key held or pressed again asks for the next generation sooner.
+const STANDS: Duration = Duration::from_millis(250);
+
 /// The long strides a status keeps ([`Status::long_strides`]).
 pub const LONG_STRIDES: usize = 16;
 
@@ -1102,6 +1106,9 @@ struct Sim {
   interrupts: u64,
   /// callers of [`Session::settle`]
   waiters: Vec<mpsc::Sender<()>>,
+  /// since when a paused session with its steps done stands with a trial on or a recursion in
+  /// flight (`None`: not seen since the last stride)
+  still: Option<Instant>,
   /// the state was set anew (a start, a rewind, a paste): the engine of single generations is
   /// got ready when nothing else is asked for
   cold: bool,
@@ -1166,6 +1173,7 @@ impl Sim {
       changes: 0,
       interrupts: 0,
       waiters: Vec::new(),
+      still: None,
       cold: true,
       #[cfg(feature = "gpu")]
       blocks_on_device: config.blocks_on_device,
@@ -1181,6 +1189,9 @@ impl Sim {
         break;
       }
       let worked = self.work();
+      if worked {
+        self.still = None;
+      }
       // what came while the stride ran is carried out before its frame is cut: a view asked for
       // meanwhile (a stride is interrupted for one, once) is in that frame, not behind the next
       // stride
@@ -1203,6 +1214,10 @@ impl Sim {
         }
       }
       self.reads_home();
+      if self.stands() && !self.waiters.is_empty() && self.u.chasing() {
+        // (who waits for the session to settle sees a universe at rest)
+        self.rest();
+      }
       self.report();
       if self.pending == 0 && !self.dirty {
         for w in self.waiters.drain(..) {
@@ -1263,20 +1278,14 @@ impl Sim {
         Cmd::Pause => {
           // a long step stops where it is: the generations it has not run are dropped (the
           // recursion comes home from its flight, with what it landed since the last frame)
-          let before = self.u.generation();
-          self.u.rest();
-          self.dirty |= self.u.generation() != before;
-          self.count_generations();
+          self.rest();
           self.running = false;
           self.pending = 0;
         }
         Cmd::Step(n) => {
           if self.running {
             // (the steps count from where the run stands)
-            let before = self.u.generation();
-            self.u.rest();
-            self.dirty |= self.u.generation() != before;
-            self.count_generations();
+            self.rest();
           }
           self.running = false;
           let at = self.u.generation();
@@ -1599,6 +1608,21 @@ impl Sim {
     rep
   }
 
+  /// Nothing is asked of the universe: the session is paused, and its steps are done.
+  fn stands(&self) -> bool {
+    !self.running && self.pending == 0
+  }
+
+  /// The universe rests ([`Universe::rest`]): no engine runs on behind it. A recursion in flight
+  /// brings what it landed since the last frame.
+  fn rest(&mut self) {
+    let before = self.u.generation();
+    self.u.rest();
+    self.still = None;
+    self.dirty |= self.u.generation() != before;
+    self.count_generations();
+  }
+
   /// Nothing ran: sleep until the next stride or frame is due, or a command comes.
   fn idle(&mut self) {
     if !self.waiters.is_empty() && !self.dirty {
@@ -1609,6 +1633,19 @@ impl Sim {
         // paused with nothing to do: the first key's generation need not load the tiles
         self.cold = false;
         self.u.warm();
+        return;
+      }
+      if self.u.chasing() || self.u.flying() {
+        // The steps asked for ended with a trial on, or a command's own strides did: only strides
+        // judge one, so it would stay for good, in the status as well. It is kept for a moment, in
+        // which the next key's generation may come (each would else begin a trial of its own, with
+        // its copy of the state), then the universe rests. (The moment counts from the last
+        // stride: a front end's looks, which come several times a second, do not prolong it)
+        let until = *self.still.get_or_insert_with(Instant::now) + STANDS;
+        self.commands(Some(Some(until)));
+        if Instant::now() >= until && self.stands() {
+          self.rest();
+        }
         return;
       }
       self.commands(Some(None));

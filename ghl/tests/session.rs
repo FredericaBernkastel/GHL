@@ -225,6 +225,56 @@ fn an_observer_holds_the_recursion_home_only_while_it_lives() {
   s.pause();
 }
 
+/// A session that stands still has no race on: a trial left by the last stride of the steps asked
+/// for, or by a command's own strides, ends within a moment though a front end goes on looking, or
+/// at once for who waits for the session to settle; its status says so, and the state and the
+/// races' count are what they were. The universe goes on from there as any other.
+#[test]
+fn a_paused_session_has_no_race_on() {
+  use ghl::Activity;
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = soup(700, 600, 2, 35, 91);
+  let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view: View::cells(0, 0, 200, 200), ..Default::default() });
+  let races = |s: &Session| s.status().background.iter().filter(|a| matches!(a, Activity::Racing { .. })).count();
+  // a trial left on by strides of a command's own
+  let chase = |s: &Session| {
+    s.with(|u| {
+      let t = Instant::now();
+      while !u.chasing() {
+        assert!(t.elapsed() < Duration::from_secs(20), "guard: no trial began");
+        u.race_soon();
+        u.advance(256);
+      }
+      (u.generation(), u.races())
+    })
+  };
+  let mut generation = 0;
+  for settle in [false, true, false, true] {
+    let (at, counted) = chase(&s);
+    if settle {
+      s.settle();
+      assert_eq!((races(&s), s.read(|u| u.chasing())), (0, false), "a session settled is at rest");
+    } else {
+      let t = Instant::now();
+      while s.read(|u| u.chasing()) {
+        assert!(t.elapsed() < Duration::from_secs(5), "a trial goes on over a universe that stands: {:?}", s.status().background);
+        std::thread::sleep(Duration::from_millis(20));
+      }
+      s.settle();
+      assert_eq!(races(&s), 0);
+    }
+    let (now, r) = s.read(|u| (u.generation(), u.races()));
+    assert_eq!((now, r.held + r.not_held), (at, counted.held + counted.not_held + 1), "the generation stands, and the trial is counted");
+    // steps from there
+    s.step(100);
+    s.settle();
+    generation = at + 100;
+    assert_eq!((s.read(|u| u.generation()), races(&s)), (generation, 0));
+  }
+  let mut v = Reference::new(&rule, &g);
+  assert_eq!(s.read(|u| u.fingerprint()), v.at(generation).fingerprint());
+}
+
 /// A hook given to `on_frame` is called once for every frame the session publishes, by the time
 /// the session says it has settled.
 #[test]
