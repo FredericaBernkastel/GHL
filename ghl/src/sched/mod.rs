@@ -58,7 +58,7 @@ impl Scheduler {
     // equation (6): the dispatch time per generation of each engine against its work per region and
     // generation; the work of plain cells is the counter's at the bit-plane rate scaled to this
     // rule's brute-force rate, the memo engines' (probe-bound) the counter's
-    let thresholds = cost::depth_thresholds(rates.dispatch_s, [377e-9 * 3.0e11 / rates.r_b, 59e-9, 33e-9], 65536.0);
+    let thresholds = rates.thresholds();
     Scheduler {
       sweep: SweepTile::new(4.max(base_tile_log2), base_tile_log2, 8.max(base_tile_log2), model.probe, model.insert),
       rates,

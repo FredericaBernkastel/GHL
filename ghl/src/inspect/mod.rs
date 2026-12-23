@@ -198,6 +198,14 @@ pub struct Calibration {
   pub a2: f64,
 }
 
+impl Calibration {
+  /// What a hit saves per window size against the price of a probe, by these rates, and which sizes
+  /// are memoized on the base tile (the paper's Table II).
+  pub fn floor_table(&self) -> Vec<FloorRow> {
+    crate::sched::cost::floor_table(self.rho, self.base_tile.ilog2())
+  }
+}
+
 /// A tile of 64×64 plain cells on the host, as the engine keeps it ([`crate::Universe::cell_tiles`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellTile {

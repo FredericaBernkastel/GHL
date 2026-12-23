@@ -718,10 +718,10 @@ impl Memo {
 }
 
 /// The probe and insert rates on a table larger than the L2 cache, for calibration: R_P on a
-/// 64 MiB table half full, R_I as a batch of 2^20 new keys.
+/// 64 MiB table half full, R_I as a batch of 2^20 new keys, the best of six into an empty table
+/// each, less what an empty submission takes (a batch is over in a millisecond).
 pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, Vec<(u64, f64)>)> {
   let log2 = 21u32;
-  let mut m = Memo::new(ctx, 3, 1, log2, 10)?;
   let n = 1u64 << 20;
   let mut s = 0x2545_F491u32;
   let mut rnd = || {
@@ -730,50 +730,52 @@ pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, Vec<(u64, f64)>)>
     s ^= s << 5;
     s
   };
-  let keys: Vec<[u32; 4]> = (0..n).map(|_| [rnd(), rnd(), rnd(), rnd()]).collect();
-  let pops = vec![0u32; n as usize];
-  // insert rate: the batch's claim and commit, timed without the upload
-  let flat: Vec<u32> = keys.iter().flatten().copied().collect();
-  let kb = ctx.storage_init("keys", &flat);
-  let pb = ctx.storage_init("pops", &pops);
+  let keys: Vec<u32> = (0..4 * n).map(|_| rnd()).collect();
+  let kb = ctx.storage_init("keys", &keys);
+  let pb = ctx.storage_init("pops", &vec![0u32; n as usize]);
   let ib = ctx.storage("ids", n * 4);
   let uni = ctx.uniform("batch", &[n as u32, 7, (1u32 << log2) - 1, 0]);
-  let mut e1: Vec<(u32, &wgpu::Buffer)> = vec![(0, &uni), (1, &kb), (2, &pb), (4, &ib)];
-  e1.extend(m.node_entries());
-  let mut e2: Vec<(u32, &wgpu::Buffer)> = vec![(0, &uni), (4, &ib)];
-  e2.extend(m.node_entries());
-  let bg = ctx.bind_at(&m.claim_nodes, &e1);
-  let bg2 = ctx.bind_at(&m.commit_nodes, &e2);
   let (gx, gy) = ctx.grid64(n);
-  let t_insert = ctx.timed(|| {
-    let mut enc = ctx.device.create_command_encoder(&Default::default());
-    {
-      let mut pass = enc.begin_compute_pass(&Default::default());
-      pass.set_pipeline(&m.claim_nodes);
-      pass.set_bind_group(0, &bg, &[]);
-      pass.dispatch_workgroups(gx, gy, 1);
-      pass.set_pipeline(&m.commit_nodes);
-      pass.set_bind_group(0, &bg2, &[]);
-      pass.dispatch_workgroups(gx, gy, 1);
-    }
-    ctx.submit(Some(enc.finish()));
-  });
-  m.node_count += n;
-  // probe rate: the same keys found again (a second claim pass finds every key committed)
-  let t_probe = ctx.timed(|| {
-    let mut enc = ctx.device.create_command_encoder(&Default::default());
-    {
-      let mut pass = enc.begin_compute_pass(&Default::default());
-      pass.set_pipeline(&m.claim_nodes);
-      pass.set_bind_group(0, &bg, &[]);
-      for _ in 0..4 {
-        pass.dispatch_workgroups(gx, gy, 1);
+  // `claims` passes over the keys' claims in one submission, then the commit where it is wanted
+  let run = |m: &Memo, claims: u64, commit: bool| {
+    let mut e1: Vec<(u32, &wgpu::Buffer)> = vec![(0, &uni), (1, &kb), (2, &pb), (4, &ib)];
+    e1.extend(m.node_entries());
+    let mut e2: Vec<(u32, &wgpu::Buffer)> = vec![(0, &uni), (4, &ib)];
+    e2.extend(m.node_entries());
+    let (bg, bg2) = (ctx.bind_at(&m.claim_nodes, &e1), ctx.bind_at(&m.commit_nodes, &e2));
+    ctx.timed(|| {
+      let mut enc = ctx.device.create_command_encoder(&Default::default());
+      {
+        let mut pass = enc.begin_compute_pass(&Default::default());
+        pass.set_pipeline(&m.claim_nodes);
+        pass.set_bind_group(0, &bg, &[]);
+        for _ in 0..claims {
+          pass.dispatch_workgroups(gx, gy, 1);
+        }
+        if commit {
+          pass.set_pipeline(&m.commit_nodes);
+          pass.set_bind_group(0, &bg2, &[]);
+          pass.dispatch_workgroups(gx, gy, 1);
+        }
       }
-    }
-    ctx.submit(Some(enc.finish()));
-  });
-  let r_p = 4.0 * n as f64 / t_probe;
-  let r_i = n as f64 / t_insert;
+      ctx.submit(Some(enc.finish()));
+    })
+  };
+  // probes: keys that are there found again (another claim pass finds every one committed)
+  let m = Memo::new(ctx, 3, 1, log2, 10)?;
+  run(&m, 1, true);
+  let r_p = super::calibrate::pace(n as f64, |claims| run(&m, claims, false));
+  let empty = (0..5).map(|_| run(&m, 0, false)).fold(f64::INFINITY, f64::min);
+  drop(m);
+  // inserts: a batch fills its table, so each has one of its own
+  let mut r_i = 0f64;
+  for _ in 0..6 {
+    let m = Memo::new(ctx, 3, 1, log2, 10)?;
+    // (the driver clears a new buffer at its first use: not in the time)
+    run(&m, 0, false);
+    let t = run(&m, 1, true);
+    r_i = r_i.max(n as f64 / (t - empty).max(t / 2.0));
+  }
   Ok((r_p, r_i, vec![((ENTRY << log2) * 4, r_p)]))
 }
 
