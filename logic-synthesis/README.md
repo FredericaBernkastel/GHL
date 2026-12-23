@@ -6,8 +6,8 @@ circuit to a pattern of cells that computes it. A library, to be used by [GHL-UI
 **Status.** A stub: the crate holds no code yet. This document states the problem the crate is to
 solve. It gives the three conjectures the project starts from, the definitions that make them
 precise, what can be said of each today, and the order of work that follows. A statement marked
-*Proposition* is argued here in outline, and none has been checked by a proof assistant. A
-statement marked *Conjecture* is open.
+*Proposition* or *Corollary* is argued here in outline, and none has been checked by a proof
+assistant. A statement marked *Conjecture* is open.
 
 The components such a pattern can be built of are documented for Hutton32b, each with its ports,
 timing and limits measured in GHL, in the
@@ -28,21 +28,22 @@ timing and limits measured in GHL, in the
 
 A *rule* is a triple $`R=(Q,N,f)`$.
 
-- $`Q=\{0,\dots,n-1\}`$ is the set of *states*. State 0 is the *ground*.
-- $`N=(\nu_0,\dots,\nu_{k-1})`$ is the *neighbourhood*, with $`\nu_0=(0,0)`$,
+- $`Q=\{0,\,\text{…},\,n-1\}`$ is the set of *states*. State 0 is the *ground*.
+- $`N=(\nu_0,\,\text{…},\,\nu_{k-1})`$ is the *neighbourhood*, with $`\nu_0=(0,0)`$,
   $`\nu_i\in\{-1,0,1\}^2`$ and $`N=-N`$. The von Neumann neighbourhood has $`k=5`$, the Moore
   neighbourhood $`k=9`$.
-- $`f:Q^k\to Q`$ is the *local function*, with $`f(0,\dots,0)=0`$.
+- $`f:Q^k\to Q`$ is the *local function*, with $`f(0,\,\text{…},\,0)=0`$.
 
 A *configuration* is a map $`c:ℤ^2\to Q`$. The rule sends it to the configuration
 
 ```math
-F(c)(z)=f\bigl(c(z+\nu_0),\dots,c(z+\nu_{k-1})\bigr),\qquad z\in ℤ^2 .
+F(c)(z)=f\bigl(c(z+\nu_0),\,\text{…},\,c(z+\nu_{k-1})\bigr),\qquad z\in ℤ^2 .
 ```
 
-One application of $`F`$ is a *generation*. The *distance* $`\mathrm{dist}(z,z')`$ of two cells is
-the least number of steps in $`N`$ that lead from one to the other: the Manhattan distance for the
-von Neumann neighbourhood, the Chebyshev distance for the Moore neighbourhood.
+One application of $`F`$ is a *generation*. Two distinct cells are *beside* each other if their
+difference lies in $`N`$. The *distance* $`\mathrm{dist}(z,z')`$ of two cells is the least number
+of steps in $`N`$ that lead from one to the other, and infinite if none do: the Manhattan distance
+for the von Neumann neighbourhood, the Chebyshev distance for the Moore neighbourhood.
 
 Let $`B=\lceil\log_2 n\rceil`$, and let a state be written as a word of $`B`$ bits. A *netlist* of
 $`R`$ is a Boolean network $`\Phi_R`$ with $`kB`$ inputs and $`B`$ outputs that computes $`f`$ on
@@ -70,21 +71,22 @@ which the netlist form of a rule turns a question about a pattern into a questio
 
 ### 1.3 Contracts and their composition
 
-An *environment* of $`D`$ is a sequence $`e=(e_0,e_1,\dots)`$ with $`e_t\in Q^{\partial^{+}D}`$.
+An *environment* of $`D`$ is a sequence $`e=(e_0,e_1,\text{…})`$ with $`e_t\in Q^{\partial^{+}D}`$.
 The *run* of $`(D,p)`$ against $`e`$ is the sequence of states of $`ℳ(D,p)`$ under the inputs
 $`e`$, and $`g_t`$ denotes its state on $`\partial^{-}D`$ in generation $`t`$. By Lemma 1, $`g_t`$
-is a function of $`p`$ and of $`e_0,\dots,e_{t-1}`$.
+is a function of $`p`$ and of $`e_0,\,\text{…},\,e_{t-1}`$.
 
 A *contract* for $`D`$ is a pair $`(A,G)`$.
 
 - The *assumption* $`A`$ is a non-empty set of finite sequences over $`Q^{\partial^{+}D}`$, closed
   under prefixes: what the environment may show.
-- The *guarantee* $`G`$ is a set of pairs $`(e_0\dots e_{t-1},\ g_0\dots g_t)`$, closed under
-  prefixes: what the region shows in answer.
+- The *guarantee* $`G`$ is a set of pairs
+  $`(e_0\,\text{…}\,e_{t-1},\ g_0\,\text{…}\,g_t)`$, closed under prefixes: what the region
+  shows in answer.
 
-$`(D,p)`$ *satisfies* $`(A,G)`$ if, for every $`t`$ and every $`e_0\dots e_{t-1}\in A`$, the pair
-formed with its run lies in $`G`$. Both parts of a contract are safety properties: a violation
-shows in some generation.
+$`(D,p)`$ *satisfies* $`(A,G)`$ if, for every $`t`$ and every
+$`e_0\,\text{…}\,e_{t-1}\in A`$, the pair formed with its run lies in $`G`$. Both parts of a
+contract are safety properties: a violation shows in some generation.
 
 **Proposition 1 (composition).** Let $`(D_i,p_i)`$ satisfy $`(A_i,G_i)`$ for every $`i`$ of a
 family, the regions $`D_i`$ being pairwise disjoint, and let $`D`$ and $`p`$ be their unions. In a
@@ -101,25 +103,28 @@ $`p_i`$, and $`(D_i,p_i)`$ satisfies its contract against the empty sequence. If
 hold through generation $`t-1`$, the hypothesis places the environment of every component in its
 assumption through generation $`t-1`$, and satisfaction gives its guarantee through generation
 $`t`$. The step is sound because, by Lemma 1, the inner boundary of a component in generation
-$`t`$ does not depend on what the other components show in generation $`t`$. ∎
+$`t`$ does not depend on what the other components show in generation $`t`$.&nbsp;∎
 
 Proposition 1 is what makes a pattern assembled from checked components correct by construction.
-Its hypothesis concerns only components whose boundaries meet.
+Corollary 1 gives the form in which it is used.
 
 ### 1.4 Signals, specifications, implementations
 
 A *signal convention* is a *period* $`T\ge 1`$ with two distinct words $`w_0,w_1\in Q^T`$. A cell
-*carries* the bit stream $`b=(b_0,b_1,\dots)`$ with *phase* $`\varphi`$ if, for every $`j\ge 0`$,
-its states in the generations $`\varphi+jT,\dots,\varphi+jT+T-1`$, which form *slot* $`j`$, spell
-$`w_{b_j}`$, and its states before generation $`\varphi`$ are those of a stream of zeros. Under
-the *pulse convention*, which the circuits of the von Neumann family of rules use,
-$`w_0=(q,\dots,q)`$ and $`w_1=(q^{\ast},q,\dots,q)`$ for a quiescent state $`q`$ and its excited
-form $`q^{\ast}`$: a 1 is one pulse, in the first generation of its slot.
+*carries* the bit stream $`b=(b_0,b_1,\text{…})`$ with *phase* $`\varphi\ge 0`$ if, for every
+$`j\ge 0`$, its states in the generations $`\varphi+jT,\,\text{…},\,\varphi+jT+T-1`$, which form
+*slot* $`j`$, spell $`w_{b_j}`$, and its states before generation $`\varphi`$ are those of a stream
+of zeros. Under the *pulse convention*, which the circuits of the von Neumann family of rules use,
+$`w_0=(q,\,\text{…},\,q)`$ and $`w_1=(q^{\ast},q,\,\text{…},\,q)`$ for a quiescent state $`q`$ and
+its excited form $`q^{\ast}`$: a 1 is one pulse, in the first generation of its slot.
 
-A *port* of a region $`D`$ is a cell with a convention and a phase, together with the set of
-states that a cell reading it may show without acting back on it. An *input port* is a cell of
-$`\partial^{+}D`$, read by $`D`$. An *output port* is a cell of $`\partial^{-}D`$, read by one cell
-of $`\partial^{+}D`$, its *reader*.
+A *port* is a cell with a convention, a phase and a set of *allowed* states, which is not empty:
+the states that a cell reading the port may show without acting back on it. An *input port* of a
+region $`D`$ is a port in $`\partial^{+}D`$. An *output port* of $`D`$ is a port in
+$`\partial^{-}D`$ together with one cell of $`\partial^{+}D`$ beside it, its *reader*. The input
+ports of $`D`$ and the readers of its output ports are its *open cells*, the cells of
+$`\partial^{+}D`$ that need not stay at the ground. They are required to be pairwise distinct: no
+cell is an input port twice, a reader twice, or both.
 
 A *specification* is a deterministic Mealy machine $`M`$ with finitely many states, $`m`$ input
 bits and $`r`$ output bits; $`⟦M⟧`$ denotes the function it computes from streams of inputs to
@@ -128,42 +133,79 @@ IP being a reusable circuit block: the description is synthesizable, synchronous
 clock, and $`M`$ is the machine obtained by elaborating it to gates and flip-flops with initial
 values.
 
-**Definition 1 (implementation).** A pattern $`(D,p)`$ with $`m`$ input ports of phase
-$`\varphi`$ and $`r`$ output ports of phase $`\psi`$, all of period $`T`$, *implements* $`M`$ with
-period $`T`$ and *latency* $`L=\psi-\varphi`$ if it satisfies the following contract.
+**Definition 1 (implementation).** A pattern $`(D,p)`$ with $`m`$ input ports and $`r`$ output
+ports, all of period $`T`$, *implements* $`M`$ if it satisfies the following contract.
 
-- *Assumption.* The input ports carry some bit streams $`x`$. The readers of the output ports
-  show states that they are allowed. Every other cell of $`\partial^{+}D`$ stays at the ground.
-- *Guarantee.* (i) *Function*: the output ports carry $`⟦M⟧(x)`$. (ii) *Containment*: the rule,
-  applied to a cell of $`\partial^{+}D`$ that is neither an input port nor a reader, gives the
-  ground in every generation. (iii) *Reading*: the cells of $`D`$ beside an input port show only
-  states that its readers are allowed.
+- *Assumption.* The input ports carry some bit streams $`x`$. Every reader shows states that its
+  port allows. Every other cell of $`\partial^{+}D`$ stays at the ground.
+- *Guarantee.* (i) *Function*: the output ports carry $`⟦M⟧(x)`$. (ii) *Containment*: in every
+  generation the rule gives the ground for every cell of $`\partial^{+}D`$ that is not open, the
+  cells outside $`D\cup\partial^{+}D`$ being taken at the ground. (iii) *Reading*: the cells of
+  $`D`$ beside an input port show only states that the port allows.
+
+If the input ports share a phase $`\varphi`$ and the output ports a phase $`\psi`$, the *latency*
+of the implementation is $`L=\psi-\varphi`$.
 
 Containment is what lets the assumption "stays at the ground" hold in a plane that is otherwise
-empty, and what makes two implementations placed apart independent of each other.
+empty. With reading, it lets implementations be joined at their ports.
+
+**Corollary 1 (connection).** Let implementations be placed with pairwise disjoint regions. Call a
+port a *connection* if, with the same convention, phase and allowed states, it is an output port
+of one of them and an input port of another, in whose region its reader lies. Call the region of
+a component together with its open cells its *extent*. Suppose that
+
+- (a) two cells of different regions are beside each other only as the port and the reader of a
+  connection, and an input port or a reader that lies in a region is that of a connection;
+- (b) an open cell outside the regions is beside no region but that of its own component;
+- (c) for every other cell outside the regions that is beside a region, the cells of its
+  neighbourhood that lie in a region or are open all lie in the extent of one component, whose
+  region it is beside.
+
+Then, against every environment that the assumption of Definition 1 allows the union, whose ports
+are the ports that are not connections, every component keeps its guarantee. The union satisfies
+clauses (ii) and (iii) for these ports, and what it computes follows from the function clauses of
+its components.
+
+*Proof.* It is enough to show the hypothesis of Proposition 1. Let the environment of the union
+have stayed in its assumption, and all guarantees have held, through generation $`t-1`$. A cell of
+$`\partial^{+}D_i`$ that lies in another region is by (a) an open cell of the component $`i`$: an
+input port, which carries its stream by the function clause of the component it lies in, or a
+reader, which shows allowed states by the reading clause of that component. A cell of
+$`\partial^{+}D_i`$ outside the regions is an open cell of $`i`$, for which the assumption of the
+union speaks, or by (b) no open cell at all, and that assumption then puts it at the ground.
+Together this is the assumption of $`i`$. For clause (ii), the neighbourhood of a cell as in (c)
+holds only cells at the ground outside the extent of its component, so the containment clause of
+that component gives the ground for it. Clause (iii) holds because, by (b), the cells of the
+union beside one of its input ports are cells of the component whose input port it is.&nbsp;∎
 
 ### 1.5 A basis
 
-**Definition 2 (basis).** A *component* is a pattern with ports, together with a contract that it
-satisfies. A *basis* of a rule is a finite set of components under one pulse convention, with a
-*recovery time* $`\tau`$, from which the following can be assembled by Proposition 1 for every
-period $`T\ge\tau`$:
+**Definition 2 (basis).** A *basis* of a rule is a finite set of patterns, its *tiles*, with a
+pulse convention and a *recovery time* $`\tau`$, such that for every period $`T\ge\tau`$ the
+following have implementations whose patterns are made of translates of tiles. Each is asked for
+every phase of its inputs, or of its output if it has none, with latencies that depend neither on
+the phases nor on $`T`$. The input ports of a gate share a phase, and so do the output ports of a
+fan-out.
 
-- (B1) *wires*: between any two ports that are far enough apart, a wire of every delay
-  $`d\ge d_0`$, for a bound $`d_0`$ that depends on their positions; a wire starts empty or with
-  pulses in flight that are at least $`T`$ generations apart;
-- (B2) the *fan-out* and the *crossing* of wires;
+- (B1) *wires*: the identity on one bit, laid along any path of cells whose bends are far enough
+  apart. By lengthening its path, a wire between two given ports takes every latency from a bound
+  $`d_0`$ on, which depends on the path and not on $`T`$. A wire may start with pulses in flight,
+  at least $`T`$ generations apart: it is then a row of flip-flops with their initial values;
+- (B2) the *fan-out* of a wire, and the *crossing* of two wires, for every pair of their phases;
 - (B3) *gates* for a set of Boolean functions that is functionally complete together with the
   constant 1, for instance AND and XOR;
 - (B4) a *source*, which emits a pulse in every slot.
 
-A basis is *verified* if every satisfaction of a contract and every hypothesis of Proposition 1
-that it relies on has a proof that a machine has checked.
+A basis is *verified* if a machine has checked the proofs of these implementations. Section 5.2
+gives such proofs a finite form.
 
-Two remarks on the list. A component that is still while no pulse arrives maps streams of zeros
-to streams of zeros, so negation needs (B4). Where a pulse advances one cell a generation, all
-wires between two given cells have delays of one parity, and (B1) then asks for one element that
-shifts the parity.
+Three remarks on the list. A pattern that is at rest while no pulse arrives maps streams of zeros
+to streams of zeros, so negation needs a source: (B4), or the one inside an inverting cell, which
+in Hutton32b sends a pulse in every generation in which it receives none. The output of such a
+cell keeps the pulse convention at period 1 only. At a longer period negation takes a source of
+that period, and for this reason the implementations may differ from period to period. In a rule
+on the von Neumann neighbourhood whose pulses advance one cell a generation, all wires between two
+given cells have delays of one parity, and (B1) then asks for an element that shifts the parity.
 
 ## 2. The conjectures
 
@@ -203,57 +245,76 @@ Turing-completeness is not the property that synthesis uses, for three reasons.
 
 ### 3.2 Synthesis from a basis
 
-**Proposition 2.** If a rule has a basis, every specification has an implementation assembled
-from the components of the basis, for some period and some latency.
+**Proposition 2.** If a rule has a basis, every specification has an implementation made of
+translates of its tiles, for some period and some latency.
 
 *Proof (outline).* Write $`M`$ as a netlist over the gates of (B3): a directed graph whose nodes
-$`v`$ are gates, fan-outs, sources and ports, each with a latency $`g_v`$, and whose edges
-$`e=(u\to v)`$ carry $`r_e\ge 0`$ flip-flops, the edges with $`r_e=0`$ forming no cycle. Give
-every node a *potential* $`a_v`$, the generation in which slot 0 of its output begins. Slot $`j`$
-of $`u`$ has to reach $`v`$ as its slot $`j+r_e`$, and it does so exactly if the wire of $`e`$ has
-the delay
+are gates, fan-outs, sources and the ports of $`M`$, and whose edges $`e=(u\to v)`$ carry
+$`r_e\ge 0`$ flip-flops, the edges with $`r_e=0`$ forming no cycle. A node $`v`$ has a latency
+$`g_v`$, which is 0 for a port; write $`g_e`$ for the latency of the node that the edge $`e`$
+enters. Give every node a *potential* $`a_v`$, the phase of its outputs, so that $`a_v-g_v`$ is
+the phase of its inputs. Slot $`j`$ of $`u`$ has to reach $`v`$ as its slot $`j+r_e`$, and it
+does so exactly if the wire of $`e`$ has the delay
 
 ```math
-d_e = a_v-a_u-g_v+r_e\,T .
+d_e = a_v-a_u-g_e+r_e\,T .
 ```
 
-Place the components far apart. Choose the potentials increasing along the edges without
-flip-flops, so that $`d_e\ge d_0`$ on these edges. Then choose $`T\ge\tau`$ so large that
-$`d_e\ge d_0`$ on the other edges as well, and that no potential exceeds $`T`$. (B1) supplies
-every wire, (B2) the crossings where routes meet, and (B4) the constant. The initial value of a
-flip-flop is a pulse placed on its wire. Every hypothesis of Proposition 1 holds by Definition 2,
-and the guarantees of the components compose to those of Definition 1. ∎
+Place the components in a row, far apart, and give every edge a path in a channel of its own,
+with the crossings of (B2) where paths meet; the latency of a crossing counts as delay of the
+wire. Every path has its bound $`d_0`$. Choose the potentials with $`a_v\ge g_v`$ and increasing
+along the edges without flip-flops, so that $`d_e\ge d_0`$ on these edges, with one potential for
+all input ports and one for all output ports. Then choose $`T\ge\tau`$ so large that
+$`d_e\ge d_0`$ on the other edges as well, and that every potential is less than $`T`$. Lengthen
+every path until its wire has the delay $`d_e`$. On an edge with flip-flops the wire starts with
+their initial values as pulses in flight, the one for slot $`j`$ of $`v`$ at $`a_v-g_e+jT`$
+generations from its end: $`a_v\ge g_v`$ and $`a_u\lt T`$ are what places them on the wire. (B4)
+supplies the constant. By the equation the two sides of every connection agree on its phase, so
+Corollary 1 applies, and the function clauses of the components compose to that of $`M`$.&nbsp;∎
 
-Two consequences of the equation hold for every layout, and not only for the one of this proof.
-Summed around a cycle $`C`$ of the netlist it gives the first line below: the delay around a loop
-is the period times the number of flip-flops on it. A wire is at least as long as the distance
-$`\ell_e`$ of its ends, so the second line follows: the period is bounded below by the maximum
-cycle ratio of the layout.
+The outline leaves out the routing, and with it what a full proof owes. The conditions of
+Corollary 1 have to hold between the channels. The bounds $`d_0`$ have to stay as they are while
+$`T`$ grows, although the wires with flip-flops, and whatever in a component depends on the
+period, grow with it: they have to grow away from the row. And the pulses in flight have to be
+kept clear of the crossings.
+
+Two consequences of the equation do not depend on the layout of this proof. Summed over the edges
+of a cycle $`C`$ of the netlist, it gives
 
 ```math
-\begin{aligned}
-\sum_{e=(u\to v)\in C}\bigl(d_e+g_v\bigr) &= T\sum_{e\in C}r_e \cr
-T &\ge \max_{C}\ \frac{\sum_{e=(u\to v)\in C}\bigl(\ell_e+g_v\bigr)}{\sum_{e\in C}r_e}
-\end{aligned}
+\sum_{e\in C}\bigl(d_e+g_e\bigr) = T\sum_{e\in C}r_e ,
 ```
 
-Timing is thus a system of difference constraints on the potentials, of the kind that retiming
-solves [[LS91]], with the roles changed. In retiming the flip-flops are moved and the wires cost
-nothing. Here the wires are the flip-flops, a wire of delay $`d`$ holding about $`d/T`$ bits in
-flight, and the lengths of the wires are the unknowns. The wires of 47 and 46 generations that
-lead from the upper row of half adders of the reference's serial adder back to its lower row are
-a solution of this system, found by hand.
+so the delay around a loop is the period times the number of flip-flops on it. By Lemma 1 the
+delay of a wire is at least the distance $`\ell_e`$ of its ends, and therefore
+
+```math
+T \ge \max_{C}\ \frac{\sum_{e\in C}\bigl(\ell_e+g_e\bigr)}{\sum_{e\in C}r_e} :
+```
+
+the period is bounded below by the maximum cycle ratio of the layout. A netlist without a cycle
+sets no such bound.
+
+Timing is thus a system of difference constraints on the potentials. The model is that of
+retiming [[LS91]], a graph of logic elements whose connections pass through zero or more
+registers, with the roles changed. In retiming the registers are moved and the wires cost
+nothing. Here the wires are the registers, a wire of delay $`d`$ holding about $`d/T`$ bits in
+flight, and the lengths of the wires are the unknowns. The serial adder of the reference, which
+takes a bit a generation ($`T=1`$), holds a solution found by hand: the wires that lead from its
+upper row of half adders back to its lower row have delays of 47 and 46 generations.
 
 ### 3.3 Constraints
 
 **Proposition 3 (bounded constraints).** Fix a rule, a specification $`M`$, a finite region
-$`D_{\max}`$, the ports with their conventions, and bounds on the period and on the latency.
-Whether some pattern inside $`D_{\max}`$ implements $`M`$ within these bounds is decidable, and so
-is the least value of any computable cost over the patterns that do.
+$`D_{\max}`$, the cells of the ports, and bounds on the period and on the phases. Whether some
+pattern inside $`D_{\max}`$ implements $`M`$ within these bounds is decidable. If some pattern
+does, the least value of any computable cost over these patterns can be computed.
 
-*Proof.* There are finitely many candidates $`(D,p,T,L)`$. For each of them Definition 1 is a
-safety property of a finite-state system, composed of $`ℳ(D,p)`$, of a generator of all input
-streams, of $`M`$ and of a comparator. It is decided by exploring the reachable states. ∎
+*Proof.* There are finitely many candidates: a region inside $`D_{\max}`$, a pattern on it, and
+for the ports a convention, phases and allowed states within the bounds. For each of them
+Definition 1 is a safety property of a finite-state system, composed of $`ℳ(D,p)`$, of a
+generator of all input streams, of $`M`$ and of a comparator. It is decided by exploring the
+reachable states.&nbsp;∎
 
 The proposition is not a method: a region $`D`$ carries $`\lvert Q\rvert^{\lvert D\rvert}`$
 patterns. It fixes what a set of constraints means. A request that cannot be met has a proof that
@@ -266,8 +327,8 @@ it cannot be met, which is more than a search that gives up.
   separate tool; for the models of the reference it is the Spade compiler, through Verilog.
   Several clocks, asynchronous resets, latches and tri-state buses are outside Definition 1
   unless they are first lowered to a machine with one clock.
-- *What remains open.* Proposition 2 is an argument of existence. Conjecture 1 holds for
-  Hutton32b once its basis is verified (Section 5.4). It is of use only with an algorithm whose
+- *What remains open.* Proposition 2 is an argument of existence. For Hutton32b its hypothesis is
+  what is missing: a verified basis (Section 5.4). And it is of use only with an algorithm whose
   layouts are small and whose periods are short: placement, routing with exact delays, and the
   choice of $`T`$.
 - *Nearest work.* [[MC25]] build, in the HOL4 proof assistant, a verified compiler that turns a
@@ -283,10 +344,11 @@ it cannot be met, which is more than a search that gives up.
 ### 4.1 Correctness
 
 **Proposition 4 (correctness as an invariant).** Let $`\Pi`$ be the synchronous circuit made of
-$`ℳ(D,p)`$ in netlist form, of free inputs for the bit streams and for the readers, of a counter
-modulo $`T`$, of a netlist of $`M`$, and of a comparator, delayed by $`L`$, that raises an error
-bit when a clause of Definition 1 is violated. Then $`(D,p)`$ implements $`M`$ with period $`T`$
-and latency $`L`$ if and only if the error bit is never raised.
+$`ℳ(D,p)`$ in netlist form, of free inputs for the bits of the input streams and for the choice
+of every reader among its allowed states, of a counter that tells the slots, of a netlist of
+$`M`$, of the delay lines that align the outputs of the two, and of a comparator that raises an
+error bit when a clause of Definition 1 is violated. Then $`(D,p)`$ implements $`M`$ if and only
+if the error bit can never be raised.
 
 Three consequences.
 
@@ -298,17 +360,19 @@ Three consequences.
 - *The part of the netlist form.* It sets the size of these formulas. One generation of the
   region is $`\lvert D\rvert`$ copies of $`\Phi_R`$, 353 gates a cell for Hutton32b, where the
   expanded table has $`32^5`$ rows a cell.
-- *Two cases without a search for an invariant.* A component that is *still*, that is, back in
-  its pattern $`p`$ at the end of every slot whatever its inputs, is checked by evaluating one
-  slot on each of its $`2^m`$ input words. A pattern assembled from checked components is correct
-  by Proposition 1; only the hypotheses of that proposition and the timing equation of
-  Section 3.2 remain to be checked.
+- *Two cases without a search for an invariant.* Call a pattern *still* if its input ports share
+  a phase, it keeps its state $`p`$ until then, and it is back at $`p`$ at the end of every slot,
+  whatever its inputs and its readers show. Such a pattern computes a Boolean function slot by
+  slot, with a latency below the period. It is checked by evaluating one generation at rest and
+  one slot: on each of its $`2^m`$ input words, for all that its readers may show. A pattern
+  assembled from checked ones is correct by Corollary 1; what remains to be checked is the
+  placing, conditions (a) to (c), and the timing equation of Section 3.2.
 
 On the process "similar to that of `ruletable2netlist`": that program replaces a network by a
 smaller one and proves the two equal on every neighbourhood before it keeps the replacement. The
 discipline carries over: replace a pattern, prove its contract again, then keep it. One thing
 does not carry over. A neighbourhood is a point of a finite set that can be enumerated, and the
-input of a pattern is a stream. Except for still components the proof is an induction over the
+input of a pattern is a stream. Except for still patterns the proof is an induction over the
 generations, not an enumeration.
 
 ### 4.2 Cost
@@ -316,8 +380,8 @@ generations, not an enumeration.
 A *cost* is a function of an implementation. The natural ones are the number of cells
 $`\lvert D\rvert`$ or the area of the bounding box, the period $`T`$, whose reciprocal is the
 throughput, and the latency $`L`$. They trade against one another: in the exact layouts of
-[[WWG18]] the constraint that signals arrive together costs area, and dropping it costs
-throughput. An optimisation is therefore stated for one cost under bounds on the others.
+[[WWG18]] (Section 4.3) the constraint that signals arrive together costs area, and dropping it
+costs throughput. An optimisation is therefore stated for one cost under bounds on the others.
 
 ### 4.3 Optimality
 
@@ -329,95 +393,111 @@ candidate. `ruletable2netlist` gives no example of the second part: its optimise
 search, and its 353 gates are the best found, not a minimum. By Proposition 3 optimality is
 decidable whenever $`S`$ is finite. What can be done in practice depends on $`S`$.
 
-- *(S1) Layouts of the components of a basis on a bounded grid.* Placement, routing and the
-  timing equation are written as constraints and given to a solver, for grids of increasing
-  size. The first grid that has a solution is minimal, and the refutations for the smaller grids
-  are the proof. [[WWG18]] do this for quantum-dot cellular automata with an SMT solver; the
-  largest circuit they report, a 4:1 multiplexer, took 5131 s. The software is `fiction`
-  [[WWS19]].
+- *(S1) Layouts of the patterns of a basis on a bounded grid.* Placement, routing and the timing
+  equation are written as constraints and given to a solver, for grids of increasing size. The
+  first grid that has a solution is minimal, and the refutations for the smaller grids are the
+  proof. [[WWG18]] do this with an SMT solver for quantum-dot cellular automata, a post-CMOS
+  technology whose circuits are laid out as tiles on a clocked grid, and not a cellular automaton
+  in the sense of Section 1. The longest run they report, for a 4:1 multiplexer, took 5131 s.
+  The method is the command `exact` of the framework `fiction`, which its authors describe as
+  applicable to rather small netlists only [[WWS19]].
 - *(S2) All patterns on a region $`D`$.* This is the set that the observation of Section 2
   points at: every state and every transition. It has $`\lvert Q\rvert^{\lvert D\rvert}`$
   elements, for Hutton32b $`32^{9}\approx 3.5\cdot 10^{13}`$ on 3 × 3 cells and
   $`32^{16}\approx 1.2\cdot 10^{24}`$ on 4 × 4 cells. The question, whether a pattern exists
-  that is right for every input, has one alternation of quantifiers, the case for which
-  counterexample-guided inductive synthesis was introduced [[SL06]]: a solver proposes a
-  pattern that is right on the inputs collected so far, over copies of $`\Phi_R`$; Proposition 4
-  checks it on all inputs; a counterexample joins the collection. This is within reach for
-  primitives, such as a corner, a crossing, a gate or a latch, and every primitive found
-  enlarges the basis of (S1). Parts of circuits have been found by search in the Game of Life:
-  the Snark, a stable reflector, by the program Bellman [[Snark]]; Logic Life Search reduces the
-  search for a pattern to satisfiability [[LLS]].
+  that is right for every input, has one alternation of quantifiers. That is the form which the
+  synthesiser of [[SL06]] solves by a loop of two solvers driven by counterexamples: one
+  proposes a pattern that is right on the inputs collected so far, here over copies of
+  $`\Phi_R`$; the other checks it on all inputs, here by Proposition 4; a counterexample joins
+  the collection. This is within reach for primitives, such as a corner, a crossing, a gate or a
+  latch, and every primitive found enlarges the basis of (S1). Parts of circuits have been found
+  by search in the Game of Life: the Snark, a stable reflector, with the program Bellman
+  [[Snark]]; Logic Life Search reduces the search for a pattern to satisfiability [[LLS]].
 - *(S3) A whole IP.* Decidable by Proposition 3, and out of reach. What can be stated is the gap
   between the best implementation found and a lower bound.
 
 **Proposition 5 (lower bounds).** Let $`(D,p)`$ implement $`M`$ with period $`T`$ and latency
-$`L\ge 0`$ under the pulse convention.
+$`L`$ under the pulse convention.
 
 - (a) *Causality.* If changing the bit of the input port $`\iota`$ in slot $`j`$, and nothing
-  else, changes the bit of the output port $`o`$ in slot $`j+s`$, the first line below holds.
-- (b) *Counting.* If $`M`$ has $`\lvert M\rvert`$ states, all of them reachable and no two of
-  them equivalent, the second line holds.
+  else, changes the bit of the output port $`o`$ in slot $`j+s`$, then
+  $`L+sT\ge\mathrm{dist}(\iota,o)`$.
+- (b) *Counting.* If $`L\ge 0`$ and $`M`$ has $`\lvert M\rvert`$ states, all of them reachable
+  and no two of them equivalent, then
+  $`\lvert D\rvert\ge\log_{\lvert Q\rvert}\lvert M\rvert`$.
 
-```math
-\begin{aligned}
-L+sT &\ge \mathrm{dist}(\iota,o) \cr
-\lvert D\rvert &\ge \log_{\lvert Q\rvert}\lvert M\rvert
-\end{aligned}
-```
-
-*Proof.* (a) The two runs differ first at $`\iota`$, in generation $`\varphi+jT`$. By Lemma 1 a
-difference spreads by one step of $`N`$ a generation. The outputs differ at $`o`$ in generation
-$`\psi+(j+s)T`$. (b) Two input histories of equal length that lead $`M`$ to different states
-leave the region in different states, since all later outputs would otherwise agree; and a
-region has $`\lvert Q\rvert^{\lvert D\rvert}`$ states. ∎
+*Proof.* (a) Take two runs whose environments differ in that bit only. They differ first at
+$`\iota`$, in generation $`\varphi+jT`$. By Lemma 1 a difference spreads by one step of $`N`$ a
+generation. The outputs differ at $`o`$ in generation $`\psi+(j+s)T`$. (b) Hold every reader at
+one allowed state, and let two input histories lead $`M`$ to different states. At the ends of
+these histories the region is in different states. Otherwise, continued by the same inputs, the
+two runs would show the same outputs from there on, slot for slot because $`L\ge 0`$ and the rule
+is the same in every generation, and the two states of $`M`$ would be equivalent. A region has
+$`\lvert Q\rvert^{\lvert D\rvert}`$ states.&nbsp;∎
 
 Both bounds are weak. Bound (b) is logarithmic in the number of states of $`M`$: a cell of
 Hutton32b holds five bits. They show what a claim of optimality for a whole IP is measured
-against. Optimal components do not compose to an optimal circuit, so (S1) and (S2) give
-optimality for their own sets of candidates and for nothing larger.
+against. Optimal parts do not compose to an optimal circuit, so (S1) and (S2) give optimality for
+their own sets of candidates and for nothing larger.
 
 ## 5. Conjecture 3: universality
 
 ### 5.1 No decision procedure
 
 A cellular automaton is *intrinsically universal* if it simulates every cellular automaton of its
-dimension, a block of its cells standing for one cell of the other. This property is undecidable:
-no algorithm takes a rule and answers whether it holds. The result was proved for one-dimensional
-automata [[Oll03]] and is Theorem 3 of [[Oll09]]. For Turing universality the obstacle comes
-earlier, with the definition that is lacking (Section 3.1).
+dimension, a block of its cells standing for one cell of the other. For Turing universality the
+obstacle comes earlier, with the definition that is lacking (Section 3.1). This property has a
+definition, and in one dimension its status is known. It is undecidable ([[Oll03]]; Theorem 3 of
+[[Oll09]]): no algorithm takes a rule and answers whether it holds. It is recursively enumerable,
+since it is enough to exhibit a simulation of one fixed universal automaton [[Oll09]].
 
-A procedure in the sense of Conjecture 3 can therefore be a semi-decision at most: it may end
-with a proof, and it cannot be required to end with a refutation. [[Oll09]] notes the positive
-half for intrinsic universality itself: the property is recursively enumerable, since it is
-enough to exhibit a simulation of one fixed universal automaton.
+The sources read state no such result for two dimensions, the case of this document, and the
+document claims none. It reads Conjecture 3 as asking for what the one-dimensional case allows at
+most: a semi-decision, a procedure that ends with a proof when it ends, and that is not required
+to end with a refutation.
 
 ### 5.2 Certificates
 
-**Definition 4.** A *certificate* for a rule is a basis whose contracts are given by finite
-automata, together with the finite list of statements from which (B1) to (B4) follow by
-Proposition 1: that every component satisfies its contract, and that every pair of components
-that may abut meets the hypothesis of that proposition.
+**Definition 4.** A *scheme* is an argument that derives a basis, (B1) to (B4) for every period
+from the recovery time on, from finitely many statements about a finite set of patterns that it
+leaves open. Each statement says that one of the patterns satisfies a contract given by finite
+automata, or that two of them, placed as the argument places them, meet the conditions of
+Corollary 1. A *certificate* for a rule, under a scheme, is a set of patterns, with the ports,
+the convention and the delays that the statements name, for which all these statements hold.
 
-**Proposition 6.** (a) Whether a certificate is valid is decidable. (b) The rules that have a
-certificate are recursively enumerable. (c) A rule that has a certificate implements every
-specification.
+A scheme is written once, for one way of building wires, crossings, gates and a source out of a
+few kinds of tile. What varies from rule to rule is the patterns. Its contracts name no period,
+since finitely many statements cannot name every period: a stretch of wire, for instance, answers
+every pulse after a fixed number of generations, provided that the pulses it receives are at
+least $`\tau`$ generations apart. The step from such contracts to Definition 1, period by period,
+belongs to the argument.
 
-*Proof.* (a) Every statement of the list is a safety property of a finite-state system.
-(b) Enumerate the candidates and apply (a). (c) Proposition 2. ∎
+**Proposition 6.** Fix a scheme. (a) Whether a set of patterns with these data is a certificate
+for a rule is decidable. (b) The rules that have a certificate are recursively enumerable. (c) A
+rule that has a certificate implements every specification.
+
+*Proof.* (a) There are finitely many statements. One about a contract is a safety property of a
+finite-state system, the machine of the pattern composed with the automata of the contract; one
+about a placing is a finite check. (b) Enumerate the sets of patterns with their data and apply
+(a). (c) The scheme derives a basis, and Proposition 2 applies.&nbsp;∎
+
+With a bound on the size of the patterns the search of (b) is finite, and the question is
+decided; without one it is the semi-decision of Section 5.1.
 
 ### 5.3 What a certificate proves
 
 - *Circuit universality*, by Proposition 6 (c).
 - *Intrinsic universality*, by the classical construction: a block of cells computes the local
   function of another automaton, and copies of the block, wired to their neighbours, tile the
-  plane. Banks obtained small universal rules in two dimensions in this way [[Ban71]], and in two
-  dimensions [[Oll09]] identifies intrinsic universality with Boolean circuit universality. The
-  construction has not been written out for Definition 2. [[MC25]] carry it out, with proofs,
-  for the Game of Life simulating itself.
-- *Turing universality on infinite configurations*, which intrinsic universality implies; the
-  converse is false [[Oll09]]. Under such a simulation a finite configuration of the simulated
-  automaton becomes an ultimately periodic configuration of the simulating rule [[Oll09]].
-- *Not Turing universality from a finite pattern on the ground.* Finitely many components on
+  plane. Banks built a universal automaton with two states on the von Neumann neighbourhood by
+  encoding Boolean circuits ([[Ban71]]; Theorem 4 of [[Oll09]]), and in two dimensions [[Oll09]]
+  identifies intrinsic universality with Boolean circuit universality. The construction has not
+  been written out for Definition 2. [[MC25]] carry it out, with proofs, for the Game of Life
+  simulating itself.
+- *Turing universality*, which intrinsic universality implies, the converse being false
+  [[Oll09]]. The configurations that compute are then not finite: an intrinsically universal
+  automaton encodes a finite configuration into an ultimately periodic one [[Oll09]].
+- *Not Turing universality from a finite pattern on the ground.* Finitely many patterns on
   finite regions form a finite machine. A store without bound needs one more mechanism, by which
   the pattern extends itself: the construction of new cells, in the rules of the von Neumann
   family. Its contract is over a region that grows. Its proof is an induction on the size of the
@@ -425,12 +505,13 @@ specification.
 
 ### 5.4 Hutton32b
 
-For Hutton32b no search is needed: the sheet `component-basis.rle` holds the candidates. At the
-time of writing the reference documents 52 of its circuits, with ports, timing and limits
-measured in GHL in 429 experiments, and gives 51 of them a model in Spade that is compiled and
-run against the same experiments. This is evidence by test. A certificate asks for more:
+For Hutton32b no search is needed: the sheet `component-basis.rle` holds the candidates, among
+them logic gates, delay elements and a source of period 1. At the time of writing the reference
+documents 52 components of the sheet. Their functions, delays and limits are held by 429
+experiments run in GHL, and 51 of the components have a model in Spade, whose compiled text
+reproduces 339 of the experiments. This is evidence by test. A certificate asks for more:
 contracts as automata in place of prose and tables, proofs in place of experiments, and the
-statements about components that abut. None of these has been written down yet.
+statements about the patterns that are joined. None of these has been written down yet.
 
 ### 5.5 The search
 
@@ -440,7 +521,7 @@ it universal by implementing logic circuits and a simulation of Life in it: the 
 rules, and the demonstration was a construction. In the Game of Life single parts have been
 found by programs (Section 4.3). In the literature consulted for this document no procedure was
 found that takes one given rule and returns a basis without guidance. Whether (S2), run for the
-components that Definition 2 lists, is such a procedure for rules of the size of Hutton32b is
+patterns that a scheme leaves open, is such a procedure for rules of the size of Hutton32b is
 open.
 
 ## 6. Summary
@@ -449,7 +530,7 @@ open.
 |---|---|---|---|
 | 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis suffices, and Turing-completeness is not used. Proposition 3: bounded constraints are decidable. | A verified basis of Hutton32b. An algorithm with usable area and period. |
 | 2 | Optimise, prove correct, prove optimal | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives. Lower bounds tighter than Proposition 5. |
-| 3 | Prove Turing-completeness automatically | Intrinsic universality has no decision procedure. Proposition 6: a certificate is checkable, and the rules that have one are enumerable. | The search for a basis. The store without bound. |
+| 3 | Prove Turing-completeness automatically | In one dimension intrinsic universality is undecidable and recursively enumerable. Proposition 6: under a scheme a certificate is checkable, and the rules that have one are enumerable. | The search for a basis. The store without bound. |
 
 The three conjectures share one object: a basis whose contracts a machine has checked.
 Conjecture 1 composes it, Conjecture 2 proves patterns against it and searches below it, and
@@ -466,24 +547,26 @@ The order below is proposed. Each step gives a result that stands without the la
 2. **Contracts.** Give every documented circuit a contract in the sense of Section 1: region,
    ports, convention, period, latency, and its model as the specification. The result is the
    data type of this crate, and the tables of the reference in a form that a program reads.
-3. **Checker.** Decide Proposition 4 on the netlist of the rule, by evaluation for still
-   components and by induction otherwise, and decide the hypothesis of Proposition 1 for
-   components that abut. The result is the reference proved where it is now tested, and the
-   certificate of Section 5.2 for Hutton32b.
-4. **Composer.** From a netlist to a layout of components with wires of exact delay, as in
-   Proposition 2, under bounds on area, period and latency. The first target is the serial adder
-   of the reference, built from its Spade model and compared with the pattern made by hand.
+3. **Checker.** Decide Proposition 4 on the netlist of the rule, by evaluation for still patterns
+   and by induction otherwise, and decide the conditions of Corollary 1 for patterns that are
+   joined. The result is the reference proved where it is now tested, and the certificate of
+   Section 5.2 for Hutton32b.
+4. **Composer.** From a netlist to a layout of the patterns of a basis with wires of exact delay,
+   as in Proposition 2, under bounds on area, period and latency. The first target is the serial
+   adder of the reference, built from its Spade model and compared with the pattern made by hand.
 5. **Search below the basis.** (S2) for primitives, with proofs of optimality on small regions.
 6. **Search for a basis** in other rules (Section 5.5).
 
 ## 8. References
 
 The bibliographic data were checked on 2026-12-24 against the records of arXiv, Crossref and
-DataCite. [[WWG18]] was read in full; [[MC25]], [[Oll09]], [[GSW15]] and [[Car20]] in the parts
-cited; the others in their abstracts or records, [[Oll03]] also through [[Oll09]].
+DataCite and the pages of the publishers. [[WWG18]] was read in full; [[MC25]], [[Oll09]],
+[[GSW15]], [[SL06]], [[WWS19]] and [[Car20]] in the parts cited; [[LS91]] and [[SBCC04]] in their
+abstracts; [[Oll03]] and [[Ban71]] in their records and through [[Oll09]]; the two pages of
+LifeWiki as they stood on that day.
 
 - [[Ban71]] E. R. Banks. *Information Processing and Transmission in Cellular Automata.* PhD
-  thesis, Massachusetts Institute of Technology, 1971. Project MAC report MAC TR-81.
+  thesis, Massachusetts Institute of Technology, January 1971. Project MAC report MAC TR-81.
 - [[Car20]] N. Carlini. *Digital Logic Gates on Conway's Game of Life, Part 1.* 2020.
 - [[GSW15]] J. M. Gómez Soto, A. Wuensche. The X-rule: universal computation in a non-isotropic
   Life-like Cellular Automaton. *Journal of Cellular Automata* 10 (3-4), 2015. arXiv:1504.01434.
@@ -491,10 +574,10 @@ cited; the others in their abstracts or records, [[Oll03]] also through [[Oll09]
 - [[LS91]] C. E. Leiserson, J. B. Saxe. Retiming synchronous circuitry. *Algorithmica* 6,
   pp. 5-35, 1991.
 - [[MC25]] M. O. Myreen, M. Carneiro. GOL in GOL in HOL: Verified Circuits in Conway's Game of
-  Life. *16th International Conference on Interactive Theorem Proving (ITP 2025)*, LIPIcs 352,
-  pp. 25:1-25:18, 2025. arXiv:2504.00263.
+  Life. *Interactive Theorem Proving (ITP 2025)*, LIPIcs 352, pp. 25:1-25:18, 2025.
+  arXiv:2504.00263.
 - [[Oll03]] N. Ollinger. The Intrinsic Universality Problem of One-Dimensional Cellular
-  Automata. *STACS 2003*, Lecture Notes in Computer Science, Springer, pp. 632-641, 2003.
+  Automata. *STACS 2003*, Lecture Notes in Computer Science 2607, Springer, pp. 632-641, 2003.
 - [[Oll09]] N. Ollinger. Intrinsically Universal Cellular Automata. *The Complexity of Simple
   Programs 2008*, EPTCS 1, pp. 199-204, 2009. arXiv:0906.3213.
 - [[SBCC04]] E. Sapin, O. Bailleux, J.-J. Chabrier, P. Collet. A New Universal Cellular
@@ -509,7 +592,7 @@ cited; the others in their abstracts or records, [[Oll03]] also through [[Oll09]
 - [[WWS19]] M. Walter, R. Wille, F. Sill Torres, D. Große, R. Drechsler. fiction: An Open Source
   Framework for the Design of Field-coupled Nanocomputing Circuits. arXiv:1905.02477, 2019.
 
-[Ban71]: https://dspace.mit.edu/handle/1721.1/149397
+[Ban71]: https://hdl.handle.net/1721.1/149397
 [Car20]: https://nicholas.carlini.com/writing/2020/digital-logic-game-of-life.html
 [GSW15]: https://arxiv.org/abs/1504.01434
 [LLS]: https://conwaylife.njohnston.ca/wiki/Logic_Life_Search
