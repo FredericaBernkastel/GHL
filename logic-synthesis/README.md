@@ -197,7 +197,7 @@ union beside one of its input ports are cells of the component whose input port 
 ports, such that the following have implementations whose patterns are made of translates of
 tiles. Each is asked for every phase below $`T`$ of its inputs, or of its output if it has none,
 with latencies that do not depend on the phase. The input ports of a gate share a phase, and so
-do the output ports of a fan-out. A basis of period 1 is a *serial basis*.
+do the output ports of a fan-out.
 
 - (B1) *wires*: the identity on one bit, laid along any path of cells whose bends are far enough
   apart. By lengthening its path, a wire between two given ports takes every latency from a bound
@@ -208,6 +208,11 @@ do the output ports of a fan-out. A basis of period 1 is a *serial basis*.
   constant 1, for instance AND and XOR;
 - (B4) a *source*, which emits a pulse in every slot, and a *one-shot*, which emits a single
   pulse, in a slot that can be chosen.
+
+A basis of period 1 whose straight wires have a latency equal to the distance between their
+ports is a *light-cone basis*. By Lemma 1 no signal of the rule moves faster than a cell a
+generation, and no port carries more than a bit a generation. The signals of such a basis run
+along the edge of the light cone, and they fill it.
 
 A basis is *verified* if a machine has checked the proofs of these implementations. Section 5.2
 gives such proofs a finite form.
@@ -414,12 +419,12 @@ of idleness are told apart, each with its measure.
   in $`r`$ of every $`\lambda`$ generations at best. The measure is this share. Interleaving
   brings it to 1: the loop that sets $`c`$ holds a bit of some copy in every generation of its
   delay, up to rounding. The other loops are lengthened, which is slack.
-- *Idle cells.* A cell of the frame that stays at the ground does nothing, and a wire cell
-  beyond the distance between the ends of its wire only delays its bit. The measures are the
-  *fill* of a frame, the share of its cells that are off the ground, and the *slack* of a wire,
-  $`d_e-\ell_e`$, which by Lemma 1 is at least 0. Slack on an edge with flip-flops may be the
-  store that the netlist asks for. Fill is raised by a smaller frame and not by more cells: a
-  detour fills cells too, and is slack.
+- *Idle cells.* A cell of the frame that stays at the ground does nothing, and a wire cell beyond
+  the distance between the ends of its wire only delays its bit. The measures are the *fill* of a
+  frame, the share of its cells that are off the ground, and the *slack* of a wire, $`d_e-\ell_e`$,
+  which by Lemma 1 is at least 0 and which a straight wire of a light-cone basis does not have.
+  Slack on an edge with flip-flops may be the store that the netlist asks for. Fill is raised by a
+  smaller frame and not by more cells: a detour fills cells too, and is slack.
 
 For a placement and paths that are given, the potentials of least total slack solve a linear
 program: the slack is linear in the potentials, and the constraints are those on their differences,
@@ -464,17 +469,17 @@ it cannot be met, which is more than a search that gives up.
   Several clocks, asynchronous resets, latches and tri-state buses are outside Definition 1
   unless they are first lowered to a machine with one clock.
 - *What remains open.* Proposition 2 is an argument of existence. For Hutton32b its hypothesis is
-  what is missing: a verified serial basis (Section 5.4). Part (b) pays for the period with cells
-  and with latency. What is to be shown is an algorithm whose layouts have less latency than the
-  circuits made by hand: placement, routing with exact delays, and the choice between unrolling,
+  what is missing: a verified light-cone basis (Section 5.4). Part (b) pays for the period with
+  cells and with latency. What is to be shown is an algorithm whose layouts have less latency than
+  the circuits made by hand: placement, routing with exact delays, and the choice between unrolling,
   interleaving, look-ahead and loops short enough to need none of them.
 - *Nearest work.* [[MC25]] build, in the HOL4 proof assistant, a verified compiler that turns a
-  configuration of the Game of Life into a tiling of logic gates, themselves patterns of Life,
-  that simulates it. The gates are specified by symbolic simulation of the rule and composed
-  with the delays of the signals taken into account. The circuit in that work is one fixed
-  machine; Conjecture 1 asks for the same guarantee for a circuit that is given as input.
-  [[Car20]], whose gates [[MC25]] start from, compiles circuits drawn in a logic simulator to
-  patterns of Life, without proofs.
+  configuration of the Game of Life into a tiling of logic gates, themselves patterns of Life, that
+  simulates it. The gates are specified by symbolic simulation of the rule and composed with the
+  delays of the signals taken into account. The circuit in that work is one fixed machine;
+  Conjecture 1 asks for the same guarantee for a circuit that is given as input. [[Car20]], whose
+  gates [[MC25]] start from, compiles circuits drawn in a logic simulator to patterns of Life,
+  without proofs.
 
 ## 4. Conjecture 2: optimisation, correctness, optimality
 
@@ -667,14 +672,14 @@ decided; without one it is the semi-decision of Section 5.1.
 
 ### 5.4 Hutton32b
 
-For Hutton32b no search is needed: the sheet `component-basis.rle` holds the candidates, among
-them logic gates, delay elements and a source of period 1. They are serial: the reference gives
-its gates a bit period of one generation. At the time of writing it documents 52 components of
-the sheet. Their functions, delays and limits are held by 429 experiments run in GHL, and 51 of
-the components have a model in Spade, whose compiled text reproduces 339 of the experiments.
-This is evidence by test. A certificate asks for more: contracts as automata in place of prose
-and tables, proofs in place of experiments, and the statements about the patterns that are
-joined. None of these has been written down yet.
+For Hutton32b no search is needed: the sheet `component-basis.rle` holds the candidates, among them
+logic gates, delay elements and a source of period 1. They are candidates for a light-cone basis:
+the reference gives its gates a bit period of one generation, and its wires move a signal one cell a
+generation. At the time of writing it documents 52 components of the sheet. Their functions, delays
+and limits are held by 429 experiments run in GHL, and 51 of the components have a model in Spade,
+whose compiled text reproduces 339 of the experiments. This is evidence by test. A certificate asks
+for more: contracts as automata in place of prose and tables, proofs in place of experiments, and
+the statements about the patterns that are joined. None of these has been written down yet.
 
 ### 5.5 The search
 
@@ -683,15 +688,14 @@ rule is a scheme, which says what to look for, and bounds on the patterns. With 
 Proposition 6 (b) is a search that ends, and it finds a certificate if the rule has one within
 the bounds. Its stages differ much in cost.
 
-1. *The signal.* For serial wires one cell wide this is, for a direction of travel, a pair of
-   states $`q`$ and $`q^{\ast}`$ such that in a row of cells in these two states every cell
-   takes, in each generation, the state of the cell behind it, whatever word the row holds, and
-   the ground beside the row stays as it is. This is a condition on a few values of the local
-   function, so the candidates are found by going through the table, pair by pair, with no
-   search over patterns. That a wire is one cell wide, of two states and of speed one is a
-   choice of the scheme. In a rule whose signals travel through empty space, as the gliders of
-   the Game of Life do, this stage is a search for patterns that move, and the scheme is
-   another.
+1. *The signal.* For the wires of a light-cone basis, one cell wide, this is, for a direction of
+   travel, a pair of states $`q`$ and $`q^{\ast}`$ such that in a row of cells in these two states
+   every cell takes, in each generation, the state of the cell behind it, whatever word the row
+   holds, and the ground beside the row stays as it is. This is a condition on a few values of the
+   local function, so the candidates are found by going through the table, pair by pair, with no
+   search over patterns. That a wire is one cell wide, of two states and of speed one is a choice of
+   the scheme. In a rule whose signals travel through empty space, as the gliders of the Game of
+   Life do, this stage is a search for patterns that move, and the scheme is another.
 2. *The tiles.* A corner, a fan-out, a crossing, the gates, an element that shifts the parity:
    each is a contract on a region of a few cells, and a question for (S2).
 3. *What is assembled.* Wires of every length, sources and one-shots follow from the tiles by
@@ -711,7 +715,7 @@ its first test.
 
 | | As stated | What holds | Open |
 |---|---|---|---|
-| 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis of some period suffices for every specification at that period, period 1 included, and Turing-completeness is not used. Loops are closed by look-ahead, or by interleaving without added logic. Proposition 3: bounded constraints are decidable. | A verified serial basis of Hutton32b. Layouts with less latency than the circuits made by hand, and with no idle cells. |
+| 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis of some period suffices for every specification at that period, period 1 included, and Turing-completeness is not used. Loops are closed by look-ahead, or by interleaving without added logic. Proposition 3: bounded constraints are decidable. | A verified light-cone basis of Hutton32b. Layouts with less latency than the circuits made by hand, and with no idle cells. |
 | 2 | Optimise, prove correct, prove optimal | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives and windows. Lower bounds tighter than Proposition 5. |
 | 3 | Prove Turing-completeness automatically | In one dimension intrinsic universality is undecidable and recursively enumerable. Proposition 6: under a scheme a certificate is checkable, and the rules that have one are enumerable. | The search for a basis from a netlist and a scheme. The store without bound. |
 
@@ -737,11 +741,11 @@ The order below is proposed. Each step gives a result that stands without the la
    finite memory and by induction otherwise, and decide the conditions of Corollary 1 for
    patterns that are joined. The result is the reference proved where it is now tested, and the
    certificate of Section 5.2 for Hutton32b.
-4. **Composer.** From a netlist to a layout of the tiles of a serial basis with wires of exact
+4. **Composer.** From a netlist to a layout of the tiles of a light-cone basis with wires of exact
    delay, as in Proposition 2, for the least latency and the least slack, its loops closed by
-   unrolling, interleaving or look-ahead. The first target is the serial adder of the
-   reference: built from its Spade model, and then with another structure, against the 157
-   generations of the pattern made by hand and its word every 12 generations.
+   unrolling, interleaving or look-ahead. The first target is the serial adder of the reference:
+   built from its Spade model, and then with another structure, against the 157 generations of the
+   pattern made by hand and its word every 12 generations.
 5. **Search below the basis.** (S2) for primitives and for windows of the circuits of the sheet,
    with proofs of optimality on small regions.
 6. **Rediscovery.** The stages of Section 5.5 on Hutton32b, from its netlist and a scheme alone,
