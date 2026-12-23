@@ -1,6 +1,7 @@
 //! Fullscreen's two further steps (ui/spec.html, Fullscreen and screensaver): the clean view,
 //! which keeps only the universe, and the screensaver, which plays a list by itself and moves on
-//! from a universe in which nothing happens any more.
+//! from a universe in which nothing happens any more. (The visuals an entry names come and go
+//! beside it: [`super::show`].)
 
 use std::collections::HashMap;
 
@@ -28,6 +29,11 @@ pub struct Before {
   pub playing: bool,
   pub fullscreen: bool,
   pub clean: bool,
+  /// the test card was on
+  pub card: bool,
+  /// the cell cursor, and the cells selected: what the visuals beside the universe would follow
+  pub cursor: Option<(i64, i64)>,
+  pub selected: Option<ghl::Rect>,
 }
 
 /// The screensaver, playing.
@@ -53,6 +59,8 @@ pub struct Saver {
   pub played: Vec<Played>,
   /// the picture of this play is taken (`App::saver_shots`)
   shot: bool,
+  /// the visuals of the entry that plays (`vis.show`)
+  pub show: show::Show,
 }
 
 /// An entry as it played.
@@ -68,6 +76,8 @@ pub struct Played {
   /// the generation it began at, the one it was left at, and the engine that held it then
   pub generations: (u64, u64),
   pub holder: String,
+  /// the visuals that came beside it, in turn
+  pub shown: Vec<crate::vis::VisId>,
 }
 
 impl Saver {
@@ -95,6 +105,8 @@ impl App {
     }
     self.clean = on;
     self.key_shown = None;
+    self.aim = None;
+    self.library.typing = false;
     self.requests.push(Request::Pointer(!on));
     self.relayout();
   }
@@ -111,14 +123,23 @@ impl App {
         order.swap(i, j);
       }
     }
+    // what was open over the window is put away, the settings with what was changed in them
+    if self.settings_window.is_some() {
+      self.setting(SettingCmd::Close(true));
+    }
+    (self.palette, self.hints, self.group, self.message) = (None, None, None, None);
+    self.linking = false;
     let before = Before {
       path: self.doc.path.clone(),
       soup: self.doc.soup.map(|(s, seed)| (s, seed, self.doc.rule.name().to_string())),
-      view: self.view,
+      view: self.window_view(),
       asked: self.asked,
       playing: self.session.status().running,
       fullscreen: self.fullscreen,
       clean: self.clean,
+      card: std::mem::take(&mut self.card),
+      cursor: self.cursor.take(),
+      selected: self.selected.take(),
     };
     if !self.fullscreen {
       self.fullscreen = true;
@@ -139,12 +160,14 @@ impl App {
       left: Vec::new(),
       played: Vec::new(),
       shot: false,
+      show: Default::default(),
     });
     self.open_entry();
   }
 
   /// Leave the screensaver: what was open before, as it was.
   pub fn stop_saver(&mut self) {
+    self.show_over();
     let Some(s) = self.saver.take() else { return };
     if s.os {
       self.quit = true;
@@ -152,14 +175,17 @@ impl App {
       return;
     }
     let b = s.before;
-    match (b.soup, b.path) {
+    match (&b.soup, &b.path) {
       (Some((size, seed, rule)), _) => {
-        self.make_soup(size, Some(&rule), Some(seed));
+        self.make_soup(*size, Some(rule), Some(*seed));
       }
-      (None, Some(p)) if self.doc.path.as_ref() != Some(&p) => self.open_path(p),
+      // (its view is the one from before, not fitted anew once it is read)
+      (None, Some(p)) if self.doc.path.as_ref() != Some(p) => self.start_open(p.clone(), true),
       _ => {}
     }
-    self.view = b.view;
+    // (visuals held still in it were its own)
+    self.visuals.still = None;
+    self.set_window_view(b.view);
     self.asked = b.asked;
     self.session.set_speed(self.asked.speed());
     if b.playing {
@@ -169,17 +195,39 @@ impl App {
     }
     self.playing = b.playing;
     self.follow = None;
+    self.window_back(&b);
+    self.send_view();
+  }
+
+  /// The window as it was before the screensaver.
+  fn window_back(&mut self, b: &Before) {
+    (self.cursor, self.selected, self.card) = (b.cursor, b.selected, b.card);
     self.set_clean(b.clean);
+    // (laid out anew where the clean view goes on as well: the screensaver's visuals are gone)
+    self.relayout();
     if self.fullscreen != b.fullscreen {
       self.fullscreen = b.fullscreen;
       self.requests.push(Request::Fullscreen(b.fullscreen));
     }
-    self.send_view();
     self.chrome_dirty = true;
+  }
+
+  /// The engines stopped, and with them the screensaver: one that Windows started ends the program,
+  /// any other leaves the window as it was before it.
+  pub(super) fn saver_lost(&mut self) {
+    self.show_over();
+    let Some(s) = self.saver.take() else { return };
+    if s.os {
+      self.quit = true;
+      self.requests.push(Request::Quit);
+      return;
+    }
+    self.window_back(&s.before);
   }
 
   /// Open the playing entry's pattern; its view and speed follow once it is open.
   fn open_entry(&mut self) {
+    self.show_over();
     let Some(s) = &mut self.saver else { return };
     s.applied = false;
     s.shot = false;
@@ -244,9 +292,9 @@ impl App {
     }
   }
 
-  /// Every frame while the screensaver plays: the entry's view and speed once it is open, its
-  /// minutes, and whether its universe has settled.
-  pub(super) fn saver_tick(&mut self) {
+  /// Every frame while the screensaver plays, `dt` seconds after the last: the entry's view and speed
+  /// once it is open, its minutes, whether its universe has settled, and its visuals' turns.
+  pub(super) fn saver_tick(&mut self, dt: f64) {
     let Some(s) = &self.saver else { return };
     if !s.applied {
       if self.opening.is_some() {
@@ -263,19 +311,22 @@ impl App {
         }
       };
       self.bbox = Some((b, self.now));
-      match e.view {
-        EntryView::Fitted => self.fit_now(b),
-        EntryView::Following => {
-          self.fit_now(b);
-          self.follow = Some(Follow::default());
-          self.session.set_overlays(self.overlays());
-        }
-        EntryView::Kept(d) => {
-          if !self.recall_view(d) {
-            self.message = None;
-            self.fit_now(b);
-          }
-        }
+      // (that no view is kept is said to nobody; that a pattern did not open is, once a person is
+      // back)
+      let said = self.message.take();
+      let kept = matches!(e.view, EntryView::Kept(d) if self.recall_view(d));
+      self.message = said;
+      // (no cursor: neither the one a kept view brings back, nor one placed while the entry before
+      // played)
+      self.cursor = None;
+      let names = self.visuals_named(&e.visuals).of;
+      self.show_begun(names, b.filter(|_| !kept));
+      if !kept {
+        self.fit_now(b);
+      }
+      if e.view == EntryView::Following {
+        self.follow = Some(Follow::default());
+        self.ask_overlays();
       }
       self.session.play();
       self.playing = true;
@@ -285,14 +336,14 @@ impl App {
         s.started = now;
         s.last_new = now;
         let g = self.session.status().generation;
-        s.played.push(Played { entry: s.order[s.at], name, opened, from: now, left: None, generations: (g, g), holder: String::new() });
+        s.played.push(Played { entry: s.order[s.at], name, opened, from: now, left: None, generations: (g, g), holder: String::new(), shown: Vec::new() });
       }
       self.chrome_dirty = true;
       return;
     }
     let now = self.now;
-    let minutes = s.entry().minutes.clamp(1, 240) as f64;
-    let over = now - s.started >= minutes * 60.0;
+    let ends = s.started + s.entry().minutes.clamp(1, 240) as f64 * 60.0;
+    let over = now >= ends;
     // the population and the box, a few times a second: a value not seen before is news
     let sample = now - s.last_sample >= SAMPLE;
     let pop = self.session.status().population;
@@ -338,6 +389,8 @@ impl App {
       s.at = (s.at + 1) % s.order.len();
       self.follow = None;
       self.open_entry();
+    } else {
+      self.show_tick(dt, ends);
     }
   }
 

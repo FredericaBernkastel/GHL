@@ -1,0 +1,13 @@
+[[
+  {"generation":1024,"population":94862,"cells":[0,0,652,424],"per":4,"y":0,"w":163,"h":106},
+  {"generation":4096,"population":94857,"cells":[0,0,652,424],"per":4,"y":106,"w":163,"h":106},
+  {"generation":16384,"population":94853,"cells":[0,0,652,424],"per":4,"y":212,"w":163,"h":106},
+  {"generation":65536,"population":94847,"cells":[0,0,652,424],"per":4,"y":318,"w":163,"h":106},
+  {"generation":262144,"population":94857,"cells":[0,0,652,424],"per":4,"y":424,"w":163,"h":106},
+  {"generation":1048576,"population":94852,"cells":[0,0,652,424],"per":4,"y":530,"w":163,"h":106},
+  {"generation":4194304,"population":94834,"cells":[0,0,652,424],"per":4,"y":636,"w":163,"h":106}
+],
+[
+  {"name":"soup:256:1","rule":"B3/S23","held":7324},
+  {"name":"squares","rule":"Hutton32","held":72}
+]]

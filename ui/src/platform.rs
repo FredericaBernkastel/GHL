@@ -343,8 +343,27 @@ struct Undocked {
   busy: Arc<AtomicBool>,
   quit: Arc<AtomicBool>,
   resized: Arc<Mutex<Option<PhysicalSize<u32>>>>,
+  /// the window is away while the screensaver plays: nothing is drawn into it
+  away: Arc<AtomicBool>,
   thread: Option<std::thread::JoinHandle<()>>,
   dirty: bool,
+}
+
+impl Undocked {
+  /// The window away, or back where it was: hidden and shown as Windows does it without giving it
+  /// the keyboard, which the main window has.
+  fn put_away(&mut self, away: bool) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNA};
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    if self.away.swap(away, Ordering::SeqCst) == away {
+      return;
+    }
+    if let Ok(RawWindowHandle::Win32(h)) = self.window.window_handle().map(|h| h.as_raw()) {
+      // SAFETY: a plain Win32 call on a window of this thread's, alive while `self.window` is
+      unsafe { ShowWindow(h.hwnd.get() as _, if away { SW_HIDE } else { SW_SHOWNA }) };
+    }
+    self.dirty = true;
+  }
 }
 
 /// The device everything draws with, kept for the windows made later and made anew after a loss.
@@ -661,8 +680,13 @@ fn saver_summary(s: &ghl_ui::app::saver::Saver, now: f64, times: &[f64]) -> Stri
           late as f64 / gaps.len() as f64 * 100.0
         )
       };
+      let beside = if p.shown.is_empty() {
+        String::new()
+      } else {
+        format!(", beside it {}", p.shown.iter().map(|v| v.name()).collect::<Vec<_>>().join(", "))
+      };
       format!(
-        "{}{} for {:.0} s, {why}, {} generations on {}{frames}",
+        "{}{} for {:.0} s, {why}, {} generations on {}{beside}{frames}",
         p.name,
         if p.opened { "" } else { " (not its pattern: it did not open)" },
         until - p.from,
@@ -926,11 +950,16 @@ impl Platform {
     }
   }
 
-  /// A window for every undocked panel, and none for a panel docked again.
+  /// A window for every undocked panel, and none for a panel docked again; while the screensaver
+  /// plays they are away, and no new one is made (one that Windows started never has any).
   fn sync_undocked(&mut self, el: &ActiveEventLoop) {
     let Some(sh) = self.shared.clone() else { return };
-    let board = sh.app.lock().expect("lock poisoned").settings.board.clone();
-    let want: Vec<PanelId> = board.panels.iter().filter(|p| p.shown == Shown::Undocked).map(|p| p.id).collect();
+    let (board, away) = {
+      let a = sh.app.lock().expect("lock poisoned");
+      (a.settings.board.clone(), a.saver.is_some())
+    };
+    // (one given the middle of the main window is there the while)
+    let want: Vec<PanelId> = board.panels.iter().filter(|p| p.shown == Shown::Undocked && board.in_middle() != Some(p.id)).map(|p| p.id).collect();
     let gone: Vec<PanelId> = self.undocked.keys().copied().filter(|id| !want.contains(id)).collect();
     for id in gone {
       if let Some(mut u) = self.undocked.remove(&id) {
@@ -939,6 +968,12 @@ impl Platform {
           let _ = t.join();
         }
       }
+    }
+    for u in self.undocked.values_mut() {
+      u.put_away(away);
+    }
+    if away {
+      return;
     }
     for id in want {
       if self.undocked.contains_key(&id) {
@@ -968,13 +1003,31 @@ impl Platform {
       let meshes = Arc::new(Mutex::new(None));
       let quit = Arc::new(AtomicBool::new(false));
       let resized = Arc::new(Mutex::new(None));
+      let away = Arc::new(AtomicBool::new(false));
       let thread = {
-        let (sh, w, m, q, r) = (sh.clone(), window.clone(), meshes.clone(), quit.clone(), resized.clone());
-        std::thread::Builder::new().name(format!("frames of the {}", id.name())).spawn(move || panel_thread(sh, dev, surface, w, m, q, r)).ok()
+        let (sh, w, m, q, r, a) = (sh.clone(), window.clone(), meshes.clone(), quit.clone(), resized.clone(), away.clone());
+        std::thread::Builder::new().name(format!("frames of the {}", id.name())).spawn(move || panel_thread(sh, dev, surface, id, w, m, q, r, a)).ok()
       };
-      self.undocked.insert(id, Undocked { window, ctx, state, meshes, busy: Arc::new(AtomicBool::new(false)), quit, resized, thread, dirty: true });
+      // (the size it was given: what its panel shows is fetched for that)
+      let size = window.inner_size().to_logical::<f32>(window.scale_factor());
+      self.apply(Command::Panel(PanelCmd::Window(id, vec2(size.width, size.height))));
+      self.undocked.insert(id, Undocked { window, ctx, state, meshes, busy: Arc::new(AtomicBool::new(false)), quit, resized, away, thread, dirty: true });
       self.dirty = true;
     }
+  }
+
+  /// A point of an undocked panel's window, in the main window's points, and whether the main
+  /// window is what is there: no undocked panel's window lies over it.
+  fn in_main(&self, id: PanelId, at: egui::Pos2) -> Option<(egui::Pos2, bool)> {
+    let (u, w) = (&self.undocked.get(&id)?.window, self.window.as_ref()?);
+    let (from, to) = (u.inner_position().ok()?, w.inner_position().ok()?);
+    let (x, y) = (from.x as f64 + at.x as f64 * u.scale_factor(), from.y as f64 + at.y as f64 * u.scale_factor());
+    let covered = self.undocked.values().any(|o| {
+      let s = o.window.inner_size();
+      o.window.inner_position().is_ok_and(|p| (p.x as f64..(p.x as f64 + s.width as f64)).contains(&x) && (p.y as f64..(p.y as f64 + s.height as f64)).contains(&y))
+    });
+    let s = w.scale_factor();
+    Some((egui::pos2(((x - to.x as f64) / s) as f32, ((y - to.y as f64) / s) as f32), !covered))
   }
 
   /// A resize from the window's edge, where the window has no frame of Windows' own.
@@ -1029,6 +1082,13 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
       EGUI_BUILDS.lock().expect("lock poisoned").push(t_build.elapsed().as_secs_f32() * 1e3);
     }
     let repaint = full.viewport_output.get(&egui::ViewportId::ROOT).map_or(Duration::MAX, |o| o.repaint_delay);
+    // (what the visuals are laid out with, for the app to read their marks by)
+    {
+      let mut a = sh.app.lock().expect("lock poisoned");
+      if key.is_none() && a.wants_faces() {
+        a.take_faces(&out.faces);
+      }
+    }
     let (slot, busy) = match &job.target {
       Target::Main => (None, None),
       Target::Panel { meshes, busy, .. } => (Some(meshes.clone()), Some(busy.clone())),
@@ -1375,20 +1435,10 @@ fn display_of(surface: &wgpu::Surface, adapter: &wgpu::Adapter, monitors: &(Stri
 }
 
 /// The chrome's rectangles in pixels, which the instruments' glow comes from: the strip and the
-/// panels on the board (none in the clean view).
+/// panels drawn (in the clean view, the screensaver's visuals).
 fn chrome_rects(a: &App) -> Vec<[f32; 4]> {
-  if a.clean {
-    return Vec::new();
-  }
   let s = a.scale;
-  let px = |r: egui::Rect| [r.min.x * s, r.min.y * s, r.max.x * s, r.max.y * s];
-  let mut v = vec![px(a.layout.strip_rect)];
-  for p in &a.layout.panels {
-    if matches!(p.shown, Shown::Open | Shown::Min | Shown::Max) {
-      v.push(px(p.rect));
-    }
-  }
-  v
+  a.glow_rects().into_iter().map(|r| [r.min.x * s, r.min.y * s, r.max.x * s, r.max.y * s]).collect()
 }
 
 /// The thread large frames are dropped on, out of the frame's way (`compose::gpu::let_go`).
@@ -1632,7 +1682,6 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut shown_seq = u64::MAX;
   let mut lose_after = faults.lose_after;
   let mut failures = 0u32;
-  let mut palette: (String, Arc<Vec<[u8; 4]>>) = (String::new(), Arc::new(Vec::new()));
   let mut icons: (Option<String>, Option<Arc<app::light::IconUpload>>) = (None, None);
   let mut display = false;
   let mut measure_from: Option<Instant> = None;
@@ -1781,10 +1830,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       // (a zoomed-out frame too large for one draw takes several to be shown)
       let wants = a.wants_frame(shown_seq) || have_meshes || sending;
       let (frame, st) = a.frame();
-      let name = a.doc.rule.name().to_string();
-      if name != palette.0 {
-        palette = (name, Arc::new(app::palette_of(&a.doc.rule)));
-      }
+      let palette = a.palette();
       let (w, h) = (gpu.config.width as f64, gpu.config.height as f64);
       let gain = a.set_densest(densest);
       a.set_frame_parts(parts);
@@ -1797,7 +1843,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let paper = l.paper_value();
       let post = PostParams { hdr: l.hdr, paper, peak: if l.hdr { l.peak / light::SCRGB_NITS } else { paper }, glow: l.glow, chrome: chrome_rects(&a), refresh };
       let hdr_on = l.hdr;
-      let placed = a.view.placed(w, h);
+      let placed = a.placed_in(w, h);
       let key = a.icons_key(placed.cell_px);
       if key != icons.0 {
         icons = (key, a.icons_for(placed.cell_px).map(Arc::new));
@@ -1811,7 +1857,8 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let live = Live {
         frame: frame.clone(),
         placed,
-        palette: palette.1.clone(),
+        corner: a.corner_px(),
+        palette,
         light,
         icons: icons.1.clone(),
         dynamic: a.dynamic(&frame, &st),
@@ -1819,7 +1866,12 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         visuals: a.visual_draws(),
         pics,
         vis_light,
+        reads: a.reads(None),
+        gate: a.gate_mask(),
       };
+      if wants {
+        a.marks_shown();
+      }
       let shot = sh.shot.lock().expect("lock poisoned").take();
       // (the run stopped where it can go no further, and at which generation: the end of the count,
       // or the universe's edge)
@@ -1842,7 +1894,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     // come to, and every frame of `--bench`'s lead (its play begins at one of them)
     let wants = wants
       || (moving && said.as_ref().is_none_or(|s| s.differs(&live.dynamic)))
-      || said.as_ref().is_some_and(|s| s.cursor != live.dynamic.cursor || s.rulers != live.dynamic.rulers)
+      || said.as_ref().is_some_and(|s| s.cursor != live.dynamic.cursor || s.rulers != live.dynamic.rulers || s.held != live.dynamic.held || s.cells != live.dynamic.cells || s.away != live.dynamic.away)
       || deadline.is_some_and(|d| Instant::now() >= d)
       || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst))
       // `--bench`: the frame that ends a run halted at the edge or the end of the count
@@ -2146,7 +2198,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
           let g0 = a.session.status().generation;
           *sh.bench.lock().expect("lock poisoned") = Some((now, g0));
           let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
-          let (w, h) = a.viewport_px();
+          let (w, h) = a.window_px();
           eprintln!("ghl-ui: bench-start\t{unix:.6}\t{g0}\t{}\t{}\t{w}x{h}\t{}\t{}x{}", a.doc.name, a.doc.rule.name(), a.view.scale.describe(), a.doc.size.0, a.doc.size.1);
           bench_monitor(a.session.clone(), sh.clone(), now);
         }
@@ -2419,17 +2471,20 @@ fn watch_loss(sh: &Arc<Shared>, device: &wgpu::Device) {
 
 /// The frame's thread of an undocked panel's window: its own surface on the shared device, at its
 /// own display's rate, the panel's numbers written as in the main window.
+#[allow(clippy::too_many_arguments, reason = "what a thread is given, once")]
 fn panel_thread(
   sh: Arc<Shared>,
   dev: Device,
   surface: wgpu::Surface<'static>,
+  id: PanelId,
   window: Arc<Window>,
   meshes: Arc<Mutex<Option<Meshes>>>,
   quit: Arc<AtomicBool>,
   resized: Arc<Mutex<Option<PhysicalSize<u32>>>>,
+  away: Arc<AtomicBool>,
 ) {
   let mut gpu = Gpu::new(surface, &dev.adapter, dev.device, dev.queue, window.inner_size());
-  let palette: Arc<Vec<[u8; 4]>> = Arc::new(Vec::new());
+  let t0 = Instant::now();
   loop {
     if quit.load(Ordering::SeqCst) || sh.quit.load(Ordering::SeqCst) {
       if let Some(mut m) = meshes.lock().expect("lock poisoned").take() {
@@ -2437,27 +2492,38 @@ fn panel_thread(
       }
       return;
     }
+    if away.load(Ordering::SeqCst) {
+      std::thread::sleep(Duration::from_millis(50));
+      continue;
+    }
     if let Some(size) = resized.lock().expect("lock poisoned").take() {
       gpu.resize(size);
     }
     let (live, post) = {
-      let a = sh.app.lock().expect("lock poisoned");
+      let mut a = sh.app.lock().expect("lock poisoned");
       let (frame, st) = a.frame();
       let light = a.lighting(1.0);
       let paper = light.levels.sdr_value;
+      // a visual: its data as they are now, its rule's colours and icons
+      let visuals: Vec<_> = a.window_draw(id).into_iter().collect();
+      let pics = if visuals.is_empty() { None } else { a.vis_pics() };
+      let palette = a.palette();
       let post = PostParams { hdr: false, paper, peak: paper, glow: light.levels.glow, chrome: vec![[0.0, 0.0, gpu.config.width as f32, gpu.config.height as f32]], refresh: true };
       (
         Live {
           frame: frame.clone(),
           placed: a.view.placed(1.0, 1.0),
-          palette: palette.clone(),
+          corner: None,
+          palette,
           light,
           icons: None,
           dynamic: a.dynamic(&frame, &st),
           overlays: Vec::new(),
-          visuals: Vec::new(),
-          pics: None,
+          visuals,
+          pics,
           vis_light: ghl_ui::compose::vis::Light::NONE,
+          reads: a.reads(Some(id)),
+          gate: None,
         },
         post,
       )
@@ -2474,6 +2540,7 @@ fn panel_thread(
     {
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
       res.upload(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp);
+      res.visuals(&gpu.device, &gpu.queue, &live, gpu.ppp, sh.now(), &|| t0.elapsed().as_secs_f64());
       gpu.renderer.callback_resources.insert(res);
     }
     if !gpu.configured && !configure_alone(&mut gpu) {
@@ -2606,6 +2673,7 @@ impl ApplicationHandler<Wake> for Platform {
       })),
       // (the copies Run lengths times run on the window's device, as the session's engines do)
       gpu: Some(Arc::new(move || timing_slot.lock().expect("lock poisoned").clone())),
+      today: Some(Arc::new(date)),
     };
     let started = Instant::now();
     let pts = vec2(size.width as f32 / scale, size.height as f32 / scale);
@@ -2806,12 +2874,22 @@ impl ApplicationHandler<Wake> for Platform {
           }
         }
         let sh = self.shared().clone();
+        // (a padlock dragged out of an undocked panel's window: where it is in the main one)
+        let place = |at| target.and_then(|id| self.in_main(id, at));
         {
           let mut a = sh.app.lock().expect("lock poisoned");
           if target.is_none() {
             a.controls = controls;
           }
           for c in intents {
+            let c = match c {
+              Command::Panel(PanelCmd::AimBegin(id, at)) => Command::Panel(PanelCmd::AimBegin(id, place(at).map_or(at, |p| p.0))),
+              Command::Panel(PanelCmd::AimTo(at, over)) if target.is_some() => match place(at) {
+                Some((at, seen)) => Command::Panel(PanelCmd::AimTo(at, over && seen && a.cells_under(at))),
+                None => Command::Panel(PanelCmd::AimTo(at, false)),
+              },
+              c => c,
+            };
             a.apply(c);
           }
         }
@@ -2986,8 +3064,14 @@ impl Platform {
       }
       WindowEvent::Resized(size) => {
         *u.resized.lock().expect("lock poisoned") = Some(size);
+        let s = size.to_logical::<f32>(w.scale_factor());
+        self.apply(Command::Panel(PanelCmd::Window(panel, vec2(s.width, s.height))));
         self.dirty = true;
       }
+      WindowEvent::CursorEntered { .. } => self.apply(Command::Panel(PanelCmd::Over(panel, true))),
+      WindowEvent::CursorLeft { .. } => self.apply(Command::Panel(PanelCmd::Over(panel, false))),
+      // the keys typed in it are for its panel (`panel.lock`, `panel.undock`, ...)
+      WindowEvent::Focused(true) => self.apply(Command::Panel(PanelCmd::Focus(panel))),
       WindowEvent::KeyboardInput { event: k, .. } if k.state == ElementState::Pressed => {
         if let Some(p) = press_of(&k, self.mods) {
           self.apply(Command::Key(p));
@@ -3063,7 +3147,7 @@ impl Platform {
       let a = sh.app.lock().expect("lock poisoned");
       let st = a.session.status();
       let times: Vec<f64> = p.iter().map(|t| t.duration_since(sh.started).as_secs_f64()).collect();
-      (format!("{} ({}x{} px, {})", a.doc.name, a.viewport_px().0, a.viewport_px().1, a.view.scale.describe()), st, a.saver.as_ref().map(|s| saver_summary(s, a.now, &times)))
+      (format!("{} ({}x{} px, {})", a.doc.name, a.window_px().0, a.window_px().1, a.view.scale.describe()), st, a.saver.as_ref().map(|s| saver_summary(s, a.now, &times)))
     };
     let mut work = sh.work.lock().expect("lock poisoned").clone();
     work.sort_by(f64::total_cmp);

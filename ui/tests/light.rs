@@ -483,6 +483,7 @@ fn f12_saves_a_png_named_by_pattern_and_generation_with_the_displays_range_besid
 /// Write an image of scRGB values into a texture of the post pass's scene, run the pass, and
 /// read the result back.
 fn post_run(scene: &[[f32; 4]], size: [u32; 2], p: &PostParams) -> Vec<[f32; 4]> {
+  no_layers();
   let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
   let (device, queue) = (&rs.device, &rs.queue);
   let mut post = Post::new(device, size);
@@ -811,7 +812,7 @@ fn through_the_chrome_the_halo_in_linear_light_is_as_the_drawing_composites_it_o
     let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
     vec![
       mesh(disc, theme::at(Ink::bg(), 0.8)),
-      ClippedPrimitive { clip_rect: plate, primitive: Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly })) },
+      ClippedPrimitive { clip_rect: plate, primitive: Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly, alpha: 1.0 })) },
       mesh(plate, ghl_ui::compose::kit::plate_fill()),
     ]
   };
@@ -906,6 +907,7 @@ fn tiles_lamp() -> ghl_ui::compose::gpu::LitLamp {
     bar: Some(egui::Rect::from_min_size(egui::pos2(265.0, 37.0), egui::vec2(6.0, 2.0))),
     colour: egui::Color32::from_rgb(0xE6, 0x9F, 0x00),
     mask: std::sync::Arc::new(ghl_ui::compose::icons::Mask { key: "test-square".into(), px: 16, alpha: vec![255; 256] }),
+    alpha: 1.0,
   }
 }
 

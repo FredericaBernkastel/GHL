@@ -20,13 +20,29 @@ pub enum Section {
   Overlays,
   /// an overlay's own section: how it draws (an overlay has no gear; this is how it is reached)
   Overlay(super::overlays::Ov),
+  /// the boards of visuals under the digits (F 1 to 9)
+  Visuals,
   /// what the panels do together
   Panels,
   Panel(PanelId),
 }
 
 impl Section {
-  pub const ALL: [Section; 21] = [
+  /// Every section, in the window's order: the visuals', a section each, open or not, after their
+  /// boards; those that are overlays among the overlays.
+  pub fn all() -> Vec<Section> {
+    let mut v = Vec::new();
+    for s in Section::ALL {
+      v.push(s);
+      match s {
+        Section::Overlay(super::overlays::Ov::Changed) => v.extend([Section::Overlay(super::overlays::Ov::Epoch), Section::Overlay(super::overlays::Ov::Cone)]),
+        Section::Visuals => v.extend(crate::vis::ALL.iter().filter(|i| super::visuals::fetches(i.id)).map(|i| Section::Panel(PanelId::Vis(i.id)))),
+        _ => {}
+      }
+    }
+    v
+  }
+  pub const ALL: [Section; 22] = [
     Section::Light,
     Section::Scale,
     Section::Screen,
@@ -39,6 +55,7 @@ impl Section {
     Section::Overlay(super::overlays::Ov::Gpu),
     Section::Overlay(super::overlays::Ov::Outcomes),
     Section::Overlay(super::overlays::Ov::Changed),
+    Section::Visuals,
     Section::Panels,
     Section::Panel(PanelId::Readout),
     Section::Panel(PanelId::Dial),
@@ -68,6 +85,7 @@ impl Section {
         super::overlays::Ov::Cone => "Overlays: light cone",
         _ => "Overlays: one's own",
       },
+      Section::Visuals => "Visuals",
       Section::Panels => "Panels",
       // (the engines' panel beside the engines' own section)
       Section::Panel(PanelId::Engines) => "The engines' panel",
@@ -109,11 +127,33 @@ pub struct Setting {
   pub field: Field,
   /// whether it can be changed now, and if not why
   pub enabled: Result<(), String>,
+  /// what a text says while it is empty
+  pub empty: &'static str,
+  /// the head it stands under, with those before and after it of the same
+  pub group: &'static str,
+  /// the shipped value in words, where it is changed from it: it can be put back alone
+  /// ([`Value::Shipped`])
+  pub shipped: Option<String>,
 }
 
 impl Setting {
   pub(crate) fn new(name: impl Into<String>, about: impl Into<String>, field: Field) -> Setting {
-    Setting { name: name.into(), about: about.into(), field, enabled: Ok(()) }
+    Setting { name: name.into(), about: about.into(), field, enabled: Ok(()), empty: "(as shipped)", group: "", shipped: None }
+  }
+  /// It stands under this head.
+  pub(crate) fn in_group(mut self, g: &'static str) -> Setting {
+    self.group = g;
+    self
+  }
+  /// Its shipped value in words, where it is changed from it.
+  pub(crate) fn changed_from(mut self, shipped: Option<String>) -> Setting {
+    self.shipped = shipped;
+    self
+  }
+  /// What it says where nothing is typed into it.
+  pub(crate) fn where_empty(mut self, says: &'static str) -> Setting {
+    self.empty = says;
+    self
   }
   pub(crate) fn unless(mut self, why: Option<&str>) -> Setting {
     if let Some(w) = why {
@@ -146,6 +186,8 @@ pub enum Value {
   Toggle(u8),
   /// a button pressed
   Press,
+  /// put back to the shipped value
+  Shipped,
 }
 
 /// The engines' one setting (`run.leave-one`): its name, and what it does and costs. The cost is the
@@ -162,7 +204,7 @@ the state to the processor where the card has no more. A change is in force from
 pub const LEAVE_ONE_ABOUT: &str = "The engines' raised threads are one fewer than the machine's logical processors, so that where every processor is busy a frame does not wait for one. Plain cells and the brute force lose a thread: up to a quarter slower on 4 processors, about a sixteenth on 16; the recursion alone loses nothing. It takes effect when a pattern is opened or read again.";
 
 /// The fields an entry of the playlist has, and the first of the entries.
-const ENTRY_FIELDS: usize = 5;
+const ENTRY_FIELDS: usize = 6;
 const SCREEN_FIRST: usize = 2;
 
 impl App {
@@ -240,13 +282,17 @@ impl App {
             format!("{n}: pattern"),
             "A path, in the library or anywhere, or a soup: soup 512 B3/S23 7; empty, the 8-bit counter",
             Field::Text(e.pattern.clone()),
-          ));
-          v.push(Setting::new(format!("{n}: speed"), "As the palette takes one: 4,096; 2^10 a frame; max; empty, the tick sixteen times a second", Field::Text(e.speed.clone())));
+          ).where_empty("the 8-bit counter"));
+          v.push(
+            Setting::new(format!("{n}: speed"), "As the palette takes one: 4,096; 2^10 a frame; max; empty, the tick sixteen times a second", Field::Text(e.speed.clone()))
+              .where_empty("the pattern's tick, or 64 generations a second"),
+          );
           v.push(Setting::new(
             format!("{n}: view"),
             "Fitted, following what moves, or a view kept for the pattern",
             Field::Choice { index: EntryView::CHOICES.iter().position(|c| *c == e.view).unwrap_or(0), options: views.clone() },
           ));
+          v.push(Setting::new(format!("{n}: visuals"), self.show_words(&e.visuals), Field::Text(e.visuals.clone())).where_empty("none"));
           v.push(Setting::new(
             format!("{n}: minutes"),
             "How long it plays, unless it settles first",
@@ -288,6 +334,7 @@ impl App {
       Section::Panel(PanelId::Drawer) => vec![Setting::new("Each file's rule at the right", "", Field::Switch(self.settings.drawer.rules))],
       Section::Overlays => self.overlays_page(),
       Section::Overlay(o) => self.overlay_page(o),
+      Section::Visuals => self.boards_page(),
       Section::Panels => {
         let index = match self.settings.panels.overlap {
           crate::board::Overlap::Overlap => 0,
@@ -387,7 +434,7 @@ impl App {
           }
           (13, _) => {
             if let Some(b) = on(&v) {
-              self.card = b;
+              self.show_card(b);
             }
           }
           _ => {}
@@ -423,6 +470,7 @@ impl App {
       }
       Section::Overlays => self.set_overlays_page(i, v),
       Section::Overlay(o) => self.set_overlay_page(o, i, v),
+      Section::Visuals => self.set_boards_page(i, v),
       Section::Panels => {
         if let (0, Value::Index(k)) = (i, v) {
           self.settings.panels.overlap = if k == 0 { crate::board::Overlap::Overlap } else { crate::board::Overlap::GiveWay };
@@ -480,18 +528,24 @@ impl App {
     if sc.playlist.is_empty() {
       sc.playlist = sc.entries();
     }
-    if f == 4 {
+    if f == 5 {
       if sc.playlist.len() > 1 && k < sc.playlist.len() {
         sc.playlist.remove(k);
       }
       return;
     }
+    let boards = &self.settings.vis.boards;
     let Some(e) = sc.playlist.get_mut(k) else { return };
     match (f, v) {
       (0, Value::Text(t)) => e.pattern = t,
       (1, Value::Text(t)) => e.speed = t,
       (2, Value::Index(c)) => e.view = EntryView::CHOICES[c.min(EntryView::CHOICES.len() - 1)],
-      (3, Value::Num(n)) => e.minutes = (n.round() as u32).clamp(1, 240),
+      // (its names in full, where each is one; else as it was typed, the page says which is not)
+      (3, Value::Text(t)) => {
+        let n = super::vis_open::visuals_named(boards, &t);
+        e.visuals = if n.unknown.is_empty() { n.text } else { t };
+      }
+      (4, Value::Num(n)) => e.minutes = (n.round() as u32).clamp(1, 240),
       _ => {}
     }
   }

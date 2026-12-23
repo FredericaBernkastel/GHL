@@ -9,7 +9,7 @@ of the group chosen. Two states are drawn, one a figure:
   1. at rest, on The program > Light, two settings changed: the light's page, each changed setting with its shipped
      value beside it and a way back;
   2. while a search runs: "glow" typed, the tree narrowed to the groups that hold a match, each with its count, and
-     the fourth of six matches on its page, four levels down (Visuals > The rule as a circuit > Network > Colours).
+     the last of its matches on its page, four levels down (Visuals > The rule as a circuit > Network > Colours).
 
 The settings are declared here as data, as the program declares them (a name, what it changes, a kind, a range, the
 shipped value, the item of the registry it belongs to); the tree, its counts and what a search finds are computed from
@@ -24,11 +24,12 @@ the declarations, not typed. What the drawing is made from:
     ui/spike/egui-board/src/look.rs the sparks a frame at most, as the look's cost was measured with them
     ui/tools/pictos.py, ui/tools/mock_vis.py
                                     the visuals and overlays, a group each, by the names their panels have
+    ui/src/vis_set.rs               the visuals' settings, as the program declares them (vis_settings.py)
     the light's controls table and the registry of ui/spec.html
                                     the light's ranges, its shipped values and the words for what each changes
 
-Where the specification does not give a value (the glow's shipped strength, a visual's settings) the drawing shows a
-control and no shipped value, and its caption says which settings are proposed here.
+Where the specification does not give a value (the glow's shipped strength) the drawing shows a control and no shipped
+value.
 """
 import html
 import json
@@ -43,6 +44,7 @@ sys.path.insert(0, HERE)
 import icons  # noqa: E402
 import kit  # noqa: E402
 import pictos  # noqa: E402
+import vis_settings  # noqa: E402
 from kit import ic  # noqa: E402
 from mock_main import png_indexed, uri  # noqa: E402
 
@@ -93,14 +95,12 @@ VIS_NAMES = {
     "viseng.cone": "Light cone", "viseng.epoch": "Epoch", "viseng.lanes": "Lanes", "viseng.machine": "Machine", "viseng.cost": "GPU cost",
     "viseng.selection": "Selection", "viseng.strips": "Strips", "viseng.work": "Tiles", "viseng.events": "Events", "viseng.film": "Film",
     "viseng.lengths": "Run lengths", "viseng.holder": "Holder", "viseng.race": "Races",
-    "visres.universes": "Universes", "visres.floor": "Why the floor", "visres.suite": "Suite", "visres.xl-ratio": "bench-xl, how many times",
-    "visres.xl-rate": "bench-xl, cell-updates", "visres.here": "This run", "visres.again": "As the benchmark",
+    "visres.universes": "Universes", "visres.floor": "Why the floor", "visres.suite": "Suite", "visres.xl-ratio": "bench-xl ratio",
+    "visres.xl-rate": "bench-xl rate", "visres.here": "This run", "visres.again": "As the benchmark",
 }
 OVL_NAMES = {"overlay.bbox": "Box of the live cells", "overlay.tiles": "Tiles of plain cells", "overlay.events": "Events", "overlay.nodes": "Nodes by ID",
              "overlay.gpu": "The GPU's grid", "overlay.outcomes": "What was computed", "overlay.changed": "Changed cells"}
 AREAS = (("visrule", "The rule as a circuit"), ("vismemo", "The recursion's memo"), ("viseng", "The engines at work"), ("visres", "The floor and the results"))
-# a visual's settings, by vis.settings: what it shows, its scales, its labels, its colours, its rate, its detail
-VIS_GROUPS = ("What it shows", "Scales", "Labels", "Colours", "Rate", "Detail")
 PANELS = ("Readout", "Dial", "Frames", "Engines", "Probe", "Boards", "Drawer", "Console")
 PROGRAM = ("Run", "View", "Light", "Scale", "Fullscreen and screensaver", "Keys", "The look", "Colours", "Files and folders")
 
@@ -168,19 +168,28 @@ def tree(disp, pal, budget, titles):
     ])
     program = G("The program", "sliders-horizontal", item="own.window", kids=[light if n == "Light" else G(n) for n in PROGRAM])
     panels = G("Panels", "gauge", item="frame.panel-settings", kids=[G(n) for n in PANELS])
-    panels.find(["Dial"]).sets = [S("The needle glows", item="frame.panel-settings")]
+    # a visual's settings as the program declares them, a group for each of its kinds it has any of
+    own = vis_settings.declared()
+
+    def groups(v):
+        out = []
+        for x in own.get(v, []):
+            if not out or out[-1].name != x.group:
+                out.append(G(x.group))
+            k = {"now": x.shipped, "shipped": x.shipped}
+            if x.kind == "switch":
+                k = {"now": bool(x.shipped), "shipped": bool(x.shipped)}
+            elif x.kind == "choice":
+                k = {"now": x.words(x.shipped), "shipped": x.words(x.shipped), "options": x.options}
+            else:
+                k |= {"lo": x.options[0], "hi": x.options[1], "unit": x.options[2]}
+            kind = {"switch": "switch", "number": "slider", "choice": "seg" if x.kind == "choice" and len(x.options) == 2 else "select"}[x.kind]
+            out[-1].sets.append(S(x.name, x.about, kind, "vis.settings", None, **k))
+        return out
+
     visuals = G("Visuals", "chart-network", item="vis.settings", kids=[
-        G(area, kids=[G(VIS_NAMES[v], kids=[G(x) for x in VIS_GROUPS], item=v) for v, _, _ in pictos.VISUALS if v.startswith(pre + ".")])
+        G(area, kids=[G(VIS_NAMES[v], kids=groups(v), item=v) for v, _, _ in pictos.VISUALS if v.startswith(pre + ".")])
         for pre, area in AREAS])
-    net = visuals.find(["The rule as a circuit", "Network", "Colours"])
-    net.sets = [
-        S("Gates", "What a gate's fill says: its kind, its depth, or nothing", "select", "vis.settings", None, now="by kind", options=("by kind", "by depth", "one colour")),
-        S("Wires that glow", "A wire glows while it carries a one for more than this share of the word's 32 cells", "slider", "vis.settings", None,
-          lo=50, hi=100, now=75, unit="%"),
-        S("A wire at zero", "How a wire that carries nothing is drawn", "seg", "vis.settings", None, now="faint", options=("faint", "hidden")),
-        S("Gates' outlines", "The edge of a gate's plate", "seg", "vis.settings", None, now="hairline", options=("hairline", "none"))]
-    visuals.find(["The recursion's memo", "Computed", "Colours"]).sets = [S("Computed tiles glow", item="vis.settings")]
-    visuals.find(["The engines at work", "Tiles", "Colours"]).sets = [S("The tile under the cursor glows", item="vis.settings")]
     overlays = G("Overlays", "layers", item="overlay.settings", kids=[G(OVL_NAMES[o]) for o, _ in pictos.OVERLAYS])
     return [program, panels, visuals, overlays]
 
@@ -468,7 +477,7 @@ def main():
     all_hits = [(g, s) for g in roots for s in hits(g, q)]
     path = ["Visuals", "The rule as a circuit", "Network", "Colours"]
     order = [s.name for _, s in all_hits]
-    at = order.index("Wires that glow") + 1
+    at = order.index("The wires that glow") + 1
     rows2 = tree_rows(roots, path, path, q)
     owner = items["visrule.word"]["title"]
     page2 = page_found(roots[2].find(path[1:]), path, items, q, owner, 3)
@@ -476,8 +485,8 @@ def main():
     groups_hit = sum(1 for _ in re.finditer(r"k-badge is-cool", "".join(rows2)))
     two = figure("mock-settings-find", under + window(left2, page2, n_tree=2, bottom=foot(changed_all)),
                  f"<b>The settings window, while it finds.</b> <span data-badge=\"own.find\"></span> “{q}” typed: {len(all_hits)} settings hold it, "
-                 f"the tree keeps the {groups_hit} groups on their ways down, and the {at}th match is shown on its page, four groups down. "
-                 f"A visual's settings are proposed here: the specification names their kinds (<span data-badge=\"vis.settings\"></span>), not yet each one.",
+                 f"the tree keeps the {groups_hit} groups on their ways down, and the {('first', 'second', 'third', 'fourth', 'fifth', 'sixth')[at - 1]} match is shown on its page, four groups down. "
+                 f"The page's settings are the program's own (<span data-badge=\"vis.settings\"></span>).",
                  ["The words typed; which match is shown, of how many, and the steps to the one before and after",
                   "Only the groups that hold a match are left, all open, each with its count of matches; the words lit in teal wherever they stand",
                   "The match on its page: a teal ground and bar; the page's other settings stay, dimmed, so the match is seen among its neighbours"])

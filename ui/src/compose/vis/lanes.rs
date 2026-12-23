@@ -9,12 +9,16 @@ use std::hash::{Hash, Hasher};
 
 use egui::Color32;
 
-use super::{rgba, FaceId, Got, KvRow, Pen, Swatch, Td, CAP_LINE};
+use super::{
+  marks::{Lattice, Reading},
+  rgba, FaceId, Got, KvRow, Pen, Plain, Swatch, Td, CAP_LINE,
+};
 use crate::app::{
   values::group,
-  vis_lanes::{count_words, LanesData, LANES_RATE, LANES_READ, LANE_CELLS, OUT, RAN, SKIPPED},
+  vis_lanes::{count_words, LanesData, LANES_READ, LANE_CELLS, OUT, RAN, SKIPPED},
 };
 use crate::compose::theme::Ink;
+use crate::vis_set::{self, SPEED};
 
 /// How lit the lanes that ran and the tile's frame are (`data-lit="lit"`).
 const LIT: f32 = 0.5;
@@ -55,7 +59,7 @@ fn fit(ww: usize, wh: usize, nw: usize, room: (f32, f32), most: f32) -> f32 {
 
 /// The generation shown: the dispatch plays from when it came.
 fn shown(pen: &Pen, d: &LanesData, got: &Got) -> usize {
-  d.shown(pen.now - got.at)
+  d.shown(pen.now - got.at, pen.opt(&SPEED))
 }
 
 /// The window at generation `gi`, `z` pixels a cell, at `(x, y)`; its lanes' marks beside it.
@@ -67,17 +71,17 @@ fn picture(pen: &mut Pen, d: &LanesData, got: &Got, gi: usize, x: f32, y: f32, z
   let mw = mark_w(z);
   let lanes = &d.lanes[gi];
   // the cells, a pixel a cell scaled: what this generation changed flashes from its start
-  pen.fill(x, y, w, h, [0.0, 0.0, 0.0, 1.0], 1.0);
+  pen.ground(x, y, w, h);
   let cells = &d.frames[gi];
   let before = gi.checked_sub(1).map(|b| &d.frames[b]);
-  let since = pen.now - got.at - gi as f64 / LANES_RATE;
+  let since = pen.now - got.at - gi as f64 / pen.opt(&SPEED) as f64;
   let key = {
     let mut hs = std::collections::hash_map::DefaultHasher::new();
     ("lanes", std::sync::Arc::as_ptr(&got.data) as *const u8 as usize, gi, ww, wh).hash(&mut hs);
     hs.finish()
   };
   let pal: Vec<[u8; 4]> = pen.palette.to_vec();
-  pen.map_scaled(key, ww as u32, wh as u32, x, y, z, z, since, |out| {
+  let build = |out: &mut [u8]| {
     for (i, &s) in cells.iter().enumerate() {
       if s == 0 {
         continue;
@@ -86,12 +90,21 @@ fn picture(pen: &mut Pen, d: &LanesData, got: &Got, gi: usize, x: f32, y: f32, z
       let changed = before.is_some_and(|b| b[i] != s);
       out[i * 4..i * 4 + 4].copy_from_slice(&[c[0], c[1], c[2], super::map_code(0, changed)]);
     }
-  });
+  };
+  // as marks: a cell its state, and what its lane did
+  let did = |s: u8| match (gi, s) {
+    (0, _) => "as loaded: no lane has run yet",
+    (_, RAN) => "ran",
+    (_, SKIPPED) => "skipped",
+    _ => "outside the band",
+  };
+  let lane = |i: usize| Some(format!("its lane: {}", did(lanes[(i / ww) * nw + (i % ww) / LANE_CELLS])));
+  pen.cell_marks(cells, (ww, wh), (d.window.x, d.window.y), x, y, z, &lane, |ink| ink.map_scaled(key, ww as u32, wh as u32, x, y, z, z, since, build));
   // over the cells: the rows a generation does not step darkened, the lanes that ran tinted, a
   // run of lanes of a row at a time
   let dark = [2.0 / 255.0, 8.0 / 255.0, 14.0 / 255.0, 0.72];
   let mut tint = rgba(gpu());
-  tint[3] = 0.14;
+  tint[3] = if pen.on(&vis_set::TINT) { 0.14 } else { 0.0 };
   for r in 0..wh {
     let mut q = 0;
     while q < nw {
@@ -101,11 +114,11 @@ fn picture(pen: &mut Pen, d: &LanesData, got: &Got, gi: usize, x: f32, y: f32, z
         e += 1;
       }
       let (lx, lw, ly) = (x + (q * LANE_CELLS) as f32 * z, ((e - q) * LANE_CELLS) as f32 * z, y + r as f32 * z);
-      match s {
-        OUT => pen.fill(lx, ly, lw, z, dark, 1.0),
-        RAN => pen.fill(lx, ly, lw, z, tint, 1.0),
+      pen.plain(Plain::Over, |ink| match s {
+        OUT => ink.fill(lx, ly, lw, z, dark, 1.0),
+        RAN => ink.fill(lx, ly, lw, z, tint, 1.0),
         _ => {}
-      }
+      });
       q = e;
     }
   }
@@ -113,36 +126,45 @@ fn picture(pen: &mut Pen, d: &LanesData, got: &Got, gi: usize, x: f32, y: f32, z
   let mut line = rgba(Ink::chrome());
   line[3] *= 0.5;
   for q in 1..nw {
-    pen.fill(x + (q * LANE_CELLS) as f32 * z, y, 1.0, h, line, 1.0);
+    pen.plain(Plain::Rule, |ink| ink.fill(x + (q * LANE_CELLS) as f32 * z, y, ink.hair(), h, line, 1.0));
   }
   let (tw, th) = (d.tile_cells.0 as f32, d.tile_cells.1 as f32);
-  let lit = pen.light.factor(LIT, false, 0.0);
-  pen.frame(x + LANE_CELLS as f32 * z, y + d.k as f32 * z, tw * z, th * z, rgba(Ink::accent()), lit);
-  // the band's edges: a spark either side, in the gap beside the window
-  let g = gi as f32;
-  pen.spark(x + w + 6.0, y + (g * z).max(2.0));
-  pen.spark(x + w + 6.0, y + ((wh as f32 - g) * z).min(h - 2.0));
+  let lit = pen.light.at(LIT);
+  pen.plain(Plain::Over, |ink| {
+    ink.frame(x + LANE_CELLS as f32 * z, y + d.k as f32 * z, tw * z, th * z, rgba(Ink::accent()), lit);
+    // the band's edges: a spark either side, in the gap beside the window
+    let g = gi as f32;
+    ink.spark(x + w + 6.0, y + (g * z).max(2.0));
+    ink.spark(x + w + 6.0, y + ((wh as f32 - g) * z).min(h - 2.0));
+  });
   // the lanes, a mark each: ran in the GPU's colour and lit, skipped, outside the band
   let mx = x + w + 12.0;
   let mh = (z - 1.0).max(1.0);
+  let read = |q: usize, r: usize| {
+    let (x0, cy) = (d.window.x + (q * LANE_CELLS) as i64, d.window.y + r as i64);
+    let v = Reading::of(did(lanes[r * nw + q]), format!("lane {} of row {}: the word x {x0} to {}, y {cy}", q + 1, r + 1, x0 + LANE_CELLS as i64 - 1));
+    Some(if gi > 0 { v.against(format!("in generation {gi} of the dispatch's {}", d.k)) } else { v })
+  };
   let (ran_c, skip_c, out_c) = (rgba(gpu()), rgba(skipped_c()), rgba(outside_c()));
-  for r in 0..wh {
-    for q in 0..nw {
-      let (c, l) = match (gi, lanes[r * nw + q]) {
-        (1.., RAN) => (ran_c, lit),
-        (1.., SKIPPED) => (skip_c, 1.0),
-        _ => (out_c, 1.0),
-      };
-      pen.fill(mx + q as f32 * mw, y + r as f32 * z, mw - 1.0, mh, c, l);
+  pen.marks(Lattice::new(mx, y, mw, z, nw, wh).marked(mw - 1.0, mh), &|_, _| None, &read, |ink| {
+    for r in 0..wh {
+      for q in 0..nw {
+        let (c, l) = match (gi, lanes[r * nw + q]) {
+          (1.., RAN) => (ran_c, lit),
+          (1.., SKIPPED) => (skip_c, 1.0),
+          _ => (out_c, 1.0),
+        };
+        ink.fill(mx + q as f32 * mw, y + r as f32 * z, mw - 1.0, mh, c, l);
+      }
     }
-  }
+  });
   w + 12.0 + nw as f32 * mw
 }
 
 /// Where no window is read: a black picture of the drawing's size, and why, within it.
 fn no_picture(pen: &mut Pen, d: &LanesData, x: f32, y: f32, z: f32) -> f32 {
   let (w, h) = (DRAWN.0 as f32 * z, DRAWN.1 as f32 * z);
-  pen.fill(x, y, w, h, [0.0, 0.0, 0.0, 1.0], 1.0);
+  pen.ground(x, y, w, h);
   pen.note(d.why.as_deref().unwrap_or(""), x + 10.0, y + 10.0, (w - 20.0).max(40.0));
   w + 12.0 + DRAWN.2 as f32 * mark_w(z)
 }
@@ -187,6 +209,21 @@ fn bars(d: &LanesData, gi: usize) -> Vec<f64> {
   d.ran.iter().take(gi).map(|&r| r as f64).collect()
 }
 
+/// A generation's lanes: how many ran, of those in the band.
+fn lanes_reading(d: &LanesData, i: usize) -> Reading {
+  let at = |v: &[u32]| group(v.get(i).copied().unwrap_or(0) as u64);
+  Reading::of(format!("{} lanes ran", at(&d.ran)), format!("in generation {} of the dispatch's {}", i + 1, d.k)).against(format!("of {} in the band; {} skipped", at(&d.band), at(&d.skipped)))
+}
+
+/// What the number of lanes that ran is, and of how many.
+fn ran_words(d: &LanesData, gi: usize) -> String {
+  match (&d.why, gi) {
+    (Some(why), _) => format!("lanes: {why}"),
+    (None, 0) => "lanes: the window is loaded, and none has run".to_string(),
+    (None, g) => format!("lanes ran in generation {g} of {}\nof {} in the band", d.k, group(d.band[g - 1] as u64)),
+  }
+}
+
 /// The most lanes a generation can run: the window's.
 fn lanes_most(d: &LanesData) -> f64 {
   (d.nw * d.wh()).max(1) as f64
@@ -204,8 +241,7 @@ pub fn lanes(pen: &mut Pen, b: egui::Rect, step: usize, got: &Got) {
       // the reading, and the bars at the right
       let bottom = y + 41.0;
       let number = ran(gi);
-      let nw = pen.width(FaceId::VisRead, &number, 0.0);
-      pen.num(FaceId::VisRead, &number, x, bottom - 34.0, 34.0, rgba(Ink::ink()), 1.0);
+      let nw = pen.big(&number, &ran_words(d, gi), x, bottom - 34.0);
       let (wx, lh) = (x + nw + 10.0, 14.0);
       let lines: Vec<String> = match &d.why {
         Some(why) => pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &format!("lanes: {why}"), w - nw - 10.0),
@@ -217,7 +253,7 @@ pub fn lanes(pen: &mut Pen, b: egui::Rect, step: usize, got: &Got) {
         pen.line(FaceId::VisCap, FaceId::VisCapNum, l, wx, top + k as f32 * lh, lh, rgba(Ink::ink2()), 1.0);
       }
       if d.why.is_none() {
-        pen.meter(&bars(d, gi), lanes_most(d), x + w - 96.0, y, 96.0, 41.0, 6.0, 1.0, true);
+        pen.meter(&bars(d, gi), lanes_most(d), x + w - 96.0, y, 96.0, 41.0, 6.0, 1.0, true, &|i| lanes_reading(d, i));
       }
     }
     1 => {
@@ -235,7 +271,7 @@ pub fn lanes(pen: &mut Pen, b: egui::Rect, step: usize, got: &Got) {
       let cx = x + pw + 12.0;
       let cw = (x + w - cx).max(col);
       let number = ran(gi);
-      pen.num(FaceId::VisRead, &number, cx, y, 34.0, rgba(Ink::ink()), 1.0);
+      pen.big(&number, &ran_words(d, gi), cx, y);
       pen.cap("lanes ran", cx, y + 38.0, Ink::ink2());
       let cap = match &d.why {
         Some(_) => "no workgroup".to_string(),
@@ -276,7 +312,7 @@ pub fn lanes(pen: &mut Pen, b: egui::Rect, step: usize, got: &Got) {
       ];
       let ky = y + pen.kv_list(&rows, cx, y, cw) + 14.0;
       if d.why.is_none() {
-        pen.meter(&bars(d, gi), lanes_most(d), cx, ky, 144.0, 64.0, 9.0, 1.0, true);
+        pen.meter(&bars(d, gi), lanes_most(d), cx, ky, 144.0, 64.0, 9.0, 1.0, true, &|i| lanes_reading(d, i));
       }
       pen.note("lanes that ran, a bar a generation of this dispatch", cx, ky + 68.0, cw);
       keys_wrapped(pen, &legend(d), x, y + ph + 12.0, w);
@@ -286,10 +322,10 @@ pub fn lanes(pen: &mut Pen, b: egui::Rect, step: usize, got: &Got) {
 }
 
 /// Lanes maximized: at the left the workgroup, this generation and the dispatch so far, and its
-/// generations in a table; in the middle the window and its lanes, as large as drawn where there is
-/// room; at the right its terms and where it is read from.
+/// generations in a table; in the middle the window and its lanes, as large as it holds them; at the
+/// right its terms and where it is read from.
 fn lanes_max(pen: &mut Pen, b: egui::Rect, d: &LanesData, got: &Got, gi: usize) {
-  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+  let parts = pen.wide_terms(b, 300.0, 340.0, 36.0);
   let (x, y) = (b.min.x, b.min.y);
   let dash = || "–".to_string();
   let ok = d.why.is_none();
@@ -310,7 +346,8 @@ fn lanes_max(pen: &mut Pen, b: egui::Rect, d: &LanesData, got: &Got, gi: usize) 
     KvRow::Row("its tile, in the GPU's grid", if ok { format!("{}, {}", d.tile.0, d.tile.1) } else { dash() }, None),
     KvRow::Row("its window", if ok { format!("{} × {} cells", d.ww(), d.wh()) } else { dash() }, None),
     KvRow::Row("lanes", if ok { format!("{} × {}", d.nw, d.wh()) } else { dash() }, None),
-    KvRow::Row("stepped in the last epoch", match d.stepped {
+    KvRow::Row(if pen.printed { "a grid of so many" } else { "stepped in the last epoch" }, match d.stepped {
+      _ if pen.printed => format!("{} × {}", d.tiles.0, d.tiles.1),
       Some((n, of)) if ok => format!("{n} of {of}"),
       _ => dash(),
     }, None),
@@ -329,22 +366,26 @@ fn lanes_max(pen: &mut Pen, b: egui::Rect, d: &LanesData, got: &Got, gi: usize) 
   ly += pen.h("The generations of this dispatch", x, ly, lw) + 8.0;
   match &d.why {
     None => {
-      let table: Vec<Vec<Td>> = (0..k)
-        .map(|i| if i < gi { vec![Td::num(group(d.generation + i as u64 + 1)), Td::num((d.wh() - 2 * (i + 1)).to_string()), Td::num(group(d.ran[i] as u64)), Td::num(group(d.skipped[i] as u64))] } else { vec![Td::new(""), Td::new(""), Td::new(""), Td::new("")] })
+      // (as many as the column holds, up to the one shown where it is further down)
+      let most = super::table_rows(ly, parts.left.max.y, 0.0);
+      let from = gi.saturating_sub(most);
+      let table: Vec<Vec<Td>> = (from..gi.min(from + most))
+        .map(|i| vec![Td::place(group(d.generation + i as u64 + 1)), Td::num((d.wh() - 2 * (i + 1)).to_string()), Td::num(group(d.ran[i] as u64)), Td::num(group(d.skipped[i] as u64))])
         .collect();
-      pen.table_on(&["generation", "rows in the band", "ran", "skipped"], &table, gi.checked_sub(1), x, ly, lw);
+      let on: Vec<usize> = table.len().checked_sub(1).into_iter().collect();
+      pen.table(&["generation", "rows in the band", "ran", "skipped"], &table, &on, (x, ly, lw), &|_| None, &|r| lanes_reading(d, from + r));
     }
     Some(why) => {
       pen.note(&format!("none: {why}"), x, ly, lw);
     }
   }
-  // the middle: the window and its lanes, as drawn where the room holds them; the legend under
+  // the middle: the window and its lanes, at the most pixels a cell it has room for; the legend under
   pen.part(super::Part::Middle);
   let (mx, mw) = (parts.mid.min.x, parts.mid.width().floor());
   let room = (mw, (b.max.y - y - CAP_LINE - 14.0 - 30.0).max(60.0));
   // (centred across the middle: the window and its lanes, as wide as they are drawn)
   let (ww, wh, nw) = if ok { (d.ww(), d.wh(), d.nw) } else { DRAWN };
-  let z = fit(ww, wh, nw, room, 10.0);
+  let z = fit(ww, wh, nw, room, 32.0);
   let px = mx + ((mw - (ww as f32 * z + 12.0 + nw as f32 * mark_w(z))) / 2.0).floor().max(0.0);
   if ok {
     picture(pen, d, got, gi, px, y, z);
@@ -357,9 +398,8 @@ fn lanes_max(pen: &mut Pen, b: egui::Rect, d: &LanesData, got: &Got, gi: usize) 
   let (rx, rw) = (parts.right.min.x, parts.right.width());
   let terms = terms(d);
   let list: Vec<(&str, &str)> = terms.iter().map(|(a, b)| (*a, b.as_str())).collect();
-  let mut ry = y + pen.terms(&list, rx, y, rw) + 18.0;
-  ry += pen.h("Read from", rx, ry, rw) + 8.0;
-  pen.para(LANES_READ, rx, ry, rw);
+  let ry = y + pen.terms(&list, rx, y, rw) + 18.0;
+  pen.read_from(LANES_READ, rx, ry, rw);
 }
 
 /// The terms Lanes defines, in the numbers of the GPU's tile (its drawing's: a tile of 64 × 48 and
@@ -389,20 +429,20 @@ pub fn gen_words(d: &LanesData, gi: usize) -> String {
 
 /// The foot's cost: the pace it plays at (where a dispatch plays), and that it is worked out for
 /// the visual.
-pub fn cost_words(step: usize, plays: bool) -> String {
+pub fn cost_words(step: usize, plays: bool, speed: i32) -> String {
   if step == 0 || !plays {
     "computed for the visual".to_string()
   } else {
-    format!("{} generations a second · computed for the visual", LANES_RATE as u32)
+    format!("{} · computed for the visual", if speed == 1 { "a generation a second".to_string() } else { format!("{speed} generations a second") })
   }
 }
 
 /// The generation shown, for the foot.
-pub fn shown_at(now: f64, d: &LanesData, got: &Got) -> usize {
+pub fn shown_at(now: f64, d: &LanesData, got: &Got, speed: i32) -> usize {
   if d.why.is_some() {
     0
   } else {
-    d.shown(now - got.at)
+    d.shown(now - got.at, speed)
   }
 }
 
@@ -412,10 +452,11 @@ mod tests {
 
   #[test]
   fn a_window_is_fitted_as_its_drawing_has_it_at_each_step() {
-    // its drawing's: 2 pixels a cell at the second step, 4 at the third, 10 maximized
-    // (their bodies: 384 × 208 and 804 × 352)
+    // its drawing's: 2 pixels a cell at the second step, 4 at the third, 12 maximized
+    // (their bodies: 384 × 208 and 804 × 352; maximized in 2560 × 1440, the middle of 2500 × 1290)
     assert_eq!(fit(128, 80, 4, (384.0 - 12.0 - 72.0, 208.0 - 48.0), 16.0), 2.0);
     assert_eq!(fit(128, 80, 4, (804.0 - 14.0 - 218.0, 352.0 - 32.0), 16.0), 4.0);
+    assert_eq!(fit(128, 80, 4, (2500.0 - 300.0 - 340.0 - 72.0, 1290.0 - 56.0), 32.0), 12.0);
     assert_eq!(mark_w(2.0), 8.0);
     assert_eq!(mark_w(4.0), 12.0);
     assert_eq!(mark_w(10.0), 24.0);
@@ -428,8 +469,9 @@ mod tests {
     let d = LanesData { generation: 20_480, k: 16, ..Default::default() };
     assert_eq!(gen_words(&d, 0), "generation 20,480 · as loaded");
     assert_eq!(gen_words(&d, 12), "generation 20,492 · 12 of 16");
-    assert_eq!(cost_words(0, true), "computed for the visual");
-    assert_eq!(cost_words(1, true), "6 generations a second · computed for the visual");
-    assert_eq!(cost_words(2, false), "computed for the visual", "nothing plays");
+    assert_eq!(cost_words(0, true, 6), "computed for the visual");
+    assert_eq!(cost_words(1, true, 6), "6 generations a second · computed for the visual");
+    assert_eq!(cost_words(2, false, 6), "computed for the visual", "nothing plays");
+    assert_eq!(cost_words(1, true, 1), "a generation a second · computed for the visual");
   }
 }

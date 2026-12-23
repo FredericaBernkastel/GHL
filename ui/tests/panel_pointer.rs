@@ -29,7 +29,8 @@ fn pane(h: &H, id: PanelId) -> Rect {
   h.get_by_role_and_label(Role::Pane, id.name()).rect()
 }
 
-/// `id` the only panel on the board, open, at `r` (its middle the window's where `r` is none).
+/// `id` the only panel on the board, open, at `r` (its middle the window's where `r` is none, and room about it to
+/// size it).
 fn alone(h: &mut H, id: PanelId, r: Option<Rect>) -> Rect {
   let others: Vec<PanelId> = h.state().app.layout.panels.iter().map(|b| b.id).filter(|&o| o != id).collect();
   for o in others {
@@ -39,7 +40,7 @@ fn alone(h: &mut H, id: PanelId, r: Option<Rect>) -> Rect {
   let size = h.state().app.size;
   let at = r.unwrap_or_else(|| {
     let now = h.state().app.layout.panel(id).expect("opened").rect;
-    Rect::from_center_size(under(h).center(), now.size())
+    Rect::from_center_size(under(h).center(), now.size().min(under(h).size() - vec2(120.0, 120.0)))
   });
   let app = &mut h.state_mut().app;
   let p = app.settings.board.panel_mut(id);
@@ -247,6 +248,82 @@ fn where_panels_overlap_the_one_in_front_takes_the_pointer_and_the_one_behind_ke
   }
 }
 
+/// spec: frame.panel-overlap
+#[test]
+fn a_panel_put_over_the_lamps_of_the_closed_ones_covers_them() {
+  let (mut h, _rs) = harness(app());
+  h.run_steps(2);
+  let id = PanelId::Readout;
+  let r = alone(&mut h, id, None);
+  // the lamps of the others, clear of it: a click opens that panel
+  let lamp = h.get_by_label("Open the engines").rect();
+  assert!(!r.expand(8.0).intersects(lamp), "guard: {lamp:?} beside {r:?}");
+  let closed = |h: &H, id| h.state().app.layout.panel(id).is_none_or(|p| p.shown == Shown::Closed);
+  assert!(closed(&h, PanelId::Engines));
+  // the panel put over them, its middle on that lamp's
+  let r = alone(&mut h, id, Some(Rect::from_center_size(lamp.center(), r.size()).translate(vec2(r.width() / 2.0 - lamp.width(), 40.0 - r.height() / 2.0))));
+  assert!(r.contains(lamp.center()), "guard: {r:?} over {lamp:?}");
+  assert_eq!(h.ctx.layer_id_at(lamp.center()), h.ctx.layer_id_at(r.center()), "the panel is what the pointer finds there");
+  click_at(&mut h, lamp.center());
+  h.run_steps(2);
+  assert!(closed(&h, PanelId::Engines), "and not the lamp under it");
+}
+
+/// The layers of what lies over the universe, whatever was clicked last: the strip, whose corner marks a panel at the
+/// window's edge covers, the closed panels' lamps, the panels, and over them all the overlays' legend.
+/// spec: overlay.legend
+/// spec: frame.panels
+#[test]
+fn a_click_on_the_strip_or_a_panel_leaves_the_legend_over_the_lamps_and_the_corners_under_the_panels() {
+  use ghl_ui::app::overlays::Ov;
+  let (mut h, _rs) = harness(app());
+  let size = h.state().app.size;
+  // a panel in the window's upper right corner, over the corner's mark
+  let id = PanelId::Engines;
+  apply(&mut h, Command::Panel(PanelCmd::Open(id)));
+  let r = h.state().app.layout.panel(id).unwrap().rect;
+  let a = &mut h.state_mut().app;
+  a.settings.board.panel_mut(id).place = Place::of(Rect::from_min_size(pos2(size.x - r.width(), STRIP), r.size()), size);
+  a.relayout();
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Frames, "close")));
+  h.state_mut().app.settings.overlays.legend = true;
+  apply(&mut h, Command::Overlay(Ov::Bbox));
+  h.run_steps(3);
+  let s = h.state().app.scene();
+  assert!(s.console.legend_on && !s.console.legend.is_empty() && !s.closed.is_empty(), "guard: a legend, and lamps under it: {:?}, {:?}", s.console.legend.len(), s.closed);
+  let console = h.state().app.layout.panel(PanelId::Console).unwrap().rect;
+  let (lamps, corner) = (pos2(console.min.x + 20.0, console.min.y - 20.0), pos2(size.x - 3.0, STRIP + 5.0));
+  let layers = |h: &H| (h.ctx.layer_id_at(lamps), h.ctx.layer_id_at(corner));
+  let first = layers(&h);
+  let panel = h.ctx.layer_id_at(h.state().app.layout.panel(id).unwrap().rect.center());
+  assert!(first.0.is_some() && first.0 != h.ctx.layer_id_at(console.center()), "guard: the legend's plate, not the console: {first:?}");
+  assert_eq!(first.1, panel, "the panel is over the corner's mark");
+  // the strip's middle, where no tool is, the panel, the console
+  let free = pos2(h.state().app.layout.strip.tools_x - 12.0, STRIP / 2.0);
+  for at in [free, h.state().app.layout.panel(id).unwrap().rect.center(), console.center_top() + vec2(0.0, 4.0)] {
+    click_at(&mut h, at);
+    h.run_steps(3);
+    assert_eq!(layers(&h), first, "after a click at {at:?}");
+  }
+  // a panel maximized covers the console and its legend; and a window opened over the board lies over both
+  apply(&mut h, Command::Panel(PanelCmd::Button(id, "max")));
+  h.run_steps(3);
+  assert_eq!(h.ctx.layer_id_at(lamps), panel);
+  apply(&mut h, Command::Panel(PanelCmd::Button(id, "max")));
+  apply(&mut h, Command::act("rules.open"));
+  let a = &mut h.state_mut().app;
+  a.settings.board.panel_mut(PanelId::Rules).place = Place::of(Rect::from_min_size(pos2(0.0, 100.0), size - vec2(0.0, 100.0)), size);
+  a.relayout();
+  h.run_steps(3);
+  assert_eq!(h.ctx.layer_id_at(lamps), h.ctx.layer_id_at(size.to_pos2() / 2.0), "the Rules window, over the legend");
+}
+
+/// The buttons `id` has: all five, or for a window opened over the board, which has no settings, the four after the
+/// gear.
+fn buttons(id: PanelId) -> &'static [(&'static str, &'static str)] {
+  &BUTTONS[id.is_window() as usize..]
+}
+
 /// The five buttons of a panel, the gear first, as the screen reader is told them.
 const BUTTONS: [(&str, &str); 5] = [
   ("The panel's settings", "settings"),
@@ -290,7 +367,7 @@ fn every_panels_buttons_lie_inside_it_in_a_row_clear_of_its_edges_whatever_its_s
       let r = alone(&mut h, id, Some(Rect::from_center_size(first.center(), size)));
       hover(&mut h, r.center());
       h.run_steps(3);
-      let bs: Vec<Rect> = BUTTONS.iter().map(|(w, _)| button(&h, id, w)).collect();
+      let bs: Vec<Rect> = buttons(id).iter().map(|(w, _)| button(&h, id, w)).collect();
       // (a visual drawn on no plate, as the main window's drawing has Selection, has its head and
       // its buttons over its top edge)
       let above = match id {
@@ -298,7 +375,7 @@ fn every_panels_buttons_lie_inside_it_in_a_row_clear_of_its_edges_whatever_its_s
         _ => 0.0,
       };
       let whole = Rect::from_min_max(egui::pos2(r.min.x, r.min.y - above), r.max);
-      for (b, (w, _)) in bs.iter().zip(BUTTONS) {
+      for (b, (w, _)) in bs.iter().zip(buttons(id)) {
         assert!(whole.contains_rect(*b), "{name} at {size:?}: \"{w}\" {b:?} lies inside the panel {whole:?}");
         assert_eq!(b.size(), vec2(CTL, CTL), "{name}: \"{w}\" is the kit's small button");
         for (e, words) in Edges::ALL {
@@ -362,12 +439,14 @@ fn every_panels_buttons_do_what_they_say_pressed_by_the_pointer_where_they_are_d
     assert_eq!((shown(&h), pane(&h, id)), (Some(Shown::Max), max), "{name}: maximized");
     press(&mut h, "Maximize the panel, or put it back");
     assert_eq!((shown(&h), pane(&h, id)), (Some(Shown::Open), r), "{name}: put back");
-    press(&mut h, "The panel's settings");
-    let open = h.state().app.settings_window.as_ref().map(|w| w.section);
-    assert_eq!(open, Some(ghl_ui::app::pages::Section::Panel(id)), "{name}: its gear opens the settings at its section");
-    h.state_mut().app.apply(Command::key(Key::Escape));
-    h.run_steps(2);
-    assert!(h.state().app.settings_window.is_none(), "guard: Esc closes the settings");
+    if !id.is_window() {
+      press(&mut h, "The panel's settings");
+      let open = h.state().app.settings_window.as_ref().map(|w| w.section);
+      assert_eq!(open, Some(ghl_ui::app::pages::Section::Panel(id)), "{name}: its gear opens the settings at its section");
+      h.state_mut().app.apply(Command::key(Key::Escape));
+      h.run_steps(2);
+      assert!(h.state().app.settings_window.is_none(), "guard: Esc closes the settings");
+    }
     press(&mut h, "Close the panel");
     assert!(h.query_by_role_and_label(Role::Pane, name).is_none(), "{name}: closed");
   }

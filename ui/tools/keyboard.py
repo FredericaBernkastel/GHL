@@ -57,10 +57,10 @@ NAMED = {"Space": "Space", "Tab": "Tab", "Home": "Home", "End": "End", "Delete":
          ",": "Comma", ".": "Period", "/": "Slash", "←": "ArrowLeft", "↑": "ArrowUp", "↓": "ArrowDown", "→": "ArrowRight"}
 # a group's first key, and the layer it opens
 PREFIX = {"O": "o", "F": "f", "L": "l", "P": "p", "M": "m", "'": "q"}
-WHERE = {"anywhere": "a", "anywhere but a text field": "t", "viewport": "v", "the settings window": "s"}
+WHERE = {"anywhere": "a", "anywhere but a text field": "t", "viewport": "v", "the settings window": "s", "a panel": "p", "a visual": "p"}
 # where the focus can be, and which of the table's places mean something there
 # the settings window is a panel: its keys mean something where a panel has the focus
-PLACES = (("viewport", "The viewport", "avt"), ("panel", "A panel or a list", "ats"), ("text", "A text field", "a"))
+PLACES = (("viewport", "The viewport", "avt"), ("panel", "A panel or a list", "atsp"), ("text", "A text field", "a"))
 
 
 def codes(tok):
@@ -104,10 +104,11 @@ def bindings(keys):
         for c in cs:
             assert c in CODES, (k["key"], c)
             was = out.setdefault(layer, {}).get(c)
-            # the board is the viewport's: a key that means something only while a panel has the focus gives way to
-            # the viewport's own on the same key
-            if was and {k.get("where"), was[0].get("where")} == {"a panel", "viewport"}:
-                if k.get("where") == "a panel":
+            # the board is the viewport's: a key that means something only while a panel (the settings window is one)
+            # has the focus gives way to the viewport's own on the same key
+            here = WHERE.get(k.get("where"))
+            if was and "viewport" in (k.get("where"), was[0].get("where")) and {here, WHERE.get(was[0].get("where"))} & {"p", "s"}:
+                if here in ("p", "s"):
                     continue
             else:
                 assert not was, f"{k['key']} ({k['action']}) and {was[0]['key']} ({was[0]['action']}) are one key on one layer"
@@ -239,7 +240,7 @@ addEventListener("DOMContentLoaded", () => {
   for (const fig of document.querySelectorAll(".kbfig")) {
     const kb = fig.querySelector(".k-kb"), out = fig.querySelector(".kb-out"), idle = out.innerHTML;
     const tabs = [...fig.querySelectorAll("[data-to]")], spots = [...fig.querySelectorAll("[data-at]")], caps = [...kb.querySelectorAll(".k-kc")];
-    const allow = { viewport: "avt", panel: "at", text: "a" };
+    const allow = { viewport: "avt", panel: "atsp", text: "a" };
     let pinned = null, over = false;
     const draw = () => {
       const L = kb.dataset.layer, ok = allow[kb.dataset.place];

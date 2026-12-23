@@ -184,7 +184,7 @@ impl FrameLog {
   /// The frames of the last `secs` before `now`, and their numbers; `late` beyond `late_ms`.
   pub fn stats(&self, now: f64, secs: f64, late_ms: f32) -> FrameStats {
     let mut v: Vec<f32> = self.frames.iter().rev().take_while(|p| now - p.at <= secs).map(|p| p.late_ms).collect();
-    let shown_rate = self.frames.iter().rev().take_while(|p| now - p.at <= 1.0).count() as f64;
+    let shown_rate = self.shown_rate(now);
     if v.is_empty() {
       return FrameStats { shown_rate, ..Default::default() };
     }
@@ -198,6 +198,11 @@ impl FrameLog {
     // (those under the 99th's rank are no larger than it: the median is among them)
     let median = if r50 < r99 { *v[..r99].select_nth_unstable_by(r50, f32::total_cmp).1 } else { p99 };
     FrameStats { frames: n, late, median, p99, worst, shown_rate }
+  }
+  /// The frames presented in the second before `now`. (Alone it costs nothing: the ranks of [`FrameLog::stats`] are of
+  /// thousands of frames.)
+  pub fn shown_rate(&self, now: f64) -> f64 {
+    self.frames.iter().rev().take_while(|p| now - p.at <= 1.0).count() as f64
   }
 }
 
@@ -303,6 +308,8 @@ pub struct Probe {
   /// ([`RATES_KEPT`] at most), and when last sampled
   pub rates: VecDeque<(f64, f64)>,
   pub rates_at: f64,
+  /// the frame strip's numbers as the panels show them, and when they were worked out
+  pub stats: Option<(f64, FrameStats)>,
 }
 
 /// The engines a run can be held on, each with why not where it cannot (`Session::engines`).
@@ -401,6 +408,14 @@ impl App {
     self.probe.log.stats(self.now, self.settings.probe.strip_secs as f64, self.late_ms())
   }
 
+  /// The same for the panels, worked out anew sixty times a second at the most: they are ranks of thousands of
+  /// frames, which at every frame drawn took a tenth of the frame, and nobody reads them sooner.
+  pub(super) fn poll_stats(&mut self, now: f64) {
+    if self.probe.stats.is_none_or(|(at, _)| !(0.0..1.0 / 60.0).contains(&(now - at))) {
+      self.probe.stats = Some((now, self.frame_stats()));
+    }
+  }
+
   /// The frame strip: a bar a frame of the last `n`, each its lateness in ms and its cause.
   pub fn frame_bars(&self, n: usize) -> Vec<(f32, Option<Cause>)> {
     let f = &self.probe.log.frames;
@@ -438,7 +453,7 @@ impl App {
     let generation = self.session.frame().generation;
     // (the cell asked about is none while the probe's panel is closed: opened, it is asked at once)
     let probe = shown(PanelId::Probe);
-    let cursor = if probe { self.cursor } else { None };
+    let cursor = if probe { self.cursor_cell() } else { None };
     let due = match self.probe.asked {
       None => true,
       Some((t, at, g)) => (at != cursor || g != generation) && now - t >= PROBE_EVERY,
@@ -603,9 +618,14 @@ impl App {
     self.doc.rule.state_names().and_then(|n| n.get(s as usize)).filter(|n| !n.is_empty()).cloned()
   }
 
-  /// The reading to copy: the probe's lines, the instruments' where the probe has no cursor, each
-  /// with its unit, and the generation they are of.
+  /// The reading to copy: a visual's mark, while one is read; else the probe's lines, the
+  /// instruments' where the probe has no cursor, each with its unit; and the generation they are of.
   pub fn reading_text(&self) -> String {
+    if let Some(r) = &self.marks.read {
+      let g = self.shown_of(r.vis).0.and_then(|g| super::visuals::generation_of(r.vis, g));
+      let of = g.map_or(String::new(), |g| format!("\nat generation {}", values::group(g)));
+      return format!("{}: {}{of}", r.vis.name(), r.mark.reading.text());
+    }
     let g = self.session.frame().generation;
     let lines = if self.under_cursor.is_some() { self.probe_lines() } else { self.instruments() };
     let mut t: Vec<String> = lines.into_iter().map(|(k, v)| format!("{k}: {v}")).collect();
@@ -647,7 +667,7 @@ impl App {
       "probe.race" => {
         // asked of the session on a thread of its own: the window waits for no stride
         let s = self.session.clone();
-        let _ = crate::work::Job::spawn("a race asked for", move |_| s.with(|u| u.race_again()));
+        let _ = crate::work::Job::spawn("a race asked for", move |_| s.try_with(|u| u.race_again()));
         self.message = Some(Message::Note("The next stride of 64 generations or more is a race of the engines, whatever it takes.".into()));
         true
       }
@@ -684,31 +704,7 @@ impl App {
         vec![Setting::new("What it reads", "The cell, the tile and the node under the cursor, a few times a second as the cursor or the generation moves", Field::Note)]
       }
       PanelId::Console => vec![Setting::new("Each overlay's settings", "Under Overlays, each by its name", Field::Note)],
-      PanelId::Vis(crate::vis::VisId::RunLengths) => {
-        use super::vis_lengths::{LIMITS, LIMIT_SHIPPED};
-        let m = self.settings.vis.lengths_minutes;
-        vec![
-          Setting::new(
-            "Stop the timing after",
-            "All of it, every engine and the race at every run length; what was timed by then is kept. Started again (F T), it times the universe as it then is",
-            Field::Choice {
-              index: LIMITS.iter().position(|&l| l == m).unwrap_or(0),
-              options: LIMITS
-                .iter()
-                .map(|&l| {
-                  let words = if l == 1 { "a minute".to_string() } else { format!("{l} minutes") };
-                  if l == LIMIT_SHIPPED {
-                    format!("{words} (as shipped)")
-                  } else {
-                    words
-                  }
-                })
-                .collect(),
-            },
-          ),
-          Setting::new("What it times", "Each engine alone and the race, on a copy of the universe as the timing began; the universe on screen runs on beside it", Field::Note),
-        ]
-      }
+      PanelId::Vis(v) => self.vis_page(v),
       PanelId::Dial => vec![Setting::new(
         "The needle glows",
         "Lit past paper white where the display is in HDR, the glow spreading from it; off, it is as white as paper",
@@ -722,13 +718,7 @@ impl App {
     match (p, i, v) {
       (PanelId::Frames, 0, pages::Value::Num(n)) => self.settings.probe.strip_secs = n.round().clamp(2.0, 60.0),
       (PanelId::Dial, 0, pages::Value::Bool(on)) => self.settings.dial.needle_glows = on,
-      (PanelId::Vis(crate::vis::VisId::RunLengths), 0, pages::Value::Index(k)) => {
-        let l = super::vis_lengths::LIMITS;
-        self.settings.vis.lengths_minutes = l[k.min(l.len() - 1)];
-        if let Some(t) = &self.visuals.lengths {
-          t.set_limit(std::time::Duration::from_secs(60 * u64::from(self.settings.vis.lengths_minutes)));
-        }
-      }
+      (PanelId::Vis(v), i, value) => self.set_vis_page(v, i, value),
       (PanelId::Engines, 1, pages::Value::Index(k)) => {
         let pause = PAUSES[k.min(PAUSES.len() - 1)];
         self.settings.probe.race_pause_ms = pause;
@@ -841,6 +831,9 @@ impl App {
         self.probe.engines = Some(v);
         self.probe.engines_job = None;
         self.chrome_dirty = true;
+      } else if j.lost() {
+        // (the session stopped before it answered)
+        self.probe.engines_job = None;
       }
     }
   }
@@ -855,6 +848,7 @@ impl App {
         label: format!("Release the run from {}: the engines race again", h.name()),
         key: None,
         icon: "pin".into(),
+        svg: None,
         action: None,
         value: Some("release".into()),
         enabled: Ok(()),
@@ -865,6 +859,7 @@ impl App {
         label: "Reading the engines…".into(),
         key: None,
         icon: "pin".into(),
+        svg: None,
         action: None,
         value: None,
         enabled: Err("the session answers between two strides".into()),
@@ -881,7 +876,7 @@ impl App {
         (Ok(()), _) => Ok(()),
         (Err(why), _) => Err(why.clone()),
       };
-      v.push(super::PaletteRow { label, key: None, icon: "pin".into(), action: None, value: Some(k.name().to_string()), enabled });
+      v.push(super::PaletteRow { label, key: None, icon: "pin".into(), svg: None, action: None, value: Some(k.name().to_string()), enabled });
     }
     v
   }

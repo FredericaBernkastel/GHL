@@ -25,14 +25,16 @@ pub fn hint_labels(n: usize) -> Vec<String> {
 impl App {
   /// The place the keys go to, as the key table names places.
   pub fn place(&self) -> Place {
-    if self.palette.is_some() || self.library.typing || self.settings_window.as_ref().is_some_and(|w| w.typing.is_some()) {
+    if self.palette.is_some() || self.library.typing || self.settings_window.as_ref().is_some_and(|w| w.typing.is_some()) || self.rules_typing() {
       Place::Text
     } else if self.settings_window.is_some() {
       Place::Settings
     } else {
       match self.focus {
-        Focus::Universe => Place::Viewport,
-        Focus::Panel(_) => Place::Panel,
+        // (in the clean view the panels are away: the keys are the universe's)
+        Focus::Panel(PanelId::Vis(_)) if !self.clean => Place::Visual,
+        Focus::Panel(_) if !self.clean => Place::Panel,
+        _ => Place::Viewport,
       }
     }
   }
@@ -74,7 +76,14 @@ impl App {
     if self.settings_window.is_some() && self.settings_key(p) {
       return;
     }
-    if self.focus == Focus::Panel(PanelId::Drawer) && self.palette.is_none() && self.group.is_none() && self.drawer_nav(p) {
+    if self.focus == Focus::Panel(PanelId::Drawer) && !self.clean && self.palette.is_none() && self.group.is_none() && self.drawer_nav(p) {
+      return;
+    }
+    if self.palette.is_none() && self.group.is_none() && self.rules_typing() && self.rules_key(p) {
+      return;
+    }
+    // (a visual's arrows go from mark to mark, and repeat while held as Windows repeats them)
+    if self.palette.is_none() && self.settings_window.is_none() && self.visual_key(p) {
       return;
     }
     let place = self.place();
@@ -114,6 +123,10 @@ impl App {
     if self.group.take().is_some() || std::mem::take(&mut self.linking) {
       return;
     }
+    if self.aim.take().is_some() {
+      // (the padlock still under the pointer's button locks nothing when it is let go)
+      return;
+    }
     if let Some(g) = self.drag.take() {
       // the panel back where it was taken; the pointer still held moves nothing
       self.settings.board = g.start;
@@ -143,6 +156,9 @@ impl App {
       self.setting(SettingCmd::Close(false));
       return;
     }
+    if self.rules_escape() {
+      return;
+    }
     if let Some(o) = &self.opening {
       o.job.progress.stop();
       self.opening = None;
@@ -162,6 +178,9 @@ impl App {
       return;
     }
     if self.message.take().is_some() {
+      return;
+    }
+    if self.marks_escape() {
       return;
     }
     if self.cursor.is_some() && self.follow.is_none() {
@@ -185,6 +204,8 @@ impl App {
     } else if let Some(typed) = self.settings_window.as_mut().and_then(|w| w.typing.as_mut()) {
       typed.push_str(&t);
       self.chrome_dirty = true;
+    } else if self.rules_typing() {
+      self.rules_text(&t);
     }
   }
 
@@ -201,11 +222,15 @@ impl App {
     self.chrome_dirty = true;
   }
 
-  /// The regions the focus goes round: the universe, then the panels on the board in its order.
+  /// The regions the focus goes round: the universe, then the panels on the board in its order, but
+  /// for those a visual covers; in the clean view, the universe alone.
   pub fn regions(&self) -> Vec<Focus> {
     let mut v = vec![Focus::Universe];
+    if self.clean {
+      return v;
+    }
     for b in &self.layout.panels {
-      if matches!(b.shown, Shown::Open | Shown::Min | Shown::Max) {
+      if b.shown.on_screen() && !self.hidden(b.id) {
         v.push(Focus::Panel(b.id));
       }
     }
@@ -238,6 +263,8 @@ impl App {
       "light.states" => Ask::States,
       "view.scale" => Ask::Scale,
       "probe.engine" => Ask::Engine,
+      "vis.find" => Ask::Visual,
+      "vis.case" => Ask::Case,
       _ => return None,
     })
   }
@@ -256,17 +283,19 @@ impl App {
             let s = palette::score(&p.text, &r.label)?;
             let first = p.first.iter().position(|a| *a == r.action).map_or(0, |_| 0);
             let s = if p.first.contains(&r.action) { first as u32 } else { s + 100 };
-            Some((s, i, PaletteRow { label: r.label.clone(), key: r.key.clone(), icon: r.icon.clone(), action: Some(r.action.clone()), value: None, enabled: self.can(&r.action) }))
+            Some((s, i, PaletteRow { label: r.label.clone(), key: r.key.clone(), icon: r.icon.clone(), svg: None, action: Some(r.action.clone()), value: None, enabled: self.can(&r.action) }))
           })
           .collect();
         rows.sort_by_key(|(s, i, _)| (*s, *i));
         rows.into_iter().map(|r| r.2).collect()
       }
       palette::Mode::Value { ask: Ask::Engine, .. } => self.engine_rows(&p.text),
+      palette::Mode::Value { ask: Ask::Visual, .. } => self.visual_rows(&p.text),
+      palette::Mode::Value { ask: Ask::Case, .. } => self.case_rows(&p.text),
       palette::Mode::Value { ask, .. } => self
         .completions(*ask, &p.text)
         .into_iter()
-        .map(|(label, value)| PaletteRow { label, key: None, icon: String::new(), action: None, value: Some(value), enabled: Ok(()) })
+        .map(|(label, value)| PaletteRow { label, key: None, icon: String::new(), svg: None, action: None, value: Some(value), enabled: Ok(()) })
         .collect(),
     }
   }
@@ -402,7 +431,17 @@ impl App {
             }
             None => return,
           },
-          Ask::Recent => chosen.unwrap_or(pal.text.clone()),
+          // (one that cannot be shown stays in the list, and says why)
+          Ask::Visual => match rows.get(pal.selected) {
+            Some(r) if r.enabled.is_ok() => chosen.unwrap_or_default(),
+            Some(r) => {
+              let v = chosen.as_deref().and_then(crate::vis::VisId::of_item);
+              self.refuse_visual(v, r.enabled.clone().err().unwrap_or_default());
+              return;
+            }
+            None => return,
+          },
+          Ask::Recent | Ask::Case => chosen.unwrap_or(pal.text.clone()),
           _ => pal.text.clone(),
         };
         self.palette = None;
@@ -418,6 +457,8 @@ pub struct PaletteRow {
   pub label: String,
   pub key: Option<String>,
   pub icon: String,
+  /// a pictogram of its own in place of a kit icon: its key and its drawing (the visuals')
+  pub svg: Option<(&'static str, &'static str)>,
   /// the action it runs (commands), or the value it gives (completions)
   pub action: Option<String>,
   pub value: Option<String>,

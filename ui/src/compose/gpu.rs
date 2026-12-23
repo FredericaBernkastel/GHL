@@ -53,7 +53,12 @@ impl Encoding {
 #[derive(Clone)]
 pub struct Live {
   pub frame: Arc<Frame>,
+  /// where its view's cells lie on the window
   pub placed: Placed,
+  /// the corner of the window the universe is drawn in, in device pixels (left, top, width,
+  /// height), where a visual has the middle (`vis.middle`); else it has all of the window. What of
+  /// `dynamic` lies over the cells is from its upper left corner
+  pub corner: Option<[u32; 4]>,
   /// the rule's colours, sRGB
   pub palette: Arc<Vec<[u8; 4]>>,
   pub light: Lighting,
@@ -66,6 +71,10 @@ pub struct Live {
   pub visuals: Vec<crate::app::visuals::VisDraw>,
   pub pics: Option<Arc<super::vis::Pics>>,
   pub vis_light: super::vis::Light,
+  /// what of the mark read is drawn beside them: its tip, the probe's reading
+  pub reads: super::vis::marks::Reads,
+  /// the cells the gate picked is one for, marked over the viewport
+  pub gate: Option<super::gate::GateMask>,
 }
 
 /// The sparks kept at once: a ring, the oldest written over.
@@ -158,6 +167,9 @@ struct P {
   mark: vec4f,
   // the universe's edges, in device pixels: left, top, right, bottom
   edge: vec4f,
+  // where the universe is drawn, in device pixels: left, top, right, bottom; all of the window, or
+  // the corner of it in a visual that has the middle
+  win: vec4f,
 }
 "#;
 
@@ -288,10 +300,10 @@ fn value_at(i: u32, j: u32) -> u32 {
 
 // the pixels of the viewport the cell covers
 fn area_of(i: u32, j: u32) -> f32 {
-  let x0 = max(p.px0 + f32(i) * p.cell, 0.0);
-  let x1 = min(p.px0 + f32(i + 1u) * p.cell, p.vw);
-  let y0 = max(p.py0 + f32(j) * p.cell, 0.0);
-  let y1 = min(p.py0 + f32(j + 1u) * p.cell, p.vh);
+  let x0 = max(p.px0 + f32(i) * p.cell, p.win.x);
+  let x1 = min(p.px0 + f32(i + 1u) * p.cell, p.win.z);
+  let y0 = max(p.py0 + f32(j) * p.cell, p.win.y);
+  let y1 = min(p.py0 + f32(j + 1u) * p.cell, p.win.w);
   return max(x1 - x0, 0.0) * max(y1 - y0, 0.0);
 }
 
@@ -492,12 +504,16 @@ fn inside(q: vec2f) -> bool {
 // under a pixel, every second one each way (on a lattice two pixels apart across the screen)
 @fragment fn quarter(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let o = floor(pos.xy) * 4.0;
+  // (under the visual whose corner the universe is in, the ground alone: its cells are over it)
+  if ((p.flags & 16384u) != 0u) { return out(ground_at(o + vec2f(2.0))); }
   return .25 * (shade(o + vec2f(.5, .5)) + shade(o + vec2f(2.5, .5)) + shade(o + vec2f(.5, 2.5)) + shade(o + vec2f(2.5, 2.5)));
 }
 
 // a device pixel, by its middle
 fn shade(pos: vec2f) -> vec4f {
   if ((p.flags & 8u) != 0u) { return card_at(pos.xy); }
+  // beside the corner the universe is in, the ground
+  if (pos.x < p.win.x || pos.y < p.win.y || pos.x >= p.win.z || pos.y >= p.win.w) { return out(ground_at(pos)); }
   // nothing uploaded yet
   if (!(p.cell > 0.0) || p.w == 0u) { return out(vec3f(0.)); }
   var l: vec3f;
@@ -665,8 +681,8 @@ fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92,
 "#;
 
 /// A part of the dial's squares as drawn, with what it was drawn from: its own inputs, the slot's
-/// rectangle and the pixels a point, as bits.
-type DialCache<K> = ((K, [u32; 4], u32), Vec<super::dial::Mark>);
+/// rectangle, the pixels a point and the atlas's size (where its white is), as bits.
+type DialCache<K> = ((K, [u32; 4], [u32; 3]), Vec<Quad>);
 
 /// The visuals' quads (`compose::vis`): a glyph or a flat mark from egui's atlas, or a picture
 /// (the rule's icons) from the visuals' own, each with its light: a factor on its colour in linear
@@ -729,7 +745,7 @@ fn srgb1(c: f32) -> f32 { return select(1.055 * pow(c, 1. / 2.4) - 0.055, c * 12
     let all = f32(n.x * n.y);
     let c = acc / max(drawn, 1.);
     rgb = vec3f(srgb1(c.r), srgb1(c.g), srgb1(c.b));
-    a = drawn / all;
+    a = a * drawn / all;
     light = 1. + i.extra.y * lvls / max(drawn, 1.);
   } else if (i.extra.x > 0.5) {
     // a picture: its own colours, sRGB as the kit's
@@ -768,12 +784,40 @@ fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92,
 
 /// A network's mesh on the device, and what it was made for.
 struct NetMesh {
-  key: String,
+  /// what it was made of ([`super::vis::NetReq::key`])
+  key: (String, usize, u64),
   verts: wgpu::Buffer,
   idx: wgpu::Buffer,
   n: u32,
   styles: wgpu::Buffer,
   group: wgpu::BindGroup,
+  /// each item's colour and light, as they are at an opacity of 1, and the opacity they were
+  /// written at
+  flat: Vec<[f32; 4]>,
+  alpha: f32,
+}
+
+impl NetMesh {
+  /// Its styles sent, their colours' cover times `alpha`: where they are new (`flat`), or the
+  /// opacity is.
+  fn style(&mut self, queue: &wgpu::Queue, alpha: f32, flat: Option<Vec<[f32; 4]>>) {
+    if flat.is_none() && self.alpha == alpha {
+      return;
+    }
+    if let Some(f) = flat {
+      self.flat = f;
+    }
+    self.alpha = alpha;
+    let room = (self.styles.size() / 16) as usize;
+    let n = self.flat.len().min(room);
+    if alpha == 1.0 {
+      queue.write_buffer(&self.styles, 0, bytes(&self.flat[..n]));
+      return;
+    }
+    // (an item's colour, then its light)
+    let faded: Vec<[f32; 4]> = self.flat[..n].iter().enumerate().map(|(i, s)| if i % 2 == 0 { [s[0], s[1], s[2], s[3] * alpha] } else { *s }).collect();
+    queue.write_buffer(&self.styles, 0, bytes(&faded));
+  }
 }
 
 #[repr(C)]
@@ -801,15 +845,15 @@ fn srgb_to_linear(u: u8) -> f32 {
   }
 }
 
-/// The uniform of the cells' shaders, as [`P_WGSL`] lays it out: 52 words.
+/// The uniform of the cells' shaders, as [`P_WGSL`] lays it out: 56 words.
 #[derive(Clone, Copy)]
 struct Params {
-  w: [u32; 52],
+  w: [u32; 56],
 }
 
 impl Default for Params {
   fn default() -> Self {
-    Params { w: [0; 52] }
+    Params { w: [0; 56] }
   }
 }
 
@@ -974,6 +1018,32 @@ struct VisKept {
   /// its foot, and what that was made of
   foot_key: FootKey,
   foot: Vec<super::vis::VQuad>,
+  /// the opacity its marks were last laid at
+  alpha: f32,
+  /// where it has cells of the universe, and what lies over its marks: of what, for a body made when
+  cells: Vec<super::vis::marks::CellsAt>,
+  over_key: Option<(super::vis::marks::Over, f64)>,
+  over: Vec<super::vis::VQuad>,
+}
+
+/// The tip and the probe's reading as last made, and of what: what they say, where, the pixels a
+/// point, egui's atlas and the faces.
+#[derive(Default)]
+struct ReadsKept {
+  key: Option<(super::vis::marks::Reads, f32, [f32; 2], u64)>,
+  tip: Vec<super::vis::VQuad>,
+  probe: Vec<super::vis::VQuad>,
+}
+
+/// Marks laid after those in `q`, at an opacity.
+fn lay(q: &mut Vec<super::vis::VQuad>, marks: &[super::vis::VQuad], alpha: f32) {
+  let from = q.len();
+  q.extend_from_slice(marks);
+  if alpha != 1.0 {
+    for m in &mut q[from..] {
+      m.color[3] *= alpha;
+    }
+  }
 }
 
 /// What a visual's marks are made of but the time: its panel, its step, its data as they came, the
@@ -982,7 +1052,9 @@ struct VisKept {
 struct VisKey {
   rect: egui::Rect,
   step: usize,
-  frozen: bool,
+  still: bool,
+  head: f32,
+  corner: Option<super::vis::CornerDraw>,
   got: Option<GotKey>,
   also: Option<GotKey>,
   ppp: f32,
@@ -991,6 +1063,17 @@ struct VisKey {
   pics: usize,
   atlas: [f32; 2],
   faces: u64,
+  lit: Option<super::vis::marks::Thing>,
+  picks: super::vis::marks::Picks,
+  terms: bool,
+  own: crate::vis_set::Own,
+  /// the cell Transitions is about, the generation of the rows its word's cells take, and the
+  /// generations of it kept
+  taken: Option<(u64, i64, i64, usize, usize)>,
+  /// drawn as the paper printed it: of what, and how far it is worked out
+  print: Option<crate::app::vis_paper::PrintDraw>,
+  /// how far what it plays by itself has come ([`super::vis::plays`])
+  plays: Option<usize>,
 }
 
 /// A visual's data told apart: the allocations they and what goes with them are in, their
@@ -1005,13 +1088,17 @@ struct GotKey {
 }
 
 /// What a visual's foot is made of ([`super::vis::draw_foot`]): its panel and step, its data's
-/// generation, what fetching them took and how often they come, the pixels a point and the faces.
+/// generation, what fetching them took and how often they come, the generation the viewport has
+/// come to where the visual is held still, the pixels a point and the faces.
 #[derive(Clone, PartialEq)]
 struct FootKey {
   rect: egui::Rect,
   step: usize,
-  frozen: bool,
-  got: Option<(u64, f64, Option<f64>, Option<f64>)>,
+  still: Option<u64>,
+  got: Option<(u64, f64, Option<f64>, Option<crate::app::visuals::Rhythm>)>,
+  behind: Option<f64>,
+  own: crate::vis_set::Own,
+  print: Option<crate::app::vis_paper::PrintDraw>,
   ppp: f32,
   atlas: [f32; 2],
   faces: u64,
@@ -1019,7 +1106,7 @@ struct FootKey {
 
 impl FootKey {
   fn of(d: &crate::app::visuals::VisDraw, ppp: f32, atlas: [f32; 2], faces: u64) -> FootKey {
-    FootKey { rect: d.rect, step: d.step, frozen: d.frozen, got: d.got.as_ref().map(|g| (g.generation, g.took, g.aside, g.every)), ppp, atlas, faces }
+    FootKey { rect: d.rect, step: d.step, still: d.still.then_some(d.viewport), got: d.got.as_ref().map(|g| (g.generation, g.took, g.aside, g.rhythm)), behind: d.behind, own: d.own.clone(), print: d.print.clone(), ppp, atlas, faces }
   }
 }
 
@@ -1031,11 +1118,13 @@ impl GotKey {
 }
 
 impl VisKey {
-  fn of(d: &crate::app::visuals::VisDraw, ppp: f32, live: &Live, atlas: [f32; 2], faces: u64) -> VisKey {
+  fn of(d: &crate::app::visuals::VisDraw, ppp: f32, live: &Live, atlas: [f32; 2], faces: u64, plays: Option<usize>) -> VisKey {
     VisKey {
       rect: d.rect,
       step: d.step,
-      frozen: d.frozen,
+      still: d.still,
+      head: d.head,
+      corner: d.corner.clone(),
       got: d.got.as_ref().map(GotKey::of),
       also: d.also.as_ref().map(GotKey::of),
       ppp,
@@ -1044,6 +1133,14 @@ impl VisKey {
       pics: live.pics.as_ref().map_or(0, |p| Arc::as_ptr(p) as usize),
       atlas,
       faces,
+      lit: d.lit,
+      // (what a visual has no mark for does not have it made again)
+      picks: d.picks,
+      terms: d.terms,
+      own: d.own.clone(),
+      taken: d.taken.as_ref().map(|t| (t.generation, t.x0, t.y, t.cell, t.before.len())),
+      print: d.print.clone(),
+      plays,
     }
   }
 }
@@ -1064,6 +1161,8 @@ pub struct Resources {
   gather_layout: wgpu::BindGroupLayout,
   compute_layout: wgpu::BindGroupLayout,
   frame0: Option<wgpu::BindGroup>,
+  /// the cells the gate picked is one for, over them
+  gate: super::gate::GatePass,
   // the cells and the sparks; the cells at a quarter of the size, for the blur behind the panels
   cells: wgpu::RenderPipeline,
   cells_quarter: wgpu::RenderPipeline,
@@ -1088,6 +1187,8 @@ pub struct Resources {
   /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
   /// over the chrome's halo, which is drawn over the overlays' marks
   ov_marks: u32,
+  /// the corner of the window the universe was last put in ([`Live::corner`])
+  corner: Option<[u32; 4]>,
   /// the chrome's halo (`.k-glow`)
   pub halo: super::halo::Halo,
   /// the frame's stats, then the ring of sparks
@@ -1119,7 +1220,8 @@ pub struct Resources {
   /// stats read since the frame's thread last took them
   fresh: Option<LightStats>,
   /// the palette as last written, in linear light, whether each state glows in the fourth place
-  last_palette: Vec<f32>,
+  /// the colours and the states that glow the palette's buffer has
+  palette_of: Option<(Arc<Vec<[u8; 4]>>, Vec<bool>)>,
   /// the frame drawn: kept until the next, so that its buffers are not written meanwhile
   held: Option<Arc<Frame>>,
   /// a zoomed-out frame too large to send in one draw, sent a part a draw into `host_back`
@@ -1160,6 +1262,10 @@ pub struct Resources {
   /// was drawn from: drawn again only when that changes
   dial_ring: Option<DialCache<u32>>,
   dial_rest: Option<DialCache<crate::app::scene::DialDraw>>,
+  /// the slots' quads of the frame before: their list is written over, not grown anew at every frame
+  slot_quads: Vec<Quad>,
+  /// what the screen's uniform has ([`Resources::write_screen`])
+  screen: Option<[f32; 4]>,
   ranges: HashMap<Slot, std::ops::Range<u32>>,
   /// how the last build placed the slots, and its faces
   pub slots: Vec<SlotPlace>,
@@ -1172,6 +1278,8 @@ pub struct Resources {
   lamp_atlas: Option<LampAtlas>,
   lamp_quads: wgpu::Buffer,
   lamp_ranges: Vec<std::ops::Range<u32>>,
+  /// what the lamps' quads were made of: the build that placed them, the levels, the target and its scale
+  lamps_of: Option<(u64, crate::app::light::Levels, [u32; 2], u32)>,
   /// the visuals (`compose::vis`): their pipeline, their pictures, their quads and each one's range
   vis: wgpu::RenderPipeline,
   vis_layout: wgpu::BindGroupLayout,
@@ -1186,6 +1294,11 @@ pub struct Resources {
   /// each visual's quads among them: its body's, and its foot's (the feet after every body)
   vis_ranges: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
   vis_feet: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
+  /// what lies over each visual's marks; the tip of the mark read, and the reading in the probe's panel
+  vis_over: HashMap<crate::vis::VisId, std::ops::Range<u32>>,
+  tip: std::ops::Range<u32>,
+  probe_reading: std::ops::Range<u32>,
+  reads_kept: ReadsKept,
   /// how many of each visual's body's quads, its first, are drawn under its vector marks
   vis_under: HashMap<crate::vis::VisId, u32>,
   /// the visuals' quads of the last frame: kept for their room, as a frame's tens of thousands of
@@ -1480,6 +1593,7 @@ impl Resources {
       gather_layout,
       compute_layout,
       frame0: None,
+      gate: super::gate::GatePass::new(device, format),
       cells,
       cells_quarter,
       cells_layout,
@@ -1500,6 +1614,7 @@ impl Resources {
       }),
       ov_n: 0,
       ov_marks: 0,
+      corner: None,
       halo,
       stats,
       card,
@@ -1521,7 +1636,7 @@ impl Resources {
       to_map: None,
       latest: Arc::new(Mutex::new(None)),
       fresh: None,
-      last_palette: Vec::new(),
+      palette_of: None,
       held: None,
       host_back: device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("host counts, a part a draw"),
@@ -1548,12 +1663,15 @@ impl Resources {
       quad_cap,
       dial_ring: None,
       dial_rest: None,
+      slot_quads: Vec::new(),
+      screen: None,
       ranges: HashMap::new(),
       slots: Vec::new(),
       lamps: Vec::new(),
       lamp_atlas: None,
       lamp_quads: device.create_buffer(&wgpu::BufferDescriptor { label: Some("lamps"), size: 64 * 64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
       lamp_ranges: Vec::new(),
+      lamps_of: None,
       faces: Vec::new(),
       builds: 0,
       vis,
@@ -1567,6 +1685,10 @@ impl Resources {
       vis_quads,
       vis_ranges: HashMap::new(),
       vis_feet: HashMap::new(),
+      vis_over: HashMap::new(),
+      tip: 0..0,
+      probe_reading: 0..0,
+      reads_kept: ReadsKept::default(),
       vis_under: HashMap::new(),
       vis_q: Vec::new(),
       vis_kept: HashMap::new(),
@@ -1716,8 +1838,10 @@ impl Resources {
     if live.visuals.is_empty() {
       self.vis_ranges.clear();
       self.vis_feet.clear();
+      self.vis_over.clear();
       self.vis_under.clear();
       self.vis_kept.clear();
+      (self.tip, self.probe_reading, self.reads_kept) = (0..0, 0..0, ReadsKept::default());
       return times;
     }
     // the pictures, sent again where the rule changed
@@ -1737,47 +1861,75 @@ impl Resources {
     let Some((_, atlas)) = self.atlas else {
       self.vis_ranges.clear();
       self.vis_feet.clear();
+      self.vis_over.clear();
+      (self.tip, self.probe_reading) = (0..0, 0..0);
       return times;
     };
-    let (mut bodies, mut feet) = (false, false);
+    let (mut bodies, mut feet, mut faded) = (false, false, false);
+    // the tip and the probe's reading, made again where what they say or where changed
+    let reads_key = (live.reads.clone(), ppp, atlas, self.builds);
+    if self.reads_kept.key.as_ref() != Some(&reads_key) {
+      feet = true;
+      let made = |draw: &dyn Fn(&mut super::vis::Pen)| {
+        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
+        draw(&mut pen);
+        pen.drawn().q
+      };
+      let tip = live.reads.tip.as_ref().map(|t| made(&|p| super::vis::marks::draw_tip(p, t))).unwrap_or_default();
+      let probe = live.reads.probe.as_ref().map(|(r, v)| made(&|p| {
+        super::vis::marks::draw_reading(p, *r, v);
+      })).unwrap_or_default();
+      self.reads_kept = ReadsKept { key: Some(reads_key), tip, probe };
+    }
     for d in &live.visuals {
+      // (an opacity that changed: its marks are as they were, and laid anew)
+      if let Some(k) = self.vis_kept.get_mut(&d.id) {
+        faded |= std::mem::replace(&mut k.alpha, d.alpha) != d.alpha;
+      }
+      if let Some(m) = self.nets.get_mut(&d.id) {
+        m.style(queue, d.alpha, None);
+      }
       let t0 = clock();
-      let key = VisKey::of(d, ppp, live, atlas, self.builds);
+      let plays = super::vis::plays(d, now);
+      let key = VisKey::of(d, ppp, live, atlas, self.builds, plays.map(|p| p.0));
       let foot_key = FootKey::of(d, ppp, atlas, self.builds);
-      // (a flash falls back from the time its data came: those of every part past it, the marks
-      // stay as they are made now)
-      let settled = [&d.got, &d.also].iter().all(|g| g.as_ref().is_none_or(|g| now - g.at >= live.vis_light.fall));
+      // (a flash falls back from the time its data came, or the generation it plays did: those of every
+      // part past it, the marks stay as they are made now)
+      let came = [d.got.as_ref().map(|g| g.at), d.also.as_ref().map(|g| g.at), plays.map(|p| p.1)];
+      let settled = came.into_iter().flatten().all(|at| now - at >= live.vis_light.fall);
       let kept = self.vis_kept.get(&d.id);
       let body_kept = kept.is_some_and(|k| k.key == key && (k.settled || (!settled && now - k.made < FLASH_STEP)));
       let foot_kept = kept.is_some_and(|k| k.foot_key == foot_key);
-      if body_kept && foot_kept {
+      let over_kept = body_kept && kept.is_some_and(|k| k.over_key.as_ref().is_some_and(|o| o.0 == d.over && o.1 == k.made));
+      if body_kept && foot_kept && over_kept {
         times.push((d.id, clock() - t0));
         continue;
       }
-      let mut k = self.vis_kept.remove(&d.id).unwrap_or_else(|| VisKept { key: key.clone(), made: now, settled, marks: Vec::new(), under: 0, foot_key: foot_key.clone(), foot: Vec::new() });
+      let mut k = self.vis_kept.remove(&d.id).unwrap_or_else(|| VisKept { key: key.clone(), made: now, settled, marks: Vec::new(), under: 0, foot_key: foot_key.clone(), foot: Vec::new(), alpha: d.alpha, cells: Vec::new(), over_key: None, over: Vec::new() });
       if !body_kept {
         bodies = true;
         let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
-        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
-        pen.q = std::mem::take(&mut k.marks);
-        pen.q.clear();
+        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette).into_buffer(std::mem::take(&mut k.marks));
         pen.maps_have = &have;
         super::vis::draw_body(&mut pen, d);
+        let drawn = pen.drawn();
+        // (one with no flash in it has nothing to fall back: it stays until its data change)
+        let settled = settled || !drawn.falls;
         // (the marks under its vector marks first: they are drawn before them)
-        let under = pen.under.len() as u32;
+        let under = drawn.under.len() as u32;
         let marks = if under == 0 {
-          pen.q
+          drawn.q
         } else {
-          let mut m = std::mem::take(&mut pen.under);
-          m.extend_from_slice(&pen.q);
+          let mut m = drawn.under;
+          m.extend_from_slice(&drawn.q);
           m
         };
-        let (nr, maps) = (pen.net, pen.maps);
+        k.cells = drawn.cells_at;
         k.under = under;
-        self.vis_maps(device, queue, d.id, maps);
+        self.vis_maps(device, queue, d.id, drawn.maps);
         // a network: its mesh made where it is new, its styles with the body
-        match nr {
-          Some(nr) => self.net_mesh(device, queue, d.id, &nr, ppp),
+        match drawn.net {
+          Some(nr) => self.net_mesh(device, queue, d.id, &nr, ppp, d.alpha),
           None => {
             self.nets.remove(&d.id);
           }
@@ -1786,11 +1938,15 @@ impl Resources {
       }
       if !foot_kept || !body_kept {
         feet = true;
-        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette);
-        pen.q = std::mem::take(&mut k.foot);
-        pen.q.clear();
+        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette).into_buffer(std::mem::take(&mut k.foot));
         super::vis::draw_foot(&mut pen, d);
-        (k.foot_key, k.foot) = (foot_key, pen.q);
+        (k.foot_key, k.foot) = (foot_key, pen.drawn().q);
+      }
+      if !over_kept {
+        feet = true;
+        let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette).into_buffer(std::mem::take(&mut k.over));
+        super::vis::marks::draw_over(&mut pen, &k.cells, &d.over);
+        (k.over_key, k.over) = (Some((d.over.clone(), k.made)), pen.drawn().q);
       }
       self.vis_kept.insert(d.id, k);
       times.push((d.id, clock() - t0));
@@ -1802,12 +1958,12 @@ impl Resources {
     let mut order = self.vis_ranges.iter().map(|(id, r)| (r.start, *id)).collect::<Vec<_>>();
     order.sort_unstable_by_key(|&(start, _)| start);
     let same_order = order.len() == ids.len() && order.iter().zip(&ids).all(|((_, a), b)| a == b);
-    if same_order && !bodies && !feet {
+    if same_order && !bodies && !feet && !faded {
       return times;
     }
     let mut q = std::mem::take(&mut self.vis_q);
     // (the bodies as they were where only feet were made again: those after them written anew)
-    let from = if same_order && !bodies { self.vis_ranges.values().map(|r| r.end).max().unwrap_or(0) as usize } else { 0 };
+    let from = if same_order && !bodies && !faded { self.vis_ranges.values().map(|r| r.end).max().unwrap_or(0) as usize } else { 0 };
     q.truncate(from);
     if from == 0 {
       q.clear();
@@ -1816,7 +1972,7 @@ impl Resources {
       for id in &ids {
         let Some(k) = self.vis_kept.get(id) else { continue };
         let start = q.len() as u32;
-        q.extend_from_slice(&k.marks);
+        lay(&mut q, &k.marks, k.alpha);
         self.vis_ranges.insert(*id, start..q.len() as u32);
         self.vis_under.insert(*id, k.under);
       }
@@ -1826,8 +1982,20 @@ impl Resources {
     for id in &ids {
       let Some(k) = self.vis_kept.get(id) else { continue };
       let start = q.len() as u32;
-      q.extend_from_slice(&k.foot);
+      lay(&mut q, &k.foot, k.alpha);
       self.vis_feet.insert(*id, start..q.len() as u32);
+    }
+    self.vis_over.clear();
+    for id in &ids {
+      let Some(k) = self.vis_kept.get(id) else { continue };
+      let start = q.len() as u32;
+      lay(&mut q, &k.over, k.alpha);
+      self.vis_over.insert(*id, start..q.len() as u32);
+    }
+    for (made, range) in [(&self.reads_kept.tip, &mut self.tip), (&self.reads_kept.probe, &mut self.probe_reading)] {
+      let start = q.len() as u32;
+      q.extend_from_slice(made);
+      *range = start..q.len() as u32;
     }
     if !q.is_empty() {
       let size = std::mem::size_of::<super::vis::VQuad>();
@@ -1852,10 +2020,12 @@ impl Resources {
     times
   }
 
-  /// A visual's network on the device: tessellated again where its key changed, its styles written.
-  fn net_mesh(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, id: crate::vis::VisId, nr: &super::vis::NetReq, ppp: f32) {
+  /// A visual's network on the device: tessellated again where its key changed, its styles written,
+  /// at an opacity.
+  fn net_mesh(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, id: crate::vis::VisId, nr: &super::vis::NetReq, ppp: f32, alpha: f32) {
     use wgpu::util::DeviceExt;
-    let fresh = self.nets.get(&id).is_none_or(|m| m.key != nr.key);
+    let key = nr.key();
+    let fresh = self.nets.get(&id).is_none_or(|m| m.key != key);
     if fresh {
       let m = super::vis::net::mesh(&nr.geo, &nr.info, nr.at, ppp, nr.sw, &nr.extra);
       if m.idx.is_empty() {
@@ -1875,12 +2045,10 @@ impl Resources {
         layout: &self.net_layout,
         entries: &[wgpu::BindGroupEntry { binding: 0, resource: self.text_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: styles.as_entire_binding() }],
       });
-      self.nets.insert(id, NetMesh { key: nr.key.clone(), verts, idx, n: m.idx.len() as u32, styles, group });
+      self.nets.insert(id, NetMesh { key, verts, idx, n: m.idx.len() as u32, styles, group, flat: Vec::new(), alpha });
     }
-    if let Some(m) = self.nets.get(&id) {
-      let flat: Vec<[f32; 4]> = nr.styles.iter().flat_map(|(c, l)| [*c, [*l, 0.0, 0.0, 0.0]]).collect();
-      let room = (m.styles.size() / 16) as usize;
-      queue.write_buffer(&m.styles, 0, bytes(&flat[..flat.len().min(room)]));
+    if let Some(m) = self.nets.get_mut(&id) {
+      m.style(queue, alpha, Some(nr.styles().flat_map(|(c, l)| [*c, [*l, 0.0, 0.0, 0.0]]).collect()));
     }
   }
 
@@ -1894,6 +2062,13 @@ impl Resources {
     [self.vis_ranges.get(&v), self.vis_feet.get(&v)].into_iter().flatten().map(|r| r.end - r.start).sum()
   }
 
+  /// How many quads lie over a visual's marks, and are in the tip and in the probe's reading (for
+  /// tests).
+  pub fn over_quads(&self, v: crate::vis::VisId) -> [u32; 3] {
+    let n = |r: Option<&std::ops::Range<u32>>| r.map_or(0, |r| r.end - r.start);
+    [n(self.vis_over.get(&v)), n(Some(&self.tip)), n(Some(&self.probe_reading))]
+  }
+
   /// This frame's cells, light and numbers, into the buffers: `size` the target in pixels, `ppp`
   /// pixels a point. The compute pass is recorded by [`Resources::encode`].
   pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32) {
@@ -1901,6 +2076,7 @@ impl Resources {
     // under them is drawn into its texture once in each frame
     self.backdrop.frame += 1;
     self.backdrop.due = true;
+    self.corner = live.corner;
     let (Some(f), sent) = self.frame_to_draw(device, &live.frame) else {
       // the first frame is still being sent: nothing to draw yet
       self.pending = None;
@@ -2052,7 +2228,8 @@ impl Resources {
       | ((sums as u32) << 8)
       | ((new_frame as u32) << 11)
       | ((changed_on.is_some() as u32) << 12)
-      | ((l.ground as u32) << 13);
+      | ((l.ground as u32) << 13)
+      | ((live.corner.is_some() as u32) << 14);
     let line = super::theme::Ink::line();
     let mut q = Params::default();
     if let Some((c, a)) = changed_on {
@@ -2085,7 +2262,8 @@ impl Resources {
     q.f(21, size[0] as f32);
     q.f(22, size[1] as f32);
     // the chance a changed cell gives off a spark, from how many changed in the frame before
-    let changed = self.stats().map_or(0.0, |s| s.changed * size[0] as f32 * size[1] as f32 / (cell * cell).max(1e-6) as f32);
+    let [wx, wy, ww, wh] = live.corner.unwrap_or([0, 0, size[0], size[1]]);
+    let changed = self.stats().map_or(0.0, |s| s.changed * ww as f32 * wh as f32 / (cell * cell).max(1e-6) as f32);
     q.f(23, if changed > SPARK_BUDGET { SPARK_BUDGET / changed } else { 1.0 });
     q.f(24, l.paper);
     q.f(25, dpx);
@@ -2154,18 +2332,21 @@ impl Resources {
     for (i, e) in universe_edges(&live.placed).into_iter().enumerate() {
       q.f(48 + i, e);
     }
+    for (i, e) in [wx, wy, wx + ww, wy + wh].into_iter().enumerate() {
+      q.f(52 + i, e as f32);
+    }
     queue.write_buffer(&self.params, 0, bytes(&q.w));
     // the palette, where it changed
-    let pal: Vec<f32> = (0..256)
-      .flat_map(|s| {
-        let c = live.palette.get(s).copied().unwrap_or([0, 0, 0, 255]);
-        let glows = lt.glows.get(s).copied().unwrap_or(true);
-        [srgb_to_linear(c[0]), srgb_to_linear(c[1]), srgb_to_linear(c[2]), if glows { 1.0 } else { 0.0 }]
-      })
-      .collect();
-    if pal != self.last_palette {
+    if !self.palette_of.as_ref().is_some_and(|(p, g)| Arc::ptr_eq(p, &live.palette) && *g == lt.glows) {
+      let pal: Vec<f32> = (0..256)
+        .flat_map(|s| {
+          let c = live.palette.get(s).copied().unwrap_or([0, 0, 0, 255]);
+          let glows = lt.glows.get(s).copied().unwrap_or(true);
+          [srgb_to_linear(c[0]), srgb_to_linear(c[1]), srgb_to_linear(c[2]), if glows { 1.0 } else { 0.0 }]
+        })
+        .collect();
       queue.write_buffer(&self.palette, 0, bytes(&pal));
-      self.last_palette = pal;
+      self.palette_of = Some((live.palette.clone(), lt.glows.clone()));
     }
     if !lt.card.is_empty() {
       let c: Vec<f32> = lt.card.iter().take(32).flat_map(|p| [p.rect[0], p.rect[1], p.rect[2], p.rect[3], p.nits, 0.0, 0.0, 0.0]).collect();
@@ -2180,21 +2361,31 @@ impl Resources {
   }
 
   /// The screen's size, paper white's value and the target's encoding, for the slots, the
-  /// visuals and the lamps.
-  fn write_screen(&self, queue: &wgpu::Queue, size: [u32; 2]) {
+  /// visuals and the lamps, sent where they are not what was sent last.
+  fn write_screen(&mut self, queue: &wgpu::Queue, size: [u32; 2]) {
     let enc = if self.encoding == Encoding::Linear { 0.0 } else { 1.0 };
-    queue.write_buffer(&self.text_uniform, 0, bytes(&[size[0] as f32, size[1] as f32, self.paper, enc]));
+    let now = [size[0] as f32, size[1] as f32, self.paper, enc];
+    if self.screen != Some(now) {
+      queue.write_buffer(&self.text_uniform, 0, bytes(&now));
+      self.screen = Some(now);
+    }
   }
 
   /// The lamps that are on as quads of the visuals' pipeline, a range a lamp: each pictogram from
   /// the lamps' atlas (made again where a lamp's mask is new), and its bar, in its light
   /// ([`lamp_light`]).
   fn write_lamps(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, levels: &crate::app::light::Levels, size: [u32; 2], ppp: f32) {
+    self.write_screen(queue, size);
+    // (they stand still between two builds of the chrome, in the same light)
+    let of = (self.builds, size, ppp.to_bits());
+    if self.lamps_of.as_ref().is_some_and(|(b, l, s, p)| (*b, *s, *p) == of && l == levels) {
+      return;
+    }
+    self.lamps_of = Some((of.0, levels.clone(), of.1, of.2));
     self.lamp_ranges.clear();
     if self.lamps.is_empty() {
       return;
     }
-    self.write_screen(queue, size);
     let fresh = self.lamp_atlas.as_ref().is_none_or(|a| self.lamps.iter().any(|l| !a.at.contains_key(&l.mask.key)));
     if fresh {
       self.lamp_atlas = LampAtlas::new(device, queue, &self.lamps);
@@ -2206,7 +2397,8 @@ impl Resources {
     let mut q: Vec<super::vis::VQuad> = Vec::with_capacity(self.lamps.len() * 2);
     for l in &self.lamps {
       let start = q.len() as u32;
-      let (color, light) = lamp_light(levels, l.colour);
+      let (mut color, light) = lamp_light(levels, l.colour);
+      color[3] *= l.alpha;
       if let Some(&(x, y)) = a.at.get(&l.mask.key) {
         let px = l.mask.px as f32;
         let c = l.icon.center() * ppp;
@@ -2447,7 +2639,8 @@ impl Resources {
   fn write_slots(&mut self, queue: &wgpu::Queue, d: &Dynamic, size: [u32; 2], ppp: f32) {
     self.ranges.clear();
     let Some((_, [aw, ah])) = self.atlas else { return };
-    let mut q: Vec<Quad> = Vec::new();
+    let mut q = std::mem::take(&mut self.slot_quads);
+    q.clear();
     // the egui atlas's white texel: a quad sampled there is its colour alone
     let white = [0.5 / aw, 0.5 / ah, 0.5 / aw, 0.5 / ah];
     for s in &self.slots {
@@ -2513,23 +2706,22 @@ impl Resources {
         let Some(dial) = &d.dial else { continue };
         let start = q.len() as u32;
         let at = [s.rect.min.x.to_bits(), s.rect.min.y.to_bits(), s.rect.max.x.to_bits(), s.rect.max.y.to_bits()];
-        let ring_key = (dial.turn.to_bits(), at, ppp.to_bits());
+        let on = [ppp.to_bits(), aw.to_bits(), ah.to_bits()];
+        let quads = |m: Vec<super::dial::Mark>| m.into_iter().map(|m| Quad { light: m.light, rect: m.rect, uv: white, color: m.rgba }).collect::<Vec<Quad>>();
+        let ring_key = (dial.turn.to_bits(), at, on);
         if self.dial_ring.as_ref().is_none_or(|(k, _)| *k != ring_key) {
-          self.dial_ring = Some((ring_key, super::dial::ring_marks(dial.turn, s.rect, ppp)));
+          self.dial_ring = Some((ring_key, quads(super::dial::ring_marks(dial.turn, s.rect, ppp))));
         }
-        let rest_key = (crate::app::scene::DialDraw { turn: 0.0, current: None, ..dial.clone() }, at, ppp.to_bits());
+        let rest_key = (crate::app::scene::DialDraw { turn: 0.0, current: None, ..dial.clone() }, at, on);
         if self.dial_rest.as_ref().is_none_or(|(k, _)| *k != rest_key) {
-          self.dial_rest = Some((rest_key, super::dial::part_marks(dial, s.rect, ppp)));
+          self.dial_rest = Some((rest_key, quads(super::dial::part_marks(dial, s.rect, ppp))));
         }
         // (the circuit's current moves at every frame while the run plays: a few short lines, drawn
-        // anew, the band and the rings kept)
-        let current = super::dial::current_marks(dial, s.rect, ppp);
-        let parts = self.dial_ring.iter().map(|(_, m)| m).chain(self.dial_rest.iter().map(|(_, m)| m)).flatten().chain(current.iter());
-        for m in parts {
-          if q.len() + 2 >= self.quad_cap {
-            break;
-          }
-          q.push(Quad { light: m.light, rect: m.rect, uv: white, color: m.rgba });
+        // anew, the band and the rings kept, some two thousand squares copied whole)
+        let current = quads(super::dial::current_marks(dial, s.rect, ppp));
+        for part in [self.dial_ring.as_ref().map(|p| &p.1), self.dial_rest.as_ref().map(|p| &p.1), Some(&current)].into_iter().flatten() {
+          let room = self.quad_cap.saturating_sub(q.len() + 2);
+          q.extend_from_slice(&part[..part.len().min(room)]);
         }
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
@@ -2736,10 +2928,11 @@ impl Resources {
       }
       self.ranges.insert(s.slot, start..q.len() as u32);
     }
-    self.write_screen(queue, size);
     if !q.is_empty() {
       queue.write_buffer(&self.quads, 0, bytes(&q));
     }
+    self.slot_quads = q;
+    self.write_screen(queue, size);
   }
 
   /// The texts of the slots as they would be drawn, for tests: where each slot is and what it
@@ -2787,42 +2980,79 @@ impl CallbackTrait for CellsCallback {
   }
 }
 
+/// The universe in the corner of the visual that has the middle (`vis.middle`), over that visual's
+/// plate and marks: its cells, its sparks, and every mark over them. Its clip is the corner.
+pub struct CornerCallback;
+
+impl CallbackTrait for CornerCallback {
+  fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
+    let Some(r) = res.get::<Resources>() else { return };
+    r.draw_corner(pass, info.screen_size_px);
+  }
+}
+
 impl Resources {
   /// The cells, the sparks, the overlays' marks, the chrome's halo, and the rulers and the cursor
   /// into `pass`, over a target of `size` pixels; into the halo's mask, the rulers and the cursor
-  /// alone, which are of the chrome.
+  /// alone, which are of the chrome. Where the universe is in a visual's corner, the ground and the
+  /// halo: the rest is drawn there, over the visual ([`Resources::draw_corner`]).
   pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
-    let Some(group) = &self.cells_group else { return };
     // the whole target: the fragment shader takes framebuffer coordinates
     pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
-    let marks = |pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>| {
-      if let (false, Some((group, _))) = (range.is_empty(), &self.atlas) {
-        pass.set_pipeline(&self.text);
-        pass.set_bind_group(0, group, &[]);
-        pass.set_vertex_buffer(0, self.ov_quads.slice(..));
-        pass.draw(0..6, range);
-      }
-    };
+    let split = self.ov_marks.min(self.ov_n);
+    let marks = if self.corner.is_some() { 0..0 } else { split..self.ov_n };
     if self.halo.masking {
-      marks(pass, self.ov_marks.min(self.ov_n)..self.ov_n);
+      self.draw_marks(pass, marks);
       return;
     }
-    pass.set_pipeline(&self.cells);
-    pass.set_bind_group(0, group, &[]);
-    pass.draw(0..3, 0..1);
-    if self.sparks_on {
-      if let Some(g) = &self.sparks_group {
-        pass.set_pipeline(&self.sparks_pipe);
-        pass.set_bind_group(0, g, &[]);
-        pass.draw(0..6, 0..SPARKS as u32);
-      }
+    self.draw_cells(pass);
+    if self.corner.is_none() {
+      self.draw_sparks(pass);
+      self.gate.draw(pass);
+      // the overlays' marks, over the cells and the sparks; the chrome's halo; the rulers, their
+      // numbers and the cursor; then egui's pass draws the chrome over them
+      self.draw_marks(pass, 0..split);
     }
-    // the overlays' marks, over the cells and the sparks; the chrome's halo; the rulers, their
-    // numbers and the cursor; then egui's pass draws the chrome over them
-    let split = self.ov_marks.min(self.ov_n);
-    marks(pass, 0..split);
     self.halo.draw(pass);
-    marks(pass, split..self.ov_n);
+    self.draw_marks(pass, marks);
+  }
+
+  /// The universe in the corner it is in, into `pass`, whose scissor is that corner, over a target
+  /// of `size` pixels. Nothing into the halo's mask: no halo lies over cells.
+  pub fn draw_corner(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
+    if self.corner.is_none() || self.halo.masking {
+      return;
+    }
+    pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
+    self.draw_cells(pass);
+    self.draw_sparks(pass);
+    self.gate.draw(pass);
+    self.draw_marks(pass, 0..self.ov_n);
+  }
+
+  fn draw_cells(&self, pass: &mut wgpu::RenderPass<'_>) {
+    if let Some(group) = &self.cells_group {
+      pass.set_pipeline(&self.cells);
+      pass.set_bind_group(0, group, &[]);
+      pass.draw(0..3, 0..1);
+    }
+  }
+
+  fn draw_sparks(&self, pass: &mut wgpu::RenderPass<'_>) {
+    if let (true, Some(g)) = (self.sparks_on, &self.sparks_group) {
+      pass.set_pipeline(&self.sparks_pipe);
+      pass.set_bind_group(0, g, &[]);
+      pass.draw(0..6, 0..SPARKS as u32);
+    }
+  }
+
+  fn draw_marks(&self, pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>) {
+    if let (false, Some((group, _))) = (range.is_empty(), &self.atlas) {
+      pass.set_pipeline(&self.text);
+      pass.set_bind_group(0, group, &[]);
+      pass.set_vertex_buffer(0, self.ov_quads.slice(..));
+      pass.draw(0..6, range);
+    }
   }
 
   /// The overlays' marks of `live` as quads over a target of `size` pixels (`ppp` pixels a
@@ -2834,6 +3064,11 @@ impl Resources {
       Some(f) => f.clone(),
       None => live.frame.clone(),
     };
+    // the gate's cells in the warm colour, as this target takes one
+    let hot = super::theme::Ink::hot();
+    let lin = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let ink = [hot.r(), hot.g(), hot.b()].map(|c| c as f32 / 255.0).map(|c| if self.encoding == Encoding::Linear { lin(c) * self.paper } else { c });
+    self.gate.upload(device, queue, live.gate.as_ref(), &live.placed, ink);
     let Some((_, [aw, ah])) = self.atlas else {
       self.ov_n = 0;
       return times;
@@ -2841,10 +3076,16 @@ impl Resources {
     let white = [0.5 / aw, 0.5 / ah, 0.5 / aw, 0.5 / ah];
     let mut q: Vec<Quad> = Vec::new();
     let faces = &self.faces;
+    // (in a visual's corner the marks are made for its size, and then put there)
+    let ([x0, y0, w, h], field) = match live.corner {
+      Some(c) => (c, super::reticle::Field::corner([c[2], c[3]], ppp)),
+      None => ([0, 0, size[0], size[1]], super::reticle::Field::window(size, ppp)),
+    };
+    let (size, placed) = ([w, h], live.placed.moved(-(x0 as f64), -(y0 as f64)));
     for d in &live.overlays {
       let t0 = clock();
       let mut labels: Vec<Quad> = Vec::new();
-      let rects = super::overlay::rects(&frame, &live.placed, std::slice::from_ref(d), size, &mut |text, x, y, c| {
+      let rects = super::overlay::rects(&frame, &placed, std::slice::from_ref(d), size, &mut |text, x, y, c| {
         if let Some(face) = faces.get(1).or(faces.first()) {
           labels.extend(glyph_quads(face, text, x / ppp, y / ppp, c, [aw, ah], ppp, false));
         }
@@ -2857,7 +3098,7 @@ impl Resources {
     }
     // over the overlays (and the chrome's halo), the rulers and the cell cursor
     self.ov_marks = q.len() as u32;
-    let m = super::reticle::marks(&live.dynamic, size, ppp);
+    let m = super::reticle::marks_on(&live.dynamic, &field);
     let flat = |r: super::overlay::Rect4| Quad { light: 1.0, rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
     q.extend(m.rulers.into_iter().map(flat));
     if let Some(face) = faces.get(FaceId::Ruler as usize) {
@@ -2865,7 +3106,17 @@ impl Resources {
         q.extend(if l.up { glyph_quads_up(face, &l.text, l.x, l.y, l.rgba, [aw, ah], ppp) } else { glyph_quads(face, &l.text, l.x, l.y - face.baseline, l.rgba, [aw, ah], ppp, true) });
       }
     }
+    // (what a panel follows is framed lit: ui/spec.html, Visuals, in general: Light)
+    let lit = live.vis_light.lit;
+    q.extend(m.held.into_iter().map(|r| Quad { light: lit, ..flat(r) }));
+    q.extend(m.padlocks.into_iter().map(flat));
     q.extend(m.cursor.into_iter().map(flat));
+    if live.corner.is_some() {
+      for v in &mut q {
+        v.rect[0] += x0 as f32;
+        v.rect[1] += y0 as f32;
+      }
+    }
     self.ov_n = q.len() as u32;
     if !q.is_empty() {
       let need = (q.len() * std::mem::size_of::<Quad>()) as u64;
@@ -2880,6 +3131,11 @@ impl Resources {
       queue.write_buffer(&self.ov_quads, 0, bytes(&q));
     }
     times
+  }
+
+  /// Whether the gate's cells are marked (for tests).
+  pub fn gate_marked(&self) -> bool {
+    self.gate.on()
   }
 
   /// How many quads the overlays drew (for tests).
@@ -3034,9 +3290,31 @@ impl CallbackTrait for VisCallback {
       pass.draw_indexed(0..m.n, 0, 0..1);
     }
     quads(pass, body.start + under..body.end);
-    if let Some(foot) = r.vis_feet.get(&self.vis) {
-      quads(pass, foot.clone());
+    for more in [&r.vis_feet, &r.vis_over] {
+      if let Some(range) = more.get(&self.vis) {
+        quads(pass, range.clone());
+      }
     }
+  }
+}
+
+/// What is drawn of the mark read beside its visual: the tip, over everything, or the reading in the
+/// probe's panel.
+pub struct ReadsCallback {
+  pub probe: bool,
+}
+
+impl CallbackTrait for ReadsCallback {
+  fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
+    let Some(r) = res.get::<Resources>() else { return };
+    let range = if self.probe { r.probe_reading.clone() } else { r.tip.clone() };
+    let (Some(group), false) = (r.vis_group.as_ref(), range.is_empty()) else { return };
+    let vp = info.screen_size_px;
+    pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
+    pass.set_pipeline(&r.vis);
+    pass.set_bind_group(0, group, &[]);
+    pass.set_vertex_buffer(0, r.vis_quads.slice(..));
+    pass.draw(0..6, range);
   }
 }
 
@@ -3069,6 +3347,8 @@ pub struct LitLamp {
   pub bar: Option<egui::Rect>,
   pub colour: egui::Color32,
   pub mask: Arc<super::icons::Mask>,
+  /// how much of it is drawn: a visual that comes or goes (`vis.show`); else 1
+  pub alpha: f32,
 }
 
 /// A lamp's colour and light (ui/kit, `.k-lamp.is-on`): on a display in HDR its family's colour as
@@ -3191,12 +3471,14 @@ fn gauss(uv: vec2f, d: vec2f) -> vec4f {
 }
 @fragment fn across(i: O) -> @location(0) vec4f { return gauss(i.uv, vec2f(1., 0.)); }
 @fragment fn down_the(i: O) -> @location(0) vec4f { return gauss(i.uv, vec2f(0., 1.)); }
-// a plate's backdrop: its polygon, in pixels, filled with the blurred universe under it
-@vertex fn pvs(@location(0) p: vec2f) -> @builtin(position) vec4f {
-  return vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.);
+// a plate's backdrop: its polygon, in pixels, filled with the blurred universe under it, at the
+// plate's opacity (1, but for one that comes or goes)
+struct P { @builtin(position) pos: vec4f, @location(0) a: f32 };
+@vertex fn pvs(@location(0) p: vec3f) -> P {
+  return P(vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.), p.z);
 }
-@fragment fn pfs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  return vec4f(textureSample(src, samp, pos.xy / screen.size).rgb, 1.);
+@fragment fn pfs(i: P) -> @location(0) vec4f {
+  return vec4f(textureSample(src, samp, i.pos.xy / screen.size).rgb * i.a, i.a);
 }
 "#;
 
@@ -3219,8 +3501,9 @@ struct Backdrop {
   down_the: wgpu::RenderPipeline,
   plate: wgpu::RenderPipeline,
   targets: Option<BlurTargets>,
-  /// the plates' triangles this frame (pixels), each plate's by its key, and their buffer
-  verts: Vec<[f32; 2]>,
+  /// the plates' triangles this frame (pixels, and the plate's opacity), each plate's by its key,
+  /// and their buffer
+  verts: Vec<[f32; 3]>,
   ranges: HashMap<u64, std::ops::Range<u32>>,
   buffer: Option<wgpu::Buffer>,
   /// the frame the plates are of (`Resources::upload` counts them)
@@ -3271,6 +3554,7 @@ impl Backdrop {
       })
     };
     let (across, down_the) = (full("across"), full("down_the"));
+    let over = [Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })];
     let plate = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
       label: Some("a plate's backdrop"),
       layout: Some(&pl),
@@ -3278,12 +3562,12 @@ impl Backdrop {
         module: &module,
         entry_point: Some("pvs"),
         compilation_options: Default::default(),
-        buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2] })],
+        buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })],
       },
       primitive: wgpu::PrimitiveState::default(),
       depth_stencil: None,
       multisample: Default::default(),
-      fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("pfs"), compilation_options: Default::default(), targets: &target }),
+      fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("pfs"), compilation_options: Default::default(), targets: &over }),
       multiview_mask: None,
       cache: None,
     });
@@ -3482,9 +3766,11 @@ pub fn chrome_halo(
   }
 }
 
-/// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill.
+/// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill,
+/// at the plate's opacity.
 pub struct BackdropCallback {
   pub poly: Vec<egui::Pos2>,
+  pub alpha: f32,
 }
 
 impl BackdropCallback {
@@ -3511,7 +3797,7 @@ impl CallbackTrait for BackdropCallback {
     let start = b.verts.len() as u32;
     for i in 1..self.poly.len().saturating_sub(1) {
       for p in [self.poly[0], self.poly[i], self.poly[i + 1]] {
-        b.verts.push([p.x * s, p.y * s]);
+        b.verts.push([p.x * s, p.y * s, self.alpha]);
       }
     }
     b.ranges.insert(self.key(), start..b.verts.len() as u32);
@@ -3527,7 +3813,7 @@ impl CallbackTrait for BackdropCallback {
       return Vec::new();
     }
     b.dirty = false;
-    let need = (b.verts.len() * 8) as u64;
+    let need = std::mem::size_of_val(b.verts.as_slice()) as u64;
     if b.buffer.as_ref().is_none_or(|x| x.size() < need) {
       b.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("plates' backdrops"),

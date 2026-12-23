@@ -325,7 +325,7 @@ fn the_gear_opens_the_settings_at_the_panels_section_and_a_change_shows_at_once(
 fn the_settings_window_keeps_its_size_from_frame_to_frame_with_its_buttons_on_the_screen() {
   for size in [vec2(1920.0, 1080.0), vec2(2560.0, 1440.0)] {
     let (mut h, _rs) = harness(app_sized(size.x, size.y));
-    for section in [Section::Light, Section::Panel(PanelId::Readout), Section::Overlays] {
+    for section in [Section::Light, Section::Panel(PanelId::Readout), Section::Overlays, Section::Panel(PanelId::Vis(ghl_ui::vis::VisId::Word))] {
       h.state_mut().app.settings_at(section);
       // (a few frames for egui to size the window it has not drawn before)
       h.run_steps(6);
@@ -493,6 +493,96 @@ fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and
   assert_eq!(quarter(&app, &st), None, "and none while nothing runs");
 }
 
+/// Only strides decide a race. Where the run stops with one on, it is given up, and its line goes with it: at once
+/// where a person paused, in a moment where the steps asked for ended so, while the window goes on asking the
+/// universe for what its visuals show.
+///
+/// spec: frame.background
+#[test]
+fn a_race_that_is_on_where_the_run_stops_is_gone_from_the_line_in_a_moment() {
+  let racing = |a: &ghl_ui::app::App| a.session.status().background.iter().any(|b| matches!(b, ghl::Activity::Racing { .. }));
+  let line = |a: &ghl_ui::app::App| a.background_words(&a.session.status()).filter(|w| w.contains("racing"));
+  let mut a = vis::squares(&[ghl_ui::vis::VisId::Word]);
+  // strides of a command's own, until one of them leaves a race on
+  let at = a.session.with(|u| {
+    let t = Instant::now();
+    while !u.chasing() {
+      assert!(t.elapsed() < Duration::from_secs(20), "guard: no race began");
+      u.race_soon();
+      u.advance(256);
+    }
+    u.generation()
+  });
+  // (asked of the universe itself: the status is renewed a moment after a command)
+  let t = Instant::now();
+  while a.session.read(|u| u.chasing()) || racing(&a) {
+    assert!(t.elapsed() < Duration::from_secs(5), "five seconds later: {:?}", line(&a));
+    a.tick(a.now + 0.02);
+    std::thread::sleep(Duration::from_millis(20));
+  }
+  // (the pointer over the cells: a word fetched at every move)
+  let mut x = 540;
+  for _ in 0..40 {
+    x += 1;
+    a.cursor = Some((x, 300));
+    a.tick(a.now + 0.02);
+    assert_eq!(line(&a), None);
+  }
+  assert_eq!((a.session.status().running, a.session.with(|u| (u.generation(), u.chasing()))), (false, (at, false)), "the universe stands where it was");
+  // and a run paused in the middle of one
+  a.apply(Command::act("run.max"));
+  if !a.session.status().running {
+    a.apply(Command::act("run.play"));
+  }
+  wait(&mut a, Duration::from_secs(60), |a, _| racing(a)).expect("guard: a race of the run");
+  a.apply(Command::act("run.play"));
+  wait(&mut a, Duration::from_secs(2), |a, _| !a.session.status().running && !racing(a)).unwrap_or_else(|| panic!("paused: {:?}", line(&a)));
+  assert_eq!(line(&a), None);
+}
+
+/// What moves by itself is the renderer's, written at every frame; egui builds the chrome where a word of it changes.
+/// (The dial's scene once held its rate as text, for the room it takes, and every digit of it had the chrome built:
+/// a hundred times a second, a whole core, with nobody at the keys.)
+///
+/// spec: probe.dial
+/// spec: vis.cost
+#[test]
+fn a_run_nobody_touches_has_the_chrome_built_only_where_its_words_change() {
+  use ghl_ui::{app::scene::dial_figure, vis::VisId};
+  let mut a = app_shipped(1920.0, 1080.0);
+  for v in [VisId::Word, VisId::Network, VisId::Strips, VisId::Tiles, VisId::Selection, VisId::Holder] {
+    a.apply(Command::Panel(PanelCmd::Open(PanelId::Vis(v))));
+  }
+  assert!(a.layout.panel(PanelId::Dial).is_some_and(|p| p.shown == Shown::Open), "guard: the dial is on the board as shipped");
+  hold(&mut a, ghl::EngineKind::HostCells);
+  a.apply(Command::act("run.max"));
+  if !a.session.status().running {
+    a.apply(Command::act("run.play"));
+  }
+  let (t0, base) = (Instant::now(), a.now);
+  let (mut builds, mut ticks, mut rates) = (0, 0, std::collections::HashSet::new());
+  while t0.elapsed() < Duration::from_secs(5) {
+    a.tick(base + t0.elapsed().as_secs_f64());
+    // (the first two seconds: the panels opened, the first rates had)
+    if t0.elapsed() > Duration::from_secs(2) {
+      ticks += 1;
+      builds += a.chrome_dirty as u32;
+      rates.insert(dial_figure(a.session.status().rate));
+    }
+    a.chrome_dirty = false;
+    std::thread::sleep(Duration::from_millis(5));
+  }
+  assert!(ticks > 60 && rates.len() > 8, "guard: {ticks} ticks, {} rates", rates.len());
+  assert!(builds <= 9, "{builds} builds in three seconds, for {} rates", rates.len());
+  // and egui asks for none of its own accord
+  let (mut h, _rs) = harness(a);
+  h.run_steps(4);
+  for _ in 0..5 {
+    h.step();
+    assert!(!h.ctx.has_requested_repaint(), "{:?}", h.ctx.repaint_causes().iter().map(|c| c.to_string()).collect::<Vec<_>>());
+  }
+}
+
 /// spec: frame.status
 #[test]
 fn the_readouts_generation_is_the_frames_it_is_drawn_over() {
@@ -583,7 +673,7 @@ fn at_640_by_360_the_universe_strip_and_readout_are_whole() {
 /// spec: frame.gpu
 #[test]
 fn the_gpus_engines_arrive_while_the_universe_plays_on_the_host() {
-  let hooks = ghl_ui::app::Hooks { session: Some(std::sync::Arc::new(|s: &ghl::live::Session| s.attach_gpu(None))), gpu: None };
+  let hooks = ghl_ui::app::Hooks { session: Some(std::sync::Arc::new(|s: &ghl::live::Session| s.attach_gpu(None))), ..Default::default() };
   let mut app = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(1280.0, 720.0), hooks, settings: settings(), ..Default::default() });
   press(&mut app, Key::Space);
   let f = wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("plays on the host from the first frame");

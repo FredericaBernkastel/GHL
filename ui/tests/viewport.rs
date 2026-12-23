@@ -209,6 +209,34 @@ fn an_empty_view_says_where_the_pattern_is_and_zero_goes_there() {
   assert!(app.lost().is_none(), "0 goes there");
 }
 
+/// The box of the live cells, by which an empty view says where the pattern is, and the cell under
+/// the cursor are read again when the universe that stands was stepped by hand.
+/// spec: view.lost
+/// spec: probe.cell
+#[test]
+fn stepped_by_hand_the_box_and_the_cell_under_the_cursor_are_of_the_generation_that_stands() {
+  let mut app = app_with(scratch("glider-steps.rle", GLIDER.as_bytes()));
+  app.cursor = Some((2, 1));
+  let mut states = Vec::new();
+  for (n, g) in [("1", 1), ("1", 2), ("2", 4), ("64", 68), ("40000", 40_068)] {
+    app.apply(Command::value("run.step-n", n));
+    wait(&mut app, Duration::from_secs(30), |a, f| a.long.is_none() && f.generation == g).expect("stepped");
+    let (b, s) = app.session.with(|u| {
+      let mut s = [0u8; 1];
+      u.read_region(ghl::Rect::new(2, 1, 1, 1), &mut s);
+      (u.bounding_box(), s[0])
+    });
+    wait(&mut app, Duration::from_secs(5), |a, _| a.bbox.is_some_and(|x| x.0 == b)).unwrap_or_else(|| panic!("the box at generation {g}: {:?}, {b:?}", app.bbox));
+    wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor == Some(((2, 1), s))).unwrap_or_else(|| panic!("the cell at generation {g}: {:?}, {s}", app.under_cursor));
+    states.push(s);
+  }
+  assert!(states.contains(&0) && states.contains(&1), "guard: it lived and died: {states:?}");
+  // and then nothing more is read
+  let read = app.bbox;
+  run_for(&mut app, 1.0);
+  assert_eq!(app.bbox, read);
+}
+
 /// spec: view.keep
 #[test]
 fn a_kept_view_comes_back_with_its_corner_scale_and_cursor() {

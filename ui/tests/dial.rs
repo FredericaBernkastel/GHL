@@ -17,7 +17,7 @@ use ghl_ui::{
   app::{
     light::Display,
     pages::{Section, Value},
-    scene::{dial_drawn, dial_figure, dial_share, dial_turn_speed, engine_colour, DialDraw, Slot, DIAL_TOP, HELD_KEPT},
+    scene::{dial_drawn, dial_figure, dial_share, dial_turn_speed, engine_colour, DialDraw, DialRoom, Slot, DIAL_TOP, HELD_KEPT},
     Asked, CircuitCmd, Command,
   },
   board::{PanelId, Shown},
@@ -39,6 +39,11 @@ fn the_dial_reads_the_rate_had_and_the_speed_asked_on_one_logarithmic_scale_of_e
   assert_eq!(dial_figure(9_996.0), ("1.00".to_string(), Some(4)), "rounded up to the next power");
   assert_eq!(dial_figure(5.0), ("5.00".to_string(), None));
   assert_eq!(dial_figure(0.0), ("0".to_string(), None));
+  // the chrome knows of them only the room they take: other digits, and it is not built again
+  assert_eq!(DialRoom::of(3.77e4, 473.0), DialRoom::of(9.81e7, 102.0));
+  assert_eq!(DialRoom::of(4.45e4, 473.0), DialRoom { rate: 4, power: Some(1), fps: 3 });
+  assert_eq!(DialRoom::of(0.0, 0.0), DialRoom { rate: 1, power: None, fps: 1 });
+  assert_ne!(DialRoom::of(9.99e9, 100.0), DialRoom::of(1.0e10, 100.0), "a sign more in the power of ten");
   let mut app = app_shipped(2560.0, 1440.0);
   assert_eq!(app.layout.panel(PanelId::Dial).map(|b| b.shown), Some(Shown::Open), "on the board as shipped");
   // playing: the band runs to the rate of the status the frame is drawn with, in its engine's
@@ -168,8 +173,7 @@ fn the_dial_is_drawn_as_the_main_windows_drawing_has_it() {
   h.state_mut().dial_scene = Some(|d| {
     d.engine = "CPU tiles".into();
     d.engine_colour = engine_colour(EngineKind::HostCells);
-    d.figure = ("4.45".into(), Some(4));
-    d.fps = "473".into();
+    d.room = DialRoom::of(4.45e4, 473.0);
     d.circuit.held = None;
     d.circuit.holder = EngineKind::HostCells;
     for e in &mut d.circuit.engines {

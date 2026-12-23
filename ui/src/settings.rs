@@ -218,13 +218,17 @@ pub struct Entry {
   /// sixteen times a second where it has one, else 64 generations a second
   pub speed: String,
   pub view: EntryView,
+  /// the visuals that come beside it in turn: by name, or a board of them ("Holder, Races",
+  /// "board 3"; `app::vis_open::visuals_named`); empty: none
+  #[serde(default)]
+  pub visuals: String,
   /// 1 to 240
   pub minutes: u32,
 }
 
 impl Default for Entry {
   fn default() -> Self {
-    Entry { pattern: String::new(), speed: String::new(), view: EntryView::Fitted, minutes: 10 }
+    Entry { pattern: String::new(), speed: String::new(), view: EntryView::Fitted, visuals: String::new(), minutes: 10 }
   }
 }
 
@@ -234,7 +238,7 @@ impl Entry {
   /// soup that plays until it settles. Paths are in the library's folders (`research/patterns`,
   /// `research/hutton32-computer`, then Golly's collection, `research/golly/Patterns`).
   pub fn shipped() -> Vec<Entry> {
-    let e = |pattern: &str, speed: &str, minutes| Entry { pattern: pattern.into(), speed: speed.into(), view: EntryView::Fitted, minutes };
+    let e = |pattern: &str, speed: &str, minutes| Entry { pattern: pattern.into(), speed: speed.into(), minutes, ..Entry::default() };
     vec![
       e("", "", 10),
       e("32x32 movie/32x32 movie.mc", "max", 10),
@@ -302,6 +306,13 @@ pub struct Settings {
   pub panels: PanelSettings,
   /// the visuals' own settings, each under its gear
   pub vis: VisSettings,
+  /// the pattern whose cells the board's locks are of (`vis.lock`, `app::locks::pattern_key`):
+  /// another one opened opens them all
+  #[serde(default)]
+  pub locks_of: Option<String>,
+  /// patterns timed here as the benchmark times them, each with its day (`visres.again`)
+  #[serde(default)]
+  pub measured: Vec<crate::app::vis_results::Measured>,
 }
 
 /// The visuals' own settings.
@@ -310,11 +321,33 @@ pub struct Settings {
 pub struct VisSettings {
   /// the minutes Run lengths' timing may take, all of it (`viseng.lengths`)
   pub lengths_minutes: u32,
+  /// the boards of visuals kept under the digits 1 to 9 in place of the shipped ones (`vis.boards`)
+  pub boards: Vec<Option<crate::board::VisBoard>>,
+  /// what was changed of how each visual draws, by its item (`vis.settings`; `vis_set`)
+  pub own: BTreeMap<String, crate::vis_set::Own>,
+}
+
+impl VisSettings {
+  /// What was changed of a visual's settings.
+  pub fn own(&self, v: crate::vis::VisId) -> crate::vis_set::Own {
+    self.own.get(v.info().item).cloned().unwrap_or_default()
+  }
+  /// The value of one of a visual's settings.
+  pub fn get(&self, v: crate::vis::VisId, d: &crate::vis_set::Decl) -> i32 {
+    self.own.get(v.info().item).map_or(d.shipped, |o| o.get(d))
+  }
+  pub fn set(&mut self, v: crate::vis::VisId, d: &crate::vis_set::Decl, value: i32) {
+    let o = self.own.entry(v.info().item.to_string()).or_default();
+    o.set(d, value);
+    if o.is_empty() {
+      self.own.remove(v.info().item);
+    }
+  }
 }
 
 impl Default for VisSettings {
   fn default() -> Self {
-    VisSettings { lengths_minutes: crate::app::vis_lengths::LIMIT_SHIPPED }
+    VisSettings { lengths_minutes: crate::app::vis_lengths::LIMIT_SHIPPED, boards: Vec::new(), own: BTreeMap::new() }
   }
 }
 
@@ -352,6 +385,8 @@ impl Default for Settings {
       probe: Default::default(),
       panels: PanelSettings::default(),
       vis: VisSettings::default(),
+      locks_of: None,
+      measured: Vec::new(),
     }
   }
 }

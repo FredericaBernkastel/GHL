@@ -55,8 +55,8 @@ PANEL = ms.PANEL               # the window: where the settings window is
 LEFT = 320                     # the column of the field and the list
 GOLLY = os.path.join(ROOT, "research", "golly", "Rules")  # Golly's rules, as the repository holds them (its submodule)
 OUT_RULES = os.path.join(ROOT, "research", "out", "rules")  # the rules of other repositories, taken out by sources.py
-FOLDERS = (("Golly's rules", GOLLY), ("research/rules", os.path.join(ROOT, "research", "rules")),
-           ("Other repositories' rules", OUT_RULES))
+# the folders in the order the library looks in them (patterns.rs, known_folders)
+FOLDERS = (("research/rules", os.path.join(ROOT, "research", "rules")), ("Other repositories' rules", OUT_RULES), ("Golly's rules", GOLLY))
 FAMILY = (("Hutton32", "Hutton32.table"), ("Hutton32b", "Hutton32b.rule"), ("Nobili32", "Nobili32.table"), ("JvN29", "JvN29.table"))
 CELLS = {"vonNeumann": 5, "Moore": 9, "hexagonal": 7, "oneDimensional": 3}
 NBHD = {"vonNeumann": "von Neumann", "Moore": "Moore", "hexagonal": "hexagonal", "oneDimensional": "one-dimensional"}
@@ -64,6 +64,8 @@ TABLE_MAX = 1 << 26            # ghl tabulates a rule of up to 2^26 neighbourhoo
 LINE = 15                      # the height of a line of the text, px
 DUMP = os.path.join(ROOT, "research", "out", "visdump", "netlists")
 LIFE = "B3/S23"
+RUNNING = "Hutton32"           # the rule of the pattern under the window, squares.rle: a warm mark before it in the list
+NAMES = 20                     # the gutter beside a circuit where the neighbours and the planes are named, px
 RASTER = 6000                  # wire segments past which a circuit is drawn as a picture
 
 
@@ -91,8 +93,19 @@ def notation_text(name):
     born, keeps = m[1], m[2]
     words = lambda d: " or ".join(", ".join(d[:-1]).split(", ") + [d[-1]]) if len(d) > 1 else d  # noqa: E731
     return dict(name=name, kind="notation", lines=1, text=[name], about=[f"Life-like, in B/S notation: a cell is born with {words(born)} live neighbours "
-                f"and survives with {words(keeps)}; written as a name, not a file"], states=2, nbhd="Moore", entries=2 ** 9, transitions=0, variables=0, nodes=0,
+                f"and survives with {words(keeps)}; written as a name, not a file."], states=2, nbhd="Moore", entries=2 ** 9, transitions=0, variables=0, nodes=0,
                 born=born, keeps=keeps)
+
+
+def about_of(lines):
+    """What a rule is, in its file's words: their first paragraph, with the next where that is a line's end long
+    (rules::written)."""
+    out = ""
+    for para in "\n".join(lines).split("\n\n"):
+        t = " ".join(para.split())
+        if t and len(out) < 60:
+            out += (" " if out else "") + t
+    return [out] if out else []
 
 
 def rule_text(path):
@@ -111,12 +124,12 @@ def rule_text(path):
             for u in lines[k + 1:]:
                 if u.strip().startswith("@"):
                     break
-                if u.strip():
-                    st["about"].append(u.strip())
+                st["about"].append(" ".join(u.strip().lstrip("#").split()))
         elif t == "@TABLE":
             st["table"] = True
         elif t == "@TREE":
             st["tree"] = True
+    st["about"] = about_of(st["about"])
     sec = None
     tr = var = nodes = 0
     for line in lines:
@@ -232,15 +245,16 @@ def rows_of(groups, chosen, circ, kinds, q="", room=36):
             html_.append(f'<div class="r-grp">{ic("chevron-down")}<span>{esc(r[1])}</span><small>{r[2]}</small></div>')
         else:
             _, name, right, has, on = r
-            html_.append(f'<div{" class=\"is-on\"" if on else ""}><i></i>{ic("circuit-board" if has else "square-function")}<span>{esc(name)}</span><small>{esc(right)}</small></div>')
+            run = ' class="run"' if name == RUNNING else ""
+            html_.append(f'<div{" class=\"is-on\"" if on else ""}><i{run}></i>{ic("circuit-board" if has else "square-function")}<span>{esc(name)}</span><small>{esc(right)}</small></div>')
     return "".join(html_), (lo / len(out), len(shown) / len(out)), len(out)
 
 
 def colour_line(line, kind):
     """A line of a rule file in the colours of what it is: a comment, a keyword or section, a variable, a transition."""
-    body, _, note = line.partition("#")
+    body, hash_, note = line.partition("#")
     t = body.strip()
-    if not t and note:
+    if not t and hash_:
         return f'<span class="c-note">{esc(line)}</span>'
     if t.startswith("@"):
         out = f'<span class="c-sec">{esc(body)}</span>'
@@ -253,7 +267,7 @@ def colour_line(line, kind):
         out = f'<span class="c-tr">{esc(body)}</span>'
     else:
         out = f'<span class="c-txt">{esc(body)}</span>'
-    return out + (f'<span class="c-note">#{esc(note)}</span>' if note else "")
+    return out + (f'<span class="c-note">#{esc(note)}</span>' if hash_ else "")
 
 
 def written(st, room, n=None):
@@ -269,7 +283,7 @@ def written(st, room, n=None):
         rows.append(f'<div><b>{k}</b><code>{colour_line(line, in_rule) or "&nbsp;"}</code></div>')
     frac = min(1, room / st["lines"])
     cl = f'<span class="cl">{n}</span>' if n else ""
-    return (f'<div class="r-code" data-item="rules.code">{cl}<div class="r-sub"><span class="k-label">As written</span><small>{st["lines"]:,} lines</small></div>'
+    return (f'<div class="r-code" data-item="rules.code">{cl}<div class="r-sub"><span class="k-label">As written</span><small>{st["lines"]:,} {"line" if st["lines"] == 1 else "lines"}</small></div>'
             f'<div class="r-lines">{"".join(rows)}<i class="k-scroll" style="top:0;height:{frac * 100:.1f}%"></i></div></div>')
 
 
@@ -303,7 +317,8 @@ def amounts(st, c, fm, n=None, nf=None):
     why = lambda r: f'<small class="r-why">{esc(r)}</small>' if r else ""  # noqa: E731
     form = (f'<div class="r-form" data-item="run.form">{clf}<span class="k-label">How it is computed</span>'
             f'<div class="r-kv">{kv([("on the CPU", form_words(fm["cpu"]) + why(fm["cpu"].get("reason"))), ("on the GPU", form_words(fm["gpu"]) + why(fm["gpu"].get("reason")))])}</div></div>')
-    proof = f'<p class="k-body r-proof">{esc(c["proof"])}.</p>' if c else ""
+    # (the program holds the circuit to the LUT itself, each time the rule is read: rules::proven)
+    proof = f'<p class="k-body r-proof">Held to its LUT here: circuit and rule agree on all {st["states"] ** cells:,} neighbourhoods.</p>' if c else ""
     return (f'<div class="r-stats" data-item="rules.stats">{cl}<div class="r-sub"><span class="k-label">What it amounts to</span></div>'
             f'<div class="r-kv">{kv(rows)}</div>{proof}{form}</div>')
 
@@ -323,7 +338,7 @@ def circuit_png(c, w, h, k=2):
     s = min(W / mv.GW, H / mv.GH)
     ox, oy = (W - mv.GW * s) / 2, (H - mv.GH * s) / 2
     acc = [0.0] * (W * H)
-    a = max(.10, min(.5, 30 / max(1, len(lay["wires"])) ** .5))
+    a = max(.12, min(.6, 40 / max(1, len(lay["wires"])) ** .5)) * .6 / 2
     for _, xa, ya, xb, yb in lay["wires"]:
         xa, ya, xb, yb = ox + xa * s, oy + ya * s, ox + xb * s, oy + yb * s
         m = (xb - xa) / 2
@@ -341,7 +356,7 @@ def circuit_png(c, w, h, k=2):
     for i, v in enumerate(acc):
         if v:
             px[4 * i:4 * i + 4] = bytes((*glow, min(255, int(255 * v))))
-    r = max(1, round(.75 * k))
+    r = max(1, round(gate_at(c, s / k) * k))
     for x, y in lay["pos"]:
         xi, yi = int(ox + x * s), int(oy + y * s)
         for dy in range(-r, r + 1):
@@ -349,7 +364,30 @@ def circuit_png(c, w, h, k=2):
                 if 0 <= xi + dx < W and 0 <= yi + dy < H:
                     j = 4 * ((yi + dy) * W + xi + dx)
                     px[j:j + 4] = bytes((*hot, 255))
-    return f'<img alt="" src="data:image/png;base64,{__import__("base64").b64encode(png_rgba(W, H, px)).decode()}" style="display:block;width:{w}px;height:{h}px">'
+    return f'<image href="data:image/png;base64,{__import__("base64").b64encode(png_rgba(W, H, px)).decode()}" width="{w}" height="{h}"/>'
+
+
+def gate_at(c, s):
+    """A gate's half side where a unit of the layout is `s` px: as large as its column has room for, between one and
+    three (compose::circuit::Laid::gate_at)."""
+    gap = mv.apart(c["ins"], c["gates_list"], c["outs"], mv.GH - 48)
+    return min(3.0, max(1.0, .32 * gap * s))
+
+
+def names(c, lay, s, ox, oy):
+    """The neighbours' letters each in the middle of its inputs' rows, the planes' numbers each at its row."""
+    out, groups = [], {}
+    for n_, y in zip(c["ins"], lay["in_y"]):
+        groups.setdefault(re.match(r"[a-z]+", n_)[0], []).append(y)
+    at = lambda y: oy + y * s  # noqa: E731
+    apart = lambda ys: all(b - a >= 9 for a, b in zip(sorted(ys), sorted(ys)[1:]))  # noqa: E731
+    left = [(g, at(sum(v) / len(v))) for g, v in groups.items()]
+    right = [(k, at(y)) for k, y in enumerate(lay["out_y"])]
+    if apart([y for _, y in left]):
+        out += [f'<text class="r-n" x="{ox + 14 * s - 4:.1f}" y="{y + 3.4:.1f}" text-anchor="end">{g}</text>' for g, y in left]
+    if apart([y for _, y in right]):
+        out += [f'<text class="r-n" x="{ox + (mv.GW - 14) * s + 4:.1f}" y="{y + 3.4:.1f}">{k}</text>' for k, y in right]
+    return "".join(out)
 
 
 def circuit_svg(c, w, h):
@@ -357,14 +395,18 @@ def circuit_svg(c, w, h):
     shapes, at least a pixel and a half across."""
     raw = open(c["path"], "rb").read()
     lay = mv.gallery_layout(c["ins"], c["gates_list"], c["outs"], raw)
-    s = min(w / mv.GW, h / mv.GH)
+    iw, ih = w - 2 * NAMES, h - 2
+    s = min(iw / mv.GW, ih / mv.GH)
+    ox, oy = NAMES + (iw - mv.GW * s) / 2, 1 + (ih - mv.GH * s) / 2
+    if pictured(c):
+        return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"><g transform="translate({NAMES},1)">{circuit_png(c, iw, ih)}</g>'
+                f'{ticks(lay, s, ox, oy)}{names(c, lay, s, ox, oy)}</svg>')
     d = []
     for _, xa, ya, xb, yb in lay["wires"]:
         m = (xb - xa) / 2
         d.append(f"M{xa:.0f},{ya:.0f}C{xa + m:.0f},{ya:.0f} {xb - m:.0f},{yb:.0f} {xb:.0f},{yb:.0f}")
     op_of = [op for _, op, _ in c["gates_list"]]
-    gap = 5.4 if c["gates"] < 400 else 2.4 if c["gates"] < 1500 else 1.2
-    r = max(gap * .45, 1.6 / s)
+    r = gate_at(c, s) / s
     shapes = {"AND": [], "OR": [], "XOR": [], "NOT": []}
     for (x, y), op in zip(lay["pos"], op_of):
         if op == "AND":
@@ -378,12 +420,16 @@ def circuit_svg(c, w, h):
             q = r * 1.3
             shapes[op].append(f"M{x:.1f},{y - q:.1f}l{q:.1f},{q:.1f}l{-q:.1f},{q:.1f}l{-q:.1f},{-q:.1f}z")
     alpha = max(.12, min(.6, 40 / max(1, len(lay["wires"])) ** .5))
-    ins = "".join(f'<path class="k-g-tick" d="M{14:.0f},{y:.0f}h12"/>' for y in lay["in_y"])
-    outs = "".join(f'<path class="k-g-tick" d="M{mv.GW - 26:.0f},{y:.0f}h12"/>' for y in lay["out_y"])
     gates = "".join(f'<path class="k-c-node is-on" d="{"".join(v)}"/>' for v in shapes.values() if v)
-    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {mv.GW} {mv.GH}" preserveAspectRatio="xMidYMid meet">'
-            f'<g style="vector-effect:non-scaling-stroke">{ins}{outs}</g>'
-            f'<path class="k-c-link is-on" style="stroke-opacity:{alpha:.2f};stroke-width:{.6 / s:.2f}" d="{"".join(d)}"/>{gates}</svg>')
+    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"><g transform="translate({ox:.2f},{oy:.2f}) scale({s:.5f})">'
+            f'<path class="k-c-link is-on" style="stroke-opacity:{alpha:.2f};stroke-width:{.6 / s:.2f}" d="{"".join(d)}"/>{gates}</g>'
+            f'{ticks(lay, s, ox, oy)}{names(c, lay, s, ox, oy)}</svg>')
+
+
+def ticks(lay, s, ox, oy):
+    """A tick for each input at the left and each plane at the right."""
+    at = lambda x, y: f'<path class="k-g-tick" d="M{ox + x * s:.1f},{oy + y * s:.1f}h{12 * s:.1f}"/>'  # noqa: E731
+    return "".join(at(14, y) for y in lay["in_y"]) + "".join(at(mv.GW - 26, y) for y in lay["out_y"])
 
 
 def pictured(c):
@@ -395,14 +441,14 @@ def drawing(st, c, w, h, n=None):
     cl = f'<span class="cl">{n}</span>' if n else ""
     if c:
         b = c["by"]
-        inside = circuit_png(c, w, h) if pictured(c) else circuit_svg(c, w, h)
+        inside = circuit_svg(c, w, h)
         groups = []
         for x in c["ins"]:
             g = re.match(r"[a-z]+", x)[0]
             if g not in groups:
                 groups.append(g)
         cap = (f'{c["gates"]:,} gates in {c["depth"]} columns; at the left the inputs, {len(c["ins"])} of them, a group a cell of the neighbourhood '
-               f'({", ".join(groups)}); at the right the {len(c["outs"])} planes of the next state')
+               f'({", ".join(groups)}); at the right the {"one plane" if len(c["outs"]) == 1 else f"{len(c['outs'])} planes"} of the next state')
         keys = "".join(f'<span class="v-key"><svg width="12" height="12" viewBox="-6 -6 12 12"><path class="k-c-node is-on" d="{d_}"/></svg>{op.lower()} {b[op]:,}</span>'
                        for op, d_ in (("AND", "M-2.5,0a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0z"), ("OR", "M-2.2,-2.2h4.4v4.4h-4.4z"),
                                       ("XOR", "M0,-3.2l3.2,3.2l-3.2,3.2l-3.2,-3.2z"), ("NOT", "M-1.5,0a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0z")))
@@ -418,14 +464,14 @@ def page(st, c, fm, crumbs, n0):
     badges.append(f'<span class="k-badge is-cool">{c["gates"]:,} gates</span>' if c else f'<span class="k-badge">a rule {st["kind"]}</span>')
     if st["kind"] == "notation":
         badges.append('<span class="k-badge">B/S notation</span>')
-    about = " ".join(st["about"])[:220]
+    about = " ".join(st["about"])
     top = (f'<div class="r-head"><span class="cl">{n0}</span><div class="k-crumbs"><span>{esc(crumbs)}</span>{ic("chevron-right")}<span>{esc(st["name"])}</span></div>'
            f'<div class="r-title"><p class="k-head">{ic("circuit-board" if c else "square-function")}{esc(st["name"])}</p>{"".join(badges)}<span class="r-grow"></span>'
            f'<span class="k-btn is-quiet k-small" data-act="file.soup">A soup under it</span></div>'
            + (f'<p class="k-body r-about">{esc(about)}</p>' if about else "") + '</div>')
-    room = 49 if about else 51
+    room = 50 if len(about) < 170 else 49       # as the words over it take one line or two
     return top + (f'<div class="r-cols">{written(st, room, n0 + 1)}<div class="r-right">{amounts(st, c, fm, n0 + 2, n0 + 3)}'
-                  f'{drawing(st, c, 452, 262, n0 + 4)}</div></div>')
+                  f'{drawing(st, c, 482, 258, n0 + 4)}</div></div>')
 
 
 def window(left, right, scroll, foot):
@@ -439,10 +485,7 @@ def window(left, right, scroll, foot):
 def foot(groups, circ, made):
     n = sum(len(r) for _, r in groups)
     with_c = [name for _, rs in groups for name, _ in rs if name in circ]
-    # a circuit visdump dumped is one ghl builds when it loads the rule (Life's adder tree), not one it embeds
-    built = [name for name in with_c if os.path.dirname(circ[name]["path"]) == DUMP]
-    also = f", {len(with_c) - len(built)} of them embedded and {len(built)} built when the rule loads ({', '.join(built)})" if built else " ghl embeds"
-    return (f'<div class="r-foot"><span class="k-body">{n} rules in {len(groups)} places; {len(with_c)} of them with a circuit{also}. '
+    return (f'<div class="r-foot"><span class="k-body">{n} rules in {len(groups)} places; {len(with_c)} of them with a circuit. '
             f'The window reads: {made}.</span><span class="r-grow"></span><span class="k-btn" data-act="panel.close">Close</span></div>')
 
 
@@ -464,10 +507,10 @@ figure.mock.whole:target .rulefig{width:min(100vw,135.8vh)}
 .rulefig .r-list>.k-scroll{right:2px}
 .rulefig .r-list>div.r-grp{grid-template-columns:12px minmax(0,1fr) auto;height:26px;margin-top:4px;padding-left:8px}
 .rulefig .r-list>div.r-grp>span{font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.06em;text-transform:uppercase;color:var(--c-ink3)}
-.rulefig .r-list>div>i:first-child{width:12px}
+.rulefig .r-list>div>i:first-child{width:12px;height:4px} .rulefig .r-list>div>i.run{background:linear-gradient(var(--c-hot),var(--c-hot)) center/4px 4px no-repeat}
 .rulefig .r-page{position:relative;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:0 24px 0 22px}
 .rulefig .r-head{position:relative;display:grid;gap:7px;padding:2px 0 12px}
-.rulefig .r-head>.cl{left:-10px;top:-2px}
+.rulefig .r-head>.cl{left:-10px;top:14px}
 .rulefig .r-title{display:flex;align-items:center;gap:10px}
 .rulefig .r-title>.k-head{font-size:24px;margin-right:6px} .rulefig .r-title>.k-head>.k-icon{width:22px;height:22px}
 .rulefig .r-grow{flex:1}
@@ -495,7 +538,7 @@ figure.mock.whole:target .rulefig{width:min(100vw,135.8vh)}
 .rulefig .r-form .r-kv>b>.r-why{display:block;margin-top:2px;font:500 var(--k-t-cap)/1.3 var(--c-font);color:var(--c-ink3)}
 .rulefig .r-net{position:relative;background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-chrome2) 22%,transparent)}
 .rulefig .r-net.is-none{display:grid;align-items:center;height:262px;padding:0 18px}
-.rulefig .r-net>svg{display:block}
+.rulefig .r-net>svg{display:block} .rulefig .r-net .r-n{font:600 10px var(--c-font);fill:var(--c-ink3)}
 .rulefig .r-cap{display:grid;gap:6px;margin-top:6px}
 .rulefig .r-foot{position:relative;display:flex;align-items:center;gap:10px;padding:11px 18px 12px 22px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 25%,transparent)}
 .rulefig .r-foot>.k-body{color:var(--c-ink3)} .rulefig .r-foot>.k-btn{min-width:96px}

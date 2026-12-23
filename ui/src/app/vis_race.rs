@@ -212,6 +212,13 @@ pub fn engine_name(k: EngineKind) -> &'static str {
   }
 }
 
+/// What an engine does, as a sentence says it: "the recursion" does one thing, "plain cells" and "GPU
+/// tiles" are several (`recursion holds`, `plain cells hold`).
+pub fn engine_does(k: EngineKind, verb: &str) -> String {
+  let name = engine_name(k);
+  if name.ends_with('s') { format!("{name} {verb}") } else { format!("{name} {verb}s") }
+}
+
 /// An engine's colour (`--c-eng-…`), its family's.
 pub fn engine_colour(k: EngineKind) -> egui::Color32 {
   crate::compose::theme::Ink::eng(Family::of(k).colour())

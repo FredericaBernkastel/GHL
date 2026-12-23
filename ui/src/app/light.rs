@@ -363,14 +363,14 @@ impl App {
     }
   }
 
-  /// Which icons [`App::icons_for`] gives for cells of `cell_px` pixels (the rule and the size),
-  /// without making them.
+  /// Which icons [`App::icons_for`] gives for cells of `cell_px` pixels (the universe opened, its rule and
+  /// the size), without making them.
   pub fn icons_key(&self, cell_px: f64) -> Option<String> {
     if !self.settings.scale.icons || cell_px < 16.0 || cell_px.fract() != 0.0 {
       return None;
     }
     let size = self.doc.rule.icons()?.fitting(cell_px as u32)?.size();
-    Some(format!("{} {size}", self.doc.rule.name()))
+    Some(format!("{} {} {size}", self.epoch, self.doc.rule.name()))
   }
 
   /// The rule's icons for cells of `cell_px` pixels: from sixteen pixels a cell, the largest set
@@ -390,21 +390,13 @@ impl App {
         pixels[at..at + icon.len()].copy_from_slice(icon);
       }
     }
-    Some(IconUpload { key: format!("{} {size}", self.doc.rule.name()), size, multicolour: icons.multicolour(), pixels })
+    Some(IconUpload { key: self.icons_key(cell_px)?, size, multicolour: icons.multicolour(), pixels })
   }
 
   /// The rule's colours in linear light, for the engine's zoomed-out frames of a rule of more
   /// than two states.
   pub fn linear_palette(&self) -> Vec<[f32; 3]> {
-    let lin = |u: u8| {
-      let c = u as f32 / 255.0;
-      if c <= 0.04045 {
-        c / 12.92
-      } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-      }
-    };
-    palette_of(&self.doc.rule).iter().take(self.doc.rule.states().min(256) as usize).map(|c| [lin(c[0]), lin(c[1]), lin(c[2])]).collect()
+    linear_palette_of(&self.doc.rule)
   }
 
   /// What the renderer lights the frame with now; `gain` from [`App::update_gain`].
@@ -500,7 +492,7 @@ impl App {
       "light.activity" => self.settings.light.afterglow = !self.settings.light.afterglow,
       "light.sparks" => self.settings.light.sparks = !self.settings.light.sparks,
       "light.flash" => self.settings.light.flash_guard = !self.settings.light.flash_guard,
-      "light.card" => self.card = !self.card,
+      "light.card" => self.show_card(!self.card),
       "light.peak" | "light.glow" | "light.states" | "light.limit" => {
         if let Some(ask) = Self::asks(a) {
           self.ask(a, ask);
@@ -509,6 +501,13 @@ impl App {
       _ => return false,
     }
     true
+  }
+
+  /// The test card shown in the universe's place, or the universe again. (A visual in the middle
+  /// gives its place back the while.)
+  pub(super) fn show_card(&mut self, on: bool) {
+    self.card = on;
+    self.relayout();
   }
 
   /// A light action given its value.

@@ -51,9 +51,10 @@ struct H { sigma: f32, strength: f32, reach: f32, ground: f32, tint: vec4f };
   return vec4f(p, 0., 1.);
 }
 
-// a plate's polygon, in pixels, as its backdrop is drawn
-@vertex fn pvs(@location(0) p: vec2f) -> @builtin(position) vec4f {
-  return vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.);
+// a plate's polygon, in pixels, and its opacity, as its backdrop is drawn
+struct P { @builtin(position) pos: vec4f, @location(0) a: f32 };
+@vertex fn pvs(@location(0) p: vec3f) -> P {
+  return P(vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.), p.z);
 }
 
 // the coverage at `pos` spread along `d`: a Gaussian of h.sigma pixels, nothing outside the target;
@@ -116,14 +117,15 @@ fn through(p: vec2i, under: vec3f) -> vec3f {
   return vec4f(max(x, vec3f(0.)) * screen.paper, a);
 }
 
-// under a plate's fill: the universe blurred, and the halo over it
-@fragment fn plate(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let b = textureSample(bsrc, bsamp, pos.xy / screen.size).rgb;
-  let p = vec2i(floor(pos.xy));
+// under a plate's fill: the universe blurred, and the halo over it, at the plate's opacity over
+// what is there without it (the universe as it is, and the halo)
+@fragment fn plate(i: P) -> @location(0) vec4f {
+  let b = textureSample(bsrc, bsamp, i.pos.xy / screen.size).rgb;
+  let p = vec2i(floor(i.pos.xy));
   let a = share(p);
-  if (screen.encode > 0.5) { return vec4f(h.tint.rgb * a + b * (1. - a), 1.); }
+  if (screen.encode > 0.5) { return vec4f((h.tint.rgb * a + b * (1. - a)) * i.a, i.a); }
   let under = h.tint.rgb * a + enc3(b / screen.paper) * (1. - a);
-  return vec4f(through(p, under) * screen.paper, 1.);
+  return vec4f(through(p, under) * screen.paper * i.a, i.a);
 }
 "#;
 
@@ -216,7 +218,7 @@ impl Halo {
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("halo"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
     let pl_plate =
       device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("halo under a plate"), bind_group_layouts: &[Some(&layout), Some(backdrop)], immediate_size: 0 });
-    let poly = [Some(wgpu::VertexBufferLayout { array_stride: 8, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x2] })];
+    let poly = [Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })];
     let pipe =
       |layout: &wgpu::PipelineLayout, vs: &str, buffers: &[Option<wgpu::VertexBufferLayout<'_>>], entry: &str, format: wgpu::TextureFormat, blend: Option<wgpu::BlendState>| {
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -242,7 +244,7 @@ impl Halo {
       across: pipe(&pl, "vs", &[], "across", SPREAD, None),
       down_the: pipe(&pl, "vs", &[], "down_the", SPREAD, None),
       draw: pipe(&pl, "vs", &[], "draw", format, over),
-      plate: pipe(&pl_plate, "pvs", &poly, "plate", format, None),
+      plate: pipe(&pl_plate, "pvs", &poly, "plate", format, over),
       layout,
       uniform,
       targets: None,
@@ -318,7 +320,8 @@ impl Halo {
     pass.draw(0..3, 0..1);
   }
 
-  /// Under a plate's fill, over the triangles `range` of `poly` (its polygon, in pixels): the
+  /// Under a plate's fill, over the triangles `range` of `poly` (its polygon, in pixels, with its
+  /// opacity): the
   /// universe blurred, read through `backdrop` (the backdrop's own group), and the halo over it,
   /// in place of the backdrop alone. Not drawn, false: the backdrop draws itself.
   pub fn draw_plate(&self, pass: &mut wgpu::RenderPass<'_>, poly: &wgpu::Buffer, range: std::ops::Range<u32>, backdrop: &wgpu::BindGroup) -> bool {

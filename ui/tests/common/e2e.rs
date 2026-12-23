@@ -10,7 +10,7 @@ use std::{
 
 use egui_kittest::{kittest::Queryable, Harness};
 use ghl_ui::{
-  app::{self, App, Command},
+  app::{App, Command},
   compose::{
     chrome::Chrome,
     gpu::{Live, Resources},
@@ -27,6 +27,8 @@ pub struct World {
   pub lit_edges: Option<(ghl_ui::board::PanelId, ghl_ui::board::Edges)>,
   /// the lamps that are on, for the program's drawing to light
   pub lamps: Vec<ghl_ui::compose::gpu::LitLamp>,
+  /// the term whose definition is in a tip, and where the tip is
+  pub term: Option<(&'static str, egui::Rect)>,
   pub t: f64,
   /// slots written as given instead of as the app has them: what no test can make the engines do
   /// at the moment it renders (the drawing's line of work in the background)
@@ -37,10 +39,13 @@ pub struct World {
   /// what of the dial stands, changed as given before the chrome draws it: the room of a figure
   /// and the engine of a run no test can make the engines have at the moment it renders
   pub dial_scene: Option<fn(&mut ghl_ui::app::scene::DialScene)>,
+  /// the window is an undocked panel's, and not the main one
+  pub window: Option<ghl_ui::board::PanelId>,
 }
 
 /// A harness over `app`, at the app's size and scale, rendering with wgpu.
 pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  super::no_layers();
   let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
   harness_on(app, rs)
 }
@@ -48,24 +53,53 @@ pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
 /// [`harness`] on a device the test made: the one its app's engines run on, as the program has
 /// them on the window's ([`gpu_render_state`]).
 pub fn harness_on(app: App, rs: egui_wgpu::RenderState) -> (Harness<'static, World>, egui_wgpu::RenderState) {
-  rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
   let size = app.size;
+  harness_of(app, rs, None, size)
+}
+
+/// A harness over the window of its own an undocked panel has, `size` points large, as the
+/// program gives it its size and draws it.
+pub fn harness_window(mut app: App, id: ghl_ui::board::PanelId, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  super::no_layers();
+  let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+  app.apply(Command::Panel(ghl_ui::app::PanelCmd::Window(id, size)));
+  harness_of(app, rs, Some(id), size)
+}
+
+fn harness_of(app: App, rs: egui_wgpu::RenderState, window: Option<ghl_ui::board::PanelId>, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
   let ppp = app.scale;
-  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), t: 0.0, pinned: Vec::new(), dial: None, dial_scene: None };
+  // (the app's clock goes on from where the test left it, and never back: not after the test has run it on
+  // between two passes either)
+  let t = app.now;
+  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), term: None, t, pinned: Vec::new(), dial: None, dial_scene: None, window };
   let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone() }).build_ui_state(
     |ui, w: &mut World| {
-      w.t += 1.0 / 60.0;
+      w.t = w.t.max(w.app.now) + 1.0 / 60.0;
       w.app.tick(w.t);
       let mut scene = w.app.scene();
       if let (Some(f), Some(d)) = (w.dial_scene, scene.dial.as_mut()) {
         f(d);
       }
-      let out = w.chrome.ui(ui, &scene);
+      let out = match w.window {
+        // (the window whole, as the program's is: kittest leaves a margin round what it builds)
+        Some(id) => {
+          let whole = egui::UiBuilder::new().max_rect(ui.ctx().content_rect());
+          let mut ui = ui.new_child(whole);
+          ui.set_clip_rect(ui.ctx().content_rect());
+          w.chrome.panel_window(&mut ui, &scene, id)
+        }
+        None => w.chrome.ui(ui, &scene),
+      };
       w.app.controls = out.controls;
       w.out_slots = out.slots;
+      if w.app.wants_faces() {
+        w.app.take_faces(&out.faces);
+      }
       w.faces = out.faces;
       w.lit_edges = out.lit_edges;
       w.lamps = out.lamps;
+      w.term = out.term;
       w.app.chrome_dirty = false;
       for c in out.intents {
         w.app.apply(c);
@@ -157,20 +191,29 @@ impl egui_kittest::TestRenderer for ProgramRenderer {
 /// Fill the program's drawing for the newest frame before a render: the cells, the palette,
 /// the slots' texts.
 pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
+  prepare_after(h, rs, true);
+}
+
+/// The same, `built` off: a frame of the window's thread for which egui built nothing anew, so that what
+/// the drawing kept of the frame before stands where it may.
+pub fn prepare_after(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, built: bool) {
   let live = live_of(h);
   let w = h.state();
-  let (pw, ph) = w.app.viewport_px();
+  let (pw, ph) = w.app.window_px();
+  let window = w.window.is_some();
   let mut r = rs.renderer.write();
   let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::new(&rs.device, rs.target_format, 1.0));
   res.slots = w.out_slots.clone();
   res.faces = w.faces.clone();
   // (the faces given anew, as the window's thread takes egui's build: what was made with the
   // last is made again)
-  res.builds += 1;
+  res.builds += built as u64;
   res.lamps = w.lamps.clone();
   res.bind_atlas(&rs.device, &r);
   res.upload(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
-  res.overlays(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale, &|| 0.0);
+  if !window {
+    res.overlays(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale, &|| 0.0);
+  }
   res.visuals(&rs.device, &rs.queue, &live, w.app.scale, w.app.now, &|| 0.0);
   r.callback_resources.insert(res);
 }
@@ -179,17 +222,22 @@ pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
 /// what no test can hold the engines or this machine to pinned ([`prepare`]).
 pub fn live_of(h: &mut Harness<'static, World>) -> Live {
   let w = h.state_mut();
+  // (a session that has settled over a universe that stands has it at rest: no race left on by the last stride, which
+  // the readout would time)
+  if !w.app.session.status().running {
+    w.app.session.settle();
+  }
   let (frame, mut st) = w.app.frame();
   // The harness steps when the test says, not at a display's pace, so the session's frame rate
   // is how fast this machine ran the test: pinned, so the picture does not depend on it.
   st.frame_rate = 0.0;
-  let (pw, ph) = w.app.viewport_px();
   let gain = w.app.update_gain(&frame);
   let light = w.app.lighting(gain);
   let pics = w.app.vis_pics();
+  let palette = w.app.palette();
   let vis_light = w.app.vis_light(&light.levels);
   let w = h.state();
-  let placed = w.app.view.placed(pw, ph);
+  let placed = w.app.placed();
   let icons = w.app.icons_for(placed.cell_px).map(Arc::new);
   // the reticle's rings turn with the clock, and the harness's clock runs as far as the library
   // took to read: pinned where they start
@@ -212,18 +260,24 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
   }
   // and what a visual's data took to fetch is this machine's time, under whatever else it runs:
   // pinned as tests/visuals.rs pins it
-  let mut visuals = w.app.visual_draws();
+  let mut visuals = match w.window {
+    Some(id) => w.app.window_draw(id).into_iter().collect(),
+    None => w.app.visual_draws(),
+  };
   for g in visuals.iter_mut().flat_map(|d| d.got.iter_mut().chain(d.also.iter_mut())) {
     g.took = 20e-6;
     if g.aside.is_some() {
       g.aside = Some(20e-6);
-      g.every = Some(1.0 / 60.0);
+      g.rhythm = Some(ghl_ui::app::visuals::Rhythm { every: 1.0 / 60.0, frames: 8.0 });
+    } else {
+      g.rhythm = None;
     }
   }
   Live {
     frame: frame.clone(),
     placed,
-    palette: Arc::new(app::palette_of(&w.app.doc.rule)),
+    corner: w.app.corner_px(),
+    palette,
     light,
     icons,
     dynamic,
@@ -231,12 +285,31 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
     visuals,
     pics,
     vis_light,
+    reads: w.app.reads(w.window),
+    gate: if w.window.is_some() { None } else { w.app.gate_mask() },
   }
 }
 
 /// Run the harness until the library is read and the chrome is still, then render it with the
 /// program's drawing.
 pub fn snapshot(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, name: &str) {
+  webp_snapshot(&picture(h, rs), name);
+}
+
+/// The window's picture held to nothing, written beside the others under the target directory to be looked at.
+#[allow(dead_code)]
+pub fn look(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, name: &str) {
+  let image = picture(h, rs);
+  to_look_at(&image, name);
+}
+
+fn to_look_at(image: &image::RgbaImage, name: &str) {
+  let work: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("snapshots");
+  std::fs::create_dir_all(&work).expect("the snapshots' working folder");
+  image.save(work.join(format!("{name}.look.png"))).expect("the picture to look at");
+}
+
+fn picture(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) -> image::RgbaImage {
   // (the drawer's rows with their rules: the files' headers read, as a window has them a moment
   // after it opens)
   for _ in 0..3000 {
@@ -248,8 +321,36 @@ pub fn snapshot(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, na
   }
   h.run_steps(4);
   prepare(h, rs);
+  h.render().expect("the window rendered")
+}
+
+/// A panel's own part of the window, rendered with the program's drawing.
+#[allow(dead_code)]
+pub fn panel_picture(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, id: ghl_ui::board::PanelId, built: bool) -> image::RgbaImage {
+  // (its part alone: what the window says over its top is no part of it)
+  if h.state_mut().app.message.take().is_some() {
+    h.state_mut().app.chrome_dirty = true;
+    h.run_steps(2);
+  }
+  prepare_after(h, rs, built);
   let image = h.render().expect("the window rendered");
-  webp_snapshot(&image, name);
+  let k = h.ctx.pixels_per_point();
+  let r = h.state().app.layout.panels.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("{}: its panel", id.name())).rect;
+  let r = egui::emath::GuiRounding::round_to_pixels(egui::Rect::from_min_max(r.min * k, r.max * k), 1.0).intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(image.width() as f32, image.height() as f32)));
+  image::imageops::crop_imm(&image, r.min.x as u32, r.min.y as u32, r.width() as u32, r.height() as u32).to_image()
+}
+
+/// [`panel_picture`] held to its kept picture, as [`snapshot`] holds the window's; or (`keep` off) only
+/// written beside the others under the target directory, to be looked at.
+#[allow(dead_code)]
+pub fn snapshot_panel(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, id: ghl_ui::board::PanelId, name: &str, keep: bool) {
+  h.run_steps(4);
+  let part = panel_picture(h, rs, id, true);
+  if keep {
+    webp_snapshot(&part, name);
+  } else {
+    to_look_at(&part, name);
+  }
 }
 
 /// `image` held to `tests/snapshots/{name}.webp`, a lossless WebP. The kept picture is decoded to
@@ -333,8 +434,10 @@ pub fn gpu_render_state() -> (egui_wgpu::RenderState, ghl_ui::app::Hooks) {
       ..Default::default()
     });
   }
+  super::no_layers();
   let rs = egui_kittest::wgpu::create_render_state(setup, egui_wgpu::RendererOptions::PREDICTABLE);
   let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
+  let beside = ctx.clone();
   // (and its frames made on the device, as the program's are: a view zoomed out made from the
   // host's quadtree brings the GPU's state home, and the GPU no longer holds it)
   let hooks = ghl_ui::app::Hooks {
@@ -342,7 +445,9 @@ pub fn gpu_render_state() -> (egui_wgpu::RenderState, ghl_ui::app::Hooks) {
       s.set_frame_device(Some(ctx.clone()));
       s.attach_gpu(Some(ctx.clone()));
     })),
-    gpu: None,
+    // (for a universe timed beside the session's, as the program gives it)
+    gpu: Some(std::sync::Arc::new(move || Some(beside.clone()))),
+    today: None,
   };
   (rs, hooks)
 }

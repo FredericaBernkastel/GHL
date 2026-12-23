@@ -31,7 +31,7 @@ impl App {
       return false;
     };
     match a {
-      "panel.settings" => self.open_settings(super::pages::Section::Panel(id)),
+      "panel.settings" => self.open_settings(if id.is_window() { super::pages::Section::Panels } else { super::pages::Section::Panel(id) }),
       "panel.min" => self.toggle_shown(id, Shown::Min),
       "panel.max" => self.toggle_shown(id, Shown::Max),
       "panel.undock" => self.toggle_shown(id, Shown::Undocked),
@@ -45,6 +45,8 @@ impl App {
         }
       }
       "panel.link" => self.linking = true,
+      "panel.lock" => return self.toggle_lock(id),
+      "panel.goto" => return self.go_to_lock(id),
       _ => return false,
     }
     self.chrome_dirty = true;
@@ -62,7 +64,7 @@ impl App {
   /// A link holds while its two panels touch: one that comes back to its place (opened, put
   /// back from maximized or undocked) where the group has moved away from it is no longer
   /// linked. A minimized panel touches by its place, not by its head.
-  fn keep_touching_links(&mut self) {
+  pub(super) fn keep_touching_links(&mut self) {
     let (size, board) = (self.size, &self.settings.board);
     let under = egui::Rect::from_min_max(pos2(0.0, layout::STRIP), pos2(size.x, size.y));
     let apart: Vec<(PanelId, PanelId)> = board
@@ -80,41 +82,57 @@ impl App {
     }
   }
 
-  fn close_panel(&mut self, id: PanelId) {
+  pub(super) fn close_panel(&mut self, id: PanelId) {
     // a visual drawn over the cells is an overlay, with no panel: closed, it is turned off
     if let Some(ov) = super::overlays::Ov::over_cells(id) {
       self.overlay_off(ov);
       return;
     }
     self.end_gesture_on(id);
-    if self.layout.small && self.settings.board.called == Some(id) {
+    if self.layout.small && (self.settings.board.called == Some(id) || self.settings.board.in_middle() == Some(id)) {
       // over a small window, closed to its lamp: the board keeps it open for the larger window
       self.settings.board.called = None;
-      self.relayout();
-      return;
+      self.settings.board.leave_middle(id);
+    } else {
+      self.settings.board.close(id);
     }
-    self.settings.board.close(id);
     if self.focus == Focus::Panel(id) {
       self.focus = Focus::Universe;
     }
     if id == PanelId::Drawer {
       self.library.typing = false;
     }
+    if id == PanelId::Rules {
+      self.leave_rules();
+    }
     self.relayout();
   }
 
   /// Open a panel where it was, in front (its lamp, its menu row, the palette, its key).
   pub(super) fn open_panel(&mut self, id: PanelId) {
-    // a visual drawn over the cells is an overlay, with no panel: opened, it is turned on
+    // a visual drawn over the cells is an overlay, with no panel: opened, it is turned on, and what
+    // hides the cells is put back (in a visual's corner they are seen)
     if let Some(ov) = super::overlays::Ov::over_cells(id) {
       self.overlay_on(ov);
+      if self.layout.corner.is_none() {
+        self.put_back_covers();
+      }
       return;
     }
     self.settings.board.open(id);
     // over a small window it is the one panel open there
     self.settings.board.called = Some(id);
     self.relayout();
+    self.uncover(id);
     self.keep_touching_links();
+  }
+
+  /// Whether a panel is open and nothing of it is seen: a visual in the middle, or maximized, covers
+  /// it, another panel is the one open over a small window, or it gave way whole to those in front
+  /// of it. Its key, or its lamp, then shows it.
+  pub(super) fn hidden(&self, id: PanelId) -> bool {
+    let open = id.has_panel() && self.settings.board.panel(id).shown != Shown::Closed;
+    open && (self.layout.is_covered(id) || self.layout.panel(id).is_none_or(|b| b.shown == Shown::Closed))
   }
 
   /// A panel opened where it was, or closed to its lamp if it is open: the key of an instrument.
@@ -129,13 +147,14 @@ impl App {
     }
     match self.settings.board.panel(id).shown {
       Shown::Closed => self.open_panel(id),
+      _ if self.hidden(id) => self.open_panel(id),
       _ => self.close_panel(id),
     }
   }
 
   /// The drawer's key and grip: away, or back with its folders as they were.
   pub(super) fn toggle_drawer(&mut self) {
-    if self.layout.panel(PanelId::Drawer).is_some_and(|b| b.shown.on_screen()) {
+    if self.layout.panel(PanelId::Drawer).is_some_and(|b| b.shown.on_screen()) && !self.hidden(PanelId::Drawer) {
       self.close_panel(PanelId::Drawer);
     } else {
       self.open_panel(PanelId::Drawer);
@@ -143,7 +162,10 @@ impl App {
   }
 
   /// A gesture on a panel that is leaving its place ends where it is.
-  fn end_gesture_on(&mut self, id: PanelId) {
+  pub(super) fn end_gesture_on(&mut self, id: PanelId) {
+    if self.aim.is_some_and(|a| a.id == id) {
+      self.aim = None;
+    }
     if self.drag.as_ref().is_some_and(|g| self.settings.board.group(g.panel).contains(&id)) {
       self.drag = None;
     }
@@ -196,6 +218,12 @@ impl App {
       }
       PanelCmd::Chain(a, b) => self.chain(a, b),
       PanelCmd::Open(id) => self.open_panel(id),
+      PanelCmd::Toggle(id) => match id {
+        PanelId::Vis(v) => {
+          self.toggle_visual(v);
+        }
+        _ => self.toggle_panel(id),
+      },
       PanelCmd::Focus(id) => {
         self.focus = Focus::Panel(id);
         self.settings.board.raise(id);
@@ -204,6 +232,53 @@ impl App {
       PanelCmd::Raise(id) => {
         self.settings.board.raise(id);
         self.relayout();
+      }
+      PanelCmd::Lock(id) => {
+        self.focus = Focus::Panel(id);
+        self.toggle_lock(id);
+      }
+      PanelCmd::Paper(id) => {
+        self.focus = Focus::Panel(id);
+        if let PanelId::Vis(v) = id {
+          self.toggle_paper(v);
+        }
+      }
+      PanelCmd::Goto(id) => {
+        self.focus = Focus::Panel(id);
+        self.go_to_lock(id);
+      }
+      PanelCmd::Back(id) => {
+        if let (PanelId::Vis(v), true) = (id, self.settings.board.in_middle() == Some(id)) {
+          self.focus = Focus::Panel(id);
+          self.put_back(v);
+        }
+      }
+      PanelCmd::Window(id, size) => {
+        if self.windows.insert(id, size) != Some(size) {
+          self.relayout();
+        }
+      }
+      PanelCmd::Over(id, over) => {
+        if over || self.over == Some(id) {
+          self.over = over.then_some(id);
+        }
+        if !over && self.marks.at.is_some_and(|(at, _)| at == id) {
+          self.pointer_on(None);
+        }
+      }
+      // (the main window's none says nothing of a window of its own the pointer has gone to)
+      PanelCmd::Read(None) if self.marks.at.is_some_and(|(id, _)| self.settings.board.panel(id).shown == Shown::Undocked) => {}
+      PanelCmd::Read(at) => self.pointer_on(at),
+      PanelCmd::Pick(id, at) => self.pick_at(id, at),
+      PanelCmd::AimBegin(id, at) => self.aim_begin(id, at),
+      PanelCmd::AimTo(at, over) => self.aim_to(at, over),
+      PanelCmd::AimEnd => {
+        self.aim_end();
+        self.hover(self.pointer);
+      }
+      PanelCmd::AimOff => {
+        self.aim = None;
+        self.hover(self.pointer);
       }
     }
   }
@@ -282,7 +357,7 @@ impl App {
 
   /// The chains drawn: on the seam of every two panels that touch, lit where they are linked.
   pub fn chains(&self) -> Vec<(PanelId, PanelId, Pos2, bool)> {
-    let shown: Vec<&PanelBox> = self.layout.panels.iter().filter(|b| b.shown.in_place()).collect();
+    let shown: Vec<&PanelBox> = self.layout.panels.iter().filter(|b| b.shown.in_place() && !self.hidden(b.id)).collect();
     let mut v = Vec::new();
     for (i, a) in shown.iter().enumerate() {
       for b in &shown[i + 1..] {
@@ -294,20 +369,36 @@ impl App {
     v
   }
 
+  /// The panel in front at a point of the window, those open reaching `out` further than they are
+  /// drawn. (A visual drawn on no plate has its head over its top edge: a point there is on it. In
+  /// the corner of the one that has the middle is the universe, and in the clean view all of the
+  /// window.)
+  fn panel_under(&self, at: Pos2, out: f32) -> Option<PanelId> {
+    if self.clean || self.in_corner(at) {
+      return None;
+    }
+    let reach = |b: &layout::PanelBox| {
+      let r = egui::Rect::from_min_max(egui::pos2(b.rect.min.x, b.rect.min.y - b.vis_above()), b.rect.max);
+      r.expand(if b.shown == Shown::Open { out } else { 0.0 })
+    };
+    self.layout.drawn().into_iter().rev().find(|b| reach(b).contains(at)).map(|b| b.id)
+  }
+
+  /// Whether the cells are what is at a point of the window: under its strip, and no panel there.
+  /// (For a pointer that another window has, an undocked panel's: the chrome sees its own.)
+  pub fn cells_under(&self, at: Pos2) -> bool {
+    egui::Rect::from_min_max(egui::pos2(0.0, layout::STRIP), egui::pos2(self.size.x, self.size.y)).contains(at) && self.panel_under(at, 0.0).is_none() && self.palette.is_none()
+  }
+
   /// The pointer over the window: the panel in front under it shows its buttons, and keeps them
   /// for 0.3 s after the pointer leaves; on the band outside its edge that sizes it, it is still
   /// over it.
   pub(super) fn hover(&mut self, at: Option<Pos2>) {
-    // (a visual drawn on no plate has its head over its top edge: the pointer there is over it)
-    let near = |b: &layout::PanelBox| {
-      let above = match b.id {
-        PanelId::Vis(v) if b.shown == Shown::Open => crate::vis::above(v, b.step, b.rect.size()),
-        _ => 0.0,
-      };
-      let r = egui::Rect::from_min_max(egui::pos2(b.rect.min.x, b.rect.min.y - above), b.rect.max);
-      r.expand(if b.shown == Shown::Open { layout::GRAB_OUT } else { 0.0 })
+    // (a padlock in the pointer's hand is its panel's, whatever the pointer passes over)
+    let front = match self.aim {
+      Some(a) => Some(a.id),
+      None => at.and_then(|p| self.panel_under(p, layout::GRAB_OUT)),
     };
-    let front = at.and_then(|p| self.layout.drawn().into_iter().rev().find(|b| near(b).contains(p)).map(|b| b.id));
     let mut changed = false;
     for b in &self.layout.panels {
       let over = front == Some(b.id);

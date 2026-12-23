@@ -65,9 +65,10 @@ fn f16(b: u16) -> f32 {
 impl Offscreen {
   /// A target of the app's viewport size, in `format`.
   pub fn new(app: &App, format: wgpu::TextureFormat) -> Offscreen {
+    super::no_layers();
     let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
     rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
-    let (w, h) = app.viewport_px();
+    let (w, h) = app.window_px();
     let size = [w as u32, h as u32];
     let target = rs.device.create_texture(&wgpu::TextureDescriptor {
       label: Some("off screen"),
@@ -125,7 +126,7 @@ impl Offscreen {
     let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
     let prims = vec![
       egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) },
-      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly })) },
+      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly, alpha: 1.0 })) },
     ];
     self.paint_prims(app, prims, build, Vec::new(), false)
   }
@@ -261,16 +262,17 @@ impl Offscreen {
 /// What the frame's thread hands the drawing for `frame` of `app`, at the app's time.
 fn live(app: &mut App, frame: Arc<ghl::live::Frame>) -> Live {
   let st = app.session.status();
-  let (pw, ph) = app.viewport_px();
   let gain = app.update_gain(&frame);
   let light = app.lighting(gain);
-  let placed = app.view.placed(pw, ph);
+  let placed = app.placed();
   let icons = app.icons_for(placed.cell_px).map(Arc::new);
   let vis_light = app.vis_light(&light.levels);
+  let palette = app.palette();
   Live {
     frame: frame.clone(),
     placed,
-    palette: Arc::new(app::palette_of(&app.doc.rule)),
+    corner: app.corner_px(),
+    palette,
     light,
     icons,
     dynamic: app.dynamic(&frame, &st),
@@ -278,6 +280,8 @@ fn live(app: &mut App, frame: Arc<ghl::live::Frame>) -> Live {
     visuals: app.visual_draws(),
     pics: app.vis_pics(),
     vis_light,
+    reads: app.reads(None),
+    gate: app.gate_mask(),
   }
 }
 

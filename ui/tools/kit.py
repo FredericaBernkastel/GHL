@@ -256,16 +256,36 @@ __ICON_CSS__
    there with them, while the pointer is over the panel; shut (.is-on), it is warm and there at all times, and the place
    the panel is locked on is named before it (.k-lock>b). It takes its room at all times; the place's name does only
    while there is one, at the left of the padlock, so nothing in the head moves. .k-held: that place in the viewport,
-   a warm hairline around the cells with the padlock on a warm square at its upper left corner. */
+   a warm hairline around the cells with the padlock on a warm square at its upper left corner. .is-still in it: the
+   snowflake of a panel held still, two before the padlock's place, warm and there while it is held. */
 .k-lock{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto;white-space:nowrap;opacity:0;visibility:hidden;
   transition:opacity var(--k-step) linear .3s,visibility 0s linear calc(.3s + var(--k-step))}
 .k-lock>b{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-hot)}
 .k-lock>i{display:grid;place-items:center;width:18px;height:18px;color:var(--c-ink3);background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
 .k-lock>i>.k-icon,.k-held>i>.k-icon{width:12px;height:12px}
 :is(.k-pane:hover,.k-pane.is-over) .k-lock,.k-lock.is-on{opacity:1;visibility:visible;transition-delay:0s}
-.k-lock.is-on>i,.k-held>i{background:var(--c-hot);color:var(--c-bg)}
+.k-lock.is-on>i,.k-lock>i.is-still,.k-held>i{background:var(--c-hot);color:var(--c-bg)}
+/* (held still, the snowflake alone is there without the pointer: the open padlock beside it comes and goes as ever) */
+.k-lock>i.is-still{margin-right:-4px} .k-lock>i.is-still>.k-icon{width:13px;height:13px}
+.k-lock.has-still{opacity:1;visibility:visible}
+.k-lock.has-still:not(.is-on)>i:not(.is-still){opacity:0} :is(.k-pane:hover,.k-pane.is-over) .k-lock.has-still>i{opacity:1!important}
 .k-held{position:absolute;box-sizing:border-box;border:1px solid var(--c-hot);pointer-events:none}
 .k-held>i{position:absolute;left:-1px;bottom:100%;display:grid;place-items:center;width:14px;height:14px}
+/* the mark of a visual that is read, by the pointer or by the visual's own cursor: a line of the ink just outside it
+   (.k-read), and its reading in a tip over it (.k-tip.is-read): the value, what it is a mark of, and in the third ink what
+   the value is measured against, wrapped at 300. .is-cursor: the cell under the viewport's cursor, wherever a visual has
+   it, in the focus colour; .is-picked: the thing picked, warm, wherever a visual or the viewport has it. .k-term: a term
+   of the paper, dotted while the pointer is over the visual or the visual has the focus; its tip is its definition */
+.k-read{position:absolute;box-sizing:border-box;border:1px solid var(--c-ink);pointer-events:none}
+.k-read.is-cursor{border-color:var(--c-accent)} .k-read.is-picked{border-color:var(--c-hot)}
+/* The cursor, or a thing picked, that lies out of view: a mark at the edge of what is seen, pointing to it (--to, turned
+   from the right), its cell named beside it. */
+.k-away{position:absolute;display:flex;align-items:center;gap:6px;color:var(--c-hot);font:400 var(--k-t-cap)/1 var(--c-num);white-space:nowrap}
+.k-away::before{content:"";flex:none;width:14px;height:8px;background:currentColor;clip-path:polygon(100% 50%,0 0,22% 50%,0 100%);rotate:var(--to,0deg)}
+.k-away.is-before{flex-direction:row-reverse} .k-away.is-cursor{color:var(--c-accent)}
+.k-tip.is-read{max-width:326px;gap:0} .k-tip.is-read>b{margin-bottom:5px;white-space:normal;display:block} .k-tip.is-read>span{white-space:normal}
+.k-tip.is-read>span+span{color:var(--c-ink3)}
+.k-term{text-decoration:underline dotted 1px var(--c-ink3);text-underline-offset:2px}
 /* a keyboard (.k-kb) of keycaps (.k-kc), a key's place and size in units of --u, the gap between two keys 4: every key of
    a keyboard as it is on the desk, ANSI, without the number pad. A cap has its legend at its upper left, and where the
    key means something, the action's icon at its upper right and its name under them in two lines at most. A key that
@@ -1158,20 +1178,41 @@ themselves from their far end in the same second. Rings turn slowly, five degree
          ("Chain", "<code>.k-link</code> on the middle of the stretch the two share: a panel button, 18 at 30 %, its icon of 12. In a <code>.k-pair</code> it is there while the pointer is over either panel (<code>.is-over</code> holds it, as on the first pair); linked, <code>.is-on</code>, it is warm and there at all times", "ours"),
          ("Snap line", "<code>.k-snap</code> (<code>.is-v</code>, <code>.is-h</code>) with <code>.k-lit.is-focus</code>: one pixel of the focus colour along the stretch the edges share, while the panel is held", "ours"),
          ("Light", "the chain at chrome and paper white, and a warm fill when linked, which is not lit; the snap line lit, as the focus is", "ours")), third="From") + comp(
-        "lock", "Padlock and held place", "A panel that follows the cursor has a padlock before its five buttons. Open, it comes and goes with them. Shut, the panel keeps the cells it showed: the padlock is warm and there at all times, the place is named before it, and in the viewport the place is framed, with the same padlock at its corner.",
+        "lock", "Padlock, held place and snowflake", "A panel that follows the cursor has a padlock before its five buttons. Open, it comes and goes with them. Shut, the panel keeps the cells it showed: the padlock is warm and there at all times, the place is named before it, and in the viewport the place is framed, with the same padlock at its corner. A panel held still, while the universe runs on, has a snowflake beside the padlock's place.",
         '<div style="display:flex;flex-wrap:wrap;gap:26px 48px;align-items:flex-start">'
         '<div style="display:grid;gap:14px"><div class="k-plate k-s2 k-cut-tl k-cut-br k-bar-r k-panel k-pane is-over" style="width:340px"><div style="display:flex;align-items:flex-start;gap:8px"><p class="k-head">'
         + ic("binary") + 'Word</p><span class="k-lock"><i title="' + keys["panel.lock"]["label"] + '">' + ic("lock-open") + "</i></span>" + ctl
         + '</div><p class="k-cap" style="margin:8px 0 0">the pointer over it: the padlock, open, before the five</p></div>'
         '<div class="k-plate k-s2 k-cut-tl k-cut-br k-bar-r k-panel k-pane" style="width:340px"><div style="display:flex;align-items:flex-start;gap:8px"><p class="k-head">'
         + ic("binary") + 'Word</p><span class="k-lock is-on"><b>x 544, y 300</b><i title="' + keys["panel.lock"]["label"] + '">' + ic(keys["panel.lock"]["icon"]) + "</i></span>" + ctl
-        + '</div><p class="k-cap" style="margin:8px 0 0">locked: warm and there at all times, the place before it</p></div></div>'
+        + '</div><p class="k-cap" style="margin:8px 0 0">locked: warm and there at all times, the place before it</p></div>'
+        '<div class="k-plate k-s2 k-cut-tl k-cut-br k-bar-r k-panel k-pane" style="width:340px"><div style="display:flex;align-items:flex-start;gap:8px"><p class="k-head">'
+        + ic("binary") + 'Word</p><span class="k-lock has-still is-on"><b>x 544, y 300</b><i class="is-still" title="' + keys["vis.hold"]["label"] + '">' + ic(keys["vis.hold"]["icon"]) + '</i><i title="' + keys["panel.lock"]["label"] + '">' + ic(keys["panel.lock"]["icon"]) + "</i></span>" + ctl
+        + '</div><p class="k-cap" style="margin:8px 0 0">locked and held still: the snowflake between the two</p></div></div>'
         '<div><div style="position:relative;width:240px;height:96px;background:var(--c-sunk)"><i class="k-held" style="left:58px;top:44px;width:130px;height:6px">'
         '<i>' + ic(keys["panel.lock"]["icon"]) + '</i></i></div>'
         '<p class="k-cap" style="margin:10px 0 0">in the viewport: the 32 cells it holds, framed</p></div></div>',
         (("Padlock", "<code>.k-lock</code> before <code>.k-ctl</code> in a head: a panel button, 18 at 10 %, its icon of 12, the head's gap from the five. Open, it is in the panel only while the pointer is over it (<code>.is-over</code> holds it, as on the first plate); shut, <code>.is-on</code>, it is a warm fill and there at all times, with the place before it in Semibold 10 in the warm colour", "ours, as the chain is"),
          ("Held place", "<code>.k-held</code>: a warm hairline around the cells the panel is locked on, with the padlock of 12 on a warm square of 14 over its upper left corner", "ours"),
+         ("Snowflake", "<code>.is-still</code> in <code>.k-lock</code>: 18, a warm fill with its icon of 13 (an odd size, so that its level arm is one row of pixels), two before the padlock's place, or in it where the panel has no padlock; there while the visuals are held still", "ours, as the shut padlock is"),
          ("Light", "the padlock at chrome and paper white; the warm fills and the frame are not lit", "ours")), third="From") + comp(
+        "reading", "Reading, and what is picked", "Any mark of a visual gives its value to the pointer resting on it, and to the arrows, which go from mark to mark while the visual has the focus. Enter, or a click, picks the thing the mark stands for.",
+        '<div style="display:grid;gap:12px;justify-items:start"><div class="k-tip is-read"><b>state 25</b><span>cell x 549, y 300</span><span>state 27 one generation on</span></div>'
+        '<div style="position:relative;width:265px;height:25px;background:linear-gradient(90deg,#1B3550 1px,transparent 1px) 0 0/12px 100%,linear-gradient(#1B3550 1px,transparent 1px) 0 0/100% 12px,#000">'
+        + "".join(f'<i style="position:absolute;left:{1 + 12 * c}px;top:{1 + 12 * r}px;width:11px;height:11px;background:{col}"></i>' for c, r, col in ((3, 0, "#5959FF"), (4, 0, "#5959FF"), (5, 0, "#FF8040"), (6, 0, "#5959FF"), (12, 0, "#00FF40"), (3, 1, "#5959FF"), (12, 1, "#FF0000"), (13, 1, "#5959FF"), (14, 1, "#5959FF")))
+        + '<i class="k-read" style="left:60px;top:0;width:13px;height:13px"></i><i class="k-read is-cursor" style="left:144px;top:12px;width:13px;height:13px"></i><i class="k-read is-picked" style="left:191px;top:-1px;width:75px;height:27px"></i></div>'
+        '<p class="k-cap" style="margin:0">the mark read, in the ink; the viewport’s cursor, in the focus colour; a tile picked, warm</p></div>'
+        '<div style="display:grid;gap:12px;justify-items:start"><div class="k-tip is-read"><b>Strip</b><span>Four rows of a tile, sixteen to a tile. A generation steps a strip only if it, a strip beside it or the facing strip of a neighbouring tile changed against two generations before.</span></div>'
+        '<p class="k-cap" style="margin:0">312 of 1,152 <span class="k-term">strips</span> stepped · 41 of 72 <span class="k-term">tiles</span></p>'
+        '<div style="position:relative;width:265px;height:49px;background:linear-gradient(90deg,#1B3550 1px,transparent 1px) 0 0/12px 100%,linear-gradient(#1B3550 1px,transparent 1px) 0 0/100% 12px,#000">'
+        '<span class="k-away is-before" style="right:10px;top:8px">tile 9, 4</span><span class="k-away is-cursor" style="left:10px;bottom:10px;--to:140deg">x -38, y 412</span></div>'
+        '<p class="k-cap" style="margin:0">a tile picked and the cursor, both out of view</p></div>',
+        (("Mark", "<code>.k-read</code>: a line of a pixel in the ink just outside what is read, at least 5 across; a chart's point ringed, dashed to its axes; a wire or a fibre lit whole in the focus colour", "ours, as the held place's frame is"),
+         ("Tip", "<code>.k-tip.is-read</code> over the mark, under it where there is no room: the value in Semibold 15, what it is a mark of in Medium 12, what it is measured against in the third ink; at most 300 of words across", "the kit's tip"),
+         ("Cursor, pick", "<code>.is-cursor</code>, <code>.is-picked</code>: the cell under the viewport's cursor and the thing picked, framed in every visual that has them, and in the viewport", "ours"),
+         ("Out of view", "<code>.k-away</code> thirty in from the edge of what is seen: a pointer of 14 × 8 turned to the thing by <code>--to</code>, warm for what is picked, in the focus colour for the cursor, and its cell in the numbers' face beside it, on the side away from the edge", "ours"),
+         ("Term", "<code>.k-term</code>: dotted in the third ink, the first time a visual writes it, while the visual is read; its tip is its definition, in the paper's words", "ours"),
+         ("Light", "a pick's frame lit, as what a panel follows is; the rest at paper white", "ours")), third="From") + comp(
         "keyboard", "Keyboard and keycap", "The keys drawn on the keyboard they are pressed on: the keys panel, which Alt brings to the middle of the window, and the cheat sheet of the specification's Keys. A key is where it is on the desk; what it does is written on it.",
         '<div class="k-kb" style="--u:60px;width:476px;height:116px">'
         + "".join(f'<div class="k-kc{" " + c if c else ""}" style="--x:{x};--y:{y}{";--w:" + str(w) if w != 1 else ""}"><b>{leg}</b>{inner}</div>' for x, y, w, leg, c, inner in (
@@ -1307,7 +1348,7 @@ to the measures in the table.</p>
 <tr><td>Icon, tool, command</td><td><code>.k-icon</code>, <code>.k-tool</code>, <code>.k-row.k-act</code></td><td>What stands before a word: at a plate's head, before a command in the palette, before a key's name; alone on a control too small for its name (<a href="#icons">Icons</a>)</td><td>Lucide and Lucide Lab on a grid of 24; the stroke one pixel at any size</td></tr>
 <tr><td>Menu, tools, tip</td><td><code>.k-menu</code>, <code>.k-tools</code>, <code>.k-tip</code></td><td>For the pointer: a menu a group of the key table; a tool an action; a tip that names the tool under the pointer, with its key and where it stands</td><td>Ours: titles in Medium 15; tools of 32, 4 apart</td></tr>
 <tr><td>Panel buttons</td><td><code>.k-ctl</code></td><td>At the head of a panel while the pointer is over it (<code>.k-pane</code>): its settings, into a window of its own, down to its head, as large as the window, away</td><td>Ours: five of 18 with icons of 12</td></tr>
-<tr><td>Padlock, held place</td><td><code>.k-lock</code>, <code>.k-held</code></td><td>In the head of a panel that follows the cursor: shut, the panel keeps the cells it showed; and the frame of those cells in the viewport</td><td>Ours: a panel button before the five, warm when shut; a warm hairline</td></tr>
+<tr><td>Padlock, held place, snowflake</td><td><code>.k-lock</code>, <code>.k-held</code></td><td>In the head of a panel that follows the cursor: shut, the panel keeps the cells it showed; the frame of those cells in the viewport; and the mark of a panel held still while the universe runs on</td><td>Ours: a panel button before the five, warm when shut; a warm hairline; the snowflake a warm button beside it</td></tr>
 <tr><td>Keyboard, keycap</td><td><code>.k-kb</code>, <code>.k-kc</code></td><td>The keys panel while Alt is held, and the specification's cheat sheet: every key on its place, what it does written on it</td><td>Ours: the keyboard on the desk, a plate a key, two corners cut</td></tr>
 <tr><td>Chain, snap line</td><td><code>.k-link</code>, <code>.k-snap</code></td><td>On the seam of two snapped panels, the chain that links them; while a panel is dragged, the line its edge will meet</td><td>Ours: the chain a panel button; the line one pixel, lit</td></tr>
 <tr><td>Tree, grip</td><td><code>.k-tree</code>, <code>.k-grip</code></td><td>The drawer of patterns: folders and files, a row a thing; the grip at its edge puts the drawer away</td><td>Ours: rows of 24, 14 in a level</td></tr>

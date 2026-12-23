@@ -37,6 +37,7 @@ pub struct Job<T> {
   pub progress: Progress,
   pub what: String,
   result: Option<T>,
+  lost: bool,
 }
 
 impl<T: Send + 'static> Job<T> {
@@ -51,15 +52,24 @@ impl<T: Send + 'static> Job<T> {
         let _ = tx.send(f(&p));
       })
       .expect("a thread for work in flight");
-    Job { rx, progress, what, result: None }
+    Job { rx, progress, what, result: None, lost: false }
   }
 
   /// The result, once there is one (taken: a second call gives `None`).
   pub fn poll(&mut self) -> Option<T> {
     if self.result.is_none() {
-      self.result = self.rx.try_recv().ok();
+      match self.rx.try_recv() {
+        Ok(v) => self.result = Some(v),
+        Err(e) => self.lost = e == mpsc::TryRecvError::Disconnected,
+      }
     }
     self.result.take()
+  }
+
+  /// Whether the job ended with no result, or with the one already taken ([`Job::poll`]): none
+  /// will come.
+  pub fn lost(&self) -> bool {
+    self.lost
   }
 
   /// Wait for the result.
@@ -87,6 +97,12 @@ impl Stamp {
   pub fn elapsed(&self) -> std::time::Duration {
     self.0.elapsed()
   }
+}
+
+/// Let the thread be for a while (a test that waits for a job).
+#[cfg(test)]
+pub fn rest(d: std::time::Duration) {
+  std::thread::sleep(d);
 }
 
 /// `f` over `0..h` in up to `n` parts of rows, each part on a thread of its own, the results in

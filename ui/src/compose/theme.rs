@@ -114,20 +114,22 @@ pub fn strength(name: &str) -> f32 {
   tokens().get(name).and_then(|s| s.trim().trim_end_matches('%').parse::<f32>().ok()).map_or(0.1, |p| p / 100.0)
 }
 
+/// A level of sRGB (0 to 1) as linear light, and back.
+pub fn to_linear(x: f32) -> f32 {
+  if x <= 0.04045 {
+    x / 12.92
+  } else {
+    ((x + 0.055) / 1.055).powf(2.4)
+  }
+}
+pub fn from_linear(x: f32) -> f32 {
+  (if x <= 0.0031308 { x * 12.92 } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 }).clamp(0.0, 1.0)
+}
+
 /// `color-mix(in srgb-linear, c k*100%, #000)`: `c` toward black in linear light.
 pub fn dim_linear(c: Color32, k: f32) -> Color32 {
-  let lin = |u: u8| {
-    let x = u as f32 / 255.0;
-    if x <= 0.04045 {
-      x / 12.92
-    } else {
-      ((x + 0.055) / 1.055).powf(2.4)
-    }
-  };
-  let enc = |x: f32| {
-    let y = if x <= 0.0031308 { x * 12.92 } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 };
-    (y.clamp(0.0, 1.0) * 255.0).round() as u8
-  };
+  let lin = |u: u8| to_linear(u as f32 / 255.0);
+  let enc = |x: f32| (from_linear(x) * 255.0).round() as u8;
   Color32::from_rgb(enc(lin(c.r()) * k), enc(lin(c.g()) * k), enc(lin(c.b()) * k))
 }
 

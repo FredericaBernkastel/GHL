@@ -4,12 +4,12 @@
 //! and at the minor values (`.v-minor`, dotted), the axes' own lines (`.v-axis`) and their labels
 //! (`.k-tag`). The marks are the caller's, in the plot's scales ([`Plot::x`], [`Plot::y`]).
 //!
-//! The grid lies under the chart's vector marks ([`Pen::fill_under`]), as a drawing's grid lies
+//! The grid lies under the chart's vector marks ([`Brush::fill_under`]), as a drawing's grid lies
 //! under its lines; the axes' lines and words over them.
 
-use egui::epaint::{pos2, Color32, PathShape, Shape, Stroke};
+use egui::epaint::{pos2, Color32};
 
-use super::{rgba, Pen, CAP, CAP_LINE};
+use super::{rgba, Brush, Pen, Plain, CAP, CAP_LINE};
 use crate::compose::{chrome::FaceId, theme::Ink};
 
 /// How a tick's value is written.
@@ -100,6 +100,38 @@ impl Axis {
   }
 }
 
+/// An axis of the generations from `first` to `last`, by how far each is from the first: a number of
+/// 64 bits is not told from the next one as a chart's coordinate. Its ticks are at round generations,
+/// at least `wide` points apart along its `len`.
+pub fn generations(first: u64, last: u64, wide: f32, len: f32) -> Axis {
+  let span = last.saturating_sub(first).max(1);
+  let apart = wide.max(1.0) as f64 * span as f64 / len.max(1.0) as f64;
+  let mut step = 1u64;
+  // 1, 2, 5 and ten times those
+  'steps: loop {
+    for m in [1, 2, 5] {
+      let s = step.saturating_mul(m);
+      if s as f64 >= apart || s == u64::MAX {
+        step = s;
+        break 'steps;
+      }
+    }
+    step = step.saturating_mul(10);
+  }
+  let (mut ticks, mut words) = (Vec::new(), Vec::new());
+  let mut at = first.div_ceil(step).checked_mul(step);
+  while let Some(g) = at.filter(|&g| g - first <= span && g <= last.max(first)) {
+    ticks.push((g - first) as f64);
+    words.push(crate::app::values::group(g));
+    at = g.checked_add(step);
+  }
+  if ticks.is_empty() {
+    ticks.push(0.0);
+    words.push(crate::app::values::group(first));
+  }
+  Axis::linear(0.0, span as f64, ticks).fmt(Fmt::Words(words))
+}
+
 /// The ticks of a logarithmic axis from `lo` to `hi`: the powers of ten, and between them 2 to 9
 /// (`V.decades`).
 pub fn decades(lo: f64, hi: f64) -> (Vec<f64>, Vec<f64>) {
@@ -159,6 +191,10 @@ impl Plot {
   pub fn y(&self, v: f64) -> f32 {
     self.y0 + self.t + self.ph - (self.ya.at(v) as f32) * self.ph
   }
+  /// Where its marks lie.
+  pub fn frame(&self) -> egui::Rect {
+    egui::Rect::from_min_max(pos2(self.left(), self.top()), pos2(self.right(), self.bottom()))
+  }
   /// The plot's left, right, top and bottom, in points.
   pub fn left(&self) -> f32 {
     self.x0 + self.l
@@ -177,27 +213,33 @@ impl Plot {
   /// vector marks, their lines and their words over them, as a drawing layers its grid, its marks
   /// and its axes.
   pub fn axes(&self, pen: &mut Pen) {
+    pen.plain(Plain::Axis, |ink| self.axes_drawn(ink));
+  }
+  fn axes_drawn(&self, pen: &mut Brush) {
     let (l, t, pw, ph) = (self.left(), self.top(), self.pw, self.ph);
     // the minor values: dotted (1 on, 3 off), the chrome at .16
     let mut minor = rgba(Ink::chrome());
     minor[3] *= 0.16;
     for &v in &self.xa.minor {
-      vline(pen, self.x(v), t, t + ph, Some((1.0, 3.0)), minor, true);
+      pen.vline(self.x(v), t, t + ph, Some((1.0, 3.0)), minor, true);
     }
     for &v in &self.ya.minor {
-      hline(pen, l, l + pw, self.y(v), Some((1.0, 3.0)), minor, true);
+      pen.hline(l, l + pw, self.y(v), Some((1.0, 3.0)), minor, true);
     }
     // the grid at the ticks: dashed (2 on, 4 off), the chrome at .28; on whole pixels
     let mut grid = rgba(Ink::chrome());
     grid[3] *= 0.28;
     let mut axis = rgba(Ink::chrome());
     axis[3] *= 0.8;
+    // (each tick's words: where the ticks stand closer than their words, those of every second, every
+    // third …, from the first)
+    let mut words = Vec::new();
     for (k, &v) in self.xa.ticks.iter().enumerate() {
       let x = self.x(v).round() + 0.5;
       if self.xa.grid {
-        vline(pen, x, t, t + ph, Some((2.0, 4.0)), grid, true);
+        pen.vline(x, t, t + ph, Some((2.0, 4.0)), grid, true);
       }
-      vline(pen, x, t + ph, t + ph + 4.0, None, axis, false);
+      pen.vline(x, t + ph, t + ph + 4.0, None, axis, false);
       let anchor = if v == self.xa.max && !self.xa.open {
         Anchor::End
       } else if v == self.xa.min {
@@ -205,19 +247,25 @@ impl Plot {
       } else {
         Anchor::Middle
       };
-      text(pen, &self.xa.fmt.words(k, v), x, t + ph + 15.0, anchor, Ink::ink2());
+      words.push((self.xa.fmt.words(k, v), x, anchor));
     }
+    texts(pen, &words, t + ph + 15.0, Ink::ink2());
+    let mut words = Vec::new();
     for (k, &v) in self.ya.ticks.iter().enumerate() {
       let y = self.y(v).round() + 0.5;
       if self.ya.grid {
-        hline(pen, l, l + pw, y, Some((2.0, 4.0)), grid, true);
+        pen.hline(l, l + pw, y, Some((2.0, 4.0)), grid, true);
       }
-      hline(pen, l - 4.0, l, y, None, axis, false);
-      text(pen, &self.ya.fmt.words(k, v), l - 7.0, y + 3.5, Anchor::End, Ink::ink2());
+      pen.hline(l - 4.0, l, y, None, axis, false);
+      words.push((self.ya.fmt.words(k, v), y));
+    }
+    let each = apart(&words.iter().map(|q| if q.0.is_empty() { None } else { Some((-q.1, 8.0 - q.1)) }).collect::<Vec<_>>(), 0.0);
+    for (s, y) in words.iter().step_by(each) {
+      text(pen, s, l - 7.0, y + 3.5, Anchor::End, Ink::ink2());
     }
     // the axes' own lines: along the bottom, half a pixel under it, and up the left
-    hline(pen, l, l + pw, t + ph + 0.5, None, axis, false);
-    vline(pen, l - 0.5, t, t + ph, None, axis, false);
+    pen.hline(l, l + pw, t + ph + 0.5, None, axis, false);
+    pen.vline(l - 0.5, t, t + ph, None, axis, false);
     if let Some(lab) = &self.xa.label {
       tag(pen, lab, l + pw, self.y0 + self.h - 1.0, Anchor::End);
     }
@@ -227,50 +275,38 @@ impl Plot {
   }
 }
 
-/// A line of one pixel across, its middle at `y`, from `x0` to `x1` (as SVG strokes a path of
-/// width 1): dashed from `x0` where `dash` (on, off) is given; under the vector marks or over them.
-pub fn hline(pen: &mut Pen, x0: f32, x1: f32, y: f32, dash: Option<(f32, f32)>, c: [f32; 4], under: bool) {
-  let (on, off) = dash.unwrap_or((x1 - x0, 0.0));
-  let mut s = x0;
-  while s < x1 {
-    let e = (s + on).min(x1);
-    if under {
-      pen.fill_under(s, y - 0.5, e - s, 1.0, c, 1.0);
-    } else {
-      pen.fill(s, y - 0.5, e - s, 1.0, c, 1.0);
-    }
-    if off <= 0.0 {
-      break;
-    }
-    s += on + off;
+/// The words along an axis, each at its tick: where the ticks stand closer than their words are wide, those of
+/// every second, every third …, from the first.
+pub fn texts<S: AsRef<str>>(pen: &mut Pen, words: &[(S, f32, Anchor)], base: f32, color: Color32) {
+  let of: Vec<Option<(f32, f32)>> = words
+    .iter()
+    .map(|(s, x, anchor)| {
+      let w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, s.as_ref());
+      let from = match anchor {
+        Anchor::Start => *x,
+        Anchor::Middle => x - w / 2.0,
+        Anchor::End => x - w,
+      };
+      (!s.as_ref().is_empty()).then_some((from, from + w))
+    })
+    .collect();
+  for (s, x, anchor) in words.iter().step_by(apart(&of, 2.0)) {
+    text(pen, s.as_ref(), *x, base, *anchor, color);
   }
 }
 
-/// A line of one pixel down, its middle at `x`, from `y0` to `y1` ([`hline`]).
-pub fn vline(pen: &mut Pen, x: f32, y0: f32, y1: f32, dash: Option<(f32, f32)>, c: [f32; 4], under: bool) {
-  let (on, off) = dash.unwrap_or((y1 - y0, 0.0));
-  let mut s = y0;
-  while s < y1 {
-    let e = (s + on).min(y1);
-    if under {
-      pen.fill_under(x - 0.5, s, 1.0, e - s, c, 1.0);
-    } else {
-      pen.fill(x - 0.5, s, 1.0, e - s, c, 1.0);
-    }
-    if off <= 0.0 {
-      break;
-    }
-    s += on + off;
-  }
-}
-
-/// A polyline through points, `width` points thick, as a vector mark lit at `light`.
-pub fn polyline(shapes: &mut Vec<Shape>, styles: &mut Vec<super::net::Style>, pts: Vec<egui::Pos2>, width: f32, c: [f32; 4], light: f32) {
-  if pts.len() < 2 {
-    return;
-  }
-  shapes.push(Shape::Path(PathShape::line(pts, Stroke::new(width, Color32::WHITE))));
-  styles.push((c, light));
+/// Of things in a row, each from one place to another (none: nothing there), how many to go on by for
+/// those left to stand `gap` apart: 1 where all of them do.
+fn apart(of: &[Option<(f32, f32)>], gap: f32) -> usize {
+  let clear = |k: usize| {
+    let mut end = f32::NEG_INFINITY;
+    of.iter().step_by(k).flatten().all(|&(a, b)| {
+      let free = a >= end + gap;
+      end = end.max(b);
+      free
+    })
+  };
+  (1..of.len()).find(|&k| clear(k)).unwrap_or(of.len().max(1))
 }
 
 /// A series against a plot's axes as the lowest and the highest value of every pixel column it
@@ -336,6 +372,27 @@ mod tests {
   use super::*;
 
   #[test]
+  fn an_axis_of_generations_has_round_ticks_wherever_the_run_stands() {
+    let of = |a: u64, b: u64, wide: f32| {
+      let x = generations(a, b, wide, 300.0);
+      let words = (0..x.ticks.len()).map(|k| x.fmt.words(k, x.ticks[k])).collect::<Vec<_>>();
+      (x.min, x.max, x.ticks, words)
+    };
+    assert_eq!(of(0, 20, 30.0), (0.0, 20.0, vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0], ["0", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20"].map(String::from).to_vec()));
+    // (a first generation that is no round one: the ticks are those after it)
+    assert_eq!(of(2047, 2067, 60.0), (0.0, 20.0, vec![3.0, 8.0, 13.0, 18.0], ["2,050", "2,055", "2,060", "2,065"].map(String::from).to_vec()));
+    // where a 64-bit count is not told from the next as a coordinate, and at the end of the count
+    let far = 1u64 << 61;
+    let (_, max, ticks, words) = of(far, far + 20, 150.0);
+    assert_eq!((max, ticks, words), (20.0, vec![8.0, 18.0], vec!["2,305,843,009,213,693,960".to_string(), "2,305,843,009,213,693,970".into()]));
+    assert_eq!(of(u64::MAX - 3, u64::MAX, 150.0).2.len(), 2);
+    assert_eq!(of(0, u64::MAX, 150.0).2.len(), 2);
+    // one generation alone, and one between two round ones
+    assert_eq!(of(7, 7, 60.0), (0.0, 1.0, vec![0.0], vec!["7".into()]));
+    assert_eq!(of(101, 109, 300.0).3, ["101"]);
+  }
+
+  #[test]
   fn decades_are_the_powers_of_ten_and_the_values_between() {
     let (major, minor) = decades(1.0, 1e5);
     assert_eq!(major, vec![1.0, 10.0, 100.0, 1000.0, 1e4, 1e5]);
@@ -347,6 +404,12 @@ mod tests {
 
   #[test]
   fn a_plots_scales_run_from_its_corner() {
+    // words that would lie on one another: every second, every third …, whatever has none between
+    assert_eq!(apart(&[Some((0.0, 10.0)), Some((12.0, 22.0)), Some((24.0, 34.0))], 2.0), 1);
+    assert_eq!(apart(&[Some((0.0, 10.0)), Some((9.0, 19.0)), Some((18.0, 28.0)), Some((27.0, 37.0))], 2.0), 2);
+    assert_eq!(apart(&[Some((0.0, 10.0)), None, Some((12.0, 22.0))], 2.0), 1);
+    assert_eq!(apart(&[Some((0.0, 90.0)), Some((10.0, 100.0))], 2.0), 2);
+    assert_eq!(apart(&[], 2.0), 1);
     let p = Plot::new(10.0, 20.0, 200.0, 100.0, 38.0, 10.0, 16.0, 30.0, Axis::decades(1.0, 1e5, false), Axis::decades(1.0, 1e4, false));
     assert_eq!(p.x(1.0), 48.0);
     assert_eq!(p.x(1e5), 200.0);

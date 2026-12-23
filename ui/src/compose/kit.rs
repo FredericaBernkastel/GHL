@@ -20,12 +20,32 @@ pub const BAR: f32 = 4.0;
 /// the universe blurred (`gpu::BackdropCallback`): what lies behind a panel is a haze its words
 /// read on.
 pub fn float_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar_right: bool) {
+  plate(p, r, cut_tl, cut_br, if bar_right { Bar::Right } else { Bar::None });
+}
+
+/// The bar at a plate's edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+  None,
+  /// of the second chrome, down its right edge (`.k-bar-r`)
+  Right,
+  /// of the warm colour, down its left (`.k-bar-l.k-bar-hot`): the instrument in use
+  LeftHot,
+}
+
+/// [`float_plate`] with the bar asked for.
+pub fn plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar: Bar) {
   let (tl, br) = (if cut_tl { CUT } else { 0.0 }, if cut_br { CUT } else { 0.0 });
   let poly =
     vec![pos2(r.min.x + tl, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, r.max.y - br), pos2(r.max.x - br, r.max.y), pos2(r.min.x, r.max.y), pos2(r.min.x, r.min.y + tl)];
-  p.add(egui_wgpu::Callback::new_paint_callback(r, super::gpu::BackdropCallback { poly: poly.clone() }));
+  p.add(egui_wgpu::Callback::new_paint_callback(r, super::gpu::BackdropCallback { poly: poly.clone(), alpha: p.opacity() }));
   p.add(Shape::convex_polygon(poly, plate_fill(), Stroke::NONE));
-  if bar_right {
+  if bar == Bar::LeftHot {
+    // the bar follows the cut: its upper end is the corner's slope
+    let x1 = r.min.x + BAR;
+    p.add(Shape::convex_polygon(vec![pos2(r.min.x, r.min.y + tl), pos2(x1, r.min.y + (tl - BAR).max(0.0)), pos2(x1, r.max.y), pos2(r.min.x, r.max.y)], Ink::hot(), Stroke::NONE));
+  }
+  if bar == Bar::Right {
     // the bar follows the cut: its lower end is the corner's slope
     let x0 = r.max.x - BAR;
     let bottom = |x: f32| if br > 0.0 { r.max.y - (x - (r.max.x - br)).max(0.0) } else { r.max.y };

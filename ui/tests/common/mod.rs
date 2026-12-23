@@ -2,8 +2,10 @@
 //! for, and the cells of a frame against the universe's own.
 #![allow(dead_code, reason = "each test file uses a part of these helpers")]
 
+mod fell;
 pub mod e2e;
 pub mod gpu;
+pub mod vis;
 
 use std::{
   path::PathBuf,
@@ -20,6 +22,7 @@ use ghl_ui::{
   app::{App, AppConfig, Command},
   keys::{Key, Mods, Press},
   settings::Settings,
+  vis::VisId,
 };
 
 /// An app at 1920 × 1080 points, a point a pixel, on the host's engines, with Hutton32b's 8-bit
@@ -69,7 +72,19 @@ pub fn apart(size: egui::Vec2) -> Settings {
 
 /// The settings as shipped, with nothing a person kept.
 pub fn settings() -> Settings {
+  no_layers();
   Settings::default()
+}
+
+/// The Vulkan layers other programs put into every process (RivaTuner's overlay, OBS's capture) left
+/// out of this one: they fall over devices made and let go on several threads at once, as a test
+/// program makes them and the program does not. Before the first device.
+pub fn no_layers() {
+  static ONCE: std::sync::Once = std::sync::Once::new();
+  ONCE.call_once(|| {
+    std::env::set_var("VK_LOADER_LAYERS_DISABLE", "~implicit~");
+    fell::say();
+  });
 }
 
 /// The settings as shipped with the universe's ground switched to pure black: for a test that
@@ -184,4 +199,147 @@ pub fn run_for(app: &mut App, secs: f64) {
 
 pub fn vec(w: f32, h: f32) -> egui::Vec2 {
   vec2(w, h)
+}
+
+/// The run held on `k`, once the session says so. (Plain cells are refused while a race tries them:
+/// their tiles are out in its trial. Held on the recursion before, nothing is raced.)
+#[allow(dead_code)]
+pub fn hold(a: &mut App, k: ghl::EngineKind) {
+  a.session.hold(Some(k));
+  let held = wait(a, Duration::from_secs(20), |a, _| a.session.status().held == Some(k));
+  assert!(held.is_some(), "held on {}: {:?}", k.name(), a.session.status().hold_refused);
+}
+
+/// The run of squares.rle up to generation 20,480 as a picture's chart of it has it: a point a
+/// generation over the last [`SQUARES_LOG`], each generation stepped by plain cells alone on a
+/// universe of the test's own, their counts exact and their time 25 µs a generation. (A session
+/// races its engines, and which of them ran a generation, and so the counts of its log, turn on
+/// the machine's load: a chart of the session's own log was not the same twice.)
+#[allow(dead_code)]
+pub fn squares_log() -> Vec<ghl_ui::app::vis_eng::RunPoint> {
+  use std::sync::OnceLock;
+  static LOG: OnceLock<Vec<ghl_ui::app::vis_eng::RunPoint>> = OnceLock::new();
+  LOG
+    .get_or_init(|| {
+      let loaded = ghl::Pattern::load(&hutton32("misc/squares.rle")).expect("squares.rle");
+      let rule = ghl::Rule::named(&loaded.rule).expect("its rule");
+      let mut u = ghl::Universe::new(rule, ghl::Config::cpu()).expect("a universe");
+      u.load(&loaded.pattern, (0, 0)).expect("loaded");
+      u.hold(Some(ghl::EngineKind::Host)).expect("held on the recursion");
+      u.step(20480 - SQUARES_LOG);
+      u.hold(Some(ghl::EngineKind::HostCells)).expect("held on plain cells");
+      let base = u.work();
+      let mut v = Vec::new();
+      for k in 0..=SQUARES_LOG {
+        if k > 0 {
+          u.step(1);
+        }
+        v.push(ghl_ui::app::vis_eng::RunPoint {
+          generation: 20480 - SQUARES_LOG + k,
+          work: u.work().since(&base),
+          holder: ghl::EngineKind::HostCells,
+          plain: (k > 0).then(|| ghl::EngineTime { generations: k, cell_updates: k as f64 * 650.0 * 423.0, wall: Duration::from_micros(25 * k) }),
+          grid: None,
+          ran: 25e-6 * k as f64,
+          at: k as f64 / 60.0,
+        });
+      }
+      v
+    })
+    .clone()
+}
+
+/// The generations of [`squares_log`].
+#[allow(dead_code)]
+pub const SQUARES_LOG: u64 = 300;
+
+/// The probe's readings of the cell under the cursor taken, where its panel is there: a picture made
+/// before has their labels without their numbers.
+#[allow(dead_code)]
+pub fn probed(a: &mut App) {
+  use ghl_ui::layout::PanelId;
+  if !a.layout.panel(PanelId::Probe).is_some_and(|p| p.seen()) || a.cursor.is_none() {
+    return;
+  }
+  wait(a, Duration::from_secs(10), |a, f| a.probe.job.is_none() && a.probe.asked.is_some_and(|(_, at, g)| at == a.cursor && g == f.generation)).expect("the probe's readings");
+}
+
+/// What the visuals show of time held for a picture: what each fetch took (its foot says it),
+/// when its data came (a cell that changed has fallen back), and plain cells' own time in the
+/// run's log, 20 µs a generation.
+#[allow(dead_code)]
+pub fn pin_fetches(a: &mut App) {
+  a.visuals.pin = Some(20e-6);
+  for p in &mut a.visuals.run.points {
+    let g = p.generation;
+    p.plain = p.plain.map(|t| ghl::EngineTime { generations: g, cell_updates: t.cell_updates, wall: Duration::from_micros(20 * g) });
+  }
+  a.visuals.run_shared = None;
+  for g in a.visuals.got.values_mut() {
+    g.took = 20e-6;
+    g.at = -1e9;
+  }
+}
+
+/// The app's log of the run held as [`squares_log`], with the visuals' measured times pinned
+/// ([`pin_fetches`]): for a picture that charts the squares' run.
+#[allow(dead_code)]
+pub fn pin_squares_run(a: &mut App) {
+  pin_fetches(a);
+  let begun = a.visuals.run.begun;
+  a.visuals.run = ghl_ui::app::vis_eng::RunLog { points: squares_log(), begun };
+  a.visuals.run_shared = None;
+  // what a visual keeps beside its data was made with the session's log
+  let run = std::sync::Arc::new(a.visuals.run.clone());
+  for g in a.visuals.got.values_mut() {
+    if let Some(k) = g.derived.as_ref().and_then(|d| d.downcast_ref::<ghl_ui::app::vis_eng::CellsKept>()) {
+      g.derived = Some(std::sync::Arc::new(ghl_ui::app::vis_eng::CellsKept { run: run.clone(), sel: k.sel.clone(), locator_at: k.locator_at }));
+    }
+  }
+}
+
+/// The app's clock moved on by `secs` in steps of `step`, faster than the real time the universe
+/// plays in. A step waits until the universe has moved on a generation, the box the app asked for at
+/// that step has come back, and the visuals have what they would have by then: data each that is
+/// open, a word that lives those that follow one (where the last one died, another is picked a
+/// second later, by the wall's clock), the GPU's epoch those drawn over the cells. It is what a
+/// window's quarter of a second always holds (so no `step` is shorter than that while the universe
+/// plays). Without the wait, a busy machine (the other tests drawing, a recursion in flight that the
+/// box waits on) could let ten of the app's seconds pass with no box at all, and the saver would
+/// leave a glider as settled, or a visual as having nothing to show.
+pub fn run_clock(app: &mut App, secs: f64, step: f64) {
+  let t0 = app.now;
+  let mut t = t0;
+  while t < t0 + secs {
+    t += step;
+    let before = app.session.status().generation;
+    app.tick(t);
+    std::thread::sleep(Duration::from_millis(20));
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until {
+      let st = app.session.status();
+      let asked = app.bbox.is_some_and(|(_, at)| at >= t);
+      let turns: Vec<VisId> = app.saver.iter().flat_map(|s| s.show.turns.iter().map(|t| t.vis)).collect();
+      let of_word = |v: VisId| matches!(ghl_ui::app::visuals::Fetch::of(v), Some(ghl_ui::app::visuals::Fetch::Word));
+      let data = app.open_visuals().iter().all(|&v| app.shown_of(v).0.is_some()) && turns.iter().all(|&v| !(of_word(v) || v.over_cells()) || app.shows_something(v));
+      if !st.running || (st.generation != before && asked && data) {
+        break;
+      }
+      std::thread::sleep(Duration::from_millis(2));
+      app.tick(t);
+    }
+  }
+}
+
+/// Until the saver has opened its entry and set it going.
+pub fn applied(app: &mut App) {
+  for _ in 0..2000 {
+    let t = app.now + 0.01;
+    app.tick(t);
+    if app.saver.as_ref().is_some_and(|s| s.applied) {
+      return;
+    }
+    std::thread::sleep(Duration::from_millis(2));
+  }
+  panic!("the entry did not open");
 }

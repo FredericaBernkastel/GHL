@@ -200,7 +200,7 @@ function netDraw(env, key, o = {}) {
       }
     } };
 }
-const lit = names => el('div', 'v-keys', names.map((t, k) => el('span', 'v-key', [el('i', null, null, { style: `--sw:${k ? 'var(--c-hot)' : 'var(--k-chrome2)'};opacity:${[.55, .45, .65, .85, 1][k]}` }), t])));
+const lit = names => el('div', 'v-keys', names.map((t, k) => el('span', 'v-key', [el('i', null, null, { style: `--sw:${k ? 'var(--c-hot)' : 'var(--k-chrome2)'};opacity:${[.55, .45, .65, .85, 1][k]}` }), el('span', null, t)])));
 
 // ---- visrule.word: the network computes the 32 cells under the cursor --------------------------------------------------------------
 {
@@ -267,7 +267,7 @@ const lit = names => el('div', 'v-keys', names.map((t, k) => el('span', 'v-key',
 }
 function kindKeys(env) {
   const c = env.net.counts;
-  return el('div', 'v-keys', OP.slice(1).concat(OP[0]).map(op => el('span', 'v-key', [sv('svg', { width: 12, height: 12, viewBox: '-6 -6 12 12' }, sv('path', { class: 'k-c-node is-on', d: GATE[op](0, 0, 1.4) })), `${op} ${c[op]}`])));
+  return el('div', 'v-keys', OP.slice(1).concat(OP[0]).map(op => el('span', 'v-key', [sv('svg', { width: 12, height: 12, viewBox: '-6 -6 12 12' }, sv('path', { class: 'k-c-node is-on', d: GATE[op](0, 0, 1.4) })), el('span', null, `${op} ${c[op]}`)])));
 }
 
 // ---- visrule.rows: every signal's value for the 32 cells, a row a signal ---------------------------------------------------------
@@ -486,7 +486,7 @@ function kindKeys(env) {
         };
       },
       4(body, env) {
-        const w = wordCells(env, 31, 1), q = 14, on = V.css('--c-ink'), off = 'rgba(108,141,224,.22)', dim = 'rgba(108,141,224,.08)';
+        const w = wordCells(env, 31, 1), q = 14, on = V.css('--c-ink'), off = 'rgba(108,141,224,.22)', dim = 'rgba(108,141,224,.08)', side = V.css('--c-cool');
         const kv = V.kv(['The word', ['g', 'generation'], ['at', 'cells', `x ${env.word.x}–${env.word.x + 31}, y ${env.word.y}`], ['ones', 'bits at one, of 160'], 'What is fetched', ['words', 'words a plane', '9'],
           ['read', 'of them the network reads', '5'], ['bytes', 'bytes', '180']]);
         const t = V.table(['input', 'is', 'word', 'ones'], 'v-num');
@@ -501,7 +501,7 @@ function kindKeys(env) {
         const L = V.wide(body, [kv, el('div', null, [V.h('The 25 inputs of the network'), t], { style: 'display:grid;gap:8px' })],
           [row([rowNames(env, 1, 32), el('div', null, [w.now.c, cap('the word between the rows above and below, as cells')], { style: 'display:grid;gap:4px' })], null, { style: '--g:8px' }),
             el('div', null, [V.h('The same cells as the engine holds them: nine words a plane'), cap('the word in the middle, the words around it · dim: the corner words, which a rule of von Neumann\'s neighbourhood does not read'), stack], { style: 'display:grid;gap:12px;margin-top:8px' })],
-          [V.terms([TERMS.plane, TERMS.word, TERMS.neighbours, ['Input', 'A word the network reads: plane k of the cell (c), of the row above (n) and below (s), and of the cell\'s own row moved one cell east (e) and west (w).']])]);
+          [V.terms([TERMS.plane, TERMS.word, TERMS.neighbours, ['Input', 'A word the network reads: plane k of the cell (c), of the row above (n) and below (s), and of the cell\'s own row moved one cell east (e) and west (w). In the cooler colour: the bits that come in from the words beside it.']])]);
         return () => {
           w.set(); let ones = 0; const rowsT = [];
           for (let k = 0; k < 5; k++) {
@@ -509,7 +509,9 @@ function kindKeys(env) {
             x.clearRect(0, 0, c.width, c.height); c.lit.clearRect(0, 0, c.width, c.height);
             for (let dr = -1; dr <= 1; dr++) for (let dq = -1; dq <= 1; dq++) {
               const v = wd(env, k, dr, dq), corner = dr && dq, j = (dr + 1) * 3 + dq + 1, x0 = (dq + 1) * (32 * q + 14), y0 = (dr + 1) * (q + 3);
-              for (let i = 0; i < 32; i++) { x.fillStyle = v >>> i & 1 ? (corner ? 'rgba(220,235,242,.35)' : on) : corner ? dim : off; x.fillRect(x0 + i * q, y0, q - 1, q); }
+              // (the bit that comes into the word from the one beside it, as at the step before)
+              const comes = dr ? -1 : dq === -1 ? 31 : dq === 1 ? 0 : -1;
+              for (let i = 0; i < 32; i++) { x.fillStyle = v >>> i & 1 ? (corner ? 'rgba(220,235,242,.35)' : i === comes ? side : on) : corner ? dim : off; x.fillRect(x0 + i * q, y0, q - 1, q); }
               // the word in the middle lit; a bit that turned on, in any of the nine, flashes
               lightBits(c.lit, x0, y0, q, q - 1, q, j === 4 ? v : 0, pw[j] === pw[j] ? (v & ~pw[j]) >>> 0 : 0); pw[j] = v;
               hv.push(el('span', corner ? 'k-dim' : null, V.hex(v)));
@@ -763,6 +765,120 @@ function kindKeys(env) {
           sc.lit.clearRect(0, 0, HW, NS); sc.lit.fillStyle = V.LIT.peak;
           for (let s = 0; s < NS; s++) if (h[h.length - 1][2] >>> s & 1) sc.lit.fillRect(HW - 1, s, 1, 1);
           mt.set(h.map(q => q[1]), 12); V.txt(ml, `paths taken · generation ${N(h[0][0])} to ${N(env.g)} · the scale ends at 12 paths`);
+        };
+      },
+    },
+  });
+}
+
+// ---- visrule.transitions: the rule's table, a row a transition, and the rows the cells take ----------------------------------------
+/* The paper's figure 3 draws the table so (research/tools/fig_rule.py): a row a transition, and in each of its five columns a
+   mark for every state the cell there may have. Here a mark has its state's colour, the row the cursor's cell takes in this
+   generation is lit, and at the right a bar a row says how many of the cells in view take it. A row holds a cell where each of
+   the five has a state it lists; the first that does is the one taken, and a cell no row holds keeps its state. */
+{
+  const POS = ['the cell', 'north', 'east', 'south', 'west'], NS = 32, LET = 'CNESW';
+  /* the cursor's cell in the word: x 564. (The main window's drawing has it on x 545 of the same word, a crossing that no row
+     holds in any of these generations; this one takes six rows, a signal at a time.) */
+  const CI = 20;
+  const holds = (T, i, k) => { const r = T.rows[i]; for (let p = 0; p < 5; p++) if (!(r[p] >>> (k >>> 5 * p & 31) & 1)) return false;
+    for (const [a, b] of T.bound[i]) if ((k >>> 5 * a & 31) !== (k >>> 5 * b & 31)) return false; return true; };
+  const rowOf = (T, k) => { for (let i = 0; i < T.rows.length; i++) if (holds(T, i, k)) return i; return -1; };
+  const nextOf = (T, i, k) => i < 0 ? k & 31 : T.rows[i][5] >= 0 ? T.rows[i][5] : k >>> 5 * (-1 - T.rows[i][5]) & 31;
+  /* the row of every cell in view, once a generation: the neighbourhoods met are few, and each is looked up once */
+  const scan = env => {
+    const T = V.packs.t.j, m = env.met || (env.met = { k: new Int32Array(1 << 18).fill(-1), v: new Int16Array(1 << 18) });
+    if (env.rowsAt === env.g) return env.rs;
+    const c = env.sim.all(), W = env.FW, H = env.FH, n = new Float64Array(T.rows.length); let none = 0, kinds = 0;
+    const at = k => { let h = Math.imul(k, 0x9E3779B1) >>> 14; for (;;) { if (m.k[h] === k) return m.v[h]; if (m.k[h] < 0) { m.k[h] = k; return m.v[h] = rowOf(T, k); } h = h + 1 & 0x3FFFF; } };
+    const key = (x, y) => { const i = y * W + x; return c[i] | (y > 0 ? c[i - W] : 0) << 5 | (x < W - 1 ? c[i + 1] : 0) << 10 | (y < H - 1 ? c[i + W] : 0) << 15 | (x > 0 ? c[i - 1] : 0) << 20; };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = key(x, y), r = k ? at(k) : -1; if (r < 0) none++; else n[r]++; }
+    const word = []; for (let i = 0; i < 32; i++) word.push(at(key(env.word.q * 32 + i, env.word.r)));
+    const k = key(env.word.q * 32 + CI, env.word.r), row = at(k);
+    let big = 0; for (let i = 0; i < n.length; i++) { if (n[i]) kinds++; if (n[i] > n[big]) big = i; }
+    env.rowsAt = env.g;
+    return env.rs = { n, none, word, k, row, kinds, big, cells: [0, 1, 2, 3, 4].map(p => k >>> 5 * p & 31), next: nextOf(T, row, k), was: env.rs && env.rs.row };
+  };
+  const bits = v => V.pop(v);
+  const icon = size => { const c = el('canvas', 'v-px', null, { width: size, height: size, style: `width:${size}px;height:${size}px;background:#000;outline:1px solid ${GRID};flex:none` });
+    c.put = s => { const x = c.getContext('2d'); x.clearRect(0, 0, size, size); if (s) x.drawImage(V.icons[size], (s - 1) * size, 0, size, size, 0, 0, size, size); }; return c; };
+  /* o.sw: the width of a state, o.rh: the height of a row, o.gap: between the columns, o.nw: the new state's column, o.bars: the
+     room of the bars, o.tick: the room at the left for the rows the word's cells take */
+  const raster = (env, o) => {
+    const T = V.packs.t.j, R = T.rows.length, { sw, rh, gap, nw, tick } = o, cw = NS * sw, X = p => tick + p * (cw + gap), xn = X(5), xb = xn + nw + 12, W = xb + (o.bars || -12), H = R * rh;
+    const c = V.canvas(W, H, 'v-px', { light: true, fall: true }), g = c.ctx, base = el('canvas', null, null, { width: W, height: H }), b = base.getContext('2d');
+    const ink = s => s ? `rgb(${env.rgb[s]})` : V.css('--k-chrome2');
+    const line = (x, i, a, h = rh, y = i * rh) => { x.globalAlpha = a; const r = T.rows[i]; for (let p = 0; p < 5; p++) for (let s = 0; s < NS; s++) if (r[p] >>> s & 1) { x.fillStyle = ink(s); x.fillRect(X(p) + s * sw, y, sw, h); }
+      x.fillStyle = r[5] >= 0 ? ink(r[5]) : V.css('--c-ink'); if (r[5] >= 0) x.fillRect(xn, y, nw, h); else x.fillRect(xn + nw / 2 - 1, y, 2, h); x.globalAlpha = 1; };
+    for (let p = 0; p < 5; p++) { b.fillStyle = 'rgba(108,141,224,.07)'; b.fillRect(X(p), 0, cw, H); }
+    for (let i = 0; i < R; i++) line(b, i, .42, Math.max(1, rh - (rh > 2 ? 1 : 0)));
+    const top = Math.log10(1 + env.FW * env.FH), bar = n => n ? Math.max(1, Math.round(Math.log10(1 + n) / top * o.bars)) : 0;
+    c.X = X; c.xn = xn; c.xb = xb; c.cw = cw; c.H = H; c.bar = bar;
+    c.show = v => {
+      g.clearRect(0, 0, W, H); c.lit.clearRect(0, 0, W, H); g.drawImage(base, 0, 0);
+      g.fillStyle = V.css('--c-ink2'); for (const r of new Set(v.word)) if (r >= 0) g.fillRect(0, r * rh, tick - 6, Math.max(1, rh - 1));
+      if (o.bars) for (let i = 0; i < R; i++) { g.fillStyle = i === v.row ? '#fff' : V.css('--k-chrome'); g.fillRect(xb, i * rh, bar(v.n[i]), Math.max(1, rh - (rh > 2 ? 1 : 0))); }
+      if (v.row >= 0) { const y = v.row * rh, h = Math.max(2, rh); g.fillStyle = '#04070B'; g.fillRect(tick, y - 1, xn + nw - tick, h + 2); line(g, v.row, 1, h, y);
+        c.lit.fillStyle = v.was != null && v.was !== v.row ? V.LIT.flash : V.LIT.lit; c.lit.fillRect(0, y, xn + nw, h); g.fillStyle = V.css('--c-glow'); g.fillRect(0, y, tick - 3, h); }
+    };
+    return c;
+  };
+  const heads = (c, size) => el('div', 'k-cap', [...POS, 'gives'].map((t, p) => el('span', p ? 'k-dim' : null, t, { style: `position:absolute;${p < 5 ? `left:${c.X(p)}px` : c.xn + 24 > c.width ? 'right:0' : `left:${c.xn}px`};font-size:${size}px;white-space:nowrap` })), { style: `position:relative;height:14px;width:${c.width}px` });
+  /* a row as the file writes it: a state, or the letter of a variable, for each of the five, and the new state */
+  const written = (T, i) => i < 0 ? 'no row holds it: the cell keeps its state' : `${T.names[i].slice(0, 5).join(' ')}  gives ${T.names[i][5]}`;
+  const NOTE = 'a mark: a state the cell there may have, in its colour · lit: the row this cell takes';
+  const KEYS = [['var(--c-glow)', 'the row the cell under the cursor takes', 'line'], ['var(--c-ink2)', 'at the left: rows the other cells of its word take', 'line']];
+  V.def('visrule.transitions', {
+    packs: ['a', 't', 'icons'], fps: 12, env: () => V.envA(), cost: env => V.costA(env, 'cells'),
+    steps: {
+      1(body, env) {
+        const r = V.read(`the row this cell takes, of the table's ${V.packs.t.j.rows.length}`), I = POS.map(() => icon(15)), n = icon(15);
+        r.words.style.maxWidth = '92px'; r.num.style.minWidth = '1.6em';
+        const g = el('div', null, [I[1], I[4], I[0], I[2], I[3]].map((c, i) => { c.style.gridArea = ['1/2', '2/1', '2/2', '2/3', '3/2'][i]; return c; }), { style: 'display:grid;grid-template-columns:repeat(3,15px);margin-left:auto' });
+        body.append(row([r, g, el('span', 'k-cap k-dim', 'gives', { style: 'align-self:center' }), el('span', null, n, { style: 'align-self:center' })], 'v-end', { style: '--g:6px' }));
+        const said = [r.words.textContent, 'no row of the table holds this cell: it keeps its state'];
+        return () => { const v = scan(env); V.txt(r.num, v.row < 0 ? '–' : v.row + 1); V.txt(r.words, said[v.row < 0 ? 1 : 0]); I.forEach((c, p) => c.put(v.cells[p])); n.put(v.next); };
+      },
+      2(body, env) {
+        const T = V.packs.t.j, c = raster(env, { sw: 2, rh: 1, gap: 7, nw: 14, tick: 10 }), t = el('span', 'k-file'), k = el('b', 'v-num', '', { style: 'color:var(--c-ink);display:inline-block;min-width:4ch' });
+        body.append(col([el('div', null, [heads(c, 10), c], { style: 'display:grid;gap:2px' }), el('div', 'k-cap', ['row ', k, t]), cap(NOTE, 'k-dim')], null, { style: '--g:7px' }));
+        return () => { const v = scan(env); c.show(v); V.txt(k, v.row < 0 ? '–' : v.row + 1); V.txt(t, written(T, v.row)); };
+      },
+      3(body, env, s) {
+        const T = V.packs.t.j, c = raster(env, { sw: 3, rh: 1, gap: 10, nw: 18, tick: 12, bars: s.bw - 12 - 5 * 106 - 18 - 12 });
+        const I = [...POS, 'next'].map((_, p) => { const i = icon(15), a = el('b'), b = el('small', 'k-dim'); return { i, a, b, e: el('div', null, [row([i, a], null, { style: '--g:6px' }), b], { style: `position:absolute;left:${p < 5 ? c.X(p) : c.xn}px;width:${p < 5 ? c.cw : 90}px;display:grid;gap:3px;font-size:10px;line-height:12px` }) }; });
+        const k = el('b', 'v-num', '', { style: 'color:var(--c-ink);display:inline-block;min-width:4ch' }), t = el('span', 'k-file'), m = el('span', 'v-num');
+        body.append(col([el('div', null, [el('div', null, [heads(c, 10), el('span', 'k-cap k-dim', 'cells in view that take the row', { style: `position:absolute;right:0;top:0` })], { style: 'position:relative' }), c,
+          el('div', null, I.map(x => x.e), { style: 'position:relative;height:46px;margin-top:6px' })], { style: 'display:grid;gap:2px' }), el('div', 'k-cap', ['row ', k, t, ' · ', m]), V.keys(KEYS)], null, { style: '--g:8px' }));
+        return () => { const v = scan(env), r = v.row; c.show(v);
+          I.forEach((x, p) => { const st = p < 5 ? v.cells[p] : v.next; x.i.put(st); V.txt(x.a, `state ${st}`); V.txt(x.b, r < 0 ? '' : p === 5 ? (T.rows[r][5] < 0 ? 'the same state' : '') : bits(T.rows[r][p]) === 1 ? 'this state alone' : `${T.names[r][p]}: ${bits(T.rows[r][p])} states`); });
+          V.txt(k, r < 0 ? '–' : r + 1); V.txt(t, written(T, r)); V.txt(m, r < 0 ? `${N(v.none)} cells in view stay so` : `${N(v.n[r])} cells in view take it`); };
+      },
+      4(body, env) {
+        const T = V.packs.t.j, c = raster(env, { sw: 8, rh: 3, gap: 24, nw: 32, tick: 18, bars: 320 }), D = env.FW * env.FH;
+        const kv = V.kv(['The table', ['file', 'its file', T.file], ['rows', 'transitions', N(T.rows.length)], ['st', 'states', NS], ['nb', 'neighbourhood', 'von Neumann\'s, 5 cells'], ['sy', 'symmetries', T.sym],
+          'The cell under the cursor', ['g', 'generation'], ['at', 'cell', `x ${env.word.x + CI}, y ${env.word.y}`], ['row', 'the row it takes'], ['one', 'its states, C N E S W'], ['nx', 'its next state'],
+          'The cells in view', ['all', 'cells', N(D)], ['held', 'held by a row', ''], ['none', 'held by none: they stay'], ['kinds', 'rows taken'], ['big', 'the row most of them take']]);
+        const B = POS.map((_, p) => { const s = V.canvas(NS * 8, 8, 'v-px'), i = icon(31), a = el('b'), b = el('span', 'k-dim'); return { s, i, a, b, e: el('div', null, [s, row([i, el('div', null, [a, b], { style: 'display:grid;gap:2px' })], null, { style: '--g:10px' })], { style: `position:absolute;left:${c.X(p)}px;width:${NS * 8}px;display:grid;gap:10px;font-size:12px` }) }; });
+        const ni = icon(31), na = el('b'), nb = el('span', 'k-dim'), ne = el('div', null, [ni, na, nb], { style: `position:absolute;left:${c.xn}px;top:18px;display:grid;gap:4px;font-size:12px;white-space:nowrap` });
+        const t = V.table(['row', 'as the file writes it', 'cells'], '', 12);
+        const tk = [1, 10, 100, 1e3, 1e4, 1e5].map(q => el('span', 'k-dim', q < 1e4 ? N(q) : V.pow(10, Math.log10(q), false), { style: `position:absolute;left:${c.xb + c.bar(q)}px;transform:translateX(-50%)` }));
+        V.wide(body, [kv, el('div', null, [V.h('The rows most cells take'), t], { style: 'display:grid;gap:8px' })],
+          [el('div', null, [el('div', null, [heads(c, 12), el('span', 'k-cap k-dim', 'cells in view that take the row', { style: `position:absolute;left:${c.xb}px;top:-16px` }), el('div', 'k-cap', tk, { style: 'position:absolute;left:0;top:0' })], { style: 'position:relative;margin-top:16px' }), c,
+            el('div', null, [...B.map(x => x.e), ne], { style: 'position:relative;height:64px;margin-top:14px' })], { style: 'display:grid;gap:4px' }), V.keys(KEYS)],
+          [V.terms([['Transition', 'A row of the rule\'s table: the states that the cell and each of its neighbours may have, and the state the cell then takes. The first row that holds a neighbourhood is the one taken.'],
+            ['Variable', 'A letter that stands for several states. Written twice in a row, it is the same state in both places.'], TERMS.neighbours, TERMS.generation,
+            ['Where no row holds', 'The cell keeps its state. Most cells of most universes do: the table lists what changes and the cases that must be told from it.']])]);
+        return () => {
+          const v = scan(env), r = v.row; c.show(v);
+          B.forEach((x, p) => { const m = r < 0 ? 0 : T.rows[r][p], g = x.s.ctx; g.clearRect(0, 0, NS * 8, 8);
+            for (let s = 0; s < NS; s++) { g.globalAlpha = m >>> s & 1 ? 1 : .14; if (s) g.drawImage(V.icons[7], (s - 1) * 7, 0, 7, 7, s * 8, 0, 7, 7); else { g.fillStyle = V.css('--k-chrome2'); g.fillRect(0, 0, 7, 7); } } g.globalAlpha = 1;
+            g.strokeStyle = V.css('--c-glow'); g.strokeRect(v.cells[p] * 8 - .5, -.5 + 1, 8, 7);
+            x.i.put(v.cells[p]); V.txt(x.a, `state ${v.cells[p]}`); V.txt(x.b, r < 0 ? '' : bits(m) === 1 ? 'this state alone' : `${T.names[r][p]}: any of ${bits(m)} states`); });
+          ni.put(v.next); V.txt(na, `state ${v.next}`); V.txt(nb, v.next === v.cells[0] ? 'as it was' : 'it changes');
+          kv.put.g(N(env.g)); kv.put.row(r < 0 ? 'none' : r + 1); kv.put.one(v.cells.join(' ')); kv.put.nx(v.next); kv.put.none(N(v.none)); kv.put.held(N(D - v.none)); kv.put.kinds(v.kinds, `of ${T.rows.length}`); kv.put.big(v.big + 1, `${N(v.n[v.big])} cells`);
+          const top = Array.from(v.n, (q, i) => [q, i]).filter(q => q[0]).sort((a, b) => b[0] - a[0]).slice(0, 12);
+          t.fill(top.map(([q, i]) => ({ on: i === r, cells: [i + 1, V.td(written(T, i), 'k-file'), N(q)] })));
         };
       },
     },

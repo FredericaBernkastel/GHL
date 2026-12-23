@@ -67,7 +67,8 @@ impl App {
 
   /// Keys in the settings window: Up and Down through its settings, Page Up and Page Down
   /// through its sections, Left and Right a step of the focused value (a state, in a field of
-  /// states), Space or Enter its switch, its button, its state, or typing into its text.
+  /// states), Space or Enter its switch, its button, its state, or typing into its text; Delete puts
+  /// a changed one back as shipped.
   pub(super) fn settings_key(&mut self, p: Press) -> bool {
     let Some(w) = self.settings_window.clone() else { return false };
     if let Some(t) = &w.typing {
@@ -91,7 +92,7 @@ impl App {
     }
     let page = self.page(w.section);
     let n = page.len();
-    let sections = Section::ALL;
+    let sections = Section::all();
     let si = sections.iter().position(|s| *s == w.section).unwrap_or(0);
     let cur = page.get(w.focused).cloned();
     // a line of text takes no focus
@@ -149,9 +150,23 @@ impl App {
         }
         _ => {}
       },
+      Key::Delete if p.mods == crate::keys::Mods::NONE => {
+        self.setting_as_shipped();
+      }
       _ => return false,
     }
     self.chrome_dirty = true;
     true
+  }
+
+  /// The setting with the focus put back as shipped, where it is changed (`own.reset`).
+  pub(super) fn setting_as_shipped(&mut self) -> bool {
+    let Some(w) = self.settings_window.as_ref() else { return false };
+    let (section, i) = (w.section, w.focused);
+    let changed = self.page(section).get(i).is_some_and(|s| s.shipped.is_some());
+    if changed {
+      self.setting(SettingCmd::Set(section, i, Value::Shipped));
+    }
+    changed
   }
 }

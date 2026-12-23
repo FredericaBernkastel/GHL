@@ -110,6 +110,8 @@ pub struct Scene {
   pub drawer_rules: bool,
   pub drawer_sort: u8,
   pub drawer_ready: bool,
+  /// the Rules window, while it is on the board
+  pub rules: Option<Arc<super::rules_window::RulesScene>>,
   /// the panels whose buttons show
   pub buttons: Vec<PanelId>,
   pub chains: Vec<(PanelId, PanelId, Pos2, bool)>,
@@ -132,6 +134,8 @@ pub struct Scene {
   pub key_shown: Option<(String, f32)>,
   /// the screensaver's entry's name, fading
   pub saver_name: Option<(String, f32)>,
+  /// the screensaver's visuals (`vis.show`), from back to front, each with how much of it is drawn
+  pub show: Vec<(PanelId, f32)>,
   /// the test card's labels: where each is in points, and what it says
   pub card: Vec<(egui::Rect, String)>,
   /// the console: the overlays' lamps and legend
@@ -157,9 +161,29 @@ pub struct Scene {
   /// Selection drawn as the main window's drawing has it: its miniature and its rectangle in the
   /// universe, joined by two dashed lines
   pub sel_lead: Option<SelLead>,
+  /// the word the network computes, joined to its cells over the network the same way
+  pub word_lead: Option<WordLead>,
+  /// the padlocks of the panels drawn that have one, and the one in the pointer's hand (`vis.lock`)
+  pub padlocks: Vec<super::locks::Padlock>,
+  pub aim: Option<super::locks::Aim>,
+  /// the visuals held still (`vis.freeze`): each one's mark, in its head
+  pub stills: Vec<super::still::StillMark>,
+  /// the visuals drawn as the paper printed them (`vis.paper`): each one's mark, in its head
+  pub prints: Vec<super::vis_paper::PrintMark>,
+  /// the mark read of a visual, where one is (`vis.hover`)
+  pub reading: Option<ReadScene>,
   /// the engines as the Engines panel at its smallest has them (`viseng.holder`): a row a family,
   /// what it did
   pub engine_rows: Vec<super::vis_race::EngineRow>,
+}
+
+/// The mark read, as far as the chrome has a part in it: the visual's panel, what a reader of the
+/// screen says, and whether the mark stands for a thing a click picks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadScene {
+  pub panel: PanelId,
+  pub text: String,
+  pub picks: bool,
 }
 
 /// Selection as the main window's drawing has it (callout 9), in points: its miniature, and the
@@ -169,6 +193,17 @@ pub struct Scene {
 pub struct SelLead {
   pub picture: egui::Rect,
   pub on_screen: Option<egui::Rect>,
+  /// its panel is locked on the rectangle: it is framed as a held place is (`Dynamic::held`)
+  pub held: bool,
+}
+
+/// The word the network computes and its cells over the network, in points: the word where the
+/// universe shows it, and the row of its cells now. Two dashed lines in the warm colour join the ends
+/// of the one to the ends of the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WordLead {
+  pub word: egui::Rect,
+  pub row: egui::Rect,
 }
 
 /// The tile under the cursor as drawn (`probe.tile`): where it is, its 64 × 64 cells, their
@@ -268,12 +303,63 @@ pub struct Dynamic {
   pub cursor: Option<CursorMark>,
   /// the rulers along the window's top and left edges, where they are shown
   pub rulers: Option<Rulers>,
+  /// the places panels are locked on, and the one a padlock is held over
+  pub held: Vec<HeldMark>,
+  /// the cells framed for the visuals, and what points to those out of view
+  pub cells: Vec<CellMark>,
+  pub away: Vec<AwayMark>,
   /// the frame strip, where the frames' panel is shown
   pub strip: Option<Strip>,
   /// the colour of the state under the cursor, sRGB, for its swatch
   pub swatch: Option<[u8; 3]>,
   /// the dial's moving parts, where the dial is shown
   pub dial: Option<DialDraw>,
+}
+
+/// Cells framed in the viewport because a panel is locked on them (`vis.lock`), in device pixels:
+/// the first whole pixel across and down, and past the last.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeldMark {
+  pub x0: f32,
+  pub y0: f32,
+  pub x1: f32,
+  pub y1: f32,
+  /// a panel is locked on them (a padlock at their corner); else one held over them would be
+  pub shut: bool,
+}
+
+/// Whose a mark in the viewport is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkKind {
+  /// what is picked, in a visual or in the viewport
+  Picked,
+  /// what the mark of a visual that is read stands for
+  Read,
+  /// what the visuals follow
+  Followed,
+  /// the cell cursor (at an edge alone: in view it has its own marks)
+  Cursor,
+}
+
+/// Cells framed in the viewport for the visuals (`vis.cross`), in device pixels, as [`HeldMark`] has
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CellMark {
+  pub x0: f32,
+  pub y0: f32,
+  pub x1: f32,
+  pub y1: f32,
+  pub kind: MarkKind,
+}
+
+/// A mark at the edge of what is seen of the universe that points to something out of view: where it
+/// stands, in device pixels, which way it points (a length of 1), and what it points to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AwayMark {
+  pub at: [f32; 2],
+  pub dir: [f32; 2],
+  pub kind: MarkKind,
+  pub words: String,
 }
 
 /// The dial's scale (`probe.dial`): logarithmic from the slowest rung of the ladder, a generation
@@ -390,12 +476,26 @@ pub struct DialScene {
   pub asked_words: String,
   /// the speed asked, for the name of the scale its mark stands on (`probe.dial-set`)
   pub ask: Asked,
-  /// the figure as the scene was built ([`dial_figure`]), for the room it takes: its digits are all
-  /// as wide, so a figure of as many characters fits where it stood
-  pub figure: (String, Option<i32>),
-  /// the frames a second as the scene was built, for theirs
-  pub fps: String,
+  pub room: DialRoom,
   pub circuit: Circuit,
+}
+
+/// The room the dial's figures take: the signs of the rate had, those of its power of ten where it has one, and
+/// those of the frames a second. The figures are written at every frame (`Slot::DialRate` and the two beside it) in
+/// digits all as wide, so one of as many signs stands where the last one stood. The scene has none of them: a figure
+/// in it would have the chrome built again for every digit of a rate that never stands still.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DialRoom {
+  pub rate: usize,
+  pub power: Option<usize>,
+  pub fps: usize,
+}
+
+impl DialRoom {
+  pub fn of(rate: f64, fps: f64) -> DialRoom {
+    let (digits, power) = dial_figure(rate);
+    DialRoom { rate: digits.chars().count(), power: power.map(|e| e.to_string().chars().count()), fps: format!("{fps:.0}").chars().count() }
+  }
 }
 
 /// The dial's circuit as drawn (`probe.circuit`): each engine of the race, whether it is in it and
@@ -547,11 +647,24 @@ impl Dynamic {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ConsoleScene {
   pub lamps: Vec<LampScene>,
-  /// why the visuals' lamps cannot be lit yet, while they cannot ("comes with phase 4, Live visuals")
-  pub visuals_later: Option<String>,
-  /// each overlay shown: its colour, its name, the key line; the engine's line is `Slot::Legend`
-  pub legend: Vec<([u8; 3], String, String)>,
+  /// the visuals' lamps, by the item each stands for
+  pub visuals: Vec<VisLampScene>,
+  /// each overlay shown: its colour, its name, the key line; the engine's line is `Slot::Legend`;
+  /// and whose words the key is in (`vis.terms`)
+  pub legend: Vec<([u8; 3], String, String, crate::terms::Among)>,
   pub legend_on: bool,
+}
+
+/// A visual's lamp in the console (`vis.lamps`): lit while the visual is open, and disabled with
+/// why where it cannot be shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisLampScene {
+  pub item: &'static str,
+  pub vis: Option<crate::vis::VisId>,
+  /// what its click does, where it is no visual's: `visres.again`, a timing begun or stopped
+  pub act: Option<&'static str>,
+  pub on: bool,
+  pub disabled: Option<String>,
 }
 
 /// A lamp of the console.
@@ -766,6 +879,9 @@ impl App {
       "run.play" => self.session.status().running,
       "view.cursor" => self.cursor.is_some(),
       "view.follow" => self.follow.is_some(),
+      "vis.hold" => self.visuals.still.is_some(),
+      "vis.middle" => self.settings.board.in_middle().is_some(),
+      "vis.paper" => self.visual_meant().is_ok_and(|v| self.printed(v)),
       "frame.left" => self.layout.panel(PanelId::Drawer).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Min | Shown::Max)),
       "keys.hints" => self.hints.is_some(),
       "keys.pointer" => self.settings.pointer_off,
@@ -852,6 +968,7 @@ impl App {
       let where_ = match place {
         Place::Viewport => "the viewport",
         Place::Panel => "a panel",
+        Place::Visual => "a visual",
         Place::Text => "a text field",
         Place::Settings => "the settings window",
       };
@@ -891,7 +1008,7 @@ impl App {
       focused: w.focused,
       sub: w.sub,
       typing: w.typing.clone(),
-      sections: pages::Section::ALL.iter().map(|&p| (p, self.page(p))).collect(),
+      sections: pages::Section::all().into_iter().map(|p| (p, self.page(p))).collect(),
     });
     let card = if self.card {
       let f = self.layout.free;
@@ -921,6 +1038,7 @@ impl App {
       drawer_rules: self.settings.drawer.rules,
       drawer_sort: self.library.sort,
       drawer_ready: self.library_ready(),
+      rules: self.rules_scene(),
       buttons: PanelId::all().filter(|&p| self.buttons_shown(p)).collect(),
       chains: if self.settings.pointer_off { Vec::new() } else { self.chains() },
       seams: self.drag.as_ref().map(|d| d.seams.clone()).unwrap_or_default(),
@@ -934,11 +1052,12 @@ impl App {
       dragging: self.drag.as_ref().map(|g| g.panel),
       linking: self.linking,
       // a visual is opened from the console's lamps, not from the closed panels' (it is closed
-      // until it is first asked for)
-      closed: self.layout.panels.iter().filter(|b| b.shown == Shown::Closed && !matches!(b.id, PanelId::Vis(_))).map(|b| b.id).collect(),
+      // until it is first asked for), a window by its command
+      closed: self.layout.panels.iter().filter(|b| b.shown == Shown::Closed && !matches!(b.id, PanelId::Vis(_)) && !b.id.is_window()).map(|b| b.id).collect(),
       clean: self.clean,
       key_shown: self.key_shown.as_ref().map(|(k, t)| (k.clone(), (1.0 - (self.now - t) / saver::KEY_SHOWN).clamp(0.0, 1.0) as f32)),
       saver_name: self.saver_name(),
+      show: self.show_drawn(),
       card,
       console: self.console_scene(),
       instruments: self.instruments().into_iter().map(|(k, _)| k).collect(),
@@ -960,8 +1079,14 @@ impl App {
         cursor: self.under_cursor.map(|c| c.0),
         strips: t.strips,
       }),
-      dial: self.layout.panel(PanelId::Dial).filter(|b| matches!(b.shown, Shown::Open | Shown::Max)).map(|_| self.dial_scene()),
+      dial: self.layout.there().iter().any(|b| b.id == PanelId::Dial && matches!(b.shown, Shown::Open | Shown::Max)).then(|| self.dial_scene()),
       sel_lead: self.sel_lead(),
+      word_lead: self.word_lead(),
+      padlocks: self.padlocks(),
+      aim: self.aim,
+      stills: self.stills(),
+      prints: self.print_marks(),
+      reading: self.marks.read.as_ref().map(|r| ReadScene { panel: PanelId::Vis(r.vis), text: r.mark.reading.text(), picks: r.mark.thing.is_some() }),
       engine_rows: self.visuals.engine_rows.clone(),
     }
   }
@@ -976,15 +1101,13 @@ impl App {
       Asked::Max => (Some(1.0), "asked: max".to_string()),
       Asked::Stride(k) => (None, format!("asked: 2^{k} a frame")),
     };
-    let fs = self.frame_stats();
     DialScene {
       engine: engine.name().to_string(),
       engine_colour: engine_colour(engine),
       asked,
       asked_words,
       ask: self.asked,
-      figure: dial_figure(st.rate),
-      fps: format!("{:.0}", fs.shown_rate),
+      room: DialRoom::of(st.rate, self.probe.log.shown_rate(self.now)),
       circuit: self.dial_circuit(&st),
     }
   }
@@ -1024,8 +1147,24 @@ impl App {
     }
     let frame = self.session.frame();
     let legend =
-      self.overlays.list.iter().map(|o| (o.ov.colour(), super::overlays::ov_name(self, o.ov), self.legend(o.ov, &frame).into_iter().next().unwrap_or_default())).collect();
-    ConsoleScene { lamps, visuals_later: Self::later("vis.find").map(|w| format!("comes with {w}")), legend, legend_on: self.settings.overlays.legend }
+      self.overlays.list.iter().map(|o| (o.ov.colour(), super::overlays::ov_name(self, o.ov), self.legend(o.ov, &frame).into_iter().next().unwrap_or_default(), o.ov.among())).collect();
+    let visuals = crate::compose::kit::hive()
+      .lamps
+      .iter()
+      .filter(|l| !l.action)
+      .map(|l| {
+        let vis = crate::vis::VisId::of_item(&l.key);
+        let act = (l.key == super::vis_results::AGAIN).then_some("vis.again");
+        let on = vis.is_some_and(|v| self.vis_on(v)) || act.is_some() && self.timing_as_benchmark();
+        let disabled = match vis {
+          Some(v) if !on => self.vis_disabled(v),
+          None if act.is_none() => Some("the program does not draw it yet".to_string()),
+          _ => None,
+        };
+        VisLampScene { item: &l.key, vis, act, on, disabled }
+      })
+      .collect();
+    ConsoleScene { lamps, visuals, legend, legend_on: self.settings.overlays.legend }
   }
 
   /// What the renderer writes at this frame: the readout's numbers from the frame it is drawn
@@ -1079,7 +1218,7 @@ impl App {
         turn,
       }
     });
-    let rulers = (!self.clean && !self.card).then(|| {
+    let rulers = (!self.clean && !self.card && self.layout.corner.is_none()).then(|| {
       let least = RULER_STEP * self.scale as f64;
       let ticks = |vertical: bool| {
         let (step, ticks) = self.view.ticks(if vertical { h } else { w }, vertical, least);
@@ -1088,8 +1227,8 @@ impl App {
       Rulers { top: ticks(false), left: ticks(true) }
     });
     let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
-    // the frame strip's numbers, worked out once for the panels that show them
-    let fs = if shown(PanelId::Engines) || shown(PanelId::Frames) || shown(PanelId::Dial) { self.frame_stats() } else { super::probe::FrameStats::default() };
+    // the frame strip's numbers, as last worked out for the panels that show them
+    let fs = self.probe.stats.map_or_else(|| self.frame_stats(), |s| s.1);
     if shown(PanelId::Engines) {
       for (i, (k, v)) in self.instruments_of(st, frame.generation, &fs).into_iter().enumerate() {
         // the frames shown a second follow from the frames presented: never itself a reason to
@@ -1172,7 +1311,7 @@ impl App {
         turn: dial_turn(self.dial_turned),
         light: if self.settings.dial.needle_glows { self.vis_light(&lv).lit } else { 1.0 },
         current: (full && st.running).then(|| {
-          let c = self.dial_circuit(&st);
+          let c = self.dial_circuit(st);
           // (to a 48th of the way between two sparks, a quarter of a pixel; the pulse to a 60th of
           // its second)
           let flow = ((self.now / ghl_flow_seconds()).rem_euclid(1.0) * 48.0).floor() as f32 / 48.0;
@@ -1189,7 +1328,8 @@ impl App {
         }),
       });
     }
-    Dynamic { slots, lost: self.lost(), cursor, rulers, strip, swatch, dial }
+    let held = if self.clean || self.card { Vec::new() } else { self.held_places().into_iter().filter_map(|(l, shut)| self.held_mark(l, shut)).collect() };
+    Dynamic { slots, lost: self.lost(), cursor, rulers, held, cells: self.cell_marks(), away: self.away_marks(), strip, swatch, dial }
   }
 }
 
@@ -1212,14 +1352,14 @@ impl App {
   /// panel and the rectangle its data show, placed by the view.
   pub fn sel_lead(&self) -> Option<SelLead> {
     use crate::vis::VisId;
-    let b = self.layout.panel(PanelId::Vis(VisId::Selection)).filter(|b| b.shown == Shown::Open)?;
+    let b = self.layout.panel(PanelId::Vis(VisId::Selection)).filter(|b| b.shown == Shown::Open && !self.clean && !self.hidden(b.id))?;
     if !crate::compose::vis::sel::is_drawn(VisId::Selection, b.step, b.rect.size()) {
       return None;
     }
-    let got = self.visuals.got.get(&super::visuals::Fetch::Cells)?;
+    let got = self.shown_of(VisId::Selection).0?;
     let d = got.data.downcast_ref::<super::vis_eng::CellsData>()?;
     let r = d.sel.as_ref()?.rect;
-    let picture = crate::compose::vis::sel::drawn_target(b.rect, r.w, r.h);
+    let picture = crate::compose::vis::sel::drawn_target(b.rect, r.w, r.h, self.scale);
     // where the universe shows it: from its first cell's corner to its last's, in points
     let (w, h) = self.viewport_px();
     let c = 1.0 / self.view.scale.cells_per_px();
@@ -1229,6 +1369,24 @@ impl App {
     let on = egui::Rect::from_min_max(egui::pos2(((ax - c / 2.0) / s) as f32, ((ay - c / 2.0) / s) as f32), egui::pos2(((bx + c / 2.0) / s) as f32, ((by + c / 2.0) / s) as f32));
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2((w / s) as f32, (h / s) as f32));
     let on_screen = (on.is_finite() && screen.intersects(on)).then_some(on);
-    Some(SelLead { picture, on_screen })
+    Some(SelLead { picture, on_screen, held: self.lock_of(VisId::Selection).is_some() })
+  }
+
+  /// Where the viewport shows the cells a panel is locked on: the pixels whose middles are in them,
+  /// as the cells are drawn; none where none of them is in the viewport (in the window, under its
+  /// strip).
+  pub(super) fn held_mark(&self, l: crate::board::Lock, shut: bool) -> Option<HeldMark> {
+    let (w, h) = self.viewport_px();
+    let c = 1.0 / self.view.scale.cells_per_px();
+    let (ax, ay) = self.view.pixel_of(w, h, l.x, l.y);
+    let edge = |mid: f64, cells: u64| (((mid - c / 2.0) - 0.5).ceil(), ((mid - c / 2.0 + cells as f64 * c) - 0.5).ceil());
+    let ((x0, x1), (y0, y1)) = (edge(ax, l.w), edge(ay, l.h));
+    let strip = if self.layout.corner.is_some() { 0.0 } else { (crate::layout::STRIP * self.scale) as f64 };
+    if x1 < 0.0 || y1 < strip || x0 > w || y0 > h {
+      return None;
+    }
+    // (an end far outside the window is as well a little outside it: the sizes stay a float's)
+    let near = |v: f64, most: f64| v.clamp(-4096.0, most + 4096.0) as f32;
+    Some(HeldMark { x0: near(x0, w), y0: near(y0, h), x1: near(x1, w), y1: near(y1, h), shut })
   }
 }

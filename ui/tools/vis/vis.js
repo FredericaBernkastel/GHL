@@ -611,7 +611,7 @@ V.read = (words) => {
   e.num = b; e.words = s; e.hold = keep; e.room = n => { b.style.minWidth = (n * .54).toFixed(2) + 'em'; };
   return e;
 };
-V.keys = (items) => el('div', 'v-keys', items.map(([sw, text, kind]) => el('span', 'v-key', [el('i', kind ? 'is-' + kind : null, null, { style: `--sw:${sw}` }), text])));
+V.keys = (items) => el('div', 'v-keys', items.map(([sw, text, kind]) => el('span', 'v-key', [el('i', kind ? 'is-' + kind : null, null, { style: `--sw:${sw}` }), el('span', null, text)])));
 /* names and numbers; returns the element and a setter per name */
 V.kv = (rows) => {
   const e = el('div', 'v-kv'), set = {};
