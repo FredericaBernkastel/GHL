@@ -7,7 +7,7 @@ from its author.
 
 | Crates | License |
 |---|---|
-| `ca-rule`, `ruletable2netlist` | MIT ([`ca-rule/LICENSE`](ca-rule/LICENSE), [`ruletable2netlist/LICENSE`](ruletable2netlist/LICENSE)) |
+| `ca-rule`, `ruletable2netlist`, `logic-synthesis` | MIT ([`ca-rule/LICENSE`](ca-rule/LICENSE), [`ruletable2netlist/LICENSE`](ruletable2netlist/LICENSE), [`logic-synthesis/LICENSE`](logic-synthesis/LICENSE)) |
 | All other crates and code in this repository, among them `ghl` and `ghl-ui` | GNU AGPL-3.0-only ([`LICENSE`](LICENSE)) |
 | The paper: [`paper.md`](paper.md), its source `research/paper2/paper_src.md` and its figures in `research/figures` | CC BY 4.0 ([`research/paper2/LICENSE`](research/paper2/LICENSE)) |
 

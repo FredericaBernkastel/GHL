@@ -1,0 +1,10 @@
+[package]
+name = "logic-synthesis"
+version = "0.1.0"
+edition = "2021"
+description = "Logic synthesis in radius-1 cellular automata: from a circuit to a pattern of cells that computes it"
+license = "MIT"
+
+# None yet. A library for the interface (ui/) to build on: plain Rust, like the rule crates, so
+# that it builds wherever they do.
+[dependencies]
