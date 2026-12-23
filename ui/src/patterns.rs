@@ -11,12 +11,21 @@ use crate::{app::refusal::Refusal, files, work::Progress};
 /// The rules the library knows by name, for completion (B/S notation besides).
 pub const NAMED: [&str; 5] = ["Hutton32", "Hutton32b", "Nobili32", "JvN29", "Life"];
 
-/// A pattern read, with its rule.
+/// Where a rule is from.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum RuleAt {
+  /// one ghl knows by its name, or one written in B/S notation
+  Named(String),
+  File(PathBuf),
+}
+
+/// A pattern read, with its rule and where that is from.
 #[derive(Clone, Debug)]
 pub struct Opened {
   pub path: PathBuf,
   pub pattern: Pattern,
   pub rule: Rule,
+  pub rule_at: RuleAt,
 }
 
 /// The kind of a file, by its name.
@@ -66,7 +75,7 @@ pub fn text(bytes: Vec<u8>) -> Result<String, String> {
 
 /// The rule a pattern names, as Golly reads it: by name (B/S notation, a canonical rule), else a
 /// file of that name beside the pattern, then in `dirs`, in order.
-pub fn find_rule(name: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<Rule, Refusal> {
+pub fn find_rule(name: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<(Rule, RuleAt), Refusal> {
   let name = name.trim();
   let name = if name.is_empty() { "B3/S23" } else { name };
   let alias = match name.to_ascii_lowercase().as_str() {
@@ -75,7 +84,8 @@ pub fn find_rule(name: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<
     _ => name,
   };
   if let Ok(r) = Rule::named(alias) {
-    return Ok(r);
+    let at = RuleAt::Named(r.name().to_string());
+    return Ok((r, at));
   }
   let mut looked: Vec<String> = Vec::new();
   let mut places: Vec<PathBuf> = Vec::new();
@@ -87,7 +97,7 @@ pub fn find_rule(name: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<
     for ext in ["rule", "table", "tree"] {
       let p = d.join(format!("{name}.{ext}"));
       if files::exists(&p) {
-        return rule_file(&p);
+        return rule_file(&p).map(|r| (r, RuleAt::File(p)));
       }
     }
   }
@@ -275,6 +285,11 @@ pub fn mc_rule(text: &str) -> Option<String> {
 
 /// Read a pattern file: its cells and its rule, or the refusal that names the line.
 pub fn open(path: &Path, rule_dirs: &[PathBuf], progress: &Progress) -> Result<Opened, Refusal> {
+  open_under(path, None, rule_dirs, progress)
+}
+
+/// [`open`] with the pattern under the rule named in place of its file's own.
+pub fn open_under(path: &Path, under: Option<&str>, rule_dirs: &[PathBuf], progress: &Progress) -> Result<Opened, Refusal> {
   let f = file_name(path);
   let (k, _) = kind(path);
   if k == Kind::Other || k == Kind::Rule {
@@ -289,7 +304,7 @@ pub fn open(path: &Path, rule_dirs: &[PathBuf], progress: &Progress) -> Result<O
   match k {
     Kind::Rle => {
       let (named, _) = rle_header(&t);
-      let rule = find_rule(named.as_deref().unwrap_or(""), beside, rule_dirs).map_err(|r| match r {
+      let (rule, rule_at) = find_rule(under.or(named.as_deref()).unwrap_or(""), beside, rule_dirs).map_err(|r| match r {
         Refusal::UnknownRule { rule, looked, .. } => Refusal::UnknownRule { file: Some(f.clone()), rule, looked },
         r => r,
       })?;
@@ -307,15 +322,15 @@ pub fn open(path: &Path, rule_dirs: &[PathBuf], progress: &Progress) -> Result<O
         }
         Pattern::Cells(g)
       };
-      Ok(Opened { path: path.to_path_buf(), pattern, rule })
+      Ok(Opened { path: path.to_path_buf(), pattern, rule, rule_at })
     }
     Kind::Macrocell => {
-      let rule = find_rule(mc_rule(&t).as_deref().unwrap_or(""), beside, rule_dirs).map_err(|r| match r {
+      let (rule, rule_at) = find_rule(under.or(mc_rule(&t).as_deref()).unwrap_or(""), beside, rule_dirs).map_err(|r| match r {
         Refusal::UnknownRule { rule, looked, .. } => Refusal::UnknownRule { file: Some(f.clone()), rule, looked },
         r => r,
       })?;
       let m = Macrocell::parse(&t).map_err(|e| located(&f, &t, &e.to_string()))?;
-      Ok(Opened { path: path.to_path_buf(), pattern: Pattern::Macrocell(m), rule })
+      Ok(Opened { path: path.to_path_buf(), pattern: Pattern::Macrocell(m), rule, rule_at })
     }
     _ => unreachable!(),
   }

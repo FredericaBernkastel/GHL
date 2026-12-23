@@ -1033,7 +1033,7 @@ def main():
                 f'<rect data-lit="focus" x="{wxx - .5}" y="{wyy - 1.5}" width="{32 * TZ + 1}" height="{TZ + 3}" style="fill:none;stroke:var(--c-accent)"/>')
     # nothing is selected, so Selection shows the tile under the cursor; it follows the cursor, and has a padlock
     fxl.append(at(ex - 10, ey, es + 10, es, item="viseng.selection", n=9, cls="tile", more=' data-pair="probe"', inner=(
-        f'<div class="hd tile-hd"><div class="k-cap tile-h">{ic("grid-lines", "k-small")}Selection · tile {tcx}, {tcy}</div>{lock()}{ctl()}</div>'
+        f'<div class="hd tile-hd"><div class="k-cap tile-h">{ic("grid-lines", "k-small")}<span>Selection · tile {tcx}, {tcy}</span></div>{lock()}{ctl()}</div>'
         f'<img class="cells" alt="" src="{uri(png_indexed(trow, pal))}" style="left:10px;top:0;width:{es}px;height:{es}px">'
         + stage(es + 10, es, tile_svg, ";position:absolute;left:0;top:0;overflow:visible")
         + f'<div class="k-tag tile-k"><i class="o-k1"></i>stepped<i class="o-k2"></i>changed<span class="tile-z">{TZ} pixels a cell</span></div>')))

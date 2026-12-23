@@ -7,10 +7,10 @@
 use egui::{pos2, Color32, Pos2, Rect, Shape, Stroke};
 
 use super::{
-  net::Style,
+  marks::Reading,
   plot::{self, raised, Axis, Fmt, Plot},
   race::time_words,
-  rgba, FaceId, KvRow, Pen, Swatch, Td, CAP_LINE,
+  rgba, FaceId, KvRow, Pen, Plain, Swatch, Td, CAP_LINE,
 };
 use crate::app::{
   values::group,
@@ -18,6 +18,7 @@ use crate::app::{
   vis_race::{engine_colour, SesData},
 };
 use crate::compose::theme::Ink;
+use crate::vis_set;
 
 /// The terms Run lengths defines.
 const RUN_LENGTH: (&str, &str) = (
@@ -26,7 +27,7 @@ const RUN_LENGTH: (&str, &str) = (
 );
 const ALONE: (&str, &str) = ("Alone", "One engine made to run the whole length, the others off.");
 const RACE: (&str, &str) = ("The race", "The engines as a session runs them: racing, the first to finish a stride taking the state.");
-const STRIDE: (&str, &str) = ("Stride", "The generations the holder runs before it looks up: long enough to be fast, short enough for a frame.");
+const STRIDE: (&str, &str) = crate::terms::STRIDE.pair();
 
 /// `2^k`, its exponent raised.
 fn pow2(k: u32) -> String {
@@ -95,30 +96,46 @@ fn doing(v: &LengthsView) -> String {
 
 /// The legend: each engine's line and the race's, and with `more` the ring of the timing being
 /// taken.
-fn legend(more: bool) -> Vec<(Color32, &'static str, Swatch)> {
-  let mut v: Vec<(Color32, &'static str, Swatch)> = Who::ALL.iter().map(|&w| (colour(w), w.name(), Swatch::Line)).collect();
-  if more {
+fn legend(pen: &Pen, more: bool) -> Vec<(Color32, &'static str, Swatch)> {
+  let mut v: Vec<(Color32, &'static str, Swatch)> = shown(pen).into_iter().map(|w| (colour(w), w.name(), Swatch::Line)).collect();
+  if pen.printed {
+    v.extend(super::paper::beside_keys());
+  } else if more {
     v.push((Ink::hot(), "being timed now", Swatch::Ring));
   }
   v
+}
+
+/// Whose lines the settings show.
+fn shown(pen: &Pen) -> Vec<Who> {
+  let of = |w: Who| match w {
+    Who::Recursion => &vis_set::L_HOST,
+    Who::Cells => &vis_set::L_CELLS,
+    Who::Gpu => &vis_set::L_GPU,
+    Who::Race => &vis_set::L_RACE,
+  };
+  Who::ALL.into_iter().filter(|&w| pen.on(of(w))).collect()
 }
 
 /// How far the timing is, a bar four high (`bar` in the drawing): its fill lit, a spark at its end.
 fn bar(pen: &mut Pen, share: f64, x: f32, y: f32, w: f32) {
   let mut bg = rgba(Ink::chrome());
   bg[3] *= 0.3;
-  pen.fill(x, y, w, 4.0, bg, 1.0);
+  let read = || Reading::of(format!("{:.0} %", 100.0 * share.clamp(0.0, 1.0)), "of the timing is done").against("by the time it is expected to take");
   let fw = (w as f64 * share.clamp(0.0, 1.0)) as f32;
-  if fw > 0.0 {
-    let lit = pen.light.factor(0.5, false, 0.0);
-    pen.fill(x, y, fw, 4.0, rgba(Ink::glow()), lit);
-  }
-  pen.spark((x + fw).clamp(x + 1.6, x + w - 1.6), y + 2.0);
+  pen.mark(Rect::from_min_size(pos2(x, y), egui::vec2(w, 4.0)), read, |ink| {
+    ink.fill(x, y, w, 4.0, bg, 1.0);
+    if fw > 0.0 {
+      let lit = ink.light.at(0.5);
+      ink.fill(x, y, fw, 4.0, rgba(Ink::glow()), lit);
+    }
+    ink.spark((x + fw).clamp(x + 1.6, x + w - 1.6), y + 2.0);
+  });
 }
 
 /// The decades a logarithmic axis spans: from `lo` to `hi` at the least, wider where a value lies
 /// outside them, `floor` to `ceil` at the most.
-fn decades_of(vals: impl Iterator<Item = f64>, lo: f64, hi: f64, floor: f64, ceil: f64) -> (f64, f64) {
+pub(super) fn decades_of(vals: impl Iterator<Item = f64>, lo: f64, hi: f64, floor: f64, ceil: f64) -> (f64, f64) {
   let (mut a, mut b) = (lo, hi);
   for v in vals.filter(|v| v.is_finite() && *v > 0.0) {
     a = a.min(10f64.powi(v.log10().floor() as i32));
@@ -129,7 +146,7 @@ fn decades_of(vals: impl Iterator<Item = f64>, lo: f64, hi: f64, floor: f64, cei
 
 /// A time on the axis, as the drawing writes it: seconds from one, milliseconds below (the words'
 /// face has no µ).
-fn time_tick(v: f64) -> String {
+pub(super) fn time_tick(v: f64) -> String {
   if v >= 1.0 {
     format!("{} s", group(v.round() as u64))
   } else if v >= 1e-3 * 0.999 {
@@ -161,11 +178,19 @@ fn chart(pen: &mut Pen, v: &LengthsView, x: f32, y: f32, w: f32, h: f32, speed: 
   let (first, last) = (ticks[0], ticks[ticks.len() - 1]);
   let xa = Axis { min: first / 1.5, max: last * 1.5, log: true, ticks, minor, fmt: Fmt::Two, label: Some("generations run".into()), grid: true, open: true };
   let current = v.current.filter(|_| !speed);
+  // (as the paper printed it, Golly's times and the race's on the CPU alone beside the engines')
+  let beside: Vec<f64> = if pen.printed {
+    let r = &crate::results::results().race;
+    let up = |g: u64, s: f64| if speed { g as f64 / s } else { s };
+    r.rows.iter().flat_map(|w| [up(w.0, w.1.unwrap_or(r.golly_limit)), up(w.0, w.4 .0)]).collect()
+  } else {
+    Vec::new()
+  };
   let ya = if speed {
-    let (lo, hi) = decades_of(v.done.iter().filter_map(|t| value(t, true)), 1e4, 1e6, 1.0, 1e18);
+    let (lo, hi) = decades_of(v.done.iter().filter_map(|t| value(t, true)).chain(beside.iter().copied()), 1e4, 1e6, 1.0, 1e18);
     Axis::decades(lo, hi, true).label("generations a second")
   } else {
-    let (lo, hi) = decades_of(v.done.iter().filter_map(|t| value(t, false)).chain(current.map(|c| c.seconds)), 1e-3, 100.0, 1e-6, 1e5);
+    let (lo, hi) = decades_of(v.done.iter().filter_map(|t| value(t, false)).chain(current.map(|c| c.seconds)).chain(beside.iter().copied()), 1e-3, 100.0, 1e-6, 1e5);
     let (major, minor) = plot::decades(lo, hi);
     let words = major.iter().map(|&t| time_tick(t)).collect();
     Axis { min: lo, max: hi, log: true, ticks: major, minor: if fine { minor } else { Vec::new() }, fmt: Fmt::Words(words), label: Some("time".into()), grid: true, open: false }
@@ -173,40 +198,61 @@ fn chart(pen: &mut Pen, v: &LengthsView, x: f32, y: f32, w: f32, h: f32, speed: 
   let lo = ya.min;
   let p = Plot::new(x, y, w, h, 46.0, 14.0, 18.0, 30.0, xa, ya);
   p.axes(pen);
-  let (mut shapes, mut styles): (Vec<Shape>, Vec<Style>) = (Vec::new(), Vec::new());
-  let lit = pen.light.factor(0.5, false, 0.0);
+  let lit = pen.light.at(0.5);
   let mut newest: Option<Pos2> = None;
-  for who in Who::ALL {
+  for who in shown(pen) {
     let pts: Vec<Pos2> = ks.iter().filter_map(|&k| v.timing(k, who)).filter_map(|t| value(t, speed).map(|val| pos2(p.x(gens(t.k)), p.y(val.max(lo))))).collect();
     let c = rgba(colour(who));
-    if who == Who::Race {
-      for s in Shape::dashed_line(&pts, Stroke::new(1.6, Color32::WHITE), 5.0, 3.0) {
-        shapes.push(s);
-        styles.push((c, lit));
+    let of: Vec<&Timing> = ks.iter().filter_map(|&k| v.timing(k, who)).filter(|t| value(t, speed).is_some()).collect();
+    let read = |i: usize| {
+      let t = of[i];
+      let of_t = |t: &Timing| t.took.as_ref().ok().copied();
+      let val = value(t, speed).unwrap_or(0.0);
+      let r = Reading::of(if speed { format!("{} generations a second", super::race::count_words(val)) } else { time_words(val) }, format!("{} on {} generations", who.name(), group(1u64 << t.k)));
+      // (against the fastest of those timed on as many)
+      let best = Who::ALL.iter().filter_map(|&w| v.timing(t.k, w).and_then(of_t).map(|s| (w, s))).min_by(|a, b| a.1.total_cmp(&b.1));
+      match (best, of_t(t)) {
+        (Some((w, _)), _) if w == who => r.against("the fastest of those timed on as many"),
+        (Some((w, b)), Some(s)) if b > 0.0 => r.against(format!("{:.2}× the time of {}, the fastest on as many", s / b, w.name())),
+        _ => r,
       }
-    } else {
-      plot::polyline(&mut shapes, &mut styles, pts.clone(), 1.1, c, lit);
-    }
-    for q in &pts {
-      shapes.push(Shape::circle_filled(*q, 2.6, Color32::WHITE));
-      styles.push((c, lit));
-    }
+    };
+    pen.series(p.frame(), &pts, &read, |ink| {
+      if who == Who::Race {
+        ink.dashed(&pts, 1.6, (5.0, 3.0), c, lit);
+      } else {
+        ink.polyline(pts.clone(), 1.1, c, lit);
+      }
+      for &q in &pts {
+        ink.disc(q, 2.6, c, lit);
+      }
+    });
+  }
+  if pen.printed {
+    // (a chart of a log has no newest)
+    return super::paper::beside_engines(pen, &p, speed, &|g, s| p.y(if speed { g as f64 / s } else { s }.max(lo)));
   }
   // the newest mark: the last timing taken that has one
   if let Some(t) = v.done.iter().rev().find(|t| t.took.is_ok()) {
     newest = value(t, speed).map(|val| pos2(p.x(gens(t.k)), p.y(val.max(lo))));
   }
   let ring = current.map(|c| pos2(p.x(gens(c.k)), p.y(c.seconds.max(lo))));
-  if let Some(r) = ring {
-    shapes.push(Shape::circle_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE)));
-    styles.push((rgba(Ink::hot()), lit));
+  if let (Some(r), Some(c)) = (ring, current) {
+    let read = || Reading::of(format!("{} so far", time_words(c.seconds)), format!("{} on {} generations: being timed", c.who.name(), group(1u64 << c.k)));
+    pen.mark(Rect::from_center_size(r, egui::vec2(8.0, 8.0)), read, |ink| ink.shape(Shape::circle_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE)), rgba(Ink::hot()), lit));
   }
-  let key = format!("lengths {x:.0},{y:.0},{w:.0},{h:.0} {speed} {fine} {} {:?} {:?} {}", v.done.len(), ring.map(|r| (r.x.to_bits(), r.y.to_bits())), p.ya.ticks.first().map(|t| t.to_bits()), p.ya.ticks.len());
-  pen.shapes(&key, shapes, styles);
   if let Some(at) = ring.or(newest) {
-    pen.spark(at.x, at.y);
+    pen.plain(Plain::Over, |ink| ink.spark(at.x, at.y));
   }
 }
+
+/// A timing not started: no mark on its axes.
+fn unstarted() -> LengthsView {
+  LengthsView { lengths: LENGTHS.to_vec(), done: Vec::new(), current: None, copy: None, phase: Phase::Copying, spent: 0.0, left: None, why: None, limit: 0.0 }
+}
+
+/// What a chart with no timing on it says, and how to start one.
+const NOTHING_YET: &str = "nothing timed yet: F T times each engine and the race on a copy of the universe";
 
 /// The reading (`V.read` with room for two digits): the timings taken, at the number's right what
 /// they are of and what is being timed.
@@ -225,7 +271,7 @@ fn reading(pen: &mut Pen, v: Option<&LengthsView>, x: f32, bottom: f32) {
     },
   };
   let nw = pen.width(FaceId::VisRead, &number, 0.0).max(pen.width(FaceId::VisRead, "00", 0.0));
-  pen.num(FaceId::VisRead, &number, x, bottom - 34.0, 34.0, rgba(Ink::ink()), 1.0);
+  pen.big(&number, &format!("timings taken: {line2}\nof {planned}"), x, bottom - 34.0);
   let lh = 12.5;
   let wx = x + nw + 10.0;
   let top = bottom - 3.0 - 2.0 * lh;
@@ -239,41 +285,55 @@ pub fn lengths(pen: &mut Pen, b: Rect, step: usize, got: &super::Got) {
   let (x, y, w) = (b.min.x, b.min.y, b.width());
   let v = s.lengths.as_deref();
   match step {
+    0 if pen.printed => super::paper::lengths_reading(pen, b),
     0 => {
       reading(pen, v, x, y + 34.0);
       bar(pen, v.map_or(0.0, |v| v.share()), x, y + 40.0, w);
     }
-    _ if v.is_none() => {
+    1 | 2 if v.is_none() => {
       // nothing timed yet: the axes as they will be, and how to start it
-      let empty = LengthsView { lengths: LENGTHS.to_vec(), done: Vec::new(), current: None, copy: None, phase: Phase::Copying, spent: 0.0, left: None, why: None, limit: 0.0 };
       let ph = (b.height() - 24.0).max(80.0);
-      chart(pen, &empty, x, y, w, ph, false, step >= 2);
-      pen.cap("nothing timed yet: F T times each engine and the race on a copy of the universe", x, y + ph + 8.0, Ink::ink3());
+      chart(pen, &unstarted(), x, y, w, ph, false, step >= 2);
+      pen.cap(NOTHING_YET, x, y + ph + 8.0, Ink::ink3());
+    }
+    1 | 2 if pen.printed => {
+      let v = v.expect("a timing");
+      let ks = legend(pen, false);
+      let rows = pen.keys_rows(&ks, w);
+      let ph = (b.height() - 8.0 - rows as f32 * (CAP_LINE + 4.0)).max(80.0);
+      chart(pen, v, x, y, w, ph, false, step >= 2);
+      pen.keys_in(&ks, x, y + ph + 8.0, w);
     }
     1 => {
       let v = v.expect("a timing");
       let ph = (b.height() - 24.0).max(80.0);
       chart(pen, v, x, y, w, ph, false, false);
-      pen.keys(&legend(false), x, y + ph + 8.0);
+      let ks = legend(pen, false);
+      pen.keys(&ks, x, y + ph + 8.0);
     }
     2 => {
       let v = v.expect("a timing");
       let ph = (b.height() - 56.0).max(100.0);
       chart(pen, v, x, y, w, ph, false, true);
       let ly = y + ph + 8.0;
-      pen.keys(&legend(true), x, ly);
+      let ks = legend(pen, true);
+      pen.keys(&ks, x, ly);
       bar(pen, v.share(), x, ly + CAP_LINE + 8.0, w);
       pen.cap(&doing(v), x, ly + CAP_LINE + 8.0 + 4.0 + 8.0, Ink::ink2());
     }
-    _ => lengths_max(pen, b, v.expect("a timing")),
+    _ => lengths_max(pen, b, v),
   }
 }
 
 /// Run lengths maximized: at the left the numbers it is drawn from and the seconds as they are
 /// measured; in the middle the times and the speeds side by side, the bar and what is being
-/// timed; at the right its terms and where it is read from.
-fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
-  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+/// timed; at the right its terms and where it is read from. With nothing timed yet the same, its
+/// numbers dashes.
+fn lengths_max(pen: &mut Pen, b: Rect, timed: Option<&LengthsView>) {
+  let none = unstarted();
+  let v = timed.unwrap_or(&none);
+  // (as the paper printed it, with a column more: Golly's)
+  let parts = pen.wide_terms(b, if pen.printed { 340.0 } else { 300.0 }, 340.0, 36.0);
   let (x, y) = (b.min.x, b.min.y);
   pen.part(super::Part::Left);
   let dash = || "–".to_string();
@@ -282,6 +342,7 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
     Some(c) => (c.who.name().to_string(), format!("{} generations", group(1u64 << c.k)), format!("{} s", secs(c.seconds, 2, 2))),
     None => (
       match v.phase {
+        _ if timed.is_none() => "nothing yet".to_string(),
         Phase::Done => "nothing: it is done".to_string(),
         Phase::Copying => "nothing yet: the copy".to_string(),
         Phase::Timing => "nothing, between two".to_string(),
@@ -292,12 +353,13 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
       dash(),
     ),
   };
+  let log = &crate::results::results().race;
   let mut rows = vec![
     KvRow::Head("The timing"),
     KvRow::Row("timings taken", format!("{} of {}", v.done.len(), v.planned()), None),
     KvRow::Row("time spent", format!("{} s", secs(v.spent, 1, 1)), None),
     KvRow::Row("it will take", v.left.map_or_else(dash, |l| format!("{} s", secs(v.spent + l, 1, 1))), None),
-    KvRow::Row("it stops after", limit_kv(v.limit), None),
+    KvRow::Row("it stops after", timed.map_or_else(dash, |v| limit_kv(v.limit)), None),
     KvRow::Row("being timed", being, None),
     KvRow::Row("on a run of", on, None),
     KvRow::Row("so far", so_far, None),
@@ -309,6 +371,15 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
       rows.push(KvRow::Row("its live cells", group(c.population.min(u64::MAX as u128) as u64), None));
     }
     None => rows.push(KvRow::Row("a copy of", dash(), None)),
+  }
+  if pen.printed {
+    rows = vec![
+      KvRow::Head("The paper's runs"),
+      KvRow::Row("pattern", log.pattern.clone(), None),
+      KvRow::Row("rule", log.rule.clone(), None),
+      KvRow::Row("run lengths", log.rows.len().to_string(), None),
+      KvRow::Row("Golly was given, a configuration", time_words(log.golly_limit), None),
+    ];
   }
   rows.push(KvRow::Head("At the longest run timed"));
   let whole = v.longest_whole();
@@ -332,11 +403,15 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
   let mut ly = y + pen.kv_list(&rows, x, y, lw) + 18.0;
   ly += pen.h("Seconds, as they are measured", x, ly, lw) + 8.0;
   let ks = if v.lengths.is_empty() { LENGTHS.to_vec() } else { v.lengths.clone() };
-  let on = v.current.and_then(|c| ks.iter().position(|&k| k == c.k));
+  let on: Vec<usize> = v.current.and_then(|c| ks.iter().position(|&k| k == c.k)).into_iter().collect();
+  let golly = |k: u32| log.rows.iter().find(|r| r.0 == 1u64 << k).and_then(|r| r.1);
   let table: Vec<Vec<Td>> = ks
     .iter()
     .map(|&k| {
-      let mut row = vec![Td::num(group(1u64 << k))];
+      let mut row = vec![Td::num(if pen.printed { pow2(k) } else { group(1u64 << k) })];
+      if pen.printed {
+        row.push(golly(k).map_or_else(|| Td::dim("–"), |s| Td::num(secs(s, 3, 2))));
+      }
       for w in Who::ALL {
         row.push(match v.timing(k, w) {
           Some(t) => match &t.took {
@@ -350,7 +425,23 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
       row
     })
     .collect();
-  ly += pen.table_on(&["generations", "recursion", "plain cells", "GPU tiles", "the race"], &table, on, x, ly, lw);
+  let printed = pen.printed;
+  let read = |r: usize| {
+    let k = ks[r];
+    let took = |w: Who| v.timing(k, w).and_then(|t| t.took.as_ref().ok()).copied();
+    let race = took(Who::Race).map_or_else(|| "not timed yet".to_string(), time_words);
+    let alone: Vec<String> = Who::ALL.iter().filter(|&&w| w != Who::Race).filter_map(|&w| took(w).map(|s| format!("{} {}", w.name(), time_words(s)))).collect();
+    let r = Reading::of(race, format!("the race on {} generations", group(1u64 << k)));
+    if alone.is_empty() {
+      r
+    } else if printed {
+      r.against(format!("alone: {}; Golly {}", alone.join(", "), golly(k).map_or_else(|| "did not finish".to_string(), time_words)))
+    } else {
+      r.against(format!("alone: {}", alone.join(", ")))
+    }
+  };
+  let heads: &[&str] = if pen.printed { &["generations", "Golly", "recursion", "tiles", "GPU", "race"] } else { &["generations", "recursion", "plain cells", "GPU tiles", "the race"] };
+  ly += pen.table(heads, &table, &on, (x, ly, lw), &|_| None, &read);
   // the timings not taken, and why: each engine's once
   let mut seen: Vec<Who> = Vec::new();
   for t in &v.done {
@@ -363,7 +454,7 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
   // being timed
   pen.part(super::Part::Middle);
   let (mx, mw) = (parts.mid.min.x, parts.mid.width().floor());
-  let ks_legend = legend(true);
+  let ks_legend = legend(pen, true);
   pen.keys(&ks_legend, mx, y);
   let note = "all axes logarithmic: a decade a step, the dashed lines between at 2 to 9";
   let nw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, note);
@@ -373,19 +464,29 @@ fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
   // the charts as the drawing has them, 760 high, smaller where the room is
   let top = y + 30.0;
   let room = b.max.y - top - (12.0 + 4.0 + 8.0 + CAP_LINE);
-  let ch = room.clamp(200.0, 760.0).floor();
   let half = ((mw - 24.0) / 2.0).floor();
+  // (as the paper printed it, as tall as the room, to a quarter more than it is wide)
+  let ch = if pen.printed { room.min(1.25 * half).max(200.0) } else { room.clamp(200.0, 760.0) }.floor();
   chart(pen, v, mx, top, half, ch, false, true);
   chart(pen, v, mx + half + 24.0, top, half, ch, true, true);
   let by = top + ch + 12.0;
-  bar(pen, v.share(), mx, by, mw);
-  pen.cap(&doing(v), mx, by + 4.0 + 8.0, Ink::ink2());
+  let terms: &[(&str, &str)] = if pen.printed { &[RUN_LENGTH, ALONE, RACE] } else { &[RUN_LENGTH, ALONE, RACE, STRIDE] };
+  if pen.printed {
+    pen.cap("a ring: the race on the CPU alone, in the colour of the engine that finished first · an arrow: Golly did not finish in the time it was given", mx, by, Ink::ink2());
+  } else {
+  bar(pen, timed.map_or(0.0, |v| v.share()), mx, by, mw);
+  pen.cap(&timed.map_or_else(|| NOTHING_YET.to_string(), doing), mx, by + 4.0 + 8.0, if timed.is_some() { Ink::ink2() } else { Ink::ink3() });
+  }
   // the right: the terms, where it is read from
   pen.part(super::Part::Right);
   let (rx, rw) = (parts.right.min.x, parts.right.width());
-  let mut ry = y + pen.terms(&[RUN_LENGTH, ALONE, RACE, STRIDE], rx, y, rw) + 18.0;
-  ry += pen.h("Read from", rx, ry, rw) + 8.0;
-  pen.para(crate::app::vis_lengths::LENGTHS_READ, rx, ry, rw);
+  let ry = y + pen.terms(terms, rx, y, rw) + 18.0;
+  if pen.printed {
+    let l = &crate::results::results().logs["race"];
+    pen.read_from(&format!("The paper's own log, `{}`, measured {} on one machine ({}): each engine alone, the race with the GPU in it and on the CPU alone, and Golly at the best of its configurations, each on a run of its own from the pattern as it is loaded. Every final state equals Golly's.", l.path, l.date, crate::results::results().machine), rx, ry, rw);
+  } else {
+    pen.read_from(crate::app::vis_lengths::LENGTHS_READ, rx, ry, rw);
+  }
 }
 
 #[cfg(test)]

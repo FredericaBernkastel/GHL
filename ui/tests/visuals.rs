@@ -66,7 +66,7 @@ fn pin(a: &mut App) {
     // data worked out beside the run: what that took, and their rate, held as well
     if g.aside.is_some() {
       g.aside = Some(20e-6);
-      g.every = Some(1.0 / 60.0);
+      g.rhythm = Some(ghl_ui::app::visuals::Rhythm { every: 1.0 / 60.0, frames: 8.0 });
     }
   }
 }
@@ -111,7 +111,7 @@ fn marks(a: &mut App, d: &VisDraw, light: Light, now: f64) -> Vec<ghl_ui::compos
   let palette = ghl_ui::app::palette_of(&a.doc.rule);
   let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), light, now, &palette);
   ghl_ui::compose::vis::draw(&mut pen, d);
-  pen.q
+  pen.drawn().q
 }
 
 /// spec: visrule.cells
@@ -179,6 +179,11 @@ fn a_visuals_body_is_made_again_at_once_for_new_data_and_kept_while_nothing_it_s
   let mut a = squares(egui::vec2(1920.0, 1080.0));
   open(&mut a, VisId::Word);
   word_data(&mut a, 544, 300, 1);
+  // (a generation on: what changed since the data before flashes)
+  a.apply(Command::act("run.step"));
+  let d = word_data(&mut a, 544, 300, 1);
+  let was = a.visuals.got[&Fetch::Word].before.as_ref().and_then(|b| b.downcast_ref::<WordData>().map(|b| b.now.clone())).expect("the data before");
+  assert_ne!(was, d.now, "guard: a cell of them changed");
   let (mut h, rs) = harness(a);
   h.run_steps(2);
   prepare(&mut h, &rs);
@@ -215,6 +220,61 @@ fn a_visuals_body_is_made_again_at_once_for_new_data_and_kept_while_nothing_it_s
   // new data: made at once, within a frame of the last
   let t3 = t2 + 5.1 + FLASH_STEP / 4.0;
   assert_eq!(made(t3, &|g| g.generation += 1), Some(t3), "new data made at once");
+}
+
+/// A visual in which nothing flashes is drawn once for its data, not again and again while a flash would fall back: a plot
+/// of nine hundred cases, whose data are new twenty times a second, was drawn at every frame of 120 Hz for a mark that
+/// had not moved. One whose data have cells that changed goes on being drawn until they have fallen back.
+///
+/// spec: vis.live
+/// spec: vis.cost
+#[test]
+fn a_visual_with_no_flash_in_it_is_drawn_once_for_its_data() {
+  use common::e2e::*;
+  use ghl_ui::compose::gpu::{Resources, FLASH_STEP};
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  let still = [VisId::XlRate, VisId::Cost, VisId::Strips];
+  for v in still.into_iter().chain([VisId::Word]) {
+    open(&mut a, v);
+  }
+  let all = |a: &ghl_ui::app::App| a.visual_draws().iter().all(|d| d.got.is_some());
+  wait(&mut a, Duration::from_secs(20), |a, _| all(a)).expect("their data");
+  let (mut h, rs) = harness(a);
+  h.run_steps(2);
+  prepare(&mut h, &rs);
+  let live = live_of(&mut h);
+  let (scale, fall) = (h.state().app.scale, live.vis_light.fall);
+  // data that come now, and what is drawn of each at the frames of 120 Hz after it
+  let t0 = h.state().app.now + 100.0;
+  let mut frames = |v: VisId| {
+    let mut made = std::collections::BTreeSet::new();
+    for k in 0..20 {
+      let t = t0 + 0.001 + k as f64 * (FLASH_STEP + 0.0005);
+      let mut live = live_of(&mut h);
+      for d in &mut live.visuals {
+        if let Some(g) = d.got.as_mut() {
+          (g.at, g.generation) = (t0, g.generation + 1);
+          // (a cell of the word was in another state in the data before)
+          if let Some(w) = g.data.downcast_ref::<WordData>() {
+            let mut before = w.clone();
+            before.now[5] ^= 1;
+            g.before = Some(std::sync::Arc::new(before));
+          }
+        }
+      }
+      let mut r = rs.renderer.write();
+      let res = r.callback_resources.get_mut::<Resources>().expect("the program's drawing");
+      res.visuals(&rs.device, &rs.queue, &live, scale, t, &|| 0.0);
+      made.insert(res.visual_made(v).expect("drawn").to_bits());
+    }
+    made.len()
+  };
+  assert!(20.0 * FLASH_STEP > fall, "guard: the frames outlast the fall");
+  for v in still {
+    assert_eq!(frames(v), 1, "{}", v.name());
+  }
+  let word = frames(VisId::Word);
+  assert!((3..20).contains(&word), "Word, whose cells changed: {word} times, until they had fallen back");
 }
 
 /// A visual at each of its four steps at the drawings' scene, a snapshot a step (compared with its
@@ -525,7 +585,7 @@ fn the_paths_are_the_states_of_the_words_cells_as_the_library_answers_and_are_ke
     a.apply(Command::act("run.step"));
     word_data(&mut a, 544, 300, 0);
   }
-  let kept = a.visuals.kept.paths.clone();
+  let kept = a.visuals.kept[&Fetch::Word].paths.clone();
   assert!(kept.len() >= 4, "a row for each generation shown: {}", kept.len());
   let last = kept.back().unwrap();
   assert_eq!(last.0, 20_483);
@@ -652,14 +712,14 @@ fn each_gate_is_lit_by_how_many_of_the_words_cells_give_a_one_and_a_band_that_mo
   let hdr = Light { lit: 3.0, peak: 5.0, fall: 0.1 };
   let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), hdr, draw.got.as_ref().unwrap().at, &palette);
   ghl_ui::compose::vis::draw(&mut pen, &draw);
-  let net = pen.net.expect("the network's mesh asked for");
+  let styles: Vec<ghl_ui::compose::vis::net::Style> = pen.net().expect("the network's mesh asked for").styles().copied().collect();
   // a gate's style: the chrome where it is one for no cell, else the warm colour at its band's
   // strength, the band of how many of the 32 cells give a one (the engine's trace)
   let hot = ghl_ui::compose::vis::rgba(ghl_ui::compose::theme::Ink::hot());
   for j in 0..n.gates.len() {
     let s = n.n_in + j;
     let band = ghl_ui::compose::vis::net::band(d.trace[s]);
-    let (c, _) = net.styles[4 * s + 2];
+    let (c, _) = styles[4 * s + 2];
     if band == 0 {
       assert_ne!(&c[..3], &hot[..3], "gate {s} one for no cell is not warm");
     } else {
@@ -670,16 +730,16 @@ fn each_gate_is_lit_by_how_many_of_the_words_cells_give_a_one_and_a_band_that_mo
   // a generation on, a wire whose band moved glows (white at the peak), one that did not is not lit
   a.apply(Command::act("run.step"));
   let d2 = word_data(&mut a, 544, 300, 0);
-  let kept = a.visuals.kept.ages.clone();
+  let kept = a.visuals.kept[&Fetch::Word].ages.clone();
   let moved: Vec<usize> = (0..n.names.len()).filter(|&s| ghl_ui::compose::vis::net::band(d2.trace[s]) != ghl_ui::compose::vis::net::band(d.trace[s]) && d2.trace[s] != 0).collect();
   assert!(!moved.is_empty(), "guard: some band moved in that step");
   assert!(moved.iter().all(|&s| kept.nu[s]), "a band that moved glows");
   let draw = a.visual_draws().into_iter().find(|v| v.id == VisId::Network).expect("drawn");
   let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), hdr, draw.got.as_ref().unwrap().at, &palette);
   ghl_ui::compose::vis::draw(&mut pen, &draw);
-  let net = pen.net.unwrap();
+  let styles: Vec<ghl_ui::compose::vis::net::Style> = pen.net().unwrap().styles().copied().collect();
   for s in 0..n.names.len() {
-    let (c, l) = net.styles[4 * s + 1];
+    let (c, l) = styles[4 * s + 1];
     if kept.nu[s] {
       assert_eq!((c[0], l), (1.0, 5.0), "signal {s}: white at the peak");
     } else {
@@ -711,14 +771,14 @@ fn with_no_cursor_the_word_visuals_follow_the_busiest_word_in_view_and_a_cursor_
   let r = Rect::new(-64, 10, 128, 3);
   let a = vec![0u8; 128 * 3];
   let mut b = a.clone();
-  assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), None, "nothing changed, none");
+  assert_eq!(ghl_ui::app::lively::busiest_word(r, &a, &b), None, "nothing changed, none");
   b[128 + 3] = 1;
   b[128 * 2 + 100] = 1;
   b[128 * 2 + 101] = 2;
-  assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), Some((32, 12)), "two cells of the word at x 32, y 12");
+  assert_eq!(ghl_ui::app::lively::busiest_word(r, &a, &b), Some((32, 12)), "two cells of the word at x 32, y 12");
   b[3] = 1;
   b[4] = 1;
-  assert_eq!(ghl_ui::app::visuals::busiest_word(r, &a, &b), Some((-64, 10)), "two at x -64, y 10 too: the one nearer the middle");
+  assert_eq!(ghl_ui::app::lively::busiest_word(r, &a, &b), Some((-64, 10)), "two at x -64, y 10 too: the one nearer the middle");
   // squares at its start, no cursor placed: the word (0, 0) is empty, and is not the one shown
   let mut a =
     App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: egui::vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings: apart(egui::vec2(1920.0, 1080.0)), ..Default::default() });
@@ -742,7 +802,7 @@ fn with_no_cursor_the_word_visuals_follow_the_busiest_word_in_view_and_a_cursor_
   let seen: Vec<WordData> = (0..60).filter_map(|_| word(&mut a)).collect();
   let distinct: std::collections::HashSet<&Vec<u8>> = seen.iter().map(|d| &d.now).collect();
   assert!(distinct.len() > 3, "the word's cells change as the run goes: {} different of {}", distinct.len(), seen.len());
-  let followed = a.visuals.lively.lock().unwrap().word.expect("a word followed");
+  let followed = a.visuals.lively.lock().unwrap().word().expect("a word followed");
   assert!(seen.last().is_some_and(|d| (d.x0, d.y) == followed), "the visual shows the word followed");
   // a cursor placed takes over
   a.cursor = Some((545, 300));
@@ -755,6 +815,76 @@ fn with_no_cursor_the_word_visuals_follow_the_busiest_word_in_view_and_a_cursor_
   }
   assert!(on.is_some(), "the cursor's word, once a cursor is placed");
   assert!(!a.visuals.params.lock().unwrap().follow);
+}
+
+/// The word followed is one in view: with the view gone elsewhere another is picked there, while
+/// the universe runs and while it stands; and in a view that goes with a glider, the glider's.
+/// spec: vis.live
+#[test]
+fn the_word_followed_is_one_the_view_shows() {
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  a.cursor = None;
+  open(&mut a, VisId::Word);
+  let in_view = |a: &App| {
+    let d = a.visuals.got.get(&Fetch::Word)?.data.downcast_ref::<WordData>()?;
+    let ((x0, y0), (x1, y1)) = (a.cell_under(egui::Pos2::ZERO), a.cell_under(a.size.to_pos2()));
+    let inside = (d.y >= y0 && d.y <= y1 && d.x0 <= x1 && d.x0 + 31 >= x0) && d.now.iter().any(|&s| s != 0);
+    inside.then_some((d.x0, d.y))
+  };
+  // at 32 pixels a cell the window has 60 of the pattern's 650 columns
+  let at = |a: &mut App, x: f64, y: f64| {
+    a.view = ghl_ui::app::view::ViewState::centred(x as i64, y as i64, ghl_ui::app::view::Scale::Px(32));
+    a.send_view();
+  };
+  let b = a.session.with(|u| u.bounding_box()).unwrap();
+  let places = [(0.3, 0.5), (0.7, 0.5), (0.5, 0.75)].map(|(p, q)| (b.x as f64 + p * b.w as f64, b.y as f64 + q * b.h as f64));
+  let mut shown = Vec::new();
+  for playing in [false, true] {
+    if playing {
+      a.apply(Command::act("run.play"));
+    }
+    for (x, y) in places {
+      at(&mut a, x, y);
+      let ok = wait(&mut a, Duration::from_secs(20), |a, _| in_view(a).is_some());
+      assert!(ok.is_some(), "a word in view, playing: {playing}, about {x:.0}, {y:.0}: {:?}", a.visuals.lively.lock().unwrap().word());
+      shown.push(in_view(&a).unwrap());
+    }
+  }
+  assert!(shown[..3].windows(2).all(|w| w[0] != w[1]), "each place its own: {shown:?}");
+  // the view goes with a glider, and so does the word: some of its cells are in it in every data
+  // there are, from 64 generations a second, at which it leaves a word in a fifth of a second, to
+  // 4,096, at which it is in another at every fetch (in a view wide enough that it is there still
+  // when a frame comes late)
+  for (faster, px) in [(0, 32), (1, 32), (6, 2)] {
+    let mut a = app_with(scratch("followed-glider.rle", GLIDER.as_bytes()));
+    open(&mut a, VisId::Word);
+    a.view = ghl_ui::app::view::ViewState::centred(0, 0, ghl_ui::app::view::Scale::Px(px));
+    a.send_view();
+    a.apply(Command::act("view.follow"));
+    for _ in 0..faster {
+      a.apply(Command::act("run.faster"));
+    }
+    wait(&mut a, Duration::from_secs(20), |a, _| in_view(a).is_some()).expect("its word, standing");
+    a.apply(Command::act("run.play"));
+    let (mut words, mut seen, mut empty) = (Vec::<(i64, i64)>::new(), 0, Vec::new());
+    let mut last = 0;
+    wait(&mut a, Duration::from_secs(60), |a, f| {
+      let Some(d) = a.visuals.got.get(&Fetch::Word).filter(|g| g.generation != last) else { return false };
+      last = d.generation;
+      let d = d.data.downcast_ref::<WordData>().unwrap();
+      seen += 1;
+      if d.word().iter().all(|&s| s == 0) {
+        empty.push(last);
+      } else if words.last() != Some(&(d.x0, d.y)) {
+        words.push((d.x0, d.y));
+      }
+      seen >= 100 && words.len() >= 8 && f.generation >= 256
+    })
+    .unwrap_or_else(|| panic!("its word goes with it, {} a second: {words:?} of {seen}", 64 << faster));
+    assert!(empty.is_empty(), "at {} a second no data of a word it has left: {empty:?} of {seen}", 64 << faster);
+    assert!(words.windows(2).all(|w| w[1].0 >= w[0].0 && w[1].1 >= w[0].1 - 2), "down and to the right: {words:?}");
+    assert!(words.last().unwrap().1 > words[0].1 + 8, "{words:?}");
+  }
 }
 
 /// Each visual maximized at the two windows of the drawings, drawn with the program's faces: its
@@ -816,19 +946,19 @@ fn maximized_each_visual_fits_its_middle_between_its_sides_and_stays_in_the_wind
       assert!(pen.parts.iter().any(|p| p.0 == Part::Middle), "{at}: a middle drawn");
       let rect_of = |q: &ghl_ui::compose::vis::VQuad| egui::Rect::from_min_size(egui::pos2(q.rect[0], q.rect[1]) / ppp, egui::vec2(q.rect[2], q.rect[3]) / ppp);
       let inside = |r: egui::Rect, room: egui::Rect| room.expand(1.0).contains_rect(r);
-      for q in &pen.q {
+      for q in pen.quads() {
         assert!(inside(rect_of(q), d.rect), "{at}: a mark at {:?} inside the panel {:?}", rect_of(q), d.rect);
       }
       let mut mid = egui::Rect::NOTHING;
       for (k, &(part, from)) in pen.parts.iter().enumerate() {
-        let to = pen.parts.get(k + 1).map_or(pen.q.len(), |p| p.1);
+        let to = pen.parts.get(k + 1).map_or(pen.quads().len(), |p| p.1);
         let room = match part {
           Part::Left => wide.left,
           Part::Middle => wide.mid,
           Part::Right => wide.right,
           Part::Panel => d.rect,
         };
-        for q in &pen.q[from..to] {
+        for q in &pen.quads()[from..to] {
           let r = rect_of(q);
           assert!(inside(r, room), "{at}: a mark of the {part:?} at {r:?} inside it, {room:?}");
           if part == Part::Middle {
@@ -836,7 +966,7 @@ fn maximized_each_visual_fits_its_middle_between_its_sides_and_stays_in_the_wind
           }
         }
       }
-      if let Some(nr) = &pen.net {
+      if let Some(nr) = pen.net() {
         // a network's mesh, and the curves drawn with it (or alone, as the paths' are)
         if let Some(p) = nr.geo.p {
           let r = egui::Rect::from_min_size(egui::pos2(nr.at.0, nr.at.1), egui::vec2(p.w, p.h));
@@ -890,3 +1020,307 @@ fn every_letter_is_egui_s_image_of_it_at_a_whole_pixel() {
   }
 }
 
+/// Run the harness until `ok`, a step and a few milliseconds at a time.
+fn until(h: &mut common::vis::H, what: &str, ok: &dyn Fn(&App) -> bool) {
+  use common::vis::shows;
+  for _ in 0..1000 {
+    h.run_steps(1);
+    if ok(&h.state().app) {
+      return;
+    }
+    std::thread::sleep(Duration::from_millis(5));
+  }
+  let a = &h.state().app;
+  panic!("{what}: Word on {:?}, Selection on {:?}, read {:?}, the cursor on {:?}", shows(a, VisId::Word), shows(a, VisId::Selection), a.under_cursor, a.cursor_cell());
+}
+
+/// The pointer over the cells is a cursor while none is placed: the word's visuals and Selection
+/// follow it from one live word, one live tile, to another, and the readings under the cursor are of
+/// the cell under it, live or not. Over empty cells, a panel, the strip, a menu, or gone, it leaves
+/// them on what it was on; a cell cursor replaces it.
+/// spec: vis.live
+/// spec: probe.cell
+#[test]
+fn the_visuals_and_the_readings_follow_the_pointer_over_the_cells_until_a_cursor_is_placed() {
+  use common::{
+    e2e::*,
+    vis::{at_cell, click_at, control, free, hover, shows},
+  };
+  use ghl_ui::{app::Focus, board::Lock, keys::Key};
+  let mut a = squares(egui::vec2(1920.0, 1080.0));
+  a.cursor = None;
+  // (the board's own panels lie where the menus open: only the three looked at)
+  for id in PanelId::all() {
+    a.settings.board.close(id);
+  }
+  for v in [VisId::Word, VisId::Selection] {
+    open(&mut a, v);
+  }
+  a.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
+  a.apply(Command::act("view.fit"));
+  let (mut h, _rs) = harness(a);
+  until(&mut h, "with no pointer, the fullest", &|a| shows(a, VisId::Word).is_some());
+  let first = shows(&h.state().app, VisId::Word).unwrap();
+  // two cells of different words and tiles in which something lives, and one where nothing does,
+  // with no panel over them
+  let state = |a: &App, r: Rect| {
+    a.session.with(move |u| {
+      let mut s = vec![0u8; (r.w * r.h) as usize];
+      u.read_region(r, &mut s);
+      s
+    })
+  };
+  let (one, two, empty) = {
+    let a = &h.state().app;
+    let b = a.session.with(|u| u.bounding_box()).unwrap();
+    let all: Vec<(i64, i64)> = (-60..b.h as i64 + 60).step_by(17).flat_map(|y| (-60..b.w as i64 + 60).step_by(29).map(move |x| (b.x + x, b.y + y))).filter(|&c| free(a, at_cell(a, c))).collect();
+    let lives = |r: Lock| state(a, r.rect()).iter().any(|&c| c != 0);
+    let live: Vec<(i64, i64)> = all.iter().copied().filter(|c| lives(Lock::word(c.0, c.1)) && Lock::word(c.0, c.1) != first).collect();
+    let one = live[0];
+    let two = *live.iter().find(|c| Lock::tile(c.0, c.1) != Lock::tile(one.0, one.1) && c.1 != one.1).expect("another tile");
+    (one, two, *all.iter().find(|c| !lives(Lock::tile(c.0, c.1))).expect("a tile where nothing lives"))
+  };
+  let on = |c: (i64, i64)| move |a: &App| shows(a, VisId::Word) == Some(Lock::word(c.0, c.1)) && shows(a, VisId::Selection) == Some(Lock::tile(c.0, c.1));
+  let read = |c: (i64, i64)| move |a: &App| a.under_cursor.is_some_and(|u| u.0 == c);
+  for c in [one, two] {
+    let at = at_cell(&h.state().app, c);
+    hover(&mut h, at);
+    until(&mut h, "over live cells", &|a| on(c)(a) && read(c)(a));
+    let a = &h.state().app;
+    assert_eq!(a.under_cursor, Some((c, state(a, Rect::new(c.0, c.1, 1, 1))[0])), "its state is the engine's");
+    assert!(a.cursor.is_none() && a.dynamic(&a.session.frame(), &a.session.status()).cursor.is_none(), "no cell cursor is placed by it");
+  }
+  // over empty cells: they are read, and the visuals stay on what the pointer was on
+  let at = at_cell(&h.state().app, empty);
+  hover(&mut h, at);
+  until(&mut h, "the empty cell read", &read(empty));
+  assert_eq!(h.state().app.under_cursor, Some((empty, 0)));
+  h.run_steps(20);
+  assert!(on(two)(&h.state().app), "still on the last");
+  // the view zoomed by a key about it: still the cell under it
+  let at = at_cell(&h.state().app, two);
+  hover(&mut h, at);
+  h.state_mut().app.focus = Focus::Universe;
+  press(&mut h.state_mut().app, Key::Char('='));
+  until(&mut h, "the view zoomed about it", &|a| on(two)(a) && read(two)(a));
+  press(&mut h.state_mut().app, Key::Char('-'));
+  // and one that moves under the pointer at rest: the cell that comes to lie there
+  let at = at_cell(&h.state().app, two);
+  for by in [120.0, -120.0] {
+    let a = &mut h.state_mut().app;
+    a.view.pan_px(by, by / 2.0);
+    a.send_view();
+    let now = a.cell_under(at);
+    assert_eq!(now == two, by < 0.0, "guard: the view moved, and back");
+    until(&mut h, "the view moved under it", &read(now));
+  }
+  // over a panel, the strip, and a menu that lies over the cells: nothing is read, the visuals stay
+  let panel = h.state().app.layout.panel(PanelId::Vis(VisId::Word)).unwrap().rect.center();
+  let off = |a: &App| a.cursor_cell().is_none() && a.under_cursor.is_none();
+  let strip = egui::pos2(1000.0, 20.0);
+  for (at, c) in [(panel, one), (strip, two)] {
+    let cell = at_cell(&h.state().app, c);
+    hover(&mut h, cell);
+    until(&mut h, "over live cells", &on(c));
+    hover(&mut h, at);
+    until(&mut h, "off the cells", &off);
+    h.run_steps(20);
+    assert!(on(c)(&h.state().app), "on what the pointer was on");
+  }
+  let menu = control(&h, "View").center();
+  click_at(&mut h, menu);
+  h.run_steps(4);
+  let row = control(&h, "Fit the pattern").center();
+  hover(&mut h, row);
+  assert!(h.state().app.layout.panel_at(row).is_none() && row.y > ghl_ui::layout::STRIP, "guard: the cells lie there but for the menu, at {row:?}");
+  until(&mut h, "over an open menu", &off);
+  h.key_press(egui::Key::Escape);
+  h.run_steps(4);
+  // a cell cursor placed by its key replaces it, wherever the pointer goes, until it is taken off
+  let at = at_cell(&h.state().app, one);
+  hover(&mut h, at);
+  h.state_mut().app.focus = Focus::Universe;
+  press(&mut h.state_mut().app, Key::Char('c'));
+  assert_eq!(h.state().app.cursor, Some(one), "put where the pointer is");
+  let at = at_cell(&h.state().app, two);
+  hover(&mut h, at);
+  h.run_steps(10);
+  until(&mut h, "the cell cursor's, not the pointer's", &|a| on(one)(a) && read(one)(a));
+  assert_eq!(h.state().app.cursor_cell(), Some(one));
+  // (placed on empty cells, it shows them: it is where a person put it)
+  h.state_mut().app.cursor = Some(empty);
+  until(&mut h, "a cell cursor on empty cells", &|a| on(empty)(a) && read(empty)(a));
+  press(&mut h.state_mut().app, Key::Escape);
+  assert_eq!(h.state().app.cursor, None);
+  until(&mut h, "the pointer's again", &|a| on(two)(a) && read(two)(a));
+  // F K with the pointer on the cells: locked on what it is on; it may then go anywhere
+  for c in "fk".chars() {
+    press(&mut h.state_mut().app, Key::Char(c));
+  }
+  let at = at_cell(&h.state().app, one);
+  hover(&mut h, at);
+  h.run_steps(10);
+  let a = &h.state().app;
+  assert_eq!((a.lock_of(VisId::Word), a.lock_of(VisId::Selection)), (Some(Lock::word(two.0, two.1)), Some(Lock::tile(two.0, two.1))));
+  assert!(on(two)(a));
+  for c in "fk".chars() {
+    press(&mut h.state_mut().app, Key::Char(c));
+  }
+  until(&mut h, "opened, what the pointer is on", &|a| on(one)(a) && read(one)(a));
+  // with the pointer switched off, and in the clean view, where none is drawn: no cursor
+  for action in ["keys.pointer", "full.clean"] {
+    apply(&mut h, Command::act(action));
+    assert_eq!(h.state().app.cursor_cell(), None, "{action}");
+    apply(&mut h, Command::act(action));
+    assert_eq!(h.state().app.cursor_cell(), Some(one), "{action} again");
+  }
+  // and out of the window
+  h.event(egui::Event::PointerGone);
+  h.run_steps(3);
+  assert_eq!(h.state().app.cursor_cell(), None);
+}
+
+/// A block, which stands still, and two pulsars far from it and from one another.
+const STILL_AND_LIVELY: &str = "x = 213, y = 113, rule = B3/S23\n2o$2o99$2b3o3b3o191b3o3b3o2$o4bobo4bo187bo4bobo4bo$o4bobo4bo187bo4bobo4bo$o4bobo4bo187bo4bobo4bo$2b3o3b3o191b3o3b3o2$2b3o3b3o191b3o3b3o$o4bobo4bo187bo4bobo4bo$o4bobo4bo187bo4bobo4bo$o4bobo4bo187bo4bobo4bo2$2b3o3b3o191b3o3b3o!\n";
+
+/// [`STILL_AND_LIVELY`] fitted, and `v` alone on the board.
+fn still_and_lively(name: &str, v: VisId) -> App {
+  let mut a = App::new(AppConfig {
+    open: Some(scratch(&format!("still-and-lively-{name}.rle"), STILL_AND_LIVELY.as_bytes())),
+    size: egui::vec2(1920.0, 1080.0),
+    engines: ghl::Config::cpu(),
+    settings: apart(egui::vec2(1920.0, 1080.0)),
+    ..Default::default()
+  });
+  for id in PanelId::all() {
+    a.settings.board.close(id);
+  }
+  open(&mut a, v);
+  a.apply(Command::act("view.fit"));
+  a
+}
+
+/// What is followed as the universe runs: the word under the pointer, still or not; once the pointer
+/// is off it, a still one gives way to the busiest after a second, a lively one stays; one that died
+/// under the pointer gives way too; and the word a visual shows is not changed while the pointer is
+/// on its panel. A universe stepped by hand keeps the word it has.
+/// spec: vis.live
+#[test]
+fn a_word_the_pointer_left_stays_while_its_cells_change_and_a_still_one_gives_way() {
+  use common::{
+    e2e::*,
+    vis::{at_cell, hover, shows},
+  };
+  use ghl_ui::board::Lock;
+  let a = still_and_lively("word", VisId::Word);
+  let word = |a: &App| shows(a, VisId::Word);
+  let (mut h, _rs) = harness(a);
+  until(&mut h, "one with live cells", &|a| word(a).is_some());
+  let block = Lock::word(0, 0);
+  // a word of the pulsar at the left: some of it lives in every generation, and each changes it
+  let quiet = Lock::word(0, 102);
+  let go = |h: &mut common::vis::H, w: Lock| {
+    let at = at_cell(&h.state().app, (w.x + 1, w.y));
+    hover(h, at);
+  };
+  let strip = egui::pos2(1000.0, 20.0);
+  let seconds = |h: &mut common::vis::H, s: f64| {
+    let t0 = std::time::Instant::now();
+    while t0.elapsed().as_secs_f64() < s {
+      h.run_steps(1);
+      std::thread::sleep(Duration::from_millis(5));
+    }
+  };
+  // standing: the block's word, pointed at and left, stays; and through steps by hand, a second or
+  // more of them, though the pulsars move and it does not
+  go(&mut h, block);
+  until(&mut h, "the block's word under the pointer", &|a| word(a) == Some(block));
+  hover(&mut h, strip);
+  for _ in 0..4 {
+    apply(&mut h, Command::act("run.step"));
+    seconds(&mut h, 0.35);
+  }
+  assert_eq!(word(&h.state().app), Some(block), "stepped by hand");
+  // running: it stands still under the pointer for as long as one likes
+  go(&mut h, block);
+  apply(&mut h, Command::act("run.play"));
+  seconds(&mut h, 1.8);
+  assert_eq!(word(&h.state().app), Some(block), "still, and under the pointer");
+  // on the visual's panel: what one reads is not changed
+  let panel = h.state().app.layout.panel(PanelId::Vis(VisId::Word)).unwrap().rect.center();
+  hover(&mut h, panel);
+  seconds(&mut h, 1.8);
+  assert_eq!(word(&h.state().app), Some(block), "still, and read");
+  // and off both: it gives way to a word that changes, a second later
+  hover(&mut h, strip);
+  seconds(&mut h, 0.5);
+  assert_eq!(word(&h.state().app), Some(block), "it has its second");
+  until(&mut h, "a lively one", &|a| word(a).is_some_and(|w| w.y > 90));
+  // a word whose cells change stays when the pointer leaves it, though others change more
+  go(&mut h, quiet);
+  until(&mut h, "a pulsar's word", &|a| word(a) == Some(quiet));
+  hover(&mut h, strip);
+  seconds(&mut h, 1.8);
+  assert_eq!(word(&h.state().app), Some(quiet), "lively, and left");
+  // over cells where nothing lives: the same
+  let empty = at_cell(&h.state().app, (110, 50));
+  hover(&mut h, empty);
+  seconds(&mut h, 0.5);
+  assert_eq!(word(&h.state().app), Some(quiet));
+  // the word under the pointer dies: a second later another takes its place
+  go(&mut h, block);
+  until(&mut h, "the block's word again", &|a| word(a) == Some(block));
+  h.state().app.session.with(|u| u.set_cells(&[((0, 0), 0), ((1, 0), 0), ((0, 1), 0), ((1, 1), 0)]));
+  seconds(&mut h, 0.5);
+  assert_eq!(word(&h.state().app), Some(block), "nothing in it, and it may come back");
+  until(&mut h, "one that lives", &|a| word(a).is_some_and(|w| w.y > 90));
+}
+
+/// A visual of the cells in view writes one word's values: alone on the board, it follows a word as
+/// the word's own visuals do, and with an undocked one the pointer in its window keeps the word.
+/// spec: vis.live
+/// spec: frame.panel-undock
+#[test]
+fn a_visual_of_the_cells_in_view_follows_a_word_by_itself_and_one_in_a_window_is_read_there() {
+  use common::vis::at_cell;
+  use ghl_ui::app::PointerCmd;
+  let mut a = still_and_lively("view", VisId::WireShare);
+  let word = |a: &App| a.visuals.got.get(&Fetch::View).and_then(|g| g.data.downcast_ref::<ghl_ui::vis::ViewData>()).filter(|d| d.why.is_none()).map(|d| d.word);
+  let point = |a: &mut App, c: Option<(i64, i64)>| {
+    let at = c.map(|c| at_cell(a, c));
+    a.apply(Command::Pointer(PointerCmd::Move(at, at.is_some())));
+  };
+  // standing, with no pointer: the fullest; and the pointer's
+  wait(&mut a, Duration::from_secs(20), |a, _| word(a).is_some_and(|w| w.1 > 90)).expect("a word of a pulsar's");
+  point(&mut a, Some((1, 0)));
+  wait(&mut a, Duration::from_secs(10), |a, _| word(a) == Some((0, 0))).expect("the block's, under the pointer");
+  // over cells where nothing lives, word after word: nothing is read again for it
+  let at = a.visuals.got[&Fetch::View].at;
+  for x in 0..6 {
+    point(&mut a, Some((60 + 20 * x, 50)));
+    wait(&mut a, Duration::from_millis(60), |_, _| false);
+  }
+  assert_eq!((word(&a), a.visuals.got[&Fetch::View].at), (Some((0, 0)), at), "the view's cells copied once");
+  point(&mut a, Some((1, 0)));
+  // running: kept while the pointer is on it, and given up a second after
+  a.apply(Command::act("run.play"));
+  wait(&mut a, Duration::from_millis(1600), |_, _| false);
+  assert_eq!(word(&a), Some((0, 0)), "still, under the pointer");
+  // (its own window: the pointer is in it, not in the main one)
+  let id = PanelId::Vis(VisId::WireShare);
+  a.apply(Command::Panel(PanelCmd::Button(id, "undock")));
+  a.apply(Command::Panel(PanelCmd::Window(id, egui::vec2(900.0, 500.0))));
+  point(&mut a, None);
+  a.apply(Command::Panel(PanelCmd::Over(id, true)));
+  wait(&mut a, Duration::from_millis(1600), |_, _| false);
+  assert_eq!(word(&a), Some((0, 0)), "still, and read in its window");
+  a.apply(Command::Panel(PanelCmd::Over(id, false)));
+  wait(&mut a, Duration::from_secs(10), |a, _| word(a).is_some_and(|w| w.1 > 90)).expect("a lively one");
+  // docked again with the pointer in its window: the window is gone, and the pointer with it
+  a.apply(Command::Panel(PanelCmd::Over(id, true)));
+  a.apply(Command::Panel(PanelCmd::Button(id, "undock")));
+  point(&mut a, Some((1, 0)));
+  wait(&mut a, Duration::from_secs(10), |a, _| word(a) == Some((0, 0))).expect("the block's again");
+  point(&mut a, None);
+  wait(&mut a, Duration::from_secs(10), |a, _| word(a).is_some_and(|w| w.1 > 90)).expect("given up, a second after");
+}

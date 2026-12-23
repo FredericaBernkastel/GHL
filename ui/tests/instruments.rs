@@ -17,7 +17,7 @@ use ghl_ui::{
     probe::{Cause, Presented},
     refusal::Refusal,
     scene::Slot,
-    App, AppConfig, Command, Message, PanelCmd, SettingCmd,
+    vis_memo, App, AppConfig, Command, Message, PanelCmd, SettingCmd,
   },
   compose::overlay::rects,
   keys::{Key, Mods},
@@ -163,7 +163,7 @@ fn a_lamp_of_the_console_switches_its_overlay_or_its_visual_and_a_disabled_one_c
   click_button(&mut h, "Tiles and strips: on");
   assert!(!h.state().app.overlays.on(Ov::Tiles), "and off again");
   // a visual's lamp opens its panel
-  click_button(&mut h, "Word: off");
+  click_button(&mut h, "Word visual: off");
   assert!(h.state().app.open_visuals().contains(&ghl_ui::vis::VisId::Word), "the visual's lamp opened its panel");
   // the events have nothing to show for a rule with a gate network: a lamp that cannot be pressed
   let events = h.get_by_role_and_label(egui::Role::Button, "Events: disabled");
@@ -171,6 +171,9 @@ fn a_lamp_of_the_console_switches_its_overlay_or_its_visual_and_a_disabled_one_c
   events.click();
   h.run_steps(3);
   assert!(!h.state().app.overlays.on(Ov::Events), "and its click does nothing");
+  // nor their visual
+  let visual = h.get_by_role_and_label(egui::Role::Button, "Events visual: disabled");
+  assert!(visual.accesskit_node().is_disabled(), "the events' visual is disabled too");
 }
 
 /// spec: overlay.nodes
@@ -218,18 +221,19 @@ fn the_last_steps_tiles_are_marked_hit_or_computed() {
   key(&mut app, 'h');
   let f = frame_with(&mut app, Ov::Outcomes);
   let l = layer(&f, Ov::Outcomes);
-  assert!(!l.marks.is_empty(), "tiles of the sweep in view");
-  let hits = l.marks.iter().filter(|m| m.kind == 0).count();
-  let misses = l.marks.iter().filter(|m| m.kind == 1).count();
-  assert_eq!(hits + misses, l.marks.len());
+  assert!(!l.marks.is_empty(), "what the step did, in view");
+  let of = |k: u32| l.marks.iter().filter(|m| m.kind == k).count();
+  let (found, computed, windows) = (of(vis_memo::FOUND), of(vis_memo::COMPUTED), of(vis_memo::WINDOW));
+  assert_eq!(found + computed + windows, l.marks.len());
   let (r, _) = drawn(&app, &f);
   let q = &r.iter().find(|(o, _)| *o == Ov::Outcomes).expect("drawn").1;
-  // a hit outlined (four lines), a miss filled and outlined (five): at full scale every mark drawn
-  let side = l.marks[0].rect.w as f64 / app.view.scale.cells_per_px();
+  // what was found and what was computed filled, each window's middle framed (four lines): at full scale every
+  // mark is drawn
+  let side = l.marks.iter().map(|m| m.rect.w.min(m.rect.h)).min().unwrap() as f64 / app.view.scale.cells_per_px();
   if side >= 2.0 {
-    assert_eq!(q.len(), hits * 4 + misses * 5, "{hits} hits, {misses} misses");
+    assert_eq!(q.len(), found + computed + 4 * windows, "{found} found, {computed} computed, {windows} windows");
   }
-  assert!(app.legend(Ov::Outcomes, &f)[1].contains("hits"), "the engine's own words");
+  assert!(app.legend(Ov::Outcomes, &f)[1].contains("of the live area computed"), "{:?}", app.legend(Ov::Outcomes, &f));
 }
 
 /// spec: overlay.changed
@@ -373,7 +377,7 @@ fn each_overlay_shown_says_what_its_colours_mean() {
   // the engine's line is written by the renderer, beside the console
   app.apply(Command::Panel(PanelCmd::Open(PanelId::Console)));
   let d = app.dynamic(&f, &app.session.status());
-  assert!(d.get(Slot::Legend(1)).is_some_and(|t| t.contains("nodes of 2^")), "{:?}", d.get(Slot::Legend(1)));
+  assert!(d.get(Slot::Legend(1)).is_some_and(|t| t.contains("nodes of 32 cells a side in view")), "{:?}", d.get(Slot::Legend(1)));
 }
 
 /// spec: overlay.cost
@@ -521,6 +525,62 @@ fn a_session_whose_thread_stopped_is_said_and_waited_for_by_nothing() {
   app.apply(Command::value("run.step-n", "8"));
   let f = wait(&mut app, Duration::from_secs(10), |a, f| a.long.is_none() && f.generation == 8).expect("it runs again");
   assert_eq!(f.generation, 8);
+}
+
+/// What was asked of a session is answered about its universe alone: another pattern opened while
+/// the answers are out has its own box, readings and engines, and is not taken for stopped because
+/// the one before it was.
+/// spec: frame.engines-stopped
+/// spec: probe.cell
+#[test]
+fn answers_still_out_when_another_pattern_is_opened_are_not_taken_for_its_own() {
+  let failing = BuiltOverlay {
+    name: "Fails at generation 3".into(),
+    f: Arc::new(|u: &mut ghl::Universe, _: &ghl::live::View| {
+      assert!(u.generation() < 3, "a fault of the overlay's own, at generation {}", u.generation());
+      Layer::default()
+    }),
+  };
+  // two patterns of as many cells: nothing but their places tells one from the other
+  let (first, second) = (scratch("asked-first.rle", b"x = 4, y = 4, rule = B3/S23\n2o$2o!\n"), scratch("asked-second.rle", b"x = 9, y = 9, rule = B3/S23\n7b2o$7b2o!\n"));
+  for stop in [false, true] {
+    let mut app = App::new(AppConfig { open: Some(first.clone()), engines: ghl::Config::cpu(), settings: settings(), own_overlays: vec![failing.clone()], ..Default::default() });
+    app.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
+    app.cursor = Some((0, 0));
+    if stop {
+      app.apply(Command::Overlay(Ov::Built(0)));
+      app.apply(Command::value("run.step-n", "8"));
+    }
+    // the window asks at each of its frames and takes none of the answers: they come when the
+    // session has ended
+    app.bbox = None;
+    app.probe.asked = None;
+    app.tick(app.now + 1.0);
+    let t = std::time::Instant::now();
+    while stop && app.session.stopped().is_none() {
+      assert!(t.elapsed() < Duration::from_secs(10), "it stops");
+      std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!stop || app.stopped.is_none(), "guard: not seen yet");
+    if stop {
+      app.apply(Command::Overlay(Ov::Built(0)));
+    }
+    let epoch = app.epoch;
+    app.apply(Command::value("file.open", second.to_str().unwrap()));
+    wait(&mut app, Duration::from_secs(10), |a, _| a.epoch > epoch).expect("opened");
+    run_for(&mut app, 0.5);
+    assert_eq!((app.stopped.as_deref(), app.session.stopped()), (None, None), "the new session runs");
+    let want = Rect { x: 7, y: 0, w: 2, h: 2 };
+    let at = app.session.with(|u| u.bounding_box()).expect("live cells");
+    assert_eq!((at.w, at.h), (want.w, want.h));
+    assert_eq!(app.bbox.and_then(|b| b.0), Some(at), "the box is its own");
+    app.cursor = Some((at.x, at.y));
+    wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor == Some(((at.x, at.y), 1))).expect("its cell is read");
+    wait(&mut app, Duration::from_secs(5), |a, _| a.probe.tile.as_ref().is_some_and(|t| t.live == 4)).expect("its tile is read");
+    // and the engines it can be held on
+    app.apply(Command::act("probe.engine"));
+    wait(&mut app, Duration::from_secs(5), |a, _| a.probe.engines.is_some()).expect("its engines are read");
+  }
 }
 
 /// spec: probe.cell
@@ -966,7 +1026,17 @@ fn the_instruments_as_the_main_windows_drawing_has_them() {
     ghl_ui::app::view::ViewState { x: ghl_ui::app::view::Pos { c: 320, f: 0.0 }, y: ghl_ui::app::view::Pos { c: 206, f: 2.0 / 3.0 }, scale: ghl_ui::app::view::Scale::Px(3) };
   a.send_view();
   key(&mut a, 't');
-  let t0 = a.now;
+  a.cursor = Some((545, 300));
+  wait(&mut a, Duration::from_secs(20), |a, f| {
+    f.layers.iter().any(|l| l.name == "cell tiles" && !l.marks.is_empty()) && a.probe.tile.is_some() && a.under_cursor.is_some_and(|u| u.0 == (545, 300))
+  })
+  .expect("the tiles and the readings");
+  // the drawer's rules, as the drawing has them: read from the files' headers
+  wait(&mut a, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the library's headers");
+  // the charts of the run drawn from the squares' run a generation a point
+  pin_squares_run(&mut a);
+  // the frames of the last quarter of a second
+  let t0 = a.now - 0.24;
   for k in 0..120u64 {
     let ms = match k {
       40 | 80 => 2.68,
@@ -975,13 +1045,6 @@ fn the_instruments_as_the_main_windows_drawing_has_them() {
     };
     a.apply(Command::Presented(Presented { at: t0 + k as f64 * 0.002, late_ms: ms, work_ms: 0.4, held_ms: 0.0, display_ms: 1.0, generation: k, cause: None }));
   }
-  a.cursor = Some((545, 300));
-  wait(&mut a, Duration::from_secs(20), |a, f| {
-    f.layers.iter().any(|l| l.name == "cell tiles" && !l.marks.is_empty()) && a.probe.tile.is_some() && a.under_cursor.is_some_and(|u| u.0 == (545, 300))
-  })
-  .expect("the tiles and the readings");
-  // the drawer's rules, as the drawing has them: read from the files' headers
-  wait(&mut a, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the library's headers");
   let (mut h, rs) = harness(a);
   // and the readout's line of what runs in the background, as the drawing has it: the spinner at
   // its first quarter
@@ -1023,9 +1086,10 @@ fn the_consoles_honeycomb_is_the_drawings_own() {
 #[test]
 fn the_gpus_grid_and_its_tiles_are_drawn_in_its_colour() {
   // a device of the test's own for the engines, as the window's is
+  no_layers();
   let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
   let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
-  let hooks = ghl_ui::app::Hooks { session: Some(Arc::new(move |s: &ghl::live::Session| s.attach_gpu(Some(ctx.clone())))), gpu: None };
+  let hooks = ghl_ui::app::Hooks { session: Some(Arc::new(move |s: &ghl::live::Session| s.attach_gpu(Some(ctx.clone())))), ..Default::default() };
   let mut app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), engines: ghl::Config::default(), settings: settings(), hooks, ..Default::default() });
   // the GPU's kernels ready, then the run held on its plain kernel
   let ready = wait(&mut app, Duration::from_secs(120), |a, _| matches!(a.session.status().gpu, ghl::live::GpuState::Ready { .. } | ghl::live::GpuState::Failed(_)));
@@ -1040,7 +1104,11 @@ fn the_gpus_grid_and_its_tiles_are_drawn_in_its_colour() {
   if !f.holder.on_gpu() {
     assert!(app.legend(Ov::Gpu, &f)[1].contains("the GPU does not hold the state"), "{:?}", app.legend(Ov::Gpu, &f));
   }
+  // (once the engines are read, as the palette lists them: a hold asked before is refused)
+  let read = |a: &App| a.probe.engines.as_ref().is_some_and(|e| e.iter().any(|(k, ok)| *k == EngineKind::GpuPlain && ok.is_ok()));
+  wait(&mut app, Duration::from_secs(30), |a, _| read(a)).expect("the GPU's plain kernel among the engines read");
   app.apply(Command::value("probe.engine", "plain kernel"));
+  wait(&mut app, Duration::from_secs(10), |a, _| a.session.status().held == Some(EngineKind::GpuPlain)).expect("held on the plain kernel");
   app.apply(Command::value("run.step-n", "64"));
   settle(&mut app);
   assert!(app.session.status().holder.on_gpu(), "the GPU holds the state: {:?}", app.session.status().holder);

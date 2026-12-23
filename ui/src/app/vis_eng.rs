@@ -12,6 +12,11 @@ use std::sync::{Arc, Mutex};
 
 use ghl::{inspect::CellTile, EngineKind, EngineTime, Rect, Work};
 
+use super::{
+  lively::{tile_rect, TileFollow},
+  visuals::Params,
+};
+
 /// A moment of the run, as the session's thread read it with a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RunPoint {
@@ -25,6 +30,8 @@ pub struct RunPoint {
   /// the cells of the events' grid, where they keep one and hold the state (`Universe::events_grid`:
   /// one kept while another engine holds the state is not of this generation)
   pub grid: Option<u64>,
+  /// the seconds the universe spent in its strides since its state was last set whole (`Universe::ran`)
+  pub ran: f64,
   /// the app's time it came at (seconds)
   pub at: f64,
 }
@@ -119,10 +126,11 @@ pub struct CellsData {
   pub sel: Option<SelCells>,
   /// the rule's states
   pub states: u32,
-  /// the tile the engine's visuals ring (its first cell): the cursor's, or with no cursor the tile
-  /// Selection follows
+  /// the tile the engine's visuals ring (its first cell): the one under the cursor (or the
+  /// pointer), else the one Selection follows; and whether it is the first
   pub ring: Option<(i64, i64)>,
-  /// the cursor's word (its first cell, its row), where a cursor is placed: framed in Selection
+  pub ring_under: bool,
+  /// the word under the cursor or the pointer (its first cell, its row): framed in Selection
   pub word: Option<(i64, i64)>,
   /// the universe about the live cells and the rectangle, as Selection places the rectangle in it,
   /// where it is asked (read again at most every [`LOCATOR_EVERY`] while the run moves)
@@ -133,6 +141,10 @@ pub struct CellsData {
   pub sel_too_large: Option<Rect>,
   /// why no tile is drawn, where none is
   pub why: Option<String>,
+  /// the rule has no gate network: plain cells are stepped by events, and hold no tiles
+  pub by_events: bool,
+  /// asked with Selection open: its rectangle is in them, or why it has none
+  pub for_selection: bool,
 }
 
 /// The universe about the live cells and the rectangle, at `k` cells a pixel's side: the highest
@@ -140,6 +152,8 @@ pub struct CellsData {
 /// pixels), of generation `generation`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Locator {
+  /// which reading it is: no two have the same
+  pub seq: u64,
   pub generation: u64,
   pub frame: Rect,
   pub k: u64,
@@ -326,42 +340,8 @@ impl CellsData {
   }
 }
 
-/// The tile Selection follows where no cursor names one and nothing is selected: the tile whose
-/// strips changed most, kept while its strips change, another picked once it has stood still for
-/// [`super::visuals::STILL_FOR`] (as the word's visuals follow the busiest word: `Lively`); until a
-/// generation has changed any, the tile with the most live cells.
-#[derive(Default)]
-pub struct TileFollow {
-  pub tile: Option<(i64, i64)>,
-  since: Option<crate::work::Stamp>,
-}
-
-impl TileFollow {
-  /// The tile to follow among `tiles` (with their live cells, where read), the one nearest
-  /// `middle` among equals.
-  pub fn turn(&mut self, tiles: &[CellTile], live: &[Option<u32>], middle: (i64, i64)) -> Option<(i64, i64)> {
-    let changed = |t: &CellTile| t.stepped.map_or(0, |s| s.1.count_ones());
-    let held = self.tile.and_then(|p| tiles.iter().find(|t| (t.x, t.y) == p));
-    match held {
-      Some(t) if changed(t) > 0 => self.since = Some(crate::work::Stamp::now()),
-      Some(_) if self.since.is_some_and(|s| s.elapsed() < super::visuals::STILL_FOR) => {}
-      _ => {
-        let dist = |t: &CellTile| (t.x + 32 - middle.0).unsigned_abs().saturating_add((t.y + 32 - middle.1).unsigned_abs());
-        let best = tiles.iter().enumerate().max_by(|(i, a), (j, b)| {
-          let (la, lb) = (live.get(*i).copied().flatten().unwrap_or(0), live.get(*j).copied().flatten().unwrap_or(0));
-          (changed(a), la).cmp(&(changed(b), lb)).then(dist(b).cmp(&dist(a)))
-        });
-        if let Some((_, t)) = best {
-          self.tile = Some((t.x, t.y));
-          self.since = Some(crate::work::Stamp::now());
-        } else {
-          self.tile = None;
-        }
-      }
-    }
-    self.tile
-  }
-}
+/// Every tile plain cells can hold: as far as 32-bit tile coordinates reach.
+const EVERY_TILE: Rect = Rect { x: -(1 << 37), y: -(1 << 37), w: 1 << 38, h: 1 << 38 };
 
 /// The most cells Selection draws a frame: a larger selection is drawn at the smallest whole
 /// number of cells a pixel's side that brings it under this.
@@ -382,44 +362,38 @@ pub struct CellsRead {
 }
 
 impl CellsRead {
-  /// Ask: the tiles plain cells hold about the box of the live cells, each one's live cells, and
-  /// the selection's cells
-  /// with a ring of one cell (for their next generation) or, at more than [`SEL_CELLS`], the
-  /// cells themselves to be pooled.
+  /// Ask: the tiles plain cells hold, each one's live cells, and the selection's cells (or the tile's followed) with a ring of one cell (for their next
+  /// generation) or, at more than [`SEL_CELLS`], the cells themselves to be pooled.
   /// `locate`, where Selection is open: the locator kept, and whether it is due to be read again
   /// (it is read again anyway where the universe about the rectangle moved).
-  pub fn ask(
-    u: &ghl::Universe,
-    bbox: Option<Rect>,
-    sel: Option<(Rect, bool)>,
-    follow: Option<&mut TileFollow>,
-    cursor: Option<(i64, i64)>,
-    locate: Option<(Option<Arc<Locator>>, bool)>,
-    middle: (i64, i64),
-  ) -> CellsRead {
+  pub fn ask(u: &ghl::Universe, p: &Params, follow: &mut TileFollow, locate: Option<(Option<Arc<Locator>>, bool)>, view: Rect) -> CellsRead {
+    let bbox = p.bbox;
     let all = u.rule();
     let generation = u.generation();
     let rule = all.for_generation(generation).clone();
     let holder = u.holder();
-    let mut d = CellsData { generation, holder: Some(holder), states: rule.states(), ..Default::default() };
-    match bbox {
-      None => d.why = Some("nothing lives in the universe".into()),
-      Some(b) => {
-        // (the tiles beside a live cell are held too: one tile further on every side)
-        let around = Rect::new(b.x - 64, b.y - 64, b.w + 128, b.h + 128);
-        d.tiles = u.cell_tiles(around);
-        if d.tiles.is_empty() {
-          d.why = Some(format!("plain cells do not hold the state: the {} does", holder_words(holder)));
-        } else {
-          // (every tile reports its live cells: `CellTile::live`)
-          d.live = d.tiles.iter().map(|t| Some(t.live)).collect();
-        }
-      }
+    let mut d = CellsData { generation, holder: Some(holder), states: rule.states(), by_events: rule.network().is_none(), for_selection: locate.is_some(), ..Default::default() };
+    // (every tile there is, and not those about the box of the live cells: that is of a moment ago,
+    // and a pattern that moves may have left it)
+    d.tiles = u.cell_tiles(EVERY_TILE);
+    // (every tile reports its live cells: `CellTile::live`)
+    d.live = d.tiles.iter().map(|t| Some(t.live)).collect();
+    if d.tiles.is_empty() {
+      d.why = match holder {
+        _ if bbox.is_none() => Some("nothing lives in the universe".into()),
+        EngineKind::HostCells if d.by_events => Some("the rule has no gate network, and the events step its plain cells".into()),
+        EngineKind::HostCells => None,
+        _ => Some(format!("plain cells do not hold the state: the {} does", holder_words(holder))),
+      };
     }
-    // the rectangle: the one asked for, or the tile followed; the ring, the cursor's tile or that
-    let sel = sel.or_else(|| follow.and_then(|f| f.turn(&d.tiles, &d.live, middle)).map(|(x, y)| (Rect::new(x, y, 64, 64), true)));
-    d.ring = cursor.map(|(x, y)| (x.div_euclid(64) * 64, y.div_euclid(64) * 64)).or_else(|| sel.filter(|s| s.1).map(|s| (s.0.x, s.0.y)));
-    d.word = cursor.map(|(x, y)| (x.div_euclid(32) * 32, y));
+    // the rectangle: the one asked for, or the tile followed; the ring, the cell cursor's tile, one
+    // plain cells hold under the pointer, or that one
+    let sel = p.sel.or_else(|| p.sel_follow.then(|| follow.turn(u, &d.tiles, &d.live, view, p.on, p.running)).flatten().map(|r| (r, true)));
+    let tile = |c| (tile_rect(c).x, tile_rect(c).y);
+    d.ring = p.cursor.map(tile).or_else(|| p.on.cell().map(tile).filter(|&(x, y)| d.tiles.iter().any(|t| (t.x, t.y) == (x, y))));
+    d.ring_under = d.ring.is_some();
+    d.ring = d.ring.or_else(|| sel.filter(|s| s.1).map(|s| (s.0.x, s.0.y)));
+    d.word = p.cursor.or(p.on.cell()).map(|(x, y)| (x.div_euclid(32) * 32, y));
     // the universe the rectangle lies in, to place it there: the box of the live cells and the
     // rectangle grown by a tile on the tiles' lattice, where it is small enough to read
     let mut kept = None;
@@ -477,7 +451,9 @@ impl CellsRead {
         Some(p) if p.frame == frame && p.k == k && p.cells.len() == cells.len() => cells.iter().zip(&p.cells).map(|(a, b)| a != b).collect(),
         _ => Vec::new(),
       };
-      d.locator = Some(Arc::new(Locator { generation, frame, k, w, h, cells, changed }));
+      static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+      let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+      d.locator = Some(Arc::new(Locator { seq, generation, frame, k, w, h, cells, changed }));
     }
     if let Some((later, read, r, tile, k)) = self.sel {
       let cells = later.wait();
@@ -600,7 +576,7 @@ pub fn run_overlay() -> ghl::live::Overlay {
     }
     let holder = u.holder();
     let grid = if holder == EngineKind::HostCells { u.events_grid().map(|r| r.w.saturating_mul(r.h)) } else { None };
-    let p = RunPoint { generation: u.generation(), work: u.work(), holder, plain: pl.1, grid, at: 0.0 };
+    let p = RunPoint { generation: u.generation(), work: u.work(), holder, plain: pl.1, grid, ran: u.ran().as_secs_f64(), at: 0.0 };
     ghl::live::Layer { name: RUN_LAYER.into(), payload: Some(Arc::new(p)), ..Default::default() }
   }))
 }
@@ -712,7 +688,7 @@ mod tests {
   use super::*;
 
   fn p(generation: u64, gens: u64, strips: u64) -> RunPoint {
-    RunPoint { generation, work: Work { generations: gens, strips, strips_changed: strips / 2, tiles: strips / 4, ..Default::default() }, holder: EngineKind::HostCells, plain: None, grid: None, at: 0.0 }
+    RunPoint { generation, work: Work { generations: gens, strips, strips_changed: strips / 2, tiles: strips / 4, ..Default::default() }, holder: EngineKind::HostCells, plain: None, grid: None, ran: 0.0, at: 0.0 }
   }
 
   #[test]

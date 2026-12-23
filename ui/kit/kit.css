@@ -87,16 +87,36 @@ symbol[id^="i-"] *{vector-effect:var(--i-fx,non-scaling-stroke)}
    there with them, while the pointer is over the panel; shut (.is-on), it is warm and there at all times, and the place
    the panel is locked on is named before it (.k-lock>b). It takes its room at all times; the place's name does only
    while there is one, at the left of the padlock, so nothing in the head moves. .k-held: that place in the viewport,
-   a warm hairline around the cells with the padlock on a warm square at its upper left corner. */
+   a warm hairline around the cells with the padlock on a warm square at its upper left corner. .is-still in it: the
+   snowflake of a panel held still, two before the padlock's place, warm and there while it is held. */
 .k-lock{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto;white-space:nowrap;opacity:0;visibility:hidden;
   transition:opacity var(--k-step) linear .3s,visibility 0s linear calc(.3s + var(--k-step))}
 .k-lock>b{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-hot)}
 .k-lock>i{display:grid;place-items:center;width:18px;height:18px;color:var(--c-ink3);background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
 .k-lock>i>.k-icon,.k-held>i>.k-icon{width:12px;height:12px}
 :is(.k-pane:hover,.k-pane.is-over) .k-lock,.k-lock.is-on{opacity:1;visibility:visible;transition-delay:0s}
-.k-lock.is-on>i,.k-held>i{background:var(--c-hot);color:var(--c-bg)}
+.k-lock.is-on>i,.k-lock>i.is-still,.k-held>i{background:var(--c-hot);color:var(--c-bg)}
+/* (held still, the snowflake alone is there without the pointer: the open padlock beside it comes and goes as ever) */
+.k-lock>i.is-still{margin-right:-4px} .k-lock>i.is-still>.k-icon{width:13px;height:13px}
+.k-lock.has-still{opacity:1;visibility:visible}
+.k-lock.has-still:not(.is-on)>i:not(.is-still){opacity:0} :is(.k-pane:hover,.k-pane.is-over) .k-lock.has-still>i{opacity:1!important}
 .k-held{position:absolute;box-sizing:border-box;border:1px solid var(--c-hot);pointer-events:none}
 .k-held>i{position:absolute;left:-1px;bottom:100%;display:grid;place-items:center;width:14px;height:14px}
+/* the mark of a visual that is read, by the pointer or by the visual's own cursor: a line of the ink just outside it
+   (.k-read), and its reading in a tip over it (.k-tip.is-read): the value, what it is a mark of, and in the third ink what
+   the value is measured against, wrapped at 300. .is-cursor: the cell under the viewport's cursor, wherever a visual has
+   it, in the focus colour; .is-picked: the thing picked, warm, wherever a visual or the viewport has it. .k-term: a term
+   of the paper, dotted while the pointer is over the visual or the visual has the focus; its tip is its definition */
+.k-read{position:absolute;box-sizing:border-box;border:1px solid var(--c-ink);pointer-events:none}
+.k-read.is-cursor{border-color:var(--c-accent)} .k-read.is-picked{border-color:var(--c-hot)}
+/* The cursor, or a thing picked, that lies out of view: a mark at the edge of what is seen, pointing to it (--to, turned
+   from the right), its cell named beside it. */
+.k-away{position:absolute;display:flex;align-items:center;gap:6px;color:var(--c-hot);font:400 var(--k-t-cap)/1 var(--c-num);white-space:nowrap}
+.k-away::before{content:"";flex:none;width:14px;height:8px;background:currentColor;clip-path:polygon(100% 50%,0 0,22% 50%,0 100%);rotate:var(--to,0deg)}
+.k-away.is-before{flex-direction:row-reverse} .k-away.is-cursor{color:var(--c-accent)}
+.k-tip.is-read{max-width:326px;gap:0} .k-tip.is-read>b{margin-bottom:5px;white-space:normal;display:block} .k-tip.is-read>span{white-space:normal}
+.k-tip.is-read>span+span{color:var(--c-ink3)}
+.k-term{text-decoration:underline dotted 1px var(--c-ink3);text-underline-offset:2px}
 /* a keyboard (.k-kb) of keycaps (.k-kc), a key's place and size in units of --u, the gap between two keys 4: every key of
    a keyboard as it is on the desk, ANSI, without the number pad. A cap has its legend at its upper left, and where the
    key means something, the action's icon at its upper right and its name under them in two lines at most. A key that

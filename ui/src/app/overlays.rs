@@ -4,7 +4,7 @@
 //! frame's layers back with the frame; the changed cells are the renderer's own, from the two
 //! frames it has. A set of the list is kept under a digit.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ghl::live::{Layer, Mark, Overlay, View};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,8 @@ use super::*;
 pub const FILL: f32 = 0.25;
 /// The most the fills of every overlay together take of a cell's light: the cells keep half.
 pub const FILLS_MOST: f32 = 0.5;
+/// The levels of the quadtree that can be looked at: from the smallest base tile's up.
+pub const LEVELS: std::ops::RangeInclusive<u32> = 3..=30;
 /// The digits a set is kept under.
 pub const SETS: usize = 9;
 
@@ -42,6 +44,15 @@ pub enum Ov {
 }
 
 impl Ov {
+  /// Whose words its legend is in: a tile of the GPU's grid is not one of plain cells.
+  pub fn among(self) -> crate::terms::Among {
+    match self {
+      Ov::Gpu | Ov::Epoch | Ov::Cone => crate::terms::Among::Gpu,
+      Ov::Nodes | Ov::Outcomes => crate::terms::Among::Memo,
+      _ => crate::terms::Among::All,
+    }
+  }
+
   pub const BUILT_IN: [Ov; 7] = [Ov::Bbox, Ov::Tiles, Ov::Events, Ov::Nodes, Ov::Gpu, Ov::Outcomes, Ov::Changed];
 
   /// Its action in the key table.
@@ -64,7 +75,13 @@ impl Ov {
   /// and off with no panel of its own (ui/spec.html, Visuals: where a visual is drawn).
   pub fn over_cells(id: crate::board::PanelId) -> Option<Ov> {
     match id {
-      crate::board::PanelId::Vis(v) if v.over_cells() => Some(if v == crate::vis::VisId::Epoch { Ov::Epoch } else { Ov::Cone }),
+      crate::board::PanelId::Vis(v) => match v {
+        crate::vis::VisId::Epoch => Some(Ov::Epoch),
+        crate::vis::VisId::LightCone => Some(Ov::Cone),
+        crate::vis::VisId::Quadtree => Some(Ov::Nodes),
+        crate::vis::VisId::Computed => Some(Ov::Outcomes),
+        _ => None,
+      },
       _ => None,
     }
   }
@@ -286,7 +303,7 @@ pub struct OverlaySettings {
 
 impl Default for OverlaySettings {
   fn default() -> Self {
-    OverlaySettings { styles: Vec::new(), sets: vec![None; SETS], own: Vec::new(), nodes_level: 6, legend: false }
+    OverlaySettings { styles: Vec::new(), sets: vec![None; SETS], own: Vec::new(), nodes_level: 5, legend: false }
   }
 }
 
@@ -341,6 +358,8 @@ pub struct OverlayDraw {
   /// for one's own made in the settings: the ramp its number is drawn in, and whether the number
   /// is an ID (hashed to a tint)
   pub ramp: Option<(Ramp, bool)>,
+  /// how much of it is drawn: all of it (1), but for one that comes or goes (`vis.show`)
+  pub alpha: f32,
 }
 
 /// What an overlay cost in the last frames that had it, measured.
@@ -411,10 +430,11 @@ impl Overlays {
     }
     &mut self.costs.iter_mut().find(|(o, _)| *o == ov).expect("just added").1
   }
-  /// The factor every fill is drawn with: the fills together take no more than half of a cell's
-  /// light (ui/spec.html, Overlays: over the cells, never instead of them).
-  pub fn fill_factor(&self) -> f32 {
-    let sum: f32 = self.list.iter().map(|o| o.strength.max(0.0)).sum();
+  /// The factor every fill is drawn with: the fills together, each as much as `drawn` says there is
+  /// of it, take no more than half of a cell's light (ui/spec.html, Overlays: over the cells, never
+  /// instead of them).
+  pub fn fill_factor(&self, drawn: impl Fn(Ov) -> f32) -> f32 {
+    let sum: f32 = self.list.iter().map(|o| o.strength.max(0.0) * drawn(o.ov)).sum();
     if sum <= FILLS_MOST {
       1.0
     } else {
@@ -526,9 +546,31 @@ impl App {
         Ov::Bbox => v.push(Overlay::BoundingBox),
         Ov::Tiles => v.push(Overlay::CellTiles),
         Ov::Events => v.push(Overlay::Events),
-        Ov::Nodes => v.push(Overlay::Nodes { level }),
+        Ov::Nodes => {
+          let (seen, ranked) = (self.visuals.ids_seen.clone(), self.visuals.pin.is_some());
+          v.push(Overlay::Custom(Arc::new(move |u, view| super::vis_memo::nodes_layer(u, view, level, &mut seen.lock().expect("lock poisoned"), ranked))));
+        }
         Ov::Gpu => v.push(Overlay::GpuTiles),
-        Ov::Outcomes => v.push(Overlay::Outcomes),
+        // (while the universe runs, the step worked out last: one recorded now comes with a frame after this
+        // one; one that stands makes no frame after it, and nothing waits for its thread: worked out here)
+        Ov::Outcomes => {
+          let Some((next, aside)) = self.next_step().zip(self.visuals.step_aside.clone()) else { continue };
+          let (params, step) = (self.visuals.params.clone(), self.visuals.step_fetch.clone());
+          let here = Mutex::new(None::<Arc<super::vis_memo::StepData>>);
+          v.push(Overlay::Custom(Arc::new(move |u, view| {
+            let running = params.lock().expect("lock poisoned").running;
+            next(u, running);
+            let mut d = aside.latest();
+            if !running {
+              let seen = step.lock().expect("lock poisoned").turn(u, running);
+              let mut here = here.lock().expect("lock poisoned");
+              let has = d.or_else(|| here.take()).filter(|d| d.seq == seen.seq);
+              d = Some(has.unwrap_or_else(|| Arc::new(super::vis_memo::work(seen))));
+              *here = d.clone();
+            }
+            super::vis_memo::outcomes_layer(u, view, d)
+          })));
+        }
         Ov::Changed => {}
         // (one layer for the two: the record taken once an epoch, the tiles in view marked from it)
         Ov::Epoch | Ov::Cone if !epoch => {
@@ -571,9 +613,61 @@ impl App {
     v
   }
 
+  /// The session asked for the engine's overlays and the visuals' fetches, made anew: each fetch
+  /// reads what it is of again.
+  pub(super) fn ask_overlays(&mut self) {
+    if self.overlays.on(Ov::Outcomes) {
+      self.visuals.begin_steps();
+    }
+    let asked = self.engine_overlays();
+    self.visuals.asked = asked.clone();
+    self.session.set_overlays(asked);
+  }
+
+  /// The level of the quadtree the nodes' overlay and the memo's visuals look at (`vismemo.level`): one for
+  /// all of them.
+  pub fn set_nodes_level(&mut self, level: u32) {
+    let level = level.clamp(*LEVELS.start(), *LEVELS.end());
+    if level == self.settings.overlays.nodes_level {
+      return;
+    }
+    self.settings.overlays.nodes_level = level;
+    self.chrome_dirty = true;
+    if self.overlays.on(Ov::Nodes) {
+      self.overlays_changed();
+    }
+  }
+
+  /// F = and F -: the memo's visuals look at nodes twice as large, or half, from the base tile to the root;
+  /// said with their side in cells.
+  pub(super) fn level_by(&mut self, by: i32) -> bool {
+    use super::{
+      vis_memo::{side_text, NodeData, StepData, TableData},
+      visuals::Fetch,
+    };
+    let level = self.settings.overlays.nodes_level;
+    // (the base tile's level and the root's, where one of the memo's visuals has read this universe's)
+    let got = |f: Fetch| self.visuals.got.get(&f).map(|g| &g.data);
+    let step = got(Fetch::Step).and_then(|d| d.downcast_ref::<StepData>()).filter(|d| d.why.is_none());
+    let table = got(Fetch::Table).and_then(|d| d.downcast_ref::<TableData>()).and_then(|d| d.levels.first().zip(d.levels.last()));
+    let node = got(Fetch::Node).and_then(|d| d.downcast_ref::<NodeData>()).filter(|d| d.root > 0);
+    let base = step.map(|d| d.rec.tile).or(table.map(|t| t.0.level));
+    let root = step.map(|d| d.root).or(table.map(|t| t.1.level)).or(node.map(|d| d.root));
+    let level = level.max(base.unwrap_or(0));
+    let to = level.saturating_add_signed(by);
+    let end = if by > 0 { root.filter(|&r| level >= r).map(|_| "it is the root, the whole of what the quadtree holds") } else { base.filter(|&b| level <= b).map(|_| "it is the base tile, the smallest square of the quadtree") };
+    if let Some(why) = end.or((!LEVELS.contains(&to)).then_some("it is the last there is")) {
+      self.refuse(Refusal::Value { asked: format!("nodes of {} cells a side", side_text(to)), why: format!("the level is that of the nodes of {}: {why}", side_text(level)) });
+      return false;
+    }
+    self.set_nodes_level(to);
+    self.message = Some(Message::Note(format!("The memo's visuals, and the overlay of the nodes: those of {} cells a side.", side_text(to))));
+    true
+  }
+
   /// The overlays changed: the session asked for the engine's, the chrome made again.
   pub fn overlays_changed(&mut self) {
-    self.session.set_overlays(self.engine_overlays());
+    self.ask_overlays();
     self.chrome_dirty = true;
   }
 
@@ -598,8 +692,7 @@ impl App {
       if self.probe.quadtree_cost.as_ref().is_some_and(|(o, _)| *o == ov) {
         return true;
       }
-      let (w, h) = self.viewport_px();
-      let rect = self.view.placed(w, h).view.rect();
+      let rect = self.placed().view.rect();
       let level = self.settings.overlays.nodes_level;
       let s = self.session.clone();
       let job = crate::work::Job::spawn("what an overlay of the quadtree costs a frame", move |_| {
@@ -638,12 +731,14 @@ impl App {
   /// Why an overlay cannot be shown for this universe at all, where it cannot: the events step
   /// only a rule without a gate network, and only such a rule's plain cells have no tiles.
   pub fn overlay_disabled(&self, ov: Ov) -> Option<String> {
-    let net = self.doc.rule.network().is_some();
-    match ov {
-      Ov::Events if net => Some("the rule has a gate network, and the events step only rules without one".into()),
-      Ov::Tiles if !net => Some("the rule has no gate network: its plain cells are stepped by events, with no tiles".into()),
-      _ => None,
-    }
+    use super::vis_open::Needs;
+    let needs = match ov {
+      Ov::Events => Needs::Events,
+      Ov::Tiles => Needs::Tiles,
+      Ov::Gpu | Ov::Epoch | Ov::Cone => Needs::Gpu,
+      _ => return None,
+    };
+    needs.missing(self.doc.rule.network().is_some(), &self.session.status().gpu)
   }
 
   pub fn overlay_refusal(&self, ov: Ov) -> Result<(), String> {
@@ -774,9 +869,12 @@ impl App {
       Ov::Bbox => "a hairline round the live cells, their width and height in cells".to_string(),
       Ov::Tiles => "tiles of 64 × 64 cells outlined in the tiles' orange, faint where only held, stronger where the last generation stepped them; each strip of four rows it stepped filled faintly, and a bar at its left where it came out changed; a dot at its upper right, on the next generation's list".to_string(),
       Ov::Events => "a dot on each cell the next generation evaluates".to_string(),
-      Ov::Nodes => format!("nodes of 2^{} cells, each tinted by its ID: equal content, equal tint; outlined only, empty", self.settings.overlays.nodes_level),
+      Ov::Nodes => format!(
+        "nodes of {} cells a side, a tint an ID that several share: equal content, equal tint; dark blue, an ID that is there once; framed white, one whose ID changed; outlined only, empty",
+        super::vis_memo::side_text(self.settings.overlays.nodes_level)
+      ),
       Ov::Gpu => "the GPU's grid outlined in its vermilion; the box of its live cells dashed; the tiles of the last dispatch filled, a tile that changed brighter".to_string(),
-      Ov::Outcomes => "each tile of the last sweep: found in the memo (outlined), a miss to be computed (filled), empty (nothing)".to_string(),
+      Ov::Outcomes => "warm, what a step of the recursion computed at the floor, each window's middle framed; blue, what it found in the memo, lighter the larger the window; nothing, empty".to_string(),
       Ov::Changed => "each cell whose state differs from the frame before, in the accent".to_string(),
       Ov::Epoch => "tiles shaded by the dispatches that stepped them so far; the dispatch's own framed, its rectangle dashed".to_string(),
       Ov::Cone => "the dispatch's rectangle in the warm colour, those before it faint; the live box at the start dashed".to_string(),
@@ -813,7 +911,7 @@ impl App {
     } else if self.overlays.on(ov) {
       v.push("not in this frame yet".to_string());
     }
-    v
+    v.iter().map(|t| super::values::one(t).into_owned()).collect()
   }
 }
 
@@ -974,13 +1072,21 @@ impl App {
     if ov == Ov::Nodes {
       v.push(Setting::new(
         "Level of the nodes",
-        "The nodes' side, as a power of two of cells",
-        Field::Number { value: self.settings.overlays.nodes_level as f32, min: 4.0, max: 30.0, step: 1.0, unit: "" },
+        "Their side, as a power of two of cells: the memo's visuals look at the same (F = and F -)",
+        Field::Number { value: self.settings.overlays.nodes_level as f32, min: *LEVELS.start() as f32, max: *LEVELS.end() as f32, step: 1.0, unit: "" },
       ));
     }
     v.push(
       Setting::new("Draw it above the others", "Last in the list, so drawn over every other overlay", Field::Button).unless((!self.overlays.on(ov)).then_some("it is not shown")),
     );
+    // the terms of its legend, defined: where the keys reach them (`vis.terms`)
+    let mut seen: Vec<&str> = Vec::new();
+    for (_, t) in crate::terms::find(&what, ov.among()) {
+      if !seen.contains(&t.name) {
+        seen.push(t.name);
+        v.push(Setting::new(t.name, t.means, Field::Note).in_group("Its terms"));
+      }
+    }
     v
   }
 
@@ -1001,12 +1107,7 @@ impl App {
       (2, Value::Num(n)) => self.settings.overlays.style_mut(ov).line = n.round().clamp(1.0, 4.0),
       (3, Value::Index(k)) => self.settings.overlays.style_mut(ov).least = LEAST.clone().nth(k).unwrap_or(12),
       (4, Value::Bool(b)) => self.settings.overlays.style_mut(ov).marks = b,
-      (5, Value::Num(n)) if nodes => {
-        self.settings.overlays.nodes_level = (n.round() as u32).clamp(4, 30);
-        if self.overlays.on(Ov::Nodes) {
-          self.overlays_changed();
-        }
-      }
+      (5, Value::Num(n)) if nodes => self.set_nodes_level(n.round() as u32),
       (i, Value::Press) if i == top => self.overlay_to_top(ov),
       _ => {}
     }
@@ -1022,7 +1123,7 @@ fn marks_words(ov: Ov) -> &'static str {
     Ov::Tiles => "A corner mark on the tiles the next generation steps",
     Ov::Nodes => "Empty nodes outlined",
     Ov::Gpu => "Each tile's flags of the last dispatch",
-    Ov::Outcomes => "The misses filled",
+    Ov::Outcomes => "The windows computed framed, each its middle",
     Ov::Bbox => "Its width and height written on it",
     Ov::Events => "A dot on each cell",
     Ov::Changed => "Each cell that changed marked",
@@ -1036,7 +1137,7 @@ impl App {
   /// The overlays shown as the renderer draws them, in the list's order; the fills together held
   /// to half a cell's light.
   pub fn overlay_draws(&self) -> Vec<OverlayDraw> {
-    let k = self.overlays.fill_factor();
+    let k = self.overlays.fill_factor(|ov| self.overlay_alpha(ov));
     let frame = self.session.frame();
     let epoch = frame.layers.iter().find(|l| l.name == super::vis_epoch::EPOCH_LAYER).and_then(|l| l.data::<super::vis_epoch::EpochRecord>());
     self
@@ -1053,8 +1154,9 @@ impl App {
           Ov::Epoch | Ov::Cone => epoch.map(|rec| (rec.seq, self.epoch_shown(rec))),
           _ => None,
         };
-        OverlayDraw { ov: o.ov, layer: o.ov.layer_name(), colour: o.ov.colour(), fill: o.strength * k, line: st.line, least: st.least, marks: st.marks, ramp, replay }
+        OverlayDraw { ov: o.ov, layer: o.ov.layer_name(), colour: o.ov.colour(), fill: o.strength * k, line: st.line, least: st.least, marks: st.marks, ramp, replay, alpha: self.overlay_alpha(o.ov) }
       })
+      .filter(|d| d.alpha > 0.0)
       .collect()
   }
 }

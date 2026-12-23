@@ -335,20 +335,21 @@ const prog = cls => {
     steps: {
       1(body, env) {
         const r = V.read(''), p = prog();
+        r.words.style.maxWidth = '108px';
         body.append(row([r, p], 'v-end'));
         return () => { V.txt(r.num, load(env)); V.set(r.words, ['of the floor\'s slots are taken', el('br'), `${N(env.T.nodes)} of ${N(env.T.slots)}`]); p.set(100 * env.T.nodes / env.T.slots); };
       },
       2(body, env) {
         const p = picture(env, 256), n = cap(''), kv = V.kv([['load', 'slots taken'], ['fresh', 'entered in this step'], ['probes', 'slots read a lookup']]);
-        body.append(col([n, row([p.r.c, el('div', null, [kv, el('div', 'v-keys', KEYS.map(k => el('span', 'v-key', [el('i', null, null, { style: `--sw:${k[0]}` }), k[1]])), { style: 'flex-direction:column;align-items:flex-start;gap:5px;margin-top:10px' })], { style: 'flex:1' })], null, { style: '--g:12px' })], null, { style: '--g:8px' }));
-        return () => { p.set(); V.txt(n, `the table of the windows of 16 cells: its first 65,536 slots of ${N(env.T.slots)}, a pixel a slot`); kv.put.load(load(env)); kv.put.fresh(N(env.fresh.length)); kv.put.probes(V.fx(env.T.probes, 2)); };
+        body.append(col([n, row([p.r.c, el('div', null, [kv, el('div', 'v-keys', KEYS.map(k => el('span', 'v-key', [el('i', null, null, { style: `--sw:${k[0]}` }), el('span', null, k[1])])), { style: 'flex-direction:column;align-items:flex-start;gap:5px;margin-top:10px' })], { style: 'flex:1' })], null, { style: '--g:12px' })], null, { style: '--g:8px' }));
+        return () => { p.set(); V.txt(n, `the table of the windows of 16 cells: its first 65,536 slots of ${N(env.T.slots)} · a pixel a slot`); kv.put.load(load(env)); kv.put.fresh(N(env.fresh.length)); kv.put.probes(V.fx(env.T.probes, 2)); };
       },
       3(body, env) {
         const p = picture(env, 512), n = cap(''), kv = V.kv([['slots', 'slots'], ['nodes', 'nodes'], ['load', 'slots taken'], ['bytes', 'bytes'], ['probes', 'slots read a lookup'], ['fresh', 'entered in this step']]), h = V.meter(180, 70, 22), hl = cap('');
         h.svg.querySelector('[data-lit]').removeAttribute('data-lit');      // bars by distance, not by time: the last is not the newest, and no spark
         body.append(col([n, row([p.r.c, el('div', null, [kv, el('div', null, [tag('nodes by their distance from home'), h.svg, hl], { style: 'display:grid;gap:5px;margin-top:14px' }),
-          el('div', 'v-keys', KEYS.map(k => el('span', 'v-key', [el('i', null, null, { style: `--sw:${k[0]}` }), k[1]])), { style: 'flex-direction:column;align-items:flex-start;gap:5px;margin-top:14px' })], { style: 'flex:1' })], null, { style: '--g:18px' })], null, { style: '--g:8px' }));
-        return () => { p.set(); const T = env.T; V.txt(n, `the table of the windows of 16 cells: its first 262,144 slots, 512 a row, a pixel a slot`);
+          el('div', 'v-keys', KEYS.map(k => el('span', 'v-key', [el('i', null, null, { style: `--sw:${k[0]}` }), el('span', null, k[1])])), { style: 'flex-direction:column;align-items:flex-start;gap:5px;margin-top:14px' })], { style: 'flex:1' })], null, { style: '--g:18px' })], null, { style: '--g:8px' }));
+        return () => { p.set(); const T = env.T; V.txt(n, `the table of the windows of 16 cells: its first 262,144 slots · 512 a row · a pixel a slot`);
           kv.put.slots(N(T.slots)); kv.put.nodes(N(T.nodes)); kv.put.load(load(env)); kv.put.bytes(V.bytes(T.bytes)); kv.put.probes(V.fx(T.probes, 3)); kv.put.fresh(N(env.fresh.length));
           const d = T.displacement.slice(0, 8); h.set(d.map(v => Math.log10(1 + v)), Math.log10(1 + d[0])); V.txt(hl, `0 to 7 slots, bars on a logarithmic scale: ${d.slice(0, 4).map(N).join(' · ')} …`); };
       },
@@ -435,7 +436,7 @@ const prog = cls => {
     steps: {
       1(body, env, s) {
         const r = V.read(''), m = V.meter(60, s.bh - 4, 3);
-        r.words.style.maxWidth = '108px';
+        r.words.style.maxWidth = '104px';
         body.append(row([r, el('div', null, m.svg, { style: 'margin-left:auto' })], 'v-end'));
         return () => { V.txt(r.num, V.pct(env.all(), 1, 0)); V.set(r.words, 'of the windows asked for were not in the memo'); m.set(env.alls, .6); };
       },
@@ -573,7 +574,7 @@ const prog = cls => {
     steps: {
       1(body, env, s) {
         // and at the right, the windows computed at the floor in each of the last steps: the newest bar, this step, is a spark
-        const r = V.read(''), m = V.meter(42, s.bh - 4, 3), v = [];
+        const r = V.read(''), m = V.meter(39, s.bh - 4, 3), v = [];
         r.words.style.maxWidth = '150px'; r.room(3);                // a step computes 448 windows at the most here
         body.append(row([r, el('div', null, m.svg, { style: 'margin-left:auto' })], 'v-end'));
         return () => {

@@ -555,6 +555,69 @@
   "icon": "timer"
  },
  {
+  "action": "vis.again",
+  "label": "Time this pattern as the benchmark does, or stop",
+  "key": "F B",
+  "where": "anywhere but a text field",
+  "group": "Visuals (F, then)",
+  "item": "visres.again",
+  "icon": "timer"
+ },
+ {
+  "action": "vis.case",
+  "label": "Find a case of the paper's…",
+  "key": "F C",
+  "where": "anywhere but a text field",
+  "group": "Visuals (F, then)",
+  "item": "visres.case",
+  "icon": "chart-scatter"
+ },
+ {
+  "action": "vis.level-up",
+  "label": "Larger nodes in the memo's visuals",
+  "key": "F =",
+  "where": "anywhere but a text field",
+  "group": "Visuals (F, then)",
+  "item": "vismemo.level",
+  "icon": "network"
+ },
+ {
+  "action": "vis.level-down",
+  "label": "Smaller nodes in the memo's visuals",
+  "key": "F -",
+  "where": "anywhere but a text field",
+  "group": "Visuals (F, then)",
+  "item": "vismemo.level",
+  "icon": "network"
+ },
+ {
+  "action": "vis.mark",
+  "label": "Read the next mark of the visual",
+  "key": "← ↑ ↓ →",
+  "where": "a visual",
+  "group": "Visuals (F, then)",
+  "item": "vis.hover",
+  "icon": "crosshair-2-dot"
+ },
+ {
+  "action": "vis.turn",
+  "label": "Read every mark of the visual in turn",
+  "key": "Shift+← ↑ ↓ →",
+  "where": "a visual",
+  "group": "Visuals (F, then)",
+  "item": "vis.hover",
+  "icon": "crosshair-2-dot"
+ },
+ {
+  "action": "vis.pick",
+  "label": "Pick what the mark stands for",
+  "key": "Enter",
+  "where": "a visual",
+  "group": "Visuals (F, then)",
+  "item": "vis.cross",
+  "icon": "crosshair-plus-dot"
+ },
+ {
   "action": "light.hdr",
   "label": "HDR output on or off",
   "key": "L H",
@@ -828,6 +891,15 @@
   "where": "the settings window",
   "group": "Window",
   "item": "own.cancel",
+  "icon": "rotate-ccw"
+ },
+ {
+  "action": "own.reset",
+  "label": "Put the setting back as shipped",
+  "key": "Delete",
+  "where": "the settings window",
+  "group": "Window",
+  "item": "own.reset",
   "icon": "rotate-ccw"
  },
  {

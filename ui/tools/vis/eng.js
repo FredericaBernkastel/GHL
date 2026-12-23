@@ -11,10 +11,10 @@ const C = { tiles: 'var(--c-eng-tiles)', gpu: 'var(--c-eng-gpu)', rec: 'var(--c-
    words stay at paper white. `spot` puts a spark (or a now-ring) at a point */
 const spot = (e, x, y) => { e.setAttribute('cx', (+x).toFixed(1)); e.setAttribute('cy', (+y).toFixed(1)); return e; };
 const TERMS = {
-  tile: ['Tile', 'A square of 64 × 64 cells. Plain cells keep the universe as the tiles that hold a live cell or lie beside one.'],
-  strip: ['Strip', 'Four rows of a tile, 64 cells wide: sixteen strips a tile. A generation steps a strip only if it, or a strip beside it, changed in the generation before.'],
+  tile: ['Tile', 'A square of 64 × 64 cells, held twice: this generation and the one before. Plain cells keep the universe as the tiles that hold a live cell or lie beside one.'],
+  strip: ['Strip', 'Four rows of a tile, sixteen to a tile. A generation steps a strip only if it, a strip beside it or the facing strip of a neighbouring tile changed against two generations before.'],
   held: ['Held', 'A tile the engine keeps in memory. A held tile none of whose strips has to be stepped sleeps.'],
-  changed: ['Changed', 'A strip whose cells after the generation differ from its cells before it.'],
+  changed: ['Changed', 'A strip whose cells after the generation differ from what they were two generations before, which is what it is written over.'],
   generation: ['Generation', 'One application of the rule to every cell at once.'],
 };
 
@@ -105,7 +105,7 @@ const TERMS = {
 // ---- what the engine visuals share --------------------------------------------------------------------------------------------
 const GRIDC = '#1B3550';
 const tx = (x, y, s, anchor, fill = C.ink3, cls = 'k-cap') => sv('text', { class: cls, x, y, 'text-anchor': anchor, style: `fill:${fill}` }, s);
-const key = (style, text, cls) => el('span', 'v-key', [el('i', cls || null, null, { style }), text]);
+const key = (style, text, cls) => el('span', 'v-key', [el('i', cls || null, null, { style }), el('span', null, text)]);
 const keys = (...k) => el('div', 'v-keys', k);
 const pop16 = v => V.pop(v & 0xFFFF);
 const side = (kids, w) => el('div', 'v-col', kids, { style: `--g:10px;width:${w}px;flex:none` });
@@ -242,9 +242,8 @@ const sw8 = (c, lit) => lit ? sv('svg', { width: 8, height: 8, viewBox: '0 0 8 8
     steps: {
       1(body, env) {
         const S = selOf(env), r = V.read(''), L = locator(env, S, 16);
-        r.words.style.maxWidth = '126px';
-        // a gap of 8: with four figures of live cells the reading and the locator need 1 to 2 pixels more than the body has
-        body.append(row([r, el('div', null, L.e, { style: 'margin-left:auto;padding-bottom:2px' })], 'v-end', { style: '--g:8px' }));
+        r.words.style.maxWidth = '100px';
+        body.append(row([r, el('div', null, L.e, { style: 'margin-left:auto;padding-bottom:2px' })], 'v-end', { style: '--g:6px' }));
         return () => { S.read(); L.set(); V.txt(r.num, N(S.live)); V.set(r.words, [`live cells of ${N(S.n)} selected`, el('br'), `${S.stepped} of ${S.strips} strips stepped`]); };
       },
       2(body, env) {
@@ -345,7 +344,7 @@ const sw8 = (c, lit) => lit ? sv('svg', { width: 8, height: 8, viewBox: '0 0 8 8
       nowP.setAttribute('d', fibre(G[c[2] ? 0 : 1].rx, x, y)); spot(nowC, x, y); spot(sp, x, y);
     } };
   };
-  const under = env => { const c = stats(env)[cursor(env)], T = env.j.tiles[c[3]]; return `under the cursor: tile ${T[0] / 64}, ${T[1] / 64}, ${N(c[0])} live cells, ${c[1]} strips stepped`; };
+  const under = env => { const c = stats(env)[cursor(env)], T = env.j.tiles[c[3]]; return `under the cursor: tile ${T[0] / 64}, ${T[1] / 64} · ${N(c[0])} live cells · ${c[1]} strips stepped`; };
   const cost = env => `fetched every generation · ${V.time(env.j.cost.tiles + env.j.cost.cells)}`;
   V.def('viseng.work', {
     packs: ['a'], fps: 12, env: () => V.envA(), cost,
@@ -423,7 +422,7 @@ const sw8 = (c, lit) => lit ? sv('svg', { width: 8, height: 8, viewBox: '0 0 8 8
     } };
   };
   const legend = () => keys(key(`--sw:${C.ev}`, 'cells evaluated, a generation', 'is-line'), key('--sw:var(--c-ink)', 'cells of the grid', 'is-line'));
-  const TERM = [['Event', 'A cell whose neighbourhood changed in the generation before. The engine evaluates those cells and no others: a quiet universe costs nothing.'],
+  const TERM = [['Event', 'A cell whose neighbourhood changed in the generation before. For a rule without a gate network the engine evaluates those cells and no others.'],
     ['Evaluated', 'A cell the rule was applied to in making the next generation. Framed in the raster.'],
     ['Grid', 'The rectangle of cells the engine keeps, grown when the pattern nears its edge.'],
     ['Turmite', 'A two-dimensional Turing machine: one head that reads the cell it stands on, writes, turns and steps. Here it builds a highway, a strip it lays down for ever.']];
@@ -743,7 +742,7 @@ const tileOfCell = (env, cx, cy, tw) => [((cx - env.C.origin[0]) / env.TW - REG.
         };
       },
       4(body, env) {
-        const p = picture(env, 10, 24), Cj = env.C, T = Cj.lanes_tile;
+        const p = picture(env, 12, 28), Cj = env.C, T = Cj.lanes_tile;
         const kv = V.kv(['The workgroup', ['tile', 'its tile, in the GPU\'s grid', `${T[0]}, ${T[1]}`], ['win', 'its window', `${env.WW} × ${env.WH} cells`], ['lanes', 'lanes', `${env.nw} × ${env.WH}`], ['d', 'stepped in the last epoch'],
           'This generation', ['g', 'generation'], ['band', 'rows in the band'], ['ran', 'lanes that ran'], ['skip', 'lanes skipped'], 'The dispatch so far', ['sum', 'lanes that ran'], ['sk', 'lanes skipped'], ['all', 'had none been skipped'], ['ok', 'the tile it writes back']]);
         const t = V.table(['generation', 'rows in the band', 'ran', 'skipped'], 'v-num', env.K);
@@ -780,6 +779,8 @@ const racesOf = env => {
   }
   return env.races;
 };
+/* what an engine does, in words: the recursion does one thing, plain cells and GPU tiles are several */
+const does = (name, verb) => `${name} ${verb}${/s$/.test(name) ? '' : 's'}`;
 const SES_TERMS = {
   holder: ['Holder', 'The engine that has the universe\'s state and steps it. Every engine is exact, so which one holds the state changes the speed and nothing else.'],
   race: ['Race', 'The holder against the other engines, all from one state: the first to finish a stride takes the state. Held when a timer runs out (a second at first, doubling to sixteen), when the pace changes twofold, and on asking.'],
@@ -821,7 +822,7 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
         if (r.t > t || r.t < t - span) continue;
         const x = Math.round(P.X(r.t - t)) + .5;
         kids.push(sv('path', { class: r.changed ? 'k-c-now' : 'k-c-stem', style: r.changed ? 'stroke-width:1' : null, d: `M${x},${by + 9}v${r.changed ? 16 : 6}` }));
-        if (r.changed && o.band !== false) kids.push(tx(x + 5, by + 24, `${engOf(env, r.to).name} takes the state`, x > P.r - 150 ? 'end' : 'start', 'var(--c-hot)'));
+        if (r.changed && o.band !== false) kids.push(tx(x + 5, by + 24, `${does(engOf(env, r.to).name, 'take')} the state`, x > P.r - 150 ? 'end' : 'start', 'var(--c-hot)'));
       }
       V.set(marks, kids);
     } };
@@ -829,7 +830,7 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
   const legend = (env, races) => keys(...[1, 2, 0].map(i => key(`--sw:var(${engOf(env, i).c})`, engOf(env, i).name)), key('--sw:var(--c-holo2)', 'the rate', 'is-line'), races ? key('--sw:var(--k-chrome)', 'a race held', 'is-line') : null);
   /* the holder among words; `lit`: its swatch lit, drawn again only when the holder changes (a lit drawing made anew every
      frame would have its light made anew too) */
-  const who = (env, e, lit) => { const h = sesRow(env)[SES.HOLD]; if (lit) { if (e.__h === h) return; e.__h = h; } V.set(e, [swatch(env, h, lit), `${engOf(env, h).name} holds the state`]); };
+  const who = (env, e, lit) => { const h = sesRow(env)[SES.HOLD]; if (lit) { if (e.__h === h) return; e.__h = h; } V.set(e, [swatch(env, h, lit), `${does(engOf(env, h).name, 'hold')} the state`]); };
   V.def('viseng.holder', {
     packs: ['w'], fps: 10, env: () => V.envW(90, 45, 20), gen: sesGen, cost: sesCost,
     steps: {
@@ -847,7 +848,7 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
       3(body, env, s) {
         const p = picture(env, s.bw, s.bh - 30, { fine: true, races: true }), w = cap('');
         body.append(col([p.svg, row([w, legend(env, true)], 'v-between v-mid')], null, { style: '--g:10px' }));
-        return () => { p.set(); const r = sesRow(env); V.set(w, [swatch(env, r[SES.HOLD]), `${engOf(env, r[SES.HOLD]).name} holds the state · ${N(r[SES.RATE])} generations a second · ${r[SES.HELD]} races held`]); };
+        return () => { p.set(); const r = sesRow(env); V.set(w, [swatch(env, r[SES.HOLD]), `${does(engOf(env, r[SES.HOLD]).name, 'hold')} the state · ${N(r[SES.RATE])} generations a second · ${r[SES.HELD]} races held`]); };
       },
       4(body, env) {
         const S = env.j.session;
@@ -895,7 +896,7 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
     return el('div', null, es.map(e => {
       const far = best / L[e], i = env.j.engines.indexOf(NAMES[e]);
       return row([el('div', 'k-cap', eng(env, i), { style: 'width:92px;flex:none' }), el('div', null, el('i', null, null, { style: `display:block;height:8px;width:${Math.max(2, Math.round(bw * far))}px;background:var(${engOf(env, i).c})` }), { style: `width:${bw}px;flex:none;background:color-mix(in srgb,var(--k-chrome) 22%,transparent)` }),
-        el('div', 'k-cap v-num', far === 1 ? `first, in ${V.time(L[e] * 1e6)}` : `${N(far * L.generations)} generations · ${V.fx(L[e] / best, 1)}× the time`, { style: 'flex:none' + (far === 1 ? ';color:var(--c-ink)' : '') })], 'v-mid', { style: '--g:10px' });
+        el('div', 'k-cap', far === 1 ? `first, in ${V.time(L[e] * 1e6)}` : `${N(far * L.generations)} generations · ${V.fx(L[e] / best, 1)}× the time`, { style: 'flex:none' + (far === 1 ? ';color:var(--c-ink)' : '') })], 'v-mid', { style: '--g:10px' });
     }), { style: 'display:grid;gap:6px' });
   };
   const gap = '— a race\'s own times are not kept yet: these are each engine timed alone on the same run';
@@ -912,13 +913,13 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
         const t = V.table(['at', 'held by', 'won by'], 'v-num', 5), l = line(env, s.bw), c = cap('');
         body.append(col([c, l.svg, t], null, { style: '--g:8px' }));
         return () => { l.set(); const S = sesRow(env); V.txt(c, `${S[SES.HELD]} races held in ${V.fx(env.t, 1)} s · a tick a race`);
-          t.fill(rowsOf(env, 5, x => [`${V.fx(x.t, 1)} s`, eng(env, x.from), x.changed ? eng(env, x.to) : [eng(env, x.to), ' · keeps it']])); };
+          t.fill(rowsOf(env, 5, x => [`${V.fx(x.t, 1)} s`, eng(env, x.from), x.changed ? eng(env, x.to) : [eng(env, x.to), ` · ${/s$/.test(engOf(env, x.to).name) ? 'keep' : 'keeps'} it`]])); };
       },
       3(body, env, s) {
         const t = V.table(['at', 'generation', 'stride then', 'held by', 'won by', 'rate before', 'after'], 'v-num', 7), l = line(env, s.bw), c = cap(''), L = env.j.lengths[0];
         body.append(col([c, l.svg, t, block(['A race of ', N(L.generations), ' generations: how far each engine had come when the first one finished'], [contend(env, L, s.bw), cap(gap, 'k-dim')])], null, { style: '--g:10px' }));
         return () => { l.set(); const S = sesRow(env); V.txt(c, `${S[SES.HELD]} races held in ${V.fx(env.t, 1)} s · a tick a race, the tall one where the state changed hands`);
-          t.fill(rowsOf(env, 7, x => [`${V.fx(x.t, 1)} s`, N(x.g), N(x.stride), eng(env, x.from), x.changed ? eng(env, x.to) : [eng(env, x.to), ' · keeps it'], N(x.before), N(x.after)])); };
+          t.fill(rowsOf(env, 7, x => [`${V.fx(x.t, 1)} s`, N(x.g), N(x.stride), eng(env, x.from), x.changed ? eng(env, x.to) : [eng(env, x.to), ` · ${/s$/.test(engOf(env, x.to).name) ? 'keep' : 'keeps'} it`], N(x.before), N(x.after)])); };
       },
       4(body, env) {
         const S = env.j.session;
@@ -936,7 +937,7 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
           l.set(); const r = sesRow(env), R = racesOf(env).filter(x => x.t <= env.t);
           kv.put.t(`${V.fx(env.t, 1)} s`); kv.put.g(N(r[SES.G])); kv.put.who(eng(env, r[SES.HOLD])); kv.put.rate(N(r[SES.RATE]));
           kv.put.held(r[SES.HELD]); kv.put.chg(r[SES.CHG]); kv.put.kept(r[SES.HELD] - r[SES.CHG]); kv.put.last(R.length ? `at ${V.fx(R[R.length - 1].t, 1)} s` : 'none yet'); kv.put.next(R.length ? `${V.fx(env.t - R[R.length - 1].t, 1)} s` : '–');
-          t.fill(R.slice(-26).reverse().map(x => ({ on: x.changed, cells: [x.n, `${V.fx(x.t, 1)} s`, N(x.g), N(x.stride), eng(env, x.from), x.changed ? eng(env, x.to) : [eng(env, x.to), ' · keeps it'], N(x.before), N(x.after)] })));
+          t.fill(R.slice(-26).reverse().map(x => ({ on: x.changed, cells: [x.n, `${V.fx(x.t, 1)} s`, N(x.g), N(x.stride), eng(env, x.from), x.changed ? eng(env, x.to) : [eng(env, x.to), ` · ${/s$/.test(engOf(env, x.to).name) ? 'keep' : 'keeps'} it`], N(x.before), N(x.after)] })));
         };
       },
     },
@@ -1142,7 +1143,7 @@ const seconds = (a, b, step) => { const o = []; for (let v = a; v <= b + 1e-9; v
   const T = (x, y, s, anchor = 'start', fill = INK2, cls = 'k-cap') => sv('text', { class: cls, x: f1(x), y: f1(y), 'text-anchor': anchor, style: `fill:${fill}` }, s);
   /* the holder, its swatch among the words; `lit`: the swatch lit (and drawn again only when the holder changes, since a
      lit drawing made anew every frame would have its light made anew too) */
-  const who = (env, e, more, lit) => { const E = engOfRow(env); if (lit) { if (e.__e === E) return; e.__e = E; } V.set(e, [sw8(E.c, lit), `${E.name} holds the state`].concat(more || [])); };
+  const who = (env, e, more, lit) => { const E = engOfRow(env); if (lit) { if (e.__e === E) return; e.__e = E; } V.set(e, [sw8(E.c, lit), `${does(E.name, 'hold')} the state`].concat(more || [])); };
 
   /* the pieces of the drawing */
   const plate = (x, y, w, h, k = 10) => [sv('rect', { x, y, width: w, height: h, style: `fill:color-mix(in srgb,${CHROME} 6%,transparent);stroke:${CHROME};stroke-opacity:.4` }),

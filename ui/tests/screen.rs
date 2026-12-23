@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use common::{e2e::*, *};
 use ghl_ui::{
@@ -14,46 +14,6 @@ use ghl_ui::{
   keys::Key,
   settings::{Entry, EntryView},
 };
-
-/// The app's clock moved on by `secs` in steps of `step`, faster than the real time the universe
-/// plays in. A step waits until the universe has moved on a generation and the box the app asked
-/// for at that step has come back: what a window's quarter of a second always holds. Without
-/// the wait, a busy machine (the other tests drawing, a recursion in flight that the box waits
-/// on) could let ten of the app's seconds pass with no box at all, and the saver would leave a
-/// glider as settled.
-fn run_clock(app: &mut App, secs: f64, step: f64) {
-  let t0 = app.now;
-  let mut t = t0;
-  while t < t0 + secs {
-    t += step;
-    let before = app.session.status().generation;
-    app.tick(t);
-    std::thread::sleep(Duration::from_millis(20));
-    let until = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < until {
-      let st = app.session.status();
-      let asked = app.bbox.is_some_and(|(_, at)| at >= t);
-      if !st.running || (st.generation != before && asked) {
-        break;
-      }
-      std::thread::sleep(Duration::from_millis(2));
-      app.tick(t);
-    }
-  }
-}
-
-/// Until the saver has opened its entry and set it going.
-fn applied(app: &mut App) {
-  for _ in 0..2000 {
-    let t = app.now + 0.01;
-    app.tick(t);
-    if app.saver.as_ref().is_some_and(|s| s.applied) {
-      return;
-    }
-    std::thread::sleep(Duration::from_millis(2));
-  }
-  panic!("the entry did not open");
-}
 
 /// spec: full.toggle
 #[test]
@@ -117,8 +77,8 @@ fn playlist(app: &mut App, minutes: u32) {
   let block = scratch("saver-block.rle", b"x = 2, y = 2, rule = B3/S23\n2o$2o!\n");
   let glider = scratch("saver-glider.rle", GLIDER.as_bytes());
   app.settings.screen.playlist = vec![
-    Entry { pattern: block.display().to_string(), speed: "64".into(), view: EntryView::Fitted, minutes },
-    Entry { pattern: glider.display().to_string(), speed: "64".into(), view: EntryView::Following, minutes },
+    Entry { pattern: block.display().to_string(), speed: "64".into(), view: EntryView::Fitted, minutes, ..Entry::default() },
+    Entry { pattern: glider.display().to_string(), speed: "64".into(), view: EntryView::Following, minutes, ..Entry::default() },
   ];
 }
 
@@ -128,6 +88,11 @@ fn f9_plays_the_playlist_fullscreen_with_nothing_but_the_universe_and_esc_ends_i
   let mut app = app_sized(1280.0, 720.0);
   playlist(&mut app, 10);
   let before = app.doc.name.clone();
+  // (a view and a speed of a person's own)
+  app.view.zoom_to(ghl_ui::app::view::Scale::Px(3), 100.0, 100.0, 1280.0, 720.0);
+  app.send_view();
+  press(&mut app, Key::Char(']'));
+  let (view, asked) = (app.view, app.asked);
   press(&mut app, Key::F(9));
   assert!(app.saver.is_some() && app.clean && app.fullscreen, "fullscreen, nothing but the universe");
   applied(&mut app);
@@ -138,6 +103,7 @@ fn f9_plays_the_playlist_fullscreen_with_nothing_but_the_universe_and_esc_ends_i
   wait(&mut app, Duration::from_secs(10), |a, _| a.doc.name == before).expect("the pattern before it is back");
   assert!(app.saver.is_none() && !app.clean && !app.fullscreen);
   assert!(app.requests.contains(&Request::Fullscreen(false)));
+  assert_eq!((app.view, app.asked), (view, asked), "in the view and at the speed it had");
 }
 
 /// spec: full.playlist
@@ -151,13 +117,14 @@ fn the_playlist_has_its_entries_each_with_pattern_speed_view_and_minutes_in_orde
   assert_eq!(page[add].name, "Add the open pattern");
   app.apply(Command::Setting(SettingCmd::Set(Section::Screen, add, Value::Press)));
   assert_eq!(app.settings.screen.playlist.len(), n0 + 1);
-  // the second entry's fields: pattern, speed, view, minutes
-  let base = 2 + 5;
+  // the second entry's fields: pattern, speed, view, visuals, minutes
+  let base = 2 + 6;
   app.apply(Command::Setting(SettingCmd::Set(Section::Screen, base + 1, Value::Text("2^10 a frame".into()))));
   app.apply(Command::Setting(SettingCmd::Set(Section::Screen, base + 2, Value::Index(1))));
-  app.apply(Command::Setting(SettingCmd::Set(Section::Screen, base + 3, Value::Num(30.0))));
+  app.apply(Command::Setting(SettingCmd::Set(Section::Screen, base + 3, Value::Text("holder".into()))));
+  app.apply(Command::Setting(SettingCmd::Set(Section::Screen, base + 4, Value::Num(30.0))));
   let e = &app.settings.screen.playlist[1];
-  assert_eq!((e.speed.as_str(), e.view, e.minutes), ("2^10 a frame", EntryView::Following, 30));
+  assert_eq!((e.speed.as_str(), e.view, e.visuals.as_str(), e.minutes), ("2^10 a frame", EntryView::Following, "Holder", 30));
   // in order, or shuffled
   playlist(&mut app, 10);
   let first = app.settings.screen.playlist[0].clone();

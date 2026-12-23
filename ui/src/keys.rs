@@ -132,6 +132,8 @@ pub enum Place {
   Viewport,
   /// a panel or a list
   Panel,
+  /// a visual's panel: the arrows go from mark to mark of it
+  Visual,
   /// a text field: the palette's line
   Text,
   /// the settings window
@@ -352,7 +354,8 @@ impl Keymap {
       "anywhere" => true,
       "anywhere but a text field" => place != Place::Text,
       "viewport" => place == Place::Viewport,
-      "a panel" => place == Place::Panel,
+      "a panel" => matches!(place, Place::Panel | Place::Visual),
+      "a visual" => place == Place::Visual,
       "the settings window" => place == Place::Settings,
       _ => false,
     }

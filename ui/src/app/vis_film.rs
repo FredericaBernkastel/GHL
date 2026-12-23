@@ -30,12 +30,17 @@ pub struct Raster {
   pub h: usize,
   pub live: Vec<u32>,
   pub mean: Vec<u32>,
+  /// its blocks' colours in sRGB, where they are given and not worked out (the paper's, shipped)
+  pub given: Vec<[u8; 3]>,
 }
 
 impl Raster {
   /// Each block's colour in sRGB: the mean of its live cells' colours, darkened by the share of the
   /// block that is empty (as a picture of the cells made smaller is), black where it has none.
   pub fn srgb(&self) -> Vec<[u8; 3]> {
+    if !self.given.is_empty() {
+      return self.given.clone();
+    }
     // (a block's cells: 4^level, past what an integer holds far out, where blocks are large)
     let area = 4f64.powi(self.level as i32) as f32;
     let enc = |c: f32| {
@@ -150,7 +155,7 @@ pub fn raster_of(u: &mut ghl::Universe, palette: &[[f32; 3]]) -> Raster {
   let mut live = vec![0u32; w * h];
   let mut mean = vec![0u32; w * h];
   u.colours(bx0, by0, level, w, h, palette, &mut live, &mut mean);
-  Raster { rect: span(bx0, by0, w, h, level), level, w, h, live, mean }
+  Raster { rect: span(bx0, by0, w, h, level), level, w, h, live, mean, given: Vec::new() }
 }
 
 /// The cells of `r` fitted into `room` pixels (across, down): blocks of `2^level` cells a pixel,
@@ -178,7 +183,7 @@ pub fn raster_in(u: &mut ghl::Universe, r: ghl::Rect, room: (usize, usize), pale
   let mut live = vec![0u32; w * h];
   let mut mean = vec![0u32; w * h];
   u.colours(bx0, by0, level, w, h, palette, &mut live, &mut mean);
-  Raster { rect: span(bx0, by0, w, h, level), level, w, h, live, mean }
+  Raster { rect: span(bx0, by0, w, h, level), level, w, h, live, mean, given: Vec::new() }
 }
 
 /// The overlay that keeps the strip: with every frame, where the run passed the next run length,
@@ -298,7 +303,7 @@ mod tests {
   #[test]
   fn a_block_is_its_mean_colour_darkened_by_its_empty_share() {
     let white = ghl::blocks::rgb9e5([1.0, 1.0, 1.0]);
-    let r = Raster { rect: ghl::Rect::new(0, 0, 4, 2), level: 1, w: 2, h: 1, live: vec![4, 1], mean: vec![white, white] };
+    let r = Raster { rect: ghl::Rect::new(0, 0, 4, 2), level: 1, w: 2, h: 1, live: vec![4, 1], mean: vec![white, white], given: Vec::new() };
     let c = r.srgb();
     assert_eq!(c[0], [255, 255, 255]);
     // a quarter of white in linear light, as sRGB

@@ -62,11 +62,17 @@ fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32
     // (the tiles are drawn by `tiles`, as the main window's drawing has them)
     Ov::Tiles => (None, None, false),
     Ov::Events => (Some(rgba(c, (f * 2.0).max(0.5))), None, false),
-    // a node tinted by its ID; an empty one outlined only
-    Ov::Nodes => match m.kind {
-      0 => (None, d.marks.then(|| rgba(c, 0.35)), false),
-      _ => (Some(rgba(id_tint(m.value), f)), Some(rgba(id_tint(m.value), 0.6)), false),
-    },
+    // a node tinted by its ID where several in view share it, the lighter the more; one that is there once
+    // in a dark blue; one whose ID changed framed white; an empty one outlined only (memo.js `colour`)
+    Ov::Nodes => {
+      use crate::app::vis_memo::{LIVES, MANY, MOVED, SHARED};
+      let moved = (m.kind & MOVED != 0).then(|| rgba([255; 3], 0.9));
+      if m.kind & LIVES == 0 {
+        return (None, moved.or(d.marks.then(|| rgba(c, 0.16))), false);
+      }
+      let fill = if m.kind & SHARED == 0 { rgba([0x28, 0x36, 0x5A], (f * 2.2).min(0.85)) } else { rgba(id_tint(m.value), f * (0.8 + 0.2 * (m.kind >> MANY & 3) as f32)) };
+      (Some(fill), moved, false)
+    }
     // the grid and the box of its live cells outlined; the dispatch filled faintly; a tile's flags
     Ov::Gpu => match m.kind {
       0 => (None, Some(rgba(c, 1.0)), false),
@@ -78,11 +84,18 @@ fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32
       }
       _ => (None, None, false),
     },
-    // a hit outlined, a miss filled
-    Ov::Outcomes => match m.kind {
-      0 => (None, Some(rgba(c, 0.6)), false),
-      _ => (d.marks.then(|| rgba(c, f)), Some(rgba(c, 0.6)), false),
-    },
+    // what the step computed at the floor in the warm colour, each window's middle framed; what it found in
+    // the memo in the holo blue, lighter the larger the window it was found in (memo.js, step 4)
+    Ov::Outcomes => {
+      use crate::app::vis_memo::{COMPUTED, WINDOW};
+      const HOT: [u8; 3] = [0xDA, 0x8B, 0x64];
+      const HOLO: [u8; 3] = [0x82, 0xBE, 0xE9];
+      match m.kind {
+        WINDOW => (None, d.marks.then(|| rgba(HOT, 1.0)), false),
+        COMPUTED => (Some(rgba(HOT, (f * 2.2).min(0.9))), None, false),
+        _ => (Some(rgba(HOLO, f * (0.2 + 0.14 * (m.value.saturating_sub(2)).min(8) as f32))), None, false),
+      }
+    }
     Ov::Changed => (Some(rgba(c, f)), None, false),
     // (drawn by `epoch`, the dispatch the replay shows)
     Ov::Epoch | Ov::Cone => (None, None, false),
@@ -115,10 +128,13 @@ pub fn rects(frame: &Frame, placed: &Placed, draws: &[OverlayDraw], size: [u32; 
     let Some(layer) = frame.layers.iter().find(|l| l.name == d.layer) else { continue };
     let mut out = Vec::new();
     one(layer, d, placed, vw, vh, &mut out, MOST.saturating_sub(total));
+    if d.alpha < 1.0 {
+      out.iter_mut().for_each(|r| r.rgba[3] *= d.alpha);
+    }
     if d.ov == Ov::Bbox && d.marks {
       if let (Some(m), Some(t)) = (layer.marks.first(), layer.text.first()) {
         let (x, y, _, _) = place(placed, m);
-        text(t, (x as f32).clamp(0.0, vw - 8.0), (y as f32 - 18.0).clamp(0.0, vh - 18.0), rgba(d.colour, 1.0));
+        text(t, (x as f32).clamp(0.0, vw - 8.0), (y as f32 - 18.0).clamp(0.0, vh - 18.0), rgba(d.colour, d.alpha));
       }
     }
     total += out.len();

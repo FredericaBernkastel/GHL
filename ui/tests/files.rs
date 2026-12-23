@@ -153,6 +153,34 @@ fn the_drawer_lists_the_library_and_typing_narrows_it() {
 
 /// spec: file.library
 #[test]
+fn typing_in_the_drawer_ends_when_the_focus_goes_elsewhere() {
+  use ghl_ui::app::{Focus, PanelCmd, PointerCmd};
+  let mut app = app();
+  let begin = |app: &mut ghl_ui::app::App| {
+    app.apply(Command::act("file.library"));
+    type_text(app, "ab");
+    assert!(app.library.typing && app.library.filter.ends_with("ab"));
+  };
+  // a click on another panel, one on a cell, the drawer closed
+  type Act = fn(&mut ghl_ui::app::App);
+  let ways: [Act; 3] = [
+    |a| a.apply(Command::Panel(PanelCmd::Focus(ghl_ui::layout::PanelId::Readout))),
+    |a| a.apply(Command::Pointer(PointerCmd::Click(egui::pos2(900.0, 500.0)))),
+    |a| a.apply(Command::Panel(PanelCmd::Button(ghl_ui::layout::PanelId::Drawer, "close"))),
+  ];
+  for (k, away) in ways.into_iter().enumerate() {
+    begin(&mut app);
+    away(&mut app);
+    assert_ne!(app.focus, Focus::Panel(ghl_ui::layout::PanelId::Drawer), "guard: way {k}");
+    let filter = app.library.filter.clone();
+    assert!(!app.library.typing, "way {k}");
+    type_text(&mut app, "x");
+    assert_eq!(app.library.filter, filter, "way {k}: a key is the program's again");
+  }
+}
+
+/// spec: file.library
+#[test]
 fn the_open_patterns_folders_open_in_the_drawer_and_its_row_is_marked() {
   let mut app = app_with(hutton32("misc/squares.rle"));
   wait(&mut app, Duration::from_secs(60), |a, _| a.library_ready()).expect("the library is read");
@@ -213,4 +241,35 @@ fn a_soup_of_the_width_and_height_asked() {
   let p = app.session.with(|u| u.population());
   app.apply(Command::value("file.soup", "256 B3/S23 7"));
   assert_eq!(app.session.with(|u| u.population()), p, "256x256 is 256");
+}
+
+/// A rule is not known by its name: its file edited and the pattern read again, or a file of the same name beside
+/// another pattern, and the cells have the colours that file gives; the icons and the visuals' pictures are made anew
+/// with each universe.
+///
+/// spec: file.reload
+#[test]
+fn a_rule_read_again_under_its_name_has_the_colours_it_has_now() {
+  let rule = |colour: &str| format!("@RULE Edited\n@TABLE\nn_states:3\nneighborhood:vonNeumann\nsymmetries:rotate4\n0,1,0,0,0,2\n@COLORS\n1 {colour}\n2 9 9 9\n");
+  scratch("Edited.rule", rule("10 200 30").as_bytes());
+  let p = scratch("edited.rle", b"x = 3, y = 1, rule = Edited\n3A!\n");
+  let mut app = app_with(p);
+  assert_eq!(app.doc.rule.name(), "Edited");
+  assert_eq!(app.palette()[1], [10, 200, 30, 255]);
+  let kept = app.palette();
+  assert!(std::sync::Arc::ptr_eq(&kept, &app.palette()), "one list while the universe is the one opened");
+  scratch("Edited.rule", rule("250 20 60").as_bytes());
+  app.apply(Command::Key(ghl_ui::keys::Press::new(ghl_ui::keys::Key::Char('r'), ghl_ui::keys::Mods::CTRL)));
+  opened(&mut app);
+  assert_eq!(app.doc.rule.name(), "Edited");
+  assert_eq!(app.palette()[1], [250, 20, 60, 255], "the colours its file has now");
+  // a rule with icons: another key with each universe, the same one while it stands
+  let mut app = app_with(hutton32("misc/squares.rle"));
+  let pics = |app: &mut ghl_ui::app::App| app.vis_pics().expect("Hutton32's icons").key.clone();
+  let (icons, pictures) = (app.icons_key(16.0).expect("icons at sixteen pixels a cell"), pics(&mut app));
+  assert_eq!((app.icons_key(16.0).as_ref(), &pics(&mut app)), (Some(&icons), &pictures));
+  assert_eq!(app.icons_for(16.0).map(|i| i.key).as_ref(), Some(&icons), "what the renderer knows them by");
+  app.apply(Command::Key(ghl_ui::keys::Press::new(ghl_ui::keys::Key::Char('r'), ghl_ui::keys::Mods::CTRL)));
+  opened(&mut app);
+  assert!(app.icons_key(16.0).as_ref() != Some(&icons) && pics(&mut app) != pictures, "made anew");
 }

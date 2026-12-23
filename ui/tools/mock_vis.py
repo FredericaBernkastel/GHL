@@ -278,6 +278,29 @@ def pack_a():
     return j, dict(cells0=cells0, tiles=tile_bytes, hist=hist), dict(net=net, frames=frames, per=per, cost=cost)
 
 
+def pack_t():
+    """The rule's table as its file writes it: a row a transition, five masks of the states its cells may have and the new
+    state (or, negative, the cell whose state it takes), the names the file gives them, and the pairs of cells a variable
+    written twice holds to one state."""
+    path = os.path.join(ROOT, "ghl", "src", "rule", "generated", "Hutton32.table")
+    var, rows, names, bound, sym = {}, [], [], [], ""
+    for line in open(path, encoding="utf-8", errors="replace"):
+        line = line.split("#")[0].strip()
+        if line.startswith("symmetries:"):
+            sym = line.split(":")[1]
+        m = re.match(r"var (\w+)\s*=\s*\{(.*)\}", line)
+        if m:
+            var[m[1]] = frozenset(int(x) for x in m[2].split(","))
+        elif re.fullmatch(r"\w+(,\w+){5}", line.replace(" ", "")):
+            f = line.replace(" ", "").split(",")
+            sets = [var[x] if x in var else {int(x)} for x in f[:5]]
+            rows.append([sum(1 << v for v in s) for s in sets] + [-1 - f.index(f[5]) if f[5] in var else int(f[5])])
+            names.append(f)
+            bound.append([[a, b] for a in range(5) for b in range(a + 1, 5) if f[a] == f[b] and f[a] in var])
+    assert len(rows) == 296 and sym == "none"
+    return dict(file=os.path.basename(path), sym=sym, rows=rows, names=names, bound=bound), {}
+
+
 def write_pack(name, j, bins):
     os.makedirs(os.path.join(OUT, "data"), exist_ok=True)
     body = ("/* Written by ui/tools/mock_vis.py: do not edit. */\nV.pack(" + json.dumps(name) + "," + json.dumps(j, separators=(",", ":"), ensure_ascii=False)
@@ -669,10 +692,34 @@ def netlist_of(path):
                 by=dict(AND=int(k[2]), OR=int(k[3]), XOR=int(k[4]), NOT=int(k[5])), depth=int(k[6])), ins, gates, outs
 
 
+def apart(ins, gates, outs, h):
+    """How far apart the gates of a column stand in a layout `h` high: so far that the fullest column takes nine tenths
+    of it, a wire that passes a column having half a gate's room there (compose::circuit::apart)."""
+    level = {n_: 0 for n_ in ins}
+    for g, _, a in gates:
+        level[g] = 1 + max((level.get(x, 0) for x in a), default=0)
+    last = dict(level)
+    for g, _, a in gates:
+        for x in a:
+            if x in last:
+                last[x] = max(last[x], level[g])
+    columns = max(level.values()) + 1
+    for _, sig in outs:
+        if sig in last:
+            last[sig] = columns
+    full = [0.0] * (columns + 1)
+    for g, _, _ in gates:
+        full[level[g]] += 1
+    for sig, l_ in level.items():
+        for c in range(l_ + 1, last[sig]):
+            full[c] += .5
+    return min(40.0, max(1.2, .9 * h / max(full + [1.0])))
+
+
 def gallery_layout(ins, gates, outs, raw):
     """Where every gate and wire lies in GW x GH, kept by the netlist's hash."""
     from ddgraph import layered
-    key = "%08x-%d-%d-2" % (fnv(raw), GW, GH)
+    key = "%08x-%d-%d-3" % (fnv(raw), GW, GH)
     os.makedirs(GALLERY_CACHE, exist_ok=True)
     path = os.path.join(GALLERY_CACHE, key + ".json")
     if os.path.exists(path):
@@ -692,7 +739,7 @@ def gallery_layout(ins, gates, outs, raw):
     pins = list(dict.fromkeys(pins))
     # the outputs spread over the middle three fifths: pinned close together they drew every gate into a narrow band
     out_y = {sig: top + hgt * (0.2 + 0.6 * (k + 0.5) / len(pins)) for k, sig in enumerate(pins)}
-    gap = 5.4 if len(gates) < 400 else 2.4 if len(gates) < 1500 else 1.2
+    gap = apart(ins, gates, outs, hgt)
     L = layered({g: list(a) for g, _, a in gates}, x0, x1, top, bottom, in_y=in_y, out_y=out_y, node_gap=gap, wire_gap=gap / 2)
     idx = {n_: i for i, n_ in enumerate(ins)}
     for j, g in enumerate(gates):
@@ -718,6 +765,7 @@ VIS = (
     ("visrule.share", "Wire share", "rule", ("a", "net"), (S1, NET2, NET3)),
     ("visrule.paths", "Paths", "rule", ("a", "icons"), (S1, (420, 258), (760, 434))),
     ("visrule.table", "Table loads", "rule", ("a", "icons"), (S1, (420, 210), (760, 370))),
+    ("visrule.transitions", "Transitions", "rule", ("a", "t", "icons"), (S1, (420, 446), (760, 520))),
     # the recursion's memo
     ("vismemo.tree", "Quadtree", "memo", ("a", "b", "bids"), (S1, (420, 380), (760, 596))),
     ("vismemo.computed", "Computed", "memo", ("a", "b", "breq"), (S1, (456, 420), (760, 580))),
@@ -741,7 +789,7 @@ VIS = (
     ("viseng.lengths", "Run lengths", "eng", ("w",), (S1, (420, 320), (760, 540))),
 )
 # what the mockups leave out, and why: these show data that do not move while a universe runs
-STATIC = ("visrule.compile", "visrule.transitions", "visrule.cost", "viseng.cost",
+STATIC = ("visrule.compile", "visrule.cost", "viseng.cost",
           "visres.universes", "visres.floor", "visres.suite", "visres.xl-ratio", "visres.xl-rate", "visres.here", "visres.again")
 
 PAGE = """<!doctype html>
@@ -816,13 +864,18 @@ SHOWN = {
     "visrule.cells": "The word and the rows beside it, now and one generation on, with the cells that change framed. A state is drawn with the icons of "
                      "<code>Hutton32b.rule</code>: Hutton32 has the same states and colours and no icons of its own.",
     "visrule.planes": "The same 32 cells as the engine holds them, five words of 32 bits; from step 3 with the words of the rows above and below, which the network reads too.",
-    "visrule.gate": "One gate picked, and the cells of the universe for which it gives a one. The time in its foot is this page's own; the library's is the item's to measure.",
+    "visrule.gate": "One gate, and the cells in view for which it gives a one: where they lie, how many there are, and of which states. It is the gate picked in Network, "
+                    "Gate rows or Wire share, whose cells are then marked over the viewport too (<a href=\"#vis-read\">picking in a visual</a>); with none picked, the gate that is one "
+                    "for the most cells of those deep in the network.",
     "visrule.share": "The network again, each wire lit by the share of the cells in view for which it carries a one in this generation.",
     "visrule.paths": "The paths a kernel that branches on the cell's own state would take for the word, as the tree such a kernel is: its branch at the root, "
                      "a line to each of the rule's 32 states, a line from every cell to the state it is in. Places are fixed; only the lines change. "
                      "The page works them out from the cells; in the product they are the library's answer (<code>eng-rule-forms</code>).",
     "visrule.table": "What a LUT (lookup table) of 32&nbsp;MiB would load for the word, a line from each cell to its entry, over the entries the cells in view address. "
                      "Worked out by the page from the cells, as above (<code>eng-rule-forms</code>).",
+    "visrule.transitions": "The rule's table as its file writes it, a row a transition, and in it the row that the cell under the cursor takes. A mark is a state the cell "
+                           "there may have, in that state's colour. Where the table's symmetries hold the neighbourhood turned, the row taken says so, and its marks name the neighbour "
+                           "each stands for. A bar a row counts the cells in view that take it; what no row holds keeps its state.",
     "vismemo.tree": "The universe as tiles of 16&nbsp;×&nbsp;16 cells coloured by ID, a step of 8 generations a frame: equal content is one colour, and an ID that changed in the step is framed.",
     "vismemo.computed": "What the last step did with each part of the live area: computed at the floor, found in the memo, or never asked for because a larger window was found.",
     "vismemo.node": "One node of 32&nbsp;×&nbsp;32 cells followed step by step: its four quarters' IDs, the node they give, and whether the step found its entry or made it.",
@@ -861,14 +914,15 @@ SHOWN = {
 # cells in the viewport, and its drawing stands in a frame here only because a page has no viewport to lie on.
 # A visual: its kind, the parts it is about (PARTS), its data in words, what a person does to change them; and of an overlay,
 # where it lies. Written in the specification's markup; a page takes the same words in the kit's.
-CUR = "Move the cursor: the pointer over the cells, or the cell cursor (<kbd>C</kbd>, then the arrows)"
+CUR = "Move the cursor: the pointer over live cells, or the cell cursor (<kbd>C</kbd>, then the arrows, or a click on the cells)"
 # a panel that follows the cursor or the selection has a padlock (vis.lock): what it holds, said after what changes its part
 KEEP = "Its padlock (<kbd>P</kbd> <kbd>K</kbd>) holds it on the cells it shows, whatever the cursor does then."
 KEEPS = {
     "visrule.table": "Its padlock (<kbd>P</kbd> <kbd>K</kbd>) holds the lines on their word; the entries go on with the view.",
+    "visrule.transitions": "Its padlock (<kbd>P</kbd> <kbd>K</kbd>) holds the row taken to its cell; the counts go on with the view.",
     "viseng.selection": "Its padlock (<kbd>P</kbd> <kbd>K</kbd>) holds it on its rectangle while another is selected, or none: in the drawing it is shut.",
 }
-LOCKS = ("word", "tile", "selection")       # the parts a padlock holds
+LOCKS = ("word", "cell", "tile", "selection")       # the parts a padlock holds
 # what a visual lights on a display in HDR (the section's Light): the line Lit over its drawing
 LIT = {
     "visrule.word": "The light is spent on the wires that move: a wire whose shade changed in the last three generations glows white at 1000&nbsp;nits, its gate at the peak in its own colour, and every other wire is drawn at under half its shade's strength, unlit; each cell that changes glows at the peak. The rows of bits are not lit.",
@@ -879,6 +933,7 @@ LIT = {
     "visrule.share": "The light is spent on the wires that move: a wire whose shade changed at the last count glows white at 1000&nbsp;nits until the next, its gate at the peak in its own colour, and every other wire is drawn at under half its shade's strength, unlit. The bars are not lit; at the smallest, the top band's bar stands at the peak.",
     "visrule.paths": "The paths taken are lit, lines and joints, and a path not taken in the last generation glows at the peak; a cell that changes flashes, with a spark on its leaf as it took another path; in the history the newest column is at the peak.",
     "visrule.table": "The word's loads are fibres, hairlines in the colour of each cell's state, lit in it, and the entries they load are sparks; in the map of one megabyte the entries loaded in this generation glow at the peak; a cell of the word that changes flashes; at the smallest, the newest bar of the cache lines is a spark.",
+    "visrule.transitions": "The row taken is lit, its marks in their states' colours, and flashes at the peak in the generation the cell came to it.",
     "viseng.strips": "The lines of strips stepped, of tiles stepped and of every strip held are lit, and the line of strips that changed glows at the peak; a spark sits in the ring of each newest sample and on the newest bar.",
     "viseng.selection": "The cells that change glow; the strips stepped are lit and those that changed glow at the peak; the frames of the selection and of the cursor's word are lit, each with a spark, and so are the bar of states and the lines of the largest step, each line ending in a spark.",
     "viseng.work": "The tiles stepped, their points and fibres, are lit and their root glows at the peak; the tile under the cursor is ringed in light with a spark at its point; the newest bar is a spark.",
@@ -892,7 +947,7 @@ LIT = {
     "viseng.film": "A picture flashes as it is kept, and the newest carries a spark in its corner.",
     "viseng.lengths": "The lines and marks of the timings are lit; the ring of the timing being taken is lit with a spark in it, or, with none being taken, the spark sits on the newest mark; the bar of time spent is lit, a spark at its end.",
     "vismemo.tree": "Nothing: the IDs are a map, and the frames of the tiles whose ID changed, white at paper white, are enough to find them.",
-    "vismemo.computed": "The end of the share bar is a spark. What the step computed at the floor glows at the peak in the warm colour, framed by a lit line where the cells are drawn, and the cells that changed glow; a spark marks the first window the step computed, and the newest bar of the history is one.",
+    "vismemo.computed": "In the drawing the end of the share bar is a spark, and what the step computed at the floor glows at the peak. Over the cells in the program nothing is lit: the cells under it have the light, and the warm frames of the windows computed are enough to find them.",
     "vismemo.node": "The bar of this step glows at the peak, a spark in its middle; the lines between the four quarters are lit; the cells that changed glow in their own colour.",
     "vismemo.table": "The end of the share bar is a spark a pixel wide; the slot of each entry made in this step is a spark, a pixel at the peak in the middle of its white mark.",
     "vismemo.learning": "The line of each level is lit and a spark rides its newest point; the newest bar of the history is a spark.",
@@ -902,7 +957,9 @@ LIT = {
 PAN = "Pan and zoom the viewport: a drag and the wheel, or the arrows, <kbd>=</kbd> and <kbd>-</kbd>"
 RUN = "Nothing to point at: it follows the run"
 WORD = "The word under the cursor: the 32 cells of one row that the engine holds as one word, the cursor's cell among them"
-TRACED = "Nothing to point at. A traced step is asked for, on a paused universe, and the next one asked for replaces it."
+TRACED = ("Nothing to point at: it follows the run. A step is recorded as the recursion takes it, one a few times a second; while the universe stands, the step it would "
+          "take from there is, and is said to be to come.")
+LEVEL = "The level, one setting for all the memo's visuals: <kbd>F</kbd> <kbd>=</kbd> and <kbd>F</kbd> <kbd>-</kbd>, or a click on a level's row or its lane (<code>vismemo.level</code>)"
 FRAME = " The frame of the drawing stands for the viewport."
 ON_GPU = "over the cells in the viewport, on the grid that <code>overlay.gpu</code> (<kbd>O</kbd> <kbd>G</kbd>) draws." + FRAME
 PLACE = {
@@ -912,23 +969,28 @@ PLACE = {
                       CUR + ".", None),
     "visrule.planes": ("panel", ("word",), "The word under the cursor as the engine holds it, five words of 32 bits; from step 3 with the words of the rows above and below.",
                        CUR + ".", None),
-    "visrule.gate": ("overlay", ("view",), "The cells in view, in this generation: every cell for which the gate picked gives a one is marked where it lies.",
-                     PAN + ". Another gate: <kbd>Enter</kbd> on it in Network or in Gate rows.",
-                     "over the cells in the viewport, as a thing picked in a visual is marked there (<code>vis.cross</code>)." + FRAME),
+    "visrule.gate": ("panel", ("view",), "The cells in view, in this generation, counted together, and in its picture each where it lies.",
+                     PAN + ". Another gate: a click on it, or <kbd>Enter</kbd>, in Network, Gate rows or Wire share.",
+                     "The cells of a gate picked are marked over the viewport as well, with this panel closed too."),
     "visrule.share": ("panel", ("view",), "The cells in view, counted together, in this generation: a share says how many of them, not which.", PAN + ".", None),
     "visrule.paths": ("panel", ("word",), WORD + ", in this generation; under it, the count of its paths in the generations before.", CUR + ".", None),
     "visrule.table": ("panel", ("word", "view"), "Two parts. The lines are the loads of the word under the cursor; the entries lit under them are those the cells in view address.",
                       "Move the cursor for the lines (the pointer, or <kbd>C</kbd> and the arrows); pan and zoom the viewport for the entries.", None),
+    "visrule.transitions": ("panel", ("cell", "view"), "Two parts. The row marked is the one the cell under the cursor takes in this generation, with those of the other cells of its word; "
+                            "the bars count the cells in view by the row they take.",
+                            "Move the cursor for the row (the pointer, or <kbd>C</kbd> and the arrows); pan and zoom the viewport for the counts.", None),
     "vismemo.tree": ("overlay", ("view",), "The tiles of the level chosen that lie in view, 16&nbsp;×&nbsp;16 cells each in the drawing, at the generation the last step reached.",
-                     PAN + ". The level makes the tiles larger or smaller: one setting for all the memo's visuals (<code>vismemo.level</code>).",
+                     PAN + ". " + LEVEL + " makes the tiles larger or smaller.",
                      "over the cells in the viewport. It is the picture of <code>overlay.nodes</code> (<kbd>O</kbd> <kbd>N</kbd>)." + FRAME),
     "vismemo.computed": ("overlay", ("view",), "The live area in view, window by window, as the last step of the recursion left it.",
                          PAN + ". Every step of the run draws it anew.",
                          "over the cells in the viewport. It is the picture of <code>overlay.outcomes</code> (<kbd>O</kbd> <kbd>H</kbd>)." + FRAME),
-    "vismemo.node": ("panel", ("node",), "One node of the quadtree, the one picked: 32&nbsp;×&nbsp;32 cells in the drawing, with the tiles around it, step after step.",
-                     "Pick another node: the cursor on its cells, then <kbd>Enter</kbd>. The level chosen sets its size.", None),
+    "vismemo.node": ("panel", ("node",), "One node of the quadtree, step after step: the window of the level chosen that the last step asked for over the cell looked at, 32&nbsp;×&nbsp;32 cells in the drawing, with the tiles around it. "
+                     "Where a larger window over it was found, the step asked for none of that side: the tile there is drawn, and which window it was is said.",
+                     "Put the cell cursor on another cell: a click, or <kbd>C</kbd> and the arrows. The pointer alone does not move it. Or pick a node by its ID: a slot of Memo table, a window of Floor, "
+                     "a quarter or the result here; <kbd>Esc</kbd> lets it go. The level sets its size.", None),
     "vismemo.table": ("panel", ("level",), "No part of the cells: the memo table of one level, in the drawing that of the windows of 16 cells, whatever part of the universe its nodes came from.",
-                      "Change the level (<code>vismemo.level</code>). The cursor and the viewport do not move it.", None),
+                      LEVEL + ". The cursor and the viewport do not move it.", None),
     "vismemo.learning": ("panel", ("all",), "The whole universe over the whole run, a line a level of the quadtree.", RUN + ".", None),
     "vismemo.waves": ("panel", ("all",), "The whole universe from the root down, in one step: the last one.", TRACED, None),
     "vismemo.floor": ("panel", ("all",), "The whole universe: every window the last step computed at the floor, wherever it lay. Where each lay is what Computed marks.", TRACED, None),
@@ -959,16 +1021,28 @@ PLACE = {
 }
 # the parts of the universe a visual can be about: what each is, and what a person does to change it
 PARTS = (
-    ("word", "The word under the cursor", "The 32 cells of one row that the engine holds as one word, the cursor's cell among them",
-     "Moving the cursor. The pointer over the cells is one; the cell cursor (<kbd>C</kbd>, then the arrows) replaces it as soon as a key moves it, "
-     "and <i>Go to a cell…</i> puts it on a cell named by its coordinates. A panel's padlock holds it on the word it shows (<span data-badge=\"vis.lock\"></span>)"),
-    ("tile", "The tile under the cursor", "The tile the cursor's cell lies in: 64&nbsp;×&nbsp;64 cells of plain cells' grid, 64&nbsp;×&nbsp;48 of the GPU's",
+    ("word", "The word under the cursor", "The 32 cells of one row that the engine holds as one word, the cursor's cell among them. With no cell cursor placed: "
+     "the word under the pointer, where something lives in it; else the one followed last, for as long as its cells change; and once it has stood still for a "
+     "second of the run, or has left the view, the busiest in view: of the cells in view read twice, a generation or more apart, the word whose cells changed "
+     "most (while the universe stands, the word with the most live cells)",
+     "Moving the cursor. The pointer over live cells is one: over empty cells, or gone to a panel, it leaves the visuals on what it was on last. The cell cursor "
+     "(<kbd>C</kbd>, then the arrows, or a click on the cells) replaces it and stays on any cell, an empty one too, until <kbd>Esc</kbd>; "
+     "<i>Go to a cell…</i> puts it on a cell named by its coordinates. A panel's padlock holds it on the word it shows (<span data-badge=\"vis.lock\"></span>)"),
+    ("cell", "The cell under the cursor", "The cursor's cell, with the cells its rule reads round it. With no cell cursor placed, the cell under the pointer; "
+     "while the pointer is elsewhere the one it was on last, or of a word followed, as above, the first of its cells that changes",
+     "Moving the cursor, as above; the padlock holds a panel on its cell"),
+    ("tile", "The tile under the cursor", "The tile the cursor's cell lies in: 64&nbsp;×&nbsp;64 cells of plain cells' grid, 64&nbsp;×&nbsp;48 of the GPU's. "
+     "With no cell cursor placed, the tile under the pointer, where something lives in it, and that one still when the pointer has gone on; until there is one, "
+     "and once a whole epoch of the run has not stepped it, the tile the last epoch stepped most",
      "Moving the cursor, as above; the padlock holds a panel on its tile"),
-    ("selection", "The selection", "The rectangle selected, of any size and anywhere in the universe; with nothing selected, the tile under the cursor",
+    ("selection", "The selection", "The rectangle selected, of any size and anywhere in the universe; with nothing selected, the tile of 64&nbsp;×&nbsp;64 cells "
+     "under the cursor, and with no cell cursor placed, a tile followed as a word is",
      "Selecting another rectangle: <kbd>S</kbd>, then a drag from corner to corner. The padlock holds a panel on its rectangle while another is selected"),
     ("view", "The cells in view", "Every cell the viewport shows: counted together by a panel, each marked where it lies by an overlay",
      "Panning and zooming: a drag and the wheel, or the arrows (the cell cursor off), <kbd>=</kbd> and <kbd>-</kbd>; <kbd>0</kbd> fits the whole pattern"),
-    ("node", "The node picked", "One node of the quadtree, at the level chosen", "<kbd>Enter</kbd> with the cursor on its cells; the level sets its size"),
+    ("node", "The node over a cell", "One node of the quadtree, at the level chosen: the window the last step asked for over the cell cursor's cell; with none placed, over a cell of a word that "
+     "moves, kept until another is named; or a node picked by its ID, wherever it lies",
+     "Putting the cell cursor elsewhere, or picking a node in another of the memo's visuals; the pointer alone does not. The level sets its size"),
     ("level", "A level's table", "No part of the cells: the memo table of the level chosen",
      "Changing the level, one setting for all the memo's visuals (<span data-badge=\"vismemo.level\"></span>)"),
     ("all", "The whole universe", "Everything the engine holds, counted or drawn together",
@@ -986,18 +1060,18 @@ GLYPH = {
 
 
 def locks(item):
-    """Whether the visual has a padlock: a panel about the word or the tile under the cursor, or about the selection."""
+    """Whether the visual has a padlock: a panel about the word, the cell or the tile under the cursor, or about the selection."""
     return PLACE[item][0] == "panel" and any(p in LOCKS for p in PLACE[item][1])
 
 
 def where(item):
     """The three lines over a drawing, as (label, words) in the specification's markup."""
     kind, parts, of, change, over = PLACE[item]
-    assert (kind == "overlay") == bool(over) and all(p in [x[0] for x in PARTS] for p in parts), item
+    assert (kind == "panel" or over) and all(p in [x[0] for x in PARTS] for p in parts), item
     if locks(item):
         change += " " + KEEPS.get(item, KEEP)
     mark = f'<b class="vis-kind" data-kind="{kind}">{GLYPH[kind]}{kind.capitalize()}</b>'
-    return (("Drawn as", mark + (": opened by name and placed on the board." if kind == "panel" else ": " + over)),
+    return (("Drawn as", mark + (": opened by name and placed on the board." + (" " + over if over else "") if kind == "panel" else ": " + over)),
             ("Its data are of", of), ("Changed by", change), ("Lit", LIT[item]))
 
 
@@ -1022,7 +1096,8 @@ def where_all():
 <p>A visual is drawn in one of two places. A <b>panel</b> has axes of its own: a network, a chart, a table, an enlargement. It is
 opened by name and placed on the board. An <b>overlay</b> has the universe's axes: its marks belong on the cells they are about, so
 it is drawn over the universe itself, at the viewport's place and scale and by the rules of <a href="#s-overlay">Overlays</a>, and
-it has no panel. Of the {len(VIS)} drawn, {len(over)} are overlays: {", ".join(link(v) for v in over)}. A page of a drawing has no
+it has no panel. Of the {len(VIS)} drawn, {len(over)} are overlays: {", ".join(link(v) for v in over)}; Gate is a panel, and marks the cells of the
+gate picked over the viewport besides. A page of a drawing has no
 viewport to lie on, so an overlay's drawing stands in a frame like the others, over a copy of the cells: the frame stands for the
 viewport, and what it holds beside the picture, a count and a legend, belongs to the overlay's line of the legend
 (<span data-badge="overlay.legend"></span>).</p>
@@ -1036,12 +1111,33 @@ drawing stand four lines: where it is drawn, the part its data are of, what chan
 <p>Of what moment the data are stands in a visual's corner, as before: this generation, the last step of the recursion, the last
 epoch of the GPU, the run so far. Running, stepping and going back change it; <kbd>F</kbd> <kbd>H</kbd> holds it
 (<span data-badge="vis.freeze"></span>).</p>
+<h3 id="vis-read">Reading a visual, and picking in it</h3>
+<p>Whatever a visual draws is a mark: a cell, a bar, a wire, a gate, a row of a table, a point of a series, a word of its foot. The mark
+under the pointer is framed and read in a tip beside it, and so is the one the visual's own cursor is on
+(<span data-badge="vis.hover"></span>): its value with its unit, what it is a mark of, and what the value is measured against. A reading
+costs the engines nothing, being worked out from the data the drawing has, and goes on with them: while the universe runs the tip says
+the newest value of the same mark. A mark smaller than a pointer can hold is read from a little beside it, and the smallest one there first.</p>
+<div class="tw"><table>
+<tr><th>To</th><th>By the pointer</th><th>By keys, the visual focused</th><th>What follows</th></tr>
+<tr><td>Read a mark</td><td>Move onto it</td><td>The arrows, to the nearest that way; with <kbd>Shift</kbd>, to the very next of all</td><td>Its tip; the probe says the same, and <kbd>Ctrl</kbd> <kbd>C</kbd> copies it. The cells it stands for are marked in the viewport and in every visual that has them</td></tr>
+<tr><td>Pick what it stands for</td><td>A click</td><td><kbd>Enter</kbd></td><td>A cell has the viewport's cursor, a tile is selected, a gate is the one every visual of the network marks (<span data-badge="vis.cross"></span>)</td></tr>
+<tr><td>Go to what is picked</td><td>A click on it again</td><td><kbd>Enter</kbd> on it again</td><td>The viewport centres on it. What lies out of view has a mark at the window's edge, on the way to it</td></tr>
+<tr><td>Let go of it</td><td>A gate: a click on it again</td><td><kbd>Esc</kbd>, the visual's cursor first</td><td>Nothing is marked for it any more</td></tr>
+<tr><td>Read a term</td><td>Move onto a dotted word</td><td>The arrows, to the word</td><td>Its definition, in the paper's words (<span data-badge="vis.terms"></span>); of an overlay's legend in its section of the settings too</td></tr>
+</table></div>
+{shot("vis_read_word", 1920, 1080, "A mark read, in the program.", "The pointer is on a cell of Word: the cell framed, its reading in the tip.", "vis.hover")}
+<p><b>A gate picked is marked in the universe.</b> Wherever it was picked, the cells in view for which it gives a one are marked over them,
+at the frame's generation (<span data-badge="visrule.gate"></span>): tinted in the warm colour, never hidden, and from six pixels a cell
+with one line round those that lie together; where a pixel covers many cells it is tinted by the share of them. At full speed the cells
+are counted beside the run, and until those of the newest generation are, the last counted stand at half their strength. Panning brings
+in the cells it uncovers. The panel Gate shows the same cells counted, by state, and need not be open.</p>
+{shot("vis_gate_viewport", 1920, 1080, "A gate in the universe, in the program.", "A gate of the network, picked in Circuit at the foot of the window, and the cells it is one for; Gate counts them.", "visrule.gate")}
 <h3 id="vis-lock">Holding a panel on its cells</h3>
-<p>A panel about the word or the tile under the cursor shows something else as soon as the cursor moves, and the cursor moves
-whenever the pointer crosses the cells: on its way to another panel, to a tool, to the panel itself. So such a panel can be locked
-on the cells it shows. Of the {len(VIS)} drawn, {len(held)} follow the cursor or the selection and have a <b>padlock</b> in their
+<p>A panel about the word, the cell or the tile under the cursor shows something else as soon as the cursor moves, and while no cell cursor
+is placed the pointer moves it whenever it crosses live cells: on its way to another panel, to a tool, to the panel itself. So such a
+panel can be locked on the cells it shows. Of the {len(VIS)} drawn, {len(held)} follow the cursor or the selection and have a <b>padlock</b> in their
 head, before the five buttons: {", ".join(link(v) for v in held)}. {called["viseng.work"]} only marks the cursor's tile among its
-points, and {called["vismemo.node"]} keeps the node picked until another is: neither needs one.</p>
+points, and {called["vismemo.node"]} keeps the cell it looks at until the cell cursor names another: neither needs one.</p>
 <div class="tw"><table>
 <tr><th>To</th><th>By the pointer</th><th>By keys</th><th>What follows</th></tr>
 <tr><td>Lock a panel on what it shows <span data-badge="vis.lock"></span></td><td>A click on its padlock</td><td><kbd>P</kbd> <kbd>K</kbd>, the panel focused</td>
@@ -1053,7 +1149,7 @@ to its cells go there</td></tr>
 on: on its way to a padlock it would cross other cells</td></tr>
 <tr><td>Lock a panel on another place <span data-badge="vis.lock-aim"></span></td><td>A drag from its padlock onto the cells</td>
 <td><kbd>C</kbd> and the arrows to the place, then <kbd>P</kbd> <kbd>K</kbd> or <kbd>F</kbd> <kbd>K</kbd></td>
-<td>While the padlock is dragged a line joins it to the pointer and the word or the tile under the pointer is framed; let go, the
+<td>While the padlock is dragged a line joins it to the pointer and the word, the cell or the tile under the pointer is framed; let go, the
 panel is locked there. The other panels do not follow the pointer meanwhile</td></tr>
 <tr><td>Go to the cells a panel holds <span data-badge="vis.lock-find"></span></td><td>A click on the place named before the padlock</td>
 <td><kbd>P</kbd> <kbd>G</kbd></td><td>The viewport centres on them; the cursor and the lock stay as they were</td></tr>
@@ -1061,12 +1157,56 @@ panel is locked there. The other panels do not follow the pointer meanwhile</td>
 <td>The panel shows what is under the cursor in the next frame</td></tr>
 </table></div>
 <p>A lock is of cells, by their coordinates: the panel shows whatever the pattern does there, and a pattern that moves away leaves
-it empty. It holds the place and not the moment: the panel goes on with the run, and <kbd>F</kbd> <kbd>H</kbd> holds the moment;
-the two together make a still. {called["viseng.selection"]}, locked, keeps its rectangle while another is selected, so one part can be
+it empty. It holds the place and not the moment: the panel goes on with the run (<a href="#vis-still">holding the visuals still</a>
+holds the moment, and every visual's place with it). {called["viseng.selection"]}, locked, keeps its rectangle while another is selected, so one part can be
 watched while another is edited. {called["visrule.table"]} has two parts: its padlock holds the lines on their word, and its entries go
-on with the view. A board keeps its panels' locks, and another pattern opens them all. An open padlock is in a panel only while
-the pointer is over it, as the five buttons are: the drawings below show it so, and {called["viseng.selection"]}'s shut, on the
-rectangle of its drawing.</p>
+on with the view. {called["viseng.lanes"]}, locked where the GPU's grid does not reach, says that nothing lives there: no other tile stands in for the
+one it holds. A board keeps its panels' locks, and another pattern opens them all; the screensaver leaves them to the pattern it
+comes back to. An open padlock is in a panel only while the pointer is over it, as the five buttons are: the drawings below show it
+so, and {called["viseng.selection"]}'s shut, on the rectangle of its drawing.</p>
+{shot("vis_locked", 2560, 1440, "Locked, in the program.", "Word, Paths and Selection are locked, each on a place of its own: the padlock in their heads is shut and warm, and each "
+      "place is framed over the cells with the same padlock at its corner. Bit-planes is not, and follows the cell cursor.", "vis.lock")}
+<h3 id="vis-still">Holding the visuals still</h3>
+<p><kbd>F</kbd> <kbd>H</kbd> holds every open visual as it is (<span data-badge="vis.freeze"></span>): the generation it is of, its
+cells, its series and the part of the universe it shows, whatever the run, the cursor, the selection and the view do then. The
+universe runs on. Each held visual says so where its generation stands, and by how much it is behind: <q>generation 2,048 · held
+still</q>, and at the right <q>12,348 generations behind</q>, or ahead, where the run was taken back to its start. A snowflake,
+warm, stands in its head at the left of the padlock and stays there with the pointer elsewhere. <kbd>F</kbd> <kbd>H</kbd> again, or a
+click on any of the snowflakes, lets them all go on: in the next frame each is of the current generation, and with all of the
+history it would have had, because what a visual keeps of the run is kept on underneath.</p>
+<ul>
+<li>What is drawn over the cells (Epoch, Light cone and every other overlay) belongs to the cells and goes on with them.</li>
+<li>A visual opened while they are held shows the moment they are held at, where a held one has the same data; else it takes the
+first data that come and stays on those.</li>
+<li>The padlock of a held visual still locks and opens; dragged onto other cells it moves its own panel and no other: the panel keeps
+what it shows until the data of the new cells come, and is held on them.</li>
+<li>Sized, minimized, closed or undocked, a held visual has what it had when it comes back, laid out for the size it then has.</li>
+<li>Another pattern ends the hold; the run taken back to its start does not. It is not kept when the program closes. With no visual
+open there is nothing to hold, and the key says so.</li>
+</ul>
+{shot("vis_held", 2560, 1440, "Held still, in the program.", "The visuals stand at the generation they were held at, each with a snowflake in its head and, in its corner, how "
+      "far the universe behind them has gone on.", "vis.freeze")}
+<h3 id="vis-middle">A visual in the middle of the window</h3>
+<p><kbd>F</kbd> <kbd>M</kbd> gives the focused visual the middle (<span data-badge="vis.middle"></span>): it is laid out in the
+window as it would be maximized, and the universe goes on as a small view in its corner. That view is the viewport: it pans, zooms
+and follows, takes the pointer, the cell cursor and the padlocks dragged onto it, and shows the overlays, all by the keys and the
+gestures it has in the window. What the window showed between its panels is what the corner shows, at the scale that fits it there;
+what is done to the view in the corner is done to the window's, and left alone the window's comes back as it was.</p>
+<ul>
+<li><b>Where the corner is.</b> At the last step of detail it has the foot of the visual's left column, under the numbers, as wide as
+they are and at most as high as it is wide. Where the window is too low for that, or too small for the last step, it has a column of
+its own at the left, and the visual is laid out in what is left, at the largest step that fits.</li>
+<li><b>How both are put back.</b> <kbd>F</kbd> <kbd>M</kbd> again, the button at the right end of the corner's heading, or any of the
+visual's own five: maximized, minimized, undocked and closed act from the middle as from its place. <kbd>F</kbd> <kbd>M</kbd> with
+another visual focused gives the middle to that one. An undocked visual comes into the main window for it and goes back to its own.</li>
+<li><b>What the visual covers is not lost.</b> A panel under it, called by its key or its lamp, is shown, the visual put back first; it
+is never closed unseen.</li>
+<li>With no visual focused nothing changes, and the refusal says how to get to one. The clean view, the card of the last session and
+the screensaver have the whole window, and the middle is as it was after them. Another pattern is fitted in the corner, and in the
+window when both are put back; a board kept so opens so.</li>
+</ul>
+{shot("vis_middle_1920x1080", 1920, 1080, "In the middle, in the program.", "Network at its last step of detail in a window of 1920&nbsp;×&nbsp;1080, the universe running on at the foot of its "
+      "left column.", "vis.middle")}
 <h3 id="vis-light">Light</h3>
 <p>On a display in HDR a visual spends the range above paper white on what is happening, as the universe does
 (<a href="#s-light">Light</a>), at three levels. A <b>spark</b> is a point of white at the peak, 1000 nits at a paper white of
@@ -1085,6 +1225,12 @@ mark of a drawing is covered by its own colour as a picture with a gain map, cut
 (<code>ui/tools/vis/vis.js</code>). The page that holds the drawings passes its own switch of light on to them.</p>"""
 
 
+def shot(name, w, h, head, words, item):
+    """A picture of the program itself, as a test of ui/tests keeps it: the build and the drawing are one file."""
+    return (f'<figure class="shot" data-item="{item}"><a href="tests/snapshots/{name}.webp"><img loading="lazy" width="{w}" height="{h}" alt="" src="tests/snapshots/{name}.webp"></a>\n'
+            f'<figcaption><b>{head}</b> {words} The picture is the build\'s own, kept by its test: <code>tests/snapshots/{name}.webp</code>.</figcaption></figure>')
+
+
 VIS_STYLE = """<style>
 /* a visual at its steps of detail: a page of ui/mock/vis in a frame as tall as that page needs */
 figure.visfig{margin:22px 0 34px}
@@ -1096,6 +1242,9 @@ figure.visfig>dl.vis-where>dd{margin:0}
 b.vis-kind{color:var(--ink);font-weight:600} b.vis-kind[data-kind="overlay"]{color:var(--accent)}
 b.vis-kind>svg{width:12px;height:12px;vertical-align:-1.5px;margin-right:5px}
 @media (max-width:640px){figure.visfig>dl.vis-where{grid-template-columns:minmax(0,1fr);gap:0 0} figure.visfig>dl.vis-where>dd{margin-bottom:5px}}
+/* a picture of the program itself, kept by one of its tests */
+figure.shot{margin:18px 0 30px}
+figure.shot img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:8px;background:#000}
 </style>"""
 VIS_SCRIPT = """<script>
 /* The visuals' frames. A frame's height is known before its page loads, from the sizes of the panels (as
@@ -1159,6 +1308,50 @@ def figure(item, name, sizes, title):
             f'<a href="mock/vis/{item}.html">Open it alone</a>.</figcaption>\n</figure>')
 
 
+def settings_table():
+    """Each visual's settings as the program declares them (vis_settings.py), a row a visual."""
+    import vis_settings
+    own, every = vis_settings.declared(), vis_settings.shared()
+    same = {x.ident for x in every} | {"RATE", "RATE_SESSION"}
+
+    def one(x):
+        if x.kind == "switch":
+            return x.name if x.shipped else f"{x.name} <small>(shipped off)</small>"
+        if x.kind == "number":
+            return f"{x.name} <small>{x.options[0]} to {x.options[1]} {x.options[2]}; shipped {x.shipped}</small>"
+        return f"{x.name} <small>" + " · ".join(f"<b>{o}</b>" if k == x.shipped else o for k, o in enumerate(x.options)) + "</small>"
+
+    def cell(l, *groups):
+        t = [one(x) for x in l if x.group in groups and x.ident not in same]
+        return "<br>".join(t) if t else "–"
+
+    rows = "\n".join(
+        f'<tr><td><span data-badge="{i}"></span> <code>{i}</code></td><td>{cell(l, "What it shows")}</td><td>{cell(l, "Scales")}</td>'
+        f'<td>{cell(l, "Labels")}</td><td>{cell(l, "Colours", "Rate")}</td></tr>' for i, l in own.items())
+    rates = next(x for l in own.values() for x in l if x.ident == "RATE_SESSION")
+    whole = "\n".join(f"<li><b>{x.name}</b> ({x.group}). {x.about} <small>" + (" · ".join(f"<b>{o}</b>" if k == x.shipped else o for k, o in enumerate(x.options)) if x.kind == "choice" else "shipped on")
+                      + "</small></li>" for x in every)
+    return f"""<h3 id="vis-settings">Each visual's settings</h3>
+<p>A visual in a panel has a section in <a href="#s-own">the settings window</a>, under Visuals, whether it is open or not; its gear
+goes there (<span data-badge="vis.settings"></span>). What is changed is in force in the next frame, in the visual's panel wherever and on
+whatever board it is, and is kept with the person's settings, only what was changed. A changed setting has the warm bar, what the
+program ships beside it and <i>Put back</i>; <kbd>Delete</kbd> puts back the one the keys are on. A visual drawn over
+the cells has its settings in the section of its overlay. What a colour or a line means is no setting: an engine's colour, a state's,
+the focus's. A drawing whose part is put away takes the room it had, or leaves it empty, and says nothing false: an axis stays
+on its scale, a legend names only what is drawn.</p>
+<p>Every visual has these:</p>
+<ul>
+{whole}
+</ul>
+<p>The visuals of the session itself, Holder, Races and Film, read its status instead: {", ".join(rates.options)}. Lanes reads a dispatch once it
+has played the last, and Run lengths times its own runs: they have no such setting. What each has besides, in bold what is shipped:</p>
+<div class="tw"><table>
+<tr><th>Visual</th><th>What it shows, each on or off</th><th>Scales</th><th>Labels</th><th>Colours that mean nothing, and rates</th></tr>
+{rows}
+</table></div>
+<p class="note">Read by <code>ui/tools/vis_settings.py</code> from what the program declares, <code>ui/src/vis_set.rs</code>.</p>"""
+
+
 def spec():
     """The figures in the specification: a block in the section of all visuals, and one in each of the three sections
     whose visuals show the run. A block stands between two marks and is written again whole."""
@@ -1182,6 +1375,7 @@ def spec():
         s = s[:at] + block + "\n" + s[at:]
 
     assert set(SHOWN) == {v[0] for v in VIS}, set(SHOWN) ^ {v[0] for v in VIS}
+    put("s-vis", "settings", settings_table())
     out = ", ".join(f'<span data-badge="{i}"></span> <code>{i}</code>' for i in STATIC)
     general = f"""<h3>The visuals, drawn</h3>
 <p>Every visual that shows the run is drawn in the three sections after this one, {len(VIS)} of them, each at its four
@@ -1198,7 +1392,8 @@ asked for it stands still.</p>
 <tr><td>3</td><td>About 760 × 520; the network's, 1,240 wide</td><td>Every mark named, a tick at every step of its scale</td></tr>
 <tr><td>4</td><td>Maximized on a display of 2560 × 1440: 2,560 × 1,372, drawn smaller here to fit the column</td><td>The numbers it is drawn from, its terms defined, the series the smaller steps left out</td></tr>
 </table></div>
-<p>In every panel's foot stand the generation its data are of and what fetching them costs, as <i>What every visual has</i> asks.</p>
+<p>In every panel's foot stand the generation its data are of and, as they play, how many frames a second the page draws and what
+its data took: the drawings' own, where the program writes what <i>What every visual has</i> asks.</p>
 <p><b>Nothing in a playing panel moves but what the data move.</b> A mark, a word and a number keep their place from one generation to
 the next: a list or a legend shows every item it can have and dims the absent ones, a table keeps the room of its rows, and a
 digit is set in a place of one width, because the face has no figures of one width and a number that changes would push the
@@ -1219,7 +1414,7 @@ otherwise after frames it was not drawn in.</p>
 <tr><td><code>viseng.lengths</code></td><td>Each engine alone and the race at 2<sup>10</sup> to 2<sup>20</sup> generations, from <code>research/logs/2026-11-29</code></td><td>96 s</td></tr>
 </table></div>
 <p>Left out are the visuals whose data do not move while a universe runs, the paper's measurements and the things a rule
-is made of: {out}. A still drawing of each belongs with the data it waits for.</p>
+is made of: {out}. Pictures of them stand in their own sections, made by the program itself.</p>
 {where_all()}
 {VIS_STYLE}
 {VIS_SCRIPT.replace("__NOTE__", str(NOTE_H))}"""
@@ -1241,6 +1436,7 @@ def main():
         ja, ba, ctx = pack_a()
         print("a", write_pack("a", ja, ba))
         print("net", write_pack("net", pack_net(ctx["net"]), {}))
+        print("t", write_pack("t", *pack_t()))
         ji, bi = pack_icons(ja["palette"])
         print("icons", write_pack("icons", ji, bi))
         for name, (j, b) in pack_b(ctx).items():

@@ -6,7 +6,13 @@ use std::hash::{Hash, Hasher};
 
 use egui::{epaint::Shape, pos2, Color32, Rect};
 
-use super::{net::Style, rgba, Pen, Swatch, Td, CAP_LINE};
+use super::{
+  marks::{Lattice, Reading, Thing},
+  of, rgba,
+  rule::{cell_name, state_no, word_row, word_state},
+  Brush, Pen, Plain, Swatch, Td, CAP_LINE,
+};
+use crate::vis_set;
 use crate::{
   app::{
     values::group,
@@ -27,6 +33,8 @@ struct Tree {
   w: f32,
   counts: bool,
   names: bool,
+  /// the states' numbers under them at the smaller sizes too: where a place is not a state's own
+  named: bool,
   root: &'static str,
 }
 
@@ -37,14 +45,10 @@ impl Tree {
   /// The states' row's top, the fibres' start, the cells' row's top, and the height.
   fn rows(&self) -> (f32, f32, f32, f32) {
     let ys = 9.0 + self.fan;
-    let under = if self.counts {
-      if self.names {
-        32.0
-      } else {
-        14.0
-      }
-    } else {
-      0.0
+    let under = match (self.counts, self.names || self.named) {
+      (true, true) => 32.0,
+      (true, false) | (false, true) => 14.0,
+      (false, false) => 0.0,
     };
     let y1 = ys + self.boxed() + under + 3.0;
     let yc = y1 + self.drop;
@@ -57,21 +61,29 @@ impl Tree {
   fn mid(&self, i: usize) -> f32 {
     self.left(i) + self.boxed() / 2.0
   }
+  /// The states' places, `n` of them over the width of the cells': how far apart, and the first's
+  /// left (32 states stand over the cells, as in the drawings).
+  fn states(&self, n: usize) -> (f32, f32) {
+    let across = 32.0 * self.p;
+    let pitch = (across / n.max(1) as f32).floor();
+    (pitch, self.gut + ((across - pitch * n as f32) / 2.0).floor() + ((pitch - self.boxed()) / 2.0).floor())
+  }
   fn width(&self) -> f32 {
     self.gut + 32.0 * self.p
   }
 }
 
-/// A vertical curve from `(xa, ya)` to `(xb, yb)` (`curve` of rule.js), `w` wide.
-fn curve(xa: f32, ya: f32, xb: f32, yb: f32, w: f32) -> Shape {
+/// The points of a vertical curve from `(xa, ya)` to `(xb, yb)` (`curve` of rule.js).
+fn curve_points(xa: f32, ya: f32, xb: f32, yb: f32) -> [egui::Pos2; 4] {
   let m = (yb - ya) * 0.55;
-  let pts = [pos2(xa, ya), pos2(xa, ya + m), pos2(xb, yb - m), pos2(xb, yb)];
-  Shape::CubicBezier(egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, egui::Stroke::new(w, Color32::WHITE)))
+  [pos2(xa, ya), pos2(xa, ya + m), pos2(xb, yb - m), pos2(xb, yb)]
 }
 
-fn disc(x: f32, y: f32, r: f32) -> Shape {
-  Shape::circle_filled(pos2(x, y), r, Color32::WHITE)
+/// That curve, `w` wide.
+fn curve(xa: f32, ya: f32, xb: f32, yb: f32, w: f32) -> Shape {
+  Shape::CubicBezier(egui::epaint::CubicBezierShape::from_points_stroke(curve_points(xa, ya, xb, yb), false, Color32::TRANSPARENT, egui::Stroke::new(w, Color32::WHITE)))
 }
+
 
 /// The word's cells now, by state: how many cells are in each, and the states taken as bits.
 fn by_state(cells: &[u8], states: usize) -> Vec<u32> {
@@ -85,14 +97,14 @@ fn by_state(cells: &[u8], states: usize) -> Vec<u32> {
 }
 
 /// A cell of the tree as Golly draws it enlarged: the grid's colour round black, its icon in it.
-fn cell(pen: &mut Pen, t: &Tree, x: f32, y: f32, s: u8, alpha: f32, light: f32) {
+fn cell(ink: &mut Brush, t: &Tree, x: f32, y: f32, s: u8, alpha: f32, light: f32) {
   let b = t.boxed();
   let mut g = rgba(super::rule::GRID);
   g[3] *= alpha;
-  pen.fill(x, y, b, b, g, 1.0);
-  pen.fill(x + 1.0, y + 1.0, t.size as f32, t.size as f32, [0.0, 0.0, 0.0, alpha], 1.0);
+  ink.fill(x, y, b, b, g, 1.0);
+  ink.fill(x + 1.0, y + 1.0, t.size as f32, t.size as f32, [0.0, 0.0, 0.0, alpha], 1.0);
   if s != 0 {
-    pen.icon(t.size, s, x + 1.0, y + 1.0, light, alpha);
+    ink.icon(t.size, s, x + 1.0, y + 1.0, light, alpha);
   }
 }
 
@@ -113,59 +125,80 @@ fn tree(pen: &mut Pen, t: &Tree, d: &WordData, before: Option<&WordData>, x: f32
   let by: Vec<u32> = shown.iter().map(|&s| by_all.get(s as usize).copied().unwrap_or(0)).collect();
   let by0: Option<Vec<u32>> = by0_all.map(|b| shown.iter().map(|&s| b.get(s as usize).copied().unwrap_or(0)).collect());
   let (ys, y1, yc, _) = t.rows();
+  let (sp, sx) = t.states(ns);
+  let (at, over) = (|s: usize| sx + s as f32 * sp, |s: usize| sx + s as f32 * sp + t.boxed() / 2.0);
   let (rx, ry) = (t.gut + 16.0 * t.p, 9.0);
   let glow = |a: f32| {
     let mut c = rgba(Ink::glow());
     c[3] = a;
     c
   };
-  let (lit, peak) = (pen.light.factor(0.5, false, 0.0), pen.light.factor(1.0, false, 0.0));
-  let mut shapes = Vec::new();
-  let mut styles: Vec<Style> = Vec::new();
+  let (lit, peak) = (pen.light.at(0.5), pen.light.at(1.0));
+  // as marks: the branch, a state's path, a cell and its fibre
+  let taken = by_all.iter().filter(|&&n| n > 0).count();
+  let path = |s: usize| {
+    let n = by[s];
+    let of = match n {
+      0 => "no cell takes it".to_string(),
+      1 => "1 cell takes it".to_string(),
+      n => format!("{n} cells take it"),
+    };
+    let r = Reading::of(of, format!("the kernel's path for {}", state_no(shown[s])));
+    match &by0 {
+      Some(b) => r.against(format!("of the word's 32; {} in the generation before", b[s])),
+      None => r.against("of the word's 32"),
+    }
+  };
+  let own = |i: usize| {
+    let r = word_state(cell_name(d.x0 + i as i64, d.y), a[i], d.next.get(d.up * 32 + i).copied(), false);
+    Reading { name: format!("{}: it takes that state's path", r.name), ..r }
+  };
+  let root = pos2(x + rx, y + ry);
+  let b = t.boxed();
+  // (a path no cell takes, where the settings put those away, is no mark)
+  let idle = pen.opt(&vis_set::IDLE) == 0;
+  let new = |s: usize| by[s] > 0 && by0.as_ref().is_some_and(|b| b[s] == 0);
   let mut off = rgba(Ink::chrome2());
   off[3] = 0.4;
-  for s in 0..ns {
-    let on = by[s] > 0;
-    let new = on && by0.as_ref().is_some_and(|b| b[s] == 0);
-    let (xs, ye) = (x + t.mid(s), y + ys - 2.0);
-    if on {
-      let w = t.w * (0.9 + 0.3 * (by[s] as f32 - 1.0)).min(4.6);
-      shapes.push(curve(x + rx, y + ry, xs, ye, w));
-      styles.push((glow(0.9), if new { peak } else { lit }));
-      shapes.push(disc(xs, y + y1, 1.6 * t.w));
-      styles.push((rgba(Ink::hot()), lit));
-    } else {
-      shapes.push(curve(x + rx, y + ry, xs, ye, 0.6));
-      styles.push((off, 1.0));
+  pen.wires(ns, &|k| curve_points(root.x, root.y, x + over(k), y + ys - 2.0), &|_| None, &|k| (idle || by[k] > 0).then(|| path(k)), |ink| {
+    for s in 0..ns {
+      let (xs, ye) = (x + over(s), y + ys - 2.0);
+      if by[s] > 0 {
+        let w = t.w * (0.9 + 0.3 * (by[s] as f32 - 1.0)).min(4.6);
+        ink.shape(curve(root.x, root.y, xs, ye, w), glow(0.9), if new(s) { peak } else { lit });
+        ink.disc(pos2(xs, y + y1), 1.6 * t.w, rgba(Ink::hot()), lit);
+      } else if idle {
+        ink.shape(curve(root.x, root.y, xs, ye, 0.6), off, 1.0);
+      }
     }
-  }
-  for (i, &c) in a.iter().enumerate() {
-    shapes.push(curve(x + t.mid(place(c)), y + y1, x + t.mid(i), y + yc - 2.0, 0.9 * t.w));
-    styles.push((glow(0.9), lit));
-  }
-  for i in 0..32 {
-    shapes.push(disc(x + t.mid(i), y + yc - 2.0, 1.3 * t.w));
-    styles.push((rgba(Ink::hot()), 1.0));
-  }
-  shapes.push(disc(x + rx, y + ry, 3.5 * (t.w + 0.2).min(1.3)));
-  styles.push((rgba(Ink::hot()), 1.0));
-  let mut h = std::hash::DefaultHasher::new();
-  (a, a0, x.to_bits(), y.to_bits(), t.p.to_bits()).hash(&mut h);
-  pen.shapes(&format!("paths {:x}", h.finish()), shapes, styles);
+  });
+  pen.wires(32, &|k| curve_points(x + over(place(a[k])), y + y1, x + t.mid(k), y + yc - 2.0), &|k| Some(Thing::Cell(d.x0 + k as i64, d.y)), &|k| Some(own(k)), |ink| {
+    for (i, &c) in a.iter().enumerate() {
+      let read = ink.lit == Some(Thing::Cell(d.x0 + i as i64, d.y));
+      ink.shape(curve(x + over(place(c)), y + y1, x + t.mid(i), y + yc - 2.0, 0.9 * t.w), if read { rgba(Ink::accent()) } else { glow(0.9) }, lit);
+    }
+    for i in 0..32 {
+      ink.disc(pos2(x + t.mid(i), y + yc - 2.0), 1.3 * t.w, rgba(Ink::hot()), 1.0);
+    }
+  });
+  let read = || Reading::of(format!("{taken} paths taken"), "the kernel's one branch, on the cell's own state").against(format!("of the {all} it has"));
+  pen.mark(Rect::from_center_size(root, egui::vec2(9.0, 9.0)), read, |ink| ink.disc(root, 3.5 * (t.w + 0.2).min(1.3), rgba(Ink::hot()), 1.0));
   // the states and the cells, as Golly draws them; what changed flashes
-  for (s, &st) in shown.iter().enumerate() {
-    let on = by[s] > 0;
-    let new = on && by0.as_ref().is_some_and(|b| b[s] == 0);
-    cell(pen, t, x + t.left(s), y + ys, st, if on { 1.0 } else { 0.32 }, pen.light.factor(0.0, new, since));
-  }
-  for (i, &c) in a.iter().enumerate() {
-    let changed = a0.is_some_and(|a0| a0[i] != c);
-    cell(pen, t, x + t.left(i), y + yc, c, 1.0, pen.light.factor(0.0, changed, since));
-  }
-  for (i, &c) in a.iter().enumerate() {
-    if a0.is_some_and(|a0| a0[i] != c) && since < pen.light.fall {
-      pen.spark(x + t.mid(i), y + yc - 2.0);
+  pen.marks(Lattice::new(x + sx, y + ys, sp, b, ns, 1).marked(b, b), &|_, _| None, &|s, _| (idle || by[s] > 0).then(|| path(s)), |ink| {
+    for (s, &st) in shown.iter().enumerate().filter(|(s, _)| idle || by[*s] > 0) {
+      let light = ink.falling(0.0, new(s), since);
+      cell(ink, t, x + at(s), y + ys, st, if by[s] > 0 { 1.0 } else { 0.32 }, light);
     }
+  });
+  let changed = |i: usize| a0.is_some_and(|a0| a0[i] != a[i]);
+  pen.cells(Lattice::new(x + t.left(0), y + yc, t.p, b, 32, 1).marked(b, b), (d.x0, d.y), 1, &|i, _| Some(own(i)), |ink| {
+    for (i, &c) in a.iter().enumerate() {
+      let light = ink.falling(0.0, changed(i), since);
+      cell(ink, t, x + t.left(i), y + yc, c, 1.0, light);
+    }
+  });
+  if pen.fresh(since) {
+    pen.plain(Plain::Over, |ink| (0..32).filter(|&i| changed(i)).for_each(|i| ink.spark(x + t.mid(i), y + yc - 2.0)));
   }
   // the words
   let (face, nums) = if t.names { (FaceId::VisCap12, FaceId::VisBodyNum) } else { (FaceId::VisCap, FaceId::VisCapNum) };
@@ -173,17 +206,25 @@ fn tree(pen: &mut Pen, t: &Tree, d: &WordData, before: Option<&WordData>, x: f32
   let b = t.boxed();
   pen.text_at(face, nums, if t.names { "the states" } else { "states" }, x + t.gut - 8.0, y + ys + b / 2.0 + 3.5, true, Ink::ink2());
   pen.text_at(face, nums, if t.names { "the cells" } else { "cells" }, x + t.gut - 8.0, y + yc + b / 2.0 + 3.5, true, Ink::ink2());
-  let centred = |pen: &mut Pen, s: &str, cx: f32, base: f32, c: Color32| {
-    let w = pen.line_width(face, nums, s);
-    pen.text_at(face, nums, s, cx - w / 2.0, base, false, c);
+  // (a number only where it has room after the last one written: a mark reads every state)
+  let row = |pen: &mut Pen, says: &dyn Fn(usize) -> Option<String>, base: f32, c: Color32| {
+    let mut end = f32::NEG_INFINITY;
+    for s in 0..ns {
+      let Some(v) = says(s) else { continue };
+      let w = pen.line_width(face, nums, &v);
+      let l = x + over(s) - w / 2.0;
+      if l >= end + 3.0 {
+        pen.text_at(face, nums, &v, l, base, false, c);
+        end = l + w;
+      }
+    }
   };
-  for (s, &st) in shown.iter().enumerate() {
-    if t.names || shown.len() < all {
-      centred(pen, &st.to_string(), x + t.mid(s), y + ys + b + 12.0, Ink::ink3());
-    }
-    if t.counts && by[s] > 0 {
-      centred(pen, &by[s].to_string(), x + t.mid(s), y + ys + b + if t.names { 26.0 } else { 12.0 }, Ink::ink());
-    }
+  let numbered = t.names || t.named;
+  if numbered {
+    row(pen, &|s| (idle || by[s] > 0).then(|| shown[s].to_string()), y + ys + b + 12.0, Ink::ink3());
+  }
+  if t.counts {
+    row(pen, &|s| (by[s] > 0).then(|| by[s].to_string()), y + ys + b + if numbered { 26.0 } else { 12.0 }, Ink::ink());
   }
 }
 
@@ -205,7 +246,7 @@ fn shown_states(d: &WordData) -> Vec<u8> {
 /// its cells as large as a place holds (a whole multiple of an icon's size), its fans as tall as the
 /// height leaves, in the drawings' proportions, but no taller than half the tree's width: past that
 /// the height goes to the history under it.
-fn fit_tree(step: usize, room: egui::Vec2, icons: bool, foot: f32) -> Tree {
+fn fit_tree(step: usize, room: egui::Vec2, icons: bool, foot: f32, named: bool) -> Tree {
   let (gut, ratio, pad, counts, root) = if step == 1 {
     (44.0, 30.0 / 76.0, 3.0, false, "the kernel's branch")
   } else {
@@ -213,7 +254,7 @@ fn fit_tree(step: usize, room: egui::Vec2, icons: bool, foot: f32) -> Tree {
   };
   let p = ((room.x - gut) / 32.0).floor().clamp(5.0, 48.0);
   let size = super::cell_px(p - pad, icons).max(3);
-  let mut t = Tree { p, size, gut, fan: 0.0, drop: 0.0, w: if step == 1 { 0.8 } else { 1.0 }, counts, names: false, root };
+  let mut t = Tree { p, size, gut, fan: 0.0, drop: 0.0, w: if step == 1 { 0.8 } else { 1.0 }, counts, names: false, named, root };
   // (what the tree takes besides its fans; the fans share the rest, at the least the drawings')
   let (_, _, _, fixed) = t.rows();
   let least: f32 = if step == 1 { 76.0 } else { 152.0 };
@@ -237,11 +278,32 @@ fn figure(pen: &mut Pen, n: &str, room: usize, x: f32, top: f32) -> f32 {
 }
 
 /// The tree's keys (`KEYS` of rule.js).
-fn keys() -> Vec<(Color32, &'static str, Swatch)> {
-  vec![(Ink::glow(), "a path taken: the thicker, the more cells take it", Swatch::Line), (Ink::chrome2(), "a path no cell of the word takes", Swatch::Line)]
+fn keys(pen: &Pen) -> Vec<(Color32, &'static str, Swatch)> {
+  let mut v = vec![(Ink::glow(), "a path taken: the thicker, the more cells take it", Swatch::Line)];
+  if pen.opt(&vis_set::IDLE) == 0 {
+    v.push((Ink::chrome2(), "a path no cell of the word takes", Swatch::Line));
+  }
+  v
 }
 
-/// `visrule.paths`: the paths a kernel that branches on a cell's own state takes for the word.
+/// The colour a state is drawn in among numbers: its own, the empty state's a line of the chrome.
+fn state_colour(pen: &Pen, s: u8) -> [f32; 4] {
+  if s == 0 {
+    return rgba(Ink::chrome2());
+  }
+  pen.palette.get(s as usize).map_or([1.0; 4], |p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0])
+}
+
+/// How many paths a generation took.
+fn paths_reading(h: &(u64, u32, u32), ns: u32) -> Reading {
+  Reading::of(format!("{} paths", h.1), format!("taken for the word at generation {}", group(h.0))).against(format!("of the {ns} the kernel has"))
+}
+
+/// Whether a generation took a state's path.
+fn path_reading(h: &(u64, u32, u32), s: usize) -> Reading {
+  Reading::of(if h.2 >> s & 1 == 1 { "taken" } else { "not taken" }, format!("the path for {} at generation {}", state_no(s as u8), group(h.0))).against(format!("{} paths taken then", h.1))
+}
+
 /// The paths a generation since the visual was opened in `w` × `h` at `(x, y)`, the newest at the
 /// right, six points a generation: how many as bars (a fifth of the height, 16 to 96 points), and
 /// under them, where the height is there, which: a row a state of the first 32, three to twelve
@@ -249,6 +311,9 @@ fn keys() -> Vec<(Color32, &'static str, Swatch)> {
 /// under it, the two centred in the height. Nothing where the history is empty.
 #[allow(clippy::too_many_arguments, reason = "the history and where it stands")]
 fn paths_history(pen: &mut Pen, hist: &[(u64, u32, u32)], ns: u32, x: f32, y: f32, w: f32, h: f32) {
+  if !pen.on(&vis_set::PATHS_BEFORE) {
+    return;
+  }
   let bars = (w / 6.0).floor() as usize;
   let shown: Vec<&(u64, u32, u32)> = hist.iter().rev().take(bars).rev().collect();
   let (Some(first), Some(last)) = (shown.first(), shown.last()) else { return };
@@ -264,7 +329,7 @@ fn paths_history(pen: &mut Pen, hist: &[(u64, u32, u32)], ns: u32, x: f32, y: f3
   let used = mh + cap + if with_rows { 12.0 + rows as f32 * rr + cap } else { 0.0 };
   let y = y + ((h - used) / 2.0).max(0.0).floor();
   let vals: Vec<f64> = shown.iter().map(|h| (h.1 as f64).min(top)).collect();
-  pen.meter(&vals, top, x, y, w, mh, 6.0, 1.0, false);
+  pen.meter(&vals, top, x, y, w, mh, 6.0, 1.0, false, &|i| paths_reading(shown[i], ns));
   let range = format!("generation {} to {}", group(first.0), group(last.0));
   let long = format!("paths a generation, since the visual was opened: {range} · the scale ends at {top} paths");
   let t = if pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &long, w).len() == 1 { long } else { "paths a generation, since opened".to_string() };
@@ -273,22 +338,22 @@ fn paths_history(pen: &mut Pen, hist: &[(u64, u32, u32)], ns: u32, x: f32, y: f3
     return;
   }
   let ry = y + mh + cap + 12.0;
-  pen.fill(x, ry, w, rows as f32 * rr, [0.0, 0.0, 0.0, 1.0], 1.0);
+  pen.ground(x, ry, w, rows as f32 * rr);
   let x0 = x + (bars - shown.len()) as f32 * 6.0;
-  for (i, (_, _, mask)) in shown.iter().enumerate() {
-    for st in 0..rows {
-      if mask >> st & 1 == 0 {
-        continue;
+  pen.marks(Lattice::new(x0, ry, 6.0, rr, shown.len(), rows).marked(5.0, (rr - 1.0).max(1.0)), &|_, _| None, &|i, st| Some(path_reading(shown[i], st)), |ink| {
+    for (i, (_, _, mask)) in shown.iter().enumerate() {
+      for st in (0..rows).filter(|st| mask >> st & 1 == 1) {
+        let c = state_colour(ink, st as u8);
+        ink.fill(x0 + i as f32 * 6.0, ry + st as f32 * rr, 5.0, (rr - 1.0).max(1.0), c, 1.0);
       }
-      let c = if st == 0 { rgba(Ink::chrome2()) } else { pen.palette.get(st).map_or([1.0; 4], |p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0]) };
-      pen.fill(x0 + i as f32 * 6.0, ry + st as f32 * rr, 5.0, (rr - 1.0).max(1.0), c, 1.0);
     }
-  }
+  });
   let long = format!("the same generations, a row a state from state 0 at the top: lit where the kernel took its path{}", if ns > 32 { " (the first 32 states)" } else { "" });
   let t = if pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &long, w).len() == 1 { long } else { "a row a state: lit where its path was taken".to_string() };
   pen.cap(&t, x, ry + rows as f32 * rr + 4.0, Ink::ink3());
 }
 
+/// `visrule.paths`: the paths a kernel that branches on a cell's own state takes for the word.
 pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<WordData>() else { return };
   let (x, y) = (b.min.x, b.min.y);
@@ -311,7 +376,8 @@ pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       let rw = pen.read(&n.to_string(), &words, x, bottom, 100.0);
       let px = ((b.width() - rw - 24.0) / 32.0).floor().clamp(3.0, 16.0);
       let ph = px.min((b.height() - 12.0).max(3.0));
-      pen.raster(d.word(), 32, b.max.x - 32.0 * px, bottom - 6.0 - ph, px, None, since);
+      let (wx, wy) = (b.max.x - 32.0 * px, bottom - 6.0 - ph);
+      word_row(pen, d, wx, wy, px, px, false, |ink| ink.raster(d.word(), 32, wx, wy, px, None, since));
       // the history over the reading, where the height is there for it
       let room = b.height() - 34.0 - 12.0 - 4.0 - CAP_LINE;
       if room >= 16.0 {
@@ -335,10 +401,10 @@ pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
           _ => lines.push(word.to_string()),
         }
       }
-      let ks = keys();
-      let keys_h = if pen.keys_width(&ks) <= b.width() { 8.0 + CAP_LINE } else { 0.0 };
+      let ks = keys(pen);
+      let keys_h = if pen.on(&vis_set::KEYS) && pen.keys_width(&ks) <= b.width() { 8.0 + CAP_LINE } else { 0.0 };
       let foot = 8.0 + lines.len() as f32 * CAP_LINE + keys_h;
-      let t = fit_tree(1, b.size(), icons, foot);
+      let t = fit_tree(1, b.size(), icons, foot, ns > 32);
       let tx = x + ((b.width() - t.width()) / 2.0).floor();
       tree(pen, &t, d, before, tx, y, since);
       let ty = y + t.rows().3 + 8.0;
@@ -367,9 +433,9 @@ pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       );
       let lines = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &long, b.width());
       let words_h = lines.len() as f32 * CAP_LINE;
-      let meter_least = 40.0 + 4.0 + CAP_LINE;
-      let foot = 8.0 + words_h + 8.0 + CAP_LINE + 12.0 + meter_least;
-      let t = fit_tree(2, b.size(), icons, foot);
+      let meter_least = if pen.on(&vis_set::PATHS_BEFORE) { 12.0 + 40.0 + 4.0 + CAP_LINE } else { 0.0 };
+      let foot = 8.0 + words_h + 8.0 + CAP_LINE + meter_least;
+      let t = fit_tree(2, b.size(), icons, foot, ns > 32);
       let tx = x + ((b.width() - t.width()) / 2.0).floor();
       tree(pen, &t, d, before, tx, y, since);
       let mut ty = y + t.rows().3 + 8.0;
@@ -389,7 +455,8 @@ pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         pen.note(&long, x, ty, b.width());
       }
       ty += words_h + 8.0;
-      pen.keys(&keys(), x, ty);
+      let ks = keys(pen);
+      pen.keys(&ks, x, ty);
       ty += CAP_LINE + 12.0;
       let mh = (b.max.y - ty - 4.0 - CAP_LINE).max(40.0);
       paths_history(pen, &hist, ns, x, ty, b.width(), mh);
@@ -402,7 +469,7 @@ pub fn paths(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
 /// the history of the paths under it, a row a state, and the terms at the right.
 fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, since: f64, got: &Got, hist: &[(u64, u32, u32)]) {
   let (x, y) = (b.min.x, b.min.y);
-  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+  let parts = pen.wide_terms(b, 300.0, 340.0, 36.0);
   let (lw, rw, rx) = (parts.left.width(), parts.right.width(), parts.right.min.x);
   let ns = d.states.max(1) as usize;
   let by = by_state(d.word(), ns);
@@ -431,22 +498,27 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
   for (nm, v) in [("lane results computed", (n * 32).to_string()), ("of them kept", "32".into()), ("the network instead", format!("{gates} gates, once"))] {
     ly += pen.kv(nm, &v, None, x, ly, lw) + 5.0;
   }
-  ly += 10.0;
-  ly += pen.h("Since the visual was opened", x, ly, lw) + 5.0;
-  let lo = hist.iter().map(|h| h.1).min().unwrap_or(0);
-  let hi = hist.iter().map(|h| h.1).max().unwrap_or(0);
-  ly += pen.kv("fewest paths", &lo.to_string(), None, x, ly, lw) + 5.0;
-  pen.kv("most paths", &hi.to_string(), None, x, ly, lw);
+  if !pen.printed {
+    ly += 10.0;
+    ly += pen.h("Since the visual was opened", x, ly, lw) + 5.0;
+    let lo = hist.iter().map(|h| h.1).min().unwrap_or(0);
+    let hi = hist.iter().map(|h| h.1).max().unwrap_or(0);
+    ly += pen.kv("fewest paths", &lo.to_string(), None, x, ly, lw) + 5.0;
+    pen.kv("most paths", &hi.to_string(), None, x, ly, lw);
+  }
   // the middle: the tree, its keys, the history; at the largest of its sizes that fits (the
   // drawing's: states 52 apart in icons of 31, a generation three pixels wide), centred
   pen.part(super::Part::Middle);
   let hw = crate::app::visuals::PATHS_KEPT;
-  let mut k = keys();
+  let mut k = keys(pen);
   k.push((Ink::ink3(), "under a state: its number, and the cells of the word that are in it", Swatch::Dot));
   let kw = pen.keys_width(&k);
   // (the states' pitch, their icons, the fan's and the fibres' heights; a generation's width, a
   // state's height in the history, the meter's height)
   type S = (f32, u32, f32, f32, f32, f32, f32);
+  let before_on = pen.on(&vis_set::PATHS_BEFORE);
+  // (without a history under it, the tree has its height)
+  let tall: &[S] = if before_on { &[] } else { &[(52.0, 31, 260.0, 800.0, 3.0, 12.0, 90.0), (52.0, 31, 210.0, 640.0, 3.0, 12.0, 90.0), (52.0, 31, 160.0, 490.0, 3.0, 12.0, 90.0)] };
   let options: [S; 5] = [
     (52.0, 31, 110.0, 340.0, 3.0, 12.0, 90.0),
     (40.0, 31, 90.0, 260.0, 2.0, 10.0, 70.0),
@@ -454,10 +526,14 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
     (24.0, 15, 60.0, 140.0, 1.0, 6.0, 50.0),
     (18.0, 15, 50.0, 100.0, 1.0, 5.0, 40.0),
   ];
-  let tree_of = |o: S| Tree { p: o.0, size: o.1, gut: 78.0, fan: o.2, drop: o.3, w: 1.6, counts: true, names: true, root: "the kernel: one branch, on the cell's own state" };
+  let options = [tall, &options].concat();
+  let tree_of = |o: S| Tree { p: o.0, size: o.1, gut: 78.0, fan: o.2, drop: o.3, w: 1.6, counts: true, names: true, named: true, root: "the kernel: one branch, on the cell's own state" };
   let size = |o: S| {
     let t = tree_of(o);
     let w = t.width().max(78.0 + hw as f32 * o.4).max(kw);
+    if !before_on {
+      return egui::vec2(t.width().max(kw), t.rows().3 + 18.0 + CAP_LINE);
+    }
     let h = t.rows().3 + 18.0 + CAP_LINE + 28.0 + crate::compose::vis::H + 6.0 + o.6 + 6.0 + CAP_LINE + 14.0 + 32.0 * o.5 + 6.0 + CAP_LINE;
     egui::vec2(w, h)
   };
@@ -469,43 +545,9 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
   let mut my = y + t.rows().3 + 18.0;
   pen.keys(&k, mx, my);
   my += CAP_LINE + 18.0 + 10.0;
-  my += pen.h("Paths a generation, since the visual was opened", mx, my, mw) + 6.0;
-  let (hq, hr, mh) = (o.4, o.5, o.6);
-  let vals: Vec<f64> = hist.iter().map(|h| h.1 as f64).collect();
-  let top = (ns.min(12)) as f64;
-  pen.meter(&vals, top, mx + 78.0, my, hw as f32 * hq, mh, hq, 1.0, false);
-  my += mh + 6.0;
-  if let (Some(first), Some(last)) = (hist.first(), hist.last()) {
-    pen.cap(&format!("paths taken · generation {} to {} · the scale ends at {top} paths", group(first.0), group(last.0)), mx, my, Ink::ink2());
+  if before_on {
+    paths_before(pen, hist, ns, (mx, my, mw), (o.4, o.5, o.6), hrows);
   }
-  my += CAP_LINE + 6.0 + 8.0;
-  // a column a generation, a row a state: lit where a cell of the word was in it; the newest at
-  // the peak
-  // (a rule of fewer states has fewer rows, no taller than twelve points: not a slab of two)
-  let row_h = (32.0 * hr / hrows as f32).floor().min(hr.max(12.0)).max(1.0);
-  let (hx, hh) = (mx + 78.0, hrows as f32 * row_h);
-  let last_s = format!("state {}", hrows - 1);
-  pen.cap("state 0", hx - 8.0 - pen.line_width(FaceId::VisCap, FaceId::VisCapNum, "state 0"), my, Ink::ink2());
-  pen.cap(&last_s, hx - 8.0 - pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &last_s), my + hh - CAP_LINE, Ink::ink2());
-  pen.fill(hx, my, hw as f32 * hq, hh, [108.0 / 255.0, 141.0 / 255.0, 224.0 / 255.0, 0.05], 1.0);
-  let mut key = std::hash::DefaultHasher::new();
-  hist.hash(&mut key);
-  let x0 = hw - hist.len().min(hw);
-  let tail: Vec<(u64, u32, u32)> = hist.iter().rev().take(hw).rev().copied().collect();
-  pen.map_scaled(key.finish(), hw as u32, hrows as u32, hx, my, hq, row_h, 1.0, |px| {
-    for (i, h) in tail.iter().enumerate() {
-      let newest = i + 1 == tail.len();
-      for s in 0..hrows {
-        let on = h.2 >> s & 1 == 1;
-        let c = if on { [150, 178, 214] } else { [18, 28, 46] };
-        let o = (s * hw + x0 + i) * 4;
-        px[o..o + 4].copy_from_slice(&[c[0], c[1], c[2], super::map_code(if on && newest { 2 } else { 0 }, false)]);
-      }
-    }
-  });
-  pen.frame(hx - 1.0, my - 1.0, hw as f32 * hq + 2.0, hh + 2.0, rgba(super::rule::GRID), 1.0);
-  let more = if ns > 32 { format!(" · the first 32 of the {ns} states") } else { String::new() };
-  pen.cap(&format!("the same generations, a row a state: lit where a cell of the word was in that state, and the kernel took its path{more}"), hx, my + hh + 6.0, Ink::ink2());
   // the right: the terms
   pen.part(super::Part::Right);
   let tree_term = if ns <= 32 {
@@ -521,6 +563,52 @@ fn paths_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, si
     ("Why it matters", "A branching kernel cannot step 32 cells at once unless they take one path. The network has no branches: its cost does not depend on the cells.".to_string()),
   ];
   pen.terms(&super::rule::terms_of(&own), rx, y, rw);
+}
+
+/// The paths a generation since the visual was opened, maximized, at `(mx, my)` in `mw`: how many, as a
+/// meter, and which, a row a state of the first `hrows`; a generation `hq` wide, a state's row `hr` high
+/// at the most, the meter `mh`.
+fn paths_before(pen: &mut Pen, hist: &[(u64, u32, u32)], ns: usize, (mx, mut my, mw): (f32, f32, f32), (hq, hr, mh): (f32, f32, f32), hrows: usize) {
+  let hw = crate::app::visuals::PATHS_KEPT;
+  my += pen.h("Paths a generation, since the visual was opened", mx, my, mw) + 6.0;
+  let vals: Vec<f64> = hist.iter().map(|h| h.1 as f64).collect();
+  let top = (ns.min(12)) as f64;
+  pen.meter(&vals, top, mx + 78.0, my, hw as f32 * hq, mh, hq, 1.0, false, &|i| paths_reading(&hist[i], ns as u32));
+  my += mh + 6.0;
+  if let (Some(first), Some(last)) = (hist.first(), hist.last()) {
+    pen.cap(&format!("paths taken · generation {} to {} · the scale ends at {top} paths", group(first.0), group(last.0)), mx, my, Ink::ink2());
+  }
+  my += CAP_LINE + 6.0 + 8.0;
+  // a column a generation, a row a state: lit where a cell of the word was in it; the newest at
+  // the peak
+  // (a rule of fewer states has fewer rows, no taller than twelve points: not a slab of two)
+  let row_h = (32.0 * hr / hrows as f32).floor().min(hr.max(12.0)).max(1.0);
+  let (hx, hh) = (mx + 78.0, hrows as f32 * row_h);
+  let last_s = format!("state {}", hrows - 1);
+  pen.cap("state 0", hx - 8.0 - pen.line_width(FaceId::VisCap, FaceId::VisCapNum, "state 0"), my, Ink::ink2());
+  pen.cap(&last_s, hx - 8.0 - pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &last_s), my + hh - CAP_LINE, Ink::ink2());
+  pen.plain(Plain::Ground, |ink| ink.fill(hx, my, hw as f32 * hq, hh, [108.0 / 255.0, 141.0 / 255.0, 224.0 / 255.0, 0.05], 1.0));
+  let mut key = std::hash::DefaultHasher::new();
+  hist.hash(&mut key);
+  let x0 = hw - hist.len().min(hw);
+  let tail: Vec<(u64, u32, u32)> = hist.iter().rev().take(hw).rev().copied().collect();
+  let build = |px: &mut [u8]| {
+    for (i, h) in tail.iter().enumerate() {
+      let newest = i + 1 == tail.len();
+      for s in 0..hrows {
+        let on = h.2 >> s & 1 == 1;
+        let c = if on { [150, 178, 214] } else { [18, 28, 46] };
+        let o = (s * hw + x0 + i) * 4;
+        px[o..o + 4].copy_from_slice(&[c[0], c[1], c[2], super::map_code(if on && newest { 2 } else { 0 }, false)]);
+      }
+    }
+  };
+  pen.marks(Lattice::new(hx + x0 as f32 * hq, my, hq, row_h, tail.len(), hrows), &|_, _| None, &|i, s| Some(path_reading(&tail[i], s)), |ink| {
+    ink.map_scaled(key.finish(), hw as u32, hrows as u32, hx, my, hq, row_h, 1.0, build);
+  });
+  pen.plain(Plain::Ground, |ink| ink.frame_round(hx, my, hw as f32 * hq, hh, rgba(super::rule::GRID), 1.0));
+  let more = if ns > 32 { format!(" · the first 32 of the {ns} states") } else { String::new() };
+  pen.cap(&format!("the same generations, a row a state: lit where a cell of the word was in that state, and the kernel took its path{more}"), hx, my + hh + 6.0, Ink::ink2());
 }
 
 /// The terms of a lookup table: for a rule of `states` states and a neighbourhood of `nb` cells
@@ -573,14 +661,64 @@ fn distinct(v: impl Iterator<Item = u64>) -> usize {
   v.len()
 }
 
-fn bytes(b: u64) -> String {
-  if b < 1024 {
-    format!("{b} B")
-  } else if b < 1 << 20 {
-    format!("{:.1} KiB", b as f64 / 1024.0)
-  } else {
-    format!("{:.1} MiB", b as f64 / (1u64 << 20) as f64)
+pub fn bytes(b: u64) -> String {
+  // (the largest unit there is one of)
+  let k = b.checked_ilog2().unwrap_or(0) / 10;
+  if k == 0 {
+    return format!("{b} B");
   }
+  format!("{:.1} {}", b as f64 / (1u64 << (10 * k)) as f64, ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"][k as usize - 1])
+}
+
+/// Whose entries stand beside the word's, in words: the cells in view; as the paper printed it, its
+/// pattern's, laid side by side without end, over 64 generations.
+struct Others {
+  head: &'static str,
+  many: &'static str,
+  of_them: &'static str,
+  counted: &'static str,
+  key: &'static str,
+  key_long: &'static str,
+  now: &'static str,
+}
+
+fn others_many() -> &'static str {
+  "the pattern's cells, tiled, over 64 generations"
+}
+
+fn others(pen: &Pen) -> Others {
+  if pen.printed {
+    Others {
+      head: "The pattern, tiled, over 64 generations",
+      many: others_many(),
+      of_them: "of the pattern, tiled, over 64 generations,",
+      counted: "the pattern, tiled, over 64 generations",
+      key: "entries the pattern addresses, tiled, over 64 generations",
+      key_long: "entries the pattern addresses, tiled: brighter where more cells do",
+      now: "addressed over 64 generations",
+    }
+  } else {
+    Others {
+      head: "The cells in view",
+      many: "the cells in view",
+      of_them: "in view",
+      counted: "in view",
+      key: "entries the cells in view address",
+      key_long: "entries the cells in view address, brighter where more cells do",
+      now: "addressed in this generation",
+    }
+  }
+}
+
+/// One of the word's 32 loads: the entry a cell's load addresses.
+fn load_reading(d: &WordData, i: usize, e: u64, s: u8) -> Reading {
+  Reading::of(format!("entry {}", group(e)), format!("loaded for {}, in {}", cell_name(d.x0 + i as i64, d.y), state_no(s))).against(format!("on cache line {}, page {}", group(e >> 6), group(e >> 12)))
+}
+
+/// How far apart the word's cells stand over the table where they may be `q` apart: with icons, as Golly's
+/// sizes have them, a line of the grid between, so that a fibre leaves the middle of its own cell.
+fn word_pitch(pen: &Pen, q: f32) -> f32 {
+  if q >= 8.0 { super::cell_px(q - 1.0, pen.has_icons()) as f32 + 1.0 } else { q }
 }
 
 /// The table as a bar of its bytes at `(x, y)`, `w` wide (`bar` of rule.js): the word above it at
@@ -596,51 +734,78 @@ fn bar(pen: &mut Pen, d: &WordData, lut: Option<&crate::vis::LutData>, x: f32, y
   let size = lut.map_or_else(|| table_bytes(d), |l| l.lut_bytes.max(1));
   let bw = w / blocks as f32;
   let wx = ((w - 32.0 * q) / 2.0).round();
-  // the blocks, and the entries in view
-  for k in 0..blocks {
-    let (x0, x1) = ((k as f32 * bw).round(), ((k + 1) as f32 * bw).round());
-    pen.fill(x + x0, y + top, x1 - x0, bh, [108.0 / 255.0, 141.0 / 255.0, 224.0 / 255.0, if k % 2 == 1 { 0.10 } else { 0.18 }], 1.0);
-  }
-  if let Some(l) = lut.filter(|l| !l.bins.is_empty()) {
-    let most = (1.0 + l.bins.iter().copied().max().unwrap_or(0) as f64).ln();
-    let n = l.bins.len();
-    for px in 0..w as usize {
-      let i0 = (px as f64 / w as f64 * n as f64).floor() as usize;
-      let i1 = (i0 + 1).max(((px + 1) as f64 / w as f64 * n as f64).floor() as usize).min(n);
-      let v = l.bins[i0.min(n - 1)..i1].iter().copied().max().unwrap_or(0);
-      if v > 0 && most > 0.0 {
-        let a = 0.25 + 0.75 * (1.0 + v as f64).ln() / most;
-        pen.fill(x + px as f32, y + top + 1.0, 1.0, bh - 2.0, [130.0 / 255.0, 190.0 / 255.0, 233.0 / 255.0, (a * 100.0).round() as f32 / 100.0], 1.0);
-      }
+  // the blocks of the table, a state of its highest field each
+  let field = top_name(lut);
+  let in_view = pen.on(&vis_set::IN_VIEW);
+  let whose = others(pen);
+  let read = |k: usize, _: usize| {
+    let r = |v: String| Reading::of(v, format!("the block for {} of {field}", state_no(k as u8)));
+    Some(match lut.and_then(|l| Some((*l.blocks.get(k)?, l.blocks.iter().sum::<u64>()))) {
+      Some((n, all)) => r(format!("{} loads", group(n))).against(format!("of the {} {} that are not of an empty neighbourhood · {} of the table", group(all), whose.of_them, bytes(size / blocks as u64))),
+      None => r(bytes(size / blocks as u64)).against(format!("of the table's {}", bytes(size))),
+    })
+  };
+  pen.marks(Lattice::new(x, y + top, bw, bh, blocks, 1), &|_, _| None, &read, |ink| {
+    for k in 0..blocks {
+      let (x0, x1) = ((k as f32 * bw).round(), ((k + 1) as f32 * bw).round());
+      ink.fill(x + x0, y + top, x1 - x0, bh, [108.0 / 255.0, 141.0 / 255.0, 224.0 / 255.0, if k % 2 == 1 { 0.10 } else { 0.18 }], 1.0);
     }
+  });
+  // the entries the cells in view address, a part of the table each
+  if let Some(l) = lut.filter(|l| in_view && !l.bins.is_empty()) {
+    let (n, each) = (l.bins.len(), (size / l.bins.len() as u64).max(1));
+    let all: u64 = l.bins.iter().map(|&v| v as u64).sum();
+    let read = |k: usize, _: usize| {
+      (l.bins[k] > 0).then(|| {
+        Reading::of(format!("{} loads", group(l.bins[k] as u64)), format!("of {}, from entries {} to {}", whose.many, group(k as u64 * each), group((k as u64 + 1) * each - 1))).against(format!("of the {} that are not of an empty neighbourhood", group(all)))
+      })
+    };
+    let most = (1.0 + l.bins.iter().copied().max().unwrap_or(0) as f64).ln();
+    pen.marks(Lattice::new(x, y + top + 1.0, w / n as f32, bh - 2.0, n, 1), &|_, _| None, &read, |ink| {
+      for px in 0..w as usize {
+        let i0 = (px as f64 / w as f64 * n as f64).floor() as usize;
+        let i1 = (i0 + 1).max(((px + 1) as f64 / w as f64 * n as f64).floor() as usize).min(n);
+        let v = l.bins[i0.min(n - 1)..i1].iter().copied().max().unwrap_or(0);
+        if v > 0 && most > 0.0 {
+          let a = 0.25 + 0.75 * (1.0 + v as f64).ln() / most;
+          ink.fill(x + px as f32, y + top + 1.0, 1.0, bh - 2.0, [130.0 / 255.0, 190.0 / 255.0, 233.0 / 255.0, (a * 100.0).round() as f32 / 100.0], 1.0);
+        }
+      }
+    });
   }
+  // a fibre from each cell of the word to its entry, in the cell's colour
+  let word_loads = loads(d);
+  let at_entry = |i: usize| x + word_loads[i].2 as f32 / size as f32 * w;
+  let ends = |i: usize| (x + wx + i as f32 * q + q / 2.0, y + q + 3.0, at_entry(i), y + top - 2.0);
+  let fibre = |i: usize| {
+    let (xa, ya, xb, yb) = ends(i);
+    curve_points(xa, ya, xb, yb)
+  };
+  let of_word = |i: usize| Some(Thing::Cell(d.x0 + i as i64, d.y));
+  let load = |k: usize| load_reading(d, k, word_loads[k].2, word_loads[k].1[0]);
+  let lit = pen.light.at(0.5);
+  pen.wires(word_loads.len(), &fibre, &of_word, &|k| Some(load(k)), |ink| {
+    for (k, (_, st, ..)) in word_loads.iter().enumerate() {
+      let (xa, ya, xb, yb) = ends(k);
+      let c = if ink.lit == of_word(k) { rgba(Ink::accent()) } else { state_colour(ink, st[0]) };
+      ink.shape(curve(xa, ya, xb, yb, 0.5), c, lit);
+    }
+  });
   // the word, above
   let a = d.word();
-  if q >= 8.0 {
-    super::rule::icon_cells(pen, x + wx, y, super::cell_px(q - 1.0, pen.has_icons()), 1, a, &|_| (0.0, false), since);
-  } else {
-    pen.raster(a, 32, x + wx, y, q, None, since);
-  }
-  // a fibre from each cell to its entry, and the entries marked
-  let lit = pen.light.factor(0.5, false, 0.0);
-  let mut shapes = Vec::new();
-  let mut styles = Vec::new();
-  let mut marks = Vec::new();
-  for (i, st, e, _) in loads(d) {
-    let ex = e as f32 / size as f32 * w;
-    let (xa, ya, xb, yb) = (x + wx + i as f32 * q + q / 2.0, y + q + 3.0, x + ex, y + top - 2.0);
-    shapes.push(curve(xa, ya, xb, yb, 0.5));
-    let c =
-      if st[0] == 0 { rgba(Ink::chrome2()) } else { pen.palette.get(st[0] as usize).map_or([1.0; 4], |p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0]) };
-    styles.push((c, lit));
-    marks.push(x + ex);
-  }
-  let mut hh = std::hash::DefaultHasher::new();
-  (a, x.to_bits(), y.to_bits(), w.to_bits(), q.to_bits()).hash(&mut hh);
-  pen.shapes(&format!("loads {:x}", hh.finish()), shapes, styles);
+  word_row(pen, d, x + wx, y, q, q, false, |ink| {
+    if q >= 8.0 {
+      let size = super::cell_px(q - 1.0, ink.has_icons());
+      super::rule::icon_cells(ink, x + wx, y, size, 1, a, &|_| (0.0, false), since);
+    } else {
+      ink.raster(a, 32, x + wx, y, q, None, since);
+    }
+  });
+  // the entries marked
   let (spark, l) = if pen.light.peak > 1.0 { ([1.0; 4], pen.light.peak) } else { (rgba(Ink::hot()), 1.0) };
-  for m in marks {
-    pen.fill(m - 0.5, y + top - 2.0, 1.0, bh + 4.0, spark, l);
+  for k in 0..word_loads.len() {
+    let r = Rect::from_min_size(pos2(at_entry(k) - 0.5, y + top - 2.0), egui::vec2(1.0, bh + 4.0));
+    pen.mark_in(r.expand2(egui::vec2(1.5, 0.0)), r, of(of_word(k), || load(k)), |ink| ink.fill(r.min.x, r.min.y, ink.hair(), bh + 4.0, spark, l));
   }
   // the blocks named, or the megabytes counted
   if named {
@@ -653,11 +818,21 @@ fn bar(pen: &mut Pen, d: &WordData, lut: Option<&crate::vis::LutData>, x: f32, y
     let top_t = y + top + bh + 27.0 - pen.baseline(FaceId::VisCap, 0.0, CAP_LINE);
     pen.tag(&t, x, top_t, Ink::ink3());
   } else {
-    // (ticks at a power of two of bytes, some eight across)
-    let step = (size / 8).max(1).next_power_of_two();
+    // (ticks at a power of two of bytes, some eight across, fewer where their names have no room: the
+    // last, which ends at the bar's edge, takes half as much again)
+    let named = |k: usize, step: u64| bytes(k as u64 * step).replace(".0 ", " ");
+    let mut step = (size / 8).max(1).next_power_of_two();
+    loop {
+      let n = (size / step) as usize;
+      let widest = (0..=n).map(|k| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &named(k, step))).fold(0.0, f32::max);
+      if n <= 1 || w / n as f32 >= 1.5 * widest + 6.0 {
+        break;
+      }
+      step *= 2;
+    }
     let n = (size / step) as usize;
-    for k in (0..=n).step_by(1) {
-      let t = bytes(k as u64 * step).replace(".0 ", " ");
+    for k in 0..=n {
+      let t = named(k, step);
       let tw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &t);
       let tx = k as f32 * w / n.max(1) as f32;
       let tx = if k == n {
@@ -689,8 +864,12 @@ fn address_words(d: &WordData, lut: Option<&crate::vis::LutData>, size: u64) -> 
   )
 }
 
-fn table_keys() -> Vec<(Color32, &'static str, Swatch)> {
-  vec![(Ink::glow(), "the word's 32 loads, in each cell's colour", Swatch::States), (Ink::holo2(), "entries the cells in view address", Swatch::Square)]
+fn table_keys(pen: &Pen) -> Vec<(Color32, &'static str, Swatch)> {
+  let mut v = vec![(Ink::glow(), "the word's 32 loads, in each cell's colour", Swatch::States)];
+  if pen.on(&vis_set::IN_VIEW) {
+    v.push((Ink::holo2(), others(pen).key, Swatch::Square));
+  }
+  v
 }
 
 /// `visrule.table`: what a lookup table loads for the word, over the entries the cells in view
@@ -721,21 +900,44 @@ pub fn table(pen: &mut Pen, b: Rect, step: usize, got: &Got, also: Option<&Got>)
       let words = format!("cache lines of the table for the word's 32 loads\n{we} distinct entries of {}", group(size));
       let rw = pen.read_width(&num, &words, 150.0);
       let mw = (b.width() - rw - 24.0).clamp(42.0, 320.0).floor();
+      if let Some(t) = lut.filter(|_| pen.printed) {
+        // (as the paper printed it, the pattern's loads by the table's blocks in place of a history: as
+        // many blocks a bar as give each three points)
+        let rw = pen.read(&num, &format!("cache lines for the word's\n32 loads, of {we} entries"), x, y + h, 130.0);
+        let all: u64 = t.blocks.iter().sum();
+        let room = (b.width() - rw - 16.0).clamp(24.0, 320.0);
+        let per = t.blocks.len().div_ceil(((room / 3.0) as usize).max(1)).next_power_of_two();
+        let of: Vec<u64> = t.blocks.chunks(per).map(|c| c.iter().sum()).collect();
+        let bar = (room / of.len() as f32).floor();
+        let vals: Vec<f64> = of.iter().map(|&n| (1.0 + n as f64).ln()).collect();
+        let most = vals.iter().copied().fold(1.0, f64::max);
+        let w = bar * vals.len() as f32;
+        let field = top_name(Some(t));
+        let read = |k: usize| {
+          let states = if per == 1 { format!("the block for {}", state_no(k as u8)) } else { format!("the blocks for states {} to {}", k * per, k * per + per - 1) };
+          Reading::of(format!("{} loads", group(of[k])), format!("{states} of {field}")).against(format!("of the {} of {} that are not of an empty neighbourhood", group(all), others_many()))
+        };
+        pen.meter(&vals, most, b.max.x - w, y, w, h, bar, 0.5, false, &read);
+        return;
+      }
       let room = b.width() - mw - pen.width(FaceId::VisRead, &num, 0.0) - 10.0;
       pen.read(&num, &words, x, y + h, 150f32.min(room));
       let vals: Vec<f64> = kept.map(|k| k.lines.iter().rev().take((mw / 3.0) as usize).rev().map(|v| v.1 as f64).collect()).unwrap_or_default();
-      pen.meter(&vals, 32.0, b.max.x - mw, y, mw, h, 3.0, 1.0, false);
+      let at: Vec<(u64, u32)> = kept.map(|k| k.lines.iter().rev().take((mw / 3.0) as usize).rev().copied().collect()).unwrap_or_default();
+      pen.meter(&vals, 32.0, b.max.x - mw, y, mw, h, 3.0, 1.0, false, &|i| {
+        Reading::of(format!("{} cache lines", at[i].1), format!("for the word's loads at generation {}", group(at[i].0))).against("of 32, a line a load")
+      });
     }
     1 => {
       // the bar across the body, its band as tall as the room the words leave
       let n = match lut {
-        Some(t) => format!("the word: {we} entries on {wl} cache lines · in view: {} entries on {} pages of 4 KiB", group(t.entries.len() as u64), group(t.pages)),
+        Some(t) => format!("the word: {we} entries on {wl} cache lines · {}: {} entries on {} pages of 4 KiB", others(pen).counted, group(t.entries.len() as u64), group(t.pages)),
         None => format!("the word: {we} entries on {wl} cache lines"),
       };
-      let ks = table_keys();
-      let keys_h = if pen.keys_width(&ks) <= b.width() { 8.0 + CAP_LINE } else { 0.0 };
+      let ks = table_keys(pen);
+      let keys_h = if pen.on(&vis_set::KEYS) && pen.keys_width(&ks) <= b.width() { 8.0 + CAP_LINE } else { 0.0 };
       let words_h = pen.wrap(FaceId::VisCap, FaceId::VisCapNum, &n, b.width()).len() as f32 * CAP_LINE;
-      let q = (b.width() / 34.0).floor().clamp(4.0, 32.0);
+      let q = word_pitch(pen, (b.width() / 34.0).floor().clamp(4.0, 32.0));
       let band = (b.height() - (q + 34.0) - 16.0 - 8.0 - words_h - keys_h).clamp(16.0, 140.0).floor();
       let bh = bar(pen, d, lut, x, y, b.width(), q, false, since, band);
       // the loads before, under the bar, where the height is there for them; the words at the foot
@@ -748,12 +950,12 @@ pub fn table(pen: &mut Pen, b: Rect, step: usize, got: &Got, also: Option<&Got>)
       }
     }
     2 => {
-      let q = (b.width() / 34.0).floor().clamp(8.0, 32.0);
+      let q = word_pitch(pen, (b.width() / 34.0).floor().clamp(8.0, 32.0));
       let rows = [
         ("the word: distinct entries", we.to_string()),
         ("cache lines of 64 B", wl.to_string()),
         ("pages of 4 KiB", wp.to_string()),
-        ("the cells in view: entries", lut.map_or(String::new(), |t| group(t.entries.len() as u64))),
+        (if pen.printed { "the pattern, tiled, over 64 generations: entries" } else { "the cells in view: entries" }, lut.map_or(String::new(), |t| group(t.entries.len() as u64))),
         ("cache lines", lut.map_or(String::new(), |t| group(t.lines))),
         ("pages", lut.map_or(String::new(), |t| group(t.pages))),
         ("bytes of the table on those pages", lut.map_or(String::new(), |t| bytes(t.pages * 4096))),
@@ -770,10 +972,10 @@ pub fn table(pen: &mut Pen, b: Rect, step: usize, got: &Got, also: Option<&Got>)
         ly += pen.kv(nm, v, None, x, ly, 330.0) + if k + 1 < rows.len() { 5.0 } else { 0.0 };
       }
       let rx = x + 330.0 + 28.0;
-      let k = vec![
-        (Ink::glow(), "the word's 32 loads: a fibre from each cell to its entry, in the cell's colour", Swatch::States),
-        (Ink::holo2(), "entries the cells in view address, brighter where more cells do", Swatch::Square),
-      ];
+      let mut k = vec![(Ink::glow(), "the word's 32 loads: a fibre from each cell to its entry, in the cell's colour", Swatch::States)];
+      if pen.on(&vis_set::IN_VIEW) {
+        k.push((Ink::holo2(), others(pen).key_long, Swatch::Square));
+      }
       // (the keys wrap within the room left)
       let rw = b.max.x - rx;
       let mut kx = rx;
@@ -833,9 +1035,10 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
     ly += pen.kv(nm, &v, None, x, ly, lw) + 5.0;
   }
   ly += 10.0;
-  ly += pen.h("The cells in view", x, ly, lw) + 5.0;
+  let whose = others(pen);
+  ly += pen.h(whose.head, x, ly, lw) + 5.0;
   let rows: [(&str, String); 6] = [
-    ("cells", lut.map_or(String::new(), |t| group((t.w * t.h) as u64))),
+    (if pen.printed { "cells, generation after generation" } else { "cells" }, lut.map_or(String::new(), |t| group((t.w * t.h) as u64))),
     ("of them load entry 0", lut.map_or(String::new(), |t| group(t.empty))),
     ("distinct entries", lut.map_or(String::new(), |t| group(t.entries.len() as u64))),
     ("cache lines", lut.map_or(String::new(), |t| group(t.lines))),
@@ -860,14 +1063,15 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
   // most three fifths of the height under the bar, and the history what it leaves
   pen.part(super::Part::Middle);
   // (the word's cells of 32 pixels where they fit across, else of 16)
-  let q = if 32.0 * 32.0 + 1.0 <= mw { 32.0 } else { 16.0 };
+  let q = word_pitch(pen, if 32.0 * 32.0 + 1.0 <= mw { 32.0 } else { 16.0 });
   let band = (parts.mid.height() * 0.07).clamp(26.0, 64.0).floor();
   let bh = bar(pen, d, lut, mx, y, mw, q, true, since, band);
   let bar_x = mx;
   let rest_y = y + bh + 18.0;
   let rest = parts.mid.max.y - rest_y;
+  // (as the paper printed it there is no history, and the map takes the room)
   let hist_least = 120.0f32.min(rest * 0.4);
-  let room = egui::vec2(mw, (rest * 0.6).min(rest - hist_least - 18.0).max(32.0));
+  let room = egui::vec2(mw, if pen.printed { rest } else { (rest * 0.6).min(rest - hist_least - 18.0) }.max(32.0));
   let fit_px = (room.x / sx as f32).min(room.y / sy as f32).floor();
   let (fold, px) = if fit_px >= 1.0 { (1u64, fit_px.min(32.0)) } else { ((sx as f32 / room.x).max(sy as f32 / room.y).ceil().max(2.0).next_up() as u64, 1.0) };
   let fold = if fold > 1 { fold.next_power_of_two() } else { 1 };
@@ -878,14 +1082,34 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
   load_history(pen, got, lut.map_or_else(|| table_bytes(d), |l| l.lut_bytes), bar_x, rest_y, mw, map_y - 18.0 - rest_y);
   let mut now_n = 0u64;
   if let Some(t) = lut {
+    let none = Vec::new();
+    let seen = kept.map_or(&none, |k| &k.seen);
+    let base = block * per;
+    let printed = pen.printed;
+    let read = |c: usize, r: usize| {
+      let (mut now, mut before) = (0u64, 0u64);
+      for dy in 0..fold {
+        for dx in 0..fold {
+          let e = (r as u64 * fold + dy) * sx + c as u64 * fold + dx;
+          now += t.entries.binary_search(&(base + e)).is_ok() as u64;
+          before += seen.get((e / 64) as usize).is_some_and(|v| v >> (e % 64) & 1 == 1) as u64;
+        }
+      }
+      let from = base + (r as u64 * fold) * sx + c as u64 * fold;
+      let name = if fold == 1 { format!("entry {}", group(from)) } else { format!("the {fold} × {fold} entries from {}", group(from)) };
+      Some(if fold == 1 {
+        Reading::of(if now > 0 && printed { whose.now } else if now > 0 { "addressed now" } else if before > 0 { "addressed before" } else { "not addressed" }, name).against(format!("in the block for state {block}, by {}", whose.many))
+      } else {
+        Reading::of(format!("{now} {}", if printed { whose.now } else { "addressed now" }), name).against(if printed { format!("by {}", whose.many) } else { format!("{before} since the visual was opened, by the cells in view") })
+      })
+    };
     let shift = t.top_shift;
     let now: Vec<u64> = t.entries.iter().filter(|&&e| e >> shift == block).map(|&e| e & (per - 1)).collect();
     now_n = now.len() as u64;
     let mut hh = std::hash::DefaultHasher::new();
     (std::sync::Arc::as_ptr(&also.unwrap().data) as *const u8 as usize, kept.map(|k| k.at), fold).hash(&mut hh);
-    let seen = kept.map(|k| k.seen.clone()).unwrap_or_default();
     let glow = Ink::glow();
-    pen.map(hh.finish(), mwid, mhgt, map_x, map_y, px, 1.0, |pix| {
+    let build = |pix: &mut [u8]| {
       let (k, w, h) = (fold, mwid as u64, mhgt as u64);
       let code = super::map_code(0, false);
       let (lit, dark) = ([60, 84, 140, code], [0, 0, 0, code]);
@@ -912,7 +1136,8 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
           }
         }
       }
-    });
+    };
+    pen.marks(Lattice::new(map_x, map_y, px, px, mwid as usize, mhgt as usize), &|_, _| None, &read, |ink| ink.map(hh.finish(), mwid, mhgt, map_x, map_y, px, 1.0, build));
   }
   // what the map shows, in the left column under the block's words
   pen.part(super::Part::Left);
@@ -921,11 +1146,12 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
     (1, p) => format!("{p} px an entry"),
     (f, _) => format!("{f} × {f} entries a px"),
   };
-  for (nm, v) in [("entries across × down", format!("{} × {}", group(sx), group(sy))), ("addressed in this generation", group(now_n)), ("drawn at", drawn)] {
+  for (nm, v) in [("entries across × down", format!("{} × {}", group(sx), group(sy))), (whose.now, group(now_n)), ("drawn at", drawn)] {
     ly += pen.kv(nm, &v, None, x, ly, lw) + 5.0;
   }
   ly += 4.0;
-  for one in [(Ink::glow(), "addressed in this generation", Swatch::Square), (Color32::from_rgb(60, 84, 140), "addressed since the visual was opened", Swatch::Square)] {
+  let keys = [(Ink::glow(), whose.now, Swatch::Square), (Color32::from_rgb(60, 84, 140), "addressed since the visual was opened", Swatch::Square)];
+  for one in keys.into_iter().take(if pen.printed { 1 } else { 2 }) {
     pen.keys(&[one], x, ly);
     ly += CAP_LINE + 4.0;
   }
@@ -955,7 +1181,8 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
   // (as many rows as the column holds over the foot, the rest counted)
   let most = (((b.max.y - hy - CAP_LINE - 8.0) / (super::TD_LINE + 4.0)).floor() as usize).saturating_sub(1).max(1);
   let shown = if rows.len() > most { most - 1 } else { rows.len() };
-  let th = pen.table(&head, &rows[..shown], rx, hy, rw);
+  let list = loads(d);
+  let th = pen.table(&head, &rows[..shown], &[], (rx, hy, rw), &|r| Some(Thing::Cell(d.x0 + r as i64, d.y)), &|r| load_reading(d, r, list[r].2, list[r].1[0]));
   if shown < rows.len() {
     pen.cap(&format!("{} more cells, in the same order", rows.len() - shown), rx, hy + th + 4.0, Ink::ink3());
   }
@@ -972,6 +1199,9 @@ pub(crate) fn load_entries(d: &WordData) -> Vec<(u64, u8)> {
 /// age; in `h` with its caption under it. Nothing where the height holds fewer than four rows.
 #[allow(clippy::too_many_arguments, reason = "the history and where it stands")]
 fn load_history(pen: &mut Pen, got: &Got, size: u64, x: f32, y: f32, w: f32, h: f32) -> f32 {
+  if !pen.on(&vis_set::LOADS_BEFORE) {
+    return 0.0;
+  }
   let Some(k) = got.derived.as_ref().and_then(|k| k.downcast_ref::<WordKept>()) else { return 0.0 };
   let rh = 3.0;
   let rows = ((h - 6.0 - CAP_LINE) / rh).floor().max(0.0) as usize;
@@ -979,14 +1209,16 @@ fn load_history(pen: &mut Pen, got: &Got, size: u64, x: f32, y: f32, w: f32, h: 
     return 0.0;
   }
   let shown: Vec<&(u64, Vec<(u64, u8)>)> = k.loads.iter().rev().take(rows).collect();
-  pen.fill(x, y, w, rows as f32 * rh, [0.0, 0.0, 0.0, 1.0], 1.0);
+  pen.ground(x, y, w, rows as f32 * rh);
   let tick = (w / 512.0).clamp(1.0, 3.0).round();
-  for (r, (_, row)) in shown.iter().enumerate() {
+  for (r, (g, row)) in shown.iter().enumerate() {
     let age = 1.0 - 0.4 * r as f32 / rows as f32;
     for &(e, st) in row {
-      let c = if st == 0 { rgba(Ink::chrome2()) } else { pen.palette.get(st as usize).map_or([1.0; 4], |p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0]) };
+      let c = state_colour(pen, st);
       let ex = (e as f64 / size.max(1) as f64 * w as f64) as f32;
-      pen.fill((x + ex).min(x + w - tick), y + r as f32 * rh, tick, rh - 1.0, [c[0] * age, c[1] * age, c[2] * age, c[3]], 1.0);
+      let at = Rect::from_min_size(pos2((x + ex).min(x + w - tick), y + r as f32 * rh), egui::vec2(tick, rh - 1.0));
+      let read = || Reading::of(format!("entry {}", group(e)), format!("loaded for a cell in {} at generation {}", state_no(st), group(*g))).against(format!("on cache line {}, page {}", group(e >> 6), group(e >> 12)));
+      pen.mark(at, read, |ink| ink.fill(at.min.x, at.min.y, tick, rh - 1.0, [c[0] * age, c[1] * age, c[2] * age, c[3]], 1.0));
     }
   }
   let long = match (shown.first(), shown.last()) {

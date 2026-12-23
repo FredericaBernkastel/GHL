@@ -8,14 +8,21 @@
 //! ([`Hooks::session`]), and what only the platform can do (Windows' dialog, the window's own
 //! buttons) goes out as [`Request`]s.
 
+pub mod cross;
 pub mod light;
+pub mod lively;
+pub mod locks;
+pub mod marks;
 pub mod overlays;
+pub mod pace;
 pub mod pages;
 pub mod palette;
 pub mod probe;
 pub mod refusal;
 pub mod saver;
 pub mod scene;
+pub mod show;
+pub mod still;
 pub mod values;
 pub mod view;
 pub mod vis_eng;
@@ -23,12 +30,20 @@ pub mod vis_film;
 pub mod vis_epoch;
 pub mod vis_lanes;
 pub mod vis_lengths;
+pub mod vis_memo;
+pub mod vis_open;
+pub mod vis_paper;
 pub mod vis_race;
+pub mod vis_results;
+mod vis_settings;
+pub mod vis_table;
 pub mod visuals;
 
 mod input;
+mod middle;
 mod open;
 mod panels;
+pub mod rules_window;
 mod run;
 mod settings_window;
 
@@ -41,7 +56,7 @@ use std::{
 
 use egui::{pos2, vec2, Pos2, Vec2};
 use ghl::{
-  live::{Frame, Overlay, RaisedCap, Session, SessionConfig, Speed, Status},
+  live::{Frame, RaisedCap, Session, SessionConfig, Speed, Status},
   Config, EngineKind, Pattern, Rule, Universe,
 };
 
@@ -50,7 +65,7 @@ use crate::{
   gesture::Gesture,
   keys::{Arg, Dir, Group, Key, Keymap, Press},
   layout::{self, Board, Edges, Layout, PanelId, Shown},
-  patterns::{self, Folder, Header, Opened},
+  patterns::{self, Folder, Header, Opened, RuleAt},
   settings::Settings,
   work::Job,
 };
@@ -66,7 +81,12 @@ pub struct Hooks {
   pub session: Option<SessionHook>,
   /// the device a copy of the universe is timed on, where there is one (Run lengths)
   pub gpu: Option<GpuHook>,
+  /// today's date (`2026-12-23`), for what is measured here
+  pub today: Option<TodayHook>,
 }
+
+/// The day on this machine's clock, as a log's folder is named by it.
+pub type TodayHook = Arc<dyn Fn() -> String + Send + Sync>;
 
 /// What is done with every new session (the platform's: the GPU and the frame device).
 pub type SessionHook = Arc<dyn Fn(&Session) + Send + Sync>;
@@ -79,13 +99,16 @@ pub type GpuHook = Arc<dyn Fn() -> Option<ghl::GpuContext> + Send + Sync>;
 struct Opening {
   job: Job<Result<Opened, Refusal>>,
   keep_view: bool,
+  /// said once it is open
+  note: Option<String>,
 }
 
 /// What the library's headers job hands back: each file and what its header says.
 type Headers = Vec<(PathBuf, Header)>;
 
-/// The box of the live cells, and the cell under the cursor with its state.
-type Watch = (Option<ghl::Rect>, Option<((i64, i64), u8)>);
+/// The box of the live cells, where it was asked for, with the generation and the population the
+/// session had then; and the cell under the cursor with its state.
+type Watch = (Option<(Option<ghl::Rect>, (u64, u128))>, Option<((i64, i64), u8)>);
 
 /// How the app starts.
 pub struct AppConfig {
@@ -151,6 +174,8 @@ pub enum Command {
   Panel(PanelCmd),
   /// a row of the drawer clicked, a folder opened
   Drawer(DrawerCmd),
+  /// the Rules window: a rule chosen, its text turned (`rules.open`)
+  Rules(rules_window::RulesCmd),
   /// a row of the palette clicked
   PaletteRow(usize),
   /// a control named by its hint letters, or clicked: the control's index in the last build
@@ -221,8 +246,9 @@ impl Command {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PointerCmd {
-  /// where it is, in points (`None`: it left the window)
-  Move(Option<Pos2>),
+  /// where it is, in points (`None`: it left the window), and whether the cells are what is under
+  /// it there: no panel, strip, menu or window of the program's
+  Move(Option<Pos2>, bool),
   /// a click in the viewport
   Click(Pos2),
   /// a drag in the viewport: points moved
@@ -249,10 +275,35 @@ pub enum PanelCmd {
   Chain(PanelId, PanelId),
   /// a panel opened from its lamp, its menu row or the palette
   Open(PanelId),
+  /// a visual's lamp clicked: opened, or closed where it is open; one that cannot be shown is
+  /// refused with why
+  Toggle(PanelId),
   /// a panel focused by a click
   Focus(PanelId),
   /// a panel pressed where it is in front: in front of every other
   Raise(PanelId),
+  /// the padlock in a panel's head clicked: shut on the cells the panel shows, or opened
+  Lock(PanelId),
+  /// the place named beside a shut padlock clicked: the viewport goes to it
+  Goto(PanelId),
+  /// the paper's mark in the head of a visual drawn as printed clicked: the live one again
+  Paper(PanelId),
+  /// the button at the universe's corner in the visual that has the middle: both put back
+  Back(PanelId),
+  /// an undocked panel's window has this size, in points
+  Window(PanelId, Vec2),
+  /// the pointer came into an undocked panel's window, or left it
+  Over(PanelId, bool),
+  /// the pointer over a visual's panel, at a point of the window the panel is in; or over none
+  Read(Option<(PanelId, Pos2)>),
+  /// a click on a visual's panel at a point: what the mark there stands for is picked
+  Pick(PanelId, Pos2),
+  /// a padlock taken by the pointer, at a point; the pointer with it, over the cells or not; let
+  /// go; and let go unseen, which changes nothing
+  AimBegin(PanelId, Pos2),
+  AimTo(Pos2, bool),
+  AimEnd,
+  AimOff,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -304,7 +355,7 @@ impl Message {
       Message::Refusal(r) => r.sentence(),
       Message::Work { what, done, total } if *total > 0 => format!("{what}: {} of {}. Esc stops it.", values::group(*done), values::group(*total)),
       Message::Work { what, .. } => format!("{what}. Esc stops it."),
-      Message::Note(s) => s.clone(),
+      Message::Note(s) => values::one(s).into_owned(),
     }
   }
 }
@@ -334,11 +385,40 @@ pub struct Doc {
   pub path: Option<PathBuf>,
   pub name: String,
   pub rule: Rule,
+  /// where its rule is from
+  pub rule_at: RuleAt,
   /// the box of its cells as opened
   pub size: (u64, u64),
   pub tick: Option<u64>,
   /// the soup's size (width, height) and seed, where it is one
   pub soup: Option<((u32, u32), u64)>,
+  /// how the cells the run began with are to be had again
+  pub start: Start,
+}
+
+/// How the cells a run began with are to be had again, for a copy of them beside the session.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Start {
+  /// from the file the pattern was opened from
+  File(PathBuf),
+  /// a soup of the app's own, by its size and its seed
+  Soup((u32, u32), u64),
+  /// a soup of the paper's harness, by its side and its seed
+  Bench(usize, u32),
+  /// as macrocell text: the cells there were as the rule was changed in the middle of a run
+  Cells(Arc<str>),
+}
+
+impl Start {
+  /// The cells, under a rule of `states` states: read from the disk, or made again.
+  pub fn pattern(&self, states: u32, rule_dirs: &[PathBuf], progress: &crate::work::Progress) -> Result<ghl::Pattern, String> {
+    match self {
+      Start::File(p) => patterns::open(p, rule_dirs, progress).map(|o| o.pattern).map_err(|r| r.stopped()),
+      Start::Soup(size, seed) => Ok(ghl::Pattern::Cells(patterns::soup(*size, states, *seed))),
+      Start::Bench(side, seed) => Ok(ghl::Pattern::Cells(crate::results::harness_soup(*side, *seed))),
+      Start::Cells(t) => ghl::Macrocell::parse(t).map(ghl::Pattern::Macrocell).map_err(|e| e.to_string()),
+    }
+  }
 }
 
 /// The speed asked for.
@@ -450,9 +530,16 @@ pub struct App {
   pub hints: Option<String>,
   pub controls: Vec<Control>,
   pub alt: bool,
+  /// the cell cursor: the cell clicked, or put there and moved by keys
   pub cursor: Option<(i64, i64)>,
-  /// the pointer in points, while it is over the window
+  /// the pointer in points, while it is over the window, and whether it is over the cells there;
+  /// the cell under it as those who follow it have it, and since when ([`App::cursor_cell`])
   pub pointer: Option<Pos2>,
+  on_cells: bool,
+  pointed: Option<(i64, i64)>,
+  pointed_at: f64,
+  /// the undocked panel whose window the pointer is in
+  over: Option<PanelId>,
   pub follow: Option<Follow>,
   pub last: Option<Command>,
   pub settings: Settings,
@@ -460,14 +547,18 @@ pub struct App {
   pub settings_window: Option<SettingsWindow>,
   /// a panel in hand: moved or sized by the pointer
   pub drag: Option<Gesture>,
+  /// a padlock in hand: its panel is locked on the cells it is let go over (`vis.lock-aim`)
+  pub aim: Option<locks::Aim>,
+  /// the windows of the undocked panels: each one's size, in points
+  pub windows: HashMap<PanelId, Vec2>,
   /// when the pointer was last over each panel
   pub hovered: HashMap<PanelId, f64>,
   pub requests: Vec<Request>,
   pub fullscreen: bool,
   /// anything the chrome draws changed since it was last built
   pub chrome_dirty: bool,
-  /// Selection's leads as the chrome last drew them
-  pub sel_lead_shown: Option<scene::SelLead>,
+  /// Selection's leads and the word's as the chrome last drew them
+  leads_shown: (Option<scene::SelLead>, Option<scene::WordLead>),
   pub quit: bool,
   /// the box of the live cells, as last asked, and when
   pub bbox: Option<(Option<ghl::Rect>, f64)>,
@@ -479,8 +570,11 @@ pub struct App {
   scanning: Option<Job<Vec<Folder>>>,
   heading: Option<Job<Headers>>,
   bbox_job: Option<Job<Result<Watch, ghl::live::Stopped>>>,
-  /// the state under the cell cursor, as last read, and of which cell
+  /// the generation and the population the box was read at
+  bbox_of: Option<(u64, u128)>,
+  /// the state under the cursor, as last read, and of which cell; when it was last asked for
   pub under_cursor: Option<((i64, i64), u8)>,
+  under_asked: f64,
   /// the rectangle selected (`edit.select`): Selection shows it; none, the tile under the cursor.
   /// No gesture sets it yet (phase 5)
   pub selected: Option<ghl::Rect>,
@@ -533,6 +627,8 @@ pub struct App {
   holders_at: f64,
   /// what of the dial stands, as the chrome last drew it: drawn again when it changes
   dial_seen: Option<scene::DialScene>,
+  /// the rule's colours, and the universe they are of ([`App::palette`])
+  colours: Option<(u64, Arc<Vec<[u8; 4]>>)>,
   /// the degrees the dial's ring has turned, at its speed of the rate had (`scene::dial_turn_speed`)
   pub dial_turned: f64,
   /// where the session's GPU stood when the engines were last read: read again when it moves
@@ -553,6 +649,14 @@ pub struct App {
   pub probe: probe::Probe,
   /// the visuals of phase 4: what is fetched for them, and what came back
   pub visuals: visuals::Visuals,
+  /// the visuals' marks: the one read, the visuals' own cursors, the things picked; and what of them was
+  /// drawn last
+  pub marks: marks::Marks,
+  marks_drawn: marks::MarksDrawn,
+  /// what is kept of the window's view while the universe is in a visual's corner (`vis.middle`)
+  cornered: Option<middle::Cornered>,
+  /// the Rules window: the library's rules, and the one chosen as far as it is read
+  pub rules: rules_window::RulesWindow,
   /// a reading to hand to the clipboard, once the chrome has built (`probe.copy`)
   pub copy: Option<String>,
   /// the session's thread stopped, and the message row has said so (`frame.engines-stopped`)
@@ -569,7 +673,6 @@ pub struct ActionInfo {
   pub later: Option<&'static str>,
 }
 
-const P4: &str = "phase 4, Live visuals";
 const P5: &str = "phase 5, Editing";
 const P6: &str = "phase 6, Making it one's own";
 
@@ -618,7 +721,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("file.library", None),
   ("file.rule", None),
   ("file.soup", None),
-  ("rules.open", Some(P4)),
+  ("rules.open", None),
   ("file.save", Some(P5)),
   ("overlay.bbox", None),
   ("overlay.tiles", None),
@@ -630,14 +733,21 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("overlay.legend", None),
   ("overlay.set", None),
   ("overlay.none", None),
-  ("vis.find", Some(P4)),
-  ("vis.board", Some(P4)),
-  ("vis.hold", Some(P4)),
-  ("vis.paper", Some(P4)),
-  ("vis.middle", Some(P4)),
-  ("vis.none", Some(P4)),
-  ("vis.lock-all", Some(P4)),
+  ("vis.find", None),
+  ("vis.mark", None),
+  ("vis.turn", None),
+  ("vis.pick", None),
+  ("vis.board", None),
+  ("vis.hold", None),
+  ("vis.paper", None),
+  ("vis.middle", None),
+  ("vis.none", None),
+  ("vis.lock-all", None),
   ("vis.time", None),
+  ("vis.again", None),
+  ("vis.case", None),
+  ("vis.level-up", None),
+  ("vis.level-down", None),
   ("light.hdr", None),
   ("light.paper-up", None),
   ("light.paper-down", None),
@@ -669,6 +779,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("own.find", Some(P6)),
   ("own.ok", None),
   ("own.cancel", None),
+  ("own.reset", None),
   ("panel.settings", None),
   ("panel.min", None),
   ("panel.max", None),
@@ -676,8 +787,8 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("panel.close", None),
   ("panel.move", None),
   ("panel.link", None),
-  ("panel.lock", Some(P4)),
-  ("panel.goto", Some(P4)),
+  ("panel.lock", None),
+  ("panel.goto", None),
 ];
 
 /// The default preset's starting speed: 64 generations a second.
@@ -699,6 +810,19 @@ pub fn palette_of(rule: &Rule) -> Vec<[u8; 4]> {
       }
     })
     .collect()
+}
+
+/// The colours of a rule's states in linear light, as the engines average them.
+pub fn linear_palette_of(rule: &Rule) -> Vec<[f32; 3]> {
+  let lin = |u: u8| {
+    let c = u as f32 / 255.0;
+    if c <= 0.04045 {
+      c / 12.92
+    } else {
+      ((c + 0.055) / 1.055).powf(2.4)
+    }
+  };
+  palette_of(rule).iter().take(rule.states().min(256) as usize).map(|c| [lin(c[0]), lin(c[1]), lin(c[2])]).collect()
 }
 
 fn universe(opened: &Opened, engines: &Config) -> Result<Universe, Refusal> {
@@ -740,6 +864,7 @@ impl App {
           path: PathBuf::from("empty"),
           pattern: Pattern::Cells(ghl::Grid::new(1, 1)),
           rule: Rule::named("B3/S23").unwrap(),
+          rule_at: RuleAt::Named("B3/S23".into()),
         });
         (fallback, Some(r))
       }
@@ -751,7 +876,7 @@ impl App {
     let layout = layout::layout(cfg.size, cfg.scale, &settings.board, &menu_names, settings.panels.overlap);
     let bb = u.bounding_box();
     let doc =
-      Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()) };
+      Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), rule_at: opened.rule_at.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()), start: Start::File(opened.path.clone()) };
     let forms = scene::forms_words(&u.rule());
     let raised_cap = settings.engines.raised_cap();
     let session = Arc::new(Session::new(
@@ -781,17 +906,23 @@ impl App {
       alt: false,
       cursor: None,
       pointer: None,
+      on_cells: false,
+      pointed: None,
+      pointed_at: f64::NEG_INFINITY,
+      over: None,
       follow: None,
       last: None,
       settings,
       library: Library::default(),
       settings_window: None,
       drag: None,
+      aim: None,
+      windows: HashMap::new(),
       hovered: HashMap::new(),
       requests: Vec::new(),
       fullscreen: false,
       chrome_dirty: true,
-      sel_lead_shown: None,
+      leads_shown: (None, None),
       quit: false,
       bbox: Some((bb, cfg.now)),
       now: cfg.now,
@@ -801,7 +932,9 @@ impl App {
       scanning: None,
       heading: None,
       bbox_job: None,
+      bbox_of: None,
       under_cursor: None,
+      under_asked: f64::NEG_INFINITY,
       selected: None,
       hooks: cfg.hooks,
       frame_interval: cfg.frame_interval,
@@ -829,6 +962,7 @@ impl App {
       holders: std::collections::VecDeque::new(),
       holders_at: cfg.now,
       dial_seen: None,
+      colours: None,
       dial_turned: 0.0,
       engines_gpu: None,
       changed_at: (0, cfg.now),
@@ -837,12 +971,19 @@ impl App {
       overlays: overlays::Overlays { built: cfg.own_overlays, ..Default::default() },
       probe: probe::Probe::default(),
       visuals: visuals::Visuals::default(),
+      marks: marks::Marks::default(),
+      marks_drawn: Default::default(),
+      cornered: None,
+      rules: Default::default(),
       copy: None,
       stopped: None,
       edge: None,
     };
     app.doc.tick = app.tick_of(&opened.path);
     app.settings.opened(opened.path.clone(), opened.rule.name().to_string());
+    app.locks_opened();
+    // (a visual kept in the middle has the universe in its corner from the start)
+    app.relayout();
     app.fit_now(bb);
     app.session_started();
     app.scan_library();
@@ -867,7 +1008,7 @@ impl App {
     self.session.set_speed(self.asked.speed());
     self.session.set_palette((self.doc.rule.states() > 2).then(|| self.linear_palette()));
     self.session.set_blend(self.settings.scale.blend);
-    self.session.set_overlays(self.engine_overlays());
+    self.ask_overlays();
     if let Some(ms) = self.settings.probe.race_pause_ms {
       self.session.set_race_pause(Some(Duration::from_micros((ms * 1e3).round() as u64)));
     }
@@ -896,9 +1037,26 @@ impl App {
     ));
     let old = std::mem::replace(&mut self.session, session);
     drop(old);
-    // the word followed was of the old pattern: another is picked in the new one
-    *self.visuals.lively.lock().expect("lock poisoned") = visuals::Lively::default();
+    // what was still asked of the old one is no answer about the new: its cells' box, the readings
+    // under the cursor, or that it had stopped
+    (self.bbox_job, self.bbox_of, self.under_cursor) = (None, None, None);
+    (self.probe.job, self.probe.asked, self.probe.tile, self.probe.node, self.probe.node_held_by) = (None, None, None, None, None);
+    (self.probe.engines_job, self.probe.quadtree_cost) = (None, None);
+    // the visuals held still were of the old universe
+    self.visuals.still = None;
+    // (a gate picked is a rule's: another rule has another network, and so may one read again under its name)
+    let of = |r: &Rule| (r.name().to_string(), r.network().map(|n| n.gates().len()));
+    if of(&self.doc.rule) != of(&doc.rule) {
+      self.marks.picks.gate = None;
+    }
+    // the word and the tile followed were of the old pattern: others are picked in the new one
+    *self.visuals.lively.lock().expect("lock poisoned") = Default::default();
+    *self.visuals.tile_follow.lock().expect("lock poisoned") = Default::default();
+    // the memo and its steps were the old universe's
+    self.marks.picks.node = None;
+    self.visuals.forget_memo();
     self.doc = doc;
+    self.locks_opened();
     self.playing = false;
     self.long = None;
     self.follow = None;
@@ -923,25 +1081,6 @@ impl App {
     self.keymap.menus().iter().map(|m| m.0).collect()
   }
 
-  /// The layout again, after the window or the board changed.
-  pub fn relayout(&mut self) {
-    let names: Vec<String> = self.menu_names().iter().map(|s| s.to_string()).collect();
-    let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
-    self.layout = layout::layout(self.size, self.scale, &self.settings.board, &names, self.settings.panels.overlap);
-    if self.clean {
-      // nothing but the universe: the whole window is free
-      self.layout.free = egui::Rect::from_min_size(Pos2::ZERO, self.size);
-    }
-    // a panel opened, moved or sized under a pointer that stays still is under it all the same
-    self.hover(self.pointer);
-    self.chrome_dirty = true;
-  }
-
-  /// The viewport in device pixels.
-  pub fn viewport_px(&self) -> (f64, f64) {
-    ((self.size.x * self.scale).round().max(1.0) as f64, (self.size.y * self.scale).round().max(1.0) as f64)
-  }
-
   /// The session's thread stopped: said once, in the message row, and every command that would
   /// wait for it refused from here (`App::act`); the last frame stays on screen. Found by the
   /// status at a tick, or by a call that waited for an answer and got none.
@@ -954,15 +1093,13 @@ impl App {
     self.long = None;
     self.follow = None;
     // (the screensaver reads the universe as it goes from one entry to the next)
-    self.saver = None;
+    self.saver_lost();
     self.refuse(Refusal::Stopped { asked: "The engines stopped".into(), why: why.to_string() });
   }
 
   /// The view as the session takes it, sent.
   pub fn send_view(&mut self) {
-    let (w, h) = self.viewport_px();
-    let p = self.view.placed(w, h);
-    self.session.set_view(p.view);
+    self.session.set_view(self.placed().view);
   }
 
   /// Whether an action of the key table is done by this release, and if not what it comes with.
@@ -979,9 +1116,14 @@ impl App {
     match action {
       "run.tick" if self.doc.tick.is_none() => Err("the pattern has no tick".into()),
       "file.reload" if self.doc.path.is_none() => Err("the pattern came from no file".into()),
-      "panel.settings" | "panel.min" | "panel.max" | "panel.undock" | "panel.close" | "panel.move" | "panel.link" if !matches!(self.focus, Focus::Panel(_)) => {
+      "panel.settings" | "panel.min" | "panel.max" | "panel.undock" | "panel.close" | "panel.move" | "panel.link" | "panel.lock" | "panel.goto"
+        if !matches!(self.focus, Focus::Panel(_)) =>
+      {
         Err("the focus is on the universe".into())
       }
+      "vis.middle" => self.can_middle(),
+      "vis.paper" => self.visual_meant().map(|_| ()),
+      "vis.mark" | "vis.turn" | "vis.pick" if self.visual_focused().is_none() => Err("no visual has the focus".into()),
       "view.recall" if self.kept_count() == 0 => Err("no view is kept for this pattern".into()),
       "light.hdr" if !self.display.hdr => Err("the display is not in HDR".into()),
       "light.paper-up" | "light.paper-down" | "light.peak" if !self.levels().hdr => Err("HDR output is off".into()),
@@ -1030,6 +1172,7 @@ impl App {
       Command::Pointer(p) => self.pointer_cmd(p),
       Command::Panel(p) => self.panel_cmd(p),
       Command::Drawer(d) => self.drawer_cmd(d),
+      Command::Rules(c) => self.rules_cmd(c),
       Command::PaletteRow(i) => {
         if let Some(p) = &mut self.palette {
           p.selected = i;
@@ -1101,6 +1244,13 @@ impl App {
         }
       }
     }
+    // the drawer's filter is typed into while the drawer has the focus: a click on another panel or
+    // on a cell, or a key that goes to another, ends it; and so does the clean view, where the drawer
+    // is not seen
+    if self.library.typing && (self.clean || self.focus != Focus::Panel(PanelId::Drawer)) {
+      self.library.typing = false;
+      self.chrome_dirty = true;
+    }
   }
 
   /// An action with what its key gave it. `false` where it was refused.
@@ -1131,6 +1281,7 @@ impl App {
       a if a.starts_with("run.") => self.run_action(a, arg),
       a if a.starts_with("view.") => self.view_action(a, arg),
       a if a.starts_with("file.") => self.file_action(a),
+      "rules.open" => self.open_rules(),
       a if a.starts_with("panel.") => self.panel_action(a, arg),
       a if a.starts_with("light.") => self.light_action(a),
       a if a.starts_with("overlay.") => self.overlay_action(a, arg),
@@ -1203,6 +1354,7 @@ impl App {
       }
       "own.window" => {
         let section = match self.focus {
+          Focus::Panel(p) if p.is_window() => pages::Section::Panels,
           Focus::Panel(p) => pages::Section::Panel(p),
           Focus::Universe => pages::Section::Light,
         };
@@ -1213,7 +1365,45 @@ impl App {
         self.setting(SettingCmd::Close(action == "own.ok"));
         true
       }
+      "own.reset" => self.setting_as_shipped(),
       "vis.time" => self.time_lengths(),
+      "vis.level-up" => self.level_by(1),
+      "vis.level-down" => self.level_by(-1),
+      "vis.again" => self.time_as_benchmark(),
+      "vis.case" => {
+        self.ask("vis.case", palette::Ask::Case);
+        true
+      }
+      "vis.find" => {
+        self.ask("vis.find", palette::Ask::Visual);
+        true
+      }
+      "vis.board" => match arg {
+        Arg::Digit(d) => self.show_board(d),
+        // (from the menu or the palette, no digit named: the boards, each with its digit)
+        _ => {
+          self.open_settings(pages::Section::Visuals);
+          true
+        }
+      },
+      "vis.none" => self.close_visuals(),
+      "vis.lock-all" => self.lock_all(),
+      "vis.hold" => self.hold_visuals(),
+      "vis.middle" => self.middle_action(),
+      "vis.paper" => self.paper_action(),
+      "vis.mark" | "vis.turn" => match (self.visual_focused(), arg) {
+        (Some(v), Arg::Dir(d)) => {
+          self.mark_next(v, d, action == "vis.turn");
+          true
+        }
+        // (from the menu or the palette, no way named: on)
+        (Some(v), _) => {
+          self.mark_next(v, Dir::Right, action == "vis.turn");
+          true
+        }
+        _ => false,
+      },
+      "vis.pick" => self.pick_read(),
       _ => false,
     }
   }
@@ -1224,6 +1414,22 @@ impl App {
     let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
     let bad = |why: String| Refusal::Value { asked: format!("{label}, {}", text.trim()), why };
     match action {
+      // (its row of the finder: an action, with no panel of its own)
+      "vis.find" if text.trim() == vis_results::AGAIN => self.time_as_benchmark(),
+      "vis.case" => match text.trim().parse::<usize>().ok().filter(|&k| crate::results::case(k).is_some()) {
+        Some(k) => self.find_case(k),
+        None => {
+          self.refuse(bad("no case of the paper's logs has that name".into()));
+          false
+        }
+      },
+      "vis.find" => match crate::vis::VisId::of_item(text.trim()) {
+        Some(v) => self.toggle_visual(v),
+        None => {
+          self.refuse(bad("there is no visual of that name".into()));
+          false
+        }
+      },
       "probe.engine" => match self.hold_value(text) {
         Ok(()) => true,
         Err(why) => {
@@ -1334,6 +1540,7 @@ impl App {
     self.size = size;
     self.scale = scale;
     self.relayout();
+    self.show_resized();
     self.send_view();
   }
 
@@ -1342,10 +1549,13 @@ impl App {
     let dt = (now - self.now).max(0.0);
     self.now = now;
     self.held_arrows(now);
+    self.point(now);
     self.poll_open();
     self.poll_library();
+    self.poll_rules();
     self.poll_bbox(now);
     self.poll_probe(now);
+    self.poll_stats(now);
     self.poll_log(now);
     self.poll_quadtree_cost();
     self.poll_engines();
@@ -1362,17 +1572,17 @@ impl App {
     // the rates for the engines' chart, four times a second
     if now - self.probe.rates_at >= 0.25 {
       self.probe.rates_at = now;
-      let fs = self.frame_stats();
-      self.probe.rates.push_back((st.rate, fs.shown_rate));
+      let shown = self.probe.log.shown_rate(now);
+      self.probe.rates.push_back((st.rate, shown));
       if self.probe.rates.len() > probe::RATES_KEPT {
         self.probe.rates.pop_front();
       }
     }
     self.note_background(&st, now);
     // Selection's leads follow the view and the rectangle, with no input to build the chrome anew
-    let lead = self.sel_lead();
-    if lead != self.sel_lead_shown {
-      self.sel_lead_shown = lead;
+    let leads = (self.sel_lead(), self.word_lead());
+    if leads != self.leads_shown {
+      self.leads_shown = leads;
       self.chrome_dirty = true;
     }
     if st.holder != self.holder.0 {
@@ -1393,13 +1603,14 @@ impl App {
     self.dial_turned = (self.dial_turned + dt * scene::dial_turn_speed(if st.running { st.rate } else { 0.0 })).rem_euclid(360.0);
     // the dial's circuit and the Engines panel's rows say which engines the rule or the machine
     // leaves out: read once a pattern is open, and again when the GPU's kernels are ready or fail
-    let shown = |id: PanelId| self.layout.panel(id).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max));
-    if (shown(PanelId::Dial) || shown(PanelId::Engines)) && self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
+    let shown = |id: PanelId| self.layout.there().iter().any(|b| b.id == id && matches!(b.shown, Shown::Open | Shown::Max));
+    let (dial, engines) = (shown(PanelId::Dial), shown(PanelId::Engines));
+    if (dial || engines) && self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
       self.engines_gpu = Some(st.gpu.clone());
       let s = self.session.clone();
       self.probe.engines_job = Some(crate::work::Job::spawn("the engines a run can be held on", move |_| s.engines()));
     }
-    if self.layout.panel(PanelId::Dial).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Max)) {
+    if dial {
       // what of it stands is the chrome's (its engine's name, the room of its figures, the
       // circuit): drawn again when it changes
       let d = self.dial_scene();
@@ -1414,11 +1625,16 @@ impl App {
       self.changed_at = (g, now);
     }
     // the visuals: which fetch, what they read, and what came with the frame
-    self.visuals_changed();
-    self.visual_params();
+    self.feed_visuals();
     self.take_visuals(&frame);
     self.session_visuals(&frame);
+    self.results_visuals();
+    self.print_visuals();
+    self.still_filled();
+    self.follow_rows();
     self.epochs_seen(&frame);
+    self.read_marks();
+    self.place_word_row();
     // what each overlay's layer took on the session's thread, with the frame it came with
     if frame.seq != self.overlays.costed {
       self.overlays.costed = frame.seq;
@@ -1441,7 +1657,7 @@ impl App {
       self.chrome_dirty = true;
     }
     if self.saver.is_some() {
-      self.saver_tick();
+      self.saver_tick(dt);
       if self.saver_name().is_some() {
         self.chrome_dirty = true;
       }
@@ -1467,7 +1683,17 @@ impl App {
     let _ = dt;
   }
 
-  /// The session's newest frame and status, together.
+  /// The rule's colours as the renderer takes them, one list for as long as the universe is the one opened. A rule is
+  /// not known by its name: its file read again may have others, and two files may have one name.
+  pub fn palette(&mut self) -> Arc<Vec<[u8; 4]>> {
+    if let Some((_, p)) = self.colours.as_ref().filter(|c| c.0 == self.epoch) {
+      return p.clone();
+    }
+    let p = Arc::new(palette_of(&self.doc.rule));
+    self.colours = Some((self.epoch, p.clone()));
+    p
+  }
+
   /// How many draws the renderer takes to send one frame: a zoomed-out frame of a block a pixel
   /// is too large to send in one (`compose::gpu::PART`). The session is asked for frames that
   /// much less often, so that it does not cut frames no one sees, at the cost of its strides.
@@ -1479,6 +1705,7 @@ impl App {
     }
   }
 
+  /// The session's newest frame and status, together.
   pub fn frame(&self) -> (Arc<Frame>, Status) {
     let f = self.session.frame();
     (f, self.session.status())
@@ -1492,18 +1719,13 @@ impl App {
     // what changed still glows, its sparks still drift
     let l = self.levels();
     let glowing = (l.afterglow || l.sparks) && self.now - self.changed_at.1 < (l.fall as f64).max(if l.sparks { 0.5 } else { 0.0 }) + 0.05;
-    self.session.frame().seq != shown_seq || self.chrome_dirty || self.drag.is_some() || !self.held.is_empty() || self.opening.is_some() || glowing || self.saver.is_some() || self.visuals_playing() || self.epoch_playing()
+    self.session.frame().seq != shown_seq || self.chrome_dirty || self.drag.is_some() || !self.held.is_empty() || self.opening.is_some() || self.rules_waiting() || self.rates_waiting() || glowing || self.saver.is_some() || self.visuals_playing() || self.epoch_playing() || self.pointer_cell() != self.pointed || self.marks_moved()
   }
 
   /// Where `own.shot` saves: the pictures folder, the file named by pattern and generation.
   pub fn shot_path(&self) -> PathBuf {
     let stem = self.doc.name.split('.').next().unwrap_or("universe").to_string();
     crate::files::shots_folder().join(format!("{stem} at {}.png", self.session.frame().generation))
-  }
-
-  /// The overlays the session is asked for: the box of the live cells while following.
-  fn overlays(&self) -> Vec<Overlay> {
-    self.engine_overlays()
   }
 
   fn device_lost(&mut self, why: &str) {

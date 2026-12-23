@@ -226,10 +226,10 @@ fn gallery() {
             let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, 0.0, &palette);
             ghl_ui::compose::vis::draw(&mut pen, &d);
             let body = ghl_ui::compose::vis::body(d.rect, d.step);
-            let foot_from = pen.parts.iter().find(|q| q.0 == ghl_ui::compose::vis::Part::Panel).map_or(pen.q.len(), |q| q.1);
+            let foot_from = pen.parts.iter().find(|q| q.0 == ghl_ui::compose::vis::Part::Panel).map_or(pen.quads().len(), |q| q.1);
             let mut marks = egui::Rect::NOTHING;
             let mut outside = 0;
-            for (k, q) in pen.q.iter().enumerate() {
+            for (k, q) in pen.quads().iter().enumerate() {
               let mr = egui::Rect::from_min_size(egui::pos2(q.rect[0], q.rect[1]) / ppp, vec2(q.rect[2], q.rect[3]) / ppp);
               if !d.rect.expand(1.0).contains_rect(mr) {
                 outside += 1;
@@ -239,7 +239,7 @@ fn gallery() {
                 marks = marks.union(mr);
               }
             }
-            if let Some(nr) = &pen.net {
+            if let Some(nr) = pen.net() {
               if let Some(gp) = nr.geo.p {
                 marks = marks.union(egui::Rect::from_min_size(egui::pos2(nr.at.0, nr.at.1), vec2(gp.w, gp.h)));
               }

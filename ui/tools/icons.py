@@ -39,7 +39,7 @@ ICONS = (
         ("pause", L, (), "Pause: what Play is drawn as while the pattern runs"),
         ("step-forward", L, ("run.step",), None),
         ("skip-forward", L, ("run.tick",), None),
-        ("timer", L, ("run.set-tick", "vis.time"), None),
+        ("timer", L, ("run.set-tick", "vis.time", "vis.again"), None),
         ("chevrons-right", L, ("run.step-n",), None),
         ("turtle", L, ("run.slower",), None),
         ("rabbit", L, ("run.faster",), None),
@@ -57,9 +57,9 @@ ICONS = (
         ("scan", L, ("view.fit",), None),
         ("ruler-dimension-line", L, ("view.scale",), None),
         ("square-dot", L, ("view.one",), None),
-        ("crosshair-2-dot", B, ("view.cursor",), "Cell cursor"),
+        ("crosshair-2-dot", B, ("view.cursor", "vis.mark", "vis.turn"), "Cell cursor, and a visual's own"),
         ("radar", L, ("view.follow",), None),
-        ("crosshair-plus-dot", B, ("view.goto",), None),
+        ("crosshair-plus-dot", B, ("view.goto", "vis.pick"), None),
         ("bookmark-plus", L, ("view.keep",), "Keep this view"),
         ("bookmark", L, ("view.recall",), "Back to a kept view"),
     )),
@@ -82,7 +82,7 @@ ICONS = (
         ("camera", L, ("own.shot",), None),
         ("sliders-horizontal", L, ("own.window",), "The settings"),
         ("check", L, ("own.ok",), "OK: close the settings window and keep what was changed"),
-        ("rotate-ccw", L, ("own.cancel",), "Cancel: take back what was changed since the settings window opened"),
+        ("rotate-ccw", L, ("own.cancel", "own.reset"), "Take back what was changed in the settings: all since they opened, or one setting"),
     )),
     ("File", (
         ("folder-open", L, ("file.open",), None),
@@ -98,7 +98,7 @@ ICONS = (
         ("square-dashed", L, ("overlay.bbox",), None),
         ("layout-grid", L, ("overlay.tiles",), None),
         ("zap", L, ("overlay.events",), None),
-        ("network", L, ("overlay.nodes",), None),
+        ("network", L, ("overlay.nodes", "vis.level-up", "vis.level-down"), "The quadtree: its nodes, and how large those looked at are"),
         ("gpu", L, ("overlay.gpu",), None),
         ("target", L, ("overlay.outcomes",), None),
         ("diff", L, ("overlay.changed",), None),
@@ -163,8 +163,6 @@ ICONS = (
         ("grid-lines", B, (), "The selection or a tile, cell by cell"),
         ("cpu", L, (), "The engines of the host"),
         ("lambda", L, (), "The race of the engines: the source of the race's bus on the dial's circuit"),
-        ("pointer", L, (), "The pointer over a control a click works, as the drawings show the cursor"),
-        ("hand-grab", L, (), "The pointer holding what it drags, as the drawings show the cursor"),
         ("database", L, (), "The memo"),
         ("binary", L, (), "A row of cells as a word"),
         ("triangle-exclamation-point", L, (), "Something was refused, or lost"),
@@ -173,8 +171,15 @@ ICONS = (
         ("chevron-right", L, (), "A folder, closed"),
         ("chevron-down", L, (), "A folder, open"),
         ("list-filter", L, ("own.find",), "Narrow a list by typing: the settings window's field, the drawer's"),
-        ("chart-scatter", L, (), "The tiles at work"),
+        ("chart-scatter", L, ("vis.case",), "The tiles at work, and a case among the paper's"),
     )),
+)
+
+# The cursors as the drawings show them (mock_main.py): the platform draws its own, so the program has none of them, nor
+# has the specification a symbol of them. (name, set, meaning)
+CURSORS = (
+    ("pointer", L, "The pointer over a control a click works"),
+    ("hand-grab", L, "The pointer holding what it drags"),
 )
 
 # The styles every page that draws an icon carries. A symbol is drawn on a grid of 24 with a stroke of 1; in a page
@@ -304,7 +309,7 @@ def fetch():
         if not os.path.exists(lic):
             open(lic, "wb").write(get(base + "/LICENSE", 20000))
             print("fetched", where, "LICENSE")
-        for _, name, w, _, _ in rows():
+        for name, w in [r[1:3] for r in rows()] + [c[:2] for c in CURSORS]:
             if w == where and not os.path.exists(path_of(name, where)):
                 assert re.fullmatch(r"[a-z0-9-]+", name)
                 open(path_of(name, where), "wb").write(get(f"{base}/icons/{name}.svg", 8000))

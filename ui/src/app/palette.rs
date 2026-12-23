@@ -37,6 +37,10 @@ pub enum Ask {
   Scale,
   /// an engine to hold the run on, or none
   Engine,
+  /// a visual to open, or close
+  Visual,
+  /// a case of the paper's logs
+  Case,
 }
 
 impl Ask {
@@ -54,6 +58,8 @@ impl Ask {
       Ask::States => "the states that glow: all, none, 1 3 5-7",
       Ask::Engine => "an engine to hold the run on, or release it to race again",
       Ask::Scale => "3 pixels a cell, 1.5 cells a pixel, 2^10.5",
+      Ask::Visual => "by its name or what it shows; Enter opens it, or closes one that is open",
+      Ask::Case => "a case of the paper's by its pattern, its rule or its run length: squares hutton32 65536",
     }
   }
 }

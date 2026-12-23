@@ -10,7 +10,7 @@
 use egui::{pos2, vec2, Align, Align2, Color32, Id, Layout as ELayout, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use super::{
-  gpu::{CellsCallback, SlotCallback},
+  gpu::{CellsCallback, CornerCallback, SlotCallback},
   icons::{Icons, SIDE},
   theme::{self, Ink},
 };
@@ -23,6 +23,8 @@ use crate::{
   keys::Arg,
   layout::{Edges, PanelBox, PanelId, Shown, HEAD, RIGHT_W, SEP_W, STRIP, TOOL_GAP, TOOL_W, WINDOW_BUTTONS_W},
 };
+
+mod rules;
 
 /// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
 /// draws one that is not here as `?` (∞, the generation at the end of the count, was).
@@ -218,6 +220,8 @@ pub struct Out {
   pub lit_edges: Option<(PanelId, Edges)>,
   /// the lamps that are on, for the renderer to light (`gpu::LampCallback`)
   pub lamps: Vec<crate::compose::gpu::LitLamp>,
+  /// the term whose definition is in a tip, and where the tip is (`vis.terms`)
+  pub term: Option<(&'static str, Rect)>,
 }
 
 /// The chrome's own state between builds.
@@ -226,13 +230,17 @@ pub struct Chrome {
   icons: Icons,
   installed: bool,
   mono: Option<Vec<u8>>,
-  last_pointer: Option<Pos2>,
+  last_pointer: (Option<Pos2>, bool),
+  /// the visual's panel the pointer was over and where, in the main window; and in each undocked
+  /// visual's own
+  last_read: Option<(PanelId, Pos2)>,
+  last_read_in: std::collections::HashMap<PanelId, Pos2>,
 }
 
 /// What the visuals and the rulers write: the letters, the figures and the signs of their words
 /// (Rajdhani has no spinner's quarter circles, which the chrome's numbers' faces draw from
 /// Cascadia Mono).
-const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−—≈";
+const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−—≈…";
 
 /// What the generation's own face writes: a number, the end of the count, and what stands for a
 /// sign it lacks (a glyph of 100 points is not made for every letter).
@@ -362,7 +370,7 @@ impl Chrome {
   }
 
   /// Build one panel filling a window of its own (an undocked panel): its content alone, at the
-  /// step of detail the window's size fits.
+  /// step of detail the window's size fits, and the padlock of a visual that has one.
   pub fn panel_window(&mut self, ui: &mut Ui, scene: &Scene, id: PanelId) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
@@ -370,8 +378,33 @@ impl Chrome {
     b.out.faces = faces(ui);
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, Ink::plate());
-    let p = PanelBox { id, rect, shown: Shown::Open, step: crate::layout::step_for(id, rect.size()), z: 0 };
+    let p = PanelBox { id, rect, shown: Shown::Undocked, step: crate::layout::step_for(id, rect.size()), z: 0, middle: false };
+    if let PanelId::Vis(_) = id {
+      // (its marks read and picked as in the main window)
+      let r = ui.interact(rect, Id::unique("marks"), Sense::click());
+      if let Some(at) = r.interact_pointer_pos().filter(|_| r.clicked()) {
+        b.out.intents.push(Command::Panel(PanelCmd::Pick(id, at)));
+      }
+      let at = ctx.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p) && !scene.pointer_off);
+      if at != self.last_read_in.get(&id).copied() {
+        match at {
+          Some(at) => {
+            self.last_read_in.insert(id, at);
+            b.out.intents.push(Command::Panel(PanelCmd::Read(Some((id, at)))));
+          }
+          None => drop(self.last_read_in.remove(&id)),
+        }
+      }
+      b.read_node(ui, &p);
+    }
     b.content(ui, &p);
+    b.still(ui, &p);
+    b.padlock(ui, &p);
+    b.printed(ui, &p);
+    b.tip_of_mark(rect);
+    if scene.aim.is_some_and(|a| a.id == id) && !ctx.input(|i| i.pointer.any_down()) {
+      b.out.intents.push(Command::Panel(PanelCmd::AimOff));
+    }
     b.out
   }
 
@@ -384,54 +417,85 @@ impl Chrome {
     b.universe(ui);
     b.card();
     if scene.clean {
-      // nothing but the universe: a key's name for a second, the screensaver's entry fading
+      // nothing but the universe: the screensaver's visuals as they come and go, its entry's name as
+      // it fades, a key's name for a second
+      b.show();
       b.over_clean();
       b.palette();
       b.settings();
       return b.out;
     }
-    // a visual maximized covers the board: the panels under it are not drawn
-    let max_vis = scene.layout.panels.iter().any(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_)));
-    if !max_vis {
+    // a visual maximized, or in the middle, covers the board: the panels under it are not drawn
+    let covered = scene.layout.cover().is_some();
+    if !covered {
       b.sel_lead();
+      b.word_lead();
     }
     // from back to front: the panel handled last is drawn over the others and takes the pointer
     // where they overlap
     let mut layers = Vec::new();
     for p in scene.layout.drawn() {
-      if !max_vis || p.shown == Shown::Max {
-        b.panel(p);
-        layers.push(egui::LayerId::new(Order::Middle, panel_area(p.id)));
-      }
+      b.panel(p);
+      layers.push(egui::LayerId::new(Order::Middle, panel_area(p.id)));
     }
-    stack(&ctx, &layers);
+    // (the lamps of the closed ones under them all: a panel put there covers them)
+    if !covered && b.lamps() {
+      layers.insert(0, egui::LayerId::new(Order::Middle, Id::unique("lamps")));
+    }
     // a drag whose panel went from under the pointer (a key closed it) ends when the button is up
     if scene.dragging.is_some() && !ctx.input(|i| i.pointer.any_down()) {
       b.out.intents.push(Command::Panel(PanelCmd::End));
     }
+    // and so does one of a padlock, let go where the padlock did not see it: it locks nothing. One
+    // of an undocked panel is its own window's: the line that joins it to the pointer goes on here
+    if let Some(a) = &scene.aim {
+      if scene.layout.panel(a.id).is_some_and(|p| p.shown == Shown::Undocked) {
+        aim_line(&ctx, a.from, a.at);
+      } else if !ctx.input(|i| i.pointer.any_down()) {
+        b.out.intents.push(Command::Panel(PanelCmd::AimOff));
+      }
+    }
     b.chains();
     b.strip();
-    if !max_vis {
-      b.lamps();
+    // (over the panels in their places the overlays' legend, and it under a panel maximized or a window opened over
+    // the board; the strip under them all: egui raises what is clicked, and its corner marks then stood over them)
+    if !covered && b.legend_plate() {
+      let over = scene.layout.drawn().iter().rev().take_while(|p| p.shown == Shown::Max || p.id.is_window()).count();
+      layers.insert(layers.len() - over, egui::LayerId::new(Order::Middle, Id::unique("legend")));
     }
-    b.legend_plate();
+    layers.insert(0, egui::LayerId::new(Order::Middle, Id::unique("strip")));
+    stack(&ctx, &layers);
     b.message();
     b.palette();
     b.keys_panel();
     b.settings();
+    b.tip_of_mark(Rect::from_min_size(Pos2::ZERO, scene.size));
     b.hints();
     if let Some(t) = &scene.copy {
       ctx.copy_text(t.clone());
       b.out.intents.push(Command::Copied);
     }
-    // the pointer, for the panels' buttons and the zoom about it
+    // the pointer, for the panels' buttons, the zoom about it and the cell under it
     let p = ctx.input(|i| i.pointer.latest_pos());
-    if p != self.last_pointer {
-      self.last_pointer = p;
-      b.out.intents.push(Command::Pointer(PointerCmd::Move(p)));
+    let over = p.is_some_and(|at| b.on_cells(at));
+    if (p, over) != self.last_pointer {
+      self.last_pointer = (p, over);
+      b.out.intents.push(Command::Pointer(PointerCmd::Move(p, over)));
+    }
+    // and for the visuals' marks: which one it is over, and where
+    let on = p.filter(|_| !scene.pointer_off).and_then(|at| b.visual_at(at).map(|id| (id, at)));
+    if on != self.last_read {
+      self.last_read = on;
+      b.out.intents.push(Command::Panel(PanelCmd::Read(on)));
     }
     b.out
   }
+}
+
+/// The line that joins a padlock in the pointer's hand to the pointer, over everything.
+fn aim_line(ctx: &egui::Context, from: Pos2, to: Pos2) {
+  let painter = ctx.layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("aim")));
+  painter.extend(egui::Shape::dashed_line(&[from, to], Stroke::new(1.0, Ink::hot()), 3.0, 3.0));
 }
 
 /// A panel's area: its layer among the panels.
@@ -678,7 +742,14 @@ impl Build<'_> {
     let inner = self.area("universe", Pos2::ZERO, Order::Background).show(&self.ctx.clone(), |ui| {
       let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
       ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, CellsCallback));
-      if scene.focus == Focus::Universe {
+      // (in a visual's corner it is not the window's: `Build::corner`)
+      if scene.layout.corner.is_some() {
+        return resp;
+      }
+      // the focus's frame; not in the clean view, which is the universe and nothing else: there all
+      // the keys are its own, and a line at the window's edge would stand on the same pixels for as
+      // long as the screensaver plays
+      if scene.focus == Focus::Universe && !scene.clean {
         // under the strip only: the strip has no plate of its own to hide the frame's top behind
         let under = Rect::from_min_max(pos2(rect.min.x, STRIP), rect.max);
         ui.painter().with_clip_rect(under).rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(1.0, Ink::accent().gamma_multiply(0.5)), StrokeKind::Inside);
@@ -686,8 +757,80 @@ impl Build<'_> {
       resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
       resp
     });
-    let r = inner.inner;
-    if scene.pointer_off {
+    if scene.layout.corner.is_none() {
+      self.universe_input(&inner.inner);
+    }
+  }
+
+  /// The universe in the corner of the visual that has the middle (`vis.middle`): its cells, worked
+  /// by the pointer as the window's are; the focus's frame round them while it has it; and at the
+  /// right of its heading (the renderer's) a small button that puts both back.
+  fn corner(&mut self, ui: &mut Ui, p: &PanelBox) {
+    let s = self.scene;
+    let Some(c) = s.layout.corner.filter(|c| c.id == p.id) else { return };
+    let r = ui.interact(c.cells, Id::unique("corner"), Sense::click_and_drag());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
+    ui.painter().with_clip_rect(c.cells).add(egui_wgpu::Callback::new_paint_callback(c.cells, CornerCallback));
+    if s.focus == Focus::Universe {
+      ui.painter().rect_stroke(c.cells, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Outside);
+    }
+    self.universe_input(&r);
+    let b = crate::compose::vis::corner_button(c.head);
+    let label = format!("Put {} and the universe back", p.id.name());
+    let resp = ui.interact(b, Id::unique("corner back"), Sense::click()).on_hover_text(format!("{label}  F M"));
+    let over = resp.hovered();
+    ui.painter().rect_filled(b, 0.0, Ink::chrome().gamma_multiply(theme::strength(if over { "--k-s4" } else { "--k-s2" })));
+    if let Some(t) = self.icon_at("focus", 12.0) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+    }
+    self.control(&resp, &label, Command::Panel(PanelCmd::Back(p.id)));
+  }
+
+  /// The visual whose panel is what is under a point: no other panel, no menu, nothing else of the
+  /// chrome over it; and not the universe in its corner.
+  fn visual_at(&self, at: Pos2) -> Option<PanelId> {
+    if self.scene.layout.corner.is_some_and(|c| c.cells.contains(at)) {
+      return None;
+    }
+    let top = self.ctx.layer_id_at(at)?;
+    let is = |p: &&PanelBox| matches!(p.id, PanelId::Vis(_)) && top == egui::LayerId::new(Order::Middle, panel_area(p.id));
+    self.scene.layout.drawn().into_iter().find(is).map(|p| p.id)
+  }
+
+  /// The mark read of a visual, for a reader of the screen: a node in its panel that says it.
+  fn read_node(&mut self, ui: &Ui, p: &PanelBox) {
+    let Some(r) = self.scene.reading.as_ref().filter(|r| r.panel == p.id) else { return };
+    let node = ui.interact(Rect::from_min_size(p.rect.min, vec2(1.0, 1.0)), Id::unique(("reading", p.id)), Sense::hover());
+    node.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Status, true, &r.text));
+    if r.picks && ui.rect_contains_pointer(p.rect) {
+      ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+  }
+
+  /// The tip of the mark read, over everything: the renderer's, whose words change with the data.
+  fn tip_of_mark(&mut self, window: Rect) {
+    if self.scene.reading.is_none() {
+      return;
+    }
+    let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("mark tip")));
+    painter.add(egui_wgpu::Callback::new_paint_callback(window, crate::compose::gpu::ReadsCallback { probe: false }));
+  }
+
+  /// Whether the universe itself is what is under a point: no panel, no strip, and nothing else of
+  /// the chrome. (In the corner of the visual that has the middle, that visual's own layer is what
+  /// is there.)
+  fn on_cells(&self, at: Pos2) -> bool {
+    let top = self.ctx.layer_id_at(at);
+    match self.scene.layout.corner {
+      Some(c) => c.cells.contains(at) && top == Some(egui::LayerId::new(Order::Middle, panel_area(c.id))),
+      None => at.y >= STRIP && top == Some(egui::LayerId::new(Order::Background, Id::unique("universe"))),
+    }
+  }
+
+  /// What the pointer does over the universe, `r` where it is drawn: a click is the cell cursor's
+  /// place, a drag moves the view, the wheel zooms, the right button opens the palette.
+  fn universe_input(&mut self, r: &egui::Response) {
+    if self.scene.pointer_off {
       return;
     }
     if r.clicked() {
@@ -1150,6 +1293,10 @@ impl Build<'_> {
       ui.set_min_size(rect.size());
       ui.set_max_size(rect.size());
       let painter = ui.painter().clone();
+      if p.id.is_window() && p.shown != Shown::Max {
+        // (`drop-shadow(0 18px 40px #000)`: it stands over the board, not in it)
+        painter.add(egui::epaint::Shadow { offset: [0, 18], blur: 80, spread: 0, color: Color32::BLACK }.as_shape(rect, 0.0));
+      }
       // (under the content, as the drawings have it: a panel's own plate covers it)
       if focused {
         painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Inside);
@@ -1162,10 +1309,7 @@ impl Build<'_> {
       whole.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Pane, true, name));
       // moved by its head, or anywhere where it has none; a maximized panel is the window, and
       // is not moved
-      let above = match p.id {
-        PanelId::Vis(v) => crate::vis::above(v, p.step, rect.size()),
-        _ => 0.0,
-      };
+      let above = p.vis_above();
       let head = if above > 0.0 {
         Rect::from_min_max(pos2(rect.min.x, rect.min.y - above), pos2(rect.max.x, rect.min.y))
       } else if p.id.has_head() {
@@ -1177,12 +1321,19 @@ impl Build<'_> {
       let grip = ui.interact(head, Id::unique(("grip", p.id)), sense);
       grip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TitleBar, p.shown != Shown::Max, format!("Move {name}")));
       self.drag_intents(&grip, p.id, Edges::MOVE);
-      if grip.clicked() {
+      // (drawn under its head alone, a visual's body takes a click of its own)
+      let body = (above > 0.0).then(|| ui.interact(rect, Id::unique(("marks", p.id)), Sense::click()));
+      for r in std::iter::once(&grip).chain(&body).filter(|r| r.clicked()) {
         self.out.intents.push(Command::Panel(PanelCmd::Focus(p.id)));
+        if let (PanelId::Vis(_), Some(at)) = (p.id, r.interact_pointer_pos()) {
+          self.out.intents.push(Command::Panel(PanelCmd::Pick(p.id, at)));
+        }
       }
+      self.read_node(ui, p);
       if !(p.shown == Shown::Min && p.id.has_head()) {
         self.content(ui, p);
       }
+      self.corner(ui, p);
       // over the content: the edges it is sized by (while it is open), then its buttons
       if p.shown == Shown::Open {
         self.edges(ui, p);
@@ -1190,6 +1341,9 @@ impl Build<'_> {
       if s.buttons.contains(&p.id) {
         self.buttons(ui, p);
       }
+      self.still(ui, p);
+      self.padlock(ui, p);
+      self.printed(ui, p);
     });
     // pressed anywhere where it is in front, a panel comes in front for good (egui raises its
     // layer for the pass; the board keeps it so)
@@ -1206,10 +1360,7 @@ impl Build<'_> {
     let area = p.rect;
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(ELayout::top_down(Align::Min)));
     // (a visual drawn on no plate draws its head over its top edge and its key under its foot)
-    let above = match p.id {
-      PanelId::Vis(v) => crate::vis::above(v, p.step, p.rect.size()),
-      _ => 0.0,
-    };
+    let above = p.vis_above();
     let clip = if above > 0.0 { Rect::from_min_max(pos2(area.min.x, area.min.y - above), pos2(area.max.x, area.max.y + crate::vis::BELOW)) } else { area };
     cui.set_clip_rect(clip);
     match p.id {
@@ -1221,7 +1372,8 @@ impl Build<'_> {
       PanelId::Probe => self.probe_panel(&mut cui, p.rect, p.step),
       PanelId::Console => self.console(&mut cui, p.rect, p.step),
       PanelId::Log => self.log_panel(&mut cui, p.rect, p.step),
-      PanelId::Vis(v) => self.vis_panel(&mut cui, p.rect, crate::vis::shown_step(v, p.step, p.rect.size()), v),
+      PanelId::Rules => self.rules_panel(&mut cui, p.rect, p.step),
+      PanelId::Vis(v) => self.vis_panel(&mut cui, p.rect, p.vis_step(), v),
     }
   }
 
@@ -1591,6 +1743,11 @@ impl Build<'_> {
   fn probe_panel(&mut self, ui: &mut Ui, rect: Rect, _step: usize) {
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(ELayout::top_down(Align::Min)));
     self.tag_head(&mut cui, "crosshair-2-dot", "Under the cursor");
+    // (the cursor is a visual's own: what its mark reads, which the renderer writes)
+    if self.scene.reading.is_some() {
+      cui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::ReadsCallback { probe: true }));
+      return;
+    }
     let w = rect.width();
     let top = rect.min.y + 26.0;
     // the cursor and the state, side by side, eight apart
@@ -1729,7 +1886,10 @@ impl Build<'_> {
           let l = crate::app::scene::LampScene { colour: [f.r(), f.g(), f.b()], ..l.clone() };
           self.timed_lamp(&cui, cell, 22.0 * k, &l, Some(&h.svg), sc, timed.then_some(th))
         }
-        None => self.visual_lamp(&cui, Rect::from_center_size(cell.center(), vec2(20.0, 20.0) * sc).min, h, c.visuals_later.as_deref(), sc),
+        None => {
+          let Some(l) = c.visuals.iter().find(|l| l.item == h.key) else { continue };
+          self.visual_lamp(&cui, Rect::from_center_size(cell.center(), vec2(20.0, 20.0) * sc).min, h, l, sc);
+        }
       }
     }
     // overlays of one's own: a row of their own under the hive
@@ -1771,18 +1931,82 @@ impl Build<'_> {
   /// marks stand for and the engine's own line.
   fn legend_rows(&mut self, ui: &mut Ui, c: &crate::app::scene::ConsoleScene) {
     ui.add_space(6.0);
-    for (i, (col, name, key)) in c.legend.iter().enumerate() {
+    for (i, (col, name, key, among)) in c.legend.iter().enumerate() {
       let color = Color32::from_rgb(col[0], col[1], col[2]);
       ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
         ui.painter().rect_filled(r, 0.0, color);
         ui.label(theme::job(name, theme::cap(), Ink::ink()));
       });
-      ui.label(theme::job(key, theme::cap(), Ink::ink3()));
+      self.defined(ui, key, *among, Ink::ink3());
       let f = &self.out.faces[FaceId::Cap as usize];
       let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), f.height * 2.0), Sense::hover());
       self.slot_at(ui, r, Slot::Legend(i as u8), FaceId::Cap, Ink::ink2(), Align::Min);
     }
+  }
+
+  /// Words of the chrome's with the paper's terms in them defined (`vis.terms`): while the pointer is
+  /// over the words each term's first use is dotted under, and the one it is on gives its definition
+  /// in a tip under it.
+  fn defined(&mut self, ui: &mut Ui, text: &str, among: crate::terms::Among, color: Color32) {
+    let mut job = theme::job(text, theme::cap(), color);
+    job.wrap.max_width = ui.available_width();
+    let galley = ui.painter().layout_job(job);
+    let (r, words) = ui.allocate_exact_size(galley.size(), Sense::hover());
+    words.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    ui.painter().galley(r.min, galley.clone(), color);
+    let over = ui.rect_contains_pointer(r);
+    let at = |i: usize| galley.pos_from_cursor(egui::text::CCursor::new(text[..i].chars().count()));
+    let mut seen: Vec<&str> = Vec::new();
+    for (range, term) in crate::terms::find(text, among) {
+      // the lines it lies on: a term of two words may be broken between them
+      let mut lines: Vec<Rect> = Vec::new();
+      for (k, ch) in text[range.clone()].char_indices() {
+        let (a, b) = (at(range.start + k), at(range.start + k + ch.len_utf8()));
+        let to = if b.min.y > a.min.y + 1.0 { a.min.x } else { b.min.x };
+        match lines.last_mut() {
+          Some(l) if (l.min.y - a.min.y).abs() < 1.0 => l.max.x = l.max.x.max(to),
+          _ => lines.push(Rect::from_min_max(a.min, pos2(to, a.max.y))),
+        }
+      }
+      let first = !seen.contains(&term.name);
+      seen.push(term.name);
+      for l in lines.iter().map(|l| l.translate(r.min.to_vec2())) {
+        if over && first {
+          let mut x = l.min.x;
+          while x < l.max.x {
+            ui.painter().rect_filled(Rect::from_min_size(pos2(x, l.max.y - 1.0), vec2(1.0, 1.0)), 0.0, Ink::chrome2());
+            x += 3.0;
+          }
+        }
+        if ui.rect_contains_pointer(l) {
+          self.term_tip(l, term);
+        }
+      }
+    }
+  }
+
+  /// A term's definition in a tip (`.k-tip`): its name (600 at the label's size) over it, in the body's
+  /// size, on the ground with the chrome's fill and a hairline of the glow along its top; under the
+  /// word at `at`, or over it where there is no room under it.
+  fn term_tip(&mut self, at: Rect, term: &crate::terms::Term) {
+    let size = self.scene.layout.size;
+    let p = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("term tip")));
+    let name = p.layout_no_wrap(term.name.to_string(), egui::FontId::new(theme::size("--k-t-label"), theme::semibold()), Ink::ink());
+    let mut job = theme::job(term.means, theme::kit_font("--k-t-body"), Ink::ink2());
+    job.wrap.max_width = 300.0;
+    let means = p.layout_job(job);
+    let (w, h) = (12.0 + name.size().x.max(means.size().x) + 14.0, 9.0 + name.size().y + 4.0 + means.size().y + 10.0);
+    let x = at.min.x.min(size.x - w - 4.0).max(4.0);
+    let y = if at.max.y + 6.0 + h <= size.y - 4.0 { at.max.y + 6.0 } else { at.min.y - 6.0 - h };
+    let r = Rect::from_min_size(pos2(x.round(), y.round()), vec2(w.round(), h.round()));
+    p.rect_filled(r, 0.0, Ink::bg());
+    p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
+    p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 1.0)), 0.0, Ink::glow());
+    let below = r.min.y + 9.0 + name.size().y + 4.0;
+    p.galley(pos2(r.min.x + 12.0, r.min.y + 9.0), name, Ink::ink());
+    p.galley(pos2(r.min.x + 12.0, below), means, Ink::ink2());
+    self.out.term = Some((term.name, r));
   }
 
   /// The height the legend's rows take at `inner` points wide ([`Build::legend_rows`]).
@@ -1793,7 +2017,7 @@ impl Build<'_> {
     6.0 + c
       .legend
       .iter()
-      .map(|(_, name, key)| {
+      .map(|(_, name, key, _)| {
         let name_h = measure.layout_job(theme::job(name, theme::cap(), Ink::ink())).size().y.max(10.0);
         let mut job = theme::job(key, theme::cap(), Ink::ink3());
         job.wrap.max_width = inner;
@@ -1803,14 +2027,14 @@ impl Build<'_> {
   }
 
   /// The legend beside the console where the console is not large enough to hold it (O L): a
-  /// float plate over its upper edge.
-  fn legend_plate(&mut self) {
+  /// float plate over its upper edge. Whether it is drawn.
+  fn legend_plate(&mut self) -> bool {
     let s = self.scene;
     let c = s.console.clone();
     if !c.legend_on || c.legend.is_empty() {
-      return;
+      return false;
     }
-    let Some(p) = s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open)) else { return };
+    let Some(p) = s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open)) else { return false };
     // as tall as its rows hold: each overlay's name, what its marks stand for wrapped to the
     // plate's width, and the engine's two lines
     let w = p.rect.width().max(296.0);
@@ -1823,6 +2047,7 @@ impl Build<'_> {
       let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 10.0))).layout(ELayout::top_down(Align::Min)));
       self.legend_rows(&mut cui, &c);
     });
+    true
   }
 
   /// A lamp of an overlay at `at` (`.k-lamp`): its pictogram, inset by two, in its overlay's
@@ -1881,49 +2106,48 @@ impl Build<'_> {
     let Some(mask) = mask else { return };
     let clip = bar.map_or(icon, |b| icon.union(b)).expand(1.0);
     let i = self.out.lamps.len();
-    self.out.lamps.push(crate::compose::gpu::LitLamp { icon, bar, colour: base, mask });
+    self.out.lamps.push(crate::compose::gpu::LitLamp { icon, bar, colour: base, mask, alpha: ui.painter().opacity() });
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(clip, crate::compose::gpu::LampCallback { i }));
   }
 
   /// A visual's lamp (phase 4): its pictogram in its family's colour, off; while the visuals wait
   /// for their phase, it says so and does nothing.
-  fn visual_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, later: Option<&str>, k: f32) {
+  fn visual_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, l: &crate::app::scene::VisLampScene, k: f32) {
     let rect = Rect::from_min_size(at, vec2(20.0, 20.0) * k);
     let base = crate::compose::kit::family_colour(&h.family);
-    // a visual that is built switches its panel; the others cannot be shown yet, and are disabled
-    // with what they wait for
-    let built = crate::vis::VisId::of_item(&h.key).filter(|v| crate::app::visuals::fetches(*v));
-    let on = built.is_some_and(|v| self.scene.layout.panels.iter().any(|p| p.id == PanelId::Vis(v) && matches!(p.shown, Shown::Open | Shown::Max | Shown::Min)));
-    let col = if built.is_none() {
+    // lit while the visual is open, muted while closed; one that cannot be shown grey, with why
+    let col = if l.disabled.is_some() {
       crate::compose::kit::disabled(base)
-    } else if on {
+    } else if l.on {
       lit(base)
     } else {
       crate::compose::kit::off(base)
     };
     let side = (16.0 * k).round();
     let icon = Rect::from_center_size(rect.center(), vec2(side, side));
-    if on {
+    if l.on {
       let bar = Rect::from_min_max(pos2(rect.min.x + 5.0 * k, rect.max.y - 3.0 * k), pos2(rect.max.x - 5.0 * k, rect.max.y - k));
       let mask = self.icons.mask_svg(&self.ctx, &h.key, &h.svg, side);
       self.lit_lamp(ui, icon, Some(bar), base, mask);
     } else if let Some(t) = self.icons.get_svg(&self.ctx, &h.key, &h.svg, side) {
       egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col).paint_at(ui, icon);
     }
-    let Some(v) = built else {
-      let tip = match later {
-        Some(w) => format!("{}: {w}", h.title),
-        None => h.title.clone(),
-      };
-      let label = format!("{}: disabled", h.title);
-      let r = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(tip);
+    // (an overlay's lamp can have the name of a visual's: the events' have both)
+    let name = l.vis.map_or(h.title.clone(), |v| format!("{} visual", v.name()));
+    if let Some(why) = &l.disabled {
+      let label = format!("{name}: disabled");
+      let r = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(format!("{}: {why}", h.title));
       r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, &label));
       return;
+    }
+    let cmd = match (l.vis, l.act) {
+      (Some(v), _) => Command::Panel(PanelCmd::Toggle(PanelId::Vis(v))),
+      (None, Some(a)) => Command::act(a),
+      _ => return,
     };
-    let label = format!("{}{}", v.name(), if on { ": on" } else { ": off" });
-    let resp = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::click()).on_hover_text(format!("{}  ({})", h.title, label));
-    let command = if on { Command::Panel(PanelCmd::Button(PanelId::Vis(v), "close")) } else { Command::Panel(PanelCmd::Open(PanelId::Vis(v))) };
-    self.control(&resp, &label, command);
+    let label = format!("{name}{}", if l.on { ": on" } else { ": off" });
+    let resp = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::click()).on_hover_text(format!("{}  ({label})", h.title));
+    self.control(&resp, &label, cmd);
   }
 
   /// A visual's panel (phase 4), as its drawings have it: on a float plate cut at two corners
@@ -1935,7 +2159,7 @@ impl Build<'_> {
     // writes its words)
     if let (crate::vis::DRAWN, Some(dr)) = (step, v.drawn()) {
       if !dr.plate {
-        let left = self.scene.sel_lead.map_or_else(|| crate::compose::vis::sel::drawn_target(rect, 64, 64).min.x, |l| l.picture.min.x);
+        let left = self.scene.sel_lead.map_or_else(|| crate::compose::vis::sel::drawn_target(rect, 64, 64, self.scene.scale).min.x, |l| l.picture.min.x);
         if let Some(t) = self.icon_at(dr.icon, 16.0) {
           let at = pos2(left, rect.min.y - crate::vis::HEAD_ABOVE + 1.0);
           egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::ink2()).paint_at(ui, Rect::from_min_size(at, vec2(16.0, 16.0)));
@@ -1944,9 +2168,12 @@ impl Build<'_> {
         return;
       }
     }
-    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    // (the circuit's plate has the bar of the instrument in use: it computes the word under the cursor)
+    let circuit = step == crate::vis::DRAWN && v == crate::vis::VisId::Network;
+    let bar = if circuit { crate::compose::kit::Bar::LeftHot } else { crate::compose::kit::Bar::Right };
+    crate::compose::kit::plate(ui.painter(), rect, true, true, bar);
     let pad = crate::compose::vis::padding(step);
-    let at = pos2(rect.min.x + pad[3], rect.min.y + pad[0]);
+    let at = if circuit { rect.min + crate::compose::vis::rule::CIRCUIT_HEAD } else { pos2(rect.min.x + pad[3], rect.min.y + pad[0]) };
     let info = v.info();
     let base = crate::compose::kit::family_colour(info.family);
     let hive = crate::compose::kit::hive();
@@ -2103,10 +2330,12 @@ impl Build<'_> {
       ("square", "Maximize the panel, or put it back", "max", "P ↑"),
       ("x", "Close the panel", "close", "P X"),
     ];
+    // (a window opened for a while has no settings)
+    let names = &names[p.id.is_window() as usize..];
     let row = Self::buttons_row(p, names.len());
     let bg = Ink::chrome().gamma_multiply(theme::strength("--k-s2"));
     let bg_on = Ink::chrome().gamma_multiply(theme::strength("--k-s4"));
-    for (i, (icon, label, which, key)) in names.into_iter().enumerate() {
+    for (i, &(icon, label, which, key)) in names.iter().enumerate() {
       let b = Rect::from_min_size(pos2(row.min.x + i as f32 * (CTL + CTL_GAP), row.min.y), vec2(CTL, CTL));
       let id = p.id;
       let label = format!("{label} ({})", id.name());
@@ -2118,6 +2347,147 @@ impl Build<'_> {
       }
       self.control(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
     }
+  }
+
+  /// The padlock of a panel that follows the cursor or the selection (`.k-lock`, `vis.lock`),
+  /// eight before its five buttons (in a window of its own, which has none, where they would
+  /// end), and like them: open, there while the pointer is over the panel;
+  /// shut, a warm fill, there at all times, with the place it holds named before it where the head
+  /// has the room (from the second step on; its tip names it at any). A click shuts it or opens
+  /// it, one on the place goes there (`vis.lock-find`); dragged onto the cells, it locks the panel
+  /// on those, a dashed line joining it to the pointer the while (`vis.lock-aim`).
+  fn padlock(&mut self, ui: &mut Ui, p: &PanelBox) {
+    let s = self.scene;
+    let Some(l) = s.padlocks.iter().find(|l| l.panel == p.id) else { return };
+    let own = p.shown == Shown::Undocked;
+    let aimed = s.aim.is_some_and(|a| a.id == p.id);
+    let over = if own { !s.pointer_off && ui.input(|i| i.pointer.has_pointer()) } else { s.buttons.contains(&p.id) };
+    if l.place.is_none() && !aimed && !over {
+      return;
+    }
+    let [b, flake] = super::vis::head_marks(p);
+    let name = p.id.name();
+    let label = match &l.place {
+      Some(at) => format!("Locked on {at}: let the panel follow the cursor again ({name})"),
+      None => format!("Lock the panel on the cells it shows ({name})"),
+    };
+    let sense = if s.pointer_off { Sense::click() } else { Sense::click_and_drag() };
+    let resp = ui.interact(b, Id::unique(("padlock", p.id)), sense);
+    let resp = resp.on_hover_text(format!("{label}  P K\nDrag it onto the cells to lock the panel there"));
+    let over = resp.hovered() || aimed;
+    let (fill, ink) = match (l.place.is_some(), over) {
+      (true, _) => (Ink::hot(), Ink::bg()),
+      (false, true) => (Ink::chrome().gamma_multiply(theme::strength("--k-s4")), Ink::ink()),
+      (false, false) => (Ink::chrome().gamma_multiply(theme::strength("--k-s2")), Ink::ink3()),
+    };
+    ui.painter().rect_filled(b, 0.0, fill);
+    if let Some(t) = self.icon_at(if l.place.is_some() { "lock" } else { "lock-open" }, 12.0) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(ink).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+    }
+    self.control(&resp, &label, Command::Panel(PanelCmd::Lock(p.id)));
+    // the place, up to six before the padlock (and before the snowflake of a panel held still, left
+    // of it): a way there
+    if let Some(at) = &l.place {
+      let left = if s.stills.iter().any(|m| m.panel == p.id) { flake.min.x } else { b.min.x };
+      let g = ui.painter().layout_no_wrap(at.clone(), egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()), Ink::hot());
+      let r = Rect::from_min_max(pos2(left - 6.0 - g.size().x, b.min.y), pos2(left - 6.0, b.max.y));
+      if self.head_end(ui, p).is_some_and(|end| end + 12.0 <= r.min.x) {
+        let words = format!("Go to {at} ({name})");
+        let go = ui.interact(r, Id::unique(("lock place", p.id)), Sense::click()).on_hover_text(format!("{words}  P G"));
+        let ink = if go.hovered() { Ink::glow() } else { Ink::hot() };
+        if go.hovered() {
+          ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let top = css_top(&g, b.center().y, theme::size("--k-t-cap"));
+        ui.painter().galley_with_override_text_color(pos2(r.min.x, top), g, ink);
+        self.control(&go, &words, Command::Panel(PanelCmd::Goto(p.id)));
+      }
+    }
+    // dragged: over the cells where the universe itself is under the pointer, no panel and no
+    // strip. From a window of its own, once out of it: what is there in the main window is the
+    // program's to say (`Platform`, which knows where its windows lie)
+    let ctx = ui.ctx().clone();
+    let on_cells = |b: &Self, at: Pos2| if own { !p.rect.contains(at) } else { b.on_cells(at) };
+    let at = resp.interact_pointer_pos();
+    if resp.drag_started() {
+      if let Some(at) = at {
+        self.out.intents.push(Command::Panel(PanelCmd::AimBegin(p.id, at)));
+      }
+    }
+    if let (true, Some(at)) = (resp.dragged(), at) {
+      let over = on_cells(self, at);
+      self.out.intents.push(Command::Panel(PanelCmd::AimTo(at, over)));
+      if aimed {
+        let over = if own { s.aim.is_some_and(|a| a.over) } else { over };
+        ctx.set_cursor_icon(if over { egui::CursorIcon::Crosshair } else { egui::CursorIcon::NotAllowed });
+        aim_line(&ctx, b.center(), at);
+      }
+    }
+    if resp.drag_stopped() {
+      if let Some(at) = at {
+        let over = on_cells(self, at);
+        self.out.intents.push(Command::Panel(PanelCmd::AimTo(at, over)));
+      }
+      self.out.intents.push(Command::Panel(PanelCmd::AimEnd));
+    }
+  }
+
+  /// The mark of a visual held still (`vis.freeze`): a snowflake in its head, warm as a shut
+  /// padlock is, there while the visuals are held. Its tip says from which generation; a click lets
+  /// them all go on.
+  fn still(&mut self, ui: &mut Ui, p: &PanelBox) {
+    let Some(m) = self.scene.stills.iter().find(|m| m.panel == p.id) else { return };
+    let [_, b] = super::vis::head_marks(p);
+    let name = p.id.name();
+    let label = match &m.generation {
+      Some(g) => format!("Held still at generation {g}: let the visuals go on ({name})"),
+      None => format!("Held still: let the visuals go on ({name})"),
+    };
+    let resp = ui.interact(b, Id::unique(("still", p.id)), Sense::click()).on_hover_text(format!("{label}  F H"));
+    ui.painter().rect_filled(b, 0.0, Ink::hot());
+    // (thirteen points: of an odd size, its level arm is one row of pixels and not two half ones)
+    if let Some(t) = self.icon_at("snowflake", 13.0) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(13.0, 13.0))).tint(Ink::bg()).paint_at(ui, Rect::from_min_size(b.min + vec2(2.0, 3.0), vec2(13.0, 13.0)));
+    }
+    self.control(&resp, &label, Command::act("vis.hold"));
+  }
+
+  /// The mark of a visual drawn as the paper printed it (`vis.paper`): the paper's icon in its head, warm
+  /// as a shut padlock is, in the padlock's place, for it follows nothing here; the figure named before it
+  /// where the head has the room. Its tip says which figure; a click brings the live one back.
+  fn printed(&mut self, ui: &mut Ui, p: &PanelBox) {
+    let Some(m) = self.scene.prints.iter().find(|m| m.panel == p.id) else { return };
+    let [b, _] = super::vis::head_marks(p);
+    let label = format!("As the paper printed it, {}: bring the live one back ({})", m.figure, p.id.name());
+    let resp = ui.interact(b, Id::unique(("printed", p.id)), Sense::click()).on_hover_text(format!("{label}  F P"));
+    ui.painter().rect_filled(b, 0.0, Ink::hot());
+    if let Some(t) = self.icon_at("file-chart-column", 12.0) {
+      egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(Ink::bg()).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+    }
+    self.control(&resp, &label, Command::Panel(PanelCmd::Paper(p.id)));
+    let g = ui.painter().layout_no_wrap(m.figure.to_string(), egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()), Ink::hot());
+    let left = b.min.x - 6.0 - g.size().x;
+    if self.head_end(ui, p).is_some_and(|end| end + 12.0 <= left) {
+      let top = css_top(&g, b.center().y, theme::size("--k-t-cap"));
+      ui.painter().galley(pos2(left, top), g, Ink::hot());
+    }
+  }
+
+  /// Where a visual's name ends in its head, where the head has room for more beside it: not at
+  /// the first step, nor drawn on no plate (its caption names what it shows).
+  fn head_end(&self, ui: &Ui, p: &PanelBox) -> Option<f32> {
+    let PanelId::Vis(v) = p.id else { return None };
+    let step = p.vis_step();
+    let (name, before) = match (step, v.drawn()) {
+      (0, _) => return None,
+      (crate::vis::DRAWN, Some(d)) if !d.plate => return None,
+      // (the circuit's line stands beside its name)
+      (crate::vis::DRAWN, Some(_)) if v == crate::vis::VisId::Network => return None,
+      (crate::vis::DRAWN, Some(d)) => (d.name, 34.0),
+      _ => (v.name(), 34.0),
+    };
+    let w = ui.painter().layout_job(theme::job(name, theme::kit_font("--k-t-head"), Ink::glow())).size().x;
+    Some(p.rect.min.x + crate::compose::vis::padding(step)[3] + before + w)
   }
 
   /// Where a panel's `n` small buttons stand.
@@ -2136,11 +2506,7 @@ impl Build<'_> {
       PanelId::Console => (r.max.x - 8.0, r.min.y + 10.0),
       // the dial's in its upper right corner (`.k-ctl.corner`), clear of the bands that size it
       PanelId::Dial => (r.max.x - 8.0, r.min.y + 8.0),
-      PanelId::Vis(v) if crate::vis::above(v, p.step, r.size()) > 0.0 => (r.max.x, r.min.y - crate::vis::above(v, p.step, r.size())),
-      PanelId::Vis(v) => {
-        let pad = crate::compose::vis::padding(crate::vis::shown_step(v, p.step, r.size()));
-        (r.max.x - pad[1], r.min.y + pad[0])
-      }
+      PanelId::Vis(_) => super::vis::head_right(p).into(),
       // the instruments' plates and the drawer's (`.k-panel`: 14 16 14 20; `.drawer>.hd`: 12 in
       // from its plate's 4)
       _ => (r.max.x - 16.0, r.min.y + 14.0),
@@ -2333,10 +2699,10 @@ impl Build<'_> {
     let line = |y: f32| (y * ppp).round() / ppp;
     let faces = &self.out.faces;
     let (words, nums, up) = (&faces[FaceId::DialWords as usize], &faces[FaceId::DialFigure as usize], &faces[FaceId::DialUp as usize]);
-    let (digits, power) = &d.figure;
+    let (digits, power) = ("0".repeat(d.room.rate), d.room.power);
     let main = power.map_or(digits.clone(), |_| format!("{digits} × 10"));
     let w_main: f32 = main.chars().map(|ch| if ch.is_ascii_digit() || ch == '.' || ch == '-' { nums.digits(1) } else { words.glyph(ch).map_or(nums.digits(1), |g| g.advance) }).sum();
-    let w_up = power.map_or(0.0, |e| up.digits(e.to_string().chars().count()));
+    let w_up = power.map_or(0.0, |n| up.digits(n));
     let x0 = c.x - (w_main + w_up) / 2.0;
     let base = line(c.y + 3.0);
     let (wb, ub) = (words.baseline, up.baseline);
@@ -2349,7 +2715,7 @@ impl Build<'_> {
     }
     svg_text(&p, c.x, c.y + 14.0, "gens/s", cap.clone(), Ink::ink3(), Align::Center);
     let fps_face = &self.out.faces[FaceId::DialFps as usize];
-    let w_fps = fps_face.digits(d.fps.chars().count());
+    let w_fps = fps_face.digits(d.room.fps);
     let unit = p.layout_no_wrap("FPS".into(), cap.clone(), Ink::ink3());
     let fx = c.x - (w_fps + 5.0 + unit.size().x) / 2.0;
     let fbase = line(c.y + 45.0);
@@ -2858,14 +3224,16 @@ impl Build<'_> {
   }
 
   /// The lamps of closed panels, in the lower left corner: a click opens the panel where it was.
-  fn lamps(&mut self) {
+  /// Whether there are any.
+  fn lamps(&mut self) -> bool {
     let s = self.scene;
     if s.closed.is_empty() {
-      return;
+      return false;
     }
     let ctx = self.ctx.clone();
     let at = match s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open | Shown::Min) && p.rect.min.x < 40.0 && p.rect.max.y > s.size.y - 60.0) {
-      Some(c) => pos2(c.rect.min.x, c.rect.min.y - 34.0),
+      // (on the console's upper edge: the shipped board leaves 25 between it and the panel over it)
+      Some(c) => pos2(c.rect.min.x, c.rect.min.y - 26.0),
       None => pos2(12.0, s.size.y - 40.0),
     };
     self.area("lamps", at, Order::Middle).show(&ctx, |ui| {
@@ -2877,6 +3245,7 @@ impl Build<'_> {
         }
       });
     });
+    true
   }
 
   // ---- what drops over the universe -------------------------------------------------------
@@ -2924,7 +3293,12 @@ impl Build<'_> {
           }
           let color = if row.enabled.is_ok() { Ink::ink() } else { Ink::ink3() };
           let mut x = rect.min.x + 4.0;
-          if let Some(t) = (!row.icon.is_empty()).then(|| self.icon(&row.icon)).flatten() {
+          let icon = match row.svg {
+            // (a visual's own pictogram, as its lamp has it)
+            Some((key, svg)) => self.icons.get_svg(&self.ctx, key, svg, SIDE),
+            None => (!row.icon.is_empty()).then(|| self.icon(&row.icon)).flatten(),
+          };
+          if let Some(t) = icon {
             ui.painter().image(t, Rect::from_min_size(pos2(x, rect.center().y - SIDE / 2.0), vec2(SIDE, SIDE)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), color);
             x += SIDE + 6.0;
           }
@@ -2932,7 +3306,12 @@ impl Build<'_> {
             Err(why) => format!("{}  ({why})", row.label),
             Ok(()) => row.label.clone(),
           };
-          paint(ui.painter(), pos2(x, rect.center().y), Align2::LEFT_CENTER, &label, theme::body(), color);
+          // (cut short with an ellipsis where it is longer than the row: a path, a why)
+          let right = rect.max.x - 4.0 - row.key.as_ref().map_or(0.0, |k| ui.painter().layout_job(theme::job(k, theme::mono(), color)).size().x + 10.0);
+          let mut job = theme::job(&label, theme::body(), color);
+          job.wrap = egui::text::TextWrapping { max_width: (right - x).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+          let g = ui.painter().layout_job(job);
+          ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color);
           if let Some(k) = &row.key {
             paint(ui.painter(), pos2(rect.max.x - 4.0, rect.center().y), Align2::RIGHT_CENTER, k, theme::mono(), Ink::ink2());
           }
@@ -2976,6 +3355,9 @@ impl Build<'_> {
     let w = 820.0f32.min(s.size.x - 32.0);
     let h = (s.size.y - crate::layout::STRIP - 120.0).max(240.0);
     let at = pos2((s.size.x - w) / 2.0, crate::layout::STRIP + 60.0);
+    // (a list longer than its room has all of that room at once: by itself egui gives it what the
+    // window had a frame before, and the window grew a little every frame)
+    let scroll = || egui::ScrollArea::vertical().max_height(h - 120.0).min_scrolled_height(h - 120.0).auto_shrink([false, true]);
     self.area("settings", at, Order::Foreground).show(&ctx, |ui| {
       egui::Frame::new().fill(Ink::plate()).stroke(Stroke::new(1.0, Ink::accent())).inner_margin(10.0).show(ui, |ui| {
         ui.set_width(w - 20.0);
@@ -2983,11 +3365,26 @@ impl Build<'_> {
         ui.separator();
         let cols = ui.horizontal_top(|ui| {
           ui.vertical(|ui| {
-            ui.set_width(180.0);
-            for (id, _) in sections {
-              let r = ui.selectable_label(id == section, theme::job(id.name(), theme::body(), Ink::ink()));
-              self.control(&r, &format!("Settings: {}", id.name().to_lowercase()), Command::Setting(SettingCmd::Section(*id)));
-            }
+            ui.set_width(196.0);
+            scroll().id_salt("sections").show(ui, |ui| {
+              for (id, items) in sections {
+                // (the visuals under theirs; a section with a changed setting has the warm mark)
+                let vis = matches!(id, crate::app::pages::Section::Panel(PanelId::Vis(_)));
+                let changed = items.iter().any(|s| s.shipped.is_some());
+                ui.horizontal(|ui| {
+                  ui.add_space(if vis { 14.0 } else { 0.0 });
+                  let r = ui.selectable_label(id == section, theme::job(id.name(), theme::body(), Ink::ink()));
+                  if id == section {
+                    r.scroll_to_me(None);
+                  }
+                  if changed {
+                    let (_, at) = ui.allocate_space(vec2(6.0, 6.0));
+                    ui.painter().rect_filled(at, 0.0, Ink::hot());
+                  }
+                  self.control(&r, &format!("Settings: {}", id.name().to_lowercase()), Command::Setting(SettingCmd::Section(*id)));
+                });
+              }
+            });
           });
           // the line between the two columns, drawn once both are laid out over the row's height.
           // (egui's separator in a row takes the height the row had a frame before, and the row
@@ -2995,8 +3392,19 @@ impl Build<'_> {
           let (_, gap) = ui.allocate_space(vec2(6.0, 0.0));
           ui.vertical(|ui| {
             let Some((_, items)) = sections.iter().find(|(id, _)| id == section) else { return };
-            egui::ScrollArea::vertical().max_height(h - 120.0).auto_shrink([false, true]).show(ui, |ui| {
+            scroll().show(ui, |ui| {
+              // (the ring round the first row stands out of it by three)
+              ui.add_space(3.0);
+              let mut group = "";
               for (i, st) in items.iter().enumerate() {
+                if st.group != group {
+                  group = st.group;
+                  if i > 0 {
+                    ui.add_space(8.0);
+                  }
+                  ui.label(theme::job(&group.to_uppercase(), theme::cap(), Ink::ink2()));
+                  ui.add_space(2.0);
+                }
                 let enabled = st.enabled.is_ok();
                 let ink = if enabled { Ink::ink() } else { Ink::ink3() };
                 let set = |v: Value| Command::Setting(SettingCmd::Set(*section, i, v));
@@ -3051,7 +3459,7 @@ impl Build<'_> {
                       });
                     }
                     Field::Choice { index, options } => {
-                      ui.horizontal(|ui| {
+                      button_row(ui, theme::body(), |ui| {
                         ui.label(theme::job(&st.name, theme::body(), ink));
                         let text = options.get(*index).cloned().unwrap_or_default();
                         let r = ui.add_enabled(enabled, egui::Button::new(theme::job(&format!("{text}  ›"), theme::body(), ink)));
@@ -3060,16 +3468,20 @@ impl Build<'_> {
                       });
                     }
                     Field::Text(t) => {
-                      ui.horizontal(|ui| {
+                      button_row(ui, theme::mono(), |ui| {
                         ui.label(theme::job(&st.name, theme::body(), ink));
                         let editing = i == *focused && typing.is_some();
-                        let shown = if editing {
+                        let text = if editing {
                           format!("{}|", typing.clone().unwrap_or_default())
                         } else if t.is_empty() {
-                          "(as shipped)".to_string()
+                          st.empty.to_string()
                         } else {
                           t.clone()
                         };
+                        // (one longer than its field shows its end while it is typed, else its beginning)
+                        let cell = ui.painter().layout_no_wrap("0".into(), theme::mono(), ink).size().x.max(1.0);
+                        let room = ((ui.available_width() - 2.0 * ui.spacing().button_padding.x - 2.0) / cell).floor().max(8.0) as usize;
+                        let shown = in_letters(&text, room, editing);
                         let b = egui::Button::new(theme::job(&shown, theme::mono(), if editing { Ink::ink() } else { Ink::ink2() }))
                           .stroke(Stroke::new(1.0, if editing { Ink::accent() } else { Ink::line() }))
                           .min_size(vec2(320.0, 22.0));
@@ -3089,10 +3501,22 @@ impl Build<'_> {
                   if !about.trim().is_empty() {
                     ui.label(theme::job(about.trim(), theme::cap(), Ink::ink3()));
                   }
+                  // changed: the shipped value, and the way back to it
+                  if let Some(was) = &st.shipped {
+                    button_row(ui, theme::cap(), |ui| {
+                      ui.label(theme::job(&format!("as shipped: {was}"), theme::cap(), Ink::hot()));
+                      let r = ui.add(egui::Button::new(theme::job("Put back", theme::cap(), Ink::ink())));
+                      self.control(&r, &format!("Put back: {}", st.name), set(Value::Shipped));
+                    });
+                  }
                 });
+                if st.shipped.is_some() {
+                  let r = row.response.rect;
+                  ui.painter().rect_filled(egui::Rect::from_min_max(pos2(r.min.x - 5.0, r.min.y), pos2(r.min.x - 3.0, r.max.y)), 0.0, Ink::hot());
+                }
                 if i == *focused && st.field != Field::Note {
                   ui.painter().rect_stroke(row.response.rect.expand(2.0), 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Outside);
-                  row.response.scroll_to_me(None);
+                  ui.scroll_to_rect(row.response.rect.expand(3.0), None);
                 }
                 ui.add_space(4.0);
               }
@@ -3108,7 +3532,7 @@ impl Build<'_> {
           self.control(&ok, "OK: close the settings and keep what was changed", Command::Setting(SettingCmd::Close(true)));
           let cancel = ui.button("Cancel");
           self.control(&cancel, "Cancel: take back what was changed since the settings opened", Command::Setting(SettingCmd::Close(false)));
-          ui.label(theme::job("Up and Down: a setting · Left and Right: its value · Space: its switch · Page Up and Page Down: a section", theme::cap(), Ink::ink3()));
+          ui.label(theme::job("Up and Down: a setting · Left and Right: its value · Space: its switch · Delete: as shipped · Page Up and Page Down: a section", theme::cap(), Ink::ink3()));
         });
       });
     });
@@ -3129,11 +3553,30 @@ impl Build<'_> {
     }
     let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Background, Id::unique("selection leads"))).with_clip_rect(area);
     let stroke = Stroke::new(1.0, Ink::hot());
-    // (the frame a half point in from the edge, a line of a point at least a point across)
-    let inner = Rect::from_min_max(t.min, pos2(t.max.x.max(t.min.x + 1.0), t.max.y.max(t.min.y + 1.0)));
-    painter.rect_stroke(inner, 0.0, stroke, StrokeKind::Inside);
+    // (the frame a half point in from the edge, a line of a point at least a point across; locked,
+    // the renderer frames the place, just outside its cells)
+    if !l.held {
+      let inner = Rect::from_min_max(t.min, pos2(t.max.x.max(t.min.x + 1.0), t.max.y.max(t.min.y + 1.0)));
+      painter.rect_stroke(inner, 0.0, stroke, StrokeKind::Inside);
+    }
     for (from, to) in [(a, l.picture.left_top()), (b, l.picture.left_bottom())] {
       painter.extend(egui::Shape::dashed_line(&[from, to], stroke, 3.0, 3.0));
+    }
+  }
+
+  /// The word's leads, as the main window's drawing has them: from the ends of the word where the
+  /// universe shows it, two dashed lines (3 on, 3 off) in the warm colour to the ends of the row of its
+  /// cells over the network, each from the edge that faces the other.
+  fn word_lead(&mut self) {
+    let Some(l) = self.scene.word_lead else { return };
+    let area = Rect::from_min_max(pos2(0.0, STRIP), pos2(self.scene.size.x, self.scene.size.y));
+    let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Background, Id::unique("word leads"))).with_clip_rect(area);
+    let down = l.row.center().y >= l.word.center().y;
+    // (from the word's frame, four out of its cells and three and a half past its ends)
+    let word = Rect::from_min_max(pos2(l.word.min.x - 3.5, l.word.min.y - 4.0), pos2(l.word.max.x + 3.5, l.word.max.y + 4.0));
+    let (from, to) = if down { ([word.left_bottom(), word.right_bottom()], [l.row.left_top(), l.row.right_top()]) } else { ([word.left_top(), word.right_top()], [l.row.left_bottom(), l.row.right_bottom()]) };
+    for (a, b) in from.into_iter().zip(to) {
+      painter.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.0, Ink::hot()), 3.0, 3.0));
     }
   }
 
@@ -3147,6 +3590,25 @@ impl Build<'_> {
     for (r, text) in &s.card {
       // under the patch, where it is dark
       paint(&painter, pos2(r.center().x, r.max.y + 4.0), Align2::CENTER_TOP, text, theme::cap(), Ink::ink());
+    }
+  }
+
+  /// The screensaver's visuals (`vis.show`), each drawn as its panel is on the board and as far as it
+  /// has come: with no button, and nothing of it the pointer's.
+  fn show(&mut self) {
+    let s = self.scene;
+    let ctx = self.ctx.clone();
+    for (p, alpha) in s.show.iter().filter_map(|(id, a)| Some((s.layout.there().iter().find(|p| p.id == *id)?, *a))) {
+      let area = egui::Area::new(Id::unique(("shown beside", p.id))).fixed_pos(p.rect.min).order(Order::Middle).constrain(false).interactable(false).fade_in(false);
+      area.show(&ctx, |ui| {
+        ui.set_min_size(p.rect.size());
+        ui.set_max_size(p.rect.size());
+        ui.set_opacity(alpha);
+        let whole = ui.interact(p.rect, Id::unique(("shown beside, its node", p.id)), Sense::hover());
+        whole.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Pane, true, p.id.name()));
+        self.content(ui, p);
+        self.still(ui, p);
+      });
     }
   }
 
@@ -3181,6 +3643,29 @@ impl Build<'_> {
   }
 }
 
+/// A row that is as tall from its start as a button in `face` is: egui centres a thing on the height
+/// its row has when it is added, and words before a taller button would stand above the button's.
+fn button_row(ui: &mut egui::Ui, face: egui::FontId, add: impl FnOnce(&mut egui::Ui)) {
+  let tall = ui.painter().layout_job(theme::job("A0", face, Ink::ink())).size().y + 2.0 * ui.spacing().button_padding.y;
+  ui.horizontal(|ui| {
+    ui.set_min_height(tall);
+    add(ui);
+  });
+}
+
+/// `text` in at most `room` letters of a face whose letters are as wide as one another: where it is
+/// longer, its beginning and an ellipsis, or (`end`) an ellipsis and its end.
+fn in_letters(text: &str, room: usize, end: bool) -> String {
+  let n = text.chars().count();
+  if n <= room {
+    text.to_string()
+  } else if end {
+    std::iter::once('…').chain(text.chars().skip(n + 1 - room)).collect()
+  } else {
+    text.chars().take(room - 1).chain(std::iter::once('…')).collect()
+  }
+}
+
 /// A row of the drawer's tree (`.k-tree > div`).
 const TREE_ROW: f32 = 24.0;
 
@@ -3200,8 +3685,6 @@ impl Columns {
   }
 }
 
-/// `text` on one line of at most `width`, cut with an ellipsis where it is longer (CSS's
-/// `text-overflow: ellipsis`), in one face: a file's name keeps its digits in its own.
 /// The readout's pattern lines (`.about`): 10.5 under the plate, then three lines (13.8, 14.4
 /// and 12 high) 3 apart.
 const ABOUT_GAP: f32 = 10.5;
@@ -3243,6 +3726,8 @@ fn append_job(a: &mut egui::text::LayoutJob, b: egui::text::LayoutJob) {
   }
 }
 
+/// `text` on one line of at most `width`, cut with an ellipsis where it is longer (CSS's
+/// `text-overflow: ellipsis`), in one face: a file's name keeps its digits in its own.
 fn one_line(text: &str, font: egui::FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
   let mut j = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat { font_id: font, color, ..Default::default() });
   j.wrap = egui::text::TextWrapping { max_width: width.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };

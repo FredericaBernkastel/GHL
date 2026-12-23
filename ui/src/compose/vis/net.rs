@@ -35,8 +35,10 @@ impl Params {
   /// by the graph; its foot kept, which holds the levels' numbers under the graph.
   pub fn fitted(self, w: f32, h: f32) -> Params {
     let s = (w / self.w).min(h / self.h).min(1.2);
-    // (the room left of the inputs' rows holds their names at the kit's sizes: never less than 44)
-    Params { w, h, u: self.u * s, q: self.q * s, head: self.head * s, foot: self.foot, mx: (self.mx * s).max(self.mx.min(44.0)), right: self.right * s }
+    // (the room beside the rows holds their names at the kit's sizes, whatever the scale: at the
+    // left the neighbours', and in the largest layout each input's; at the right its outputs')
+    let (left, right) = if self.mx > 100.0 { (72.0, 24.0) } else { (self.mx.min(44.0), 0.0) };
+    Params { w, h, u: self.u * s, q: self.q * s, head: self.head * s, foot: self.foot, mx: (self.mx * s).max(left), right: (self.right * s).max(right) }
   }
 }
 

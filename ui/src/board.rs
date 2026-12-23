@@ -29,13 +29,17 @@ pub enum PanelId {
   Console,
   /// what the engines did: their trace, a line a record (`probe.log`)
   Log,
+  /// every rule the library holds, one of them read in full: as written, what it amounts to, its circuit
+  /// (`rules.open`)
+  Rules,
   /// a visual of phase 4, a panel of its own (ui/spec.html, Visuals, in general)
   Vis(crate::vis::VisId),
 }
 
 impl PanelId {
   /// The panels that are not visuals.
-  pub const ALL: [PanelId; 8] = [PanelId::Readout, PanelId::Dial, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log];
+  pub const ALL: [PanelId; 9] =
+    [PanelId::Readout, PanelId::Dial, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console, PanelId::Log, PanelId::Rules];
 
   /// Whether it is ever a panel: a visual drawn over the cells is an overlay, with none
   /// ([`crate::vis::VisId::over_cells`]).
@@ -58,6 +62,7 @@ impl PanelId {
       PanelId::Probe => "Under the cursor",
       PanelId::Console => "Overlays",
       PanelId::Log => "Log",
+      PanelId::Rules => "Rules",
       PanelId::Vis(v) => v.name(),
     }
   }
@@ -70,14 +75,20 @@ impl PanelId {
       PanelId::Probe => "crosshair-2-dot",
       PanelId::Console => "layers",
       PanelId::Log => "logs",
+      PanelId::Rules => "file-code",
       // (a visual's head wears its lamp's pictogram; this is for the lists that name panels)
       PanelId::Vis(_) => "layers",
     }
   }
-  /// Whether it is moved by its head alone and minimized to it (the drawer, whose rows take the
-  /// pointer): the others are moved anywhere on them, and minimized to their smallest step.
+  /// Whether it is moved by its head alone and minimized to it (the drawer and the Rules window, whose
+  /// rows take the pointer): the others are moved anywhere on them, and minimized to their smallest step.
   pub fn has_head(self) -> bool {
-    matches!(self, PanelId::Drawer)
+    matches!(self, PanelId::Drawer | PanelId::Rules)
+  }
+  /// Whether it is a window opened over the board for a while (`rules.open`): opened by its command alone, with
+  /// no lamp while it is closed and no settings of its own; a pattern is fitted as if it were not there.
+  pub fn is_window(self) -> bool {
+    self == PanelId::Rules
   }
   /// Its steps of detail: the least size each needs, in points, the smallest first.
   pub fn steps(self) -> &'static [Vec2] {
@@ -97,6 +108,8 @@ impl PanelId {
     // the panel with its counters; it is made neither smaller nor larger, `max_size`)
     const CONSOLE: [Vec2; 2] = [vec2(323.0, 225.0), vec2(560.0, 346.0)];
     const LOG: [Vec2; 3] = [vec2(300.0, 80.0), vec2(420.0, 200.0), vec2(720.0, 420.0)];
+    // (the list alone; with the page, its circuit in words; as its drawing has it)
+    const RULES: [Vec2; 3] = [vec2(280.0, 220.0), vec2(760.0, 420.0), vec2(1080.0, 740.0)];
     match self {
       PanelId::Readout => &READOUT,
       PanelId::Dial => &DIAL,
@@ -106,6 +119,7 @@ impl PanelId {
       PanelId::Probe => &PROBE,
       PanelId::Console => &CONSOLE,
       PanelId::Log => &LOG,
+      PanelId::Rules => &RULES,
       PanelId::Vis(v) => &v.info().steps,
     }
   }
@@ -121,10 +135,14 @@ impl PanelId {
   }
   /// The height of the panel minimized: its head, or where it has none, its smallest step's.
   pub fn min_height(self) -> f32 {
-    if self.has_head() {
-      crate::layout::HEAD
-    } else {
-      self.min_size().y
+    match self {
+      // (a visual's head at its first step, within its plate's padding)
+      PanelId::Vis(_) => {
+        let pad = crate::compose::vis::padding(0);
+        pad[0] + crate::compose::vis::head(0) + pad[2]
+      }
+      _ if self.has_head() => crate::layout::HEAD,
+      _ => self.min_size().y,
     }
   }
   /// Where the main window's drawing has it (ui/spec.html, The main window, drawn), in a window of
@@ -163,6 +181,8 @@ impl PanelId {
         let s = v.info().steps[1];
         Place { ax: Side::End, ay: Side::Start, dx: 0.0, dy: 238.0, w: s.x, h: s.y }
       }
+      // in the middle of the window, as large as its own drawing has it
+      PanelId::Rules => Place::centred(vec2(1280.0, 990.0), AS_DRAWN),
       _ => Place { ax: Side::End, ay: Side::End, dx: 0.0, dy: 16.0, w: 560.0, h: 260.0 },
     }
   }
@@ -334,6 +354,14 @@ impl Place {
     let ay = if top <= bottom { Side::Start } else { Side::End };
     Place::anchored(r, size, ax, ay)
   }
+  /// The place of a panel of `size` in the middle of a window under its strip, as much of it as fits 24 from the
+  /// window's edges.
+  pub fn centred(size: Vec2, window: Vec2) -> Place {
+    let under = Rect::from_min_max(pos2(0.0, STRIP), pos2(window.x, window.y));
+    let size = size.min((under.size() - vec2(48.0, 48.0)).max(vec2(1.0, 1.0))).floor();
+    let min = under.center() - size / 2.0;
+    Place::of(Rect::from_min_size(min.round(), size), window)
+  }
   /// The place of `r` anchored to given edges.
   pub fn anchored(r: Rect, size: Vec2, ax: Side, ay: Side) -> Place {
     Place {
@@ -392,6 +420,103 @@ pub struct Panel {
   /// front, and the one handled longer ago gives way where panels give way
   #[serde(alias = "opened")]
   pub touched: u64,
+  /// the cells its padlock holds it on (`vis.lock`), where it is shut: a visual that follows the
+  /// cursor or the selection
+  #[serde(default)]
+  pub lock: Option<Lock>,
+  /// a visual drawn as the paper printed it (`vis.paper`)
+  #[serde(default)]
+  pub paper: bool,
+}
+
+/// The cells a panel's padlock holds it on (ui/spec.html, Holding a panel on its cells), by their
+/// coordinates: a word of 32 cells, a tile, or a rectangle, whatever the pattern does there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Lock {
+  /// the upper left cell
+  pub x: i64,
+  pub y: i64,
+  /// the cells across and down
+  pub w: u64,
+  pub h: u64,
+}
+
+impl Lock {
+  /// The word of 32 cells `(x, y)` lies in.
+  pub fn word(x: i64, y: i64) -> Lock {
+    Lock { x: x.div_euclid(32) * 32, y, w: 32, h: 1 }
+  }
+  /// The tile of plain cells' grid `(x, y)` lies in: 64 × 64 cells.
+  pub fn tile(x: i64, y: i64) -> Lock {
+    Lock { x: x.div_euclid(64) * 64, y: y.div_euclid(64) * 64, w: 64, h: 64 }
+  }
+  pub fn of(r: ghl::Rect) -> Lock {
+    Lock { x: r.x, y: r.y, w: r.w, h: r.h }
+  }
+  pub fn rect(self) -> ghl::Rect {
+    ghl::Rect::new(self.x, self.y, self.w, self.h)
+  }
+  /// Its middle cell.
+  pub fn middle(self) -> (i64, i64) {
+    (self.x.saturating_add((self.w / 2).min(i64::MAX as u64) as i64), self.y.saturating_add((self.h / 2).min(i64::MAX as u64) as i64))
+  }
+}
+
+/// A set of visuals kept under a digit (ui/spec.html, Boards: F and the digit): each with its place
+/// and whether it was maximized. A shipped one names its visuals alone, laid out beside the
+/// window's other panels when it is brought back ([`crate::layout::pack`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VisBoard {
+  /// what a shipped one is called
+  #[serde(default)]
+  pub name: Option<String>,
+  pub visuals: Vec<BoardVis>,
+}
+
+/// A visual of a kept board.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BoardVis {
+  pub vis: crate::vis::VisId,
+  /// its panel's place (`None`: laid out when it is brought back, or it has no panel)
+  #[serde(default)]
+  pub place: Option<Place>,
+  #[serde(default)]
+  pub max: bool,
+  /// the cells its padlock held it on
+  #[serde(default)]
+  pub lock: Option<Lock>,
+  /// drawn as the paper printed it
+  #[serde(default)]
+  pub paper: bool,
+}
+
+/// The digits a board is kept under.
+pub const VIS_BOARDS: usize = 9;
+
+/// The board under `d` (1 to 9): the one kept there, else the one shipped (`None`: neither).
+pub fn vis_board(kept: &[Option<VisBoard>], d: u8) -> Option<VisBoard> {
+  let i = (d as usize).checked_sub(1)?;
+  kept.get(i).cloned().flatten().or_else(|| VisBoard::shipped().get(i).cloned().flatten())
+}
+
+impl VisBoard {
+  /// The boards as shipped, under 1 to 6 (ui/spec.html, Boards); the rest empty.
+  pub fn shipped() -> Vec<Option<VisBoard>> {
+    use crate::vis::VisId::*;
+    let of = |name: &str, v: &[crate::vis::VisId]| {
+      Some(VisBoard { name: Some(name.into()), visuals: v.iter().map(|&vis| BoardVis { vis, place: None, max: false, lock: None, paper: false }).collect() })
+    };
+    let mut b = vec![
+      of("The rule", &[Network, GateRows, Word]),
+      of("The memo", &[Quadtree, Computed, MemoEntry, MemoTable]),
+      of("Plain cells", &[Selection, Tiles, Strips, Events]),
+      of("The GPU", &[Epoch, LightCone, Lanes, Machine]),
+      of("The race", &[Holder, Races, Film]),
+      of("The results", &[WhyFloor, Suite, XlRate]),
+    ];
+    b.resize(VIS_BOARDS, None);
+    b
+  }
 }
 
 /// A board: the panels with their places, and which are linked.
@@ -404,6 +529,10 @@ pub struct Board {
   /// lamp and one is open at a time
   #[serde(default)]
   pub called: Option<PanelId>,
+  /// the visual that has the middle of the window (`vis.middle`), the universe a small view in its
+  /// corner; its panel is on the board as it was, to be put back so
+  #[serde(default)]
+  pub middle: Option<crate::vis::VisId>,
 }
 
 impl Default for Board {
@@ -411,10 +540,11 @@ impl Default for Board {
     Board {
       panels: PanelId::all()
         .enumerate()
-        .map(|(i, id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, touched: i as u64 })
+        .map(|(i, id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, touched: i as u64, lock: None, paper: false })
         .collect(),
       links: Vec::new(),
       called: None,
+      middle: None,
     }
   }
 }
@@ -473,8 +603,12 @@ impl Board {
       if !self.panels.iter().any(|p| p.id == id) {
         let shown = if id == PanelId::Console { Shown::Open } else { Shown::Closed };
         let touched = self.next_touch();
-        self.panels.push(Panel { id, place: id.shipped(), shown, touched });
+        self.panels.push(Panel { id, place: id.shipped(), shown, touched, lock: None, paper: false });
       }
+    }
+    // (the middle is an open visual's)
+    if self.in_middle().is_none() {
+      self.middle = None;
     }
   }
   pub fn panel(&self, id: PanelId) -> &Panel {
@@ -508,11 +642,31 @@ impl Board {
   }
   /// Gone to its lamp; its place, size and links are kept for when it opens again.
   pub fn close(&mut self, id: PanelId) {
+    self.leave_middle(id);
     self.panel_mut(id).shown = Shown::Closed;
   }
+  /// The panel that has the middle: a visual's, of those with a panel, that is not closed.
+  pub fn in_middle(&self) -> Option<PanelId> {
+    self.middle.map(PanelId::Vis).filter(|&id| id.has_panel() && self.panel(id).shown != Shown::Closed)
+  }
+  /// Out of the middle, where it has it, and on the board as it was. Whether it had it.
+  pub fn leave_middle(&mut self, id: PanelId) -> bool {
+    let had = self.in_middle() == Some(id);
+    if had {
+      self.middle = None;
+    }
+    had
+  }
   /// Minimized, maximized or undocked, or back to its place where it is so already (the same
-  /// button or key both ways); back, it is in front.
+  /// button or key both ways); back, it is in front. In the middle a visual is as large as it gets:
+  /// maximizing puts it back as it was.
   pub fn toggle(&mut self, id: PanelId, s: Shown) {
+    if self.leave_middle(id) {
+      if s != Shown::Max {
+        self.panel_mut(id).shown = s;
+      }
+      return;
+    }
     let p = self.panel_mut(id);
     p.shown = if p.shown == s { Shown::Open } else { s };
     if matches!(self.panel(id).shown, Shown::Open | Shown::Max) {

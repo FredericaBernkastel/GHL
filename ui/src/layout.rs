@@ -134,6 +134,52 @@ pub struct PanelBox {
   pub step: usize,
   /// its place from back to front: drawn after every panel of a lower one, and over it
   pub z: usize,
+  /// it has the middle of the window, and the universe a corner of it (`vis.middle`): drawn as it
+  /// is maximized, whatever it is on the board
+  pub middle: bool,
+}
+
+impl PanelBox {
+  /// Whether what it shows is seen, and so fetched and drawn: open in its place, maximized, or in
+  /// a window of its own. Minimized, it is its head alone.
+  pub fn seen(&self) -> bool {
+    matches!(self.shown, Shown::Open | Shown::Max | Shown::Undocked)
+  }
+
+  /// The step a visual is drawn at in it ([`crate::vis::shown_step`]). In a window of its own, one
+  /// the main window's drawing has on no plate is drawn on its plate, its head inside the window.
+  pub fn vis_step(&self) -> usize {
+    match self.id {
+      // (in the middle, the step the universe's corner leaves room for: never the drawing's own)
+      PanelId::Vis(_) if self.middle => self.step,
+      PanelId::Vis(v) if self.shown != Shown::Undocked || v.drawn().is_none_or(|d| d.plate) => crate::vis::shown_step(v, self.step, self.rect.size()),
+      _ => self.step,
+    }
+  }
+
+  /// The room its visual draws over its top edge, where it is drawn on no plate.
+  pub fn vis_above(&self) -> f32 {
+    match self.id {
+      PanelId::Vis(v) if self.shown != Shown::Undocked && !self.middle => crate::vis::above(v, self.step, self.rect.size()),
+      _ => 0.0,
+    }
+  }
+}
+
+/// The corner the universe has in the visual that has the middle of the window (`vis.middle`), and
+/// what that leaves of the visual, in points: `compose::vis::corner` works it out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corner {
+  pub id: PanelId,
+  /// where the cells are drawn, on whole device pixels
+  pub cells: Rect,
+  /// the line of its name over them, as wide as they are
+  pub head: Rect,
+  /// what the visual is laid out in, as in a panel of that size, and the step that fits it
+  pub visual: Rect,
+  pub step: usize,
+  /// where the visual's left column ends, over the corner, where the corner stands in that column
+  pub column_ends: Option<f32>,
 }
 
 /// Every region of the window.
@@ -144,10 +190,18 @@ pub struct Layout {
   pub strip_rect: Rect,
   pub strip: Strip,
   pub panels: Vec<PanelBox>,
+  /// in the clean view, what there is to see all the same: the panels in windows of their own, or
+  /// while the screensaver plays its visuals (`vis.show`). The board is laid out in `panels` as it
+  /// would be without it, and nothing of it is drawn
+  pub clean: Option<Vec<PanelBox>>,
   /// the window is small: panels one at a time
   pub small: bool,
-  /// the largest region no panel covers, where a pattern is fitted
+  /// the largest region no panel covers, where a pattern is fitted; while a visual covers the board,
+  /// the region there is once it is put back
   pub free: Rect,
+  /// where the universe is drawn while a visual has the middle (`vis.middle`): a small view in that
+  /// visual's corner; else it has all of the window
+  pub corner: Option<Corner>,
   /// the message row, under the strip in the middle
   pub message: Rect,
   /// the keys panel, in the middle
@@ -161,6 +215,10 @@ impl Layout {
   pub fn panel(&self, id: PanelId) -> Option<&PanelBox> {
     self.panels.iter().find(|p| p.id == id)
   }
+  /// The panels there are to see: the board's, or in the clean view the few there are.
+  pub fn there(&self) -> &[PanelBox] {
+    self.clean.as_deref().unwrap_or(&self.panels)
+  }
   /// The viewport: all of the window.
   pub fn viewport(&self) -> Rect {
     Rect::from_min_size(Pos2::ZERO, self.size)
@@ -169,10 +227,36 @@ impl Layout {
   pub fn covering(&self) -> impl Iterator<Item = &PanelBox> {
     self.panels.iter().filter(|p| p.shown.on_screen())
   }
-  /// The panels drawn, from back to front.
+  /// The panels drawn, from back to front: those in their places, or where a visual covers the
+  /// board, that one and what is maximized in front of it.
   pub fn drawn(&self) -> Vec<&PanelBox> {
     let mut v: Vec<&PanelBox> = self.covering().collect();
     v.sort_by_key(|p| p.z);
+    if let Some(i) = v.iter().rposition(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_))) {
+      v.drain(..i);
+      v.retain(|p| p.shown == Shown::Max);
+    }
+    v
+  }
+  /// The visual that covers the board, if one does: the one in the middle, or the front one of
+  /// those maximized.
+  pub fn cover(&self) -> Option<PanelId> {
+    self.drawn().first().filter(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_))).map(|p| p.id)
+  }
+  /// Whether `id` is on the board, and drawn nowhere because a visual covers it.
+  pub fn is_covered(&self, id: PanelId) -> bool {
+    self.panel(id).is_some_and(|p| p.shown.on_screen()) && !self.drawn().iter().any(|p| p.id == id)
+  }
+  /// The rectangles of the chrome, which the instruments' glow comes from: the strip and the panels
+  /// drawn, around the corner the universe is in (no glow comes from cells).
+  pub fn chrome(&self) -> Vec<Rect> {
+    let mut v = vec![self.strip_rect];
+    for p in self.drawn() {
+      match self.corner.filter(|c| c.id == p.id) {
+        Some(c) => v.extend(around(p.rect, c.cells)),
+        None => v.push(p.rect),
+      }
+    }
     v
   }
   /// Whether `id` is drawn over every other panel.
@@ -183,6 +267,16 @@ impl Layout {
   pub fn panel_at(&self, at: Pos2) -> Option<&PanelBox> {
     self.drawn().into_iter().rev().find(|p| p.rect.contains(at))
   }
+}
+
+/// `r` without `hole`, which lies in it: what is over it, under it, and at its two sides.
+fn around(r: Rect, hole: Rect) -> [Rect; 4] {
+  [
+    Rect::from_min_max(r.min, pos2(r.max.x, hole.min.y)),
+    Rect::from_min_max(pos2(r.min.x, hole.max.y), r.max),
+    Rect::from_min_max(pos2(r.min.x, hole.min.y), pos2(hole.min.x, hole.max.y)),
+    Rect::from_min_max(pos2(hole.max.x, hole.min.y), pos2(r.max.x, hole.max.y)),
+  ]
 }
 
 /// The step of detail of `id` that fits `size` whole.
@@ -237,15 +331,25 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
 
   // the panels: each at its place, kept inside the window under the strip, a group as one; from
   // the front back, so that where panels give way, the one behind is the one that does
-  let order = board.back_to_front();
+  let mut order = board.back_to_front();
+  // the visual in the middle is in front of all of them
+  let middle = board.in_middle();
+  if let Some(m) = middle {
+    order.retain(|&p| p != m);
+    order.push(m);
+  }
   let z_of = |id: PanelId| order.iter().position(|&p| p == id).unwrap_or(0);
   // in a small window: the readout, and the one panel called over the universe
-  let small_open = if small { board.called.filter(|&c| c != PanelId::Readout && matches!(board.panel(c).shown, Shown::Open | Shown::Max)) } else { None };
+  let called = board.called.filter(|&c| c != PanelId::Readout && matches!(board.panel(c).shown, Shown::Open | Shown::Max));
+  let small_open = if small { middle.or(called) } else { None };
   let mut boxes: Vec<PanelBox> = Vec::new();
   let mut placed: Vec<(PanelId, Rect)> = Vec::new();
+  // where the panels stand, or will once what covers the board is put back
+  let mut stands: Vec<Rect> = Vec::new();
   for &id in order.iter().rev() {
     let p = board.panel(id);
-    let mut shown = p.shown;
+    // (in the middle a visual has the room it has maximized, whatever it is on the board)
+    let mut shown = if middle == Some(id) { Shown::Max } else { p.shown };
     // a visual drawn over the cells has no panel: the board keeps its place, the layout none
     if !id.has_panel() {
       shown = Shown::Closed;
@@ -283,7 +387,14 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     // the step its size fits, maximized as much as in its place: a visual maximized on a display of
     // 1920 × 1080 or larger has its fourth (`vis::S4`), in a smaller window the one that fits
     let step = step_for(id, r.size());
-    boxes.push(PanelBox { id, rect: r, shown, step, z: z_of(id) });
+    boxes.push(PanelBox { id, rect: r, shown, step, z: z_of(id), middle: middle == Some(id) && shown == Shown::Max });
+    // (what covers the whole board covers it for a while, and so does a window opened over it: a pattern is
+    // fitted for the board as it is once that is put back)
+    let own = if middle == Some(id) { p.shown } else { shown };
+    if own.on_screen() && !id.is_window() {
+      let whole = own == Shown::Max && id.max_size().is_none();
+      stands.push(if whole { shown_rect(id, rect, Shown::Open, under) } else if own == shown { r } else { shown_rect(id, rect, own, under) });
+    }
   }
   boxes.sort_by_key(|b| b.id);
   // the strip: the program's name and the menus at the left, the tools in the middle, the
@@ -322,14 +433,13 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
   let strip = Strip { menu_button, tool_kinds, tools_x, file_name, background };
   let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - 520.0).max(0.0), STRIP), vec2(520.0f32.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
 
-  let covered: Vec<Rect> = boxes.iter().filter(|b| b.shown.on_screen()).map(|b| b.rect).collect();
-  let free = largest_free(under, &covered);
+  let free = largest_free(under, &stands);
   let mw = (size.x - 2.0 * 24.0).min(960.0);
   let message = Rect::from_min_size(pos2((size.x - mw) / 2.0, STRIP + 6.0), vec2(mw, 34.0));
   let kw = (size.x - 32.0).min(1240.0);
   let kh = (size.y - STRIP - 32.0).min(420.0);
   let keys_panel = Rect::from_min_size(pos2((size.x - kw) / 2.0, STRIP + (size.y - STRIP - kh) / 2.0), vec2(kw, kh));
-  Layout { size, scale, strip_rect, strip, panels: boxes, small, free, message, keys_panel, field, palette }
+  Layout { size, scale, strip_rect, strip, panels: boxes, clean: None, small, free, corner: None, message, keys_panel, field, palette }
 }
 
 /// The largest rectangle of `bounds` that none of `covered` overlaps.
@@ -556,4 +666,75 @@ pub fn touching(a: Rect, b: Rect) -> Option<(crate::keys::Dir, Pos2)> {
     }
   }
   None
+}
+
+/// The room between a board's panels where it is packed.
+pub const PACK_GAP: f32 = 10.0;
+
+/// Where panels of `sizes` stand in `area` beside `taken` (the panels already there), each
+/// [`PACK_GAP`] from what is near it: the first at the right, down the right side, then the next
+/// column to its left. Each of `sizes` is a panel's sizes, the one it is wanted at first; the
+/// first of them with room is taken. `None` where none has.
+pub fn pack(area: Rect, taken: &[Rect], sizes: &[Vec<Vec2>]) -> Vec<Option<Rect>> {
+  let mut held: Vec<Rect> = taken.to_vec();
+  let mut out = Vec::new();
+  for want in sizes {
+    let mut found = None;
+    for &s in want {
+      if s.x > area.width() || s.y > area.height() {
+        continue;
+      }
+      // against the area's edges, or a gap beside or under what is there
+      let mut xs: Vec<f32> = vec![area.max.x - s.x];
+      xs.extend(held.iter().map(|t| t.min.x - PACK_GAP - s.x));
+      let mut ys: Vec<f32> = vec![area.min.y];
+      ys.extend(held.iter().map(|t| t.max.y + PACK_GAP));
+      xs.sort_by(|a, b| b.total_cmp(a));
+      ys.sort_by(|a, b| a.total_cmp(b));
+      let free = |r: Rect| area.expand(0.01).contains_rect(r) && held.iter().all(|t| !t.expand(PACK_GAP - 0.01).intersects(r));
+      found = xs.iter().flat_map(|&x| ys.iter().map(move |&y| Rect::from_min_size(pos2(x, y), s))).find(|&r| free(r));
+      if found.is_some() {
+        break;
+      }
+    }
+    if let Some(r) = found {
+      held.push(r);
+    }
+    out.push(found);
+  }
+  out
+}
+
+#[cfg(test)]
+mod pack_tests {
+  use super::*;
+
+  fn apart(rects: &[Rect]) {
+    for (i, a) in rects.iter().enumerate() {
+      for b in &rects[i + 1..] {
+        assert!(!a.expand(PACK_GAP - 0.5).intersects(*b), "{a:?} and {b:?} a gap apart");
+      }
+    }
+  }
+
+  #[test]
+  fn panels_stand_down_the_right_side_then_in_the_next_column_clear_of_what_is_there() {
+    let area = Rect::from_min_max(pos2(0.0, 44.0), pos2(2560.0, 1440.0));
+    // a panel at the top right, one at the right's foot
+    let taken = [Rect::from_min_size(pos2(2272.0, 44.0), vec2(288.0, 228.0)), Rect::from_min_size(pos2(2294.0, 1100.0), vec2(266.0, 340.0))];
+    let sizes = vec![vec![vec2(420.0, 300.0), vec2(288.0, 104.0)]; 5];
+    let r = pack(area, &taken, &sizes);
+    let got: Vec<Rect> = r.iter().map(|r| r.expect("room")).collect();
+    let mut all = taken.to_vec();
+    all.extend(&got);
+    apart(&all);
+    assert!(got.iter().all(|r| area.contains_rect(*r)));
+    assert_eq!(got[0].min, pos2(2140.0, 282.0), "against the right edge, under the first");
+    assert!(got[1].min.y > got[0].max.y || got[1].max.x < got[0].min.x, "then down, or the next column");
+    // no room at the first size: the second; none at all: none
+    let small = Rect::from_min_max(pos2(0.0, 44.0), pos2(300.0, 200.0));
+    let r = pack(small, &[], &[vec![vec2(420.0, 300.0), vec2(288.0, 104.0)], vec![vec2(288.0, 104.0)], vec![vec2(288.0, 104.0)]]);
+    assert_eq!(r[0], Some(Rect::from_min_size(pos2(12.0, 44.0), vec2(288.0, 104.0))));
+    assert_eq!(r[2], None, "one more does not fit under it");
+  }
 }

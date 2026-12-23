@@ -99,6 +99,17 @@ impl Scale {
       Scale::Fine(q) => (2f64).powf(q as f64 / FINE as f64),
     }
   }
+  /// The largest scale that shows at least `cpp` cells a pixel, of those that draw every cell
+  /// alike: a whole number of pixels a cell, or a power of two of cells a pixel.
+  pub fn at_least(cpp: f64) -> Scale {
+    // (a ratio of two sizes is a hair off the whole number it is of)
+    const HAIR: f64 = 1e-9;
+    if cpp <= 1.0 + HAIR {
+      Scale::Px(((1.0 / cpp + HAIR).floor() as u32).clamp(1, MAX_PX))
+    } else {
+      Scale::Cells(((cpp.log2() - HAIR).ceil() as u32).clamp(1, MAX_LEVEL))
+    }
+  }
   /// The level of the blocks a frame is asked for at this scale, and the device pixels a block
   /// is drawn with: a cell of whole pixels, a block a pixel, or between two powers of two the
   /// nearer level, its picture filtered to the scale.
@@ -140,6 +151,10 @@ impl Pos {
   pub fn mid(c: i64) -> Pos {
     Pos { c, f: 0.5 }
   }
+  /// The middle of the `size` cells from `c`, exactly: between two cells where they are even.
+  pub fn middle(c: i64, size: u64) -> Pos {
+    Pos::cell(c).add((size / 2) as i128, if size % 2 == 1 { 0.5 } else { 0.0 })
+  }
   /// Moved by `whole` cells and `frac` more, kept inside the universe.
   pub fn add(self, whole: i128, frac: f64) -> Pos {
     let mut f = self.f + frac;
@@ -172,6 +187,13 @@ pub struct Placed {
   pub py0: f64,
   /// device pixels a cell or block is drawn with
   pub cell_px: f64,
+}
+
+impl Placed {
+  /// The same view with its viewport's upper left corner at device pixel `(x, y)` of the window.
+  pub fn moved(self, x: f64, y: f64) -> Placed {
+    Placed { px0: self.px0 + x, py0: self.py0 + y, ..self }
+  }
 }
 
 /// One axis of a view: the first block (a cell at level 0), how many, the device pixel its edge
@@ -328,9 +350,8 @@ impl ViewState {
       Scale::Cells(k)
     };
     // the box's middle: its corner plus half its size, exactly
-    let mid = |c: i64, size: u64| Pos::cell(c).add((size / 2) as i128, if size % 2 == 1 { 0.5 } else { 0.0 });
-    let mx = mid(bx, bw as u64);
-    let my = mid(by, bh as u64);
+    let mx = Pos::middle(bx, bw as u64);
+    let my = Pos::middle(by, bh as u64);
     let mut v = ViewState { x: mx, y: my, scale };
     // the region's middle may not be the viewport's: the box goes to the region's
     let (cx, cy) = (rx + rw / 2.0, ry + rh / 2.0);
@@ -383,6 +404,29 @@ mod tests {
       assert_eq!(v.scale, Scale::Px(MAX_PX));
       let (px, py) = v.pixel_of(w, h, c.0, c.1);
       assert!((px - w / 2.0).abs() <= 32.0 && (py - h / 2.0).abs() <= 32.0, "{c:?}: the cursor's cell is in the middle again, not at {px},{py}");
+    }
+  }
+
+  /// spec: vis.middle
+  #[test]
+  fn a_scale_that_shows_at_least_so_many_cells_is_the_largest_that_does() {
+    for (cpp, want) in [
+      (1.0 / 200.0, Scale::Px(MAX_PX)),
+      (1.0 / 8.0, Scale::Px(8)),
+      (0.4, Scale::Px(2)),
+      (0.8, Scale::Px(1)),
+      (1.0, Scale::Px(1)),
+      (1.01, Scale::Cells(1)),
+      (2.0, Scale::Cells(1)),
+      (2.1, Scale::Cells(2)),
+      ((2f64).powi(62), Scale::Cells(62)),
+      ((2f64).powi(70), Scale::Cells(62)),
+    ] {
+      assert_eq!(Scale::at_least(cpp), want, "{cpp} cells a pixel");
+    }
+    for s in (1..=MAX_PX).map(Scale::Px).chain((1..=MAX_LEVEL).map(Scale::Cells)) {
+      assert_eq!(Scale::at_least(s.cells_per_px()), s, "itself");
+      assert_eq!(Scale::at_least(s.cells_per_px() * 3.0 / 7.0 * 7.0 / 3.0), s, "and a ratio's rounding is no cell more");
     }
   }
 

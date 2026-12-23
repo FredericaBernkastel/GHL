@@ -1,6 +1,8 @@
 //! The values a command asks for in the palette (ui/spec.html, Palette and keys, "Values in the
 //! palette"), read and refused before anything runs.
 
+use std::borrow::Cow;
+
 /// The universe is 2^62 cells a side: a count is at most that, a coordinate within half of it.
 pub const MAX_COUNT: u128 = 1 << 62;
 pub const HALF: i128 = 1 << 61;
@@ -307,8 +309,91 @@ pub fn group(n: impl Into<u128>) -> String {
   out
 }
 
-/// A rate as the state line prints it: grouped below a million, else `1.4 × 10^14` with the
-/// exponent as raised digits (the face has no superscripts: [`Raised`]).
+/// What the program counts, by its name for many. (A phrase of two words by its last: "cache lines".)
+const COUNTED: &[&str] = &[
+  "bit-planes", "bits", "blocks", "bytes", "cases", "cell-updates", "cells", "columns", "dispatches", "entries", "epochs", "events", "files", "folders", "frames", "gates", "generations", "inputs",
+  "inverters", "lanes", "levels", "lines", "loads", "neighbourhoods", "neighbours", "nodes", "outputs", "pages", "panels", "paths", "patterns", "pixels", "planes", "points", "probes", "races",
+  "rectangles", "rows", "rules", "runs", "seconds", "signals", "slots", "squares", "states", "steps", "strips", "sweeps", "threads", "tile-dispatches", "tiles", "transitions", "universes", "variables",
+  "visuals", "waves", "windows", "wires", "words",
+];
+/// Words that stand between a count and what it counts.
+const KINDS: &[&str] = &["live", "distinct", "cache", "empty", "more", "other", "new"];
+/// What the counted do, many and one.
+const DOES: &[(&str, &str)] =
+  &[("are", "is"), ("were", "was"), ("have", "has"), ("change", "changes"), ("take", "takes"), ("give", "gives"), ("carry", "carries"), ("need", "needs"), ("reach", "reaches"), ("lie", "lies")];
+/// A number after one of these names a thing or is a side: it counts nothing. (And "1 of 1 tiles" stands.)
+const NAMED: &[&str] =
+  &["of", "×", "x", "y", "generation", "gen.", "level", "state", "step", "plane", "bit", "slot", "tile", "strip", "row", "case", "wave", "dispatch", "node", "entry", "lane", "seed", "depth", "Fig."];
+
+/// `text` with every count of one in it said as one: "1 cells change" is "1 cell changes". The
+/// sentences are written for many, and a count comes to one now and then (a word of one state loads one
+/// entry of a table, a blinker wakes one tile, Life has one bit-plane). Every line a visual draws, every
+/// reading, every overlay's legend and every message passes here, so that none has to look at its own.
+pub fn one(text: &str) -> Cow<'_, str> {
+  if !text.contains("1 ") {
+    return Cow::Borrowed(text);
+  }
+  let word = |s: &str| s.find(|c: char| !(c.is_alphabetic() || c == '-')).unwrap_or(s.len());
+  let mut out = String::new();
+  // (how much of the text is in `out`)
+  let mut done = 0;
+  for (at, _) in text.match_indices("1 ") {
+    let before = &text[..at];
+    // (a number by itself: not the end of a longer one)
+    if before.chars().next_back().is_some_and(|c| !matches!(c, ' ' | '\n' | '(')) || NAMED.contains(&before.trim_end().rsplit([' ', '\n']).next().unwrap_or("")) {
+      continue;
+    }
+    let mut from = at + 2;
+    let mut n = word(&text[from..]);
+    if KINDS.contains(&&text[from..from + n]) && text[from + n..].starts_with(' ') {
+      from += n + 1;
+      n = word(&text[from..]);
+    }
+    let many = &text[from..from + n];
+    if !COUNTED.contains(&many) {
+      continue;
+    }
+    out.push_str(&text[done..from]);
+    match many.strip_suffix("ies") {
+      Some(t) => out.extend([t, "y"]),
+      None => out.push_str(many.strip_suffix("ches").map_or(&many[..n - 1], |t| &many[..t.len() + 2])),
+    }
+    done = from + n;
+    // (and what it does, which may come after "in view")
+    let rest = &text[done..];
+    let skip = if rest.starts_with(" in view ") { " in view ".len() } else { 1 };
+    if rest.starts_with(' ') {
+      let v = &rest[skip..skip + word(&rest[skip..])];
+      if let Some((_, does)) = DOES.iter().find(|d| d.0 == v) {
+        out.extend([&rest[..skip], does]);
+        done += skip + v.len();
+      }
+    }
+  }
+  if done == 0 {
+    return Cow::Borrowed(text);
+  }
+  out.push_str(&text[done..]);
+  Cow::Owned(out)
+}
+
+/// The words beside a number that is drawn by itself, as they go with it ([`one`]).
+pub fn beside(number: &str, words: &str) -> String {
+  if number != "1" {
+    return one(words).into_owned();
+  }
+  one(&format!("1 {words}"))[2..].to_string()
+}
+
+/// A mean of counts: to a tenth below a thousand, whole and in groups from there.
+pub fn mean(v: f64) -> String {
+  if v < 1000.0 {
+    format!("{v:.1}")
+  } else {
+    group(v.round() as u64)
+  }
+}
+
 /// `n` as an ordinal in digits: 1st, 2nd, 3rd, 4th, 11th, 21st.
 pub fn ordinal(n: u64) -> String {
   let suffix = match (n % 10, n % 100) {
@@ -321,6 +406,8 @@ pub fn ordinal(n: u64) -> String {
   format!("{n}{suffix}")
 }
 
+/// A rate as the state line prints it: grouped below a million, else `1.4 × 10^14` with the
+/// exponent as raised digits (the face has no superscripts: [`Raised`]).
 pub fn rate(r: f64) -> String {
   if !r.is_finite() || r <= 0.0 {
     return "0".into();
@@ -340,6 +427,41 @@ pub fn rate(r: f64) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_mean_has_a_tenth_while_it_is_small() {
+    assert_eq!([0.0, 12.34, 999.4, 1000.0, 1_599_984.4].map(mean), ["0.0", "12.3", "999.4", "1,000", "1,599,984"]);
+  }
+
+  #[test]
+  fn a_count_of_one_is_said_as_one_and_no_other() {
+    for (text, said) in [
+      ("the word: 1 entries on 1 cache lines · in view: 394 entries on 1 pages of 4 KiB", "the word: 1 entry on 1 cache line · in view: 394 entries on 1 page of 4 KiB"),
+      ("1 cells change", "1 cell changes"),
+      ("next · 1 cells change", "next · 1 cell changes"),
+      ("1 cells in view take it", "1 cell in view takes it"),
+      ("1 signals are one", "1 signal is one"),
+      ("1 planes of 32 bits\n1 bits are one", "1 plane of 32 bits\n1 bit is one"),
+      ("tile 3, 4: 1 live cells, 1 strips stepped, 1 changed", "tile 3, 4: 1 live cell, 1 strip stepped, 1 changed"),
+      ("every strip of the 1 tiles held: 16", "every strip of the 1 tile held: 16"),
+      ("the whole epoch: 1 dispatches, 16 generations; 1 tile-dispatches", "the whole epoch: 1 dispatch, 16 generations; 1 tile-dispatch"),
+      ("(1 gates)", "(1 gate)"),
+      ("4 cells computed; 1 generations give its middle", "4 cells computed; 1 generation gives its middle"),
+    ] {
+      assert_eq!(one(text), said);
+      // (and said once it stands)
+      assert_eq!(one(said), said);
+    }
+    // a longer number's end, a fraction, a side, a name's number, a part of a whole, no noun
+    for text in ["21 cells change", "2,001 cells", "0.1 cells", "1 × 1 cells", "a grid of 64 × 1 cells", "generation 1 cells", "1 of 32 cells change", "1 of 1 tiles stepped", "1 ms", "-1 cells", "1", "1 ", "at 1 · 3 cells", "é1 é cells"] {
+      assert!(matches!(one(text), Cow::Borrowed(t) if t == text), "{text}: {}", one(text));
+    }
+    // the words beside a number drawn by itself
+    assert_eq!(beside("1", "strips stepped in this generation, of 16\n1 of them changed"), "strip stepped in this generation, of 16\n1 of them changed");
+    assert_eq!(beside("1", "of 72 tiles stepped"), "of 72 tiles stepped");
+    assert_eq!(beside("12", "cells evaluated in 1 tiles"), "cells evaluated in 1 tile");
+    assert_eq!(beside("1", ""), "");
+  }
 
   #[test]
   fn speeds_below_one_a_second_are_fractions_never_zero() {

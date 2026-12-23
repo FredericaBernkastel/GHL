@@ -17,6 +17,9 @@ pub enum VisId {
   WireShare,
   Paths,
   TableLoads,
+  Transitions,
+  Cost,
+  Compilation,
   // the recursion's memo
   Quadtree,
   Computed,
@@ -38,6 +41,13 @@ pub enum VisId {
   Races,
   Film,
   RunLengths,
+  GpuCost,
+  // the floor and the results
+  Universes,
+  WhyFloor,
+  Suite,
+  XlRatio,
+  XlRate,
 }
 
 /// The part of the universe a visual's data are of (ui/spec.html, Panel or overlay, and the cells a
@@ -46,6 +56,8 @@ pub enum VisId {
 pub enum Part {
   /// the 32 cells of one row the engine holds as one word, the cursor's cell among them
   Word,
+  /// the cursor's cell, with the cells its rule reads round it
+  Cell,
   /// the tile the cursor's cell lies in
   Tile,
   /// the rectangle selected; with nothing selected, the tile under the cursor
@@ -62,7 +74,12 @@ pub enum Part {
   Copy,
   /// the processor, the memories, the card and the links
   Machine,
+  /// no part of the cells: the paper's measurements, with this run and this machine among them
+  Logs,
 }
+
+/// How many steps of detail a visual has.
+pub const STEPS: usize = 4;
 
 /// What the registry knows of a visual.
 #[derive(Clone, Copy, Debug)]
@@ -77,16 +94,17 @@ pub struct Info {
   pub family: &'static str,
   /// its steps of detail, the least size each needs, in points: its one reading, its picture, every
   /// mark named, and the numbers it is drawn from beside it ([`S4`])
-  pub steps: [Vec2; 4],
+  pub steps: [Vec2; STEPS],
   pub part: Part,
   /// drawn over the cells it is about rather than in a panel of its own
   pub overlay: bool,
 }
 
-/// How the main window's drawing draws a visual it ships with at its first step made larger
+/// How the main window's drawing draws a visual it ships with, at its first step made larger or, for
+/// the circuit, in place of its second from the drawing's size on
 /// (`ui/tools/mock_main.py`): under the kit's head with the visual's icon (not its lamp) and its
 /// name, its picture grown into the room (ui/spec.html, A layout for every size).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawn {
   pub icon: &'static str,
   pub name: &'static str,
@@ -95,6 +113,8 @@ pub struct Drawn {
   /// on a plate of its own with the kit's head on it; else on none, its head a caption
   /// [`HEAD_ABOVE`] over its top edge (Selection, the drawing's callout 9)
   pub plate: bool,
+  /// the step of detail it is drawn in place of, and the least size of a panel it is drawn in
+  pub at: (usize, Vec2),
 }
 
 /// The room over a visual drawn on no plate for its head (`.tile-hd`: 28 over its top).
@@ -121,26 +141,31 @@ pub const DRAWN: usize = 4;
 /// The least height at which a visual at its first step is drawn as the main window's drawing has
 /// it: the drawing's panels are 256 to 334 tall; under this, the first step's one reading.
 pub const DRAWN_H: f32 = 200.0;
+/// Strips' own least: its number, its bars at 40 high, and what they are between those and its foot.
+pub const STRIPS_H: f32 = 236.0;
 
 impl VisId {
   /// How the main window's drawing draws it, where it does.
   pub fn drawn(self) -> Option<Drawn> {
     match self {
-      VisId::Strips => Some(Drawn { icon: "rows-3", name: "Strips", foot: true, plate: true }),
-      VisId::Tiles => Some(Drawn { icon: "chart-scatter", name: "Tiles", foot: false, plate: true }),
-      VisId::Selection => Some(Drawn { icon: "grid-lines", name: "Selection", foot: false, plate: false }),
+      VisId::Strips => Some(Drawn { icon: "rows-3", name: "Strips", foot: true, plate: true, at: (0, vec2(0.0, STRIPS_H)) }),
+      VisId::Tiles => Some(Drawn { icon: "chart-scatter", name: "Tiles", foot: false, plate: true, at: (0, vec2(0.0, DRAWN_H)) }),
+      VisId::Selection => Some(Drawn { icon: "grid-lines", name: "Selection", foot: false, plate: false, at: (0, vec2(0.0, DRAWN_H)) }),
+      VisId::Network => Some(Drawn { icon: "circuit-board", name: "Circuit", foot: true, plate: true, at: (1, CIRCUIT) }),
       _ => None,
     }
   }
 }
 
+/// The circuit's plate in the main window's drawing (its callout 10).
+pub const CIRCUIT: Vec2 = vec2(1204.0, 300.0);
+
 /// The step a visual is drawn at in a panel of `size` at layout step `step`: [`DRAWN`] where the
-/// main window's drawing draws it and the first step is made larger to at least [`DRAWN_H`].
+/// main window's drawing draws it and the panel is as large as that takes ([`Drawn::at`]).
 pub fn shown_step(id: VisId, step: usize, size: Vec2) -> usize {
-  if step == 0 && size.y >= DRAWN_H && id.drawn().is_some() {
-    DRAWN
-  } else {
-    step
+  match id.drawn() {
+    Some(d) if step == d.at.0 && size.x + 0.5 >= d.at.1.x && size.y + 0.5 >= d.at.1.y => DRAWN,
+    _ => step,
   }
 }
 
@@ -162,15 +187,18 @@ const fn info(id: VisId, item: &'static str, name: &'static str, family: &'stati
 }
 
 /// Every visual, in the drawings' order.
-pub const ALL: [Info; 27] = [
+pub const ALL: [Info; 36] = [
   info(VisId::Network, "visrule.word", "Network", "rule", NET2, NET3, Part::Word, false),
   info(VisId::GateRows, "visrule.rows", "Gate rows", "rule", vec2(420.0, 344.0), vec2(760.0, 514.0), Part::Word, false),
   info(VisId::Word, "visrule.cells", "Word", "rule", vec2(420.0, 262.0), vec2(760.0, 308.0), Part::Word, false),
   info(VisId::BitPlanes, "visrule.planes", "Bit-planes", "rule", vec2(420.0, 212.0), vec2(760.0, 428.0), Part::Word, false),
-  info(VisId::Gate, "visrule.gate", "Gate", "rule", vec2(420.0, 312.0), S3, Part::View, true),
+  info(VisId::Gate, "visrule.gate", "Gate", "rule", vec2(420.0, 312.0), S3, Part::View, false),
   info(VisId::WireShare, "visrule.share", "Wire share", "rule", NET2, NET3, Part::View, false),
   info(VisId::Paths, "visrule.paths", "Paths", "rule", vec2(420.0, 258.0), vec2(760.0, 434.0), Part::Word, false),
   info(VisId::TableLoads, "visrule.table", "Table loads", "rule", vec2(420.0, 210.0), vec2(760.0, 370.0), Part::Word, false),
+  info(VisId::Transitions, "visrule.transitions", "Transitions", "rule", vec2(420.0, 446.0), vec2(760.0, 520.0), Part::Cell, false),
+  info(VisId::Cost, "visrule.cost", "Table or network", "rule", vec2(420.0, 300.0), vec2(840.0, 420.0), Part::View, false),
+  info(VisId::Compilation, "visrule.compile", "Compilation", "rule", vec2(420.0, 300.0), vec2(760.0, 480.0), Part::Logs, false),
   info(VisId::Quadtree, "vismemo.tree", "Quadtree", "memo", vec2(420.0, 380.0), vec2(760.0, 596.0), Part::View, true),
   info(VisId::Computed, "vismemo.computed", "Computed", "memo", vec2(456.0, 420.0), vec2(760.0, 580.0), Part::View, true),
   info(VisId::MemoEntry, "vismemo.node", "Memo entry", "memo", vec2(420.0, 324.0), vec2(760.0, 440.0), Part::Node, false),
@@ -190,6 +218,12 @@ pub const ALL: [Info; 27] = [
   info(VisId::Races, "viseng.race", "Races", "race", vec2(420.0, 310.0), vec2(760.0, 470.0), Part::Universe, false),
   info(VisId::Film, "viseng.film", "Film", "race", vec2(420.0, 360.0), S3, Part::Universe, false),
   info(VisId::RunLengths, "viseng.lengths", "Run lengths", "race", vec2(420.0, 320.0), vec2(760.0, 540.0), Part::Copy, false),
+  info(VisId::GpuCost, "viseng.cost", "GPU cost", "gpu", vec2(420.0, 300.0), vec2(840.0, 420.0), Part::Logs, false),
+  info(VisId::Universes, "visres.universes", "Universes", "results", vec2(420.0, 320.0), vec2(760.0, 560.0), Part::Logs, false),
+  info(VisId::WhyFloor, "visres.floor", "Why the floor", "results", vec2(420.0, 300.0), vec2(760.0, 480.0), Part::Machine, false),
+  info(VisId::Suite, "visres.suite", "Suite", "results", vec2(420.0, 300.0), vec2(760.0, 480.0), Part::Logs, false),
+  info(VisId::XlRatio, "visres.xl-ratio", "bench-xl ratio", "results", vec2(420.0, 340.0), vec2(760.0, 540.0), Part::Logs, false),
+  info(VisId::XlRate, "visres.xl-rate", "bench-xl rate", "results", vec2(420.0, 340.0), vec2(760.0, 540.0), Part::Logs, false),
 ];
 
 impl VisId {
@@ -203,25 +237,27 @@ impl VisId {
     self.info().item
   }
   /// The visual a lamp of the console stands for, by its item: `visrule.network` is the network
-  /// as `visrule.word` draws it, lit or not.
+  /// as `visrule.word` draws it, lit or not, and `visres.here`, this run among the cases, is a mark of
+  /// `visres.xl-rate`.
   pub fn of_item(item: &str) -> Option<VisId> {
-    if item == "visrule.network" {
-      return Some(VisId::Network);
+    match item {
+      "visrule.network" => return Some(VisId::Network),
+      "visres.here" => return Some(VisId::XlRate),
+      _ => {}
     }
     ALL.iter().find(|i| i.item == item).map(|i| i.id)
   }
   /// Whether it is drawn over the cells in the viewport, as an overlay with no panel (ui/spec.html,
-  /// Visuals: a visual is drawn in one of two places): Epoch and Light cone. (Gate, Quadtree and
-  /// Computed are overlays too as the spec has them; Gate is drawn in a panel until its marks over
-  /// the viewport are built, and the other two are not built yet.)
+  /// Visuals: a visual is drawn in one of two places): the universe as the quadtree holds it and what the
+  /// last step had to compute, which are the nodes' and the hits' overlays; Epoch and Light cone.
   pub fn over_cells(self) -> bool {
-    matches!(self, VisId::Epoch | VisId::LightCone)
+    matches!(self, VisId::Quadtree | VisId::Computed | VisId::Epoch | VisId::LightCone)
   }
-  /// Whether it has a padlock: a panel about the word or the tile under the cursor, or the
+  /// Whether it has a padlock: a panel about the word, the cell or the tile under the cursor, or the
   /// selection (ui/spec.html, Holding a panel on its cells).
   pub fn locks(self) -> bool {
     let i = self.info();
-    !i.overlay && matches!(i.part, Part::Word | Part::Tile | Part::Selection)
+    !i.overlay && matches!(i.part, Part::Word | Part::Cell | Part::Tile | Part::Selection)
   }
 }
 
@@ -269,6 +305,17 @@ pub struct WordData {
 }
 
 impl WordData {
+  /// The data with at most `up` rows above and below the word: a panel made smaller draws those of a
+  /// larger step until its own are fetched.
+  pub fn within(&self, up: usize) -> std::borrow::Cow<'_, WordData> {
+    if self.up <= up {
+      return std::borrow::Cow::Borrowed(self);
+    }
+    let rows = (self.up - up) * 32..(self.up + up + 1) * 32;
+    let cut = |v: &[u8]| v.get(rows.clone()).map(<[u8]>::to_vec).unwrap_or_default();
+    std::borrow::Cow::Owned(WordData { up, now: cut(&self.now), next: cut(&self.next), ..self.clone() })
+  }
+
   /// Plane `k` of the word `dq` words and `dr` rows from it (`dq`, `dr` in -1..=1), bit i its
   /// cell i's.
   pub fn plane(&self, k: u32, dr: i32, dq: i32) -> u32 {
@@ -343,6 +390,79 @@ pub struct ViewData {
   pub net: Option<std::sync::Arc<NetInfo>>,
   /// why nothing is drawn, where nothing is
   pub why: Option<String>,
+  /// not cells of a universe, but every neighbourhood the rule has, `w` of them (the paper's shares)
+  pub every: bool,
+}
+
+/// The states of a cell and of the cells its rule reads round it, in the order of the rule's table
+/// ([`ghl::rule::Transitions::order`]): as many as it has.
+pub type Around = [u8; 9];
+
+/// The rows of the rule's table that the cells of the word shown take (`visrule.transitions`), and the
+/// cell among them the visual is about, along the run.
+#[derive(Clone, Debug)]
+pub struct RowsTaken {
+  /// the generation and the word they are of
+  pub generation: u64,
+  pub x0: i64,
+  pub y: i64,
+  /// the rule, and its table; none for a rule that has none, with how it is given instead
+  pub rule: String,
+  pub table: Option<std::sync::Arc<ghl::rule::Transitions>>,
+  pub given: &'static str,
+  /// the cell, of the word's 32
+  pub cell: usize,
+  /// the row each of the 32 takes, where one holds it: else it keeps its state
+  pub rows: Vec<Option<u32>>,
+  /// how the cell lies on its row: for each of the row's positions, the place in the neighbourhood of the
+  /// cell on it (`Transitions::taken`). Under the table's symmetries a row holds a neighbourhood turned too
+  pub at: Option<[u8; 9]>,
+  /// the cell at each generation fetched, the oldest first: its states with those round it, the row it
+  /// took, and the state it had next. Begun again with another cell
+  pub before: Vec<(u64, Around, Option<u32>, u8)>,
+}
+
+impl RowsTaken {
+  /// A rule's table with no cell that takes a row of it.
+  pub fn table_alone(rule: &ghl::Rule, table: std::sync::Arc<ghl::rule::Transitions>) -> RowsTaken {
+    RowsTaken { generation: 0, x0: 0, y: 0, rule: rule.name().to_string(), table: Some(table), given: "by its table", cell: usize::MAX, rows: Vec::new(), at: None, before: Vec::new() }
+  }
+  /// Whether it is of a cell, or the table alone.
+  pub fn of_a_cell(&self) -> bool {
+    self.cell != usize::MAX
+  }
+  /// The row the cell takes, and the row it took at the generation fetched before.
+  pub fn row(&self) -> Option<usize> {
+    self.rows.get(self.cell).copied().flatten().map(|r| r as usize)
+  }
+  /// Whether the cell came to its row in the generation shown.
+  pub fn moved(&self) -> bool {
+    let n = self.before.len();
+    n > 1 && self.before[n - 1].2 != self.before[n - 2].2
+  }
+}
+
+/// The generations of the cell kept: as many rows as its history has at its largest.
+pub const CELL_KEPT: usize = 512;
+
+/// The rows of the rule's table that the cells in view take (`visrule.transitions`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RowsData {
+  /// the generation they are of, and what counting them took beside the run (seconds)
+  pub generation: u64,
+  pub took: f64,
+  /// the cells read (the same as [`ViewData`]'s)
+  pub x: i64,
+  pub y: i64,
+  pub w: usize,
+  pub h: usize,
+  /// the cells that take each row, and those that no row holds
+  pub counts: Vec<u64>,
+  pub none: u64,
+  /// the different neighbourhoods among them; where the table takes the neighbours in any order, those that
+  /// differ in more than it
+  pub kinds: u64,
+  pub why: Option<String>,
 }
 
 /// The entries of a lookup table the cells in view address (`visrule.table`): the library's
@@ -387,6 +507,19 @@ impl ViewData {
   pub fn count(&self) -> u64 {
     self.ones.iter().map(|v| v.count_ones() as u64).sum()
   }
+  /// The cells of `x0..x1`, `y0..y1` (of the cells read, from the first) for which the gate is one.
+  pub fn count_in(&self, x0: usize, x1: usize, y0: usize, y1: usize) -> u64 {
+    let (x1, y1, nw) = (x1.min(self.w), y1.min(self.h), self.w / 32);
+    if x0 >= x1 {
+      return 0;
+    }
+    let word = |r: usize, q: usize| {
+      let v = self.ones.get(r * nw + q).copied().unwrap_or(0);
+      let (lo, hi) = (x0.saturating_sub(q * 32).min(32), (x1 - q * 32).min(32));
+      (v as u64 & ((1u64 << hi) - 1) & !((1u64 << lo) - 1)).count_ones() as u64
+    };
+    (y0..y1).map(|r| (x0 / 32..x1.div_ceil(32)).map(|q| word(r, q)).sum::<u64>()).sum()
+  }
   /// The gate as the visuals name it: `t207 = and t12, t40 · level 9`.
   pub fn gate_text(&self) -> String {
     let Some(n) = self.net.as_deref() else { return String::new() };
@@ -426,12 +559,24 @@ mod tests {
   use super::*;
 
   #[test]
+  fn a_part_of_the_cells_in_view_is_counted_as_cell_by_cell() {
+    let (w, h) = (96, 5);
+    let ones: Vec<u32> = (0..w / 32 * h).map(|i| (i as u32).wrapping_mul(0x9E37_79B9) ^ 0x5bd1_e995).collect();
+    let d = ViewData { w, h, ones, ..Default::default() };
+    assert_eq!(d.count_in(0, w, 0, h), d.count());
+    for (x0, x1, y0, y1) in [(0, 1, 0, 1), (31, 33, 1, 4), (5, 90, 0, 5), (32, 64, 2, 3), (40, 40, 0, 5), (64, 200, 3, 9), (95, 96, 4, 5)] {
+      let slow = (y0..y1.min(h)).flat_map(|r| (x0..x1.min(w)).map(move |i| (i, r))).filter(|&(i, r)| d.one(i, r)).count() as u64;
+      assert_eq!(d.count_in(x0, x1, y0, y1), slow, "{x0}..{x1}, {y0}..{y1}");
+    }
+  }
+
+  #[test]
   fn the_table_is_in_the_enums_order() {
     for (k, i) in ALL.iter().enumerate() {
       assert_eq!(i.id as usize, k, "{}", i.name);
     }
-    // eight follow the cursor or the selection, as the drawings have it
-    assert_eq!(ALL.iter().filter(|i| i.id.locks()).count(), 8);
-    assert_eq!(ALL.iter().filter(|i| i.overlay).count(), 5);
+    // nine follow the cursor or the selection, as the drawings have it, and four lie over the cells
+    assert_eq!(ALL.iter().filter(|i| i.id.locks()).count(), 9);
+    assert_eq!(ALL.iter().filter(|i| i.overlay).count(), 4);
   }
 }

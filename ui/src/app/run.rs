@@ -11,6 +11,10 @@ const PAN_WIDTHS_PER_S: f64 = 1.0;
 const CURSOR_CELLS_PER_S: f64 = 30.0;
 /// How often the box of the live cells is asked for while the universe plays.
 const BBOX_EVERY: f64 = 0.25;
+/// The least time between two cells of a moving pointer's, for those who follow it, and between two
+/// reads of the state under it, in seconds.
+const POINT_EVERY: f64 = 0.012;
+const UNDER_EVERY: f64 = 0.05;
 /// The highest rung of the ladder: 2^62 generations a second.
 const TOP_RUNG: i32 = 62;
 
@@ -241,10 +245,7 @@ impl App {
     if let Some((x, y)) = self.cursor {
       return self.view.pixel_of(w, h, x, y);
     }
-    if let (Some(p), false) = (self.pointer, self.settings.pointer_off) {
-      return ((p.x * self.scale) as f64, (p.y * self.scale) as f64);
-    }
-    (w / 2.0, h / 2.0)
+    self.pointer_px().unwrap_or((w / 2.0, h / 2.0))
   }
 
   pub(super) fn view_action(&mut self, a: &str, arg: Arg) -> bool {
@@ -298,10 +299,7 @@ impl App {
         self.cursor = match self.cursor {
           Some(_) => None,
           None => {
-            let (px, py) = match (self.pointer, self.settings.pointer_off) {
-              (Some(p), false) => ((p.x * self.scale) as f64, (p.y * self.scale) as f64),
-              _ => (w / 2.0, h / 2.0),
-            };
+            let (px, py) = self.pointer_px().unwrap_or((w / 2.0, h / 2.0));
             Some(self.view.cell_at(w, h, px, py))
           }
         };
@@ -311,7 +309,7 @@ impl App {
           self.follow_off();
         } else {
           self.follow = Some(Follow::default());
-          self.session.set_overlays(self.overlays());
+          self.ask_overlays();
         }
         return true;
       }
@@ -337,17 +335,6 @@ impl App {
     }
     self.send_view();
     true
-  }
-
-  /// The box of the live cells whole in the largest region no panel covers.
-  pub(super) fn fit_now(&mut self, b: Option<ghl::Rect>) {
-    let Some(b) = b else { return };
-    let (w, h) = self.viewport_px();
-    let s = self.scale as f64;
-    let f = self.layout.free;
-    let region = (f.min.x as f64 * s, f.min.y as f64 * s, f.width() as f64 * s, f.height() as f64 * s);
-    self.view = ViewState::fitting(b.x, b.y, b.w, b.h, w, h, region);
-    self.send_view();
   }
 
   /// The cell cursor moved by `n` cells; the view follows it at the edge.
@@ -395,7 +382,8 @@ impl App {
 
   fn keep_view(&mut self, d: u8) {
     let Some(k) = self.notes_key() else { return };
-    let kept = crate::settings::Kept { cx: self.view.x.c, cy: self.view.y.c, fx: self.view.x.f, fy: self.view.y.f, scale: self.view.scale.code(), cursor: self.cursor };
+    let v = self.window_view();
+    let kept = crate::settings::Kept { cx: v.x.c, cy: v.y.c, fx: v.x.f, fy: v.y.f, scale: v.scale.code(), cursor: self.cursor };
     self.settings.notes_mut(&k).kept.insert(d, kept);
     self.message = Some(Message::Note(format!("View kept as {d}; ' {d} comes back to it.")));
   }
@@ -407,24 +395,30 @@ impl App {
       return false;
     };
     self.follow_off();
-    self.view = ViewState { x: view::Pos { c: k.cx, f: k.fx }, y: view::Pos { c: k.cy, f: k.fy }, scale: Scale::from_code(k.scale) };
+    self.set_window_view(ViewState { x: view::Pos { c: k.cx, f: k.fx }, y: view::Pos { c: k.cy, f: k.fy }, scale: Scale::from_code(k.scale) });
     self.cursor = k.cursor;
     self.send_view();
     true
   }
 
-  fn follow_off(&mut self) {
+  pub(super) fn follow_off(&mut self) {
     if self.follow.take().is_some() {
-      self.session.set_overlays(self.overlays());
+      self.ask_overlays();
       self.chrome_dirty = true;
     }
+  }
+
+  /// The box of the live cells as the newest frame has it: while the view follows them, or their
+  /// box is drawn.
+  pub(super) fn frame_box(&self) -> Option<ghl::Rect> {
+    let f = self.session.frame();
+    f.layers.iter().find(|l| l.name == "bounding box").and_then(|l| l.marks.first()).map(|m| m.rect)
   }
 
   /// Follow what moves: the view by whole cells, by the box's move since following began, so
   /// that frames cut between two strides (whose boxes are half a cell apart) add up to nothing.
   pub(super) fn follow_step(&mut self) {
-    let f = self.session.frame();
-    let Some(b) = f.layers.iter().find(|l| l.name == "bounding box").and_then(|l| l.marks.first()).map(|m| m.rect) else { return };
+    let Some(b) = self.frame_box() else { return };
     let Some(mut st) = self.follow else { return };
     // the box's middle, in half cells
     let mid = (b.x as i128 * 2 + b.w as i128, b.y as i128 * 2 + b.h as i128);
@@ -476,15 +470,40 @@ impl App {
     }
   }
 
-  /// The box of the live cells, asked of the session off this thread, a few times a second.
+  /// The cell the cursor is on: the cell cursor's, or while none is placed, the one under the
+  /// pointer. (The pointer is a second, weaker cursor, which the cell cursor replaces.)
+  pub fn cursor_cell(&self) -> Option<(i64, i64)> {
+    self.cursor.or(self.pointed)
+  }
+
+  /// The cell under the pointer, where the cells are what is under it; none while it is hidden, or
+  /// has a panel or a padlock in its hand.
+  pub(super) fn pointer_cell(&self) -> Option<(i64, i64)> {
+    let hidden = self.settings.pointer_off || self.clean || self.card;
+    let at = self.pointer.filter(|_| self.on_cells && !hidden && self.aim.is_none() && self.drag.is_none())?;
+    Some(self.cell_under(at))
+  }
+
+  /// The cell under the pointer handed to those who follow it: another at most every
+  /// [`POINT_EVERY`], however many the pointer crosses meanwhile (each asks the session anew).
+  pub(super) fn point(&mut self, now: f64) {
+    let at = self.pointer_cell();
+    if at != self.pointed && (at.is_none() || self.pointed.is_none() || !(0.0..POINT_EVERY).contains(&(now - self.pointed_at))) {
+      (self.pointed, self.pointed_at) = (at, now);
+    }
+  }
+
+  /// The box of the live cells, asked of the session off this thread, a few times a second, and
+  /// the state of the cell under the cursor.
   pub(super) fn poll_bbox(&mut self, now: f64) {
     if let Some(j) = &mut self.bbox_job {
       match j.poll() {
         Some(Ok((b, under))) => {
-          self.bbox = Some((b, now));
-          if under != self.under_cursor {
-            self.under_cursor = under;
+          if let Some((b, of)) = b {
+            self.bbox = Some((b, now));
+            self.bbox_of = Some(of);
           }
+          self.under_cursor = under;
           self.bbox_job = None;
         }
         Some(Err(e)) => {
@@ -498,11 +517,25 @@ impl App {
     if self.stopped.is_some() {
       return;
     }
-    let stale = self.bbox.is_none_or(|(_, t)| now - t >= BBOX_EVERY);
-    let cursor_moved = self.cursor.is_some() && self.under_cursor.map(|u| u.0) != self.cursor;
-    if (stale && (self.session.status().running || self.bbox.is_none())) || cursor_moved {
+    // (a run's box is out of date a moment later; that of a universe that stands, once it was
+    // stepped by hand or edited)
+    let st = self.session.status();
+    let of = (st.generation, st.population);
+    let boxed = self.bbox.is_none_or(|(_, t)| match st.running || st.pending_steps > 0 {
+      true => now - t >= BBOX_EVERY,
+      false => self.bbox_of != Some(of) && now - t >= UNDER_EVERY,
+    });
+    // (the cell cursor's cell is read wherever it goes; the pointer crosses many, and those are read
+    // while the panel that shows them is there, a few a second)
+    let probe = matches!(self.settings.board.panel(crate::layout::PanelId::Probe).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    let cursor = if self.cursor.is_some() || probe { self.cursor_cell() } else { None };
+    if cursor.is_none() {
+      self.under_cursor = None;
+    }
+    let moved = cursor.is_some() && self.under_cursor.map(|u| u.0) != cursor && (self.cursor.is_some() || now - self.under_asked >= UNDER_EVERY);
+    if boxed || moved {
+      self.under_asked = now;
       let s = self.session.clone();
-      let cursor = self.cursor;
       self.bbox_job = Some(Job::spawn("the box of the live cells", move |_| {
         // a read, not an edit: the stride goes on and a slow pace keeps its clock (`run.slow`);
         // and one that waits for a recursion in flight to land: asked every quarter of a second,
@@ -514,7 +547,7 @@ impl App {
             u.read_region(ghl::Rect::new(x, y, 1, 1), &mut out);
             ((x, y), out[0])
           });
-          (u.bounding_box(), under)
+          (boxed.then(|| (u.bounding_box(), of)), under)
         })
       }));
     }
@@ -525,9 +558,7 @@ impl App {
   pub fn lost(&self) -> Option<String> {
     let (b, _) = self.bbox?;
     let Some(b) = b else { return Some("The universe has no live cell.".into()) };
-    let (w, h) = self.viewport_px();
-    let p = self.view.placed(w, h);
-    let v = p.view.rect();
+    let v = self.placed().view.rect();
     let (bx1, by1) = (b.x as i128 + b.w as i128, b.y as i128 + b.h as i128);
     let (vx1, vy1) = (v.x as i128 + v.w as i128, v.y as i128 + v.h as i128);
     let overlap = (b.x as i128) < vx1 && (v.x as i128) < bx1 && (b.y as i128) < vy1 && (v.y as i128) < by1;
@@ -559,8 +590,8 @@ impl App {
   }
 
   pub(super) fn pointer_cmd(&mut self, p: PointerCmd) {
-    if let PointerCmd::Move(at) = p {
-      self.pointer = at;
+    if let PointerCmd::Move(at, cells) = p {
+      (self.pointer, self.on_cells) = (at, cells);
       self.hover(at);
       return;
     }
@@ -572,7 +603,7 @@ impl App {
     match p {
       PointerCmd::Click(at) => {
         self.focus = Focus::Universe;
-        self.cursor = Some(self.view.cell_at(w, h, at.x as f64 * s, at.y as f64 * s));
+        self.cursor = Some(self.cell_under(at));
         self.chrome_dirty = true;
       }
       PointerCmd::Drag(d) => {
@@ -586,7 +617,8 @@ impl App {
         for _ in 0..n.unsigned_abs() {
           sc = if n > 0 { sc.zoom_in() } else { sc.zoom_out() };
         }
-        self.view.zoom_to(sc, w, h, at.x as f64 * s, at.y as f64 * s);
+        let (px, py) = self.px_of(at);
+        self.view.zoom_to(sc, w, h, px, py);
         self.send_view();
       }
       PointerCmd::Nudge(notches, at) => {
@@ -595,12 +627,13 @@ impl App {
         for _ in 0..n.unsigned_abs() {
           sc = sc.nudge(n > 0);
         }
-        self.view.zoom_to(sc, w, h, at.x as f64 * s, at.y as f64 * s);
+        let (px, py) = self.px_of(at);
+        self.view.zoom_to(sc, w, h, px, py);
         self.send_view();
       }
       PointerCmd::Right(at) => {
         // the palette, the commands for what is under the pointer first
-        let over_panel = self.layout.covering().any(|b| b.rect.contains(at));
+        let over_panel = !self.clean && !self.in_corner(at) && self.layout.covering().any(|b| b.rect.contains(at));
         let first: Vec<String> = if over_panel {
           ["panel.settings", "panel.min", "panel.max", "panel.undock", "panel.close", "panel.move", "panel.link"].map(String::from).to_vec()
         } else {
@@ -610,7 +643,7 @@ impl App {
         self.palette = Some(Palette { first, ..Palette::commands() });
         self.chrome_dirty = true;
       }
-      PointerCmd::Move(_) => {}
+      PointerCmd::Move(..) => {}
     }
   }
 

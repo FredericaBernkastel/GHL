@@ -8,16 +8,18 @@
 //!
 //! The window is read at a cut of the run (`Universe::read_later`: where the GPU holds the cells,
 //! nothing waits for it) and stepped beside the run (`work::Aside`); the panel plays its
-//! generations at [`LANES_RATE`] a second, and the next window is read once they have played.
+//! generations at the pace its settings give it ([`SPEED`], six a second as shipped), and the next
+//! window is read once they have played.
 
 use std::sync::Mutex;
 
 use ghl::{inspect::GpuEpoch, EngineKind, Pos, Rect, Rule};
 
-use super::vis_eng::holder_words;
-
-/// The generations a second the panel plays a dispatch at (its drawing's pace).
-pub const LANES_RATE: f64 = 6.0;
+use super::{
+  visuals::the_same,
+  lively::{Look, On},
+  vis_eng::holder_words,
+};
 
 /// What the last generation of a dispatch is held for before the next window is read (seconds).
 pub const LANES_HOLD: f64 = 0.5;
@@ -48,8 +50,11 @@ pub struct LanesData {
   pub tile: (u32, u32),
   pub tile_cells: (u32, u32),
   pub tiles: (u32, u32),
-  /// the cursor named the tile (else it is the busiest of the last epoch)
-  pub cursor: bool,
+  /// the cursor, the pointer or the panel's lock named the tile (else it is the busiest of the last
+  /// epoch)
+  pub named: bool,
+  /// the cell the panel was locked on when the window was asked for (`vis.lock`)
+  pub locked: Option<(i64, i64)>,
   /// the generations of a dispatch
   pub k: u32,
   /// the window: the tile, a lane more at either side and `k` rows above and below
@@ -93,9 +98,15 @@ impl LanesData {
   pub fn wh(&self) -> usize {
     self.window.h as usize
   }
-  /// The generation of the dispatch shown `elapsed` seconds after it came (0: as loaded).
-  pub fn shown(&self, elapsed: f64) -> usize {
-    ((elapsed.max(0.0) * LANES_RATE).floor() as usize).min(self.frames.len().saturating_sub(1))
+  /// The tile's own cells, the middle of the window; none where no workgroup is drawn.
+  pub fn tile_rect(&self) -> Option<Rect> {
+    let (w, h) = self.tile_cells;
+    (self.why.is_none() && w > 0 && h > 0).then(|| Rect::new(self.window.x + LANE_CELLS as i64, self.window.y + self.k as i64, w as u64, h as u64))
+  }
+  /// The generation of the dispatch shown `elapsed` seconds after it came (0: as loaded), played at
+  /// `speed` generations a second.
+  pub fn shown(&self, elapsed: f64, speed: i32) -> usize {
+    ((elapsed.max(0.0) * speed as f64).floor() as usize).min(self.frames.len().saturating_sub(1))
   }
   /// The dispatch as it was at generation `gi`: what came after left out.
   pub fn played_to(&self, gi: usize) -> LanesData {
@@ -147,13 +158,17 @@ impl Geometry {
   }
 }
 
-/// What the last ask was of: who held the state and the cursor's tile, the generation, when, and
-/// how long its dispatch plays.
+/// Who held the state, the cell the panel is locked on, and the tile it or the cursor names.
+type LanesKey = (EngineKind, Option<(i64, i64)>, Option<(u32, u32)>);
+
+/// What the last ask was of: who held the state and the tile named, the generation, when, and what
+/// it plays.
 struct Asked {
-  key: (EngineKind, Option<(u32, u32)>),
+  key: LanesKey,
   generation: u64,
   at: crate::work::Stamp,
-  plays: f64,
+  /// the generations its dispatch has
+  k: u32,
 }
 
 /// The positions the cells of `gens` generations from `g` read: their networks' (an alternating
@@ -177,9 +192,9 @@ fn words_read(rule: &ghl::Rule, g: u64) -> usize {
   Loads::of(&read_positions(rule, g, 2)).count()
 }
 
-/// How long a dispatch of `k` generations plays, its last held (seconds).
-pub fn plays(k: u32) -> f64 {
-  (k as f64 + 1.0) / LANES_RATE + LANES_HOLD
+/// How long a dispatch of `k` generations plays at `speed` a second, its last held (seconds).
+pub fn plays(k: u32, speed: i32) -> f64 {
+  (k as f64 + 1.0) / speed.max(1) as f64 + LANES_HOLD
 }
 
 /// Lanes' fetch on the session's thread: a window in flight, and what the last ask was of.
@@ -189,13 +204,35 @@ pub struct LanesFetch {
   asked: Option<Asked>,
   geometry: Option<Geometry>,
   seq: u64,
+  /// the tile the pointer was on last where something lived in it: followed while the GPU steps it
+  look: Look,
+  followed: Option<Rect>,
 }
 
 impl LanesFetch {
+  /// The tile of the GPU's grid the cell `(x, y)` lies in, as the last ask found the grid; none
+  /// where no grid is known, or it does not reach the cell.
+  pub fn tile_of(&self, x: i64, y: i64) -> Option<Rect> {
+    let g = self.geometry?;
+    let (tx, ty) = g.tile_at((x, y))?;
+    let (w, h) = (g.tile.0 as i64, g.tile.1 as i64);
+    Some(Rect::new(g.x + tx as i64 * w, g.y + ty as i64 * h, w as u64, h as u64))
+  }
   /// One frame's turn: a window read at an earlier cut handed on where it is in (at once, where
   /// the universe stands); another asked where the dispatch shown has played and the run moved on,
   /// the cursor went to another tile, or what holds the state changed.
-  pub fn turn(&mut self, u: &ghl::Universe, cursor: Option<(i64, i64)>, middle: Option<(i64, i64)>, running: bool) -> Option<LanesJob> {
+  /// `locked`: a cell of the tile the panel is locked on, in place of the cursor's (`vis.lock`).
+  pub fn turn(&mut self, u: &ghl::Universe, cursor: Option<(i64, i64)>, locked: Option<(i64, i64)>, on: On, middle: Option<(i64, i64)>, running: bool, speed: i32) -> Option<LanesJob> {
+    let cursor = locked.or(cursor);
+    // the tile under the pointer, where something lives in it, and that one still once the pointer
+    // is elsewhere
+    let under = on.cell().and_then(|(x, y)| self.tile_of(x, y));
+    if cursor.is_some() {
+      self.followed = None;
+    } else if let Some((r, _)) = self.look.turn(u, under.filter(|_| under != self.followed), running) {
+      self.followed = Some(r);
+    }
+    let cursor = cursor.or(self.followed.map(|r| (r.x + r.w as i64 / 2, r.y + r.h as i64 / 2)));
     if let Some((r, a)) = self.pending.take() {
       if r.is_ready() || !running {
         return Some(LanesJob::Window(a, r.wait()));
@@ -204,26 +241,26 @@ impl LanesFetch {
       return None;
     }
     let (g, holder) = (u.generation(), u.holder());
-    let key = (holder, cursor.and_then(|c| self.geometry.and_then(|geo| geo.tile_at(c))));
+    let key = (holder, locked, cursor.and_then(|c| self.geometry.and_then(|geo| geo.tile_at(c))));
     // (a run gone back, or another pattern: at once; and a universe that stands, stepped by hand,
     // publishes no frame after this one to ask again in when the dispatch shown has played)
-    let due = self.asked.as_ref().is_none_or(|a| a.key != key || g < a.generation || (a.generation != g && (!running || a.at.elapsed().as_secs_f64() >= a.plays)));
+    let due = self.asked.as_ref().is_none_or(|a| a.key != key || g < a.generation || (a.generation != g && (!running || a.at.elapsed().as_secs_f64() >= plays(a.k, speed))));
     if !due {
       return None;
     }
     self.seq += 1;
     let rule = u.rule();
-    let mut d = LanesData { generation: g, holder: Some(holder), seq: self.seq, states: rule.states(), words: words_read(&rule, g), ..Default::default() };
-    let asked = |key, k: u32| Some(Asked { key, generation: g, at: crate::work::Stamp::now(), plays: plays(k) });
+    let mut d = LanesData { generation: g, holder: Some(holder), locked, seq: self.seq, states: rule.states(), words: words_read(&rule, g), ..Default::default() };
+    let asked = |key, k: u32| Some(Asked { key, generation: g, at: crate::work::Stamp::now(), k });
     if !holder.on_gpu() {
       self.geometry = None;
-      self.asked = asked((holder, None), 16);
+      self.asked = asked((holder, locked, None), 16);
       d.why = Some(format!("the {} holds the state: only the GPU's tiles have workgroups", holder_words(holder)));
       return Some(LanesJob::Why(d));
     }
     let Some(e) = u.gpu_epoch() else {
       self.geometry = None;
-      self.asked = asked((holder, None), 16);
+      self.asked = asked((holder, locked, None), 16);
       d.why = Some(match holder {
         EngineKind::GpuMemo | EngineKind::GpuMemoHost => "the GPU's memo holds the state: it steps nodes of the recursion, not tiles of a grid".to_string(),
         _ => "the GPU has stepped no tiles of its grid yet".to_string(),
@@ -232,12 +269,23 @@ impl LanesFetch {
     };
     let geo = Geometry { x: e.x, y: e.y, tile: e.tile, nx: e.nx, ny: e.ny };
     self.geometry = Some(geo);
-    let named = cursor.and_then(|c| geo.tile_at(c));
-    self.asked = asked((holder, named), e.k.max(1));
+    let mut named = cursor.and_then(|c| geo.tile_at(c));
+    // (the one followed was at rest through the last epoch of a run, and the pointer is not on it
+    // nor on a panel that shows it: the busiest)
+    let steps = |(tx, ty): (u32, u32)| e.stepped.get(ty as usize * e.nx as usize + tx as usize).is_some_and(|&n| n > 0);
+    if running && self.followed.is_some() && on != On::Panel && under != self.followed && !named.is_some_and(steps) {
+      (self.followed, named) = (None, None);
+    }
+    self.asked = asked((holder, locked, named), e.k.max(1));
     d.kernel = e.kernel.clone();
     d.tiles = (e.nx, e.ny);
     if e.k == 0 {
       d.why = Some("the GPU's last epoch ran on its plain kernel, a generation a dispatch: no workgroup keeps a window of its own".to_string());
+      return Some(LanesJob::Why(d));
+    }
+    // (a lock is of cells: where the grid does not reach them, no other tile stands in for theirs)
+    if locked.is_some() && named.is_none() {
+      d.why = Some("the GPU's grid does not reach the cells it is locked on: nothing lives there".to_string());
       return Some(LanesJob::Why(d));
     }
     let (tx, ty) = named.unwrap_or_else(|| busiest(&e, middle));
@@ -253,7 +301,7 @@ impl LanesFetch {
     let (r0, r1) = ((-first_row).clamp(0, window.h as i64) as usize, (e.h as i64 - first_row).clamp(0, window.h as i64) as usize);
     d.tile = (tx, ty);
     d.tile_cells = e.tile;
-    d.cursor = named.is_some();
+    d.named = named.is_some();
     d.k = e.k;
     d.window = window;
     d.nw = nw;
@@ -430,7 +478,7 @@ fn lane_any(p: &[u32], nw: usize, wh: usize, planes: usize, r: usize, q: usize, 
 }
 
 /// The host's own kernel for a rule, made once a rule (it compiles the rule's step).
-pub type LeafCache = Mutex<Option<(String, u32, ghl::cpu::Leaf)>>;
+pub type LeafCache = Mutex<Option<(Rule, ghl::cpu::Leaf)>>;
 
 /// The thread beside the run's work: a window stepped, or why there is none.
 pub fn work(job: LanesJob, leaf: &LeafCache) -> LanesData {
@@ -438,6 +486,16 @@ pub fn work(job: LanesJob, leaf: &LeafCache) -> LanesData {
     LanesJob::Why(d) => d,
     LanesJob::Window(a, cells) => replay(a, cells, leaf),
   }
+}
+
+/// The dispatch of a workgroup of no grid at hand (the paper's): its window's cells, the tile's own of them
+/// `tile` across and down, stepped `k` generations as the kernel steps them; `at` the tile's place among
+/// the `of` of its grid.
+#[allow(clippy::too_many_arguments, reason = "a window, and where it was")]
+pub fn window_alone(rule: &Rule, generation: u64, window: Rect, tile: (u32, u32), k: u32, at: (u32, u32), of: (u32, u32), cells: Vec<u8>) -> LanesData {
+  let nw = window.w as usize / LANE_CELLS;
+  let d = LanesData { generation, holder: Some(EngineKind::GpuSharedTile), tile: at, tile_cells: tile, tiles: of, named: true, k, window, nw, states: rule.states(), words: words_read(rule, generation), ..Default::default() };
+  replay(LanesAsk { data: d, rule: rule.clone(), inside: (0, nw, 0, window.h as usize) }, cells, &Mutex::new(None))
 }
 
 /// A window stepped through the dispatch's generations as the kernel steps it.
@@ -463,11 +521,10 @@ fn replay(a: LanesAsk, mut cells: Vec<u8>, leaf: &LeafCache) -> LanesData {
   // the rule keeps nothing from nothing (as the GPU's kernels are made: an empty grid stepped at
   // both parities)
   let mut lf = leaf.lock().expect("lock poisoned");
-  let fresh = lf.as_ref().is_none_or(|(n, s, _)| n != rule.name() || *s != rule.states());
-  if fresh {
-    *lf = Some((rule.name().to_string(), rule.states(), ghl::cpu::Leaf::new(&rule)));
+  if !lf.as_ref().is_some_and(|(r, _)| the_same(r, &rule)) {
+    *lf = Some((rule.clone(), ghl::cpu::Leaf::new(&rule)));
   }
-  let host = &lf.as_ref().expect("a kernel").2;
+  let host = &lf.as_ref().expect("a kernel").1;
   d.quiet = (0..2u64).all(|g0| {
     let mut g = ghl::cpu::PlaneGrid::new(planes, 64, 8);
     let mut tmp = g.clone();
@@ -618,6 +675,24 @@ mod tests {
     let last = d.frames.last().unwrap();
     let live: Vec<(usize, usize)> = (0..80 * 128).filter(|&i| last[i] == 1).map(|i| (i % 128, i / 128)).collect();
     assert_eq!(live, vec![(65, 44), (66, 45), (64, 46), (65, 46), (66, 46)]);
+  }
+
+  /// The host's kernel is kept from one window to the next, of the very rule and not of its name: a rule's file edited
+  /// and read again has another kernel.
+  #[test]
+  fn two_rules_of_one_name_have_a_kernel_each() {
+    let table = |rows: &str| Rule::from_rule_text(&format!("n_states:2\nneighborhood:vonNeumann\nsymmetries:rotate4\n{rows}"), "Same", "table").expect("a rule");
+    let (one, two) = (table("0,1,0,0,0,1\n"), table("0,1,1,0,0,1\n1,0,0,0,0,0\n"));
+    assert_eq!((one.name(), one.states()), (two.name(), two.states()));
+    let leaf = LeafCache::default();
+    for rule in [&one, &two, &one] {
+      let (a, cells) = ask_glider("B3/S23", (60, 40));
+      let d = replay(LanesAsk { rule: rule.clone(), ..a }, cells.clone(), &leaf);
+      let (a, _) = ask_glider("B3/S23", (60, 40));
+      let own = replay(LanesAsk { rule: rule.clone(), ..a }, cells, &LeafCache::default());
+      assert_eq!((d.why, d.frames), (own.why, own.frames), "as with nothing kept");
+      assert_eq!(d.differs, own.differs);
+    }
   }
 
   #[test]

@@ -7,15 +7,16 @@ use egui::{epaint::Shape, pos2, Color32, Rect, Stroke};
 use ghl::EngineKind;
 
 use super::{
-  net::Style,
+  marks::Reading,
   plot::{self, Anchor, Axis, Fmt, Plot},
-  rgba, FaceId, KvRow, Pen, Swatch, Td, CAP_LINE,
+  rgba, FaceId, KvRow, Pen, Plain, Swatch, Td, CAP_LINE,
 };
 use crate::app::{
   values::group,
-  vis_race::{engine_colour, engine_name, Family, Race, SesPoint, SesData},
+  vis_race::{engine_colour, engine_does, engine_name, Family, Race, SesPoint, SesData},
 };
 use crate::compose::theme::Ink;
+use crate::vis_set;
 use super::Got;
 
 /// The terms the session's visuals define (`SES_TERMS`).
@@ -53,6 +54,11 @@ pub fn count_words(v: f64) -> String {
   if v < 1e15 {
     return group(v.round() as u64);
   }
+  power_words(v)
+}
+
+/// A number as its first two figures and its power of ten.
+fn power_words(v: f64) -> String {
   let e = v.log10().floor() as i32;
   let m = v / 10f64.powi(e);
   // (9.96 rounds up to the next power)
@@ -61,7 +67,7 @@ pub fn count_words(v: f64) -> String {
 }
 
 /// A time as the visuals' words write it (`V.time`; below a millisecond in ms, three places: the
-/// words' face has no µ).
+/// words' face has no µ; from an hour on in hours, and from two days on in days).
 pub fn time_words(s: f64) -> String {
   let us = s * 1e6;
   let fx = |v: f64, d: i32| {
@@ -74,14 +80,52 @@ pub fn time_words(s: f64) -> String {
     format!("{} ms", fx(us / 1e3, 1))
   } else if us < 999_500.0 {
     format!("{} ms", group((us / 1e3).round() as u64))
+  } else if s < 3600.0 {
+    format!("{} s", fx(s, 2))
+  } else if s < 2.0 * 86_400.0 {
+    format!("{} h", fx(s / 3600.0, 1))
   } else {
-    format!("{} s", fx(us / 1e6, 2))
+    let days = s / 86_400.0;
+    format!("{} days", if days < 1000.0 { fx(days, 1) } else { group(days.round() as u64) })
   }
 }
 
-/// Seconds as the drawings' tables write them (`V.fx(t, 1)`: a half rounded up, as `toFixed`).
+/// Seconds as the drawings' tables write them (`V.fx(t, 1)`: a half rounded up, as `toFixed`); from an
+/// hour on, as hours, minutes and seconds.
 fn secs(t: f64) -> String {
+  if t >= 3600.0 {
+    let s = t as u64;
+    return format!("{}:{:02}:{:02}", group(s / 3600), s / 60 % 60, s % 60);
+  }
   format!("{:.1} s", (t.max(0.0) * 10.0).round() / 10.0)
+}
+
+/// A stride's tick: its generations in full where the room left of the axis holds them, else as a
+/// rate's.
+fn stride_tick(v: f64) -> String {
+  if v < 1e6 {
+    group(v as u64)
+  } else {
+    short(v)
+  }
+}
+
+/// A count's tick on a chart whose axis is linear: in full while it is short.
+pub(super) fn count_tick(v: f64) -> String {
+  if v < 1e4 {
+    group(v.round() as u64)
+  } else {
+    short(v)
+  }
+}
+
+/// A count in a table's cell: in full up to six figures, then as millions and more ([`short`]).
+pub(super) fn brief(n: u64) -> String {
+  if n < 1_000_000 {
+    group(n)
+  } else {
+    short(n as f64)
+  }
 }
 
 /// A rate's tick: thousands as `k`, millions as `M` (`160k`, `2.5M`).
@@ -92,7 +136,12 @@ fn short(v: f64) -> String {
     s.to_string()
   };
   match v.abs() {
-    a if a == 0.0 => "0".into(),
+    0.0 => "0".into(),
+    // (past the letters: its first figures and its power of ten)
+    a if a >= 1e15 => {
+      let e = a.log10().floor() as i32;
+      format!("{}·10{}", trim((v / 10f64.powi(e) * 10.0).round() / 10.0), super::plot::raised(e))
+    }
     a if a >= 1e12 => format!("{}T", trim(v / 1e12)),
     a if a >= 1e9 => format!("{}G", trim(v / 1e9)),
     a if a >= 1e6 => format!("{}M", trim(v / 1e6)),
@@ -142,19 +191,40 @@ struct Pic {
 /// ringed with a spark in the ring; the band's part of now, the engine that holds the run, at the
 /// peak.
 fn picture(pen: &mut Pen, s: &SesData, x: f32, y: f32, w: f32, h: f32, o: Pic) {
+  // (its settings: how far back it goes, the races)
+  let o = Pic { span: vis_set::SPANS[pen.opt(&vis_set::SPAN) as usize].unwrap_or(o.span), races: o.races && pen.on(&vis_set::RACE_TICKS), ..o };
   let now = s.now;
   let from = now - o.span;
   let pts: Vec<&SesPoint> = s.log.points.iter().filter(|p| p.at >= from - 1e-9 && p.at <= now + 1e-9).collect();
   let val = |p: &SesPoint| if o.stride { p.stride.0 as f64 } else { p.rate };
   let most = pts.iter().map(|p| val(p)).fold(0.0, f64::max);
   let (top, ticks) = if o.stride { stride_scale(most) } else { scale(most, if o.fine { 8 } else { 4 }) };
-  let step = if o.fine { 5.0 } else { 15.0 };
+  // (a tick every five seconds, or every fifteen; over less than a minute closer, about as many)
+  let step = match (o.fine, o.span) {
+    (true, s) if s >= 60.0 => 5.0,
+    (false, s) if s >= 60.0 => 15.0,
+    (true, s) => (s / 10.0).ceil(),
+    (false, s) => s / 2.0,
+  };
   let n = (o.span / step).round() as usize;
   let xt: Vec<f64> = (0..=n).map(|k| -o.span + k as f64 * step).collect();
   let xw: Vec<String> = xt.iter().map(|&v| if v.abs() < 1e-9 { "now".into() } else { format!("−{:.0} s", -v) }).collect();
-  let yw: Vec<String> = ticks.iter().map(|&v| if o.stride { group(v as u64) } else { short(v) }).collect();
+  let yw: Vec<String> = ticks.iter().map(|&v| if o.stride { stride_tick(v) } else { short(v) }).collect();
   let xa = Axis::linear(-o.span, 0.0, xt).label("seconds ago").fmt(Fmt::Words(xw));
-  let ya = Axis::linear(0.0, top, ticks).label(if o.stride { "generations a stride" } else { "generations a second" }).fmt(Fmt::Words(yw));
+  // (a rate on a logarithmic axis from the decade under the least there was, but for a run standing)
+  let ya = if !o.stride && pen.opt(&vis_set::Y_RATE) == 1 {
+    let least = pts.iter().map(|p| p.rate).filter(|&r| r > 0.0).fold(f64::INFINITY, f64::min);
+    let lo = if least.is_finite() { 10f64.powi(least.max(1.0).log10().floor() as i32) } else { 1.0 };
+    let (major, minor) = plot::decades(lo, super::eng::decade_above(most).max(lo * 10.0));
+    // (a run of many decades: a tick every so many of them, no more than eight)
+    let every = major.len().div_ceil(8);
+    let ticks: Vec<f64> = major.iter().copied().step_by(every).collect();
+    let words = ticks.iter().map(|&v| short(v)).collect();
+    let hi = major.last().copied().unwrap_or(lo * 10.0);
+    Axis { min: lo, max: hi, log: true, ticks, minor: if o.fine && every == 1 { minor } else { Vec::new() }, fmt: Fmt::Words(words), label: Some("generations a second".into()), grid: true, open: false }
+  } else {
+    Axis::linear(0.0, top, ticks).label(if o.stride { "generations a stride" } else { "generations a second" }).fmt(Fmt::Words(yw))
+  };
   let p = Plot::new(x, y, w, h, 44.0, 10.0, if o.band { 40.0 } else { 18.0 }, 30.0, xa, ya);
   p.axes(pen);
   let by = y + 8.0;
@@ -162,7 +232,7 @@ fn picture(pen: &mut Pen, s: &SesData, x: f32, y: f32, w: f32, h: f32, o: Pic) {
   if o.band {
     plot::text(pen, "holds", p.left() - 7.0, by + 8.0, Anchor::End, Ink::ink3());
     // the holders' runs: each from its first point to the next run's, the last to now
-    let peak = pen.light.factor(1.0, false, 0.0);
+    let peak = pen.light.at(1.0);
     let mut i = 0;
     while i < pts.len() {
       let mut k = i;
@@ -173,23 +243,31 @@ fn picture(pen: &mut Pen, s: &SesData, x: f32, y: f32, w: f32, h: f32, o: Pic) {
       let last = k + 1 >= pts.len();
       let xb = if last { tx(now) } else { tx(pts[k + 1].at) };
       let c = rgba(engine_colour(pts[i].holder));
-      pen.fill(xa, by, (xb - xa).max(1.0), 8.0, c, if last { peak } else { 1.0 });
+      let (t0, t1) = (pts[i].at.max(from), if last { now } else { pts[k + 1].at });
+      let read = || {
+        let to = if last { "and holds it now".to_string() } else { format!("to {} ago", secs(now - t1)) };
+        Reading::of(engine_name(pts[i].holder), format!("held the state from {} ago {to}", secs(now - t0))).against(format!("{} of the {} shown", secs(t1 - t0), secs(o.span)))
+      };
+      let w = (xb - xa).max(1.0);
+      pen.mark(Rect::from_min_size(pos2(xa, by), egui::vec2(w, 8.0)), read, |ink| ink.fill(xa, by, w, 8.0, c, if last { peak } else { 1.0 }));
       i = k + 1;
     }
   }
-  let (mut shapes, mut styles): (Vec<Shape>, Vec<Style>) = (Vec::new(), Vec::new());
-  let lit = pen.light.factor(0.5, false, 0.0);
+  let lit = pen.light.at(0.5);
   let line: Vec<egui::Pos2> = pts.iter().map(|q| pos2(tx(q.at), p.y(val(q)))).collect();
-  plot::polyline(&mut shapes, &mut styles, line.clone(), 1.1, rgba(Ink::holo2()), lit);
-  if let Some(l) = line.last() {
-    shapes.push(Shape::circle_stroke(*l, 3.5, Stroke::new(1.5, Color32::WHITE)));
-    styles.push((rgba(Ink::hot()), lit));
-  }
-  let key = format!("holder {x:.0},{y:.0},{w:.0},{h:.0} {} {:?} {top}", o.stride, pts.last().map(|q| (q.at.to_bits(), val(q).to_bits())));
-  pen.shapes(&key, shapes, styles);
-  if let Some(l) = line.last() {
-    pen.spark(l.x, l.y);
-  }
+  let read = |i: usize| {
+    let (q, last) = (pts[i], pts[pts.len() - 1]);
+    let (v, unit) = if o.stride { (group(q.stride.0), "generations a stride") } else { (count_words(q.rate), "generations a second") };
+    let r = Reading::of(format!("{v} {unit}"), format!("{} ago, held by {}", secs(now - q.at), engine_name(q.holder)));
+    if val(last) > 0.0 && i + 1 < pts.len() { r.against(format!("{:.2}× what it is now", val(q) / val(last))) } else { r }
+  };
+  pen.series(p.frame(), &line, &read, |ink| {
+    ink.polyline(line.clone(), 1.1, rgba(Ink::holo2()), lit);
+    if let Some(&l) = line.last() {
+      ink.shape(Shape::circle_stroke(l, 3.5, Stroke::new(1.5, Color32::WHITE)), rgba(Ink::hot()), lit);
+      ink.spark(l.x, l.y);
+    }
+  });
   // the races: a stem under the band a race held, the hot one taller where the state changed
   // hands, with who took it (the newest first, a name where it leaves room for it)
   if o.races {
@@ -199,24 +277,18 @@ fn picture(pen: &mut Pen, s: &SesData, x: f32, y: f32, w: f32, h: f32, o: Pic) {
         continue;
       }
       let rx = tx(r.at).round() + 0.5;
-      match r.taken() {
-        Some(to) => {
-          plot::vline(pen, rx, by + 9.0, by + 25.0, None, rgba(Ink::hot()), false);
-          if o.band {
-            let words = format!("{} takes the state", engine_name(to));
-            let ww = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &words);
-            let end = rx > p.right() - 150.0;
-            let (a, b) = if end { (rx - 5.0 - ww, rx - 5.0) } else { (rx + 5.0, rx + 5.0 + ww) };
-            if !taken.iter().any(|&(l, r)| a < r + 8.0 && b > l - 8.0) {
-              plot::text(pen, &words, if end { rx - 5.0 } else { rx + 5.0 }, by + 24.0, if end { Anchor::End } else { Anchor::Start }, Ink::hot());
-              taken.push((a, b));
-            }
-          }
-        }
-        None => {
-          let mut c = rgba(Ink::chrome());
-          c[3] *= 0.7;
-          plot::vline(pen, rx, by + 9.0, by + 15.0, None, c, false);
+      let mut kept = rgba(Ink::chrome());
+      kept[3] *= 0.7;
+      let (foot, c) = if r.taken().is_some() { (by + 25.0, rgba(Ink::hot())) } else { (by + 15.0, kept) };
+      pen.mark(Rect::from_min_max(pos2(rx - 0.5, by + 9.0), pos2(rx + 0.5, foot)), || race_reading(s, r), |ink| ink.vline(rx, by + 9.0, foot, None, c, false));
+      if let Some(to) = r.taken().filter(|_| o.band) {
+        let words = format!("{} the state", engine_does(to, "take"));
+        let ww = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &words);
+        let end = rx > p.right() - 150.0;
+        let (a, b) = if end { (rx - 5.0 - ww, rx - 5.0) } else { (rx + 5.0, rx + 5.0 + ww) };
+        if !taken.iter().any(|&(l, r)| a < r + 8.0 && b > l - 8.0) {
+          plot::text(pen, &words, if end { rx - 5.0 } else { rx + 5.0 }, by + 24.0, if end { Anchor::End } else { Anchor::Start }, Ink::hot());
+          taken.push((a, b));
         }
       }
     }
@@ -249,11 +321,23 @@ fn keys_of(v: &[(Color32, String, Swatch)]) -> Vec<(Color32, &str, Swatch)> {
   v.iter().map(|(c, t, k)| (*c, t.as_str(), *k)).collect()
 }
 
+/// A race: who took the state, or kept it; when, and among whom.
+fn race_reading(s: &SesData, r: &Race) -> Reading {
+  let end = match r.taken() {
+    Some(w) => format!("{} the state", engine_does(w, "take")),
+    None if r.rec.winner.is_some() => format!("{} the state", engine_does(r.rec.king, "keep")),
+    None => "undecided".to_string(),
+  };
+  let among: Vec<&str> = r.rec.contenders.iter().map(|c| engine_name(c.engine)).collect();
+  let v = Reading::of(end, format!("race {}, {} into the session, from generation {}", group(r.rec.seq), secs(s.second(r.at)), group(r.rec.from)));
+  if among.is_empty() { v } else { v.against(format!("among {}; the copy took {}", among.join(", "), time_words(r.rec.copy.as_secs_f64()))) }
+}
+
 /// A caption led by a swatch of eight, six before its words (`sw8`), its foot on their baseline;
 /// lit as `light` says. Its width.
 fn swatched(pen: &mut Pen, c: Color32, words: &str, x: f32, top: f32, light: f32, color: Color32) -> f32 {
   let base = pen.baseline(FaceId::VisCap, top, CAP_LINE);
-  pen.fill(x, base - 8.0, 8.0, 8.0, rgba(c), light);
+  pen.plain(Plain::Beside, |ink| ink.fill(x, base - 8.0, 8.0, 8.0, rgba(c), light));
   14.0 + pen.cap(words, x + 14.0, top, color)
 }
 
@@ -266,24 +350,30 @@ pub fn holder(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
     pen.note("waiting for the session's first status", x, y, b.width());
     return;
   };
-  let who = format!("{} holds the state", engine_name(now.holder));
+  let who = format!("{} the state", engine_does(now.holder, "hold"));
   let hc = engine_colour(now.holder);
   let rate = count_words(now.rate);
   match step {
     0 => {
-      // the reading: the rate, and two lines at its right, the holder's swatch lit at the peak
+      // the reading: the rate, and two lines at its right, the holder's swatch lit at the peak; the
+      // rate in full and the words as drawn where they fit, else as a power of ten, and in short
       let bottom = y + (b.height() - 4.0).max(34.0).min(b.height());
       let bottom = bottom.min(y + 34.0 + (b.height() - 34.0).max(0.0));
-      let nw = pen.width(FaceId::VisRead, &rate, 0.0);
-      pen.num(FaceId::VisRead, &rate, x, bottom - 34.0, 34.0, rgba(Ink::ink()), 1.0);
+      let width = |pen: &Pen, t: &str| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t);
+      let power = if now.rate >= 1e6 { power_words(now.rate) } else { rate.clone() };
+      let (long, short) = (("generations a second", who.as_str()), ("gens/s", engine_name(now.holder)));
+      let forms = [(&rate, long), (&power, long), (&rate, short), (&power, short)];
+      let fits = |pen: &Pen, (n, (a, b2)): (&String, (&str, &str))| pen.width(FaceId::VisRead, n, 0.0) + 10.0 + width(pen, a).max(14.0 + width(pen, b2)) <= b.width();
+      let (rate, (per, who)) = forms.into_iter().find(|&f| fits(pen, f)).unwrap_or(forms[3]);
+      let nw = pen.big(rate, &format!("{per}\n{who}"), x, bottom - 34.0);
       let wx = x + nw + 10.0;
       let lh = 12.5;
       let t0 = bottom - 3.0 - 2.0 * lh;
-      pen.line(FaceId::VisCap, FaceId::VisCapNum, "generations a second", wx, t0, lh, rgba(Ink::ink2()), 1.0);
+      pen.line(FaceId::VisCap, FaceId::VisCapNum, per, wx, t0, lh, rgba(Ink::ink2()), 1.0);
       let base = pen.baseline(FaceId::VisCap, t0 + lh, lh);
-      let peak = pen.light.factor(1.0, false, 0.0);
-      pen.fill(wx, base - 8.0, 8.0, 8.0, rgba(hc), peak);
-      pen.line(FaceId::VisCap, FaceId::VisCapNum, &who, wx + 14.0, t0 + lh, lh, rgba(Ink::ink2()), 1.0);
+      let peak = pen.light.at(1.0);
+      pen.plain(Plain::Beside, |ink| ink.fill(wx, base - 8.0, 8.0, 8.0, rgba(hc), peak));
+      pen.line(FaceId::VisCap, FaceId::VisCapNum, who, wx + 14.0, t0 + lh, lh, rgba(Ink::ink2()), 1.0);
     }
     1 => {
       let ph = (b.height() - 26.0).max(80.0);
@@ -299,7 +389,7 @@ pub fn holder(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       picture(pen, s, x, y, b.width(), ph, Pic { span: 60.0, fine: true, races: true, band: true, stride: false });
       let cy = y + ph + 10.0;
       let words = format!("{who} · {rate} generations a second · {} races held", group(now.held));
-      let ks = legend(s, true);
+      let ks = legend(s, pen.on(&vis_set::RACE_TICKS));
       let ks = keys_of(&ks);
       let kw = pen.keys_width(&ks);
       // (the words give way to the keys: cut at their last whole part where both do not fit)
@@ -338,7 +428,7 @@ fn eng_td(k: EngineKind) -> Td {
 /// `undecided` where the race was cut short.
 fn won_td(r: &Race) -> Td {
   match r.rec.winner {
-    Some(w) if w == r.rec.king => Td::swatch(format!("{} · keeps it", engine_name(w)), engine_colour(w)),
+    Some(w) if w == r.rec.king => Td::swatch(format!("{} · {} it", engine_name(w), if engine_name(w).ends_with('s') { "keep" } else { "keeps" }), engine_colour(w)),
     Some(w) => Td::swatch(engine_name(w), engine_colour(w)),
     None => Td::dim("undecided"),
   }
@@ -381,7 +471,7 @@ fn holder_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
   // the middle: the keys and what the pictures are; the band and the rate; the stride
   pen.part(super::Part::Middle);
   let (mx, mw) = (parts.mid.min.x, parts.mid.width().floor());
-  let ks = legend(s, true);
+  let ks = legend(s, pen.on(&vis_set::RACE_TICKS));
   let ks = keys_of(&ks);
   pen.keys(&ks, mx, y);
   let note = "the whole session: the band, the rate under it, and the stride the holder runs";
@@ -399,11 +489,12 @@ fn holder_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
   let (rx, rw) = (parts.right.min.x, parts.right.width());
   let mut ry = y + pen.terms(&[HOLDER, RACE, STRIDE, RATE], rx, y, rw) + 18.0;
   ry += pen.h("The races so far, the newest first", rx, ry, rw) + 8.0;
-  let list = race_rows(s, 16);
+  // (as many as leave the room for where the data are read from)
+  let foot = if pen.on(&vis_set::TERMS) { 18.0 + super::H + 8.0 + pen.wrap(FaceId::VisBody, FaceId::VisBodyNum, crate::app::vis_race::HOLDER_READ, rw).len() as f32 * super::DD_LINE } else { 0.0 };
+  let list = race_rows(s, super::table_rows(ry, b.max.y, foot).min(16));
   if list.is_empty() {
     ry += pen.note("none held yet: the first comes a second after the run begins", rx, ry, rw);
   } else {
-    let on = list.iter().position(|r| r.taken().is_some());
     let rows: Vec<Vec<Td>> = list
       .iter()
       .map(|r| {
@@ -413,34 +504,31 @@ fn holder_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
         vec![Td::num(secs(s.second(r.at))), Td::new(engine_name(r.rec.king)), won, rate_td(before), rate_td(after)]
       })
       .collect();
-    let _ = on;
-    ry += table_on_taken(pen, &["at", "held by", "won by", "rate before", "after"], &rows, &list, rx, ry, rw);
+    ry += table_on_taken(pen, s, &["at", "held by", "won by", "rate before", "after"], &rows, &list, rx, ry, rw);
   }
   ry += 18.0;
-  ry += pen.h("Read from", rx, ry, rw) + 8.0;
-  pen.para(
-    crate::app::vis_race::HOLDER_READ,
-    rx,
-    ry,
-    rw,
-  );
+  pen.read_from(crate::app::vis_race::HOLDER_READ, rx, ry, rw);
 }
 
 /// A table whose rows are races, the rows where the state changed hands marked (`on` in the
 /// drawings' tables): its height.
-fn table_on_taken(pen: &mut Pen, head: &[&str], rows: &[Vec<Td>], races: &[&Race], x: f32, top: f32, w: f32) -> f32 {
-  // (the pen marks one row: the others are marked under it, as its own mark is drawn)
-  let marked: Vec<usize> = races.iter().enumerate().filter(|(_, r)| r.taken().is_some()).map(|(i, _)| i).collect();
-  let h = pen.table_on(head, rows, marked.first().copied(), x, top, w);
-  if marked.len() > 1 {
-    let mut c = rgba(Ink::chrome());
-    c[3] *= crate::compose::theme::strength("--k-s3");
-    let row = super::TD_LINE + 4.0;
-    for &i in &marked[1..] {
-      pen.fill(x, top + CAP_LINE + 5.0 + i as f32 * row, w, row, c, 1.0);
-    }
-  }
-  h
+#[allow(clippy::too_many_arguments, reason = "a table, whose races, and where it stands")]
+fn table_on_taken(pen: &mut Pen, s: &SesData, head: &[&str], rows: &[Vec<Td>], races: &[&Race], x: f32, top: f32, w: f32) -> f32 {
+  let taken: Vec<usize> = races.iter().enumerate().filter(|(_, r)| r.taken().is_some()).map(|(i, _)| i).collect();
+  pen.table(head, rows, &taken, (x, top, w), &|_| None, &|i| race_reading(s, races[i]))
+}
+
+/// The ticks of a line of time `most` seconds long, about nine, as far apart as a clock and a calendar
+/// have them: how many seconds each is at, and its words.
+fn time_ticks(most: f64) -> Vec<(f64, String)> {
+  const MINUTE: f64 = 60.0;
+  const HOUR: f64 = 3600.0;
+  const DAY: f64 = 86_400.0;
+  let of = [(1.0, "s", &[1.0, 2.0, 5.0, 10.0, 20.0, 30.0][..]), (MINUTE, "min", &[1.0, 2.0, 5.0, 10.0, 15.0, 30.0]), (HOUR, "h", &[1.0, 2.0, 3.0, 6.0, 12.0]), (DAY, "d", &[1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0])];
+  let raw = most / 9.0;
+  let (unit, name, st) = of.iter().flat_map(|(u, n, m)| m.iter().map(move |m| (*u, *n, u * m))).find(|q| q.2 >= raw).unwrap_or((DAY, "d", 10f64.powf((raw / DAY).log10().ceil()) * DAY));
+  let k = (most / st - 1e-9).ceil().max(1.0) as usize;
+  (0..=k).map(|i| i as f64 * st).map(|t| (t, format!("{} {name}", group((t / unit).round() as u64)))).collect()
 }
 
 /// The session along time (`line` in Races' drawing): 44 high, a tick every so many seconds with
@@ -448,69 +536,68 @@ fn table_on_taken(pen: &mut Pen, head: &[&str], rows: &[Vec<Td>], races: &[&Race
 /// now; a spark on the newest race's tick (before the first, at the foot of the line of now).
 fn session_line(pen: &mut Pen, s: &SesData, x: f32, y: f32, w: f32) {
   let into = s.into();
-  // the line's length: the session so far, to a whole number of steps of 1, 2, 5 or 10 times a
-  // power of ten seconds, about nine of them (the drawing's 90 s by 10)
-  let (len, ticks) = {
-    let most = into.max(10.0);
-    let raw = most / 9.0;
-    let p = 10f64.powf(raw.log10().floor());
-    let st = [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * p).find(|&v| v >= raw).unwrap_or(10.0 * p);
-    let k = (most / st - 1e-9).ceil().max(1.0) as usize;
-    (k as f64 * st, (0..=k).map(|i| i as f64 * st).collect::<Vec<_>>())
-  };
+  // the line's length: the session so far, to a whole number of steps (the drawing's 90 s by 10)
+  let ticks = time_ticks(into.max(10.0));
+  let len = ticks.last().map_or(10.0, |t| t.0);
   let (x0, x1) = (x + 4.0, x + w - 4.0);
   let at = |t: f64| x0 + (x1 - x0) * (t / len).clamp(0.0, 1.0) as f32;
   let mut tick = rgba(Ink::chrome());
   tick[3] *= 0.8;
-  plot::hline(pen, x0, x1, y + 22.5, None, tick, false);
-  let last_t = ticks.last().copied().unwrap_or(len);
-  for &t in &ticks {
-    let tx = at(t).round() + 0.5;
-    plot::vline(pen, tx, y + 22.0, y + 27.0, None, tick, false);
-    let anchor = if t == 0.0 {
+  pen.plain(Plain::Axis, |ink| ink.hline(x0, x1, y + 22.5, None, tick, false));
+  let mut words = Vec::new();
+  for (t, said) in &ticks {
+    let tx = at(*t).round() + 0.5;
+    pen.plain(Plain::Axis, |ink| ink.vline(tx, y + 22.0, y + 27.0, None, tick, false));
+    let anchor = if *t == 0.0 {
       Anchor::Start
-    } else if t == last_t {
+    } else if *t == len {
       Anchor::End
     } else {
       Anchor::Middle
     };
-    plot::text(pen, &format!("{} s", group(t.round() as u64)), at(t), y + 40.0, anchor, Ink::ink3());
+    words.push((said.as_str(), at(*t), anchor));
   }
-  let mut stem = rgba(Ink::chrome());
-  stem[3] *= 1.0;
-  let lit = pen.light.factor(0.5, false, 0.0);
+  plot::texts(pen, &words, y + 40.0, Ink::ink3());
+  let stem = rgba(Ink::chrome());
+  let lit = pen.light.at(0.5);
   let mut newest: Option<(f32, f32)> = None;
-  let (mut shapes, mut styles): (Vec<Shape>, Vec<Style>) = (Vec::new(), Vec::new());
   for r in s.log.held() {
     if r.at > s.now + 1e-9 {
       break;
     }
     let rx = at(s.second(r.at)).round() + 0.5;
-    if r.taken().is_some() {
-      shapes.push(Shape::line_segment([pos2(rx, y + 4.0), pos2(rx, y + 22.0)], Stroke::new(1.5, Color32::WHITE)));
-      styles.push((rgba(Ink::hot()), lit));
-      newest = Some((rx, y + 4.0));
-    } else {
-      plot::vline(pen, rx, y + 10.0, y + 22.0, None, stem, false);
-      newest = Some((rx, y + 10.0));
-    }
+    let taken = r.taken().is_some();
+    let head = y + if taken { 4.0 } else { 10.0 };
+    pen.mark(Rect::from_min_max(pos2(rx - 0.75, head), pos2(rx + 0.75, y + 22.0)), || race_reading(s, r), |ink| {
+      if taken {
+        ink.shape(Shape::line_segment([pos2(rx, head), pos2(rx, y + 22.0)], Stroke::new(1.5, Color32::WHITE)), rgba(Ink::hot()), lit);
+      } else {
+        ink.vline(rx, head, y + 22.0, None, stem, false);
+      }
+    });
+    newest = Some((rx, head));
   }
   // the line of now (`.k-lead`: the hot colour, one wide, lit)
   let nx = at(into);
-  shapes.push(Shape::line_segment([pos2(nx, y + 2.0), pos2(nx, y + 26.0)], Stroke::new(1.0, Color32::WHITE)));
-  styles.push((rgba(Ink::hot()), lit));
-  let key = format!("races line {x:.0},{y:.0},{w:.0} {} {:.1} {len}", s.log.last_seq, into);
-  pen.shapes(&key, shapes, styles);
-  match newest {
-    Some((sx, sy)) => pen.spark(sx, sy),
-    None => pen.spark(nx, y + 22.5),
-  }
+  let read = || {
+    let v = Reading::of(secs(into), "into the session: now");
+    match s.log.held().next_back() {
+      Some(r) => v.against(format!("{} since the last race", secs(s.now - r.at))),
+      None => v.against("no race held yet"),
+    }
+  };
+  pen.mark(Rect::from_min_max(pos2(nx - 0.5, y + 2.0), pos2(nx + 0.5, y + 26.0)), read, |ink| {
+    ink.shape(Shape::line_segment([pos2(nx, y + 2.0), pos2(nx, y + 26.0)], Stroke::new(1.0, Color32::WHITE)), rgba(Ink::hot()), lit);
+  });
+  let (sx, sy) = newest.unwrap_or((nx, y + 22.5));
+  pen.plain(Plain::Over, |ink| ink.spark(sx, sy));
 }
 
 /// A race's contenders side by side (`contend` in Races' drawing): a row each, its swatch and name
-/// in 92, a bar in the rest but 250 of how far it had come when the first finished (its rate
-/// against the best's), and its words after it: `first, in …` for the fastest, else the
-/// generations it made and how many times the first's time it took. Its height.
+/// in 92, a bar of how far it had come when the first finished (its rate against the best's), and its
+/// words after it: `first, in …` for the fastest, else the generations it made and how many times the
+/// first's time it took. The bars have what the longest of the words leaves (as drawn, all but 250);
+/// where that is too little for a bar, the words say less. Its height.
 fn contenders(pen: &mut Pen, r: &Race, x: f32, y: f32, w: f32) -> f32 {
   let cs = &r.rec.contenders;
   if cs.is_empty() {
@@ -525,7 +612,24 @@ fn contenders(pen: &mut Pen, r: &Race, x: f32, y: f32, w: f32) -> f32 {
     }
   };
   let best = cs.iter().map(rate).fold(0.0, f64::max);
-  let bw = (w - 250.0).max(40.0);
+  let first = |c: &ghl::Contender| best > 0.0 && rate(c) / best >= 1.0 - 1e-9;
+  let said = |form: u32, c: &ghl::Contender| {
+    let ran = time_words(c.ran.as_secs_f64());
+    let times = |of: &str| format!("{:.1}×{of}", best / rate(c));
+    match (first(c), rate(c) > 0.0, form) {
+      (true, _, 0 | 1) => format!("first, in {ran}"),
+      (true, ..) => "first".to_string(),
+      (_, false, 0) => format!("no generation in {ran}"),
+      (_, false, _) => "none".to_string(),
+      (.., 0) => format!("{} generations · {}", group(c.generations), times(" the time")),
+      (.., 1) => times(" the time"),
+      _ => times(""),
+    }
+  };
+  let wide = |pen: &Pen, form: u32| cs.iter().map(|c| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &said(form, c))).fold(0.0, f32::max);
+  let left = |words: f32| w - 92.0 - 10.0 - 10.0 - words;
+  let form = (0..3).find(|&f| left(wide(pen, f)) >= 60.0).unwrap_or(2);
+  let bw = left(wide(pen, form).max(if form == 0 { 138.0 } else { 0.0 })).max(40.0).floor();
   let mut track = rgba(Ink::chrome());
   track[3] *= 0.22;
   let mut yy = y;
@@ -535,21 +639,19 @@ fn contenders(pen: &mut Pen, r: &Race, x: f32, y: f32, w: f32) -> f32 {
     }
     let col = engine_colour(c.engine);
     let base = pen.baseline(FaceId::VisCap, yy, CAP_LINE);
-    pen.fill(x, base - 8.0, 8.0, 8.0, rgba(col), 1.0);
+    pen.plain(Plain::Beside, |ink| ink.fill(x, base - 8.0, 8.0, 8.0, rgba(col), 1.0));
     pen.cap(engine_name(c.engine), x + 14.0, yy, Ink::ink2());
     let bx = x + 92.0 + 10.0;
-    pen.fill(bx, yy + 2.0, bw, 8.0, track, 1.0);
+    pen.plain(Plain::Ground, |ink| ink.fill(bx, yy + 2.0, bw, 8.0, track, 1.0));
     let far = if best > 0.0 { rate(c) / best } else { 0.0 };
-    pen.fill(bx, yy + 2.0, (bw * far as f32).round().max(2.0), 8.0, rgba(col), 1.0);
-    let first = best > 0.0 && far >= 1.0 - 1e-9;
-    let words = if first {
-      format!("first, in {}", time_words(c.ran.as_secs_f64()))
-    } else if c.generations == 0 {
-      format!("no generation in {}", time_words(c.ran.as_secs_f64()))
-    } else {
-      format!("{} generations · {:.1}× the time", group(c.generations), best / rate(c))
+    let read = || {
+      let v = Reading::of(format!("{} generations", group(c.generations)), format!("{} in {}", engine_name(c.engine), time_words(c.ran.as_secs_f64())));
+      let first = cs.iter().max_by(|a, b| rate(a).total_cmp(&rate(b))).map_or("", |f| engine_name(f.engine));
+      if far >= 1.0 - 1e-9 { v.against("the first to finish") } else { v.against(format!("{:.1} % of the pace of {first}, the first to finish", 100.0 * far)) }
     };
-    pen.cap(&words, bx + bw + 10.0, yy, if first { Ink::ink() } else { Ink::ink2() });
+    let fw = (bw * far as f32).round().max(2.0);
+    pen.mark_in(Rect::from_min_size(pos2(bx, yy), egui::vec2(bw, CAP_LINE)), Rect::from_min_size(pos2(bx, yy + 2.0), egui::vec2(fw, 8.0)), read, |ink| ink.fill(bx, yy + 2.0, fw, 8.0, rgba(col), 1.0));
+    pen.cap(&said(form, c), bx + bw + 10.0, yy, if first(c) { Ink::ink() } else { Ink::ink2() });
     yy += CAP_LINE;
   }
   yy - y
@@ -585,12 +687,15 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let changed = match now.changed {
     0 => "the state never changed hands".to_string(),
     1 => "the state changed hands once".to_string(),
-    n => format!("the state changed hands {n}×"),
+    n => format!("the state changed hands {}×", group(n)),
   };
   match step {
     0 => {
       let bottom = y + 34.0;
-      pen.read(&group(now.held), &format!("races held\n{changed}"), x, bottom, f32::INFINITY);
+      let number = group(now.held);
+      let words = [format!("races held\n{changed}"), format!("races held\nchanged hands {}×", group(now.changed)), "races held".to_string()];
+      let t = words.iter().find(|t| pen.fits_beside(&number, t, b.width())).unwrap_or(&words[2]);
+      pen.read(&number, t, x, bottom, f32::INFINITY);
     }
     1 => {
       pen.cap(&format!("{} races held in {} · a tick a race", group(now.held), secs(s.into())), x, y, Ink::ink2());
@@ -602,7 +707,7 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         return;
       }
       let rows: Vec<Vec<Td>> = list.iter().map(|r| vec![Td::num(secs(s.second(r.at))), eng_td(r.rec.king), won_td(r)]).collect();
-      table_on_taken(pen, &["at", "held by", "won by"], &rows, &list, x, ty, b.width());
+      table_on_taken(pen, s, &["at", "held by", "won by"], &rows, &list, x, ty, b.width());
     }
     2 => {
       pen.cap(&format!("{} races held in {} · a tick a race, the tall one where the state changed hands", group(now.held), secs(s.into())), x, y, Ink::ink2());
@@ -619,7 +724,7 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
           let (before, after) = s.rates_about(r);
           vec![
             Td::num(secs(s.second(r.at))),
-            Td::num(group(r.rec.from)),
+            Td::place(group(r.rec.from)),
             Td::num(stride_before(s, r).map_or("–".into(), group)),
             eng_td(r.rec.king),
             won_td(r),
@@ -628,8 +733,8 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
           ]
         })
         .collect();
-      ty += table_on_taken(pen, &["at", "generation", "stride then", "held by", "won by", "rate before", "after"], &rows, &list, x, ty, b.width()) + 10.0;
-      if let Some(r) = list.first() {
+      ty += table_on_taken(pen, s, &["at", "generation", "stride then", "held by", "won by", "rate before", "after"], &rows, &list, x, ty, b.width()) + 10.0;
+      if let Some(r) = list.first().filter(|_| pen.on(&vis_set::CONTENDERS)) {
         ty += pen.h("The last race: its contenders side by side", x, ty, b.width()) + 8.0;
         ty += pen.note(&race_words(s, r), x, ty, b.width()) + 6.0;
         contenders(pen, r, x, ty, b.width());
@@ -643,7 +748,7 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
 /// time, every race as a row and the last races' contenders beside them; at the right the terms and
 /// where the data are read from.
 fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
-  let parts = pen.wide(b, 300.0, 340.0, 36.0);
+  let parts = pen.wide_terms(b, 300.0, 340.0, 36.0);
   let (x, y) = (b.min.x, b.min.y);
   let lw = parts.left.width();
   pen.part(super::Part::Left);
@@ -674,8 +779,9 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
   session_line(pen, s, mx, y + CAP_LINE + 10.0, mw);
   let ty = y + CAP_LINE + 10.0 + 44.0 + 18.0;
   // the table at the left, the contenders in 760 at the right, 36 apart
-  let cw = 760f32.min((mw - 36.0) * 0.45).floor();
-  let tw = mw - 36.0 - cw;
+  let contend = pen.on(&vis_set::CONTENDERS);
+  let cw = if contend { 760f32.min((mw - 36.0) * 0.45).floor() } else { 0.0 };
+  let tw = if contend { mw - 36.0 - cw } else { mw };
   let room = ((b.max.y - ty - H_BLOCK) / (super::TD_LINE + 4.0)).floor().max(1.0) as usize;
   let list = race_rows(s, room.min(26));
   let hy = ty + pen.h("The races, the newest first", mx, ty, tw) + 8.0;
@@ -689,7 +795,7 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
         vec![
           Td::num(group(r.rec.seq)),
           Td::num(secs(s.second(r.at))),
-          Td::num(group(r.rec.from)),
+          Td::place(group(r.rec.from)),
           Td::num(stride_before(s, r).map_or("–".into(), group)),
           eng_td(r.rec.king),
           Td::num(time_words(r.rec.copy.as_secs_f64())),
@@ -699,28 +805,37 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
         ]
       })
       .collect();
-    table_on_taken(pen, &["race", "at", "generation", "stride then", "held by", "copy", "won by", "rate before", "after"], &rows, &list, mx, hy, tw);
-  }
-  let cx = mx + tw + 36.0;
-  let mut cy = ty + pen.h("The last races: their contenders side by side", cx, ty, cw) + 8.0;
-  for r in race_rows(s, 6) {
-    if cy + CAP_LINE * 2.0 + 16.0 > b.max.y {
-      break;
+    // (in a window too narrow for all of them, the columns that say least of a race are left out)
+    let mut head = vec!["race", "at", "generation", "stride then", "held by", "copy", "won by", "rate before", "after"];
+    let mut rows = rows;
+    for out in ["copy", "stride then", "generation", "race", "after", "rate before"] {
+      if pen.table_width(&head, &rows) <= tw {
+        break;
+      }
+      let k = head.iter().position(|h| *h == out).expect("a column of it");
+      head.remove(k);
+      rows.iter_mut().for_each(|r| {
+        r.remove(k);
+      });
     }
-    cy += 10.0;
-    cy += pen.note(&race_words(s, r), cx, cy, cw) + 6.0;
-    cy += contenders(pen, r, cx, cy, cw);
+    table_on_taken(pen, s, &head, &rows, &list, mx, hy, tw);
+  }
+  if contend {
+    let cx = mx + tw + 36.0;
+    let mut cy = ty + pen.h("The last races: their contenders side by side", cx, ty, cw) + 8.0;
+    for r in race_rows(s, 6) {
+      if cy + CAP_LINE * 2.0 + 16.0 > b.max.y {
+        break;
+      }
+      cy += 10.0;
+      cy += pen.note(&race_words(s, r), cx, cy, cw) + 6.0;
+      cy += contenders(pen, r, cx, cy, cw);
+    }
   }
   pen.part(super::Part::Right);
   let (rx, rw) = (parts.right.min.x, parts.right.width());
-  let mut ry = y + pen.terms(&[RACE, HOLDER, STRIDE, COPY], rx, y, rw) + 18.0;
-  ry += pen.h("Read from", rx, ry, rw) + 8.0;
-  pen.para(
-    crate::app::vis_race::RACES_READ,
-    rx,
-    ry,
-    rw,
-  );
+  let ry = y + pen.terms(&[RACE, HOLDER, STRIDE, COPY], rx, y, rw) + 18.0;
+  pen.read_from(crate::app::vis_race::RACES_READ, rx, ry, rw);
 }
 
 /// A block's head and the gap under it, and the table's heads (`h` 17, 8, a tag's line and 5).
@@ -740,11 +855,29 @@ mod tests {
     assert_eq!(short(160_000.0), "160k");
     assert_eq!(short(2_500_000.0), "2.5M");
     assert_eq!(short(0.0), "0");
+    assert_eq!(short(72_057_594_037_927_936.0), "7.2·10¹⁶");
+    assert_eq!(short(2e21), "2·10²¹");
+    assert_eq!(stride_tick(448.0), "448");
+    assert_eq!(stride_tick(8_388_608.0), "8.39M");
     assert_eq!(time_words(0.000_414), "0.414 ms");
     assert_eq!(time_words(0.0013), "1.3 ms");
     assert_eq!(time_words(0.0056), "5.6 ms");
     assert_eq!(time_words(0.108), "108 ms");
     assert_eq!(time_words(3.35), "3.35 s");
+    assert_eq!([3599.0, 5400.0, 172_799.0, 3_345_880.0, 1e9].map(time_words), ["3599.00 s", "1.5 h", "48.0 h", "38.7 days", "11,574 days"]);
+    assert_eq!([0.04, 43.65, 3599.9, 3600.0, 93_784.0].map(secs), ["0.0 s", "43.7 s", "3599.9 s", "1:00:00", "26:03:04"]);
+    assert_eq!([0, 999_999, 1_234_567, 4_398_046_511_104].map(brief), ["0", "999,999", "1.23M", "4.4T"]);
+    // a line of time: the drawing's 90 s by 10, then by what a clock has, then by days
+    let of = |most: f64| (time_ticks(most).len() - 1, time_ticks(most)[1].1.clone(), time_ticks(most).last().unwrap().1.clone());
+    let want = |n: usize, a: &str, b: &str| (n, a.to_string(), b.to_string());
+    assert_eq!(of(10.0), want(5, "2 s", "10 s"));
+    assert_eq!(of(45.0), want(9, "5 s", "45 s"));
+    assert_eq!(of(90.0), want(9, "10 s", "90 s"));
+    assert_eq!(of(400.0), want(7, "1 min", "7 min"));
+    assert_eq!(of(5000.0), want(9, "10 min", "90 min"));
+    assert_eq!(of(259_200.0), want(6, "12 h", "72 h"));
+    assert_eq!(of(3e6), want(7, "5 d", "35 d"));
+    assert_eq!(of(1e10), want(2, "100,000 d", "200,000 d"));
     assert_eq!(count_words(133_000.4), "133,000");
     assert_eq!(count_words(2.0e21), "2.0 × 10²¹");
     assert_eq!(count_words(9.97e17), "1.0 × 10¹⁸");
