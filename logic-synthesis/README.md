@@ -248,7 +248,8 @@ every transition of the rule. The figure is an estimate; step 1 of Section 7 mea
 **Aim.** The project aims at serial logic: period 1, a bit a generation on every wire, which is
 the period of the circuits of the reference. Its synthesised circuits are to be faster than those
 made by hand. Under the pulse convention a wire carries no more than a bit a generation, so at
-period 1 faster means less latency (Section 4.2).
+period 1 faster means less latency (Section 4.2). And they are pipelined from the start, under
+the principle that no cell should sit idle (Section 3.3).
 
 Sections 3 to 5 take the conjectures in turn, and Section 6 collects the result.
 
@@ -280,7 +281,9 @@ source counts as the constant 1 and a one-shot as an input at 0. A state has a p
 length exactly if it can be reached from a state on a cycle of the machine. A specification
 whose initial state $`s_0`$ has none is replaced by one that has. It is given a further input
 bit, under which it acts in that slot as if it were in $`s_0`$, and it starts in a state on a
-cycle. A one-shot feeds the bit, with its pulse in slot 0.
+cycle. A one-shot feeds the bit, with its pulse in slot 0. For $`c\ge 1`$ the *$`c`$-fold
+interleaving* of a machine runs $`c`$ copies of it in turn, each from the initial state: copy
+$`i`$, for $`0\le i\lt c`$, on the slots $`i,\,i+c,\,i+2c`$ and so on.
 
 **Proposition 2 (synthesis at the period of a basis).** Let a rule have a basis of period $`T`$.
 
@@ -292,6 +295,10 @@ cycle. A one-shot feeds the bit, with its pulse in slot 0.
   always be laid out so.
 - (b) *Look-ahead.* Every specification whose initial state has a past of every length has a
   netlist to which (a) applies, and so an implementation of period $`T`$.
+- (c) *Interleaving.* For every netlist whose initial state has a past of every length there is
+  a $`c`$ such that (a) applies to the netlist with $`c`$ flip-flops in place of every one, each
+  with its initial value, and with every one-shot pulsing in $`c`$ slots running where it pulsed
+  in one. This is a netlist of the $`c`$-fold interleaving of its machine.
 
 *Proof (outline).* (a) A node $`v`$ has a latency $`g_v`$, which is 0 for a port, a source and a
 one-shot; write $`g_e`$ for the latency of the node that the edge $`e`$ enters. Give every node
@@ -330,7 +337,16 @@ outputs are computed from $`s_j`$ and $`x_j`$. Every cycle leads through this pa
 $`K`$ flip-flops for each time that it does. Lay out this part first, with the wires that lead
 back into it and with room for the wires that bring $`h_j`$, whose number does not depend on
 $`K`$. This fixes $`\lambda(C)`$ for every cycle, and $`K`$ is then chosen as large as (a) asks.
-The flip-flops start with the values of a past of the initial state.&nbsp;∎
+The flip-flops start with the values of a past of the initial state.
+
+(c) With $`c`$ flip-flops in place of every one, what a node shows in slot $`j`$ depends on the
+inputs of the slots $`j,\,j-c,\,j-2c`$ and so on alone, and on these as in the netlist: this is
+the interleaving. A one-shot whose pulse was in slot $`s`$ now pulses in the slots
+$`cs,\,\text{…},\,cs+c-1`$, once for each copy; it is made of a one-shot, fan-outs, gates and edges
+with up to $`c-1`$ flip-flops at 0, and lies on no cycle. A past of the initial state is made of
+pasts of the old one, one for each copy. Fix a layout. Every cycle holds a flip-flop, so
+$`r(C)\ge 1`$ becomes $`c\,r(C)`$, and $`c`$ is chosen as large as the cycles ask: at period 1
+the least $`c`$ is the largest of the ratios $`\lambda(C)/r(C)`$, rounded up.&nbsp;∎
 
 The outline leaves out the routing: that the paths can be laid so that the conditions of
 Corollary 1 hold between them and at the components where they end, and lengthened wherever the
@@ -353,17 +369,21 @@ T \ge \max_{C}\ \frac{\sum_{e\in C}\bigl(\ell_e+g_e\bigr)}{\sum_{e\in C}r_e} :
 the period is bounded below by the maximum cycle ratio of the layout. A netlist without a cycle
 sets no such bound.
 
-A netlist whose loops have fewer flip-flops than they take generations may be helped by a
-shorter layout or by faster tiles. Where it is not, three ways are left. A longer period is one,
-where the rule has a basis for it; it lowers the throughput and is not the aim here. *Unrolling*
-is the second, for a loop that is gone through a bounded number of times: the serial adder of
-the reference adds words of 8 bits with a chain of eight half adders and no loop. *Look-ahead*,
-part (b), is the general one. It keeps the period and pays with cells: its
-tables have $`n\lceil\log_2 n\rceil`$ bits for $`n`$ states. For the carry of a serial adder, a
-machine of two states, the maps $`f_x`$ are the *generate*, *propagate* and *kill* of a carry
-look-ahead adder. Methods of this kind are known for finite-state machines: those of [[LM91]]
-raise the throughput beyond the bound that the loops set, at the expense of latency, and are
-efficient for a moderate number of states.
+A netlist whose loops have fewer flip-flops than they take generations may be helped by a shorter
+layout or by faster tiles. Where it is not, four ways are left. A longer period is one, where the
+rule has a basis for it; it lowers the throughput and is not the aim here. *Unrolling* is the
+second, for a loop that is gone through a bounded number of times: the serial adder of the reference
+adds words of 8 bits with a chain of eight half adders and no loop. *Interleaving*, part (c), adds
+no logic but that of the one-shots: the loop that sets $`c`$ stays as long as it is, up to rounding,
+the others are lengthened, and all are filled with $`c`$ computations in place of one. It serves a
+design that has $`c`$ streams to offer, and is known in circuit design as C-slow retiming, which
+[[WMPW03]] describe as a way to raise the throughput of designs with feedback loops by pipelining
+them finely. *Look-ahead*, part (b), is the general one for a single stream. It keeps the period and
+pays with cells: its tables have $`n\lceil\log_2 n\rceil`$ bits for $`n`$ states. For the carry of a
+serial adder, a machine of two states, the maps $`f_x`$ are the *generate*, *propagate* and *kill*
+of a carry look-ahead adder. Methods of this kind are known for finite-state machines: those of
+[[LM91]] raise the throughput beyond the bound that the loops set, at the expense of latency, and
+are efficient for a moderate number of states.
 
 Timing is thus a system of difference constraints on the potentials, and a layout is a retiming
 [[LS91]] of the netlist with $`T`$ registers in place of every flip-flop: registers are added at
@@ -374,7 +394,52 @@ serial adder of the reference holds a solution found by hand: the wires
 that lead from its upper row of half adders back to its lower row have delays of 47 and 46
 generations.
 
-### 3.3 Constraints
+### 3.3 Pipelining
+
+A circuit is pipelined when registers cut its logic into stages, so that a new input enters
+before the last one has left. In serial logic this is given: every cell is a register and every
+stage is one generation long, whatever the depth of the circuit. What is left to design is how
+full the pipeline is. The principle of this project is that no cell should sit idle. Three kinds
+of idleness are told apart, each with its measure.
+
+- *Idle slots.* A slot of a port is idle if it carries no bit of a word: a gap between two
+  words, a guard bit, a slot in which the circuit is still busy with the last word. The measure
+  is the *duty* of the port, the number of bits of words that it carries divided by the number
+  of generations. The reference tests its serial adder with a word of 8 bits every 12
+  generations, and records that in frames of 11 the carry out of one word runs into the start
+  bit of the next. A period longer than 1 divides the duty of every port: under the pulse
+  convention all generations of a period but one are rest.
+- *Idle loops.* A loop whose tiles and wires need $`\lambda`$ generations, and for which the
+  netlist has $`r\lt\lambda`$ flip-flops, closes only at a longer period, and then holds a bit
+  in $`r`$ of every $`\lambda`$ generations at best. The measure is this share. Interleaving
+  brings it to 1: the loop that sets $`c`$ holds a bit of some copy in every generation of its
+  delay, up to rounding. The other loops are lengthened, which is slack.
+- *Idle cells.* A cell of the frame that stays at the ground does nothing, and a wire cell
+  beyond the distance between the ends of its wire only delays its bit. The measures are the
+  *fill* of a frame, the share of its cells that are off the ground, and the *slack* of a wire,
+  $`d_e-\ell_e`$, which by Lemma 1 is at least 0. Slack on an edge with flip-flops may be the
+  store that the netlist asks for. Fill is raised by a smaller frame and not by more cells: a
+  detour fills cells too, and is slack.
+
+For a placement and paths that are given, the potentials of least total slack solve a linear
+program: the slack is linear in the potentials, and the constraints are those on their differences,
+the conditions at the ports included. It has a solution in integers, and it has the form of retiming
+for the least number of registers, which [[LS91]] show to be solvable in polynomial time, the
+pipelining of combinational circuits at the least cost in registers being a case of it. Placement
+and potentials together are no linear program, and they are the problem of the composer of
+Section 7.
+
+Duty 1, full loops and no slack is the ideal, and it cannot always be had. Two paths that part
+and meet again have to agree in the sum of $`d_e+g_e-r_e\,T`$ over their edges. Where one of them
+is a bare wire and the other leads through a gate, the wire has to make up for the latency of the
+gate in every placement, up to the size of the tiles: the way round is no shorter than the
+straight one. The principle is therefore a cost to be driven down, and three rules that hold
+from the first version of the crate. A contract records the framing of its words and their duty
+beside phase and latency. A layout is priced by slack and fill beside latency. And a loop with
+too few flip-flops is closed by a shorter layout, faster tiles, unrolling, interleaving or
+look-ahead, never by a longer period.
+
+### 3.4 Constraints
 
 **Proposition 3 (bounded constraints).** Fix a rule, a specification $`M`$, a finite region
 $`D_{\max}`$, the cells of the ports, and bounds on the period and on the phases. Whether some
@@ -391,7 +456,7 @@ The proposition is not a method: a region $`D`$ carries $`\lvert Q\rvert^{\lvert
 patterns. It fixes what a set of constraints means. A request that cannot be met has a proof that
 it cannot be met, which is more than a search that gives up.
 
-### 3.4 Scope
+### 3.5 Scope
 
 - *Language.* "Any high-level HDL" is read as any language whose synthesizable synchronous part
   elaborates to gates and flip-flops. The input of this crate is such a netlist. A front end is a
@@ -402,7 +467,7 @@ it cannot be met, which is more than a search that gives up.
   what is missing: a verified serial basis (Section 5.4). Part (b) pays for the period with cells
   and with latency. What is to be shown is an algorithm whose layouts have less latency than the
   circuits made by hand: placement, routing with exact delays, and the choice between unrolling,
-  look-ahead and loops short enough to need neither.
+  interleaving, look-ahead and loops short enough to need none of them.
 - *Nearest work.* [[MC25]] build, in the HOL4 proof assistant, a verified compiler that turns a
   configuration of the Game of Life into a tiling of logic gates, themselves patterns of Life,
   that simulates it. The gates are specified by symbolic simulation of the rule and composed
@@ -460,14 +525,14 @@ throughput, and the latency $`L`$. They trade against one another: in the exact 
 [[WWG18]] (Section 4.3) the constraint that signals arrive together costs area, and dropping it
 costs throughput. An optimisation is therefore stated for one cost under bounds on the others.
 
-For the aim of Section 2 the period is held at 1, and the cost is the latency, then the cells.
-The circuits of the reference set the marks. Its serial adder of 8 bits, a chain of eight half
-adders of latency 16, has a latency of 157 generations in a frame of 37 × 12 cells. The bound
-from below is that of Proposition 5 (a), the distance between the ports. Three things can make a
-synthesised circuit faster than one made by hand: placement and routing that minimise the
-potentials; tiles found by search among all 32 states (Section 4.3); and another structure of
-the circuit, a carry by look-ahead in place of eight stages, say. That any of them does is to be
-shown.
+For the aim of Section 2 the period is held at 1, and the cost is the latency, then the cells, with
+duty, fill and slack (Section 3.3) telling how well the cells are used. The circuits of the
+reference set the marks. Its serial adder of 8 bits, a chain of eight half adders of latency 16, has
+a latency of 157 generations in a frame of 37 × 12 cells. The bound from below is that of
+Proposition 5 (a), the distance between the ports. Three things can make a synthesised circuit
+faster than one made by hand: placement and routing that minimise the potentials; tiles found by
+search among all 32 states (Section 4.3); and another structure of the circuit, a carry by
+look-ahead in place of eight stages, say. That any of them does is to be shown.
 
 ### 4.3 Optimality
 
@@ -646,7 +711,7 @@ its first test.
 
 | | As stated | What holds | Open |
 |---|---|---|---|
-| 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis of some period suffices for every specification at that period, period 1 included, and Turing-completeness is not used. Proposition 3: bounded constraints are decidable. | A verified serial basis of Hutton32b. Layouts with less latency than the circuits made by hand. |
+| 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis of some period suffices for every specification at that period, period 1 included, and Turing-completeness is not used. Loops are closed by look-ahead, or by interleaving without added logic. Proposition 3: bounded constraints are decidable. | A verified serial basis of Hutton32b. Layouts with less latency than the circuits made by hand, and with no idle cells. |
 | 2 | Optimise, prove correct, prove optimal | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives and windows. Lower bounds tighter than Proposition 5. |
 | 3 | Prove Turing-completeness automatically | In one dimension intrinsic universality is undecidable and recursively enumerable. Proposition 6: under a scheme a certificate is checkable, and the rules that have one are enumerable. | The search for a basis from a netlist and a scheme. The store without bound. |
 
@@ -664,16 +729,19 @@ The order below is proposed. Each step gives a result that stands without the la
    of the observation of Section 2, and its complement: the transitions that no hand-made
    circuit uses.
 2. **Contracts.** Give every documented circuit a contract in the sense of Section 1: region,
-   ports, convention, period, latency, and its model as the specification. The result is the
-   data type of this crate, and the tables of the reference in a form that a program reads.
+   ports, convention, period, latency, the framing of its words with their duty, and its model
+   as the specification. The result is the data type of this crate, and the tables of the
+   reference in a form that a program reads, with duty, fill and slack measured for every
+   circuit of the sheet.
 3. **Checker.** Decide Proposition 4 on the netlist of the rule, by evaluation for patterns of
    finite memory and by induction otherwise, and decide the conditions of Corollary 1 for
    patterns that are joined. The result is the reference proved where it is now tested, and the
    certificate of Section 5.2 for Hutton32b.
 4. **Composer.** From a netlist to a layout of the tiles of a serial basis with wires of exact
-   delay, as in Proposition 2, for the least latency. The first target is the serial adder of
-   the reference: built from its Spade model, and then with another structure, against the 157
-   generations of the pattern made by hand.
+   delay, as in Proposition 2, for the least latency and the least slack, its loops closed by
+   unrolling, interleaving or look-ahead. The first target is the serial adder of the
+   reference: built from its Spade model, and then with another structure, against the 157
+   generations of the pattern made by hand and its word every 12 generations.
 5. **Search below the basis.** (S2) for primitives and for windows of the circuits of the sheet,
    with proofs of optimality on small regions.
 6. **Rediscovery.** The stages of Section 5.5 on Hutton32b, from its netlist and a scheme alone,
@@ -684,9 +752,9 @@ The order below is proposed. Each step gives a result that stands without the la
 
 The bibliographic data were checked on 2026-12-24 against the records of arXiv, Crossref and
 DataCite and the pages of the publishers. [[WWG18]] was read in full; [[MC25]], [[Oll09]],
-[[GSW15]], [[SL06]], [[WWS19]] and [[Car20]] in the parts cited; [[LS91]], [[LM91]] and
-[[SBCC04]] in their abstracts; [[Oll03]] and [[Ban71]] in their records and through [[Oll09]];
-the two pages of LifeWiki as they stood on that day.
+[[GSW15]], [[SL06]], [[WWS19]] and [[Car20]] in the parts cited; [[LS91]], [[LM91]], [[SBCC04]] and
+[[WMPW03]] in their abstracts; [[Oll03]] and [[Ban71]] in their records and through [[Oll09]]; the
+two pages of LifeWiki as they stood on that day.
 
 - [[Ban71]] E. R. Banks. *Information Processing and Transmission in Cellular Automata.* PhD
   thesis, Massachusetts Institute of Technology, January 1971. Project MAC report MAC TR-81.
@@ -711,6 +779,9 @@ the two pages of LifeWiki as they stood on that day.
 - [[SL06]] A. Solar-Lezama, L. Tancau, R. Bodík, S. Seshia, V. Saraswat. Combinatorial sketching
   for finite programs. *ASPLOS XII*, ACM, pp. 404-415, 2006.
 - [[Snark]] LifeWiki. *Snark.*
+- [[WMPW03]] N. Weaver, Y. Markovskiy, Y. Patel, J. Wawrzynek. Post-placement C-slow retiming
+  for the Xilinx Virtex FPGA. *ACM/SIGDA International Symposium on Field Programmable Gate
+  Arrays (FPGA)*, pp. 185-194, 2003.
 - [[WWG18]] M. Walter, R. Wille, D. Große, F. Sill Torres, R. Drechsler. An Exact Method for
   Design Exploration of Quantum-dot Cellular Automata. *Design, Automation and Test in Europe
   (DATE)*, 2018.
@@ -729,5 +800,6 @@ the two pages of LifeWiki as they stood on that day.
 [SBCC04]: https://doi.org/10.1007/978-3-540-24854-5_16
 [SL06]: https://doi.org/10.1145/1168857.1168907
 [Snark]: https://conwaylife.njohnston.ca/wiki/Snark
+[WMPW03]: https://doi.org/10.1145/611817.611845
 [WWG18]: https://doi.org/10.23919/DATE.2018.8342060
 [WWS19]: https://arxiv.org/abs/1905.02477
