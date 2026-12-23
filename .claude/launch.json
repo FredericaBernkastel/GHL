@@ -30,6 +30,21 @@
       ],
       "port": 47822,
       "autoPort": false
+    },
+    {
+      "name": "ui-concept",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "47823",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "research/out/ui/concept"
+      ],
+      "port": 47823,
+      "autoPort": false
     }
   ]
 }
