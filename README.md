@@ -24,7 +24,7 @@ needs Python 3 and, for the comparisons, Golly 5.1's `bgolly`.
 ```sh
 git clone --recurse-submodules https://github.com/FredericaBernkastel/GHL
 cd GHL
-cargo build --release      # ca-rule, ruletable2netlist, ghl
+cargo build --release      # ca-rule, ruletable2netlist, logic-synthesis, ghl
 cargo test --release
 ```
 
@@ -45,6 +45,7 @@ cd ui && cargo run --release
 
 - [`ca-rule/`](ca-rule) | ⚙️ Rule formats shared by the crates: neighbourhoods, rule tables, netlists.
 - [`ruletable2netlist/`](ruletable2netlist) | ⚙️ Compiler from a Golly rule table to a verified, optimised gate network (netlist, WGSL, Rust).
+- [`logic-synthesis/`](logic-synthesis) | ⚙️ Logic synthesis in cellular automata: from a circuit to a pattern of cells. A stub, planned.
 - [`research/`](research) | 🔬🧬 Measurement harness, figures, logs, [patterns](research/patterns/README.md) and [rules](research/rules/README.md), [paper's source](research/paper2/README.md)
 - [`paper.md`](paper.md) | 📑 The paper itself.
 - [`ghl/`](ghl) | ⚙️ Reference implementation: engines, race, host and GPU (wgpu) back ends.
@@ -67,9 +68,10 @@ Patterns and rules come from three git submodules, each pinned to a commit:
 
 ## License
 
-GHL is dual-licensed. `ca-rule` and `ruletable2netlist` are under the [MIT license](ca-rule/LICENSE),
-the other crates and code under the [GNU AGPL-3.0](LICENSE); work by other authors keeps its own
-license. To use the AGPL parts in closed-source software, see [commercial licensing](COMMERCIAL.md).
+GHL is dual-licensed. `ca-rule`, `ruletable2netlist` and `logic-synthesis` are under the
+[MIT license](ca-rule/LICENSE), the other crates and code under the [GNU AGPL-3.0](LICENSE); work by
+other authors keeps its own license. To use the AGPL parts in closed-source software, see
+[commercial licensing](COMMERCIAL.md).
 
 The paper ([`paper.md`](paper.md), its source [`paper_src.md`](research/paper2/paper_src.md) and its
 figures in [`research/figures`](research/figures)) is under [CC BY 4.0](research/paper2/LICENSE); the
