@@ -148,9 +148,6 @@ fn keys(pen: &Pen) -> Vec<(Color32, &'static str, Swatch)> {
 pub fn gate(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<ViewData>() else { return };
   let (x, y) = (b.min.x, b.min.y);
-  if let Some(why) = &d.why {
-    return no_view_network(pen, b, d, why);
-  }
   let before = got.before.as_ref().and_then(|b| b.downcast_ref::<ViewData>());
   let since = pen.now - got.at;
   let text = d.gate_text();
@@ -300,20 +297,6 @@ fn gate_max(pen: &mut Pen, b: Rect, d: &ViewData, before: Option<&ViewData>, got
   pen.terms(&super::rule::terms_of(&own), rx, y, rw);
 }
 
-/// A visual of the network in view drawn for a rule without one: why, at the top, and the cells in
-/// view under it, as large as the rest of the body lets them be (whole pixels a cell, or averaged
-/// smaller; [`Pen::reason_places`]).
-fn no_view_network(pen: &mut Pen, b: Rect, d: &ViewData, why: &str) {
-  let (at, b) = pen.reason_places(b);
-  let said = pen.note(why, at.min.x, at.min.y, at.width()) + 10.0;
-  let head = if at == b { said } else { 0.0 };
-  if d.w == 0 || d.h == 0 || d.cells.len() < d.w * d.h {
-    return;
-  }
-  let room = Rect::from_min_max(egui::pos2(b.min.x, b.min.y + head), b.max);
-  pen.map_cells_folded(&d.cells, d.w, d.h, (d.x, d.y), room);
-}
-
 /// The bands of a wire's share (`LIT` of `visrule.share`).
 fn share_lit(d: &ViewData) -> [&'static str; 5] {
   ["never one", if d.every { "up to 1 % of the neighbourhoods" } else { "up to 1 % of the cells" }, "to 10 %", "to 50 %", "more"]
@@ -364,9 +347,6 @@ fn band_reading(d: &ViewData, hist: &[f64; 5], k: usize) -> Reading {
 pub fn share(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<ViewData>() else { return };
   let (x, y) = (b.min.x, b.min.y);
-  if let Some(why) = &d.why {
-    return no_view_network(pen, b, d, why);
-  }
   let Some(n) = d.net.clone() else { return };
   let cells = (d.w * d.h) as u64;
   let ns = n.names.len();

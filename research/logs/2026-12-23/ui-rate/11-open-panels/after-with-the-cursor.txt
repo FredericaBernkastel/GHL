@@ -1,0 +1,5 @@
+   134.6k   +0.0 % ( +0.0 % by rounds)   0.00 % of the session's thread  [143.0, 134.0, 133.0, 134.0, 136.0, 133.0, 140.0, 137.0, 135.0]  no panel
+   141.3k   +4.9 % ( +4.0 % by rounds)   0.05 % of the session's thread  [137.0, 139.0, 143.0, 145.0, 143.0, 134.0, 137.0, 141.0, 143.0]  Strips
+   138.7k   +3.0 % ( +0.7 % by rounds)   0.34 % of the session's thread  [143.0, 142.0, 141.0, 135.0, 134.0, 134.0, 139.0, 141.0, 132.0]  Selection
+   135.8k   +0.9 % ( +0.0 % by rounds)   0.05 % of the session's thread  [140.0, 135.0, 131.0, 134.0, 139.0, 138.0, 140.0, 132.0, 136.0]  Tiles
+   140.6k   +4.5 % ( +4.5 % by rounds)   0.36 % of the session's thread  [141.0, 140.0, 142.0, 143.0, 142.0, 138.0, 140.0, 140.0, 142.0]  Strips, Selection, Tiles

@@ -1,7 +1,7 @@
 //! Phase 4, a visual in a window of its own, minimized and maximized (ui/spec.html, Anatomy of the
 //! window: A panel): its data go where its panel goes, laid out for the size it has there.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -41,6 +41,43 @@ fn until(a: &mut App, draw: impl Fn(&App) -> Option<VisDraw>, up: usize) -> Word
   let data = |a: &App| draw(a).and_then(|d| word(&d).cloned());
   wait(a, Duration::from_secs(20), |a, _| data(a).is_some_and(|d| d.generation == g && d.up == up)).expect("the word's data of this generation");
   data(a).unwrap()
+}
+
+/// A window of a panel's own has no HDR output: on a display in HDR its white is Windows' own, whatever the main window's paper white is,
+/// and its lamps are as bright, and of the hue, they have without.
+/// spec: frame.panel-undock
+/// spec: light.sdr
+#[test]
+fn a_window_of_its_own_on_a_display_in_hdr_is_lit_at_windows_own_white() {
+  let size = egui::vec2(560.0, 320.0);
+  let app = |hdr: bool| {
+    let mut a = squares(VisId::Word);
+    if hdr {
+      a.apply(Command::Display(ghl_ui::app::light::Display::hdr(1000.0, 200.0)));
+      (a.settings.light.hdr, a.settings.light.paper) = (true, Some(300.0));
+    }
+    a
+  };
+  let id = ghl_ui::board::PanelId::Console;
+  let (mut h, rs) = harness_window(app(false), id, size);
+  h.run_steps(4);
+  prepare(&mut h, &rs);
+  let sdr = h.render().expect("the window rendered");
+  let (mut h, rs) = harness_window_hdr(app(true), id, size);
+  h.run_steps(4);
+  assert!(h.state().app.levels().hdr && h.state().app.paper() == 300.0, "guard");
+  let p = nits(&mut h, &rs);
+  let most = p.px.iter().map(|c| c[0].max(c[1]).max(c[2]) * 80.0).fold(0.0, f32::max);
+  let white = sdr.pixels().map(|c| c.0[0].max(c.0[1]).max(c.0[2])).max().unwrap();
+  let as_shown = |l: f32| 255.0 * ghl_ui::compose::theme::from_linear((l / (200.0 / 80.0)).max(0.0));
+  assert!((as_shown(most / 80.0) - white as f32).abs() <= 2.0, "its brightest: {most} nits, {white} of 255 without HDR");
+  let bars: Vec<egui::Rect> = h.state().lamps.iter().filter_map(|l| l.bar).collect();
+  assert!(!bars.is_empty(), "guard: a lamp is on");
+  for b in bars {
+    let (x, y) = (b.center().x as u32, b.center().y as u32);
+    let (got, want) = (p.at(x, y), sdr.get_pixel(x, y).0);
+    assert!((0..3).all(|k| (as_shown(got[k]) - want[k] as f32).abs() <= 2.0), "the lamp at {x}, {y}: {:?}, {want:?} without HDR", got.map(as_shown));
+  }
 }
 
 /// The cells of a rectangle as the engine holds them.
@@ -85,6 +122,32 @@ fn an_undocked_visual_is_fetched_and_drawn_for_the_size_of_its_window_and_keeps_
   assert!(draw(&a).is_none());
   let d = a.visual_draws().into_iter().find(|d| d.id == VisId::Word).expect("drawn in the main window again");
   assert_eq!((d.rect, d.step), (docked, 1));
+}
+
+/// A panel undocked again has another window than the first time, and that window an egui of its own: the chrome that drew the first
+/// draws the second as it did that, its fonts and its icons there too.
+/// spec: frame.panel-undock
+#[test]
+fn a_panel_undocked_again_is_drawn_as_it_was_the_first_time() {
+  let window = |by: Option<ghl_ui::compose::chrome::Chrome>| {
+    let mut a = squares(VisId::Word);
+    button(&mut a, VisId::Word, "undock");
+    let (id, size) = (vis(VisId::Word), vec(640.0, 420.0));
+    let (mut h, rs) = match by {
+      None => harness_window(a, id, size),
+      Some(c) => harness_window_by(c, a, id, size),
+    };
+    h.run_steps(4);
+    prepare(&mut h, &rs);
+    let picture = h.render().expect("the window rendered");
+    (std::mem::take(&mut h.state_mut().chrome), picture)
+  };
+  let (chrome, first) = window(None);
+  let (chrome, second) = window(Some(chrome));
+  let off = first.pixels().zip(second.pixels()).filter(|(a, b)| a != b).count();
+  assert!(off == 0, "the second time {off} pixels are others");
+  let (_, third) = window(Some(chrome));
+  assert!(first == third, "and the third");
 }
 
 /// spec: frame.panel-undock
@@ -227,6 +290,10 @@ fn undocked_visuals_as_drawn() {
     }
     let (mut h, rs) = harness_window(a, vis(v), size);
     snapshot(&mut h, &rs, name);
+    // (the chrome's halo is the main window's: nothing of it is made here, where nobody would see it)
+    assert!(h.state().app.settings.light.halo);
+    let r = rs.renderer.read();
+    assert!(!r.callback_resources.get::<ghl_ui::compose::gpu::Resources>().expect("the window's drawing").halo.drawn, "{name}");
   }
 }
 
@@ -234,7 +301,7 @@ fn undocked_visuals_as_drawn() {
 #[test]
 fn minimized_visuals_as_drawn() {
   let mut a = squares(VisId::Word);
-  a.started = a.now - 60.0;
+  crate::common::opened_long_ago(&mut a);
   a.apply(Command::Panel(PanelCmd::Open(vis(VisId::Strips))));
   place(&mut a, VisId::Strips, 800.0, 80.0, vec(352.0, 300.0));
   a.apply(Command::Panel(PanelCmd::Lock(vis(VisId::Word))));

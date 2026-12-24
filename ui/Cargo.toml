@@ -2,8 +2,11 @@
 # that the toolkit's dependencies stay out of the library's lock file, and so that egui comes from
 # our fork for the whole of it ([patch.crates-io] below). Built from this folder:
 #
-#     cargo build --release --offline
-#     cargo test --release --offline
+#     cargo build --release --offline             the program
+#     cargo test --offline --test all -- NAME     the tests with NAME in theirs (`frame::` for tests/frame.rs)
+#     cargo quick NAME                            the same while editing, built in half the time (.cargo/config.toml)
+#     cargo test --offline                        the suite
+#     python tools/sweep.py                       what of target/ no current build uses, after a change of this file
 #
 # `--offline`: every crate it takes is already in the local cache; nothing is fetched.
 [package]
@@ -13,6 +16,8 @@ edition = "2021"
 license = "AGPL-3.0-only"
 description = "The interface of GHL: one window, the universe all of it, every command by key and by name"
 default-run = "ghl-ui"
+# (a file of `tests/` is a module of `tests/all.rs`, not a program of its own)
+autotests = false
 
 [lib]
 name = "ghl_ui"
@@ -21,6 +26,14 @@ path = "src/lib.rs"
 [[bin]]
 name = "ghl-ui"
 path = "src/main.rs"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[test]]
+name = "alone"
+path = "tests/alone.rs"
 
 [dependencies]
 ghl = { path = "../ghl" }
@@ -56,11 +69,24 @@ exclude = ["spike"]
 opt-level = 3
 debug = false
 
-# the scenarios step real patterns: optimise them
-[profile.test]
+# Everything but the release: the tests, which take this profile whole and make the program they start of the same crates,
+# compiled once (a `cargo build` by itself has two features less in two small crates, and compiles what stands on those again).
+# Optimised, for the scenarios step real patterns.
+[profile.dev]
 opt-level = 3
 debug = false
 debug-assertions = true
+# No second pass of optimisation across a crate's own code units (rustc's "thin local" one): after a change of one function it
+# went through all 256 of the interface's again, and took two thirds of the rebuild.
+lto = "off"
+
+# The crates that do not change: one code unit each, which that pass would have made of them.
+[profile.dev.package."*"]
+codegen-units = 1
+
+# The engine is edited beside the interface: rebuilt unit by unit, as the interface is.
+[profile.dev.package.ghl]
+codegen-units = 256
 
 # egui 0.38 from our fork, branch hdr-0.38: the release tag 0.38.0, egui's pull request #8703 and a
 # paper-white factor (ui/docs/egui-fork.md, option B); every egui crate from it, so there is one egui

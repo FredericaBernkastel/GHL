@@ -1,0 +1,321 @@
+{
+ "kind": "ui-rate",
+ "command": [
+  "rate_run.py",
+  "(see README.md)"
+ ],
+ "settings": {
+  "note": "written after the batches, on the same machine"
+ },
+ "time": {
+  "unix": 1798047196.554,
+  "local": "2026-12-23T23:33:16+06:00",
+  "utc": "2026-12-23T17:33:16+00:00"
+ },
+ "source": {
+  "commit": "5146d3847feaf221abdd82c41ece133bb73f5f37",
+  "branch": "master",
+  "commit_time": "2026-12-23T23:31:22+06:00",
+  "commit_subject": "Add logic-synthesis, a stub of a library crate",
+  "commit_tree": "9a2f4c9691459df1666fbb2da1bc00a728be0060",
+  "changed_files": 120,
+  "untracked_files": 36,
+  "dirty": true,
+  "working_tree": "6e95a9e458a2416c76fa0781ffa5b0c3e8e7b129",
+  "working_tree_is_commit": false,
+  "changed": [
+   "ghl/src/error.rs",
+   "ghl/src/gpu/brute.rs",
+   "ghl/src/gpu/mod.rs",
+   "ghl/src/live.rs",
+   "ghl/src/race.rs",
+   "ghl/src/tuning.rs",
+   "ghl/src/universe.rs",
+   "implementation.md",
+   "scheduling.md",
+   "ui/.cargo/config.toml",
+   "ui/Cargo.toml",
+   "ui/kit/index.html",
+   "ui/kit/kit.css",
+   "ui/mock/vis/index.html",
+   "ui/mock/vis/vis.css",
+   "ui/mock/vis/vis.js",
+   "ui/spec.html",
+   "ui/src/app/marks.rs",
+   "ui/src/app/mod.rs",
+   "ui/src/app/open.rs",
+   "ui/src/app/overlays.rs",
+   "ui/src/app/panels.rs",
+   "ui/src/app/probe.rs",
+   "ui/src/app/rules_window.rs",
+   "ui/src/app/run.rs",
+   "ui/src/app/scene.rs",
+   "ui/src/app/vis_eng.rs",
+   "ui/src/app/vis_epoch.rs",
+   "ui/src/app/vis_lanes.rs",
+   "ui/src/app/vis_lengths.rs",
+   "ui/src/app/vis_memo.rs",
+   "ui/src/app/vis_paper.rs",
+   "ui/src/app/vis_results.rs",
+   "ui/src/app/vis_table.rs",
+   "ui/src/app/visuals.rs",
+   "ui/src/compose/chrome.rs",
+   "ui/src/compose/chrome/rules.rs",
+   "ui/src/compose/gpu.rs",
+   "ui/src/compose/halo.rs",
+   "ui/src/compose/kit.rs",
+   "ui/src/compose/mod.rs",
+   "ui/src/compose/vis/eng.rs",
+   "ui/src/compose/vis/events.rs",
+   "ui/src/compose/vis/film.rs",
+   "ui/src/compose/vis/forms.rs",
+   "ui/src/compose/vis/inview.rs",
+   "ui/src/compose/vis/lanes.rs",
+   "ui/src/compose/vis/lengths.rs",
+   "ui/src/compose/vis/memo.rs",
+   "ui/src/compose/vis/mod.rs",
+   "ui/src/compose/vis/pen.rs",
+   "ui/src/compose/vis/price.rs",
+   "ui/src/compose/vis/race.rs",
+   "ui/src/compose/vis/rule.rs",
+   "ui/src/compose/vis/sel.rs",
+   "ui/src/compose/vis/trans.rs",
+   "ui/src/lib.rs",
+   "ui/src/platform.rs",
+   "ui/src/vis.rs",
+   "ui/src/work.rs",
+   "ui/tests/common/e2e.rs",
+   "ui/tests/common/gpu.rs",
+   "ui/tests/common/mod.rs",
+   "ui/tests/common/vis.rs",
+   "ui/tests/dial.rs",
+   "ui/tests/e2e.rs",
+   "ui/tests/files.rs",
+   "ui/tests/frame.rs",
+   "ui/tests/frame_parts.rs",
+   "ui/tests/gallery.rs",
+   "ui/tests/instruments.rs",
+   "ui/tests/keys.rs",
+   "ui/tests/light.rs",
+   "ui/tests/limits.rs",
+   "ui/tests/lint.rs",
+   "ui/tests/panel_pointer.rs",
+   "ui/tests/panels.rs",
+   "ui/tests/readback.rs",
+   "ui/tests/results.rs",
+   "ui/tests/reticle.rs",
+   "ui/tests/rules.rs",
+   "ui/tests/scale.rs",
+   "ui/tests/screen.rs",
+   "ui/tests/snapshots/rules_display256.webp",
+   "ui/tests/snapshots/vis_finder.webp",
+   "ui/tests/snapshots/vis_lanes_why_step1.webp",
+   "ui/tests/snapshots/vis_lanes_why_step2.webp",
+   "ui/tests/snapshots/vis_lanes_why_step3.webp",
+   "ui/tests/snapshots/vis_lanes_why_step4.webp",
+   "ui/tests/terms.rs",
+   "ui/tests/transport.rs",
+   "ui/tests/viewport.rs",
+   "ui/tests/vis_catalogue.rs",
+   "ui/tests/vis_detail.rs",
+   "ui/tests/vis_eng.rs",
+   "ui/tests/vis_gate.rs",
+   "ui/tests/vis_large.rs",
+   "ui/tests/vis_lock.rs",
+   "ui/tests/vis_marks.rs",
+   "ui/tests/vis_memo.rs",
+   "ui/tests/vis_middle.rs",
+   "ui/tests/vis_open.rs",
+   "ui/tests/vis_pace.rs",
+   "ui/tests/vis_paper.rs",
+   "ui/tests/vis_race.rs",
+   "ui/tests/vis_results.rs",
+   "ui/tests/vis_rules.rs",
+   "ui/tests/vis_settings.rs",
+   "ui/tests/vis_show.rs",
+   "ui/tests/vis_still.rs",
+   "ui/tests/vis_table.rs",
+   "ui/tests/vis_window.rs",
+   "ui/tests/visuals.rs",
+   "ui/tests/walkthrough.rs",
+   "ui/tests/window.rs",
+   "ui/tools/kit.py",
+   "ui/tools/mock_vis.py",
+   "ui/tools/vis/vis.css",
+   "ui/tools/vis/vis.js",
+   "ui/tools/vis_settings.py",
+   "research/logs/2026-12-23/",
+   "ui/mock/vis/nodata.html",
+   "ui/mock/vis/nodata.js",
+   "ui/src/app/empty.rs",
+   "ui/src/app/rest.rs",
+   "ui/src/compose/chrome/nodata.rs",
+   "ui/src/compose/cover.rs",
+   "ui/src/compose/vis/empty.rs",
+   "ui/src/nodata.rs",
+   "ui/tests/all.rs",
+   "ui/tests/alone.rs",
+   "ui/tests/rest.rs",
+   "ui/tests/snapshots/vis_nodata_entry.webp",
+   "ui/tests/snapshots/vis_nodata_events.webp",
+   "ui/tests/snapshots/vis_nodata_film.webp",
+   "ui/tests/snapshots/vis_nodata_floor.webp",
+   "ui/tests/snapshots/vis_nodata_gate.webp",
+   "ui/tests/snapshots/vis_nodata_lanes.webp",
+   "ui/tests/snapshots/vis_nodata_learning.webp",
+   "ui/tests/snapshots/vis_nodata_lengths.webp",
+   "ui/tests/snapshots/vis_nodata_network_drawn.webp",
+   "ui/tests/snapshots/vis_nodata_network_step1.webp",
+   "ui/tests/snapshots/vis_nodata_network_step2.webp",
+   "ui/tests/snapshots/vis_nodata_network_step3.webp",
+   "ui/tests/snapshots/vis_nodata_network_step4.webp",
+   "ui/tests/snapshots/vis_nodata_races.webp",
+   "ui/tests/snapshots/vis_nodata_rows.webp",
+   "ui/tests/snapshots/vis_nodata_share.webp",
+   "ui/tests/snapshots/vis_nodata_strips.webp",
+   "ui/tests/snapshots/vis_nodata_table.webp",
+   "ui/tests/snapshots/vis_nodata_tiles.webp",
+   "ui/tests/snapshots/vis_nodata_transitions.webp",
+   "ui/tests/snapshots/vis_nodata_waves.webp",
+   "ui/tests/vis_nodata.rs",
+   "ui/tools/sweep.py",
+   "ui/tools/vis/nodata.js"
+  ]
+ },
+ "programs": {
+  "17 December": {
+   "path": "perf\\ui-old-on-old.exe",
+   "bytes": 22641152,
+   "modified": "2026-12-23T18:17:08+06:00",
+   "sha256": "453417b7e19ed4056ab19efde0a8f8a3829f481f5426ef46c5f337c166be2cdc"
+  },
+  "930d6d8": {
+   "path": "perf\\ui-1223.exe",
+   "bytes": 29279744,
+   "modified": "2026-12-23T15:41:42+06:00",
+   "sha256": "428d286b74ed9d5275c9e0fe94ba8bbd9d4892fe51c0d06fb81cfbb0fa5178a9"
+  },
+  "new": {
+   "path": "perf\\ui-g.exe",
+   "bytes": 29410816,
+   "modified": "2026-12-23T22:11:11+06:00",
+   "sha256": "02e73e27d391c0f7b81e504bda22bb61b22961fe7c5f900431b93426eb2ccf74"
+  }
+ },
+ "machine": {
+  "python": "3.13.2",
+  "platform": "Windows-11-10.0.22631-SP0",
+  "processor": [
+   {
+    "name": "Intel(R) Core(TM) i5-6600K CPU @ 3.50GHz",
+    "maker": "GenuineIntel",
+    "description": "Intel64 Family 6 Model 94 Stepping 3",
+    "socket": "LGA1151",
+    "cores": 4,
+    "threads": 4,
+    "max_mhz": 3500,
+    "now_mhz": 3500,
+    "l2_kb": 1024,
+    "l3_kb": 6144
+   }
+  ],
+  "memory_modules": [
+   {
+    "slot": "DIMM_A2",
+    "bank": "BANK 1",
+    "bytes": 17179869184,
+    "speed_mhz": 2133,
+    "run_mhz": 2133,
+    "millivolts": 1200,
+    "maker": "0000",
+    "part": "",
+    "smbios_type": 26,
+    "form": 8,
+    "data_bits": 64,
+    "total_bits": 64,
+    "kind": "DDR4"
+   }
+  ],
+  "memory_slots": [
+   {
+    "slots": 4,
+    "max_kb": 67108864
+   }
+  ],
+  "board": [
+   {
+    "maker": "ASUSTeK COMPUTER INC.",
+    "product": "Z170 PRO GAMING",
+    "version": "Rev X.0x"
+   }
+  ],
+  "firmware": [
+   {
+    "maker": "American Megatrends Inc.",
+    "version": "3016",
+    "date": "2016-12-27"
+   }
+  ],
+  "system": [
+   {
+    "name": "Microsoft Windows 11 Pro",
+    "version": "10.0.22631",
+    "build": "22631",
+    "bits": "64-bit",
+    "memory_kb": 16716020
+   }
+  ],
+  "graphics": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "processor": "NVIDIA GeForce RTX 5060 Ti",
+    "driver": "32.0.15.9159",
+    "driver_date": "2025-12-11",
+    "width": 2560,
+    "height": 1440,
+    "hz": 500,
+    "bits": 32
+   }
+  ],
+  "page_file": [
+   {
+    "mb": 16384,
+    "in_use_mb": 660
+   }
+  ],
+  "memory": {
+   "bytes": 17179869184,
+   "modules": 1,
+   "slots": 4,
+   "kind": "DDR4",
+   "run_mhz": [
+    2133
+   ],
+   "speed_mhz": [
+    2133
+   ],
+   "channels": 1,
+   "channel_names": [
+    "A"
+   ]
+  },
+  "nvidia": [
+   {
+    "name": "NVIDIA GeForce RTX 5060 Ti",
+    "driver_version": "591.59",
+    "vbios_version": "98.06.39.80.06",
+    "memory.total": "16311 MiB",
+    "pcie.link.gen.current": "3",
+    "pcie.link.gen.max": "3",
+    "pcie.link.width.current": "8",
+    "pcie.link.width.max": "16",
+    "power.limit": "180.00 W",
+    "clocks.max.graphics": "3090 MHz",
+    "clocks.max.memory": "14001 MHz"
+   }
+  ],
+  "power_plan": "High performance",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)"
+ }
+}

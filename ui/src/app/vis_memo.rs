@@ -19,7 +19,10 @@ use ghl::{
 };
 
 use super::{values::group, vis_eng::holder_words, vis_table::Short};
-use crate::work::Stamp;
+use crate::{
+  nodata::{NoData, Part},
+  work::Stamp,
+};
 
 /// The least time between two steps recorded while the universe runs: a recorded one takes up to two thirds
 /// longer, and one thread.
@@ -38,8 +41,8 @@ pub const NODE_KEPT: usize = 512;
 const AREA_MOST: u64 = 1 << 18;
 
 /// Why there is nothing to show of the memo while `holder` holds the state.
-pub fn why_not(holder: EngineKind) -> String {
-  format!("the {} holds the state: the recursion, whose memo this is, takes no step", holder_words(holder))
+pub fn why_not(holder: EngineKind) -> NoData {
+  NoData::held_by(holder, Part::Memo)
 }
 
 // ---- a step --------------------------------------------------------------------------------------------
@@ -51,7 +54,7 @@ pub struct StepSeen {
   pub seq: u64,
   /// the universe's generation
   pub generation: u64,
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// the engine that holds the state now, where it is not the recursion: the step is one of before
   pub held: Option<&'static str>,
   pub rec: Option<Arc<StepRecord>>,
@@ -83,6 +86,8 @@ pub struct StepFetch {
   failed: Option<u64>,
   /// the step the recursion recorded last, looked at once
   taken: Option<Arc<StepRecord>>,
+  /// since when the recursion has run with none of its steps to show
+  bare: Option<Stamp>,
 }
 
 impl StepFetch {
@@ -96,14 +101,14 @@ impl StepFetch {
         (self.seen.held, self.seen.why) = (held, why);
         self.seen.seq += 1;
       }
-      (self.armed, self.failed) = (None, None);
+      (self.armed, self.failed, self.bare) = (None, None, None);
       self.seen.generation = g;
       return self.seen.clone();
     }
     if self.seen.held.take().is_some() {
       self.seen.seq += 1;
     }
-    let show = |s: &mut StepSeen, rec: Option<Arc<StepRecord>>, rehearsed: bool, why: Option<String>| {
+    let show = |s: &mut StepSeen, rec: Option<Arc<StepRecord>>, rehearsed: bool, why: Option<NoData>| {
       let same = match (&s.rec, &rec) {
         (Some(a), Some(b)) => Arc::ptr_eq(a, b),
         (None, None) => s.why == why,
@@ -142,12 +147,20 @@ impl StepFetch {
         None => {
           self.failed = Some(g);
           if taken.is_none() {
-            show(&mut self.seen, None, false, Some(NO_STEP.into()));
+            show(&mut self.seen, None, false, Some(NoData::no_step()));
           }
         }
       }
-    } else if self.seen.rec.is_none() {
-      show(&mut self.seen, None, false, Some(NO_STEP.into()));
+    } else if self.seen.rec.is_none() && self.failed != Some(g) {
+      // a run records one within a few frames, and words that come and go in that time are a flicker: what was said
+      // before stays till then
+      let since = *self.bare.get_or_insert_with(Stamp::now);
+      if since.elapsed().as_secs_f64() >= super::empty::SAYS_IT_WAITS {
+        show(&mut self.seen, None, false, Some(NoData::waiting()));
+      }
+    }
+    if self.seen.rec.is_some() || !running {
+      self.bare = None;
     }
     self.seen.generation = g;
     self.seen.clone()
@@ -212,9 +225,6 @@ fn root_of(u: &ghl::Universe) -> u32 {
   u.level_infos(Duration::ZERO).last().map_or(0, |l| l.level)
 }
 
-/// Why there is no step yet while the recursion holds the state.
-const NO_STEP: &str = "no step of the recursion has been recorded yet: the next one is";
-
 /// Whether the step shown is the one that led to generation `g`.
 fn ends_at(s: &StepSeen, g: u64) -> bool {
   !s.rehearsed && s.rec.as_ref().is_some_and(|r| r.generation.checked_add(1 << r.step) == Some(g))
@@ -230,7 +240,7 @@ pub struct StepData {
   /// the generation the step ended at; of one not taken yet, the one it begins at; with no step, the
   /// universe's
   pub generation: u64,
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// the engine that holds the state now, where it is not the recursion
   pub held: Option<&'static str>,
   pub rehearsed: bool,
@@ -422,7 +432,7 @@ pub fn outcomes_layer(u: &mut ghl::Universe, view: &View, d: Option<Arc<StepData
 /// A step in the legend's words: which, and what of the live area it computed and found.
 pub fn step_words(d: &StepData) -> String {
   if let Some(why) = &d.why {
-    return why.clone();
+    return why.line();
   }
   let [_, found, _, computed] = d.totals();
   let live = d.area.live();
@@ -693,7 +703,7 @@ pub const FAR: usize = 32;
 pub struct TableData {
   /// the generation it was read at, last
   pub generation: u64,
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// the engine that holds the state now, where it is not the recursion
   pub held: Option<&'static str>,
   pub level: u32,
@@ -878,11 +888,11 @@ impl TableFetch {
 }
 
 /// Why a level has no table.
-fn no_table(u: &ghl::Universe, level: u32) -> String {
+fn no_table(u: &ghl::Universe, level: u32) -> NoData {
   if level <= u.base_tile_log2() {
-    format!("nodes of {} cells a side are the base tiles, whose content is their cells: the memo keeps no results for them. A level up it does (F =)", side_words(level))
+    NoData::base_level(level)
   } else {
-    format!("the memo has no table of nodes of {} cells a side: the quadtree's root is smaller (F - goes a level down)", side_words(level))
+    NoData::above_root(level, root_of(u))
   }
 }
 
@@ -977,7 +987,7 @@ pub struct NodeData {
   /// the generation the step it is of ended at (of one not taken, begins at); of a tile, or a node picked, the
   /// one it was read at
   pub generation: u64,
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// the engine that holds the state now, where it is not the recursion
   pub held: Option<&'static str>,
   pub level: u32,
@@ -1130,7 +1140,7 @@ pub fn node(u: &ghl::Universe, view: &View, level: u32, at: NodeAt, seen: &StepS
   });
   if id == NONE {
     // (outside the root's square, or in a part of it no node was made for)
-    d.why = Some(format!("the quadtree has no node of {} cells a side there: nothing has lived there", side_words(level)));
+    d.why = Some(NoData::no_node(level));
     return d;
   }
   match o.tile(level, id).poll().flatten() {
@@ -1141,7 +1151,7 @@ pub fn node(u: &ghl::Universe, view: &View, level: u32, at: NodeAt, seen: &StepS
     }
     Some(Tile::Cells { cells, .. }) => d.population = cells.iter().filter(|&&c| c != 0).count() as u128,
     None => {
-      d.why = Some(format!("node {} of {} cells a side is no more: the memo was cleared of what the universe does not hold", group(id as u64), side_words(level)));
+      d.why = Some(NoData::node_gone(id));
       return d;
     }
   }
@@ -1329,7 +1339,7 @@ mod tests {
     let was = l.clone();
     l.note(&step(40_000, 3, 1));
     l.note(&StepData { rehearsed: true, ..step(40_008, 3, 1) });
-    l.note(&StepData { why: Some("no".into()), ..step(40_008, 3, 1) });
+    l.note(&StepData { why: Some(NoData::waiting()), ..step(40_008, 3, 1) });
     assert_eq!(l, was);
     // the run back at its start
     l.note(&step(8, 3, 1));

@@ -9,7 +9,7 @@
 
 use egui::epaint::{pos2, Color32};
 
-use super::{rgba, Brush, Pen, Plain, CAP, CAP_LINE};
+use super::{rgba, Brush, Pen, Plain, CAP_LINE};
 use crate::compose::{chrome::FaceId, theme::Ink};
 
 /// How a tick's value is written.
@@ -356,15 +356,14 @@ pub fn text(pen: &mut Pen, s: &str, x: f32, base: f32, anchor: Anchor, color: Co
 /// A tag set as SVG sets `text.k-tag` (capitals spaced by .06 em, the third ink): its baseline at
 /// `base`, anchored at `x`.
 pub fn tag(pen: &mut Pen, s: &str, x: f32, base: f32, anchor: Anchor) {
-  let up = s.to_uppercase();
-  let w = pen.width(FaceId::VisCap, &up, CAP * 0.06);
+  let w = pen.tag_width(s);
   let x = match anchor {
     Anchor::Start => x,
     Anchor::Middle => x - w / 2.0,
     Anchor::End => x - w,
   };
   let top = base - pen.baseline(FaceId::VisCap, 0.0, CAP_LINE);
-  pen.tag(&up, x, top, Ink::ink3());
+  pen.tag(s, x, top, Ink::ink3());
 }
 
 #[cfg(test)]

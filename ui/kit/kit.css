@@ -290,6 +290,40 @@ symbol[id^="i-"] *{vector-effect:var(--i-fx,non-scaling-stroke)}
 .k-lead{fill:none;stroke:var(--c-hot);stroke-width:1} .k-lead.is-dash{stroke-dasharray:3 3}
 svg text.k-tag{fill:var(--c-ink3)} svg text.k-cap{fill:var(--c-ink2)} svg text.k-num{fill:var(--c-ink)} svg text.k-big{fill:var(--c-ink)} svg text.k-warm{fill:var(--c-hot)}
 
+/* ---- no data: an instrument that has nothing to show ------------------------------------------------------------------------
+   What a visual's room holds when its data are not there, whatever the reason (ui/tools/vis/nodata.js lays it out; the
+   program does by the same rules). Three things, one behind the other:
+     the instrument  the visual's own drawing without its data, .k-unlit: its frames, axes, rows and slots at the kit's low
+                     strengths, its idle wires (.k-c-link) and grids (.k-c-grid). What it still knows is in it, .is-known.
+                     No legend, no list of numbers, no dash in the place of one, and no foot: there are no data to be of a
+                     generation or to have cost anything
+     the open line   .k-open: a hairline from what comes into the picture to what goes out of it, open in the middle between
+                     two contacts, and the contacts say of what kind the reason is:
+                       .is-never   two rings: not with this rule
+                       .is-later   a switch that stands open: not right now
+                       .is-absent  warm, its leads dashed: not available, on this machine or in this library
+                       .is-coming  the spinner in the place of the first ring: in progress
+     the words       between the contacts, on the line: the kind (.k-tag), the reason in a few words (b), the reason as a
+                     sentence (p), and the one control that would fill the picture (.k-btn, with its key)
+   Where the room is short the words are set smaller first (.is-small, .is-least), then the instrument gives way, then the
+   sentence, whole (the tip reads it), then the control; the few words and the line stay to the last. A name longer than its
+   line loses its middle, and nothing else is cut.
+   It is at chrome and paper white: nothing in it is lit, and nothing moves but the spinner of what is in progress. */
+.k-nodata{position:relative}
+.k-nodata>svg{position:absolute;left:0;top:0;overflow:visible}
+.k-unlit{fill:none;stroke:var(--k-chrome);stroke-width:1;stroke-opacity:var(--k-s5)}
+.k-unlit:is(.is-fill,.is-faint,.is-known){stroke:none;fill:var(--k-chrome);fill-opacity:var(--k-s4)} .k-unlit.is-faint{fill-opacity:var(--k-s3)} .k-unlit.is-known{fill:var(--k-chrome2);fill-opacity:var(--k-s6)}
+svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-t-cap)/1 var(--c-font)}
+.k-open{--o:var(--k-chrome2);fill:none;stroke:var(--o);stroke-width:1}
+.k-nodata.is-absent .k-open{--o:color-mix(in srgb,var(--c-hot) var(--k-s6),transparent)} .k-nodata.is-absent path.k-open{stroke-dasharray:3 3}
+.k-nodata>.k-spin{position:absolute;margin:0;translate:-50% -50%;border-color:color-mix(in srgb,var(--k-chrome2) var(--k-s5),transparent);border-top-color:var(--c-hot)}
+.k-say{position:absolute;display:grid;justify-items:center;text-align:center;width:max-content}
+.k-say>.k-tag{margin-bottom:5px} .k-say>b{font:500 var(--k-t-num)/1.15 var(--c-font);color:var(--c-ink)}
+.k-say>p{margin:6px 0 0;font:500 var(--k-t-body)/1.35 var(--c-font);color:var(--c-ink2);text-wrap:balance;overflow-wrap:anywhere}
+.k-say>.k-btn{margin-top:12px} .k-say>.k-btn>.k-key{margin-left:2px} .k-say>.k-btn.k-small>.k-key{font-size:var(--k-t-cap)}
+.k-say.is-small>b{font-size:var(--k-t-label);line-height:17px} .k-say.is-small>p{margin-top:4px} .k-say.is-small>.k-btn{margin-top:9px} .k-say.is-small>.k-tag{margin-bottom:3px} .k-say>b+.k-tag{margin:3px 0 0}
+.k-say.is-least>b{font-size:var(--k-t-body);line-height:1.2;font-weight:600}
+
 /* ---- light -----------------------------------------------------------------------------------------------------------------------
    The specification's levels, as multiples of paper white (--k-l-chrome, --k-l-lit, --k-l-peak):
      chrome       line work and plates: the hologram's two colours at that level, --k-chrome and --k-chrome2

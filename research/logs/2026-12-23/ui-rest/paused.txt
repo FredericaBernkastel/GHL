@@ -1,0 +1,96 @@
+== rest
+== just opened: 5.673 M cycles a second in all over 8.0 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.3841 M  (no name) [20836] begun in nvoglv64.dll+0xa1acf0
+      1.9282 M  (no name) [5772] begun in nvwgf2umx.dll+0xe5c520
+      0.6113 M  (no name) [23724] begun in nvwgf2umx.dll+0xe5c520
+      0.3187 M  (no name) [21184] begun in nvoglv64.dll+0xa1acf0
+      0.1908 M  (no name) [25816] begun in nvoglv64.dll+0xa1acf0
+      0.1903 M  (no name) [24896] begun in nvoglv64.dll+0xa1acf0
+      0.0264 M  the hand [15252] begun in ui-k.exe+0x768500
+      0.0233 M  (no name) [10604] begun in nvoglv64.dll+0xa1acf0
+      0.0066 M  (no name) [19752] begun in nvwgf2umx.dll+0xe5c520
+== run.max run.play 2 run.play: 5.593 M cycles a second in all over 8.0 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.2949 M  (no name) [24676] begun in nvoglv64.dll+0xa1acf0
+      1.8452 M  (no name) [5768] begun in nvwgf2umx.dll+0xe5c520
+      0.6115 M  (no name) [17360] begun in nvwgf2umx.dll+0xe5c520
+      0.3962 M  (no name) [25416] begun in nvoglv64.dll+0xa1acf0
+      0.1915 M  (no name) [19440] begun in nvoglv64.dll+0xa1acf0
+      0.1902 M  (no name) [25676] begun in nvoglv64.dll+0xa1acf0
+      0.0311 M  the hand [23804] begun in ui-k.exe+0x768500
+      0.0243 M  (no name) [19476] begun in nvoglv64.dll+0xa1acf0
+      0.0040 M  (no name) [19900] begun in CRYPT32.dll+0x45670
+== view.cursor run.step: 5.723 M cycles a second in all over 8.0 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.3216 M  (no name) [1704] begun in nvoglv64.dll+0xa1acf0
+      1.8807 M  (no name) [2364] begun in nvwgf2umx.dll+0xe5c520
+      0.6147 M  (no name) [4488] begun in nvwgf2umx.dll+0xe5c520
+      0.3454 M  (no name) [12620] begun in nvoglv64.dll+0xa1acf0
+      0.1999 M  (no name) [25500] begun in nvoglv64.dll+0xa1acf0
+      0.1771 M  (no name) [20540] begun in nvoglv64.dll+0xa1acf0
+      0.1064 M  main [12944] begun in ui-k.exe+0x132ea10
+      0.0255 M  the hand [20140] begun in ui-k.exe+0x768500
+      0.0233 M  (no name) [25556] begun in graphics-hook64.dll+0x8770
+== :f1 1 run.step: 5.638 M cycles a second in all over 8.0 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.3241 M  (no name) [16100] begun in nvoglv64.dll+0xa1acf0
+      1.9330 M  (no name) [24184] begun in nvwgf2umx.dll+0xe5c520
+      0.6113 M  (no name) [25288] begun in nvwgf2umx.dll+0xe5c520
+      0.3381 M  (no name) [10696] begun in nvoglv64.dll+0xa1acf0
+      0.1894 M  (no name) [19884] begun in nvoglv64.dll+0xa1acf0
+      0.1857 M  (no name) [1564] begun in nvoglv64.dll+0xa1acf0
+      0.0271 M  the hand [24688] begun in ui-k.exe+0x768500
+      0.0214 M  (no name) [26560] begun in nvoglv64.dll+0xa1acf0
+      0.0027 M  (no name) [13308] begun in nvwgf2umx.dll+0xe5c520
+== --undock run.step: 8.555 M cycles a second in all over 8.0 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.9628 M  (no name) [25964] begun in nvoglv64.dll+0xa1acf0
+      2.3801 M  (no name) [23840] begun in nvoglv64.dll+0xa1acf0
+      1.9194 M  (no name) [22912] begun in nvwgf2umx.dll+0xe5c520
+      0.5984 M  (no name) [2788] begun in nvwgf2umx.dll+0xe5c520
+      0.2293 M  (no name) [19732] begun in nvoglv64.dll+0xa1acf0
+      0.2046 M  (no name) [5968] begun in nvoglv64.dll+0xa1acf0
+      0.1982 M  (no name) [25192] begun in nvoglv64.dll+0xa1acf0
+      0.0267 M  the hand [26432] begun in ui-k.exe+0x768500
+      0.0217 M  (no name) [15104] begun in nvoglv64.dll+0xa1acf0
+== vis.find=visrule.word 1.5 vis.paper 0.2 vis.paper: 5.631 M cycles a second in all over 8.0 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.2673 M  (no name) [14376] begun in nvoglv64.dll+0xa1acf0
+      1.8873 M  (no name) [17548] begun in nvwgf2umx.dll+0xe5c520
+      0.6166 M  (no name) [15548] begun in nvwgf2umx.dll+0xe5c520
+      0.3206 M  (no name) [2852] begun in nvoglv64.dll+0xa1acf0
+      0.1958 M  (no name) [16076] begun in nvoglv64.dll+0xa1acf0
+      0.1887 M  (no name) [4632] begun in nvoglv64.dll+0xa1acf0
+      0.1006 M  (no name) [19256] begun in ntdll.dll+0x355c0
+      0.0267 M  (no name) [6392] begun in nvoglv64.dll+0xa1acf0
+      0.0261 M  the hand [20608] begun in ui-k.exe+0x768500
+   | ghl-ui: 5.169 s: woken by a command
+== minimized, run.step: 5.355 M cycles a second in all over 5.5 s; ghl-ui: rested 0 frames, its panels' windows 0 in 8 s
+      2.2256 M  (no name) [6956] begun in nvoglv64.dll+0xa1acf0
+      1.7391 M  (no name) [23968] begun in nvwgf2umx.dll+0xe5c520
+      0.5575 M  (no name) [20960] begun in nvwgf2umx.dll+0xe5c520
+      0.3537 M  (no name) [4972] begun in nvoglv64.dll+0xa1acf0
+      0.2194 M  (no name) [10456] begun in nvoglv64.dll+0xa1acf0
+      0.1719 M  (no name) [20796] begun in nvoglv64.dll+0xa1acf0
+      0.0388 M  the hand [9448] begun in ui-k.exe+0x768500
+      0.0342 M  (no name) [11872] begun in nvoglv64.dll+0xa1acf0
+      0.0080 M  (no name) [26152] begun in nvwgf2umx.dll+0xe5c520
+== behind
+   | ghl-ui: 5.162 s: a frame for Stirs { frame: Some(Stir(Unshown("the session's newest frame"))), goes: true, lasts: true }, the readouts
+   | ghl-ui: 5.164 s: a frame for Stirs { frame: Some(Stir(Unshown("the session's newest frame"))), goes: true, lasts: true }, marks, the readouts
+== minimized, run.max run.play: 4718.553 M cycles a second in all over 5.5 s; ghl-ui: rested 3 frames, its panels' windows 0 in 8 s
+   3026.9149 M  ghl-race [14112] begun in ui-k.exe+0x768500
+    854.5756 M  ghl-session [24024] begun in ui-k.exe+0x768500
+    259.8076 M  ghl-race [23232] begun in ui-k.exe+0x768500
+     47.5995 M  ghl-watch [14468] begun in ui-k.exe+0x768500
+     36.0622 M  frames [8756] begun in ui-k.exe+0x768500
+     12.4708 M  egui [17632] begun in ui-k.exe+0x768500
+      2.7788 M  (no name) [9632] begun in nvoglv64.dll+0xa1acf0
+      1.8872 M  (no name) [24968] begun in nvoglv64.dll+0xa1acf0
+      1.7570 M  main [8260] begun in ui-k.exe+0x132ea10
+== the old one
+== just opened: 24.131 M cycles a second in all over 8.1 s; 
+     15.7836 M  frames [17896] begun in ui-1223.exe+0x12a6fd0
+      2.6634 M  (no name) [26380] begun in nvoglv64.dll+0xa1acf0
+      2.1900 M  (no name) [17724] begun in nvwgf2umx.dll+0xe5c520
+      1.9230 M  main [23144] begun in ui-1223.exe+0x12c6830
+      0.6595 M  (no name) [11624] begun in nvwgf2umx.dll+0xe5c520
+      0.3595 M  (no name) [18524] begun in nvoglv64.dll+0xa1acf0
+      0.2139 M  (no name) [1780] begun in nvoglv64.dll+0xa1acf0
+      0.2119 M  (no name) [19516] begun in nvoglv64.dll+0xa1acf0
+      0.0329 M  (no name) [21648] begun in nvoglv64.dll+0xa1acf0

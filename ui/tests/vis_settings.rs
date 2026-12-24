@@ -2,11 +2,7 @@
 //! declares is in its section, a value given is in its drawing with the next frame, on every board, and
 //! is put back alone; nothing declared does nothing, and nothing drawn with it leaves its place.
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
-#[path = "common/session.rs"]
-mod session;
+use crate::common::{self, faults, session};
 
 use std::{
   hash::{Hash, Hasher},
@@ -164,6 +160,9 @@ fn filled(h: &mut H, v: VisId) -> VisDraw {
         before,
       };
       a.visuals.got.get_mut(&Fetch::Epochs).expect("read").data = Arc::new(d);
+      // (looked at once more: it has something to show)
+      a.tick(a.now + 0.02);
+      assert!(a.empty_of(v).is_none(), "guard: its costs are there");
     }
     VisId::XlRatio | VisId::XlRate => {
       let c = ghl_ui::results::results().xl.iter().find(|c| c.cpu.is_some() && c.gpu.is_some() && c.golly.is_some() && c.boxed.is_some()).expect("a case both ran");
@@ -223,6 +222,12 @@ fn every_setting_changes_its_drawing_and_nothing_else_keeps_it_in_its_place_and_
     }
     opened(&mut h, v);
     let was = filled(&mut h, v);
+    // (a visual that has nothing to show here is drawn the same whatever is set: the GPU's tiles, on the host's engines)
+    if h.state().app.empty_of(v).is_some() {
+      assert_eq!(v, VisId::Lanes);
+      shut(&mut h, v);
+      continue;
+    }
     let at = sizes(v);
     let shipped: Vec<u64> = at.iter().map(|&z| fingerprint(&mut h, &sized(&was, z))).collect();
     for d in vis_set::of(v).into_iter().filter(|d| !elsewhere(v, d)) {

@@ -1,0 +1,17 @@
+perf/ui-j.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/f13/new-2.tsv --one --zoom-plan 0:0 C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --one --zoom-plan 0:0 --panels none
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 472	generations/s 1.154e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 476	generations/s 1.192e5	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 477	generations/s 1.056e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 480	generations/s 1.043e5	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 476	generations/s 1.100e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 475	generations/s 1.085e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: second	6	scale 1 pixel a cell	frames 438	generations/s 1.114e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	7	scale 1 pixel a cell	frames 478	generations/s 1.046e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: second	8	scale 1 pixel a cell	frames 483	generations/s 1.082e5	holder shared-tile kernel	background racing host recursion · 3 s
+ghl-ui: second	9	scale 1 pixel a cell	frames 475	generations/s 1.120e5	holder shared-tile kernel	background racing host recursion · 4 s
+ghl-ui: the window lost the focus

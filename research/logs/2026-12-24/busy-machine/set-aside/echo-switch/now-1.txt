@@ -1,0 +1,48 @@
+called at 1798097621.287 beside 4 busy threads, {}, class above normal: False
+echo-switch-demo.rle (2560x1440 px, 1 pixel a cell)	frames 3541	fps 416.3	median 2.033 ms	p99 4.105 ms	worst 33.148 ms	over 3 ms 3.78 %	generations/s 3.375e7	holder host recursion	frame thread's work median 0.639 ms, p99 1.306 ms	over 20 ms 2	longest still 526.364 ms	stills over 20 ms 8	reclaims 0	holder switches 2	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 15.5 %	fps while drawing 492.8	generations/s over the run 1.1956e7	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 38, with a cause 38 (6 the display's wait, 2 the interface's drawing, 30 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: pace	aside 250ms	frames Err(NotPresent)	cap Err(NotPresent)	flight Err(NotPresent)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: slow	at 6.008	lock 0	up to the choice 0	uploads and marks 1	passes 0	the surface's texture 5686	draw 1	submit 1	after it 0	present 0	poll 0 (ms)
+ghl-ui: bench-start	1798097628.429724	0	echo-switch-demo.rle	Codd	2560x1440	1 pixel a cell	370x659
+ghl-ui: bench-milestone	0	0.0244
+ghl-ui: bench-milestone	1	0.0244
+ghl-ui: bench-milestone	2	0.0244
+ghl-ui: bench-milestone	3	0.0244
+ghl-ui: bench-milestone	4	0.0244
+ghl-ui: bench-milestone	5	0.0244
+ghl-ui: bench-milestone	6	0.0244
+ghl-ui: bench-milestone	7	0.0275
+ghl-ui: bench-milestone	8	0.0293
+ghl-ui: bench-milestone	9	0.0293
+ghl-ui: bench-milestone	10	0.0382
+ghl-ui: bench-milestone	11	0.0441
+ghl-ui: bench-milestone	12	0.0461
+ghl-ui: bench-milestone	13	0.0602
+ghl-ui: bench-milestone	14	0.0647
+ghl-ui: bench-milestone	15	0.0803
+ghl-ui: bench-milestone	16	0.1183
+ghl-ui: bench-milestone	17	0.1604
+ghl-ui: bench-milestone	18	0.2348
+ghl-ui: bench-milestone	19	0.3203
+ghl-ui: bench-milestone	20	0.3723
+ghl-ui: bench-milestone	21	0.4723
+ghl-ui: bench-milestone	22	0.5323
+ghl-ui: bench-milestone	23	0.6084
+ghl-ui: bench-milestone	24	0.7283
+ghl-ui: bench-milestone	25	0.8602
+ghl-ui: bench-second	1.0002	34576576	471	33.148	140.024	host recursion	1 pixel a cell	catching up on new content · 0.1 s	16.7
+ghl-ui: bench-second	2.0004	34943552	448	4.550	256.980	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	100.5
+ghl-ui: bench-second	3.0015	35363424	490	5.062	7.298	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	4.0014	35784656	491	5.351	6.816	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-second	5.0010	36203168	492	4.945	5.065	shared-tile kernel	1 pixel a cell	racing host recursion · 4 s	0.0
+ghl-ui: bench-second	6.0006	36621680	490	4.878	6.680	shared-tile kernel	1 pixel a cell	racing host recursion · 5 s	0.0
+ghl-ui: bench-milestone	26	6.5762
+ghl-ui: bench-second	7.0060	101685440	367	5.165	429.791	host recursion	1 pixel a cell	racing host cells · 0 s	270.5
+ghl-ui: bench-second	8.0032	101685440	57	1.468	1426.999	host recursion	1 pixel a cell	racing host cells · 1 s	931.5
+ghl-ui: bench-end	8.0032	101685440	time
+sections (median/p99/longest ms): lock 0.067/0.231/0.578 upload 0.059/0.606/1.345 compute 0.012/0.060/0.215 draw 0.071/0.393/1.010 submit 0.347/0.784/1.457 after 0.004/0.010/0.512 poll 0.001/0.053/0.875 lock's wait 0.000/0.000/0.005 texture's wait 1.228/3.116/5685.875; egui's builds (median/p99/longest ms, count, total ms) 5.822/5.569/5.822 2 11.4; on the GPU (median/p99/mean ms): gather 0.029/0.031/0.029 light 0.062/0.237/0.084 egui 0.081/0.082/0.080 last 0.056/0.057/0.056 halo 0.065/0.242/0.071 backdrop 0.021/0.022/0.021 frame 0.266/0.566/0.340
+the longest gap, 33.148 ms, 1.395 s into the measured stretch: before its work 32.051, lock 0.105 (its wait 0.000), upload 0.288, compute 0.020, draw 0.102, texture's wait 0.047, submit 0.423, after 0.004, poll 0.002, the rest 0.107
+ghl-ui: the window lost the focus

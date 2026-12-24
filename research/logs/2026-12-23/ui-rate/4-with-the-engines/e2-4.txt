@@ -1,0 +1,115 @@
+perf/ui-x3.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/e1/e2-4.tsv --one --zoom-plan 0:0 --panels none
+32x32 movie.mc (2560x1440 px, 1 pixel a cell)	frames 4729	fps 472.7	median 2.071 ms	p99 4.879 ms	worst 16.254 ms	over 3 ms 6.39 %	generations/s 1.161e5	holder shared-tile kernel	frame thread's work median 0.842 ms, p99 1.774 ms	over 20 ms 0	longest still 16.254 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 4.0 s	warm-up's longest gap 19.166 ms	warm-up's longest still 102.188 ms	idle 0.0 %	fps while drawing 472.7	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 224, with a cause 224 (144 the engine's own steps, 1 a conversion between engines, 54 the display's wait, 25 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+cover: 0 prims, 0 triangles, 0.005 ms, share 0.000, 0 rects
+x: at generation 1152 a trial of variant 1 (504 generations, ahead false, a duel's false): 5.222 us a generation against 11.358
+x:      0.000 GpuSharedTile won against Host from generation 128: 2548 generations at 1.052e5 a second against 64 at 1.922e3, after 0.027 s of 0.250
+cover: 0 prims, 0 triangles, 0.001 ms, share 0.000, 0 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.079 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.064 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.063 ms, share 0.096, 9 rects
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.062 ms, share 0.096, 9 rects
+ghl-ui: second	0	scale 1 pixel a cell	frames 476	generations/s 1.124e5	holder shared-tile kernel	background racing host cells · 0 s
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.074 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.072 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.073 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.058 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.067 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.070 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.067 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.067 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.065 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.063 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.074 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.068 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.078 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.069 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.071 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.066 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.062 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.068 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.067 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.068 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.061 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.079 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.069 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.066 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.062 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.065 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.074 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.071 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.067 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.065 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.065 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.066 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.063 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.073 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.074 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.062 ms, share 0.096, 9 rects
+plates: 1 of them, 1 rects, share 0.087: [[0.0, 0.0, 2560.0, 128.0]]
+cover: 61 prims, 953 triangles, 0.081 ms, share 0.096, 9 rects
+ghl-ui: second	1	scale 1 pixel a cell	frames 393	generations/s 1.128e5	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 485	generations/s 1.032e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 483	generations/s 1.053e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 487	generations/s 1.100e5	holder shared-tile kernel	background racing host recursion · 3 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 488	generations/s 1.101e5	holder shared-tile kernel	background racing host cells · 4 s
+ghl-ui: second	6	scale 1 pixel a cell	frames 477	generations/s 1.068e5	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	7	scale 1 pixel a cell	frames 476	generations/s 1.004e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	8	scale 1 pixel a cell	frames 481	generations/s 1.053e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: second	9	scale 1 pixel a cell	frames 483	generations/s 1.103e5	holder shared-tile kernel	background racing host recursion · 3 s
+sections (median/p99/longest ms): lock 0.071/0.253/10.942 upload 0.133/0.472/0.968 compute 0.017/0.066/0.243 draw 0.120/0.421/10.698 submit 0.437/0.944/1.552 after 0.004/0.050/0.351 poll 0.002/0.282/0.783 lock's wait 0.000/0.000/0.001 texture's wait 0.970/3.403/6.650 finish 0.298/0.688/1.232 present 0.180/0.893/1.758; egui's builds (median/p99/longest ms, count, total ms) 8.317/11.048/529.771 43 883.6; on the GPU (median/p99 ms): gather 0.052/0.230/0.056 light 0.077/0.301/0.100 egui 0.110/0.125/0.109 last 0.057/0.070/0.057 halo 0.064/0.065/0.064 backdrop 0.022/0.022/0.022 frame 0.397/0.758/0.420 gather-light 0.005/0.009/0.006 light-backdrop-halo 0.003/0.007/0.004 to egui 0.006/0.011/0.008 egui-last 0.004/0.298/0.044; halos 1038
+strides (2^k: count, share of the time, share of the generations): 2^4: 1220 7% 2% 2^5: 2655 15% 8% 2^6: 11561 68% 69% 2^7: 1806 10% 21% 2^8: 6 0% 0%; past the deadline 60; in strides 9017 ms; epochs ahead / read at once: k16 17249/0, k12 0/0, plain 0/0
+the longest gap, 16.254 ms, 1.413 s into the measured stretch: before its work 0.016, lock 0.077 (its wait 0.000), upload 0.113, compute 0.024, draw 10.698, texture's wait 3.966, submit 0.614, after 0.004, poll 0.023, the rest 0.719
+
+thread 'ghl-session' (25976) panicked at ~\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\wgpu-30.0.2\src\backend\wgpu_core.rs:1924:30:
+Error in Device::poll: Validation Error
+
+Caused by:
+  Parent device is lost
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ghl-ui: the window lost the focus

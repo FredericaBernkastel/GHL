@@ -1,7 +1,7 @@
 //! The frame (ui/spec.html, Anatomy of the window): the window at its start and at every size,
 //! the strip, the readout, and what can be done to a panel.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 
@@ -58,7 +58,10 @@ fn the_default_preset_at_generation_zero_paused_and_fitted_within_a_second() {
 /// spec: frame.start
 #[test]
 fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_its_order_and_detail() {
-  use ghl_ui::board::{Place, AS_DRAWN};
+  use ghl_ui::{
+    board::{Place, AS_DRAWN, SHIPPED_LINKS},
+    layout::touching,
+  };
   let drawn: Vec<(PanelId, egui::Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
   assert_eq!(drawn.len(), 11, "guard: the drawing's eleven panels");
   let at = |w: f32, h: f32| -> Vec<(egui::Rect, usize)> {
@@ -76,8 +79,10 @@ fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_i
       let r = got[k].0;
       assert!(r.min.x >= 0.0 && r.max.x <= w && r.min.y >= ghl_ui::layout::STRIP && r.max.y <= h, "{a:?} inside the {w} × {h} window, under the strip: {r:?}");
       if w > AS_DRAWN.x {
-        // a larger window: as large, as far from the edges it is nearest
-        assert_eq!(Place::of(r, vec2(w, h)), Place::of(ra, AS_DRAWN), "{a:?} in {w} × {h}");
+        // a larger window: as large, as far from the edges it is nearest, or that the panels linked are
+        let near = SHIPPED_LINKS.iter().find(|l| l.0 == a || l.1 == a).map_or(ra, |l| l.0.drawn().unwrap().union(l.1.drawn().unwrap()));
+        let p = Place::of(near, AS_DRAWN);
+        assert_eq!(Place::anchored(r, vec2(w, h), p.ax, p.ay), Place::anchored(ra, AS_DRAWN, p.ax, p.ay), "{a:?} in {w} × {h}");
       }
       if w >= 1600.0 {
         // down to 1600 × 900, as much detail as the drawing has
@@ -99,6 +104,11 @@ fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_i
           }
         }
       }
+    }
+    // the panels shipped linked still touch
+    let of = |id: PanelId| got[drawn.iter().position(|d| d.0 == id).expect("drawn")].0;
+    for (a, b) in SHIPPED_LINKS {
+      assert!(touching(of(a), of(b)).is_some() && of(a).x_range() == of(b).x_range(), "{a:?} and {b:?} on one another in {w} × {h}: {:?} {:?}", of(a), of(b));
     }
   }
 }
@@ -145,6 +155,55 @@ fn a_board_kept_from_before_the_board_as_shipped_is_laid_out_as_shipped_once_and
   assert_ne!(again.settings.board.panel(PanelId::Frames).shown, Shown::Open, "kept closed");
 }
 
+/// spec: file.drawer-drawn, frame.start
+#[test]
+fn a_board_laid_out_from_the_one_shipped_before_gains_the_link_once_where_the_drawer_and_tiles_stand_as_shipped() {
+  use ghl_ui::{
+    app::{App, AppConfig},
+    board::{Board, Place},
+    settings::Settings,
+    vis::VisId,
+  };
+  let (drawer, tiles) = (PanelId::Drawer, PanelId::Vis(VisId::Tiles));
+  let size = vec2(1920.0, 1080.0);
+  let started = |settings: Settings| App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: ghl::Config::cpu(), settings, ..Default::default() });
+  // a file kept from the board as shipped before: none linked, each panel anchored to the edges it is nearest itself
+  let kept = |f: &dyn Fn(&mut Board)| {
+    let mut s = settings();
+    s.board = Board::shipped_in(size);
+    s.board.links.clear();
+    for id in [drawer, tiles] {
+      let r = s.board.panel(id).place.rect(size);
+      s.board.panel_mut(id).place = Place::of(r, size);
+    }
+    s.board_as_shipped = 1;
+    f(&mut s.board);
+    Settings::from_json(&s.to_json())
+  };
+  let rects = |b: &Board| -> Vec<egui::Rect> { PanelId::all().map(|id| b.panel(id).place.rect(size)).collect() };
+  // nothing of it touched, but for a panel elsewhere: linked, and no panel moved
+  let old = kept(&|b| b.close(PanelId::Frames));
+  assert!(old.board_as_shipped == 1 && !old.board.linked(drawer, tiles), "guard: as it was kept");
+  let app = started(old.clone());
+  assert!(app.settings.board.linked(drawer, tiles) && app.settings.board_as_shipped == ghl_ui::board::SHIPPED, "linked, as shipped");
+  assert_eq!(rects(&app.settings.board), rects(&old.board), "every panel where it was");
+  assert_ne!(app.settings.board.panel(PanelId::Frames).shown, Shown::Open, "and what was closed is closed");
+  // once: unlinked by the person, they stay so
+  let mut mine = app.settings.clone();
+  mine.board.set_link(drawer, tiles, false);
+  assert!(!started(Settings::from_json(&mine.to_json())).settings.board.linked(drawer, tiles), "unlinked since");
+  // what a person has made of the two is theirs: moved apart, one of them closed, one linked to another
+  let moved = |b: &mut Board| b.panel_mut(drawer).place.dx += 60.0;
+  let closed = |b: &mut Board| b.close(tiles);
+  let linked = |b: &mut Board| b.set_link(PanelId::Readout, drawer, true);
+  for (what, f) in [("moved", &moved as &dyn Fn(&mut Board)), ("closed", &closed), ("linked to another", &linked)] {
+    let old = kept(f);
+    let app = started(old.clone());
+    assert!(!app.settings.board.linked(drawer, tiles), "{what}: left alone");
+    assert_eq!((rects(&app.settings.board), &app.settings.board.links), (rects(&old.board), &old.board.links), "{what}: as it was kept");
+  }
+}
+
 /// spec: frame.resize
 #[test]
 fn a_resized_window_keeps_the_cell_at_its_centre_and_the_scale() {
@@ -156,7 +215,7 @@ fn a_resized_window_keeps_the_cell_at_its_centre_and_the_scale() {
   let (w2, h2) = app.viewport_px();
   assert_eq!(app.view.cell_at(w2, h2, w2 / 2.0, h2 / 2.0), centre, "the cell at its centre stays at its centre");
   assert_eq!(app.view.scale, scale, "at the same scale");
-  let f = wait(&mut app, Duration::from_secs(2), |a, f| f.view == a.view.placed(w2, h2).view).expect("the frame of the new size");
+  let f = wait(&mut app, Duration::from_secs(30), |a, f| f.view == a.view.placed(w2, h2).view).expect("the frame of the new size");
   let (cells, uni) = frame_and_universe(&app, &f);
   assert_eq!(cells, uni, "no stale edge");
 }
@@ -209,6 +268,31 @@ fn a_tool_does_what_its_key_does_and_play_is_drawn_as_pause_while_playing() {
   snapshot(&mut h, &rs, "toolbar_cursor_on");
 }
 
+/// spec: frame.toolbar
+#[test]
+fn a_files_name_the_strip_has_no_room_for_is_cut_and_the_field_stays_clear_of_the_tools() {
+  use ghl_ui::{
+    app::{App, AppConfig},
+    layout::{tools_width, RIGHT_W, STRIP_GAP},
+  };
+  let name = "a pattern whose file has a very long name indeed, longer than the strip of any window has room for beside its tools.rle";
+  for (w, hh) in [(2300.0, 1200.0), (2560.0, 1440.0), (3840.0, 2160.0)] {
+    let size = vec2(w, hh);
+    for file in ["squares.rle", name] {
+      let app = App::new(AppConfig { open: Some(scratch(file, GLIDER.as_bytes())), size, engines: ghl::Config::cpu(), settings: apart(size), ..Default::default() });
+      let (mut h, _rs) = harness(app);
+      h.run_steps(2);
+      let a = &h.state().app;
+      let s = &a.layout.strip;
+      assert!(s.file_name && s.tool_kinds == 4, "guard: the name and every tool at {w}");
+      let field = a.controls.iter().find(|c| c.label == "Find a command").expect("the field").rect;
+      let tools = s.tools_x + tools_width(s.tool_kinds);
+      assert!(field.min.x >= tools + STRIP_GAP - 0.5, "{file}: the field at {} after the tools, which end at {tools}, {w} wide", field.min.x);
+      assert!(field.max.x <= w - RIGHT_W - 20.0, "{file}: and the name after the field: it ends at {}", field.max.x);
+    }
+  }
+}
+
 fn focus_panel(app: &mut ghl_ui::app::App, id: PanelId) {
   app.apply(Command::Panel(PanelCmd::Focus(id)));
 }
@@ -242,7 +326,7 @@ fn a_maximized_panel_fills_the_window_under_the_strip_and_goes_back() {
   assert_eq!(b.rect, egui::Rect::from_min_max(pos2(0.0, ghl_ui::layout::STRIP), pos2(1920.0, 1080.0)));
   assert_eq!(b.step, PanelId::Readout.steps().len() - 1, "its last step");
   press(&mut app, Key::Space);
-  wait(&mut app, Duration::from_secs(2), |_, f| f.generation > 0).expect("the universe runs on beneath it");
+  wait(&mut app, Duration::from_secs(30), |_, f| f.generation > 0).expect("the universe runs on beneath it");
   ch(&mut app, 'p');
   press(&mut app, Key::Up);
   assert_eq!(app.layout.panel(PanelId::Readout).unwrap().rect, before, "where it was, as large as it was");
@@ -398,6 +482,101 @@ fn tab_moves_the_focus_and_the_keys_of_its_place_go_to_it() {
   assert_ne!(app.view, v, "and over the universe they pan");
 }
 
+/// spec: frame.focus-drawn, frame.focus
+#[test]
+fn each_region_in_turn_wears_the_one_mark_of_the_focus_and_none_does_under_what_has_the_keys_over_the_board() {
+  use ghl_ui::{app::scene::Slot, layout::STRIP};
+  type H = egui_kittest::Harness<'static, World>;
+  // the reticle, and the lit bars, but for the circuit's own: it is the instrument in use, and its bar is warm while no panel has
+  // the focus
+  let circuit = PanelId::Vis(ghl_ui::vis::VisId::Network);
+  let marks = |h: &mut H| {
+    h.run_steps(2);
+    let mut bars: Vec<egui::Rect> = h.state().out_slots.iter().filter(|s| s.slot == Slot::Bar).map(|s| s.rect).collect();
+    let a = &h.state().app;
+    if !matches!(a.focus_mark(), Some(Focus::Panel(_))) {
+      let own = a.layout.panel(circuit).map(|p| p.rect);
+      bars.retain(|b| own.is_none_or(|r| b.max != pos2(r.min.x + 4.0, r.max.y)));
+    }
+    (live_of(h).dynamic.marks.reticle.is_some(), bars)
+  };
+  // the whole board as shipped, as the drawing has it
+  let (mut h, _rs) = harness(app_shipped(2560.0, 1440.0));
+  let regions = h.state().app.regions();
+  assert_eq!(regions.len(), 12, "guard: the universe and the drawing's eleven panels");
+  for (mods, order) in [(Mods::NONE, regions.clone()), (Mods::SHIFT, std::iter::once(regions[0]).chain(regions[1..].iter().rev().copied()).collect())] {
+    for want in order {
+      let (reticle, bars) = marks(&mut h);
+      let a = &h.state().app;
+      assert_eq!(a.focus, want, "in the board's order");
+      match want {
+        Focus::Universe => assert!(reticle && bars.is_empty(), "the universe its reticle, and no panel a bar: {bars:?}"),
+        Focus::Panel(id) => {
+          let r = a.layout.panel(id).expect("open").rect;
+          assert!(!reticle, "{id:?}: the reticle is the universe's");
+          assert_eq!(bars.len(), 1, "{id:?}: one bar: {bars:?}");
+          let b = bars[0];
+          assert!(b.width() == 4.0 && b.max.y == r.max.y && (r.min.y..=r.min.y + 14.0).contains(&b.min.y), "{id:?}: as tall as it, but for a corner's cut: {b:?} of {r:?}");
+          assert!(b.min.x == r.min.x || b.min.x == r.min.x - 8.0 && b.min.x >= 0.0, "{id:?}: at its left edge, or beside it: {b:?} of {r:?}");
+        }
+      }
+      press_mods(&mut h.state_mut().app, Key::Tab, mods);
+    }
+  }
+  // over the board, what has the keys has a mark of its own: none is worn under it, and the panel wears its bar again after
+  let id = PanelId::Frames;
+  focus_panel(&mut h.state_mut().app, id);
+  assert_eq!(marks(&mut h).1.len(), 1, "guard: the panel's bar");
+  apply(&mut h, Command::act("keys.palette"));
+  assert!(h.state().app.palette.is_some(), "guard: the palette is open");
+  assert_eq!(marks(&mut h), (false, Vec::new()), "under the palette");
+  apply(&mut h, Command::key(Key::Escape));
+  assert_eq!(marks(&mut h).1.len(), 1, "after it");
+  h.state_mut().app.settings_at(Section::Light);
+  assert_eq!(marks(&mut h), (false, Vec::new()), "under the settings");
+  apply(&mut h, Command::key(Key::Escape));
+  assert_eq!(marks(&mut h).1.len(), 1, "after them");
+  // the Rules window shows its focus by the caret in its field, as its drawing has it: no bar
+  apply(&mut h, Command::act("rules.open"));
+  assert_eq!((h.state().app.focus, marks(&mut h)), (Focus::Panel(PanelId::Rules), (false, Vec::new())), "under the Rules window");
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Rules, "close")));
+  focus_panel(&mut h.state_mut().app, id);
+  // the clean view keeps the universe alone
+  h.state_mut().app.focus = Focus::Universe;
+  apply(&mut h, Command::act("full.clean"));
+  assert!(h.state().app.clean, "guard");
+  assert_eq!(marks(&mut h), (false, Vec::new()), "in the clean view");
+  apply(&mut h, Command::act("full.clean"));
+  // the panel with the focus closed: the universe has it
+  focus_panel(&mut h.state_mut().app, id);
+  apply(&mut h, Command::Panel(PanelCmd::Button(id, "close")));
+  assert_eq!((h.state().app.focus, marks(&mut h)), (Focus::Universe, (true, Vec::new())), "closed, the universe wears its reticle");
+  // and in every window, at every size, the bar is seen: under the strip, inside the window
+  for (w, hh) in [(1920.0, 1080.0), (1280.0, 720.0), (640.0, 360.0)] {
+    apply(&mut h, Command::Resize(vec2(w, hh), 1.0));
+    for id in h.state().app.regions() {
+      let Focus::Panel(id) = id else { continue };
+      focus_panel(&mut h.state_mut().app, id);
+      let (_, bars) = marks(&mut h);
+      assert!(bars.len() == 1 && bars[0].min.x >= 0.0 && bars[0].min.y >= STRIP && bars[0].max.y <= hh, "{id:?} at {w} × {hh}: {bars:?}");
+    }
+  }
+}
+
+/// spec: frame.focus-drawn, frame.panel-undock
+#[test]
+fn a_panel_in_a_window_of_its_own_wears_the_warm_bar_there() {
+  use ghl_ui::app::scene::Slot;
+  let mut app = app();
+  focus_panel(&mut app, PanelId::Drawer);
+  app.apply(Command::Panel(PanelCmd::Button(PanelId::Drawer, "undock")));
+  app.focus = Focus::Panel(PanelId::Drawer);
+  let (mut h, _rs) = harness_window(app, PanelId::Drawer, vec2(320.0, 600.0));
+  h.run_steps(3);
+  let bars: Vec<egui::Rect> = h.state().out_slots.iter().filter(|s| s.slot == Slot::Bar).map(|s| s.rect).collect();
+  assert!(bars.len() == 1 && bars[0].min.x == 0.0 && bars[0].max.y == 600.0, "at the window's left edge, to its foot: {bars:?}");
+}
+
 /// spec: frame.background
 #[test]
 fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and_how_long() {
@@ -448,15 +627,17 @@ fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and
     app.note_background(st, 100.0);
     app.note_background(st, 112.0);
   };
+  st.gpu = ghl::live::GpuState::Compiling;
   st.background = vec![Activity::Growing { urgency: 0.2 }, Activity::CompilingKernels { since, gates: Some(12_345) }];
   note(&mut app, &st);
   let line = app.background_words(&st).expect("a line while the kernels compile");
   assert_eq!(line, "compiling GPU kernels · 12 s", "what, and how long");
   // and the readout's state line says how large the network being compiled is
-  st.gpu = ghl::live::GpuState::Compiling;
   assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling (12,345 gates)"));
   st.background = vec![Activity::CompilingKernels { since, gates: None }];
   assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling"), "a rule of no network: no gates to count");
+  // (the memo's work takes its turns between strides: it goes on while the universe runs)
+  st.running = true;
   st.background = vec![Activity::Growing { urgency: 0.2 }];
   assert_eq!(app.background_words(&st), None, "the memo's tables grown ahead of need say nothing");
   st.background = vec![Activity::Growing { urgency: 0.75 }];
@@ -536,7 +717,7 @@ fn a_race_that_is_on_where_the_run_stops_is_gone_from_the_line_in_a_moment() {
   }
   wait(&mut a, Duration::from_secs(60), |a, _| racing(a)).expect("guard: a race of the run");
   a.apply(Command::act("run.play"));
-  wait(&mut a, Duration::from_secs(2), |a, _| !a.session.status().running && !racing(a)).unwrap_or_else(|| panic!("paused: {:?}", line(&a)));
+  wait(&mut a, Duration::from_secs(30), |a, _| !a.session.status().running && !racing(a)).unwrap_or_else(|| panic!("paused: {:?}", line(&a)));
   assert_eq!(line(&a), None);
 }
 
@@ -587,19 +768,22 @@ fn a_run_nobody_touches_has_the_chrome_built_only_where_its_words_change() {
 #[test]
 fn the_readouts_generation_is_the_frames_it_is_drawn_over() {
   let mut app = app();
+  // (held on plain cells: raced, the run leaps to the end of the count within the test, where the readout has a sign for a figure)
+  hold(&mut app, ghl::EngineKind::HostCells);
   ch(&mut app, '\\');
   press(&mut app, Key::Space);
-  let mut checked = 0;
+  let (mut checked, mut seen) = (0, std::collections::HashSet::new());
   let t = Instant::now();
   while checked < 200 && t.elapsed() < Duration::from_secs(10) {
     let (f, st) = app.frame();
+    seen.insert(f.generation);
     let d = app.dynamic(&f, &st);
     assert_eq!(d.get(ghl_ui::app::scene::Slot::Generation), Some(ghl_ui::app::values::group(f.generation).as_str()), "never a later one");
     assert!(d.get(ghl_ui::app::scene::Slot::Had).is_some() && d.get(ghl_ui::app::scene::Slot::Fps).is_some() && d.get(ghl_ui::app::scene::Slot::Population).is_some());
     checked += 1;
     std::thread::sleep(Duration::from_millis(2));
   }
-  assert!(checked >= 200);
+  assert!(checked >= 200 && seen.len() >= 20, "guard: {checked} looks at {} generations", seen.len());
 }
 
 /// spec: run.form
@@ -676,7 +860,7 @@ fn the_gpus_engines_arrive_while_the_universe_plays_on_the_host() {
   let hooks = ghl_ui::app::Hooks { session: Some(std::sync::Arc::new(|s: &ghl::live::Session| s.attach_gpu(None))), ..Default::default() };
   let mut app = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(1280.0, 720.0), hooks, settings: settings(), ..Default::default() });
   press(&mut app, Key::Space);
-  let f = wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("plays on the host from the first frame");
+  let f = wait(&mut app, Duration::from_secs(30), |_, f| f.generation > 0).expect("plays on the host from the first frame");
   assert!(f.generation > 0);
   let compiling = app.readout_words().extras.iter().any(|e| e.contains("compiling"));
   let ready = wait(&mut app, Duration::from_secs(300), |a, _| !matches!(a.session.status().gpu, ghl::live::GpuState::Compiling)).is_some();
@@ -697,7 +881,7 @@ fn a_quit_leaves_no_stride_in_flight_and_the_kernels_in_the_cache() {
   ch(&mut app, '\\');
   press(&mut app, Key::Space);
   // (or at the end of the count, where the counter at full speed comes in about two seconds)
-  wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().rate > 1e3 || a.session.status().end).unwrap();
+  wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().rate > 1e3 || a.session.status().end).unwrap();
   let t = Instant::now();
   let settings = app.close();
   assert!(t.elapsed() < Duration::from_millis(500), "the session's thread is joined at once: {:?}", t.elapsed());

@@ -233,7 +233,7 @@ MAP = (
     ("Separator", "separator, divider", ".k-sep", "kit", "between kinds of tools"),
     ("Sheet", "drawer", ".k-plate.k-float", "kit", "a panel over the universe"),
     ("Sidebar", "navigation", ".k-tree", "drawn", "the settings' groups; the drawer of patterns"),
-    ("Skeleton", "", "", "to draw", "a visual whose data are on their way"),
+    ("Skeleton", "", ".k-nodata.is-coming", "drawn", "a visual whose data are on their way"),
     ("Slider", "slider", ".k-slider", "drawn", "an amount in a range, with its figure"),
     ("Sonner", "toast", "", "to draw", "a word that comes and goes: a setting refused, a file saved"),
     ("Spinner", "", ".k-turn", "kit", "a ring that turns"),

@@ -19,9 +19,24 @@ pub const SNAP: f32 = 10.0;
 /// The drawer's head with its plate around it (`.drawer`: 14 above, the head's line of 30, and 14
 /// under it): what it is moved by, and all of it that stays minimized.
 pub const HEAD: f32 = 58.0;
-/// The size of a chain on a seam.
-pub const BUTTON: f32 = 22.0;
-/// A panel's small button (`.k-ctl > i`): a square of 18 points, its icon of 12, two apart.
+/// The drawer's tab (`.k-grip`): its width and its height, and how far under the drawer's top it is, under the
+/// drawer's head as the main window's drawing has it.
+pub const TAB: Vec2 = vec2(14.0, 56.0);
+pub const TAB_TOP: f32 = 46.0;
+/// The lamp of a closed panel, in the lower left corner, and how far it is from the next.
+pub const LAMP: Vec2 = vec2(28.0, 26.0);
+pub const LAMP_GAP: f32 = 6.0;
+/// How far out the reticle reaches where it is about no cell: it rests in the middle of what no panel covers while the universe has the
+/// focus.
+pub const RETICLE: f32 = 46.0;
+/// The room the words of a view with nothing in it take (`view.lost`), three lines and their control, and how far under the reticle they
+/// stand.
+pub const NOTHING: Vec2 = vec2(320.0, 104.0);
+/// And as wide as the one that says how far off the pattern is may be, with the longest numbers it writes.
+const NOTHING_WIDEST: f32 = 420.0;
+const NOTHING_UNDER: f32 = 14.0;
+/// A panel's small button (`.k-ctl > i`), and the chain on a seam (`.k-link`): a square of 18 points, its icon
+/// of 12; a panel's are two apart.
 pub const CTL: f32 = 18.0;
 pub const CTL_GAP: f32 = 2.0;
 /// How far outside a panel's edge the pointer takes the edge to size the panel, and how far
@@ -182,6 +197,32 @@ pub struct Corner {
   pub column_ends: Option<f32>,
 }
 
+/// The drawer's tab as the layout places it (`file.drawer-drawn`): on the drawer's edge that faces the window's
+/// middle, its right one as shipped; while the drawer is away, at the edge of the window it stands nearest, as
+/// high.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tab {
+  pub rect: Rect,
+  /// the drawer stands in the window's right half: the tab is on its left edge, or at the window's right
+  pub mirrored: bool,
+}
+
+/// Where the tab of a drawer at `r`, shown as `shown`, is in a window `width` wide; none where the drawer has no
+/// edge for it (it fills the window), or a window of its own.
+fn tab(r: Rect, shown: Shown, width: f32) -> Option<Tab> {
+  let mirrored = r.center().x > width / 2.0;
+  let x = match (shown, mirrored) {
+    (Shown::Max | Shown::Undocked, _) => return None,
+    (Shown::Closed, false) => 0.0,
+    (Shown::Closed, true) => width - TAB.x,
+    (_, false) => r.max.x.min(width - TAB.x),
+    (_, true) => (r.min.x - TAB.x).max(0.0),
+  };
+  // (beside a drawer shorter than that, one minimized to its head, in its middle)
+  let y = r.min.y + TAB_TOP.min(((r.height() - TAB.y) / 2.0).max(0.0).floor());
+  Some(Tab { rect: Rect::from_min_size(pos2(x, y), TAB), mirrored })
+}
+
 /// Every region of the window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -202,6 +243,8 @@ pub struct Layout {
   /// where the universe is drawn while a visual has the middle (`vis.middle`): a small view in that
   /// visual's corner; else it has all of the window
   pub corner: Option<Corner>,
+  /// the drawer's tab, which stays when the drawer is away
+  pub tab: Option<Tab>,
   /// the message row, under the strip in the middle
   pub message: Rect,
   /// the keys panel, in the middle
@@ -242,6 +285,31 @@ impl Layout {
   /// those maximized.
   pub fn cover(&self) -> Option<PanelId> {
     self.drawn().first().filter(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_))).map(|p| p.id)
+  }
+  /// The closed panels that have a lamp to open them by. (A visual is opened from the console's lamps, not from
+  /// these: it is closed until it is first asked for; a window by its command; the drawer from its tab, which stays.)
+  pub fn closed(&self) -> impl Iterator<Item = PanelId> + '_ {
+    self.panels.iter().filter(|b| b.shown == Shown::Closed && !matches!(b.id, PanelId::Vis(_) | PanelId::Drawer) && !b.id.is_window()).map(|b| b.id)
+  }
+  /// Where those lamps are, in a row in the lower left corner: on the console's upper edge where the console has that
+  /// corner (the shipped board leaves 25 between it and the panel over it).
+  pub fn lamps(&self) -> Option<Rect> {
+    let n = self.closed().count() as f32;
+    let at = match self.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open | Shown::Min) && p.rect.min.x < 40.0 && p.rect.max.y > self.size.y - 60.0) {
+      Some(c) => pos2(c.rect.min.x, c.rect.min.y - LAMP.y),
+      None => pos2(12.0, self.size.y - 40.0),
+    };
+    (n > 0.0).then(|| Rect::from_min_size(at, vec2(n * (LAMP.x + LAMP_GAP) - LAMP_GAP, LAMP.y)))
+  }
+  /// Where the words of a view with nothing in it stand, `size` of them, in what no panel covers: under the reticle about `at`, which
+  /// reaches `out` from there, or over it where there is no room under it, or as near as there is any.
+  pub fn nothing(&self, at: Pos2, out: f32, size: Vec2) -> Rect {
+    let f = self.free;
+    let (under, over) = (at.y + out + NOTHING_UNDER, at.y - out - NOTHING_UNDER - size.y);
+    let top = if under + size.y > f.max.y && over >= f.min.y { over } else { under };
+    let half = NOTHING_WIDEST.min(f.width()).max(size.x) / 2.0;
+    let mid = at.x.min(f.max.x - half).max(f.min.x + half);
+    Rect::from_min_size(pos2((mid - size.x / 2.0).round(), top.min(f.max.y - size.y).max(f.min.y).round()), size)
   }
   /// Whether `id` is on the board, and drawn nowhere because a visual covers it.
   pub fn is_covered(&self, id: PanelId) -> bool {
@@ -371,8 +439,8 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
     }
     if overlap == Overlap::GiveWay && shown == Shown::Open && !small {
       // behind a panel it would overlap: minimized, in its place; closed where its head is covered too
-      let g = board.group(id);
-      let covered = |r: Rect| placed.iter().any(|(q, o)| !g.contains(q) && o.intersect(r).area() > 0.5);
+      // (panels linked touch, and overlap where their group is larger than the window)
+      let covered = |r: Rect| placed.iter().any(|(_, o)| o.intersect(r).area() > 0.5);
       if covered(r) {
         shown = Shown::Min;
         r = shown_rect(id, rect, shown, under);
@@ -439,7 +507,8 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
   let kw = (size.x - 32.0).min(1240.0);
   let kh = (size.y - STRIP - 32.0).min(420.0);
   let keys_panel = Rect::from_min_size(pos2((size.x - kw) / 2.0, STRIP + (size.y - STRIP - kh) / 2.0), vec2(kw, kh));
-  Layout { size, scale, strip_rect, strip, panels: boxes, clean: None, small, free, corner: None, message, keys_panel, field, palette }
+  let tab = boxes.iter().find(|b| b.id == PanelId::Drawer).and_then(|b| tab(b.rect, b.shown, size.x));
+  Layout { size, scale, strip_rect, strip, panels: boxes, clean: None, small, free, corner: None, tab, message, keys_panel, field, palette }
 }
 
 /// The largest rectangle of `bounds` that none of `covered` overlaps.

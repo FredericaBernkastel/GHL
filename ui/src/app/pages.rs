@@ -257,7 +257,7 @@ impl App {
         ]
       }
       Section::Scale => vec![
-        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid", Field::Switch(self.settings.scale.grid)),
+        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid; under that, a cross at the corners of the tiles", Field::Switch(self.settings.scale.grid)),
         Setting::new("Each state's icon", "From sixteen pixels a cell, a cell of a rule that has icons is drawn with its state's icon", Field::Switch(self.settings.scale.icons)),
         Setting::new(
           "Blend the generations within a frame",

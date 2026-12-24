@@ -1,0 +1,89 @@
+echo-switch-demo.rle (2560x1440 px, 1 pixel a cell)	frames 5016	fps 477.7	median 2.039 ms	p99 3.967 ms	worst 29.880 ms	over 3 ms 2.75 %	generations/s 3.906e5	holder shared-tile kernel	frame thread's work median 0.630 ms, p99 1.210 ms	over 20 ms 2	longest still 528.841 ms	stills over 20 ms 15	reclaims 0	holder switches 3	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 2.8 %	fps while drawing 491.3	generations/s over the run 2.6616e7	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 50, with a cause 50 (2 the interface's drawing, 4 the display's wait, 44 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: pace	aside 250ms	frames Err(NotPresent)	cap Err(NotPresent)	flight Err(NotPresent)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: slow	at 5.951	lock 0	up to the choice 0	uploads and marks 1	passes 0	the surface's texture 5688	draw 1	submit 1	after it 0	present 0	poll 0 (ms)
+ghl-ui: bench-start	1798093156.961996	0	echo-switch-demo.rle	Codd	2560x1440	1 pixel a cell	370x659
+     0.000 trial: HostCells against Host from generation 0
+    25.718 flight: the copy for a trial at generation 0: 30 blocks in 0.205 ms
+ghl-ui: bench-milestone	0	0.0288
+ghl-ui: bench-milestone	1	0.0288
+ghl-ui: bench-milestone	2	0.0288
+ghl-ui: bench-milestone	3	0.0288
+ghl-ui: bench-milestone	4	0.0288
+ghl-ui: bench-milestone	5	0.0288
+ghl-ui: bench-milestone	6	0.0288
+    31.742 trial: the challenger took the state of generation 0 (30 blocks of 64x64) in 0.876 ms
+ghl-ui: bench-milestone	7	0.0587
+ghl-ui: bench-milestone	8	0.0587
+ghl-ui: bench-milestone	9	0.0587
+ghl-ui: bench-milestone	10	0.0587
+ghl-ui: bench-milestone	11	0.0587
+ghl-ui: bench-milestone	12	0.0587
+ghl-ui: bench-milestone	13	0.0587
+ghl-ui: bench-milestone	14	0.0587
+ghl-ui: bench-milestone	15	0.0723
+ghl-ui: bench-milestone	16	0.0838
+ghl-ui: bench-milestone	17	0.1018
+ghl-ui: bench-milestone	18	0.1281
+ghl-ui: bench-milestone	19	0.1717
+   183.271 trial: HostCells lost against Host after 0.125 s: half as fast by half its time
+   185.780 trial: the engine of HostCells is back
+   185.853 trial: GpuSharedTile against Host from generation 645824
+   187.626 flight: the copy for a trial at generation 662208: 34 blocks in 0.234 ms
+   188.555 trial: the challenger took the state of generation 662208 (34 blocks of 64x64) in 0.626 ms
+ghl-ui: bench-milestone	20	0.2517
+   274.407 flight: 2^19 generations to 1817280 in 26.911 ms; next 2^20; 35 MB, 560732 nodes, 0 reclaims
+   314.837 trial: GpuSharedTile lost against Host after 0.126 s: half as fast by half its time
+   316.846 trial: the engine of GpuSharedTile is back
+   322.226 flight: 2^20 generations to 2865856 in 47.207 ms; next 2^19; 47 MB, 672075 nodes, 0 reclaims
+ghl-ui: bench-milestone	21	0.3560
+ghl-ui: bench-milestone	22	0.4119
+ghl-ui: bench-milestone	23	0.5119
+   569.435 flight: 2^21 generations to 11975360 in 43.070 ms; next 2^22; 81 MB, 1113054 nodes, 0 reclaims
+   623.461 flight: 2^22 generations to 16169664 in 53.514 ms; next 2^23; 87 MB, 1231296 nodes, 0 reclaims
+   709.731 flight: 2^23 generations to 24558272 in 77.413 ms; next 2^24; 92 MB, 1406188 nodes, 0 reclaims
+ghl-ui: bench-milestone	24	0.7139
+   829.899 flight: 2^24 generations to 41335488 in 119.866 ms; next 2^25; 119 MB, 1666875 nodes, 0 reclaims
+ghl-ui: bench-milestone	25	0.8341
+   990.440 flight: 2^25 generations to 74889920 in 160.314 ms; next 2^26; 163 MB, 2027848 nodes, 0 reclaims
+ghl-ui: bench-milestone	26	0.9925
+ghl-ui: bench-second	1.0020	74889920	462	29.880	158.446	host recursion	1 pixel a cell	-	31.3
+  1196.141 flight: 2^26 generations to 141998784 in 204.810 ms; next 2^27; 207 MB, 2525303 nodes, 0 reclaims
+ghl-ui: bench-milestone	27	1.1979
+  1447.339 trial: GpuSharedTile against Host from generation 141998784
+  1447.793 flight: the copy for a trial at generation 141998784: 200 blocks in 0.324 ms
+  1450.758 trial: the challenger took the state of generation 141998784 (200 blocks of 64x64) in 2.889 ms
+  1452.785 trial: the challenger stands at 141999296: the GPU's grid outgrew a run of strides
+  1453.352 trial: GpuSharedTile stands in at 141999296 for Host, in a step from 141998784
+  1453.416 trial: the engine of GpuSharedTile is back
+  1453.457 trial: GpuSharedTile is king in place of Host at generation 141999296, 0.006 s after generation 141998784 (handed over in 0.058 ms)
+  1453.494 trial: Host goes on against GpuSharedTile from generation 141998784
+  1499.428 flight: 2^27 generations to 276216512 in 51.582 ms (not judged); next 2^28; 223 MB, 3200818 nodes, 0 reclaims
+  1499.738 trial: Host stands at 276216512 with GpuSharedTile at 142016480: 2.602e9 generations a second against 4.327e5
+  1499.812 trial: Host is king in place of GpuSharedTile at generation 276216512, 0.046 s after generation 141998784 (handed over in 0.028 ms)
+  1509.731 flight: home after 8.114 ms, at generation 276216512
+ghl-ui: bench-milestone	28	1.5141
+  1761.194 trial: GpuSharedTile against Host from generation 276216512
+  1761.961 flight: the copy for a trial at generation 276216512: 273 blocks in 0.709 ms
+  1766.148 trial: the challenger took the state of generation 276216512 (273 blocks of 64x64) in 4.106 ms
+  1768.038 trial: the challenger stands at 276217024: the GPU's grid outgrew a run of strides
+  1769.699 trial: GpuSharedTile stands in at 276217024 for Host, in a step from 276216512
+  1769.758 trial: GpuSharedTile is king in place of Host at generation 276217024, 0.009 s after generation 276216512 (handed over in 0.011 ms)
+  1769.793 trial: Host goes on against GpuSharedTile from generation 276216512
+  1771.309 trial: the engine of GpuSharedTile is back
+ghl-ui: bench-second	2.0004	276303648	375	4.338	259.612	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	259.1
+ghl-ui: bench-second	3.0024	276693120	495	4.775	21.040	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	4.0008	277094048	494	4.526	8.110	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	5.0010	277498464	491	5.513	5.997	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-second	6.0004	277894512	495	4.475	16.896	shared-tile kernel	1 pixel a cell	racing host recursion · 4 s	0.0
+ghl-ui: bench-second	7.0001	278290880	485	4.883	10.247	shared-tile kernel	1 pixel a cell	racing host recursion · 5 s	0.0
+ghl-ui: bench-second	8.0005	278695456	496	4.528	6.232	shared-tile kernel	1 pixel a cell	racing host recursion · 6 s	0.0
+ghl-ui: bench-second	9.0002	279089888	493	4.561	8.131	shared-tile kernel	1 pixel a cell	racing host recursion · 7 s	0.0
+ghl-ui: bench-second	10.0005	279481376	494	4.478	17.918	shared-tile kernel	1 pixel a cell	racing host recursion · 8 s	0.0
+ghl-ui: bench-end	10.0005	279481376	time
+sections (median/p99/longest ms): lock 0.065/0.209/0.333 upload 0.058/0.432/1.419 compute 0.012/0.053/0.221 draw 0.073/0.312/1.013 submit 0.353/0.745/1.507 after 0.004/0.042/0.428 poll 0.001/0.049/0.319 lock's wait 0.000/0.000/0.001 texture's wait 1.244/2.784/5687.620; egui's builds (median/p99/longest ms, count, total ms) 5.651/5.195/5.651 2 10.8; on the GPU (median/p99/mean ms): gather 0.029/0.031/0.029 light 0.062/0.286/0.081 egui 0.079/0.081/0.079 last 0.056/0.067/0.056 halo 0.065/0.179/0.069 backdrop 0.021/0.022/0.021 frame 0.265/0.640/0.335
+the longest gap, 29.880 ms, 0.559 s into the measured stretch: before its work 28.761, lock 0.141 (its wait 0.000), upload 0.098, compute 0.019, draw 0.117, texture's wait 0.044, submit 0.570, after 0.006, poll 0.002, the rest 0.121
+ghl-ui: the window lost the focus

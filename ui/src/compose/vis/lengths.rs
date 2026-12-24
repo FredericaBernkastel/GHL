@@ -246,29 +246,18 @@ fn chart(pen: &mut Pen, v: &LengthsView, x: f32, y: f32, w: f32, h: f32, speed: 
   }
 }
 
-/// A timing not started: no mark on its axes.
-fn unstarted() -> LengthsView {
-  LengthsView { lengths: LENGTHS.to_vec(), done: Vec::new(), current: None, copy: None, phase: Phase::Copying, spent: 0.0, left: None, why: None, limit: 0.0 }
-}
-
-/// What a chart with no timing on it says, and how to start one.
-const NOTHING_YET: &str = "nothing timed yet: F T times each engine and the race on a copy of the universe";
-
 /// The reading (`V.read` with room for two digits): the timings taken, at the number's right what
 /// they are of and what is being timed.
-fn reading(pen: &mut Pen, v: Option<&LengthsView>, x: f32, bottom: f32) {
-  let (n, planned) = v.map_or((0, LENGTHS.len() * Who::ALL.len()), |v| (v.done.len(), v.planned()));
+fn reading(pen: &mut Pen, v: &LengthsView, x: f32, bottom: f32) {
+  let (n, planned) = (v.done.len(), v.planned());
   let number = n.to_string();
-  let line2 = match v {
-    None => "F T times them".to_string(),
-    Some(v) => match (v.current, v.phase) {
-      (Some(c), _) => format!("{} on {}", c.who.name(), pow2(c.k)),
-      (None, Phase::Done) => "all of them".to_string(),
-      (None, Phase::Copying) => "copying the universe".to_string(),
-      (None, Phase::Timing) => "between two timings".to_string(),
-      (None, Phase::Stopped) => "stopped".to_string(),
-      (None, Phase::Failed) => "not timed".to_string(),
-    },
+  let line2 = match (v.current, v.phase) {
+    (Some(c), _) => format!("{} on {}", c.who.name(), pow2(c.k)),
+    (None, Phase::Done) => "all of them".to_string(),
+    (None, Phase::Copying) => "copying the universe".to_string(),
+    (None, Phase::Timing) => "between two timings".to_string(),
+    (None, Phase::Stopped) => "stopped".to_string(),
+    (None, Phase::Failed) => "not timed".to_string(),
   };
   let nw = pen.width(FaceId::VisRead, &number, 0.0).max(pen.width(FaceId::VisRead, "00", 0.0));
   pen.big(&number, &format!("timings taken: {line2}\nof {planned}"), x, bottom - 34.0);
@@ -283,21 +272,16 @@ fn reading(pen: &mut Pen, v: Option<&LengthsView>, x: f32, bottom: f32) {
 pub fn lengths(pen: &mut Pen, b: Rect, step: usize, got: &super::Got) {
   let Some(s) = got.data.downcast_ref::<SesData>() else { return };
   let (x, y, w) = (b.min.x, b.min.y, b.width());
-  let v = s.lengths.as_deref();
+  if step == 0 && pen.printed {
+    return super::paper::lengths_reading(pen, b);
+  }
+  let Some(v) = s.lengths.as_deref() else { return };
   match step {
-    0 if pen.printed => super::paper::lengths_reading(pen, b),
     0 => {
       reading(pen, v, x, y + 34.0);
-      bar(pen, v.map_or(0.0, |v| v.share()), x, y + 40.0, w);
-    }
-    1 | 2 if v.is_none() => {
-      // nothing timed yet: the axes as they will be, and how to start it
-      let ph = (b.height() - 24.0).max(80.0);
-      chart(pen, &unstarted(), x, y, w, ph, false, step >= 2);
-      pen.cap(NOTHING_YET, x, y + ph + 8.0, Ink::ink3());
+      bar(pen, v.share(), x, y + 40.0, w);
     }
     1 | 2 if pen.printed => {
-      let v = v.expect("a timing");
       let ks = legend(pen, false);
       let rows = pen.keys_rows(&ks, w);
       let ph = (b.height() - 8.0 - rows as f32 * (CAP_LINE + 4.0)).max(80.0);
@@ -305,14 +289,12 @@ pub fn lengths(pen: &mut Pen, b: Rect, step: usize, got: &super::Got) {
       pen.keys_in(&ks, x, y + ph + 8.0, w);
     }
     1 => {
-      let v = v.expect("a timing");
       let ph = (b.height() - 24.0).max(80.0);
       chart(pen, v, x, y, w, ph, false, false);
       let ks = legend(pen, false);
       pen.keys(&ks, x, y + ph + 8.0);
     }
     2 => {
-      let v = v.expect("a timing");
       let ph = (b.height() - 56.0).max(100.0);
       chart(pen, v, x, y, w, ph, false, true);
       let ly = y + ph + 8.0;
@@ -327,11 +309,8 @@ pub fn lengths(pen: &mut Pen, b: Rect, step: usize, got: &super::Got) {
 
 /// Run lengths maximized: at the left the numbers it is drawn from and the seconds as they are
 /// measured; in the middle the times and the speeds side by side, the bar and what is being
-/// timed; at the right its terms and where it is read from. With nothing timed yet the same, its
-/// numbers dashes.
-fn lengths_max(pen: &mut Pen, b: Rect, timed: Option<&LengthsView>) {
-  let none = unstarted();
-  let v = timed.unwrap_or(&none);
+/// timed; at the right its terms and where it is read from.
+fn lengths_max(pen: &mut Pen, b: Rect, v: &LengthsView) {
   // (as the paper printed it, with a column more: Golly's)
   let parts = pen.wide_terms(b, if pen.printed { 340.0 } else { 300.0 }, 340.0, 36.0);
   let (x, y) = (b.min.x, b.min.y);
@@ -342,7 +321,6 @@ fn lengths_max(pen: &mut Pen, b: Rect, timed: Option<&LengthsView>) {
     Some(c) => (c.who.name().to_string(), format!("{} generations", group(1u64 << c.k)), format!("{} s", secs(c.seconds, 2, 2))),
     None => (
       match v.phase {
-        _ if timed.is_none() => "nothing yet".to_string(),
         Phase::Done => "nothing: it is done".to_string(),
         Phase::Copying => "nothing yet: the copy".to_string(),
         Phase::Timing => "nothing, between two".to_string(),
@@ -359,7 +337,7 @@ fn lengths_max(pen: &mut Pen, b: Rect, timed: Option<&LengthsView>) {
     KvRow::Row("timings taken", format!("{} of {}", v.done.len(), v.planned()), None),
     KvRow::Row("time spent", format!("{} s", secs(v.spent, 1, 1)), None),
     KvRow::Row("it will take", v.left.map_or_else(dash, |l| format!("{} s", secs(v.spent + l, 1, 1))), None),
-    KvRow::Row("it stops after", timed.map_or_else(dash, |v| limit_kv(v.limit)), None),
+    KvRow::Row("it stops after", limit_kv(v.limit), None),
     KvRow::Row("being timed", being, None),
     KvRow::Row("on a run of", on, None),
     KvRow::Row("so far", so_far, None),
@@ -474,8 +452,8 @@ fn lengths_max(pen: &mut Pen, b: Rect, timed: Option<&LengthsView>) {
   if pen.printed {
     pen.cap("a ring: the race on the CPU alone, in the colour of the engine that finished first · an arrow: Golly did not finish in the time it was given", mx, by, Ink::ink2());
   } else {
-  bar(pen, timed.map_or(0.0, |v| v.share()), mx, by, mw);
-  pen.cap(&timed.map_or_else(|| NOTHING_YET.to_string(), doing), mx, by + 4.0 + 8.0, if timed.is_some() { Ink::ink2() } else { Ink::ink3() });
+  bar(pen, v.share(), mx, by, mw);
+  pen.cap(&doing(v), mx, by + 4.0 + 8.0, Ink::ink2());
   }
   // the right: the terms, where it is read from
   pen.part(super::Part::Right);

@@ -66,12 +66,6 @@ fn faint() -> Color32 {
   Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, (c[3] * 255.0) as u8)
 }
 
-/// The reason nothing is drawn.
-fn reason(pen: &mut Pen, b: Rect, why: &str) {
-  let (r, _) = pen.reason_places(b);
-  pen.note(why, r.min.x, r.min.y, r.width());
-}
-
 /// So many generations, a power of two of them where they are many.
 fn gens_words(n: u64) -> String {
   match n {
@@ -599,9 +593,6 @@ fn node_picture(pen: &mut Pen, d: &NodeData, before: Option<&NodeData>, x: f32, 
 /// `vismemo.node`: one node of the quadtree, its quarters, the node they give, and what each step had for it.
 pub fn entry(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<NodeData>() else { return };
-  if let Some(why) = &d.why {
-    return reason(pen, b, why);
-  }
   let before = got.before.as_ref().and_then(|p| p.downcast_ref::<NodeData>());
   let since = pen.now - got.at;
   let was = entries(d, got);
@@ -1023,9 +1014,6 @@ fn table_run(pen: &mut Pen, got: &Got, x: f32, y: f32, w: f32, bottom: f32) {
 /// `vismemo.table`: a level's memo table, a point a slot.
 pub fn table(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<TableData>() else { return };
-  if let Some(why) = &d.why {
-    return reason(pen, b, why);
-  }
   let (x, y) = (b.min.x, b.min.y);
   let read_load = || {
     Reading::of(table_load(d), format!("of the slots of the table of the nodes of {} cells are taken", side_words(d.level))).against(format!(
@@ -1346,9 +1334,6 @@ fn missed_reading(w: &StepWas) -> Reading {
 /// `vismemo.learning`: the share of the windows asked for that the memo did not hold, along the run.
 pub fn learning(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<StepData>() else { return };
-  if let Some(why) = &d.why {
-    return reason(pen, b, why);
-  }
   let log = steps_of(d, got);
   let now = StepWas::of(d).sum();
   let share = |w: &StepWas| {
@@ -1628,9 +1613,6 @@ fn asked_reading(w: &StepWas) -> Reading {
 /// `vismemo.waves`: a step of the recursion from the root down, wave by wave.
 pub fn waves(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<StepData>() else { return };
-  if let Some(why) = &d.why {
-    return reason(pen, b, why);
-  }
   let log = steps_of(d, got);
   let [asked, found, made, computed] = d.totals();
   if step == 0 {
@@ -1892,9 +1874,6 @@ fn window_planes(pen: &mut Pen, w: &ghl::inspect::FloorWindow, states: u32, x: f
 /// `vismemo.floor`: the windows a step had to compute at the floor, with their cells.
 pub fn floor(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<StepData>() else { return };
-  if let Some(why) = &d.why {
-    return reason(pen, b, why);
-  }
   let log = steps_of(d, got);
   let (side, leap) = d.floor();
   let levels = d.floor_levels();
@@ -1915,11 +1894,11 @@ pub fn floor(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
     return;
   }
   let which = if d.rehearsed { "the step it would take has to compute" } else { "the last step computed" };
-  let none = format!("{}: every window it asked for was in the memo, and nothing was computed at the floor", step_words(d));
+  // (with none computed there is nothing to show at these steps, `App::empty_of`)
+  if step < 3 && n == 0 {
+    return;
+  }
   if step < 3 {
-    if n == 0 {
-      return reason(pen, b, &none);
-    }
     let room = vec2(b.width(), b.height() - 2.0 * CAP_LINE - 8.0);
     let m = Mosaic::of(windows_for(d, &log), side as usize, room, step as u32, false);
     let cell = if m.px > 1.0 { format!("{} points a cell", m.px) } else { "a point a cell".into() };
@@ -1981,9 +1960,7 @@ pub fn floor(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   pen.part(Part::Middle);
   let m = parts.mid;
   let result = pen.on(&vis_set::F_RESULTS);
-  if n == 0 {
-    pen.note(&none, m.min.x, m.min.y, m.width());
-  } else {
+  if n > 0 {
     let room = vec2(m.width(), m.height() - 2.0 * CAP_LINE - 10.0);
     let mo = Mosaic::of(windows_for(d, &log), side as usize, room, 2, result);
     let t = format!(
@@ -1998,6 +1975,10 @@ pub fn floor(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
     }
     let mw = (mo.cols * mo.across() - mo.gap) as f32 * mo.px;
     mosaic(pen, d, mo, parts.centre(mw), m.min.y + lines.len().min(2) as f32 * CAP_LINE + 10.0);
+  } else {
+    let t = crate::nodata::NoData::none_at_floor().line();
+    let w = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &t).min(m.width());
+    pen.note(&t, parts.centre(w), m.center().y - CAP_LINE, w + 1.0);
   }
 
   pen.part(Part::Right);

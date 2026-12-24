@@ -1,0 +1,52 @@
+called at 1798104579.685 beside 4 busy threads, {}, class above normal: False
+echo-switch-demo.rle (2560x1440 px, 1 pixel a cell)	frames 2856	fps 335.8	median 2.014 ms	p99 4.296 ms	worst 71.042 ms	over 3 ms 4.69 %	generations/s 4.073e9	holder host recursion	frame thread's work median 0.714 ms, p99 1.507 ms	over 20 ms 6	longest still 1569.764 ms	stills over 20 ms 16	reclaims 0	holder switches 8	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 28.5 %	fps while drawing 469.9	generations/s over the run 9.9492e8	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 51, with a cause 51 (8 the display's wait, 41 the engine's own steps, 1 a conversion between engines, 1 the machine's other work)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798104581.903343	0	echo-switch-demo.rle	Codd	2560x1440	1 pixel a cell	370x659
+ghl-ui: bench-milestone	0	0.0441
+ghl-ui: bench-milestone	1	0.0441
+ghl-ui: bench-milestone	2	0.0441
+ghl-ui: bench-milestone	3	0.0441
+ghl-ui: bench-milestone	4	0.0441
+ghl-ui: bench-milestone	5	0.0441
+ghl-ui: bench-milestone	6	0.0441
+ghl-ui: bench-milestone	7	0.1082
+ghl-ui: bench-milestone	8	0.1082
+ghl-ui: bench-milestone	9	0.1082
+ghl-ui: bench-milestone	10	0.1082
+ghl-ui: bench-milestone	11	0.1082
+ghl-ui: bench-milestone	12	0.1082
+ghl-ui: bench-milestone	13	0.1082
+ghl-ui: bench-milestone	14	0.1082
+ghl-ui: bench-milestone	15	0.1082
+ghl-ui: bench-milestone	16	0.1082
+ghl-ui: bench-milestone	17	0.1305
+ghl-ui: bench-milestone	18	0.1642
+ghl-ui: bench-milestone	19	0.2024
+ghl-ui: bench-milestone	20	0.2483
+ghl-ui: bench-milestone	21	0.3289
+ghl-ui: bench-milestone	22	0.4097
+ghl-ui: bench-milestone	23	0.5180
+ghl-ui: bench-milestone	24	0.6702
+ghl-ui: bench-milestone	25	0.7923
+ghl-ui: bench-milestone	26	0.9668
+ghl-ui: bench-second	1.0002	72310464	427	64.089	174.553	host recursion	1 pixel a cell	-	57.8
+ghl-ui: bench-milestone	27	1.1744
+ghl-ui: bench-milestone	28	1.7583
+ghl-ui: bench-second	2.0141	407854784	367	23.332	259.075	host recursion	1 pixel a cell	catching up on new content · 0.2 s	237.1
+ghl-ui: bench-milestone	29	2.6006
+ghl-ui: bench-second	3.0004	944766256	393	18.973	295.683	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	139.2
+ghl-ui: bench-milestone	30	3.9622
+ghl-ui: bench-second	4.0006	2018467520	483	5.043	38.427	host recursion	1 pixel a cell	-	0.0
+ghl-ui: bench-second	5.0010	2018751920	429	5.136	278.466	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	119.6
+ghl-ui: bench-milestone	31	5.7102
+ghl-ui: bench-second	6.0122	4165951168	411	28.179	302.016	host recursion	1 pixel a cell	-	144.5
+ghl-ui: bench-second	7.0137	4165951168	51	2.009	1303.528	host recursion	1 pixel a cell	catching up on new content · 1.0 s	934.1
+ghl-ui: bench-milestone	32	7.2799
+ghl-ui: bench-second	8.0028	8460918464	109	2.409	1569.764	host recursion	1 pixel a cell	-	793.3
+ghl-ui: bench-end	8.0028	8460918464	time
+sections (median/p99/longest ms): lock 0.074/0.219/0.464 upload 0.064/0.607/1.312 compute 0.015/0.050/0.195 draw 0.081/0.373/1.130 submit 0.408/0.897/1.457 after 0.004/0.013/0.432 poll 0.002/0.060/0.468 lock's wait 0.000/0.000/0.001 texture's wait 1.154/3.106/777.763; egui's builds (median/p99/longest ms, count, total ms) 6.483/6.483/7.998 3 20.7; on the GPU (median/p99/mean ms): gather 0.029/0.066/0.031 light 0.062/0.178/0.080 egui 0.079/0.080/0.080 last 0.056/0.069/0.056 halo 0.065/0.066/0.065 backdrop 0.021/0.022/0.021 frame 0.267/0.578/0.338
+the longest gap, 71.042 ms, 0.071 s into the measured stretch: before its work 3.617, lock 0.057 (its wait 0.000), upload 0.285, compute 0.051, draw 0.324, texture's wait 61.499, submit 1.457, after 0.008, poll 0.002, the rest 3.743
+ghl-ui: the window lost the focus

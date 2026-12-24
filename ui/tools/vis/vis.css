@@ -38,6 +38,14 @@ body[data-mode="max"] .v-where,body[data-mode="embed"] .v-where{display:none}
 .v-panel[data-step="4"]{padding:22px 28px 18px 30px}
 .v-panel[data-step="4"] .v-body{margin-top:16px}
 
+/* the circuit's plate as the main window has it (ui/tools/mock_main.py): its head on the picture, which has the whole plate */
+.v-panel.v-main{display:block} .v-main>.v-main-h{position:absolute;left:22px;top:16px} .v-main>.v-body{position:absolute;left:0;right:0;top:66px;bottom:14px;margin:0}
+/* the page of the visuals with nothing to show (nodata.js): its cases in rows; in a frame of the specification its callouts, which
+   are the specification's own */
+.v-line{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:26px 24px;align-items:flex-start} .v-pile{display:grid;gap:26px} .v-line .v-note>b{flex:none}
+body[data-mode="embed"] .v-line{flex-wrap:nowrap;gap:calc(24px * var(--k,1))} body[data-mode="embed"] .v-line .v-fit{position:relative}
+.cl{position:absolute;display:grid;place-items:center;width:14px;height:14px;border-radius:50%;background:var(--c-warn);color:#0B0E10;font:700 8.5px var(--c-mono)}
+
 /* the pieces a picture is laid out with */
 .v-row{display:flex;gap:var(--g,12px);align-items:flex-start}
 .v-col{display:flex;flex-direction:column;gap:var(--g,8px);min-width:0}

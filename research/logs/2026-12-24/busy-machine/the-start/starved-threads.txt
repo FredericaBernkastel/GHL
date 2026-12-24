@@ -1,0 +1,70 @@
+run 0: play begins 2.2 s after the call; []
+    ready and not run for  7.0 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  7.0 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.3 s from  0.2 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  5.1 s from  1.7 s on: ui-n5.exe 21436/10952, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  1.7 s on: ui-n5.exe 21436/19452, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  1.7 s on: ui-n5.exe 21436/2348, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  1.7 s on: ui-n5.exe 21436/16796, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  1.7 s on: ui-n5.exe 21436/13844, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.5 s from  1.1 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  4.5 s from  0.0 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+run 1: play begins 1.3 s after the call; []
+    ready and not run for 10.5 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for 10.5 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.1 s from  0.6 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 22780/3432, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 22780/20304, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 22780/15776, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 22780/5180, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.7 s from  1.1 s on: System 4/6236, priority 7 (base 7) 
+    ready and not run for  4.7 s from  1.1 s on: ui-n5.exe 22780/15228, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.6 s from  4.7 s on: Memory Compression 2204/3376, priority 4 (base 4) 
+run 2: play begins 1.3 s after the call; []
+    ready and not run for  5.9 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  5.9 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.1 s from  0.6 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 10828/25792, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 10828/25564, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 10828/14140, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 10828/5924, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 10828/24092, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.7 s from  0.0 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.7 s from  1.3 s on: System 4/6928, priority 7 (base 7) 
+run 3: play begins 1.7 s after the call; []
+    ready and not run for  8.2 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  8.2 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.3 s from  1.7 s on: ui-n5.exe 5692/24680, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.9 s from  0.8 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.8 s from  3.4 s on: ui-n5.exe 5692/9896, priority 7 (base 7) "ghl-race" starts in ui-n5.exe
+    ready and not run for  4.7 s from  0.0 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.5 s from  1.3 s on: ui-n5.exe 5692/18288, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  1.3 s on: ui-n5.exe 5692/4420, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  1.3 s on: ui-n5.exe 5692/23540, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  1.3 s on: ui-n5.exe 5692/22212, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  3.8 s from  4.5 s on: svchost.exe 2076/2132, priority 7 (base 7) 
+    ready and not run for  2.9 s from  5.3 s on: claude.exe 12304/14276, priority 5 (base 4) "ThreadPoolBackgroundWorker" starts in claude.exe
+    ready and not run for  2.1 s from  6.1 s on: System 4/26080, priority 7 (base 7) 
+run 4: play begins 1.8 s after the call; []
+    ready and not run for  7.2 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  7.2 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.5 s from  1.5 s on: ui-n5.exe 9584/23696, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.5 s from  1.5 s on: ui-n5.exe 9584/9064, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.5 s from  1.5 s on: ui-n5.exe 9584/20536, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.5 s from  1.5 s on: ui-n5.exe 9584/9900, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.5 s from  1.5 s on: ui-n5.exe 9584/25308, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.9 s from  0.8 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.7 s from  0.0 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.5 s from  1.3 s on: claude.exe 12304/14276, priority 4 (base 4) "ThreadPoolBackgroundWorker" starts in claude.exe
+    ready and not run for  2.3 s from  0.0 s on: System 4/26080, priority 7 (base 7) 
+run 5: play begins 1.3 s after the call; []
+    ready and not run for  5.7 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  5.7 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.1 s from  0.6 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 15548/15252, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 15548/5256, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 15548/16572, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 15548/25780, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-n5.exe 15548/10436, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.5 s from  0.0 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.4 s from  1.3 s on: System 4/15748, priority 7 (base 7) 

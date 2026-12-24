@@ -1,0 +1,6 @@
+second	strides	generations	ms in them	by
+0	1274	46222	610	GpuSharedTile/HostCells
+1	1332	21312	622	GpuSharedTile
+2	988	15808	619	GpuSharedTile
+3	340	5440	280	GpuSharedTile
+4	280	4480	582	GpuSharedTile

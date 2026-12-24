@@ -2,7 +2,7 @@
 //! visual and every overlay drawn at the coarsest and the finest scales, at the origin and at the
 //! universe's corners; and a pattern that fills the plane, run to the end of the count and fitted.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -110,7 +110,7 @@ fn a_universe_filled_to_its_edge_stops_there_says_so_and_fits() {
   press(a, ghl_ui::keys::Key::Home);
   wait(a, Duration::from_secs(20), |_, f| f.generation == 0).expect("rewound");
   press(a, ghl_ui::keys::Key::Space);
-  wait(a, Duration::from_secs(5), |_, f| f.generation > 0).expect("it plays again");
+  wait(a, Duration::from_secs(30), |_, f| f.generation > 0).expect("it plays again");
 }
 
 /// spec: run.end

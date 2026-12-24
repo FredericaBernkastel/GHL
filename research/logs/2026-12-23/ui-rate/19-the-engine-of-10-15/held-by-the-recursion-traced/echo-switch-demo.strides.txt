@@ -1,0 +1,6 @@
+second	strides	generations	ms in them	by
+1	99	24064	49	GpuSharedTile
+2	902	206656	427	GpuSharedTile
+3	1101	256592	546	GpuSharedTile
+4	1402	310160	683	GpuSharedTile
+5	293	66384	147	GpuSharedTile

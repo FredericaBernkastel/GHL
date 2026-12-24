@@ -1,7 +1,7 @@
 //! Patterns and rules (ui/spec.html, Patterns and rules): files opened off the frame, refused
 //! with the line that is wrong, the universe on screen unchanged until the new one is whole.
 
-mod common;
+use crate::common;
 
 use std::{io::Write as _, time::Duration};
 

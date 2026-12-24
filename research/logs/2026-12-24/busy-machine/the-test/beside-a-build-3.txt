@@ -1,0 +1,16 @@
+
+running 1 test
+test vis_nodata::a_universe_too_large_to_try_a_step_of_says_that_none_was_recorded ...      0.000 flight: 2^6 generations to 64 in 44641.332 ms; next 2^6; 23 MB, 311193 nodes, 0 reclaims
+
+thread 'vis_nodata::a_universe_too_large_to_try_a_step_of_says_that_none_was_recorded' (25568) panicked at tests\vis_nodata.rs:189:67:
+stepped
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    vis_nodata::a_universe_too_large_to_try_a_step_of_says_that_none_was_recorded
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 614 filtered out; finished in 60.88s
+

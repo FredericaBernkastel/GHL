@@ -1,0 +1,64 @@
+echo-switch-demo.rle (2560x1440 px, 1 pixel a cell)	frames 240	fps 22.1	median 1.969 ms	p99 60.216 ms	worst 4710.529 ms	over 3 ms 3.33 %	generations/s 8.957e2	holder host cells	frame thread's work median 0.836 ms, p99 1.669 ms	over 20 ms 4	longest still 6105.053 ms	stills over 20 ms 3	reclaims 0	holder switches 1	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 8.9 %	fps while drawing 24.3	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 8, with a cause 8 (1 the machine's other work, 6 the display's wait, 1 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798093498.726992	0	echo-switch-demo.rle	Codd	2560x1440	1 pixel a cell	370x659
+     0.000 trial: HostCells against Host from generation 0
+    31.654 flight: the copy for a trial at generation 0: 30 blocks in 0.224 ms
+ghl-ui: bench-second	1.0028	0	22	2.220	1002.828	host recursion	1 pixel a cell	racing host cells · 1 s	967.5
+ghl-ui: bench-milestone	0	5.6043
+ghl-ui: bench-milestone	1	5.6043
+ghl-ui: bench-milestone	2	5.6043
+ghl-ui: bench-milestone	3	5.6043
+ghl-ui: bench-milestone	4	5.6043
+ghl-ui: bench-milestone	5	5.6043
+ghl-ui: bench-milestone	6	5.6043
+ghl-ui: bench-second	5.6043	64	1	4601.470	5604.298	host recursion	1 pixel a cell	racing host cells · 6 s	0.0
+  5604.446 trial: the challenger took the state of generation 0 (30 blocks of 64x64) in 1.003 ms
+ghl-ui: bench-milestone	7	5.6058
+ghl-ui: bench-milestone	8	5.6058
+ghl-ui: bench-milestone	9	5.6058
+  5610.869 trial: HostCells stands at 2047 with Host at 1728: 3.154e5 generations a second against 2.030e5
+  5611.158 trial: the engine of HostCells is back
+  5611.200 trial: HostCells is king in place of Host at generation 2559, 5.611 s after generation 0 (handed over in 0.275 ms)
+  5611.239 trial: GpuSharedTile against HostCells from generation 2559
+  5611.444 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.102 ms in all; 128 run by HostCells
+  5611.697 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.168 ms in all; 256 run by HostCells
+  5611.962 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.203 ms in all; 256 run by HostCells
+  5612.037 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.013 ms in all; 16 run by HostCells
+  5615.178 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 1.199 ms in all; 512 run by HostCells
+  5640.309 trial: the challenger took the state of generation 2559 (30 blocks of 64x64) in 28.711 ms
+ghl-ui: bench-milestone	10	5.6407
+  5641.631 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.863 ms in all; 256 run by HostCells
+  5642.358 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.633 ms in all; 256 run by HostCells
+  5642.585 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.139 ms in all; 64 run by HostCells
+  5642.696 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.035 ms in all; 16 run by HostCells
+ghl-ui: bench-milestone	11	10.3513
+ghl-ui: bench-second	10.3513	3215	7	4710.529	4710.529	host cells	1 pixel a cell	racing shared-tile kernel · 6 s	0.0
+ghl-ui: bench-end	10.3513	3215	time
+ 10352.108 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.446 ms in all; 256 run by HostCells
+ 10357.770 trial: GpuSharedTile lost against HostCells after 4.716 s: its time is over
+sections (median/p99/longest ms): lock 0.065/0.187/0.497 upload 0.102/0.224/1.483 compute 0.015/0.036/0.048 draw 0.096/0.166/0.879 submit 0.535/1.125/1.898 after 0.004/0.012/0.034 poll 0.002/0.005/0.253 lock's wait 0.000/0.000/0.001 texture's wait 1.029/3.051/16.704; egui's builds (median/p99/longest ms, count, total ms) 5.401/5.007/5.401 2 10.4; on the GPU (median/p99 ms): gather 0.027/0.027 light 0.187/0.188 egui 0.175/0.178 last 0.055/0.068 halo 0.462/0.462
+the longest gap, 4710.529 ms, 10.852 s into the measured stretch: before its work 0.062, lock 0.098 (its wait 0.000), upload 0.239, compute 0.020, draw 0.102, texture's wait 0.044, submit 0.625, after 0.007, poll 0.253, the rest 4709.081
+ 19851.776 trial: the engine of GpuSharedTile is back
+ 19851.819 race: every engine is home after 0.932 ms
+ 19852.003 race: 33 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.047 ms in all; 33 run by HostCells
+ 19852.051 trial: Host against HostCells from generation 4608
+ 19852.195 race: 64 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.062 ms in all; 64 run by HostCells
+ 19852.346 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.091 ms in all; 128 run by HostCells
+ 19852.610 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.194 ms in all; 256 run by HostCells
+ 19852.787 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.082 ms in all; 128 run by HostCells
+ 19852.864 race: 16 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.011 ms in all; 16 run by HostCells
+ 19853.417 trial: the recursion took the state of generation 4608 (30 blocks of 64x64) in 1.279 ms
+ 19854.056 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.819 ms in all; 512 run by HostCells
+ 19855.655 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 1.517 ms in all; 512 run by HostCells
+ 19856.823 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.595 ms in all; 256 run by HostCells
+ 19857.326 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.427 ms in all; 256 run by HostCells
+ 19857.596 race: 256 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.196 ms in all; 256 run by HostCells
+ 19858.000 race: 512 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.343 ms in all; 512 run by HostCells
+ 19858.186 race: 128 generations, recursion false, plain cells true: state to the recursion 0.000 ms, 0.125 ms in all; 128 run by HostCells
+ 19858.216 trial: Host stands at 8704 with HostCells at 7632: 6.934e5 generations a second against 6.153e5
+ 19858.250 trial: Host is king in place of HostCells at generation 8704, 0.006 s after generation 4608 (handed over in 0.006 ms)
+ 19862.620 flight: home after 4.310 ms, at generation 16896
+ghl-ui: the window lost the focus

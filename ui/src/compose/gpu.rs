@@ -15,17 +15,20 @@
 
 use std::{
   collections::HashMap,
-  sync::{mpsc, Arc, Mutex, RwLock, RwLockWriteGuard},
+  sync::{mpsc, Arc, Mutex, OnceLock, RwLock, RwLockWriteGuard, Weak},
 };
 
 use egui::{PaintCallbackInfo, Rect};
 use egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor};
-use ghl::live::{Frame, Pixels};
+use ghl::live::{Frame, Pixels, View};
 
-use super::chrome::{Face, FaceId, SlotPlace};
+use super::{
+  chrome::{Face, FaceId, SlotPlace},
+  cover::Cover,
+};
 use crate::app::{
   light::{IconUpload, LightStats, Lighting, LIT},
-  scene::{Dynamic, Slot},
+  scene::{Dynamic, Marked, Slot},
   view::Placed,
 };
 
@@ -112,7 +115,7 @@ fn sent_in_parts(f: &Frame) -> Option<[&[u32]; 2]> {
 /// Sparks given off a frame at most: the chance a changed cell gives one off is cut to it.
 const SPARK_BUDGET: f32 = 600.0;
 /// A spark's life, in seconds.
-const SPARK_LIFE: f32 = 0.5;
+pub const SPARK_LIFE: f32 = 0.5;
 
 /// The kit's ground (`.k-ground`: `radial-gradient(ellipse 80% 78% at 50% 42%, --c-ramp0 0%,
 /// #020C14 55%, --c-ramp1 100%)`), as WGSL: `ground_srgb` the ramp's colour at a device pixel of a
@@ -138,17 +141,18 @@ fn ground_srgb(q: vec2f, size: vec2f) -> vec3f {{
   if (t < 0.55) {{ s = mix({c0}, {c1}, t / 0.55); }}
   return max(s + vec3f(ground_dither(q)), vec3f(0.0));
 }}
-fn ground_lin(q: vec2f, size: vec2f) -> vec3f {{
-  let s = ground_srgb(q, size);
-  return select(pow((s + 0.055) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(0.04045));
-}}
+fn srgb_to_lin(s: vec3f) -> vec3f {{ return select(pow((s + 0.055) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(0.04045)); }}
+fn ground_lin(q: vec2f, size: vec2f) -> vec3f {{ return srgb_to_lin(ground_srgb(q, size)); }}
 "#
   )
 }
 
-/// What every shader of the cells reads: one uniform.
-const P_WGSL: &str = r#"
-struct P {
+/// What every shader of the cells reads: one uniform, these and then the crosses' ([`super::lattice::FIELDS`]).
+fn p_wgsl() -> String {
+  format!("struct P {{{P_FIELDS}{}}}\n", super::lattice::FIELDS)
+}
+
+const P_FIELDS: &str = r#"
   mode: u32, w: u32, h: u32, encode: u32,
   px0: f32, py0: f32, cell: f32, paper: f32,
   level: u32, flags: u32, sx: i32, sy: i32,
@@ -156,7 +160,8 @@ struct P {
   dt: f32, fall: f32, peak: f32, gain: f32,
   limit: f32, vw: f32, vh: f32, spark_p: f32,
   paper_nits: f32, dpx: f32, dpy: f32, now: f32,
-  gx: i32, gy: i32, life: f32, pad: f32,
+  // (the number of the last new frame, in 28 bits: what `chg` marks its entries by)
+  gx: i32, gy: i32, life: f32, fresh: u32,
   line: vec4f,
   // where the frame before's cells and this frame's begin in the history; where a zoomed-out
   // frame's colours begin in the host's buffer
@@ -170,7 +175,6 @@ struct P {
   // where the universe is drawn, in device pixels: left, top, right, bottom; all of the window, or
   // the corner of it in a visual that has the middle
   win: vec4f,
-}
 "#;
 
 /// How a cell is lit, for the shaders that read the palette. A cell's history is one word: its
@@ -222,8 +226,11 @@ fn light_of(x: u32, m: vec3f, e: u32) -> vec3f {
 "#;
 
 /// A light in one word, as the compute pass keeps a cell's for the fragment shader: nine bits a
-/// primary and an exponent they share (a two-hundredth of the strongest primary at the worst).
+/// primary and an exponent they share (a two-hundredth of the strongest primary at the worst). A cell
+/// of the first state in its colour alone has a word of its own, which no light packs to: the ground
+/// shows in its place.
 const LIGHT_WORD_WGSL: &str = r#"
+const EMPTY: u32 = 0xffffffffu;
 fn pack9e5(c: vec3f) -> u32 {
   let m = max(c.r, max(c.g, c.b));
   if (m < 1e-6) { return 0u; }
@@ -269,15 +276,48 @@ fn gather(@builtin(global_invocation_id) g: vec3u) {
 }
 "#;
 
+/// The same of a frame of the GPU's dense grid (`ghl::FrameLayout::Cells`: a word of the grid holds 32
+/// cells of a row in one of their bit-planes): a thread takes 32 cells, a word or two of each plane,
+/// where the gather above takes a cell's bits one at a time, in two thirds of its time.
+const GATHER_PLANES_WGSL: &str = r#"
+@group(1) @binding(0) var<uniform> p: P;
+@group(1) @binding(1) var<storage, read_write> host: array<u32>;
+// plane k of group `x32` (32 cells; the grid's own first and last are empty) of row y, nothing outside
+// the grid
+fn plane(x32: i32, y: i32, k: u32) -> u32 {
+  if (x32 < 0 || y < 0 || u32(x32) + 1u >= ghl_frame.p4 || u32(y) >= ghl_frame.p5) { return 0u; }
+  return ghl_grid[(u32(y) * ghl_frame.p4 + u32(x32) + 1u) * ghl_frame.planes + k];
+}
+@compute @workgroup_size(8, 8)
+fn gather_planes(@builtin(global_invocation_id) g: vec3u) {
+  let words = (p.w + 3u) / 4u;
+  let first = g.x * 8u;
+  if (first >= words || g.y >= p.h) { return; }
+  let x = i32(g.x * 32u) + ghl_frame.ox;
+  let y = i32(g.y) + ghl_frame.oy;
+  let bit = u32(x & 31);
+  var cells: array<u32, 8>;
+  for (var k = 0u; k < ghl_frame.planes; k++) {
+    var v = plane(x >> 5u, y, k) >> bit;
+    if (bit != 0u) { v |= plane((x >> 5u) + 1, y, k) << (32u - bit); }
+    // four cells a word, a byte each: their four bits of the plane spread to the bytes
+    for (var w = 0u; w < 8u; w++) { cells[w] |= ((((v >> (4u * w)) & 15u) * 0x204081u) & 0x01010101u) << k; }
+  }
+  for (var w = 0u; w < 8u && first + w < words; w++) { host[g.y * words + first + w] = cells[w]; }
+}
+"#;
+
 /// The compute pass: each cell's state against the frame before, the frame's light, sparks.
 const UPDATE_WGSL: &str = r#"
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var<storage, read> pal: array<vec4f, 256>;
 @group(0) @binding(2) var<storage, read> host: array<u32>;
 @group(0) @binding(3) var<storage, read_write> hist: array<u32>;
-// light, changed and area are this frame's; most is the largest share of the viewport that
-// changed in a frame since the stats were last read, in 65,536ths
-struct Stats { light: atomic<u32>, changed: atomic<u32>, area: atomic<u32>, spawned: atomic<u32>, scale: f32, mean: f32, head: atomic<u32>, most: atomic<u32> }
+// light, changed and area are this frame's, and so is dense, the most live cells a block of it in the
+// window has (of a frame of single cells, 1 where one lives);
+// most is the largest share of the viewport that changed in a frame since the stats were last read,
+// in 65,536ths
+struct Stats { light: atomic<u32>, changed: atomic<u32>, area: atomic<u32>, dense: atomic<u32>, scale: f32, mean: f32, head: atomic<u32>, most: atomic<u32> }
 struct Spark { a: vec4f, b: vec4f }
 struct Shared { st: Stats, sparks: array<Spark> }
 @group(0) @binding(4) var<storage, read_write> sh: Shared;
@@ -285,8 +325,9 @@ struct Shared { st: Stats, sparks: array<Spark> }
 @group(0) @binding(5) var<storage, read_write> lights: array<u32>;
 // the blend: a changed cell's index and its count, two words each
 @group(0) @binding(6) var<storage, read> blend: array<u32>;
-// what changed at the last new frame, an entry a word (its share as a power of two, 0: nothing),
-// kept while the same frame is drawn again
+// what changed at the last new frame, an entry a word: the frame's number, and under it in the low
+// four bits its share as a power of two. An entry of another number did not change then, and is not
+// written; kept while the same frame is drawn again
 @group(0) @binding(7) var<storage, read_write> chg: array<u32>;
 const N_SPARKS: u32 = __SPARKS__u;
 
@@ -314,13 +355,13 @@ fn hash(x: u32) -> u32 {
 }
 fn rnd(a: u32, b: u32, c: u32) -> f32 { return f32(hash(a ^ hash(b ^ hash(c))) & 0xffffffu) / 16777216.0; }
 
-// the workgroup's sums, a tree of them (atomics in the workgroup took DirectX 12's device down)
-var<workgroup> red: array<vec3f, 256>;
+// the workgroup's sums, a tree of them, and its largest count (atomics in the workgroup took DirectX 12's device down)
+var<workgroup> red: array<vec4f, 256>;
 
 @compute @workgroup_size(16, 16)
 fn update(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) li: u32) {
-  // the cell's light times its pixels, the pixels that changed, the pixels
-  var acc = vec3f(0.0);
+  // the cell's light times its pixels, the pixels that changed, the pixels; a block's live cells
+  var acc = vec4f(0.0);
   if (g.x < p.w && g.y < p.h) {
     let i = g.x;
     let j = g.y;
@@ -333,8 +374,10 @@ fn update(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_ind
     var fall = 4095u;
     var amount = 0u;
     var changed = false;
+    var before = 0u;
     if (!fresh) {
       let o = hist[p.ob + u32(pj) * p.pw + u32(pi)];
+      before = o;
       fall = min(((o >> 16u) & 0xfffu) + p.dfall, 4095u);
       amount = o >> 28u;
       let was = o & 0xffffu;
@@ -347,28 +390,35 @@ fn update(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_ind
       }
     }
     let e = v16 | (fall << 16u) | (amount << 28u);
-    hist[p.nb + j * p.w + i] = e;
-    if ((p.flags & 2048u) != 0u) { chg[j * p.w + i] = select(0u, max(amount, 1u), changed); }
-    let a = area_of(i, j);
-    // a block's colour: the mean of its live cells' (a rule of many states), else the first state's
-    let m = select(pal[1].rgb, unpack9e5(host[p.cn + j * p.w + i]), p.mode == 3u);
-    let l = light_of(v, m, e);
-    // lit once, here: the fragment shader reads it (a cell lit there several times over took
-    // DirectX 12's device down)
-    lights[j * p.w + i] = pack9e5(l);
-    // its light, its pixels where it is lit (half way and more to its glow), its pixels
-    acc = vec3f(dot(l, vec3f(0.2126, 0.7152, 0.0722)) * a, select(0.0, a, fall_of(e) * amount_of(e) > 0.5 && (p.flags & 1u) != 0u), a);
-    if (changed && (p.flags & 16u) != 0u && a > 0.0) {
-      let s = select(v & 255u, 1u, p.mode >= 2u);
-      if ((pal[s].a > 0.5 || p.mode >= 2u) && rnd(i, j, p.frame) < p.spark_p) {
-        let k = atomicAdd(&sh.st.head, 1u) % N_SPARKS;
-        atomicAdd(&sh.st.spawned, 1u);
-        let ang = rnd(j, i, p.frame + 7u) * 6.2831853;
-        let speed = 40.0 + 80.0 * rnd(i + 3u, j, p.frame);
-        var w = select(pal[s].rgb, vec3f(1.0), (p.flags & 32u) != 0u);
-        if (max(w.r, max(w.g, w.b)) <= 0.0) { w = vec3f(1.0); }
-        sh.sparks[k].a = vec4f(p.px0 + (f32(i) + 0.5) * p.cell, p.py0 + (f32(j) + 0.5) * p.cell, cos(ang) * speed, sin(ang) * speed);
-        sh.sparks[k].b = vec4f(lit_of(w), p.now);
+    // Where the view stands, the history is written over itself, and an entry that stands as it was
+    // is left as it is, with its light: most of a frame's cells, and most of what the pass would
+    // write (three words a cell, 44 MB a frame at a cell a pixel).
+    let still = (p.flags & 32768u) != 0u && e == before;
+    if (!still) { hist[p.nb + j * p.w + i] = e; }
+    if (changed && (p.flags & 2048u) != 0u) { chg[j * p.w + i] = (p.fresh << 4u) | max(amount, 1u); }
+    // (its light is made of more than its history: what else changed has every one lit anew)
+    let relit = !still || (p.flags & 65536u) != 0u;
+    if (relit || (p.flags & 256u) != 0u) {
+      let a = area_of(i, j);
+      // a block's colour: the mean of its live cells' (a rule of many states), else the first state's
+      let m = select(pal[1].rgb, unpack9e5(host[p.cn + j * p.w + i]), p.mode == 3u);
+      let l = light_of(v, m, e);
+      // lit once, here: the fragment shader reads it (a cell lit there several times over took
+      // DirectX 12's device down)
+      if (relit) { lights[j * p.w + i] = select(pack9e5(l), EMPTY, v == 0u && p.mode < 2u && all(l == pal[0].rgb)); }
+      // its light, its pixels where it is lit (half way and more to its glow), its pixels
+      acc = vec4f(dot(l, vec3f(0.2126, 0.7152, 0.0722)) * a, select(0.0, a, fall_of(e) * amount_of(e) > 0.5 && (p.flags & 1u) != 0u), a, select(0.0, select(f32(v != 0u), f32(v), p.mode >= 2u), a > 0.0));
+      if (changed && (p.flags & 16u) != 0u && a > 0.0) {
+        let s = select(v & 255u, 1u, p.mode >= 2u);
+        if ((pal[s].a > 0.5 || p.mode >= 2u) && rnd(i, j, p.frame) < p.spark_p) {
+          let k = atomicAdd(&sh.st.head, 1u) % N_SPARKS;
+          let ang = rnd(j, i, p.frame + 7u) * 6.2831853;
+          let speed = 40.0 + 80.0 * rnd(i + 3u, j, p.frame);
+          var w = select(pal[s].rgb, vec3f(1.0), (p.flags & 32u) != 0u);
+          if (max(w.r, max(w.g, w.b)) <= 0.0) { w = vec3f(1.0); }
+          sh.sparks[k].a = vec4f(p.px0 + (f32(i) + 0.5) * p.cell, p.py0 + (f32(j) + 0.5) * p.cell, cos(ang) * speed, sin(ang) * speed);
+          sh.sparks[k].b = vec4f(lit_of(w), p.now);
+        }
       }
     }
   }
@@ -378,13 +428,14 @@ fn update(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_ind
   red[li] = acc;
   workgroupBarrier();
   for (var s = 128u; s > 0u; s >>= 1u) {
-    if (li < s) { red[li] += red[li + s]; }
+    if (li < s) { red[li] = vec4f(red[li].xyz + red[li + s].xyz, max(red[li].w, red[li + s].w)); }
     workgroupBarrier();
   }
   if (li == 0u) {
     atomicAdd(&sh.st.light, u32(red[0].x * 16.0));
     atomicAdd(&sh.st.changed, u32(red[0].y));
     atomicAdd(&sh.st.area, u32(red[0].z));
+    atomicMax(&sh.st.dense, u32(red[0].w));
   }
 }
 
@@ -465,7 +516,9 @@ const CELLS_WGSL: &str = r#"
 // a cell's light as the compute pass kept it
 fn entry_light(i: i32, j: i32) -> vec3f {
   if (i < 0 || j < 0 || u32(i) >= p.w || u32(j) >= p.h) { return select(pal[0].rgb, vec3f(0.), p.mode >= 2u); }
-  return unpack9e5(lights[u32(j) * p.w + u32(i)]);
+  let w = lights[u32(j) * p.w + u32(i)];
+  if (w == EMPTY) { return pal[0].rgb; }
+  return unpack9e5(w);
 }
 
 // the test card: its patches at the nits they name, past the peak and the mean limit
@@ -493,12 +546,67 @@ fn ground_at(q: vec2f) -> vec3f {
   return ground_lin(q, vec2f(p.vw, p.vh));
 }
 
+// what shows where a cell is empty: the ground, and on it the crosses at the tiles' corners, mixed on sRGB
+// values as the drawing composites them. The universe blurred behind the plates has none: there is no
+// cross under a panel. (The ground is worked out once, on a cross or not: pixels beside one another are
+// drawn together, and a part of them drawn another way costs all of them both)
+var<private> uncrossed: bool;
+fn floor_at(q: vec2f) -> vec3f {
+  let crossed = !uncrossed && on_cross(q);
+  var s = vec3f(0.0);
+  if ((p.flags & 8192u) != 0u) { s = ground_srgb(q, vec2f(p.vw, p.vh)); } else if (!crossed) { return s; }
+  if (crossed) { s = mix(s, p.cross_ink.rgb, p.cross_ink.a); }
+  return srgb_to_lin(s);
+}
+
 // whether a device pixel's middle lies in the universe
 fn inside(q: vec2f) -> bool {
   return q.x >= p.edge.x && q.y >= p.edge.y && q.x < p.edge.z && q.y < p.edge.w;
 }
 
+// the lattice over the light of cell i, j at a device pixel: on the first pixel of a cell, from four
+// pixels a cell as Golly draws its grid, mixed in so that no pixel of a cell is lost
+fn lattice(l: vec3f, pos: vec2f, i: i32, j: i32) -> vec3f {
+  if ((p.flags & 4u) == 0u || p.cell < 4.0) { return l; }
+  let lx = pos.x - (p.px0 + f32(i) * p.cell);
+  let ly = pos.y - (p.py0 + f32(j) * p.cell);
+  if (lx >= 1.0 && ly >= 1.0) { return l; }
+  let heavy = (lx < 1.0 && (p.gx + i) % 10 == 0) || (ly < 1.0 && (p.gy + j) % 10 == 0);
+  return mix(l, p.line.rgb, select(0.22, 0.45, heavy));
+}
+
+// a light held under the mean limit, on the mean as last summed (a limit set now is in force now), and
+// under the peak, as the target wants it
+fn held(light: vec3f) -> vec4f {
+  var l = light;
+  if (st[5] > p.limit) { l *= p.limit / st[5]; }
+  let m = max(l.r, max(l.g, l.b));
+  if (m > p.peak) { l *= p.peak / m; }
+  return out(l);
+}
+
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { return shade(pos.xy); }
+
+// What most of a run is drawn by (`Resources::bare`): cells of whole pixels in all of the window, none of
+// its pixels past the universe's edge, and nothing on them but the lattice, nor under them but the
+// tiles' crosses. The same pixels as `shade` gives there, in three quarters of its time: an empty
+// cell's one word says that it is empty.
+@fragment fn bare(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let i = i32(floor((pos.x - p.px0) / p.cell));
+  let j = i32(floor((pos.y - p.py0) / p.cell));
+  let k = u32(j) * p.w + u32(i);
+  var w = EMPTY;
+  if (i >= 0 && j >= 0 && u32(i) < p.w && u32(j) < p.h) { w = lights[k]; }
+  var l: vec3f;
+  if (w == EMPTY) {
+    l = floor_at(pos.xy);
+  } else {
+    l = unpack9e5(w);
+    // (a cell that died and still glows: its light over the ground)
+    if ((hist[p.nb + k] & 0xffffu) == 0u) { l = max(l + floor_at(pos.xy) - pal[0].rgb, vec3f(0.0)); }
+  }
+  return held(lattice(l, pos.xy, i, j));
+}
 
 // the blur's source, a quarter of the size a side: the mean of four of the 4 × 4 device pixels
 // under a pixel, every second one each way (on a lattice two pixels apart across the screen)
@@ -506,6 +614,7 @@ fn inside(q: vec2f) -> bool {
   let o = floor(pos.xy) * 4.0;
   // (under the visual whose corner the universe is in, the ground alone: its cells are over it)
   if ((p.flags & 16384u) != 0u) { return out(ground_at(o + vec2f(2.0))); }
+  uncrossed = true;
   return .25 * (shade(o + vec2f(.5, .5)) + shade(o + vec2f(2.5, .5)) + shade(o + vec2f(.5, 2.5)) + shade(o + vec2f(2.5, 2.5)));
 }
 
@@ -551,17 +660,8 @@ fn shade(pos: vec2f) -> vec4f {
       }
     }
     // a block's empty part is black, a cell's the first state's colour: either way the ground
-    l = max(l + empty * (ground_at(pos.xy) - select(pal[0].rgb, vec3f(0.0), p.mode >= 2u)), vec3f(0.0));
-    if ((p.flags & 4u) != 0u && p.cell >= 4.0 && inside(pos.xy)) {
-      // the lattice on the first pixel of a cell, from four pixels a cell as Golly draws its grid,
-      // mixed in so that no pixel of a cell is lost
-      let lx = pos.x - (p.px0 + f32(i) * p.cell);
-      let ly = pos.y - (p.py0 + f32(j) * p.cell);
-      if (lx < 1.0 || ly < 1.0) {
-        let heavy = (lx < 1.0 && (p.gx + i) % 10 == 0) || (ly < 1.0 && (p.gy + j) % 10 == 0);
-        l = mix(l, p.line.rgb, select(0.22, 0.45, heavy));
-      }
-    }
+    l = max(l + empty * (floor_at(pos.xy) - select(pal[0].rgb, vec3f(0.0), p.mode >= 2u)), vec3f(0.0));
+    if (inside(pos.xy)) { l = lattice(l, pos.xy, i, j); }
   } else {
     // a pixel that stands for a fraction of a cell or of a block, or for several: the mean of
     // what it covers, by area
@@ -587,7 +687,7 @@ fn shade(pos: vec2f) -> vec4f {
     empty = e / ((b - a) * (d - c));
     // a block's empty part is black, a cell's the first state's colour: either way the ground
     let z = select(pal[0].rgb, vec3f(0.0), p.mode >= 2u);
-    l = max(l + empty * (ground_at(pos.xy) - z), vec3f(0.0));
+    l = max(l + empty * (floor_at(pos.xy) - z), vec3f(0.0));
   }
   // past the universe's edge there is no cell: no lattice, a faint hatch where cells would be
   if (!inside(pos.xy)) {
@@ -600,18 +700,15 @@ fn shade(pos: vec2f) -> vec4f {
     let ci = i32(floor((pos.x - p.px0) / p.cell));
     let cj = i32(floor((pos.y - p.py0) / p.cell));
     if (ci >= 0 && cj >= 0 && u32(ci) < p.w && u32(cj) < p.h) {
-      let a = chg[u32(cj) * p.w + u32(ci)];
-      if (a != 0u) {
+      let mark = chg[u32(cj) * p.w + u32(ci)];
+      let a = mark & 15u;
+      if (a != 0u && (mark >> 4u) == p.fresh) {
         let share = select(1.0, clamp(exp2(f32(a) - 15.0) * 16.0, 0.25, 1.0), p.mode >= 2u);
         l = mix(l, p.mark.rgb, p.mark.a * share);
       }
     }
   }
-  // the mean limit, on the mean as last summed: a limit set now is in force now
-  if (st[5] > p.limit) { l *= p.limit / st[5]; }
-  let m = max(l.r, max(l.g, l.b));
-  if (m > p.peak) { l *= p.peak / m; }
-  return out(l);
+  return held(l);
 }
 "#;
 
@@ -761,20 +858,55 @@ fn srgb1(c: f32) -> f32 { return select(1.055 * pow(c, 1. / 2.4) - 0.055, c * 12
 
 /// A network's mesh (`compose::vis::net`): its triangles tessellated once, each vertex's item's
 /// colour and light read from the styles the frame wrote.
+///
+/// The hairlines among them ([`super::vis::pen::Brush::hairlines`]) are drawn in five goes, as one stroke of a
+/// browser's, with the target's own opacity, which is 1 and means nothing there, to reckon in: it is made 0 under
+/// them (`none`), then what all of them together cover of a pixel (`cover`), and no more than the stroke's own
+/// strength (`cap`); then their colour is laid on by it and it is made 0 again, so that the next to cover the pixel
+/// lays on nothing (`ink`), and at last it is 1 as it was (`whole`). By the colour of the plate they lie on
+/// ([`super::halo::plate_shown`]) a target that blends in linear light is given the colour (`laid`) and the cover
+/// (`comes_to`) that come there to what the drawings' browser makes of the stroke on sRGB values. The halo's mask, whose opacity is the
+/// chrome's cover, is not drawn into: what lies under a plate is reckoned for the plate, and they lie on what comes
+/// of the two.
 const NET_WGSL: &str = r#"
 struct S { size: vec2f, paper: f32, encode: f32 };
 @group(0) @binding(0) var<uniform> screen: S;
 @group(0) @binding(1) var<storage, read> styles: array<vec4f>;
-struct O { @builtin(position) pos: vec4f, @location(0) color: vec4f, @location(1) light: f32 };
+// an item: its colour, then its light and the plate it lies on
+struct O { @builtin(position) pos: vec4f, @location(0) color: vec4f, @location(1) light: f32, @location(2) @interpolate(flat) full: f32, @location(3) @interpolate(flat) plate: vec3f };
 @vertex fn vs(@location(0) p: vec2f, @location(1) cov: f32, @location(2) item: u32) -> O {
   let c = styles[item * 2u];
   var o: O;
   o.pos = vec4f(p.x / screen.size.x * 2. - 1., 1. - p.y / screen.size.y * 2., 0., 1.);
   o.color = vec4f(c.rgb, c.a * cov);
   o.light = styles[item * 2u + 1u].x;
+  o.plate = styles[item * 2u + 1u].yzw;
+  o.full = c.a;
   return o;
 }
 fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+fn lin3(c: vec3f) -> vec3f { return vec3f(lin1(c.r), lin1(c.g), lin1(c.b)); }
+@fragment fn none(i: O) -> @location(0) vec4f { return vec4f(0.); }
+@fragment fn whole(i: O) -> @location(0) vec4f { return vec4f(0., 0., 0., 1.); }
+// the plate with the stroke's colour on it at `a`, as the browser has it, in linear light
+fn on_plate(i: O, a: f32) -> vec3f { return lin3(i.color.rgb * a + i.plate * (1. - a)); }
+// the colour that comes to that in linear light, laid on at the stroke's own strength (it may be under 0 in a channel)
+fn laid(i: O) -> vec3f { return (on_plate(i, i.full) - lin3(i.plate) * (1. - i.full)) / max(i.full, 0.001); }
+// the cover it is laid on at: the strength where the stroke covers the pixel whole, and between as bright as the browser's
+fn comes_to(i: O) -> f32 {
+  if (screen.encode > 0.5) { return i.color.a; }
+  let y = vec3f(0.2126, 0.7152, 0.0722);
+  let plate = dot(y, lin3(i.plate));
+  let whole = dot(y, on_plate(i, i.full)) - plate;
+  let part = dot(y, on_plate(i, i.color.a)) - plate;
+  return select(i.color.a, i.full * clamp(part / whole, 0., 1.), abs(whole) > 0.0005);
+}
+@fragment fn cover(i: O) -> @location(0) vec4f { return vec4f(0., 0., 0., comes_to(i)); }
+@fragment fn cap(i: O) -> @location(0) vec4f { return vec4f(0., 0., 0., i.full); }
+@fragment fn ink(i: O) -> @location(0) vec4f {
+  if (screen.encode > 0.5) { return vec4f(i.color.rgb, 0.); }
+  return vec4f(laid(i) * screen.paper, 0.);
+}
 @fragment fn fs(i: O) -> @location(0) vec4f {
   let a = i.color.a;
   if (screen.encode > 0.5) { return vec4f(i.color.rgb * a, a); }
@@ -789,10 +921,12 @@ struct NetMesh {
   verts: wgpu::Buffer,
   idx: wgpu::Buffer,
   n: u32,
+  /// the stretches of its triangles that are hairlines, one a stroke
+  hairs: Vec<std::ops::Range<u32>>,
   styles: wgpu::Buffer,
   group: wgpu::BindGroup,
-  /// each item's colour and light, as they are at an opacity of 1, and the opacity they were
-  /// written at
+  /// each item's colour, and its light and its plate, as they are at an opacity of 1, and the opacity
+  /// they were written at
   flat: Vec<[f32; 4]>,
   alpha: f32,
 }
@@ -830,6 +964,28 @@ struct Quad {
   light: f32,
 }
 
+/// What the marks' quads are made for, beside what is marked ([`Marked`]): where both are the same, they stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MarksFor {
+  field: super::reticle::Field,
+  /// where in the window that field is, in device pixels
+  at: [u32; 2],
+  lit: f32,
+  atlas: [f32; 2],
+  /// egui's build whose faces and glyphs they are set in
+  build: u64,
+}
+
+impl Quad {
+  /// Its left, top, right and bottom, as the shader lays it: one of negative width is a glyph turned a
+  /// quarter, as wide as its fourth number and as high as its third.
+  fn bounds(&self) -> [f32; 4] {
+    let [x, y, w, h] = self.rect;
+    let (w, h) = if w < 0.0 { (h, -w) } else { (w, h) };
+    [x, y, x + w, y + h]
+  }
+}
+
 fn bytes<T: Copy>(v: &[T]) -> &[u8] {
   // SAFETY: `T` is a #[repr(C)] struct of f32 or a plain number with no padding, and the slice
   // is borrowed for the returned lifetime
@@ -845,15 +1001,15 @@ fn srgb_to_linear(u: u8) -> f32 {
   }
 }
 
-/// The uniform of the cells' shaders, as [`P_WGSL`] lays it out: 56 words.
+/// The uniform of the cells' shaders, as [`p_wgsl`] lays it out: 56 words, then the crosses'.
 #[derive(Clone, Copy)]
 struct Params {
-  w: [u32; 56],
+  w: [u32; 56 + super::lattice::WORDS],
 }
 
 impl Default for Params {
   fn default() -> Self {
-    Params { w: [0; 56] }
+    Params { w: [0; 56 + super::lattice::WORDS] }
   }
 }
 
@@ -897,6 +1053,44 @@ struct Last {
   now: f64,
 }
 
+/// What the frame drawn last left on the device, as far as the next one builds on it.
+#[derive(Clone, Debug)]
+struct Left {
+  /// which frame it was
+  of: Weak<Frame>,
+  /// the half of the cells' history written last, and what it is of
+  half: usize,
+  last: Option<Last>,
+  /// what lit its cells besides their history, and whether some of them were blended
+  lit_by: Option<LitBy>,
+  blended: bool,
+  /// the app's time the light was last summed at ([`SUMS_EVERY`])
+  summed_at: f64,
+}
+
+/// A frame uploaded, until its commands went to the device ([`Resources::after_submit`]): what it leaves there is only then what the next
+/// one builds on. One given up on the way (the window gave no texture to draw into, as while it is being resized) is let go of by the next
+/// upload, which begins where the last one that went ended.
+struct InHand {
+  frame: Arc<Frame>,
+  /// its cells are brought into the cells' buffer by its own commands: before they went it has those of the frame held
+  copied: bool,
+  leaves: Left,
+}
+
+/// What a cell's light is made of besides its history (`light_of` in the shaders): the palette, by the number it was sent at, whether what
+/// changed glows, a rule of two states, the frame's mode and level, the gain and the peak.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LitBy {
+  palette: u32,
+  afterglow: bool,
+  two: bool,
+  mode: u32,
+  level: u32,
+  gain: f32,
+  peak: f32,
+}
+
 /// The program's own submissions and presents to the device it shares with ghl, from any of its
 /// threads: each takes this shared, and a configuration of a window's surface takes it alone
 /// ([`hold_submits`]), as it takes ghl's (`ghl::GpuContext::hold_submits`). On Vulkan a
@@ -935,61 +1129,93 @@ fn when_mapped(buf: &wgpu::Buffer) -> Option<wgpu::BufferView> {
   buf.slice(..).get_mapped_range().ok()
 }
 
+/// Whether a zoomed-out frame's blocks were made on the device, from the GPU's grid, and there are any: the host has no counts of them.
+fn blocks_on_device(f: &Frame) -> bool {
+  matches!(&f.gpu, Some(g) if matches!(g.layout, ghl::FrameLayout::Blocks { .. }) && g.params[2] > 0 && g.params[3] > 0)
+}
+
+/// Stats on their way back from the device: the frame they are of and its view, and whether its blocks were made there
+/// ([`blocks_on_device`]).
+struct Summed {
+  frame: Weak<Frame>,
+  view: View,
+  blocks: bool,
+}
+
 /// The passes' times on the GPU, in a timing run: timestamps 0 and 1 the gather, 2 and 3 the
 /// light, 4 and 5 egui's pass (the cells and the chrome), 6 and 7 the last pass, 8 and 9 the
-/// chrome's halo (its mask and its spread), where it was made in the frame.
+/// chrome's halo (its mask and its spread), 10 and 11 the plates' backdrop, where they were made in
+/// the frame.
 pub struct Timing {
   pub set: wgpu::QuerySet,
   resolve: wgpu::Buffer,
   read: wgpu::Buffer,
-  /// its times copied into `read`, which is mapped or on its way to it, and whether the halo was
-  /// made in the frame they are of
+  /// its times copied into `read`, which is mapped or on its way to it, and what was made in the
+  /// frame they are of
   busy: bool,
-  busy_halo: bool,
-  /// the chrome's halo made in this frame (its timestamps written)
-  pub halo_made: bool,
+  busy_made: Passes,
+  /// what this frame made of what a frame may do without (its timestamps written)
+  pub made: Passes,
   period: f32,
-  /// a frame's times, ms: the gather, the light, egui's pass, the last pass, the halo (NaN where
-  /// it was not made in the frame)
-  pub samples: Vec<[f32; 5]>,
+  /// a frame's times, ms: the gather, the light, egui's pass, the last pass, the halo, the backdrop
+  /// (NaN where it was not made in the frame), and the frame whole, from its first pass's start to
+  /// its last one's end
+  pub samples: Vec<[f32; 7]>,
   frames: u64,
 }
 
+/// The passes that not every frame has.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Passes {
+  pub gather: bool,
+  pub halo: bool,
+  pub backdrop: bool,
+}
+
+/// The timestamps of a frame ([`Timing`]).
+const STAMPS: u32 = 12;
+/// A frame in so many has its times read: a number that shares no factor with the frames of the sums
+/// (one in eight) and of the glow (one in four), so that those are among them at their share.
+const TIMED: u64 = 17;
+
 impl Timing {
   pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Timing {
-    let set = device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("pass times"), ty: wgpu::QueryType::Timestamp, count: 10 });
+    let set = device.create_query_set(&wgpu::QuerySetDescriptor { label: Some("pass times"), ty: wgpu::QueryType::Timestamp, count: STAMPS });
     let resolve = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("pass times"),
-      size: 80,
+      size: 8 * STAMPS as u64,
       usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
       mapped_at_creation: false,
     });
     let read = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("pass times"),
-      size: 80,
+      size: 8 * STAMPS as u64,
       usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
       mapped_at_creation: false,
     });
-    Timing { set, resolve, read, busy: false, busy_halo: false, halo_made: false, period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
+    Timing { set, resolve, read, busy: false, busy_made: Passes::default(), made: Passes::default(), period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
   }
 
-  /// The frame's timestamps resolved; a frame in sixteen read back.
+  /// The frame's timestamps resolved; a frame in [`TIMED`] read back.
   pub fn resolve(&mut self, enc: &mut wgpu::CommandEncoder) -> bool {
     self.frames += 1;
     if let Some(view) = self.busy.then(|| when_mapped(&self.read)).flatten() {
       let t: Vec<u64> = view.as_chunks::<8>().0.iter().map(|c| u64::from_le_bytes(*c)).collect();
       let d = |a: usize| if t[a + 1] > t[a] { (t[a + 1] - t[a]) as f32 * self.period / 1e6 } else { 0.0 };
-      self.samples.push([d(0), d(2), d(4), d(6), if self.busy_halo { d(8) } else { f32::NAN }]);
+      let of = |made: bool, ms: f32| if made { ms } else { f32::NAN };
+      let m = self.busy_made;
+      let whole = t[7].saturating_sub(t[if m.gather { 0 } else { 2 }]) as f32 * self.period / 1e6;
+      self.samples.push([of(m.gather, d(0)), d(2), d(4), d(6), of(m.halo, d(8)), of(m.backdrop, d(10)), whole]);
       drop(view);
       self.read.unmap();
       self.busy = false;
     }
-    let halo = std::mem::take(&mut self.halo_made);
-    enc.resolve_query_set(&self.set, 0..10, &self.resolve, 0);
-    if !self.busy && self.frames.is_multiple_of(16) {
-      enc.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, 80);
+    let made = std::mem::take(&mut self.made);
+    enc.resolve_query_set(&self.set, 0..STAMPS, &self.resolve, 0);
+    if !self.busy && self.frames.is_multiple_of(TIMED) {
+      enc.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, 8 * STAMPS as u64);
       self.busy = true;
-      self.busy_halo = halo;
+      self.busy_made = made;
       return true;
     }
     false
@@ -1074,6 +1300,9 @@ struct VisKey {
   print: Option<crate::app::vis_paper::PrintDraw>,
   /// how far what it plays by itself has come ([`super::vis::plays`])
   plays: Option<usize>,
+  /// with nothing to show: why, as what, and round which words
+  empty: Option<crate::app::empty::Empty>,
+  gap: Option<super::vis::empty::Gap>,
 }
 
 /// A visual's data told apart: the allocations they and what goes with them are in, their
@@ -1141,6 +1370,8 @@ impl VisKey {
       taken: d.taken.as_ref().map(|t| (t.generation, t.x0, t.y, t.cell, t.before.len())),
       print: d.print.clone(),
       plays,
+      empty: d.empty.clone(),
+      gap: None,
     }
   }
 }
@@ -1151,8 +1382,11 @@ pub struct Resources {
   /// the target is of half floats: paper white is the value the levels give it, else 1
   float: bool,
   paper: f32,
-  // the compute pass: a frame on the device gathered, then each cell against the frame before
+  // the compute pass: a frame on the device gathered (cell by cell, or by its bit-planes, where this
+  // frame has them), then each cell against the frame before
   gather: wgpu::ComputePipeline,
+  gather_planes: wgpu::ComputePipeline,
+  by_planes: bool,
   update: wgpu::ComputePipeline,
   scatter: wgpu::ComputePipeline,
   finish: wgpu::ComputePipeline,
@@ -1163,8 +1397,11 @@ pub struct Resources {
   frame0: Option<wgpu::BindGroup>,
   /// the cells the gate picked is one for, over them
   gate: super::gate::GatePass,
-  // the cells and the sparks; the cells at a quarter of the size, for the blur behind the panels
+  // the cells and the sparks; the cells where nothing is on them (`bare` in the shader), and whether
+  // that is so in this frame; the cells at a quarter of the size, for the blur behind the panels
   cells: wgpu::RenderPipeline,
+  cells_bare: wgpu::RenderPipeline,
+  bare: bool,
   cells_quarter: wgpu::RenderPipeline,
   cells_layout: wgpu::BindGroupLayout,
   sparks_pipe: wgpu::RenderPipeline,
@@ -1173,24 +1410,38 @@ pub struct Resources {
   palette: wgpu::Buffer,
   host: wgpu::Buffer,
   /// each cell's state and how long ago it changed, in two halves: the frame before's, and this
-  /// one's
+  /// one's; where the view stands, one half, written over itself
   hist: wgpu::Buffer,
-  /// which half this frame writes
-  flip: usize,
   /// each cell's light this frame
   lights: wgpu::Buffer,
-  /// what changed at the last new frame (`chg` in the shaders)
+  /// what changed at the last new frame (`chg` in the shaders), and that frame's number: it comes
+  /// again after 2^28 of them, six days at 500 a second
   chg: wgpu::Buffer,
-  /// the overlays' rectangles as quads, and how many
+  fresh_frame: u32,
+  /// what the frame drawn last left there, the frame uploaded since, and whether that one's commands are recorded
+  left: Left,
+  in_hand: Option<InHand>,
+  recorded: bool,
+  /// the overlays' rectangles as quads, and how many; and the quads as last sent: kept for their
+  /// room, and to tell where the chrome among them is
   ov_quads: wgpu::Buffer,
   ov_n: u32,
+  ov_q: Vec<Quad>,
+  /// the last of them, the rulers', the reticle's and the cursor's, as they were made last, and what of and for
+  marks_q: Vec<Quad>,
+  marks_of: Option<(Marked, MarksFor)>,
   /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
   /// over the chrome's halo, which is drawn over the overlays' marks
   ov_marks: u32,
   /// the corner of the window the universe was last put in ([`Live::corner`])
   corner: Option<[u32; 4]>,
-  /// the chrome's halo (`.k-glow`)
+  /// the chrome's halo (`.k-glow`), and what egui's meshes cover of the target, of the build it was
+  /// found for
   pub halo: super::halo::Halo,
+  chrome_cover: Option<(super::halo::Made, Cover)>,
+  /// every pass over the whole of its target, and every cell written at every frame, whatever is seen
+  /// and whatever changed: what the tests hold the pictures against. The program never asks for it
+  pub whole: bool,
   /// the frame's stats, then the ring of sparks
   stats: wgpu::Buffer,
   card: wgpu::Buffer,
@@ -1206,31 +1457,32 @@ pub struct Resources {
   sparks_group: Option<wgpu::BindGroup>,
   /// the dispatch this frame needs, in workgroups (none: nothing to do)
   pending: Option<(u32, u32, u32)>,
-  last: Option<Last>,
   frames: u32,
-  /// whether this frame's light is summed (`SUMS_EVERY`), and the app's time it last was
+  /// whether this frame's light is summed (`SUMS_EVERY`)
   sums: bool,
-  summed_at: f64,
-  /// the stats read back: buffers to copy into, which are mapped, and the newest read
-  readback: Vec<(wgpu::Buffer, bool)>,
+  /// the stats read back: buffers to copy into, which are mapped or on their way to it, and the newest read
+  readback: Vec<(wgpu::Buffer, Option<Summed>)>,
   next_readback: usize,
-  /// the read buffer the commands just recorded copy into, to be mapped once they are submitted
-  to_map: Option<usize>,
+  /// the read buffer the commands just recorded copy into, to be mapped once they went, and what of
+  to_map: Option<(usize, Summed)>,
   latest: Arc<Mutex<Option<LightStats>>>,
   /// stats read since the frame's thread last took them
   fresh: Option<LightStats>,
   /// the palette as last written, in linear light, whether each state glows in the fourth place
   /// the colours and the states that glow the palette's buffer has
   palette_of: Option<(Arc<Vec<[u8; 4]>>, Vec<bool>)>,
-  /// the frame drawn: kept until the next, so that its buffers are not written meanwhile
+  /// how many palettes were sent
+  palettes: u32,
+  /// the frame whose cells the cells' buffer has, or that has them in buffers of its own: kept until another is, so that those are not
+  /// written meanwhile
   held: Option<Arc<Frame>>,
   /// a zoomed-out frame too large to send in one draw, sent a part a draw into `host_back`
-  /// while the frame before is drawn, and how many of its bytes are sent
+  /// while the frame before is drawn, how many of its bytes are there, and the most live cells of a block among them
   host_back: wgpu::Buffer,
   staged: Option<(Arc<Frame>, u64, u32)>,
-  /// the part of the staged frame this draw sends, and the belt it goes through: its chunks are
+  /// the part of the staged frame this draw sends, by what is there once it went, and the belt it goes through: its chunks are
   /// used again once the device has copied from them, so a part allocates nothing
-  due: Option<(Arc<Frame>, u64, u64)>,
+  due: Option<(u64, u32)>,
   /// the draws the newest frame takes to send: 1, or more for a zoomed-out frame too large for
   /// one (the engine is asked for frames no faster than they are shown)
   pub parts: u32,
@@ -1238,15 +1490,20 @@ pub struct Resources {
   pub let_go: Option<mpsc::Sender<Arc<Frame>>>,
   belt: wgpu::util::StagingBelt,
   /// the share of live cells in the densest block of the frame drawn, for the gain: found once a
-  /// frame, as it is sent (none for a frame of cells)
+  /// frame, as it is sent (none for a frame of cells). That of a frame whose blocks were made on the device
+  /// is counted there, and comes back with its stats: until then, that of the frame before stands
   pub densest: Option<f64>,
+  /// the frame whose stats came back last, and its view; and whether the one drawn has any cells to be counted
+  counted: (Weak<Frame>, Option<View>),
+  countable: bool,
+  /// the frame whose cells the cells' buffer has: none, where it was made anew, or a gather writes it
+  host_of: Weak<Frame>,
   /// the bytes of `host_back` to copy into `host` before this draw's passes: the staged frame
   /// is all there
   copy_back: Option<u64>,
-  /// a zoomed-out frame reduced on the device (`FrameLayout::Blocks`), to be copied into the
-  /// cells' buffer before the passes read it: the frame, its count words' bytes, and whether its
-  /// mean colours follow them
-  blocks_due: Option<(Arc<Frame>, u64, bool)>,
+  /// the frame in hand is a zoomed-out one reduced on the device (`FrameLayout::Blocks`), to be copied into the
+  /// cells' buffer before the passes read it: its count words' bytes, and whether its mean colours follow them
+  blocks_due: Option<(u64, bool)>,
   /// paint the sparks
   sparks_on: bool,
   /// in a timing run: the passes' times on the GPU
@@ -1258,10 +1515,12 @@ pub struct Resources {
   atlas: Option<(wgpu::BindGroup, [f32; 2])>,
   quads: wgpu::Buffer,
   quad_cap: usize,
-  /// the dial's squares as last drawn, its ring that turns and the rest apart, each with what it
-  /// was drawn from: drawn again only when that changes
+  /// the dial's squares as last drawn, in three parts that change at their own pace: the ring that
+  /// turns, the band with its needle, the ring of the seconds. Each is drawn again only when what it
+  /// was drawn from is another
   dial_ring: Option<DialCache<u32>>,
-  dial_rest: Option<DialCache<crate::app::scene::DialDraw>>,
+  dial_band: Option<DialCache<super::dial::Band>>,
+  dial_held: Option<DialCache<Vec<Option<([u8; 3], bool)>>>>,
   /// the slots' quads of the frame before: their list is written over, not grown anew at every frame
   slot_quads: Vec<Quad>,
   /// what the screen's uniform has ([`Resources::write_screen`])
@@ -1270,11 +1529,15 @@ pub struct Resources {
   /// how the last build placed the slots, and its faces
   pub slots: Vec<SlotPlace>,
   pub faces: Vec<Face>,
+  /// a visual's body was drawn anew for the frame uploaded last
+  vis_drawn: bool,
   /// egui's builds taken, counted: the build a visual's marks or the chrome's halo were made with
   pub builds: u64,
   /// the lamps that are on, as the last build placed them: drawn past paper white on a display in
   /// HDR, from an atlas of their own (`LampCallback`)
   pub lamps: Vec<LitLamp>,
+  /// where the chrome set the words of the visuals with nothing to show, as the last build placed them
+  pub gaps: Vec<(crate::vis::VisId, super::vis::empty::Gap)>,
   lamp_atlas: Option<LampAtlas>,
   lamp_quads: wgpu::Buffer,
   lamp_ranges: Vec<std::ops::Range<u32>>,
@@ -1308,6 +1571,8 @@ pub struct Resources {
   /// each visual's marks as last made, and what they were made of ([`VisKept`])
   vis_kept: HashMap<crate::vis::VisId, VisKept>,
   net: wgpu::RenderPipeline,
+  /// what draws the hairlines, in their order
+  net_hairs: [wgpu::RenderPipeline; 5],
   net_layout: wgpu::BindGroupLayout,
   nets: HashMap<crate::vis::VisId, NetMesh>,
   /// the blur behind the panels
@@ -1316,7 +1581,8 @@ pub struct Resources {
 
 impl Resources {
   pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, paper: f32) -> Resources {
-    let common = format!("{P_WGSL}\n{}", COMMON_WGSL.replace("__LIT__", &format!("{LIT:.1}")));
+    let p_wgsl = p_wgsl();
+    let common = format!("{p_wgsl}\n{}", COMMON_WGSL.replace("__LIT__", &format!("{LIT:.1}")));
     let cs = wgpu::ShaderStages::COMPUTE;
     let fs = wgpu::ShaderStages::FRAGMENT;
     let vfs = wgpu::ShaderStages::VERTEX_FRAGMENT;
@@ -1355,7 +1621,9 @@ impl Resources {
         })
         .collect()
     };
-    let gather = compute("gather", format!("{}\n{P_WGSL}\n{GATHER_WGSL}", ghl::frame_wgsl(0)), &[Some(&frame_layout), Some(&gather_layout)], &["gather"]).remove(0);
+    let gather = compute("gather", format!("{}\n{p_wgsl}\n{GATHER_WGSL}", ghl::frame_wgsl(0)), &[Some(&frame_layout), Some(&gather_layout)], &["gather"]).remove(0);
+    let gather_planes =
+      compute("gather by planes", format!("{}\n{p_wgsl}\n{GATHER_PLANES_WGSL}", ghl::frame_wgsl(0)), &[Some(&frame_layout), Some(&gather_layout)], &["gather_planes"]).remove(0);
     let mut v = compute(
       "light",
       format!("{common}\n{LIGHT_WORD_WGSL}\n{}", UPDATE_WGSL.replace("__SPARKS__", &SPARKS.to_string())),
@@ -1377,7 +1645,7 @@ impl Resources {
         layout_entry(7, fs, ro()),
       ],
     });
-    let src = format!("{P_WGSL}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{CELLS_WGSL}", ground_wgsl());
+    let src = format!("{p_wgsl}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{}\n{CELLS_WGSL}", ground_wgsl(), super::lattice::WGSL);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cells"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cells"), bind_group_layouts: &[Some(&cells_layout)], immediate_size: 0 });
     let target = [Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })];
@@ -1394,13 +1662,13 @@ impl Resources {
         cache: None,
       })
     };
-    let (cells, cells_quarter) = (cells_of("fs"), cells_of("quarter"));
+    let (cells, cells_bare, cells_quarter) = (cells_of("fs"), cells_of("bare"), cells_of("quarter"));
 
     let sparks_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
       label: Some("sparks"),
       entries: &[layout_entry(0, vfs, uniform), layout_entry(1, fs, ro()), layout_entry(2, wgpu::ShaderStages::VERTEX, ro())],
     });
-    let src = format!("{P_WGSL}\n{OUT_WGSL}\n{SPARKS_WGSL}");
+    let src = format!("{p_wgsl}\n{OUT_WGSL}\n{SPARKS_WGSL}");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("sparks"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("sparks"), bind_group_layouts: &[Some(&sparks_layout)], immediate_size: 0 });
     let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
@@ -1450,7 +1718,7 @@ impl Resources {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
           }),
-          false,
+          None,
         )
       })
       .collect();
@@ -1537,7 +1805,21 @@ impl Resources {
       entries: &[layout_entry(0, vfs, uniform), layout_entry(1, wgpu::ShaderStages::VERTEX, ro())],
     });
     let npl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("networks"), bind_group_layouts: &[Some(&net_layout)], immediate_size: 0 });
-    let net = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    // the hairlines' five goes ([`NET_WGSL`])
+    let by = |src_factor, dst_factor, operation| wgpu::BlendComponent { src_factor, dst_factor, operation };
+    let more = by(wgpu::BlendFactor::One, wgpu::BlendFactor::One, wgpu::BlendOperation::Add);
+    let least = by(wgpu::BlendFactor::One, wgpu::BlendFactor::One, wgpu::BlendOperation::Min);
+    let laid = by(wgpu::BlendFactor::DstAlpha, wgpu::BlendFactor::OneMinusDstAlpha, wgpu::BlendOperation::Add);
+    let spent = by(wgpu::BlendFactor::Zero, wgpu::BlendFactor::Zero, wgpu::BlendOperation::Add);
+    let goes = |blend, write_mask| [Some(wgpu::ColorTargetState { format, blend, write_mask })];
+    let hairs = [
+      ("none", goes(None, wgpu::ColorWrites::ALPHA)),
+      ("cover", goes(Some(wgpu::BlendState { color: more, alpha: more }), wgpu::ColorWrites::ALPHA)),
+      ("cap", goes(Some(wgpu::BlendState { color: least, alpha: least }), wgpu::ColorWrites::ALPHA)),
+      ("ink", goes(Some(wgpu::BlendState { color: laid, alpha: spent }), wgpu::ColorWrites::ALL)),
+      ("whole", goes(None, wgpu::ColorWrites::ALPHA)),
+    ];
+    let net_of = |entry: &str, targets: &[Option<wgpu::ColorTargetState>]| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
       label: Some("networks"),
       layout: Some(&npl),
       vertex: wgpu::VertexState {
@@ -1553,10 +1835,12 @@ impl Resources {
       primitive: wgpu::PrimitiveState::default(),
       depth_stencil: None,
       multisample: Default::default(),
-      fragment: Some(wgpu::FragmentState { module: &nmodule, entry_point: Some("fs"), compilation_options: Default::default(), targets: &ttarget }),
+      fragment: Some(wgpu::FragmentState { module: &nmodule, entry_point: Some(entry), compilation_options: Default::default(), targets }),
       multiview_mask: None,
       cache: None,
     });
+    let net = net_of("fs", &ttarget);
+    let net_hairs = hairs.map(|(entry, target)| net_of(entry, &target));
     let pics = (pics_texture(device, 1, 1), String::new());
     let vis_quads = device.create_buffer(&wgpu::BufferDescriptor {
       label: Some("visuals"),
@@ -1585,6 +1869,8 @@ impl Resources {
       float: matches!(format, wgpu::TextureFormat::Rgba16Float | wgpu::TextureFormat::Rgba32Float),
       paper,
       gather,
+      gather_planes,
+      by_planes: false,
       update,
       scatter,
       finish,
@@ -1595,6 +1881,8 @@ impl Resources {
       frame0: None,
       gate: super::gate::GatePass::new(device, format),
       cells,
+      cells_bare,
+      bare: false,
       cells_quarter,
       cells_layout,
       sparks_pipe,
@@ -1603,9 +1891,15 @@ impl Resources {
       palette,
       host,
       hist,
-      flip: 0,
       lights,
       chg,
+      fresh_frame: 0,
+      left: Left { of: Weak::new(), half: 0, last: None, lit_by: None, blended: false, summed_at: f64::NEG_INFINITY },
+      in_hand: None,
+      recorded: true,
+      ov_q: Vec::new(),
+      marks_q: Vec::new(),
+      marks_of: None,
       ov_quads: device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("overlays"),
         size: 64 * 1024,
@@ -1616,6 +1910,8 @@ impl Resources {
       ov_marks: 0,
       corner: None,
       halo,
+      chrome_cover: None,
+      whole: false,
       stats,
       card,
       blend,
@@ -1627,16 +1923,15 @@ impl Resources {
       cells_group: None,
       sparks_group: None,
       pending: None,
-      last: None,
       frames: 0,
       sums: false,
-      summed_at: f64::NEG_INFINITY,
       readback,
       next_readback: 0,
       to_map: None,
       latest: Arc::new(Mutex::new(None)),
       fresh: None,
       palette_of: None,
+      palettes: 0,
       held: None,
       host_back: device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("host counts, a part a draw"),
@@ -1650,6 +1945,9 @@ impl Resources {
       let_go: None,
       belt: wgpu::util::StagingBelt::new(device.clone(), PART),
       densest: None,
+      counted: (Weak::new(), None),
+      countable: false,
+      host_of: Weak::new(),
       copy_back: None,
       blocks_due: None,
       sparks_on: false,
@@ -1662,17 +1960,20 @@ impl Resources {
       quads,
       quad_cap,
       dial_ring: None,
-      dial_rest: None,
+      dial_band: None,
+      dial_held: None,
       slot_quads: Vec::new(),
       screen: None,
       ranges: HashMap::new(),
       slots: Vec::new(),
       lamps: Vec::new(),
+      gaps: Vec::new(),
       lamp_atlas: None,
       lamp_quads: device.create_buffer(&wgpu::BufferDescriptor { label: Some("lamps"), size: 64 * 64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
       lamp_ranges: Vec::new(),
       lamps_of: None,
       faces: Vec::new(),
+      vis_drawn: false,
       builds: 0,
       vis,
       vis_layout,
@@ -1693,6 +1994,7 @@ impl Resources {
       vis_q: Vec::new(),
       vis_kept: HashMap::new(),
       net,
+      net_hairs,
       net_layout,
       nets: HashMap::new(),
       backdrop,
@@ -1835,6 +2137,7 @@ impl Resources {
   /// again: the feet alone where only they were.
   pub fn visuals(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, ppp: f32, now: f64, clock: &dyn Fn() -> f64) -> Vec<(crate::vis::VisId, f64)> {
     let mut times = Vec::new();
+    self.vis_drawn = false;
     if live.visuals.is_empty() {
       self.vis_ranges.clear();
       self.vis_feet.clear();
@@ -1891,7 +2194,8 @@ impl Resources {
       }
       let t0 = clock();
       let plays = super::vis::plays(d, now);
-      let key = VisKey::of(d, ppp, live, atlas, self.builds, plays.map(|p| p.0));
+      let gap = self.gaps.iter().find(|g| g.0 == d.id && d.empty.is_some()).map(|g| g.1);
+      let key = VisKey { gap, ..VisKey::of(d, ppp, live, atlas, self.builds, plays.map(|p| p.0)) };
       let foot_key = FootKey::of(d, ppp, atlas, self.builds);
       // (a flash falls back from the time its data came, or the generation it plays did: those of every
       // part past it, the marks stay as they are made now)
@@ -1911,6 +2215,7 @@ impl Resources {
         let have = self.maps.get(&d.id).map(|m| m.have.clone()).unwrap_or_default();
         let mut pen = super::vis::Pen::new(&self.faces, ppp, atlas, live.pics.as_deref(), live.vis_light, now, &live.palette).into_buffer(std::mem::take(&mut k.marks));
         pen.maps_have = &have;
+        pen.gap = gap;
         super::vis::draw_body(&mut pen, d);
         let drawn = pen.drawn();
         // (one with no flash in it has nothing to fall back: it stays until its data change)
@@ -1961,6 +2266,7 @@ impl Resources {
     if same_order && !bodies && !feet && !faded {
       return times;
     }
+    self.vis_drawn = bodies;
     let mut q = std::mem::take(&mut self.vis_q);
     // (the bodies as they were where only feet were made again: those after them written anew)
     let from = if same_order && !bodies && !faded { self.vis_ranges.values().map(|r| r.end).max().unwrap_or(0) as usize } else { 0 };
@@ -2027,7 +2333,7 @@ impl Resources {
     let key = nr.key();
     let fresh = self.nets.get(&id).is_none_or(|m| m.key != key);
     if fresh {
-      let m = super::vis::net::mesh(&nr.geo, &nr.info, nr.at, ppp, nr.sw, &nr.extra);
+      let m = super::vis::net::mesh(&nr.geo, &nr.info, nr.at, ppp, nr.sw, &nr.extra, &nr.hairs);
       if m.idx.is_empty() {
         self.nets.remove(&id);
         return;
@@ -2045,10 +2351,11 @@ impl Resources {
         layout: &self.net_layout,
         entries: &[wgpu::BindGroupEntry { binding: 0, resource: self.text_uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: styles.as_entire_binding() }],
       });
-      self.nets.insert(id, NetMesh { key, verts, idx, n: m.idx.len() as u32, styles, group, flat: Vec::new(), alpha });
+      self.nets.insert(id, NetMesh { key, verts, idx, n: m.idx.len() as u32, hairs: m.hairs, styles, group, flat: Vec::new(), alpha });
     }
+    let [r, g, b] = super::halo::plate_shown(self.halo.on);
     if let Some(m) = self.nets.get_mut(&id) {
-      m.style(queue, alpha, Some(nr.styles().flat_map(|(c, l)| [*c, [*l, 0.0, 0.0, 0.0]]).collect()));
+      m.style(queue, alpha, Some(nr.styles().flat_map(|(c, l)| [*c, [*l, r, g, b]]).collect()));
     }
   }
 
@@ -2069,26 +2376,49 @@ impl Resources {
     [n(self.vis_over.get(&v)), n(Some(&self.tip)), n(Some(&self.probe_reading))]
   }
 
+  /// The frame uploaded before this one let go of, where its commands never went to the device: nothing it would have left there counts.
+  fn give_up(&mut self) {
+    (self.pending, self.due, self.copy_back, self.blocks_due, self.to_map) = (None, None, None, None, None);
+    if let Some(h) = self.in_hand.take() {
+      let_go(h.frame, self.let_go.as_ref());
+    }
+    self.recorded = false;
+  }
+
+  /// What a window of one panel shows of this frame, whose visuals follow ([`Resources::visuals`]): its numbers and its lamps. It has no
+  /// universe in it and no halo, which are the main window's.
+  pub fn upload_panel(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32) {
+    self.backdrop.frame += 1;
+    debug_assert!(!live.light.levels.hdr, "a panel's window has no HDR output (`App::panel_lighting`)");
+    self.paper = if self.float { live.light.levels.paper_value() } else { 1.0 };
+    self.halo.on = false;
+    self.write_slots(queue, &live.dynamic, size, ppp);
+    self.write_lamps(device, queue, &live.light.levels, size, ppp);
+  }
+
   /// This frame's cells, light and numbers, into the buffers: `size` the target in pixels, `ppp`
-  /// pixels a point. The compute pass is recorded by [`Resources::encode`].
+  /// pixels a point. Its passes are recorded by [`Resources::encode`], and [`Resources::after_submit`] is
+  /// to be called once they went to the device: until then it counts for nothing.
   pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32) {
+    self.give_up();
+    self.read_stats();
     // the plates' backdrops are counted afresh at each build of egui's meshes, and the universe
     // under them is drawn into its texture once in each frame
     self.backdrop.frame += 1;
     self.backdrop.due = true;
     self.corner = live.corner;
-    let (Some(f), sent) = self.frame_to_draw(device, &live.frame) else {
+    let Some(f) = self.frame_to_draw(device, &live.frame) else {
       // the first frame is still being sent: nothing to draw yet
-      self.pending = None;
       self.write_slots(queue, &live.dynamic, size, ppp);
       self.write_lamps(device, queue, &live.light.levels, size, ppp);
       return;
     };
     let f = &f;
     // a frame already on the device is not sent again: a paused universe, or the engine slower
-    // than the display
-    let fresh = !sent && !self.held.as_ref().is_some_and(|h| Arc::ptr_eq(h, f));
-    if fresh {
+    // than the display. (One sent in parts is copied into the cells' buffer once it is all there; the one drawn
+    // meanwhile is written again where that buffer was made anew for a frame that was then given up)
+    let fresh = self.copy_back.is_none() && self.host_of.as_ptr() != Arc::as_ptr(f);
+    if fresh && !blocks_on_device(f) {
       self.densest = crate::app::light::densest(f);
     }
     let v = f.view;
@@ -2104,15 +2434,17 @@ impl Resources {
         let n = nx as u64 * ny as u64 * 4;
         if fresh {
           self.grow_host(device, if colours { 2 * n } else { n }.max(4));
-          self.blocks_due = Some((f.clone(), n, colours));
+          self.blocks_due = Some((n, colours));
         }
         (if colours { 3 } else { 2 }, nx, ny)
       }
       (Some(g), _) => {
         self.frame0 = Some(g.bind_group(device, &self.frame_layout));
+        self.by_planes = !self.whole && g.layout == ghl::FrameLayout::Cells;
         let (w, h) = ((g.rect.w as u32).min(v.w), (g.rect.h as u32).min(v.h));
         // room for its states, gathered a word a cell
         self.grow_host(device, w.div_ceil(4) as u64 * 4 * h as u64);
+        self.host_of = Weak::new();
         (0u32, w, h)
       }
       (None, Pixels::Cells(c)) if !c.is_empty() => {
@@ -2121,6 +2453,7 @@ impl Resources {
           let mut b = c.clone();
           b.resize(c.len().div_ceil(4) * 4, 0);
           self.write_host(device, queue, &b);
+          self.host_of = Arc::downgrade(f);
         }
         (1, v.w, v.h)
       }
@@ -2128,6 +2461,7 @@ impl Resources {
         self.frame0 = None;
         if fresh {
           self.write_host(device, queue, bytes(c));
+          self.host_of = Arc::downgrade(f);
         }
         (2, v.w, v.h)
       }
@@ -2138,6 +2472,7 @@ impl Resources {
           self.grow_host(device, (live.len() + mean.len()) as u64 * 4);
           queue.write_buffer(&self.host, 0, bytes(live));
           queue.write_buffer(&self.host, live.len() as u64 * 4, bytes(mean));
+          self.host_of = Arc::downgrade(f);
         }
         (3, v.w, v.h)
       }
@@ -2146,10 +2481,14 @@ impl Resources {
         (1, 0, 0)
       }
     };
+    self.countable = w > 0 && h > 0;
     // a frame other than the one drawn last: what changed is kept for the changed cells' overlay
-    let new_frame = !self.held.as_ref().is_some_and(|h| Arc::ptr_eq(h, f));
-    if let Some(old) = self.held.replace(f.clone()) {
-      let_go(old, self.let_go.as_ref());
+    let new_frame = self.left.of.as_ptr() != Arc::as_ptr(f);
+    let copied = self.copy_back.is_some() || self.blocks_due.is_some();
+    if !copied {
+      if let Some(old) = self.held.replace(f.clone()) {
+        let_go(old, self.let_go.as_ref());
+      }
     }
     let p = &live.placed;
     // the frame's view may lag the placed one by a frame: draw the frame where its own view lies,
@@ -2180,12 +2519,13 @@ impl Resources {
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
       });
-      self.last = None;
+      // (gone, whether this frame is drawn or given up)
+      self.left.last = None;
       self.make_groups(device);
     }
     let half = (self.hist.size() / 8) as u32;
     let now = lt.now;
-    let (sx, sy, reset, pw, ph, dt, dpx, dpy) = match self.last {
+    let (sx, sy, reset, pw, ph, dt, dpx, dpy) = match self.left.last {
       Some(l) if l.level == v.level && l.mode.min(1) == mode.min(1) && l.mode / 2 == mode / 2 && l.epoch == lt.epoch && (l.cell - cell).abs() < 1e-9 => {
         let (sx, sy) = (v.x as i128 - l.x as i128, v.y as i128 - l.y as i128);
         let far = sx.abs() > i32::MAX as i128 / 2 || sy.abs() > i32::MAX as i128 / 2;
@@ -2197,11 +2537,23 @@ impl Resources {
       }
       _ => (0, 0, true, 0, 0, 0.0, 0.0, 0.0),
     };
-    self.last = Some(Last { x: v.x, y: v.y, w, h, level: v.level, mode, epoch: lt.epoch, px0, py0, cell, now });
-    self.flip ^= 1;
+    let last = Last { x: v.x, y: v.y, w, h, level: v.level, mode, epoch: lt.epoch, px0, py0, cell, now };
+    // each entry where it was: the history is written over itself, and what stands is left
+    let stands = !self.whole && !reset && (sx, sy, pw, ph) == (0, 0, w, h);
+    let flip = if stands { self.left.half } else { self.left.half ^ 1 };
     self.frames = self.frames.wrapping_add(1);
+    if new_frame {
+      self.fresh_frame = (self.fresh_frame + 1) & ((1 << 28) - 1);
+    }
 
     let l = &lt.levels;
+    // what stands is lit anew where anything but its history changed what lights it, where the frame
+    // before was blended (its cells that changed were lit by that), and for each new zoomed-out frame,
+    // whose blocks' counts and colours say more than their history keeps of them
+    let palette_new = !self.palette_of.as_ref().is_some_and(|(p, g)| Arc::ptr_eq(p, &live.palette) && *g == lt.glows);
+    self.palettes = self.palettes.wrapping_add(palette_new as u32);
+    let lit_by = LitBy { palette: self.palettes, afterglow: l.afterglow, two: lt.two, mode, level: v.level, gain: lt.gain, peak: l.peak_ratio() };
+    let relight = self.left.lit_by != Some(lit_by) || self.left.blended || (new_frame && mode >= 2);
     let paper = if self.float { l.paper_value() } else { 1.0 };
     self.paper = paper;
     let enc = if self.encoding == Encoding::Linear { 0u32 } else { 1 };
@@ -2212,10 +2564,8 @@ impl Resources {
     // the frame's light and what is lit are summed a frame in eight, the first among them, and
     // any frame drawn after a pause of the sums: a window that draws only what changed may draw a
     // few frames a second, and the guard against flashing reads every one of those
-    let sums = self.frames % 8 == 1 || now - self.summed_at >= SUMS_EVERY;
-    if sums {
-      self.summed_at = now;
-    }
+    let sums = self.frames % 8 == 1 || now - self.left.summed_at >= SUMS_EVERY;
+    let summed_at = if sums { now } else { self.left.summed_at };
     self.sums = sums;
     let flags = (l.afterglow as u32)
       | ((reset as u32) << 1)
@@ -2229,7 +2579,9 @@ impl Resources {
       | ((new_frame as u32) << 11)
       | ((changed_on.is_some() as u32) << 12)
       | ((l.ground as u32) << 13)
-      | ((live.corner.is_some() as u32) << 14);
+      | ((live.corner.is_some() as u32) << 14)
+      | ((stands as u32) << 15)
+      | ((relight as u32) << 16);
     let line = super::theme::Ink::line();
     let mut q = Params::default();
     if let Some((c, a)) = changed_on {
@@ -2272,13 +2624,15 @@ impl Resources {
     q.i(28, v.x.rem_euclid(10) as i32);
     q.i(29, v.y.rem_euclid(10) as i32);
     q.f(30, SPARK_LIFE);
+    q.u(31, self.fresh_frame);
     q.f(32, srgb_to_linear(line.r()));
     q.f(33, srgb_to_linear(line.g()));
     q.f(34, srgb_to_linear(line.b()));
     q.f(35, 1.0);
-    // the half written this frame, and the other
-    q.u(36, if self.flip == 0 { half } else { 0 });
-    q.u(37, if self.flip == 0 { 0 } else { half });
+    // the half written this frame, and the one the frame before's cells are in: the other, or the same
+    let (this, other) = if flip == 0 { (0, half) } else { (half, 0) };
+    q.u(36, if stands { this } else { other });
+    q.u(37, this);
     // how far a cell falls back in this frame, in 4,095ths of the fall
     q.u(38, ((dt / l.fall.max(0.001)) * 4095.0).ceil().min(4095.0) as u32);
     q.u(39, w * h);
@@ -2329,15 +2683,20 @@ impl Resources {
     }
     q.u(9, flags | icons);
     q.u(43, live.palette.len().min(256) as u32);
-    for (i, e) in universe_edges(&live.placed).into_iter().enumerate() {
+    let edges = universe_edges(&live.placed);
+    for (i, e) in edges.into_iter().enumerate() {
       q.f(48 + i, e);
     }
+    // cells of whole pixels in all of the window, and nothing of what the general shader looks for
+    let in_all = live.corner.is_none() && edges[0] <= 0.0 && edges[1] <= 0.0 && edges[2] >= size[0] as f32 && edges[3] >= size[1] as f32;
+    self.bare = !self.whole && mode < 2 && w > 0 && !fine && in_all && !l.card && changed_on.is_none() && live.icons.is_none();
     for (i, e) in [wx, wy, wx + ww, wy + wh].into_iter().enumerate() {
       q.f(52 + i, e as f32);
     }
+    q.w[56..].copy_from_slice(&super::lattice::words(lt.crosses.as_ref(), &live.placed, edges, size));
     queue.write_buffer(&self.params, 0, bytes(&q.w));
     // the palette, where it changed
-    if !self.palette_of.as_ref().is_some_and(|(p, g)| Arc::ptr_eq(p, &live.palette) && *g == lt.glows) {
+    if palette_new {
       let pal: Vec<f32> = (0..256)
         .flat_map(|s| {
           let c = live.palette.get(s).copied().unwrap_or([0, 0, 0, 255]);
@@ -2356,6 +2715,8 @@ impl Resources {
     self.halo.on = l.halo;
     self.halo.ground = l.ground;
     self.pending = (w > 0 && h > 0).then(|| (w.div_ceil(16), h.div_ceil(16), w.div_ceil(4).div_ceil(8)));
+    let leaves = Left { of: Arc::downgrade(f), half: flip, last: Some(last), lit_by: Some(lit_by), blended: self.nblend > 0, summed_at };
+    self.in_hand = Some(InHand { frame: f.clone(), copied, leaves });
     self.write_slots(queue, &live.dynamic, size, ppp);
     self.write_lamps(device, queue, &live.light.levels, size, ppp);
   }
@@ -2441,6 +2802,8 @@ impl Resources {
 
   fn grow_host(&mut self, device: &wgpu::Device, size: u64) {
     if size > self.host.size() {
+      // (it has nobody's cells, whether this frame is drawn or given up)
+      self.host_of = Weak::new();
       self.host = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("host cells"),
         size: size.next_power_of_two(),
@@ -2456,25 +2819,26 @@ impl Resources {
     queue.write_buffer(&self.host, 0, b);
   }
 
-  /// The frame this draw shows, and whether it was sent a part a draw (it is in `host` once
-  /// `copy_back` is done). The newest, unless it is a zoomed-out frame too large to send in
+  /// The frame this draw shows. The newest, unless it is a zoomed-out frame too large to send in
   /// one draw: such a frame is sent `PART` bytes a draw while the frame before is drawn, and
-  /// shown once it is all there; frames that come meanwhile are passed over.
-  fn frame_to_draw(&mut self, device: &wgpu::Device, newest: &Arc<Frame>) -> (Option<Arc<Frame>>, bool) {
+  /// shown once it is all there (it is in `host` once `copy_back` is done); frames that come
+  /// meanwhile are passed over.
+  fn frame_to_draw(&mut self, device: &wgpu::Device, newest: &Arc<Frame>) -> Option<Arc<Frame>> {
     self.parts = sent_in_parts(newest).map_or(1, |s| ((s[0].len() + s[1].len()) as u64 * 4).div_ceil(PART) as u32);
     if sent_in_parts(newest).is_none() {
       // a frame sent whole takes the place of one being sent
       if let Some((f, ..)) = self.staged.take() {
         let_go(f, self.let_go.as_ref());
       }
-      return (Some(newest.clone()), false);
+      return Some(newest.clone());
     }
     if self.staged.is_none() && !self.held.as_ref().is_some_and(|h| Arc::ptr_eq(h, newest)) {
       self.staged = Some((newest.clone(), 0, 0));
     }
     let Some((frame, done, mut most)) = self.staged.clone() else {
-      return (Some(newest.clone()), false);
+      return Some(newest.clone());
     };
+    // (what is said to be there is moved on as the part went: `after_submit`)
     let Some(segs) = sent_in_parts(&frame) else { unreachable!("a staged frame is sent in parts") };
     let total = (segs[0].len() + segs[1].len()) as u64 * 4;
     if total > self.host_back.size() {
@@ -2493,26 +2857,28 @@ impl Resources {
       let words = &segs[0][(done / 4) as usize..(end.min(live_end) / 4) as usize];
       most = most.max(words.iter().copied().max().unwrap_or(0));
     }
-    self.due = Some((frame.clone(), done, end));
+    self.due = Some((end, most));
     if end < total {
-      self.staged = Some((frame, end, most));
       // the frame before, meanwhile; before any, nothing
-      return (self.held.clone(), true);
+      return self.held.clone();
     }
-    self.staged = None;
     self.grow_host(device, total);
     self.copy_back = Some(total);
     self.densest = (frame.view.level > 0).then(|| most as f64 / (4f64).powi(frame.view.level.min(60) as i32));
-    (Some(frame), true)
+    Some(frame)
   }
 
   /// The compute pass of the frame last uploaded, into `enc`, once: each cell against the frame
   /// before, the light summed, the sparks moved and given off, and the stats copied out to be
   /// read.
   pub fn encode(&mut self, enc: &mut wgpu::CommandEncoder) {
+    if std::mem::replace(&mut self.recorded, true) {
+      return;
+    }
     // this draw's part of a frame sent a part a draw, from the frame into the belt
-    if let Some((f, from, to)) = self.due.take() {
-      if let Some(segs) = sent_in_parts(&f) {
+    if let (Some((f, from, _)), Some((to, _))) = (&self.staged, self.due) {
+      let from = *from;
+      if let Some(segs) = sent_in_parts(f) {
         let mut at = 0u64;
         for seg in segs {
           let (a, b) = (at, at + seg.len() as u64 * 4);
@@ -2527,20 +2893,20 @@ impl Resources {
       self.belt.finish();
     }
     // a frame sent a part a draw, all there: into the cells' buffer before the passes read it
-    if let Some(n) = self.copy_back.take() {
+    if let Some(n) = self.copy_back {
       enc.copy_buffer_to_buffer(&self.host_back, 0, &self.host, 0, n);
     }
     // a frame of blocks on the device: its counts, and its mean colours after them (the frame is
     // held until the next one is drawn, after this is submitted, so its buffers stay as they are)
-    if let Some((f, n, colours)) = self.blocks_due.take() {
-      if let (Some(g), true) = (&f.gpu, n > 0) {
+    if let (Some((n, colours)), Some(h)) = (self.blocks_due, &self.in_hand) {
+      if let (Some(g), true) = (&h.frame.gpu, n > 0) {
         enc.copy_buffer_to_buffer(&g.buffers[1], 0, &self.host, 0, n);
         if colours {
           enc.copy_buffer_to_buffer(&g.buffers[2], 0, &self.host, n, n);
         }
       }
     }
-    let Some((gx, gy, words)) = self.pending.take() else { return };
+    let Some((gx, gy, words)) = self.pending else { return };
     let h8 = (gy * 16).div_ceil(8);
     let (Some(group), Some(gather)) = (&self.compute_group, &self.gather_group) else { return };
     // the stats of this frame start from nothing; the largest change and the ring of sparks go on
@@ -2548,15 +2914,17 @@ impl Resources {
     if sums {
       enc.clear_buffer(&self.stats, 0, Some(16));
     }
+    let mut gathered = false;
     // in a timing run, each pass's time on the GPU: the gather, the rest
     let ts =
       |b: u32| self.timing.as_ref().map(|t| wgpu::ComputePassTimestampWrites { query_set: &t.set, beginning_of_pass_write_index: Some(b), end_of_pass_write_index: Some(b + 1) });
     if let Some(f) = &self.frame0 {
+      gathered = true;
       let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("gather"), timestamp_writes: ts(0) });
-      pass.set_pipeline(&self.gather);
+      pass.set_pipeline(if self.by_planes { &self.gather_planes } else { &self.gather });
       pass.set_bind_group(0, f, &[]);
       pass.set_bind_group(1, gather, &[]);
-      pass.dispatch_workgroups(words, h8, 1);
+      pass.dispatch_workgroups(if self.by_planes { words.div_ceil(8) } else { words }, h8, 1);
     }
     {
       let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("light"), timestamp_writes: ts(2) });
@@ -2576,42 +2944,79 @@ impl Resources {
         pass.dispatch_workgroups(1, 1, 1);
       }
     }
+    if let Some(t) = &mut self.timing {
+      t.made.gather = gathered;
+    }
     // the stats out, into a buffer that is not being read, at each frame summed
     if !sums {
       return;
     }
+    self.read_stats();
     let n = self.readback.len();
-    for k in 0..n {
-      let i = (self.next_readback + k) % n;
-      let (buf, busy) = &mut self.readback[i];
-      // read before it is used again
-      if let Some(view) = busy.then(|| when_mapped(buf)).flatten() {
-        let w: Vec<u32> = view.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
-        let s = LightStats { changed: w[7] as f32 / 65535.0, mean: f32::from_bits(w[5]), scale: f32::from_bits(w[4]) };
-        *self.latest.lock().expect("lock poisoned") = Some(s);
-        self.fresh = Some(s);
-        drop(view);
-        buf.unmap();
-        *busy = false;
-      }
-      if !*busy {
-        enc.copy_buffer_to_buffer(&self.stats, 0, buf, 0, 32);
-        // the largest change is read: it starts again
-        enc.clear_buffer(&self.stats, 28, Some(4));
-        *busy = true;
-        self.next_readback = (i + 1) % n;
-        self.to_map = Some(i);
-        break;
-      }
+    if let Some(i) = (0..n).map(|k| (self.next_readback + k) % n).find(|&i| self.readback[i].1.is_none()) {
+      enc.copy_buffer_to_buffer(&self.stats, 0, &self.readback[i].0, 0, 32);
+      // the largest change is read: it starts again
+      enc.clear_buffer(&self.stats, 28, Some(4));
+      self.to_map = self.in_hand.as_ref().map(|h| (i, Summed { frame: Arc::downgrade(&h.frame), view: h.frame.view, blocks: blocks_on_device(&h.frame) }));
     }
   }
 
-  /// After the frame's commands are submitted: the stats just copied out are mapped, to be read
-  /// at a later frame.
+  /// The stats that are back from the device, the oldest first.
+  fn read_stats(&mut self) {
+    let n = self.readback.len();
+    for k in 0..n {
+      let i = (self.next_readback + k) % n;
+      let (buf, of) = &mut self.readback[i];
+      let Some(view) = of.as_ref().and_then(|_| when_mapped(buf)) else { continue };
+      let w: Vec<u32> = view.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
+      drop(view);
+      buf.unmap();
+      let Some(of) = of.take() else { continue };
+      let s = LightStats { changed: w[7] as f32 / 65535.0, mean: f32::from_bits(w[5]), scale: f32::from_bits(w[4]), empty: w[3] == 0 };
+      *self.latest.lock().expect("lock poisoned") = Some(s);
+      self.fresh = Some(s);
+      // (those of a frame of another level say nothing of the one drawn now, nor do any of one the host cut, which has its own count)
+      let now = self.in_hand.as_ref().map(|h| &h.frame).or(self.held.as_ref());
+      if of.blocks && now.is_some_and(|f| blocks_on_device(f) && f.view.level == of.view.level) {
+        self.densest = Some(w[3] as f64 / (4f64).powi(of.view.level.min(60) as i32));
+      }
+      self.counted = (of.frame, Some(of.view));
+    }
+  }
+
+  /// After the frame's commands went to the device: what they leave there is what the next frame builds on, and the stats they
+  /// copy out are mapped, to be read at a later one.
   pub fn after_submit(&mut self) {
     self.belt.recall();
-    let Some(i) = self.to_map.take() else { return };
-    self.readback[i].0.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    if !self.recorded {
+      return;
+    }
+    // (the part sent is there; the last one's frame is the one in hand, and its cells are in their buffer)
+    let whole = self.copy_back.take().is_some();
+    if whole || self.blocks_due.is_some() {
+      self.host_of = self.in_hand.as_ref().map_or(Weak::new(), |h| Arc::downgrade(&h.frame));
+    }
+    if let (Some((to, most)), Some(s)) = (self.due.take(), &mut self.staged) {
+      (s.1, s.2) = (to, most);
+    }
+    if whole {
+      self.staged = None;
+    }
+    self.blocks_due = None;
+    if let Some(h) = self.in_hand.take() {
+      self.left = h.leaves;
+      if h.copied {
+        if let Some(old) = self.held.replace(h.frame) {
+          let_go(old, self.let_go.as_ref());
+        }
+      }
+    }
+    if let Some((i, summed)) = self.to_map.take() {
+      let (buf, of) = &mut self.readback[i];
+      buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+      *of = Some(summed);
+      self.next_readback = (i + 1) % self.readback.len();
+    }
   }
 
   /// The cells the last frame drew blended (for tests).
@@ -2619,10 +3024,23 @@ impl Resources {
     self.nblend
   }
 
+  /// Whether a mark of a visual, as drawn last, still falls back from a flash: a frame is to be drawn for it, whether or not
+  /// anything new has come.
+  pub fn falling(&self) -> bool {
+    self.vis_kept.values().any(|k| !k.settled)
+  }
+
   /// Whether a zoomed-out frame too large for one draw is being sent: it is shown only after more
   /// draws, whether or not anything else changes.
   pub fn sending(&self) -> bool {
     self.staged.is_some()
+  }
+
+  /// Whether what the device counts of the frame drawn last is still to come back: whether any of its cells lives and, where its blocks
+  /// were made there, how dense the densest is, which the gain waits for. It comes with a draw that follows, whether or not anything else
+  /// changes: owed for each new view, and for each frame of a universe that `stands`, after which no other comes.
+  pub fn counting(&self, stands: bool) -> bool {
+    self.countable && self.held.as_ref().is_some_and(|f| self.counted.1 != Some(f.view) || stands && self.counted.0.as_ptr() != Arc::as_ptr(f))
   }
 
   /// The stats read back since this was last asked, once.
@@ -2646,40 +3064,41 @@ impl Resources {
     for s in &self.slots {
       if s.slot == Slot::Strip {
         // the frames' chart (as the main window's drawing has it): a bar a frame, 1.6 points wide
-        // every 2.5, the newest at the right in the glow's colour, standing on the slot's lower
-        // edge and as tall as its lateness against twice the display's interval at its upper edge;
-        // a late one in the warm colour, the others in the second holo blue at four fifths
+        // every 2.5 from the slot's left, the newest the last there is room for, in the glow's colour,
+        // standing on the slot's lower edge and as tall as its lateness against twice the display's
+        // interval at its upper edge; a late one in the warm colour, the others in the second holo
+        // blue at four fifths
         let Some(strip) = &d.strip else { continue };
         let start = q.len() as u32;
         let (x0, y0) = (s.rect.min.x * ppp, s.rect.min.y * ppp);
         let (w, h) = (s.rect.width() * ppp, s.rect.height() * ppp);
         let (pitch, bw) = (2.5 * ppp, (1.6 * ppp).max(1.0));
-        let n = ((w / pitch) as usize).min(strip.bars.len());
-        let ink = s.color.to_srgba_unmultiplied();
-        let ok = [ink[0] as f32 / 255.0, ink[1] as f32 / 255.0, ink[2] as f32 / 255.0, 0.8];
-        let hot = super::theme::Ink::hot();
-        let hot = [hot.r() as f32 / 255.0, hot.g() as f32 / 255.0, hot.b() as f32 / 255.0, 1.0];
-        // (the newest is lit: the glow's light, white at paper white)
-        let glow = [1.0, 1.0, 1.0, 1.0];
+        let places = (w / pitch) as usize;
+        let n = places.min(strip.bars.len());
+        let of = |c: egui::Color32, a: f32| [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0, a];
+        let (ok, hot, glow) = (of(s.color, 0.8), of(super::theme::Ink::hot(), 1.0), of(super::theme::Ink::glow(), 1.0));
         let bars = &strip.bars[strip.bars.len() - n..];
         for (k, &(ms, _)) in bars.iter().enumerate() {
           let bh = ((ms / strip.top_ms.max(0.001)).min(1.0) * h).max(1.0);
-          let c = if k + 1 == n {
-            glow
+          // (the newest is lit where the display has the light)
+          let (c, light) = if k + 1 == n {
+            (glow, d.lit.max(1.0))
           } else if ms > strip.late_ms {
-            hot
+            (hot, 1.0)
           } else {
-            ok
+            (ok, 1.0)
           };
           // a bar of 1.6 points as an SVG draws it: its whole pixels, and the next at its share
-          let x = x0 + w - (n - k) as f32 * pitch;
-          let (top, hh) = ((y0 + h - bh).round(), bh.round().max(1.0));
+          let x = x0 + (places - n + k) as f32 * pitch;
+          let foot = (y0 + h).round();
+          let top = (y0 + h - bh).round().min(foot - 1.0);
+          let hh = foot - top;
           let full = bw.floor().max(1.0);
           if q.len() + 2 < self.quad_cap {
-            q.push(Quad { light: 1.0, rect: [x.floor(), top, full, hh], uv: white, color: c });
+            q.push(Quad { light, rect: [x.floor(), top, full, hh], uv: white, color: c });
             let part = bw - full;
             if part > 0.05 {
-              q.push(Quad { light: 1.0, rect: [x.floor() + full, top, 1.0, hh], uv: white, color: [c[0], c[1], c[2], c[3] * part] });
+              q.push(Quad { light, rect: [x.floor() + full, top, 1.0, hh], uv: white, color: [c[0], c[1], c[2], c[3] * part] });
             }
           }
         }
@@ -2701,6 +3120,15 @@ impl Resources {
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
+      if s.slot == Slot::Bar {
+        // a warm bar (`.k-bar-hot`): lit
+        let start = q.len() as u32;
+        let c = s.color.to_srgba_unmultiplied();
+        let (x0, y0, x1, y1) = ((s.rect.min.x * ppp).round(), (s.rect.min.y * ppp).round(), (s.rect.max.x * ppp).round(), (s.rect.max.y * ppp).round());
+        q.push(Quad { light: d.lit.max(1.0), rect: [x0, y0, x1 - x0, y1 - y0], uv: white, color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0] });
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
       if s.slot == Slot::Dial {
         // the dial's moving parts (`compose::dial`), the needle at its light
         let Some(dial) = &d.dial else { continue };
@@ -2712,25 +3140,28 @@ impl Resources {
         if self.dial_ring.as_ref().is_none_or(|(k, _)| *k != ring_key) {
           self.dial_ring = Some((ring_key, quads(super::dial::ring_marks(dial.turn, s.rect, ppp))));
         }
-        let rest_key = (crate::app::scene::DialDraw { turn: 0.0, current: None, ..dial.clone() }, at, on);
-        if self.dial_rest.as_ref().is_none_or(|(k, _)| *k != rest_key) {
-          self.dial_rest = Some((rest_key, quads(super::dial::part_marks(dial, s.rect, ppp))));
+        let band_key = (super::dial::Band::of(dial), at, on);
+        if self.dial_band.as_ref().is_none_or(|(k, _)| *k != band_key) {
+          self.dial_band = Some((band_key, quads(super::dial::band_marks(band_key.0, s.rect, ppp))));
+        }
+        if self.dial_held.as_ref().is_none_or(|((h, a, o), _)| *h != dial.held || (*a, *o) != (at, on)) {
+          self.dial_held = Some(((dial.held.clone(), at, on), quads(super::dial::held_marks(&dial.held, s.rect, ppp))));
         }
         // (the circuit's current moves at every frame while the run plays: a few short lines, drawn
         // anew, the band and the rings kept, some two thousand squares copied whole)
         let current = quads(super::dial::current_marks(dial, s.rect, ppp));
-        for part in [self.dial_ring.as_ref().map(|p| &p.1), self.dial_rest.as_ref().map(|p| &p.1), Some(&current)].into_iter().flatten() {
+        for part in [self.dial_ring.as_ref().map(|p| &p.1), self.dial_band.as_ref().map(|p| &p.1), self.dial_held.as_ref().map(|p| &p.1), Some(&current)].into_iter().flatten() {
           let room = self.quad_cap.saturating_sub(q.len() + 2);
           q.extend_from_slice(&part[..part.len().min(room)]);
         }
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
-      if s.slot == Slot::Spin {
+      if matches!(s.slot, Slot::Spin | Slot::Waits(_)) {
         // the spinner (`.k-spin`): a hairline circle of the slot's height at 15 % of the chrome,
         // its quarter in the slot's colour, the quarter the dynamic names (0 the upper left, then
         // clockwise), each pixel as much as the circle covers it
-        let Some(k) = d.get(Slot::Spin).and_then(|t| t.parse::<u8>().ok()) else { continue };
+        let Some(k) = d.get(s.slot).and_then(|t| t.parse::<u8>().ok()) else { continue };
         let start = q.len() as u32;
         let side = (s.rect.height() * ppp).round().max(3.0);
         let (x0, y0) = ((s.rect.min.x * ppp).round(), (s.rect.min.y * ppp).round());
@@ -2961,6 +3392,7 @@ impl CallbackTrait for CellsCallback {
       b.ranges.clear();
       b.verts_frame = b.frame;
       b.size = sd.size_in_pixels;
+      b.under = None;
     }
     Vec::new()
   }
@@ -3032,7 +3464,7 @@ impl Resources {
 
   fn draw_cells(&self, pass: &mut wgpu::RenderPass<'_>) {
     if let Some(group) = &self.cells_group {
-      pass.set_pipeline(&self.cells);
+      pass.set_pipeline(if self.bare { &self.cells_bare } else { &self.cells });
       pass.set_bind_group(0, group, &[]);
       pass.draw(0..3, 0..1);
     }
@@ -3060,34 +3492,41 @@ impl Resources {
   /// of `clock`, is returned: the renderer asks no clock of its own.
   pub fn overlays(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32, clock: &dyn Fn() -> f64) -> Vec<(crate::app::overlays::Ov, f64)> {
     let mut times = Vec::new();
-    let frame = match &self.held {
-      Some(f) => f.clone(),
-      None => live.frame.clone(),
-    };
+    let frame = self.in_hand.as_ref().map_or(&live.frame, |h| &h.frame).clone();
     // the gate's cells in the warm colour, as this target takes one
     let hot = super::theme::Ink::hot();
     let lin = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
     let ink = [hot.r(), hot.g(), hot.b()].map(|c| c as f32 / 255.0).map(|c| if self.encoding == Encoding::Linear { lin(c) * self.paper } else { c });
     self.gate.upload(device, queue, live.gate.as_ref(), &live.placed, ink);
     let Some((_, [aw, ah])) = self.atlas else {
-      self.ov_n = 0;
+      (self.ov_n, self.marks_of) = (0, None);
       return times;
     };
     let white = [0.5 / aw, 0.5 / ah, 0.5 / aw, 0.5 / ah];
-    let mut q: Vec<Quad> = Vec::new();
-    let faces = &self.faces;
     // (in a visual's corner the marks are made for its size, and then put there)
     let ([x0, y0, w, h], field) = match live.corner {
       Some(c) => (c, super::reticle::Field::corner([c[2], c[3]], ppp)),
       None => ([0, 0, size[0], size[1]], super::reticle::Field::window(size, ppp)),
     };
+    let made_for = MarksFor { field, at: [x0, y0], lit: live.vis_light.lit, atlas: [aw, ah], build: self.builds };
+    let stand = !self.whole && self.marks_of.as_ref().is_some_and(|(m, f)| *f == made_for && *m == live.dynamic.marks);
+    if !stand {
+      self.make_marks(&live.dynamic.marks, made_for, ppp);
+    }
+    // with no overlay's marks before them, then or now, they lie in the buffer as they are
+    if stand && live.overlays.is_empty() && self.ov_marks == 0 {
+      return times;
+    }
+    let mut q = std::mem::take(&mut self.ov_q);
+    q.clear();
+    let faces = &self.faces;
     let (size, placed) = ([w, h], live.placed.moved(-(x0 as f64), -(y0 as f64)));
     for d in &live.overlays {
       let t0 = clock();
       let mut labels: Vec<Quad> = Vec::new();
       let rects = super::overlay::rects(&frame, &placed, std::slice::from_ref(d), size, &mut |text, x, y, c| {
         if let Some(face) = faces.get(1).or(faces.first()) {
-          labels.extend(glyph_quads(face, text, x / ppp, y / ppp, c, [aw, ah], ppp, false));
+          labels.extend(glyph_quads([face, face], text, x / ppp, y / ppp + face.baseline, c, [aw, ah], ppp));
         }
       });
       for (_, rs) in rects {
@@ -3096,27 +3535,15 @@ impl Resources {
       q.extend(labels);
       times.push((d.ov, clock() - t0));
     }
-    // over the overlays (and the chrome's halo), the rulers and the cell cursor
-    self.ov_marks = q.len() as u32;
-    let m = super::reticle::marks_on(&live.dynamic, &field);
-    let flat = |r: super::overlay::Rect4| Quad { light: 1.0, rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
-    q.extend(m.rulers.into_iter().map(flat));
-    if let Some(face) = faces.get(FaceId::Ruler as usize) {
-      for l in m.labels {
-        q.extend(if l.up { glyph_quads_up(face, &l.text, l.x, l.y, l.rgba, [aw, ah], ppp) } else { glyph_quads(face, &l.text, l.x, l.y - face.baseline, l.rgba, [aw, ah], ppp, true) });
-      }
-    }
-    // (what a panel follows is framed lit: ui/spec.html, Visuals, in general: Light)
-    let lit = live.vis_light.lit;
-    q.extend(m.held.into_iter().map(|r| Quad { light: lit, ..flat(r) }));
-    q.extend(m.padlocks.into_iter().map(flat));
-    q.extend(m.cursor.into_iter().map(flat));
     if live.corner.is_some() {
       for v in &mut q {
         v.rect[0] += x0 as f32;
         v.rect[1] += y0 as f32;
       }
     }
+    // over the overlays (and the chrome's halo), the rulers, the reticle and the cell cursor
+    self.ov_marks = q.len() as u32;
+    q.extend_from_slice(&self.marks_q);
     self.ov_n = q.len() as u32;
     if !q.is_empty() {
       let need = (q.len() * std::mem::size_of::<Quad>()) as u64;
@@ -3130,7 +3557,36 @@ impl Resources {
       }
       queue.write_buffer(&self.ov_quads, 0, bytes(&q));
     }
+    self.ov_q = q;
     times
+  }
+
+  /// The quads of what is marked over the cells and along the window's edges. (Every pixel of the reticle's rings is worked out here,
+  /// and they turn eight times a second: made at each frame, they were a seventh of all that a frame took.)
+  fn make_marks(&mut self, marks: &Marked, made_for: MarksFor, ppp: f32) {
+    let MarksFor { field, at, lit, atlas, .. } = made_for;
+    let white = [0.5 / atlas[0], 0.5 / atlas[1], 0.5 / atlas[0], 0.5 / atlas[1]];
+    let q = &mut self.marks_q;
+    q.clear();
+    let m = super::reticle::marks_on(marks, &field);
+    let flat = |r: super::overlay::Rect4| Quad { light: 1.0, rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
+    q.extend(m.rulers.into_iter().map(flat));
+    if let (Some(words), Some(digits)) = (self.faces.get(FaceId::RulerWords as usize), self.faces.get(FaceId::Ruler as usize)) {
+      for l in m.labels {
+        let set = if l.up { glyph_quads_up } else { glyph_quads };
+        q.extend(set([if l.mono { digits } else { words }, digits], &l.text, l.x, l.y, l.rgba, atlas, ppp));
+      }
+    }
+    // (what a panel follows is framed lit: ui/spec.html, Visuals, in general: Light)
+    q.extend(m.held.into_iter().map(|r| Quad { light: lit, ..flat(r) }));
+    q.extend(m.padlocks.into_iter().map(flat));
+    q.extend(m.cursor.into_iter().map(flat));
+    q.extend(m.focus.into_iter().map(|r| Quad { light: lit, ..flat(r) }));
+    for v in q {
+      v.rect[0] += at[0] as f32;
+      v.rect[1] += at[1] as f32;
+    }
+    self.marks_of = Some((marks.clone(), made_for));
   }
 
   /// Whether the gate's cells are marked (for tests).
@@ -3208,18 +3664,16 @@ fn exponent(chars: &[char], i: usize) -> bool {
   chars[i].is_ascii_digit() || (matches!(chars[i], '-' | '−') && i > 0 && chars[i - 1] == '^')
 }
 
-/// A line of text as glyph quads from egui's atlas, its top left at `(x, y)` points; `whole`, each
-/// letter a whole number of pixels on from the last (figures of a monospace face too small for a
-/// fraction of a pixel to go unseen: each the same distance from the next).
-#[allow(clippy::too_many_arguments, reason = "a line of text and where and how it is set")]
-fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32, whole: bool) -> Vec<Quad> {
+/// A line of text as glyph quads from egui's atlas, from `x` on the baseline `y` in points, its digits in
+/// the second of `faces` and the rest in the first: each letter on the pixel nearest where it belongs.
+fn glyph_quads(faces: [&Face; 2], text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
   let mut q = Vec::new();
   let mut at = x;
-  let top = y + face.baseline;
   for ch in text.chars() {
+    let face = faces[ch.is_ascii_digit() as usize];
     let Some(g) = face.glyph(ch).or_else(|| face.glyph('?')) else { continue };
     if g.uv_max[0] > g.uv_min[0] {
-      let (px, py) = (((at + g.offset.x) * ppp).round(), ((top + g.offset.y) * ppp).round());
+      let (px, py) = (((at + g.offset.x) * ppp).round(), ((y + g.offset.y) * ppp).round());
       let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
       q.push(Quad {
         light: 1.0,
@@ -3228,18 +3682,18 @@ fn glyph_quads(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: 
         color,
       });
     }
-    at += if whole { (g.advance * ppp).round() / ppp } else { g.advance };
+    at += g.advance;
   }
   q
 }
 
-/// A line of text turned a quarter against the clock, as glyph quads (the text shader's quads of
-/// negative width): its baseline from `(x, y)` points up the screen, each letter a whole number of
-/// pixels on from the last.
-fn glyph_quads_up(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
+/// [`glyph_quads`] turned a quarter against the clock (the text shader's quads of negative width): its
+/// baseline from `(x, y)` points up the screen.
+fn glyph_quads_up(faces: [&Face; 2], text: &str, x: f32, y: f32, color: [f32; 4], atlas: [f32; 2], ppp: f32) -> Vec<Quad> {
   let mut q = Vec::new();
   let mut at = 0.0;
   for ch in text.chars() {
+    let face = faces[ch.is_ascii_digit() as usize];
     let Some(g) = face.glyph(ch).or_else(|| face.glyph('?')) else { continue };
     if g.uv_max[0] > g.uv_min[0] {
       let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
@@ -3253,7 +3707,7 @@ fn glyph_quads_up(face: &Face, text: &str, x: f32, y: f32, color: [f32; 4], atla
         color,
       });
     }
-    at += (g.advance * ppp).round() / ppp;
+    at += g.advance;
   }
   q
 }
@@ -3283,11 +3737,25 @@ impl CallbackTrait for VisCallback {
     };
     quads(pass, body.start..body.start + under);
     if let Some(m) = r.nets.get(&self.vis) {
-      pass.set_pipeline(&r.net);
       pass.set_bind_group(0, &m.group, &[]);
       pass.set_vertex_buffer(0, m.verts.slice(..));
       pass.set_index_buffer(m.idx.slice(..), wgpu::IndexFormat::Uint32);
-      pass.draw_indexed(0..m.n, 0, 0..1);
+      // in their order, each stroke of hairlines among them in its five goes (and none of those into the halo's mask)
+      let mut draw = |pipe: &wgpu::RenderPipeline, range: std::ops::Range<u32>| {
+        if !range.is_empty() {
+          pass.set_pipeline(pipe);
+          pass.draw_indexed(range, 0, 0..1);
+        }
+      };
+      let mut at = 0;
+      for h in &m.hairs {
+        draw(&r.net, at..h.start);
+        if !r.halo.masking {
+          r.net_hairs.iter().for_each(|p| draw(p, h.clone()));
+        }
+        at = h.end;
+      }
+      draw(&r.net, at..m.n);
     }
     quads(pass, body.start + under..body.end);
     for more in [&r.vis_feet, &r.vis_over] {
@@ -3445,7 +3913,8 @@ impl CallbackTrait for LampCallback {
 /// panel's plate has the blurred copy drawn under its own polygon before its translucent fill, so
 /// the cells behind a panel are a haze and its words read on it. The universe on the screen is
 /// drawn as it is without a plate: no copy of it at the frame's size is made, on a device the
-/// engines share with the frames.
+/// engines share with the frames; and the quarter is drawn and blurred where a plate reads it alone
+/// ([`Backdrop::under`]).
 const BLUR_WGSL: &str = r#"
 struct S { size: vec2f, paper: f32, encode: f32 };
 @group(0) @binding(0) var<uniform> screen: S;
@@ -3500,6 +3969,9 @@ struct Backdrop {
   across: wgpu::RenderPipeline,
   down_the: wgpu::RenderPipeline,
   plate: wgpu::RenderPipeline,
+  /// what lies under a plate taken out of what is drawn there, by the plate's opacity: in the halo's mask, which has
+  /// the chrome as it is seen
+  taken: wgpu::RenderPipeline,
   targets: Option<BlurTargets>,
   /// the plates' triangles this frame (pixels, and the plate's opacity), each plate's by its key,
   /// and their buffer
@@ -3519,7 +3991,14 @@ struct Backdrop {
   due: bool,
   /// the target's size in pixels at the last build of egui's meshes
   size: [u32; 2],
+  /// where the quarter is made ([`Backdrop::under`]), and for a target of what size; none, the plates
+  /// were counted anew since
+  under: Option<([u32; 2], Vec<[u32; 4]>)>,
 }
+
+/// How far from a plate the quarter is made, in pixels: seven of its pixels, which the blur reads
+/// each way, and two for a plate's own reading between them and a plate's edge within one.
+const UNDER: f32 = 4.0 * (7.0 + 2.0);
 
 impl Backdrop {
   fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Backdrop {
@@ -3554,29 +4033,39 @@ impl Backdrop {
       })
     };
     let (across, down_the) = (full("across"), full("down_the"));
-    let over = [Some(wgpu::ColorTargetState { format, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })];
-    let plate = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-      label: Some("a plate's backdrop"),
-      layout: Some(&pl),
-      vertex: wgpu::VertexState {
-        module: &module,
-        entry_point: Some("pvs"),
-        compilation_options: Default::default(),
-        buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })],
-      },
-      primitive: wgpu::PrimitiveState::default(),
-      depth_stencil: None,
-      multisample: Default::default(),
-      fragment: Some(wgpu::FragmentState { module: &module, entry_point: Some("pfs"), compilation_options: Default::default(), targets: &over }),
-      multiview_mask: None,
-      cache: None,
-    });
+    let over = |label: &str, blend: wgpu::BlendState| {
+      device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(&pl),
+        vertex: wgpu::VertexState {
+          module: &module,
+          entry_point: Some("pvs"),
+          compilation_options: Default::default(),
+          buffers: &[Some(wgpu::VertexBufferLayout { array_stride: 12, step_mode: wgpu::VertexStepMode::Vertex, attributes: &wgpu::vertex_attr_array![0 => Float32x3] })],
+        },
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+          module: &module,
+          entry_point: Some("pfs"),
+          compilation_options: Default::default(),
+          targets: &[Some(wgpu::ColorTargetState { format, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        multiview_mask: None,
+        cache: None,
+      })
+    };
+    let plate = over("a plate's backdrop", wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+    let out = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
+    let taken = over("what lies under a plate, taken out", wgpu::BlendState { color: out, alpha: out });
     Backdrop {
       format,
       layout,
       across,
       down_the,
       plate,
+      taken,
       targets: None,
       verts: Vec::new(),
       ranges: HashMap::new(),
@@ -3586,8 +4075,26 @@ impl Backdrop {
       drawn: false,
       due: false,
       size: [0, 0],
+      under: None,
       dirty: false,
     }
+  }
+
+  /// Where the quarter of a target of `size` pixels is drawn and blurred: under the plates and as far
+  /// round them as the blur reads, as rectangles of its own pixels (left, top, width, height) that do
+  /// not overlap.
+  fn under(&mut self, size: [u32; 2]) -> &[[u32; 4]] {
+    if self.under.as_ref().is_none_or(|(of, _)| *of != size) {
+      let mut c = Cover::new(size, 32, UNDER);
+      for r in self.ranges.values() {
+        let plate = &self.verts[r.start as usize..r.end as usize];
+        let end = |k: usize, of: fn(f32, f32) -> f32| plate.iter().map(|v| v[k]).reduce(of).unwrap_or(f32::NAN);
+        c.add([end(0, f32::min), end(1, f32::min), end(0, f32::max), end(1, f32::max)]);
+      }
+      let quarter = |[x0, y0, x1, y1]: [u32; 4]| [x0 / 4, y0 / 4, x1.div_ceil(4) - x0 / 4, y1.div_ceil(4) - y0 / 4];
+      self.under = Some((size, c.rects().into_iter().map(quarter).collect()));
+    }
+    &self.under.as_ref().expect("found").1
   }
 
   /// The textures for a frame of `size` pixels, made again where it changed.
@@ -3627,8 +4134,9 @@ impl Backdrop {
   }
 }
 
-/// A full-screen pass of `pipe` reading `group` into `target`.
-fn screen_pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup) {
+/// A pass of `pipe` reading `group` into the rectangles `within` of `target`, black elsewhere; its
+/// end timed into `end`'s query.
+fn screen_pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe: &wgpu::RenderPipeline, group: &wgpu::BindGroup, within: &[[u32; 4]], end: Option<(&wgpu::QuerySet, u32)>) {
   let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
     label: Some("backdrop"),
     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -3638,13 +4146,22 @@ fn screen_pass(enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, pipe:
       ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
     })],
     depth_stencil_attachment: None,
-    timestamp_writes: None,
+    timestamp_writes: end.map(|(q, i)| wgpu::RenderPassTimestampWrites { query_set: q, beginning_of_pass_write_index: None, end_of_pass_write_index: Some(i) }),
     occlusion_query_set: None,
     multiview_mask: None,
   });
   pass.set_pipeline(pipe);
   pass.set_bind_group(0, group, &[]);
-  pass.draw(0..3, 0..1);
+  draw_within(&mut pass, within);
+}
+
+/// A full-screen triangle drawn in the rectangles `within` (left, top, width, height) of the pass's
+/// target alone.
+fn draw_within(pass: &mut wgpu::RenderPass<'_>, within: &[[u32; 4]]) {
+  for r in within {
+    pass.set_scissor_rect(r[0], r[1], r[2], r[3]);
+    pass.draw(0..3, 0..1);
+  }
 }
 
 impl Resources {
@@ -3662,6 +4179,11 @@ impl Resources {
     }
     self.backdrop.targets(device, size, &self.text_uniform, &self.sampler);
     let t = self.backdrop.targets.take().expect("made");
+    let within = if self.whole { vec![[0, 0, size[0].div_ceil(4), size[1].div_ceil(4)]] } else { self.backdrop.under(size).to_vec() };
+    let set = self.timing.as_mut().map(|t| {
+      t.made.backdrop = true;
+      t.set.clone()
+    });
     if let Some(group) = &self.cells_group {
       let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("the universe at a quarter of the size, for the backdrop"),
@@ -3672,17 +4194,17 @@ impl Resources {
           ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
         })],
         depth_stencil_attachment: None,
-        timestamp_writes: None,
+        timestamp_writes: set.as_ref().map(|q| wgpu::RenderPassTimestampWrites { query_set: q, beginning_of_pass_write_index: Some(10), end_of_pass_write_index: None }),
         occlusion_query_set: None,
         multiview_mask: None,
       });
       pass.set_viewport(0.0, 0.0, size[0].div_ceil(4) as f32, size[1].div_ceil(4) as f32, 0.0, 1.0);
       pass.set_pipeline(&self.cells_quarter);
       pass.set_bind_group(0, group, &[]);
-      pass.draw(0..3, 0..1);
+      draw_within(&mut pass, &within);
     }
-    screen_pass(enc, &t.b, &self.backdrop.across, &t.g_a);
-    screen_pass(enc, &t.a, &self.backdrop.down_the, &t.g_b);
+    screen_pass(enc, &t.b, &self.backdrop.across, &t.g_a, &within, None);
+    screen_pass(enc, &t.a, &self.backdrop.down_the, &t.g_b, &within, set.as_ref().map(|q| (q, 11)));
     self.backdrop.targets = Some(t);
     self.backdrop.drawn = true;
   }
@@ -3699,6 +4221,47 @@ impl Resources {
   fn draw_universe(&self, pass: &mut wgpu::RenderPass<'_>, size: [u32; 2]) {
     self.draw(pass, size);
   }
+
+  /// The rectangles of the target the chrome's halo can be in: round every triangle of egui's meshes and
+  /// every callback's own rectangle, found once a build (`made`; `None`, at every call), and round what the
+  /// renderer draws itself, which does not keep to those: the rulers, their numbers and the cursor, a slot's
+  /// number longer than its room, a visual's caption over its top edge, the tip of the mark read.
+  fn halo_where(&mut self, prims: &[egui::ClippedPrimitive], sd: &ScreenDescriptor, made: Option<super::halo::Made>) -> Vec<[u32; 4]> {
+    let (size, ppp) = (sd.size_in_pixels, sd.pixels_per_point);
+    if self.whole {
+      return vec![[0, 0, size[0], size[1]]];
+    }
+    let kept = self.chrome_cover.take().filter(|(of, _)| made.is_some_and(|m| m.same(of)));
+    let (of, chrome) = kept.unwrap_or_else(|| {
+      // (a pixel more: egui rounds a clip to whole pixels)
+      let mut c = Cover::new(size, 16, super::halo::reach(ppp) + 1.0);
+      c.add_prims(prims, ppp);
+      (made.unwrap_or(super::halo::Made { build: self.builds, size, ppp, at: 0.0 }), c)
+    });
+    let mut all = chrome.clone();
+    self.chrome_cover = Some((of, chrome));
+    for q in self.ov_q.get(self.ov_marks as usize..).unwrap_or_default() {
+      all.add(q.bounds());
+    }
+    // (a slot's quads, and a visual's, lie together: the box round them all)
+    let round = |quads: &mut dyn Iterator<Item = [f32; 4]>| quads.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+    let within = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
+    for r in self.ranges.values() {
+      if let Some(b) = round(&mut self.slot_quads.get(within(r)).unwrap_or_default().iter().map(Quad::bounds)) {
+        all.add(b);
+      }
+    }
+    for r in self.vis_ranges.values().chain(self.vis_feet.values()).chain(self.vis_over.values()).chain([&self.tip, &self.probe_reading]) {
+      if let Some(b) = round(&mut self.vis_q.get(within(r)).unwrap_or_default().iter().map(|q| [q.rect[0], q.rect[1], q.rect[0] + q.rect[2], q.rect[1] + q.rect[3]])) {
+        all.add(b);
+      }
+    }
+    // (a visual's network is a mesh within its panel)
+    for r in self.vis_kept.values().map(|v| v.key.rect) {
+      all.add([r.min.x * ppp, r.min.y * ppp, r.max.x * ppp, r.max.y * ppp]);
+    }
+    all.rects()
+  }
 }
 
 /// The chrome's halo for the frame egui's `prims` draw (`.k-glow`, [`super::halo`]), into `enc`
@@ -3707,18 +4270,20 @@ impl Resources {
 /// under the rulers, and each plate's backdrop under its fill. Made again with each build of egui's
 /// and each size, and else at most every [`super::halo::Halo::every`]: the slots' numbers, the
 /// visuals, the lamps, the rulers and the cursor change without egui's meshes changing, and the
-/// halo of what they drew is at most that much behind them (`now`, seconds of the frames' clock;
-/// `None`, made at every call, as the tests draw).
+/// halo of what they drew is at most that much behind them, or twice that where a visual is drawn anew
+/// in the frame it is due in and frames come fast enough for the next to make it (`now`, seconds of the frames' clock; `None`, made at every call, as the
+/// tests draw). A frame that draws it as it was leaves one owed ([`super::halo::Halo::owed`]). It is made and drawn where the chrome is, and as far
+/// round it as it reaches ([`Resources::halo_where`]).
 pub fn chrome_halo(
   renderer: &mut egui_wgpu::Renderer,
   device: &wgpu::Device,
   queue: &wgpu::Queue,
   enc: &mut wgpu::CommandEncoder,
-  prims: &[egui::ClippedPrimitive],
+  prims: &mut [egui::ClippedPrimitive],
   sd: &ScreenDescriptor,
   now: Option<f64>,
 ) {
-  let (mask, set) = {
+  let (mask, set, clips) = {
     let Some(r) = renderer.callback_resources.get_mut::<Resources>() else { return };
     if !r.halo.on || sd.size_in_pixels[0] == 0 || sd.size_in_pixels[1] == 0 {
       r.halo.drawn = false;
@@ -3730,19 +4295,29 @@ pub fn chrome_halo(
     r.write_screen(queue, sd.size_in_pixels);
     let mask = r.halo.prepare(device, queue, sd.size_in_pixels, sd.pixels_per_point, &r.text_uniform);
     let made = now.map(|at| super::halo::Made { build: r.builds, size: sd.size_in_pixels, ppp: sd.pixels_per_point, at });
+    // (whether frames come at least twice as often as it is made, as they do on a fast display alone)
+    let close = made.is_some_and(|m| m.at - std::mem::replace(&mut r.halo.frame_at, m.at) < 0.5 * r.halo.every);
     if let (true, Some(m), Some(was)) = (r.halo.drawn, made, r.halo.made) {
-      if m.same(&was) && m.at - was.at < r.halo.every {
+      // (not in the frame that has the visuals' new data to draw, which has work enough, but in the next)
+      let after = if r.vis_drawn && close { 2.0 * r.halo.every } else { r.halo.every };
+      if m.same(&was) && m.at - was.at < after {
+        r.halo.behind = true;
         return;
       }
     }
+    r.halo.behind = false;
     r.halo.made = made;
     r.halo.drawn = false;
     r.halo.masking = true;
+    // (what stands apart has none: clipped to nothing while the chrome's coverage is taken, it is passed over)
+    let clips: Vec<(usize, Rect)> = standing_apart(prims).into_iter().map(|i| (i, std::mem::replace(&mut prims[i].clip_rect, Rect::NOTHING))).collect();
+    let rects = r.halo_where(prims, sd, made);
+    r.halo.keep_to(device, queue, &rects);
     let set = r.timing.as_mut().map(|t| {
-      t.halo_made = true;
+      t.made.halo = true;
       t.set.clone()
     });
-    (mask, set)
+    (mask, set, clips)
   };
   {
     let mut pass = enc
@@ -3760,10 +4335,62 @@ pub fn chrome_halo(
       .forget_lifetime();
     renderer.render(&mut pass, prims, sd);
   }
+  for (i, clip) in clips {
+    prims[i].clip_rect = clip;
+  }
   if let Some(r) = renderer.callback_resources.get_mut::<Resources>() {
     r.halo.masking = false;
     r.halo.spread(enc, set.as_ref());
   }
+}
+
+/// The two marks in egui's order between which lies what stands apart ([`apart`]): they draw nothing.
+fn marks_apart() -> &'static [egui::epaint::PaintCallback; 2] {
+  struct Mark;
+  impl CallbackTrait for Mark {
+    fn paint(&self, _: PaintCallbackInfo, _: &mut wgpu::RenderPass<'static>, _: &CallbackResources) {}
+  }
+  static MARKS: OnceLock<[egui::epaint::PaintCallback; 2]> = OnceLock::new();
+  MARKS.get_or_init(|| [(); 2].map(|()| egui_wgpu::Callback::new_paint_callback(Rect::NOTHING, Mark)))
+}
+
+/// What `draw` draws in `ui`, where it `is` a window opened over the main window's chrome (the settings, the Rules window): it
+/// stands apart from that chrome, and has no halo, as its drawing has none (`.k-glow` is the main window's alone). The chrome
+/// it covers keeps its own, as if nothing were over it.
+pub fn apart<R>(ui: &mut egui::Ui, is: bool, draw: impl FnOnce(&mut egui::Ui) -> R) -> R {
+  let [begins, ends] = marks_apart();
+  if is {
+    ui.painter().add(begins.clone());
+  }
+  let r = draw(ui);
+  if is {
+    ui.painter().add(ends.clone());
+  }
+  r
+}
+
+fn is_mark(p: &egui::ClippedPrimitive, m: &egui::epaint::PaintCallback) -> bool {
+  matches!(&p.primitive, egui::epaint::Primitive::Callback(c) if Arc::ptr_eq(&c.callback, &m.callback))
+}
+
+/// Whether what comes before `p` and what comes after it are told apart by it ([`apart`]): neither may go past it.
+pub fn parts_the_chrome(p: &egui::ClippedPrimitive) -> bool {
+  marks_apart().iter().any(|m| is_mark(p, m))
+}
+
+/// Those of `prims` that stand apart ([`apart`]).
+fn standing_apart(prims: &[egui::ClippedPrimitive]) -> Vec<usize> {
+  let [begins, ends] = marks_apart();
+  let is = is_mark;
+  let mut within = false;
+  let mut v = Vec::new();
+  for (i, p) in prims.iter().enumerate() {
+    within = (within || is(p, begins)) && !is(p, ends);
+    if within {
+      v.push(i);
+    }
+  }
+  v
 }
 
 /// A plate's backdrop: the blurred universe under its polygon (in points), drawn before its fill,
@@ -3771,6 +4398,8 @@ pub fn chrome_halo(
 pub struct BackdropCallback {
   pub poly: Vec<egui::Pos2>,
   pub alpha: f32,
+  /// the plate of a window that stands apart ([`apart`]): no halo shows through it
+  pub apart: bool,
 }
 
 impl BackdropCallback {
@@ -3802,6 +4431,7 @@ impl CallbackTrait for BackdropCallback {
     }
     b.ranges.insert(self.key(), start..b.verts.len() as u32);
     b.dirty = true;
+    b.under = None;
     Vec::new()
   }
 
@@ -3830,10 +4460,6 @@ impl CallbackTrait for BackdropCallback {
 
   fn paint(&self, info: PaintCallbackInfo, pass: &mut wgpu::RenderPass<'static>, res: &CallbackResources) {
     let Some(r) = res.get::<Resources>() else { return };
-    // a backdrop is the universe's, and keeps out of the chrome's coverage
-    if r.halo.masking {
-      return;
-    }
     let b = &r.backdrop;
     let (Some(t), Some(buf), Some(range)) = (&b.targets, &b.buffer, b.ranges.get(&self.key())) else { return };
     if !b.drawn || range.is_empty() {
@@ -3841,12 +4467,13 @@ impl CallbackTrait for BackdropCallback {
     }
     let vp = info.screen_size_px;
     pass.set_viewport(0.0, 0.0, vp[0] as f32, vp[1] as f32, 0.0, 1.0);
-    // with the chrome's halo, the halo over the backdrop, as it lies under the drawing's plates and
-    // shows through their fills (`halo::Halo::draw_plate`); else the backdrop alone
-    if r.halo.draw_plate(pass, buf, range.clone(), &t.g_a) {
+    // a backdrop is the universe's, and is not in the chrome's coverage; but it hides what lies under the plate (a panel,
+    // the rulers), which is then not in it either. Else, with the chrome's halo, the halo over the backdrop, as it lies
+    // under the drawing's plates and shows through their fills (`halo::Halo::draw_plate`); without, the backdrop alone
+    if !r.halo.masking && r.halo.draw_plate(pass, buf, range.clone(), &t.g_a, self.apart) {
       return;
     }
-    pass.set_pipeline(&b.plate);
+    pass.set_pipeline(if r.halo.masking { &b.taken } else { &b.plate });
     pass.set_bind_group(0, &t.g_a, &[]);
     pass.set_vertex_buffer(0, buf.slice(..));
     pass.draw(range.clone(), 0..1);

@@ -1,0 +1,16 @@
+d17 0: 499.0 fps, 1.2 % late, work 1.364 (p99 2.13), 3.419e+04 gen/s, lock 0.248 upload 0.368 compute 0.015 draw 0.119 submit 0.537 texture's wait 0.366
+m2 0: 470.7 fps, 7.9 % late, work 1.276 (p99 3.00), 2.560e+05 gen/s, lock 0.186 upload 0.210 compute 0.019 draw 0.129 submit 0.529 texture's wait 0.199
+m3 0: 477.3 fps, 6.5 % late, work 1.194 (p99 2.38), 2.454e+05 gen/s, lock 0.187 upload 0.210 compute 0.020 draw 0.132 submit 0.534 after 0.005 texture's wait 0.447
+m3 1: 475.2 fps, 7.2 % late, work 1.176 (p99 2.43), 2.455e+05 gen/s, lock 0.183 upload 0.205 compute 0.021 draw 0.132 submit 0.529 texture's wait 0.481
+m2 1: 470.0 fps, 7.7 % late, work 1.266 (p99 2.84), 2.593e+05 gen/s, lock 0.185 upload 0.217 compute 0.020 draw 0.128 submit 0.521 after 0.005 texture's wait 0.212
+d17 1: 469.9 fps, 6.3 % late, work 1.384 (p99 2.41), 2.559e+05 gen/s, lock 0.265 upload 0.391 compute 0.016 draw 0.111 submit 0.528 texture's wait 0.140
+d17 2: 477.1 fps, 5.3 % late, work 1.337 (p99 2.13), 2.557e+05 gen/s, lock 0.248 upload 0.384 compute 0.016 draw 0.112 submit 0.505 texture's wait 0.263
+m2 2: 464.3 fps, 9.7 % late, work 1.273 (p99 2.97), 2.654e+05 gen/s, lock 0.183 upload 0.215 compute 0.020 draw 0.128 submit 0.531 after 0.005 texture's wait 0.256
+m3 2: 473.0 fps, 8.0 % late, work 1.177 (p99 2.46), 2.542e+05 gen/s, lock 0.182 upload 0.208 compute 0.021 draw 0.133 submit 0.528 texture's wait 0.456
+m3 3: 472.1 fps, 8.2 % late, work 1.185 (p99 2.43), 2.589e+05 gen/s, lock 0.182 upload 0.206 compute 0.021 draw 0.136 submit 0.530 after 0.005 texture's wait 0.491
+m2 3: 466.1 fps, 9.7 % late, work 1.282 (p99 3.02), 2.625e+05 gen/s, lock 0.191 upload 0.235 compute 0.020 draw 0.127 submit 0.531 after 0.005 texture's wait 0.154
+d17 3: 478.5 fps, 5.0 % late, work 1.319 (p99 2.15), 2.559e+05 gen/s, lock 0.246 upload 0.379 compute 0.016 draw 0.110 submit 0.503 texture's wait 0.271
+
+d17      4 runs: 477.8 fps (469.9 to 499.0), 5.2 % late, work 1.351 ms, 2.558e+05 gen/s
+m2       4 runs: 468.1 fps (464.3 to 470.7), 8.8 % late, work 1.274 ms, 2.609e+05 gen/s
+m3       4 runs: 474.1 fps (472.1 to 477.3), 7.6 % late, work 1.181 ms, 2.498e+05 gen/s

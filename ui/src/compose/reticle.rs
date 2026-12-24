@@ -1,21 +1,21 @@
 //! The cell cursor and the rulers as the main window's drawing has them (ui/spec.html, Anatomy of
 //! the window: the universe; the drawing's callout 3): the cell framed, and the word of 32 cells
-//! it lies in, in the focus colour; a reticle about the cell, its rings turning; along the
-//! window's top edge, under the strip, and down its left edge, a ruler in cells, the cursor marked
-//! on both. Drawn as the overlays are, in squares of device pixels each at its share of coverage,
-//! over the cells and the overlays and under the chrome.
+//! it lies in, in the focus colour; a reticle about the cell, its rings turning, the one mark of the
+//! focus while the universe has it; along the window's top edge, under the strip, and down its left
+//! edge, a ruler in cells, the cursor marked on both. Drawn as the overlays are, in squares of device
+//! pixels each at its share of coverage, over the cells and the overlays and under the chrome.
 
 use egui::Color32;
 
 use super::{overlay::Rect4, theme::Ink};
 use crate::{
-  app::scene::{AwayMark, CellMark, CursorMark, Dynamic, HeldMark, MarkKind, Rulers},
-  layout::STRIP,
+  app::scene::{AwayMark, CellMark, CursorMark, HeldMark, MarkKind, Marked, Reticle, Rulers},
+  layout::{RETICLE, STRIP},
 };
 
 /// What the marks are drawn over: the window, or the corner of a visual the universe is in
 /// (`vis.middle`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Field {
   /// its size in device pixels, and how many of them a point is
   pub size: [u32; 2],
@@ -41,15 +41,17 @@ impl Field {
   }
 }
 
-/// A ruler's number, where the renderer writes it: in points, `x` and `y` the start of its
-/// baseline; `up`, turned a quarter against the clock (the left ruler's), its baseline then
-/// running up the screen from `(x, y)`.
+/// A ruler's number, or a mark's words, where the renderer writes it: in points, `x` and `y` the start of
+/// its baseline; `up`, turned a quarter against the clock (the left ruler's), its baseline then running up
+/// the screen from `(x, y)`. A ruler's sign is in the words' face, as the drawing has it; a mark's words
+/// (`mono`) are a cell's or a tile's place, and in the numbers' face with it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Label {
   pub text: String,
   pub x: f32,
   pub y: f32,
   pub up: bool,
+  pub mono: bool,
   pub rgba: [f32; 4],
 }
 
@@ -132,7 +134,7 @@ fn rings() -> [Ring; 3] {
   [
     Ring { r: 24.0, width: 1.0, rgba: rgba(Ink::accent(), 1.0), dash: Some((2.0, 6.0)), arcs: &[], period: 72.0, back: false },
     Ring { r: 38.0, width: 2.0, rgba: rgba(Ink::hot(), 1.0), dash: None, arcs: &[(20.0, 80.0), (200.0, 250.0)], period: 40.0, back: true },
-    Ring { r: 46.0, width: 1.0, rgba: rgba(Ink::chrome2(), 0.9), dash: Some((1.0, 9.0)), arcs: &[], period: 40.0, back: true },
+    Ring { r: RETICLE, width: 1.0, rgba: rgba(Ink::chrome2(), 0.9), dash: Some((1.0, 9.0)), arcs: &[], period: 40.0, back: true },
   ]
 }
 
@@ -144,21 +146,35 @@ fn grown(cell: f32, f: &Field) -> f32 {
   ((cell * std::f32::consts::FRAC_1_SQRT_2 + 8.0 * f.reticle * f.ppp) / (24.0 * f.ppp)).max(f.reticle)
 }
 
-/// The reticle about `(cx, cy)` (a cell `cell` device pixels a side), every pixel its rings cross
-/// at the share of it they cover.
-fn reticle(out: &mut Vec<Rect4>, cx: f32, cy: f32, cell: f32, turn: f32, f: &Field) {
+/// How far out the reticle reaches in the window about a cell `cell` device pixels a side (0: about none), in points.
+pub fn reach(cell: f32, ppp: f32) -> f32 {
+  RETICLE * grown(cell, &Field::window([1, 1], ppp))
+}
+
+/// The reticle, every pixel its rings cross at the share of it they cover.
+fn reticle(out: &mut Vec<Rect4>, r: &Reticle, f: &Field) {
   let Field { size, ppp, .. } = *f;
+  let Reticle { at: [cx, cy], cell, turn } = *r;
   let rings = rings();
   let g = grown(cell, f);
-  let reach = (46.0 * g + 1.0) * ppp + 1.0;
+  let reach = (RETICLE * g + 1.0) * ppp + 1.0;
   let (x0, x1) = ((cx - reach).floor().max(0.0) as i32, ((cx + reach).ceil() as i32).min(size[0] as i32));
   let (y0, y1) = ((cy - reach).floor().max(0.0) as i32, ((cy + reach).ceil() as i32).min(size[1] as i32));
   let tau = std::f32::consts::TAU;
   let turned: Vec<f32> = rings.iter().map(|r| tau * (turn / r.period).fract() * if r.back { -1.0 } else { 1.0 }).collect();
+  // how far out, squared, the pixels lie that a ring can touch, a hair to spare: nothing is worked out of the others, which are most
+  let bands = rings.each_ref().map(|ring| {
+    let (r, half) = (ring.r * g * ppp, ring.width * ppp / 2.0 + 0.51);
+    ((r - half).max(0.0).powi(2), (r + half).powi(2))
+  });
   for j in y0..y1 {
     for i in x0..x1 {
       let (dx, dy) = (i as f32 + 0.5 - cx, j as f32 + 0.5 - cy);
-      let d = (dx * dx + dy * dy).sqrt();
+      let d2 = dx * dx + dy * dy;
+      if !bands.iter().any(|&(from, to)| d2 >= from && d2 <= to) {
+        continue;
+      }
+      let d = d2.sqrt();
       for (ring, &a) in rings.iter().zip(&turned) {
         let (r, w) = (ring.r * g * ppp, ring.width * ppp);
         let radial = overlap(d - 0.5, d + 0.5, r - w / 2.0, r + w / 2.0);
@@ -201,12 +217,12 @@ fn rulers(out: &mut Vec<Rect4>, labels: &mut Vec<Label>, r: &Rulers, size: [u32;
   for k in &r.top {
     let len = if k.label.is_some() { 12.0 } else { 4.0 } * ppp;
     fill(out, k.px, top + t, k.px + t, top + len, if k.label.is_some() { long } else { short });
-    // the number 4 points right of its tick, its baseline 11 under the strip; none where the
+    // the number 4 points right of its tick's middle, its baseline 11 under the strip; none where the
     // left ruler's would meet it
     if let Some(text) = &k.label {
-      let x = k.px / ppp + 4.0;
-      if x >= 16.0 {
-        labels.push(Label { text: text.clone(), x, y: STRIP + 11.0, up: false, rgba: ink });
+      let x = k.px / ppp + 0.5 + 4.0;
+      if x >= 16.5 {
+        labels.push(Label { text: text.clone(), x, y: STRIP + 11.0, up: false, mono: false, rgba: ink });
       }
     }
   }
@@ -216,22 +232,22 @@ fn rulers(out: &mut Vec<Rect4>, labels: &mut Vec<Label>, r: &Rulers, size: [u32;
     }
     let len = if k.label.is_some() { 12.0 } else { 4.0 } * ppp;
     fill(out, t, k.px, len, k.px + t, if k.label.is_some() { long } else { short });
-    // turned, its baseline 10 points in, ending 4 points over its tick; none that would reach
-    // into the top ruler (a figure of the numbers' face is some 4.6 points)
+    // turned, its baseline 10 points in, from 4 points over its tick's middle up; none that would
+    // reach into the top ruler (a figure of the numbers' face is some 4.6 points)
     if let Some(text) = &k.label {
-      let y = k.px / ppp - 4.0;
-      if y - 4.6 * text.chars().count() as f32 >= STRIP + 16.0 {
-        labels.push(Label { text: text.clone(), x: 10.0, y, up: true, rgba: ink });
+      let y = k.px / ppp + 0.5 - 4.0;
+      if y - 4.6 * text.chars().count() as f32 >= STRIP + 16.5 {
+        labels.push(Label { text: text.clone(), x: 10.0, y, up: true, mono: false, rgba: ink });
       }
     }
   }
 }
 
-/// The cursor: its marks on the rulers (where they are shown), the reticle, the word's frame and
-/// the cell's.
-fn cursor(out: &mut Vec<Rect4>, m: &CursorMark, on_rulers: bool, f: &Field) {
+/// The cursor: its marks on the rulers (where they are shown), the word's frame and the cell's, in the
+/// colour of its marks ([`cursor_ink`]).
+fn cursor(out: &mut Vec<Rect4>, m: &CursorMark, focus: bool, on_rulers: bool, f: &Field) {
   let ppp = f.ppp;
-  let a = rgba(Ink::accent(), 1.0);
+  let a = rgba(cursor_ink(focus), 1.0);
   let [x, y, w, h] = m.cell;
   let (cx, cy) = (x + w / 2.0, y + h / 2.0);
   if on_rulers {
@@ -239,7 +255,6 @@ fn cursor(out: &mut Vec<Rect4>, m: &CursorMark, on_rulers: bool, f: &Field) {
     fill(out, cx - ppp, top, cx + ppp, top + 13.0 * ppp, a);
     fill(out, 0.0, cy - ppp, 13.0 * ppp, cy + ppp, a);
   }
-  reticle(out, cx, cy, w.max(h), m.turn, f);
   // the word framed 3.5 points out at its ends and 4 above and below, a line of a point
   let [wx, wy, ww, wh] = m.word;
   stroke(out, wx - 3.5 * ppp, wy - 4.0 * ppp, wx + ww + 3.5 * ppp, wy + wh + 4.0 * ppp, ppp, a);
@@ -247,20 +262,30 @@ fn cursor(out: &mut Vec<Rect4>, m: &CursorMark, on_rulers: bool, f: &Field) {
   stroke(out, x - 2.0 * ppp, y - 2.0 * ppp, x + w + 2.0 * ppp, y + h + 2.0 * ppp, 1.5 * ppp, a);
 }
 
-/// The colour of a mark by whose it is.
-fn mark_colour(k: MarkKind) -> [f32; 4] {
+/// The colour of the cursor's marks: the focus colour while the universe has the focus, else the second
+/// chrome.
+pub fn cursor_ink(focus: bool) -> Color32 {
+  if focus {
+    Ink::accent()
+  } else {
+    Ink::chrome2()
+  }
+}
+
+/// The colour of a mark by whose it is, `focus` whether the universe has the focus.
+fn mark_colour(k: MarkKind, focus: bool) -> [f32; 4] {
   match k {
     MarkKind::Picked => rgba(Ink::hot(), 1.0),
     MarkKind::Read => rgba(Ink::ink(), 1.0),
     MarkKind::Followed => rgba(Ink::hot(), 0.75),
-    MarkKind::Cursor => rgba(Ink::accent(), 1.0),
+    MarkKind::Cursor => rgba(cursor_ink(focus), 1.0),
   }
 }
 
 /// Cells framed for the visuals: a line of a point just outside them, a place too small to be seen
 /// framed at [`HELD_LEAST`] about its middle, as a held place is.
-fn framed(out: &mut Vec<Rect4>, m: &CellMark, ppp: f32) {
-  let c = mark_colour(m.kind);
+fn framed(out: &mut Vec<Rect4>, m: &CellMark, focus: bool, ppp: f32) {
+  let c = mark_colour(m.kind, focus);
   let t = ppp.round().max(1.0);
   let least = (HELD_LEAST * ppp).round();
   let wide = |a: f32, b: f32| if b - a < least { ((a + b - least) / 2.0).round() } else { a };
@@ -276,11 +301,38 @@ fn framed(out: &mut Vec<Rect4>, m: &CellMark, ppp: f32) {
 /// figure of the rulers' face is.
 const AWAY: f32 = 9.0;
 const FIGURE: f32 = 4.6;
+/// How far two such marks stand from one another at the least, down, where the words of one are over the other's.
+const AWAY_LINE: f32 = 11.0;
+
+/// Where the words of a mark that points out of view begin across, and how wide they are, in points: away from the
+/// edge it stands at, before it where it points right, else after it.
+fn beside(m: &AwayMark, f: &Field) -> (f32, f32) {
+  let w = FIGURE * m.words.chars().count() as f32;
+  let px = m.at[0] / f.ppp;
+  let x = if m.dir[0] > 0.3 { px - AWAY - 6.0 - w } else { px + AWAY + 6.0 };
+  (x.clamp(4.0, (f.size[0] as f32 / f.ppp - w - 4.0).max(4.0)), w)
+}
+
+/// The marks that point out of view. The cursor and what is picked may lie the same way: their words would stand on one
+/// another, and the two are set a line apart, the upper one as much higher as the lower one is lower.
+fn parted(marks: &[AwayMark], f: &Field) -> Vec<AwayMark> {
+  let mut v = marks.to_vec();
+  if let [a, b] = &mut v[..] {
+    let ((ax, aw), (bx, bw)) = (beside(a, f), beside(b, f));
+    let short = AWAY_LINE * f.ppp - (a.at[1] - b.at[1]).abs();
+    if short > 0.0 && ax < bx + bw && bx < ax + aw {
+      let (up, down) = if a.at[1] <= b.at[1] { (a, b) } else { (b, a) };
+      up.at[1] -= short / 2.0;
+      down.at[1] += short / 2.0;
+    }
+  }
+  v
+}
 
 /// A mark that points out of view: an arrowhead, every pixel at the share of it covered, and what it
 /// points to in the rulers' face beside it, on the side that has the room.
-fn away(out: &mut Vec<Rect4>, labels: &mut Vec<Label>, m: &AwayMark, f: &Field) {
-  let c = mark_colour(m.kind);
+fn away(out: &mut Vec<Rect4>, labels: &mut Vec<Label>, m: &AwayMark, focus: bool, f: &Field) {
+  let c = mark_colour(m.kind, focus);
   let (s, [dx, dy], [cx, cy]) = (AWAY * f.ppp, m.dir, m.at);
   // the tip ahead, the two ends of its base behind at either side, a notch between them: twice as
   // long as it is wide, so that which way it points is seen at a glance
@@ -304,12 +356,7 @@ fn away(out: &mut Vec<Rect4>, labels: &mut Vec<Label>, m: &AwayMark, f: &Field) 
       }
     }
   }
-  // (away from the edge it stands at: before it where it points right, else after it)
-  let w = FIGURE * m.words.chars().count() as f32;
-  let (px, py) = (cx / f.ppp, cy / f.ppp);
-  let x = if dx > 0.3 { px - AWAY - 6.0 - w } else { px + AWAY + 6.0 };
-  let x = x.clamp(4.0, (f.size[0] as f32 / f.ppp - w - 4.0).max(4.0));
-  labels.push(Label { text: m.words.clone(), x, y: py + 3.0, up: false, rgba: c });
+  labels.push(Label { text: m.words.clone(), x: beside(m, f).0, y: cy / f.ppp + 3.0, up: false, mono: true, rgba: c });
 }
 
 /// The least a held place is framed at, in points across and down: a word a pixel high, or a tile
@@ -392,7 +439,8 @@ fn held(lit: &mut Vec<Rect4>, ink: &mut Vec<Rect4>, m: &HeldMark, f: &Field) {
 
 /// What is drawn over the cells and the overlays, in the order it is drawn: the rulers' marks,
 /// their numbers, the frames of the cells panels are locked on (lit where the display can) with
-/// their padlocks, the cursor's marks.
+/// their padlocks, the reticle and the marks of the cells the visuals are about, and the cursor's
+/// frames, lit too while they are the focus's.
 #[derive(Debug, Default)]
 pub struct Marks {
   pub rulers: Vec<Rect4>,
@@ -400,32 +448,38 @@ pub struct Marks {
   pub held: Vec<Rect4>,
   pub padlocks: Vec<Rect4>,
   pub cursor: Vec<Rect4>,
+  pub focus: Vec<Rect4>,
 }
 
 /// The rulers' marks and numbers and the cursor's marks of `d`, over a window of `size` device
 /// pixels, `ppp` of them a point.
-pub fn marks(d: &Dynamic, size: [u32; 2], ppp: f32) -> Marks {
+pub fn marks(d: &Marked, size: [u32; 2], ppp: f32) -> Marks {
   marks_on(d, &Field::window(size, ppp))
 }
 
 /// The same marks over `f`, from its upper left corner.
-pub fn marks_on(d: &Dynamic, f: &Field) -> Marks {
+pub fn marks_on(d: &Marked, f: &Field) -> Marks {
   let mut m = Marks::default();
+  // (the reticle is there while the universe has the focus)
+  let focus = d.reticle.is_some();
   if let Some(r) = &d.rulers {
     rulers(&mut m.rulers, &mut m.labels, r, f.size, f.ppp);
   }
   // (what is picked is lit, as a held place is)
   for c in &d.cells {
-    framed(if c.kind == MarkKind::Picked { &mut m.held } else { &mut m.cursor }, c, f.ppp);
+    framed(if c.kind == MarkKind::Picked { &mut m.held } else { &mut m.cursor }, c, focus, f.ppp);
   }
   for h in &d.held {
     held(&mut m.held, &mut m.padlocks, h, f);
   }
-  for a in &d.away {
-    away(&mut m.cursor, &mut m.labels, a, f);
+  for a in parted(&d.away, f) {
+    away(&mut m.cursor, &mut m.labels, &a, focus, f);
+  }
+  if let Some(r) = &d.reticle {
+    reticle(&mut m.cursor, r, f);
   }
   if let Some(c) = &d.cursor {
-    cursor(&mut m.cursor, c, d.rulers.is_some(), f);
+    cursor(if focus { &mut m.focus } else { &mut m.cursor }, c, focus, d.rulers.is_some(), f);
   }
   m
 }
@@ -441,7 +495,7 @@ mod tests {
       let (dy, dx) = (deg as f32).to_radians().sin_cos();
       let m = AwayMark { at: [200.0, 200.0], dir: [dx, dy], kind: MarkKind::Cursor, words: "x 1, y 2".into() };
       let (mut q, mut l) = (Vec::new(), Vec::new());
-      away(&mut q, &mut l, &m, &f);
+      away(&mut q, &mut l, &m, true, &f);
       // along the way it points: as far ahead as its tip, and as far beside as its base
       let along = |r: &Rect4| ((r.x + 0.5 - 200.0) * dx + (r.y + 0.5 - 200.0) * dy, (r.x + 0.5 - 200.0) * dy - (r.y + 0.5 - 200.0) * dx);
       let (mut far, mut wide, mut back) = (0.0f32, 0.0f32, 0.0f32);
@@ -458,8 +512,31 @@ mod tests {
     for x in [6.0, 394.0] {
       let m = AwayMark { at: [x, 200.0], dir: [if x < 200.0 { -1.0 } else { 1.0 }, 0.0], kind: MarkKind::Picked, words: "x -1234567, y -7654321".into() };
       let (mut q, mut l) = (Vec::new(), Vec::new());
-      away(&mut q, &mut l, &m, &f);
+      away(&mut q, &mut l, &m, true, &f);
       assert!(l[0].x >= 4.0 && l[0].x + FIGURE * 22.0 <= 396.5, "{:?}", l[0]);
+    }
+  }
+
+  #[test]
+  fn two_marks_that_point_the_same_way_stand_a_line_apart_and_others_where_they_are() {
+    let mark = |x: f32, y: f32, dx: f32, kind| AwayMark { at: [x, y], dir: [dx, 0.0], kind, words: "x 545, y 300".into() };
+    for ppp in [1.0, 1.25, 2.0] {
+      let f = Field::window([800, 800], ppp);
+      let ys = |a: AwayMark, b: AwayMark| {
+        let v = parted(&[a, b], &f);
+        [v[0].at[1] / ppp, v[1].at[1] / ppp]
+      };
+      let (cursor, picked) = (MarkKind::Cursor, MarkKind::Picked);
+      // over one another, either first, or on the very same place
+      for (y, z) in [(400.0, 403.0), (403.0, 400.0), (400.0, 400.0)] {
+        let [a, b] = ys(mark(700.0, y, 1.0, cursor), mark(700.0, z, 1.0, picked));
+        assert!(((a - b).abs() - AWAY_LINE).abs() < 0.01 && (a <= b) == (y <= z), "{a}, {b} at {ppp}");
+        assert!(((a + b) / 2.0 - (y + z) / 2.0 / ppp).abs() < 0.01, "about where they were");
+      }
+      // far enough, or beside one another, or at the two sides of the window: as they are
+      for (a, b) in [(mark(700.0, 400.0, 1.0, cursor), mark(700.0, 400.0 + AWAY_LINE * ppp, 1.0, picked)), (mark(700.0, 400.0, 1.0, cursor), mark(100.0, 402.0, -1.0, picked))] {
+        assert_eq!(parted(&[a.clone(), b.clone()], &f), [a, b]);
+      }
     }
   }
 }

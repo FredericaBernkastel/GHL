@@ -1,0 +1,7 @@
+called at 1798097705.544 beside 4 busy threads, {'PACE_GOES_ON': 'normal'}, class above normal: False
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: pace	aside 250ms	frames Err(NotPresent)	cap Err(NotPresent)	flight Err(NotPresent)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: no frame for 10 s in the timing run, after 0 frames; leaving

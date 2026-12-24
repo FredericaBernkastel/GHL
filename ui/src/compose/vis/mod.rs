@@ -18,6 +18,7 @@
 pub mod eng;
 pub mod film;
 pub mod compile;
+pub mod empty;
 pub mod events;
 pub mod lanes;
 pub mod lengths;
@@ -347,16 +348,6 @@ impl<'a> Pen<'a> {
     w
   }
 
-  /// Where a visual that has no three parts to lay out, because there is nothing of its own to draw,
-  /// says why, and where it draws what it can: both the whole of its body `b`; where the universe's
-  /// corner has the foot of the left column, that column, over the corner, and all that is beside it.
-  pub fn reason_places(&self, b: egui::Rect) -> (egui::Rect, egui::Rect) {
-    match self.corner_ends {
-      Some(end) => (egui::Rect::from_min_max(b.min, egui::pos2(end, b.max.y)), egui::Rect::from_min_max(egui::pos2(end + 36.0, b.min.y), b.max)),
-      None => (b, b),
-    }
-  }
-
   /// The cells of a map `w` × `h` in `room`, at the largest scale that fits (whole pixels a cell
   /// where that is a pixel or more, else averaged down), centred; a map much wider than the room
   /// is cut into strips of equal width laid one under the other, a strip's height apart from the
@@ -398,11 +389,11 @@ impl<'a> Pen<'a> {
     (1..=18).rev().map(|keep| tail(text, keep)).find(|t| fits(t)).unwrap_or_else(|| tail(text, 1))
   }
 
-  /// Where the baseline of a CSS line box of `face` and `line` height lies, its top at `top`: half
-  /// the leading, then the ascent.
+  /// Where the baseline of a CSS line box of `face` and `line` height lies, its top at `top`, as the
+  /// browser sets it ([`super::line`]).
   pub fn baseline(&self, face: FaceId, top: f32, line: f32) -> f32 {
     let Some(f) = self.face(face) else { return top + line * 0.8 };
-    top + (line - f.font_height) / 2.0 + f.ascent
+    top + super::line::Metrics { ascent: f.ascent, height: f.font_height }.baseline(line, self.ppp)
   }
 
   /// A line of words with their numbers in the numbers' face (the kit's `.k-cap` with its `.k-n`,
@@ -441,15 +432,20 @@ impl<'a> Pen<'a> {
     lines.len() as f32 * CAP_LINE
   }
 
-  /// A tag (`.k-tag`: a caption in capitals, letter-spaced by .06 em, in the third ink).
+  /// A tag (`.k-tag`: a caption in capitals, letter-spaced by .06 em, in the third ink, its numbers in the
+  /// numbers' face).
   pub fn tag(&mut self, text: &str, x: f32, top: f32, color: egui::Color32) -> f32 {
     let base = self.baseline(FaceId::VisCap, top, CAP_LINE);
-    self.run(FaceId::VisCap, &one(text).to_uppercase(), x, base, rgba(color), 1.0, CAP * 0.06)
+    let mut at = x;
+    for (number, part) in runs(&one(text).to_uppercase()) {
+      at += self.run(if number { FaceId::VisCapNum } else { FaceId::VisCap }, part, at, base, rgba(color), 1.0, CAP * 0.06);
+    }
+    at - x
   }
 
   /// How wide [`Pen::tag`] draws.
   pub fn tag_width(&self, text: &str) -> f32 {
-    self.width(FaceId::VisCap, &one(text).to_uppercase(), CAP * 0.06)
+    runs(&one(text).to_uppercase()).into_iter().map(|(number, part)| self.width(if number { FaceId::VisCapNum } else { FaceId::VisCap }, part, CAP * 0.06)).sum()
   }
 
   /// A tag that wraps at its words within `width`, as a block of that width does: its height.
@@ -458,7 +454,7 @@ impl<'a> Pen<'a> {
     let mut lines: Vec<String> = Vec::new();
     for word in up.split(' ') {
       match lines.last_mut() {
-        Some(l) if self.width(FaceId::VisCap, &format!("{l} {word}"), CAP * 0.06) <= width => {
+        Some(l) if self.tag_width(&format!("{l} {word}")) <= width => {
           l.push(' ');
           l.push_str(word);
         }
@@ -1387,7 +1383,7 @@ pub fn draw(pen: &mut Pen, d: &VisDraw) {
 /// fetching its data took and changes with every fetch where the body may not.
 pub fn draw_body(pen: &mut Pen, d: &VisDraw) {
   let b = body(d.rect, d.step);
-  (pen.among, pen.underline, pen.lit, pen.picks) = (Among::of(d.id), d.terms, d.lit, d.picks);
+  (pen.among, pen.underline, pen.lit, pen.picks, pen.focus) = (Among::of(d.id), d.terms, d.lit, d.picks, d.focus);
   pen.set_own(&d.own);
   pen.of_the_paper(d.print.as_ref());
   if let Some(c) = &d.corner {
@@ -1395,13 +1391,14 @@ pub fn draw_body(pen: &mut Pen, d: &VisDraw) {
     pen.column_ends = c.column_ends;
     pen.corner_ends = c.column_ends.map(|_| c.cells.max.x);
   }
-  let Some(got) = &d.got else {
-    match d.print.as_ref().and_then(|p| p.wait.as_deref()) {
-      Some(t) => pen.note(t, b.min.x, b.min.y, b.width()),
-      None => pen.cap("waiting for the engine's first frame", b.min.x, b.min.y, super::theme::Ink::ink3()),
-    };
+  // (with nothing to show, what it stands as; its words are the chrome's, and say where)
+  if let Some(e) = &d.empty {
+    if let Some(g) = pen.gap {
+      empty::draw(pen, d, e, &g);
+    }
     return;
-  };
+  }
+  let Some(got) = &d.got else { return };
   match d.id {
     crate::vis::VisId::Word => rule::word(pen, b, d.step, got),
     crate::vis::VisId::GateRows => rule::gate_rows(pen, b, d.step, got),
@@ -1492,7 +1489,7 @@ pub fn plays(d: &VisDraw, now: f64) -> Option<(usize, f64)> {
 /// says so, and at the right how far the universe has gone on since.
 pub fn draw_foot(pen: &mut Pen, d: &VisDraw) {
   pen.set_own(&d.own);
-  let Some(got) = &d.got else { return };
+  let Some(got) = d.got.as_ref().filter(|_| d.empty.is_none()) else { return };
   // (drawn as the main window's drawing has it: where that leaves room for it)
   if d.step == crate::vis::DRAWN && d.id.drawn().is_some_and(|dr| !dr.foot) {
     return;
@@ -1545,7 +1542,7 @@ pub fn draw_foot(pen: &mut Pen, d: &VisDraw) {
 /// what it was measured at the right; as much of both as the panel has the room for.
 fn print_foot(pen: &mut Pen, r: egui::Rect, m: &crate::app::vis_paper::PrintDraw, (p, foot): ([f32; 4], f32)) {
   use super::theme::Ink;
-  if m.wait.is_some() {
+  if m.wait {
     return;
   }
   if !pen.parts.is_empty() {

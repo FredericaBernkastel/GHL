@@ -100,10 +100,10 @@ impl PanelId {
     // (the dial without its names, its engine, its first run and its inner ring; then as drawn)
     const DIAL: [Vec2; 2] = [vec2(200.0, 200.0), vec2(320.0, 320.0)];
     // (the instruments' steps as the main window's drawing has them at its own sizes: Frames 256 ×
-    // 190, Under the cursor 220 × 210, the console 296 × 164)
+    // 190, Under the cursor 219 × 210, the console 296 × 164)
     const FRAMES: [Vec2; 3] = [vec2(256.0, 90.0), vec2(256.0, 190.0), vec2(560.0, 400.0)];
     const ENGINES: [Vec2; 3] = [vec2(240.0, 90.0), vec2(330.0, 250.0), vec2(520.0, 460.0)];
-    const PROBE: [Vec2; 3] = [vec2(200.0, 100.0), vec2(220.0, 200.0), vec2(300.0, 300.0)];
+    const PROBE: [Vec2; 3] = [vec2(200.0, 100.0), vec2(219.0, 200.0), vec2(300.0, 300.0)];
     // (the console: the drawing's honeycomb at its least, and at its most the honeycomb as wide as
     // the panel with its counters; it is made neither smaller nor larger, `max_size`)
     const CONSOLE: [Vec2; 2] = [vec2(323.0, 225.0), vec2(560.0, 346.0)];
@@ -157,7 +157,7 @@ impl PanelId {
       PanelId::Drawer => r(0.0, 315.0, 288.0, 529.0),
       PanelId::Frames => r(2304.0, 68.0, 256.0, 190.0),
       PanelId::Engines => r(2305.0, 432.0, 255.0, 114.0),
-      PanelId::Probe => r(2340.0, 566.0, 220.0, 210.0),
+      PanelId::Probe => r(2341.0, 566.0, 219.0, 210.0),
       PanelId::Console => r(0.0, 1203.0, 323.0, 225.0),
       PanelId::Vis(VisId::Tiles) => r(0.0, 844.0, 288.0, 334.0),
       // (the drawing's tile is 266 wide; a visual is no narrower than its one reading)
@@ -169,10 +169,13 @@ impl PanelId {
   }
   /// Where it stands on the board as shipped, in a window of [`AS_DRAWN`]: where the drawing has
   /// it, anchored to the edges it is nearest there, so that a larger window keeps the distances
-  /// ([`Board::shipped_in`] fits a smaller one). A panel the drawing has not stands where it did.
+  /// ([`Board::shipped_in`] fits a smaller one); two shipped linked, to the edges the two together are
+  /// nearest. A panel the drawing has not stands where it did.
   pub fn shipped(self) -> Place {
     if let Some(r) = self.drawn() {
-      return Place::of(r, AS_DRAWN);
+      let with = SHIPPED_LINKS.iter().filter(|l| l.0 == self || l.1 == self).flat_map(|l| [l.0, l.1]).filter_map(PanelId::drawn);
+      let near = Place::of(with.fold(r, |a, b| a.union(b)), AS_DRAWN);
+      return Place::anchored(r, AS_DRAWN, near.ax, near.ay);
     }
     match self {
       // a visual opened by name stands at the right under Frames, at its picture's step; a
@@ -209,9 +212,14 @@ impl PanelId {
 /// The window the board as shipped is drawn for.
 pub const AS_DRAWN: Vec2 = vec2(2560.0, 1440.0);
 
-/// What the board as shipped is: a board kept from an older one, or none, is laid out as shipped
-/// for the window the program starts in, once (`Settings::board_as_shipped`).
-pub const SHIPPED: u32 = 1;
+/// What the board as shipped is: a board laid out from an older one is brought up to it once
+/// ([`Board::bring_up`], `Settings::board_as_shipped`). 1: the drawing's panels, none linked; 2: the
+/// drawer and Tiles linked.
+pub const SHIPPED: u32 = 2;
+
+/// The panels shipped linked, as the main window's drawing has them: the drawer of patterns, and Tiles on its
+/// lower edge.
+pub const SHIPPED_LINKS: [(PanelId, PanelId); 1] = [(PanelId::Drawer, PanelId::Vis(crate::vis::VisId::Tiles))];
 
 /// One panel of the drawing along one axis: where it begins and ends there (from the strip, down),
 /// the least it may shrink to, and whether it keeps its distance from the axis's start.
@@ -542,7 +550,7 @@ impl Default for Board {
         .enumerate()
         .map(|(i, id)| Panel { id, place: id.shipped(), shown: if id.shipped_open() { Shown::Open } else { Shown::Closed }, touched: i as u64, lock: None, paper: false })
         .collect(),
-      links: Vec::new(),
+      links: SHIPPED_LINKS.to_vec(),
       called: None,
       middle: None,
     }
@@ -553,11 +561,12 @@ impl Board {
   /// The board as shipped, laid out for a window of `window` points: the drawing's panels where it
   /// has them, in a window smaller than the drawing on an axis fitted along it ([`fit_spans`]),
   /// each first at the step of detail it has in the drawing, else at its least, so that no two of
-  /// them meet; any that are left meet as little as their least sizes let them.
+  /// them meet; any that are left meet as little as their least sizes let them. Two shipped linked
+  /// one on the other are as wide as one another in every window.
   pub fn shipped_in(window: Vec2) -> Board {
     let mut board = Board::default();
     let drawn: Vec<(PanelId, Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
-    let anchors: Vec<Place> = drawn.iter().map(|&(_, r)| Place::of(r, AS_DRAWN)).collect();
+    let anchors: Vec<Place> = drawn.iter().map(|&(id, _)| id.shipped()).collect();
     // what each keeps: the least size of the step the drawing has it at, or of its least step
     let at_step = |id: PanelId, r: Rect, least: bool| -> Vec2 {
       let steps = id.steps();
@@ -569,19 +578,33 @@ impl Board {
       let (origin, drawn_len, len) = if a == 0 { (0.0, AS_DRAWN.x, window.x) } else { (STRIP, AS_DRAWN.y - STRIP, window.y - STRIP) };
       let range = |r: Rect, a: usize| if a == 0 { (r.min.x, r.max.x) } else { (r.min.y, r.max.y) };
       let before = |i: usize, j: usize| overlap(range(drawn[i].1, 1 - a), range(drawn[j].1, 1 - a)) && range(drawn[i].1, a).1 <= range(drawn[j].1, a).0 + 0.5;
+      // the panels linked that are as long as one another along this axis: one length for the two
+      let place_of = |id: PanelId| drawn.iter().position(|d| d.0 == id);
+      let alike: Vec<(usize, usize)> = SHIPPED_LINKS.iter().filter_map(|l| place_of(l.0).zip(place_of(l.1))).filter(|&(i, j)| range(drawn[i].1, a) == range(drawn[j].1, a)).collect();
       let spans = |least: bool| -> Vec<Span> {
-        drawn
+        let mut v: Vec<Span> = drawn
           .iter()
           .zip(&anchors)
           .map(|(&(id, r), p)| {
             let (lo, hi) = range(r, a);
             Span { lo: lo - origin, hi: hi - origin, keep: at_step(id, r, least)[a], start: (if a == 0 { p.ax } else { p.ay }) == Side::Start }
           })
-          .collect()
+          .collect();
+        for &(i, j) in &alike {
+          let keep = v[i].keep.max(v[j].keep);
+          (v[i].keep, v[j].keep) = (keep, keep);
+        }
+        v
       };
       let fitted = fit_spans(&spans(false), &before, drawn_len, len).or_else(|| fit_spans(&spans(true), &before, drawn_len, len));
       // too small for even the least sizes: each at its least, from the edge it is nearest
-      let fitted = fitted.unwrap_or_else(|| spans(true).iter().map(|s| (if s.start { 0.0 } else { len - s.keep }, s.keep)).collect());
+      let mut fitted = fitted.unwrap_or_else(|| spans(true).iter().map(|s| (if s.start { 0.0 } else { len - s.keep }, s.keep)).collect());
+      for &(i, j) in &alike {
+        let (x, y) = (fitted[i], fitted[j]);
+        let from = x.0.max(y.0);
+        let one = (from, (x.0 + x.1).min(y.0 + y.1) - from);
+        (fitted[i], fitted[j]) = (one, one);
+      }
       fitted.into_iter().map(|(at, size)| (at + origin, size)).collect()
     };
     let (xs, ys) = (axis(0), axis(1));
@@ -594,6 +617,27 @@ impl Board {
       }
     }
     board
+  }
+
+  /// A board laid out from the board as shipped `from`, brought up to this one ([`SHIPPED`]) for a window
+  /// of `window` points: one laid out from none is laid out as shipped. What a person has made of an older
+  /// one stays as it is; two panels shipped linked since, which still stand on one another as they were
+  /// shipped and are linked to nothing, are linked.
+  pub fn bring_up(&mut self, from: u32, window: Vec2) {
+    if from == 0 {
+      *self = Board::shipped_in(window);
+    }
+    if from == 1 {
+      self.complete();
+      let under = Rect::from_min_max(pos2(0.0, STRIP), pos2(window.x, window.y));
+      for (a, b) in SHIPPED_LINKS {
+        let r = [a, b].map(|id| crate::layout::in_place(self, id, window, under));
+        let on = [a, b].iter().all(|&id| self.panel(id).shown == Shown::Open && !self.links.iter().any(|l| l.0 == id || l.1 == id));
+        if on && (r[0].min.x, r[0].max.x) == (r[1].min.x, r[1].max.x) && crate::layout::touching(r[0], r[1]).is_some() {
+          self.chain(a, b, true, window);
+        }
+      }
+    }
   }
 
   /// Every panel of this release on the board: a board kept by an earlier one gains the panels it
@@ -682,6 +726,21 @@ impl Board {
     self.links.retain(|l| *l != k);
     if on && a != b {
       self.links.push(k);
+    }
+  }
+  /// Two panels linked, or unlinked. Each group then keeps where its panels stand in a window of `size`
+  /// points, anchored together to the edges it is nearest, so that another window moves it as one.
+  pub fn chain(&mut self, a: PanelId, b: PanelId, on: bool, size: Vec2) {
+    let before = self.clone();
+    let under = Rect::from_min_max(pos2(0.0, STRIP), pos2(size.x, size.y));
+    self.set_link(a, b, on);
+    for one in [a, b] {
+      let rects: Vec<(PanelId, Rect)> = self.group(one).into_iter().map(|id| (id, crate::layout::in_place(&before, id, size, under))).collect();
+      let whole = rects.iter().map(|r| r.1).reduce(|x, y| x.union(y)).expect("a group has its panel");
+      let near = Place::of(whole, size);
+      for (id, r) in rects {
+        self.panel_mut(id).place = Place::anchored(r, size, near.ax, near.ay);
+      }
     }
   }
   /// `id` and every panel joined to it by links, of those on the board in their places (a

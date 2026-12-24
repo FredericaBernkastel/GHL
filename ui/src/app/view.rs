@@ -289,6 +289,18 @@ impl ViewState {
     self.y = self.y.add(dy, 0.0);
   }
 
+  /// The fewest cells, a power of two of them, that lie at least `least` device pixels apart; the
+  /// universe's width at the most. What the rulers number, and the tiles' crosses where a tile is
+  /// too small for one ([`super::light::Crosses`]).
+  pub fn step(&self, least: f64) -> i128 {
+    let cpp = self.scale.cells_per_px();
+    let mut step: i128 = 1;
+    while (step as f64) / cpp < least && step < 1 << MAX_LEVEL {
+      step <<= 1;
+    }
+    step
+  }
+
   /// A ruler's ticks along one axis of a viewport `size` device pixels long (`vertical`: down
   /// its left edge): the cells a power of two of cells apart, the fewest that lie at least `least`
   /// pixels apart, as long ticks, and four to a step between where that is whole cells; each with
@@ -298,10 +310,7 @@ impl ViewState {
   pub fn ticks(&self, size: f64, vertical: bool, least: f64) -> (i128, Vec<(i128, f64, bool)>) {
     let cpp = self.scale.cells_per_px();
     let p = if vertical { self.y } else { self.x };
-    let mut step: i128 = 1;
-    while (step as f64) / cpp < least && step < 1 << MAX_LEVEL {
-      step <<= 1;
-    }
+    let step = self.step(least);
     // the step at its cap and still closer than `least` (the universe a few pixels wide): the
     // long ticks only, each at least `least` from the last (four to a pixel crowded the ruler)
     let crowded = (step as f64) / cpp < least;

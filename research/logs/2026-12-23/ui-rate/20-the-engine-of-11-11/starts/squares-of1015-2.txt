@@ -1,0 +1,43 @@
+perf/ui-n3.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/misc/squares.rle --bench 10 --size 2560x1440 --one --log perf/g8starts/squares-of1015-2.tsv
+squares.rle (2560x1440 px, 1 pixel a cell)	frames 5002	fps 476.2	median 2.073 ms	p99 4.684 ms	worst 22.120 ms	over 3 ms 5.64 %	generations/s 3.042e5	holder shared-tile kernel	frame thread's work median 0.701 ms, p99 1.503 ms	over 20 ms 1	longest still 516.080 ms	stills over 20 ms 1	reclaims 0	holder switches 3	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 0.1 %	fps while drawing 476.5	generations/s over the run 2.7918e5	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 157, with a cause 157 (34 the display's wait, 13 the interface's drawing, 1 a conversion between engines, 109 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798089816.586062	0	squares.rle	Hutton32	2560x1440	1 pixel a cell	650x423
+ghl-ui: bench-milestone	0	0.0141
+ghl-ui: bench-milestone	1	0.0141
+ghl-ui: bench-milestone	2	0.0141
+ghl-ui: bench-milestone	3	0.0141
+ghl-ui: bench-milestone	4	0.0261
+ghl-ui: bench-milestone	5	0.0261
+ghl-ui: bench-milestone	6	0.0261
+ghl-ui: bench-milestone	7	0.0261
+ghl-ui: bench-milestone	8	0.0261
+ghl-ui: bench-milestone	9	0.0261
+ghl-ui: bench-milestone	10	0.0398
+ghl-ui: bench-milestone	11	0.0398
+ghl-ui: bench-milestone	12	0.0756
+ghl-ui: bench-milestone	13	0.0756
+ghl-ui: bench-milestone	14	0.1082
+ghl-ui: bench-milestone	15	0.4553
+ghl-ui: bench-milestone	16	0.5789
+ghl-ui: bench-milestone	17	0.8159
+ghl-ui: bench-second	1.0010	183456	475	6.587	16.972	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	6.5
+ghl-ui: bench-milestone	18	1.2645
+ghl-ui: bench-second	2.0008	486144	468	6.515	7.574	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-milestone	19	2.1329
+ghl-ui: bench-second	3.0006	792176	471	10.923	10.923	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-milestone	20	3.8357
+ghl-ui: bench-second	4.0004	1098416	483	5.473	6.673	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	5.0010	1406944	473	5.143	6.736	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	6.0004	1716368	481	5.103	6.793	shared-tile kernel	1 pixel a cell	racing host cells · 2 s	0.0
+ghl-ui: bench-second	7.0003	2025552	477	5.287	6.939	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-milestone	21	7.2331
+ghl-ui: bench-second	8.0013	2324944	476	4.885	6.936	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	9.0005	2627488	478	5.206	8.537	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	10.0024	2932608	486	5.033	6.940	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-end	10.0024	2932608	time
+sections (median/p99/longest ms): lock 0.079/0.254/10.140 upload 0.072/0.440/1.468 compute 0.014/0.034/0.250 draw 0.104/0.334/2.097 submit 0.375/0.894/2.394 after 0.004/0.049/0.512 poll 0.002/0.166/0.554 lock's wait 0.000/0.000/0.001 texture's wait 1.132/3.485/338.902; egui's builds (median/p99/longest ms, count, total ms) 7.796/9.196/484.414 8 537.0; on the GPU (median/p99/mean ms): gather 0.031/0.066/0.032 light 0.066/0.245/0.089 egui 0.081/0.083/0.080 last 0.056/0.068/0.056 halo 0.065/0.066/0.064 backdrop 0.021/0.022/0.021 frame 0.273/0.679/0.343
+the longest gap, 22.120 ms, 0.022 s into the measured stretch: before its work 3.890, lock 0.065 (its wait 0.000), upload 0.094, compute 0.012, draw 0.416, texture's wait 16.435, submit 0.928, after 0.007, poll 0.002, the rest 0.270
+ghl-ui: the window lost the focus

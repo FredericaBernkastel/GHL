@@ -49,7 +49,7 @@ fn ink_of(k: Kind) -> Color32 {
 }
 
 /// A box with its upper right corner cut (`.k-input`, `.k-btn`).
-fn cut_box(p: &egui::Painter, r: Rect, cut: f32, fill: Color32) {
+pub(super) fn cut_box(p: &egui::Painter, r: Rect, cut: f32, fill: Color32) {
   let poly = vec![r.min, pos2(r.max.x - cut, r.min.y), pos2(r.max.x, r.min.y + cut), r.max, pos2(r.min.x, r.max.y)];
   p.add(egui::Shape::convex_polygon(poly, fill, Stroke::NONE));
 }
@@ -60,23 +60,21 @@ fn well(p: &egui::Painter, r: Rect) {
   p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::at(Ink::chrome2(), 0.22)), StrokeKind::Inside);
 }
 
+/// `text` in one face: a name keeps its digits in its own.
+fn plain(text: &str, font: egui::FontId, color: Color32) -> egui::text::LayoutJob {
+  egui::text::LayoutJob::simple_singleline(text.to_string(), font, color)
+}
+
 /// A line of words as CSS sets one, its box `line` high from `y`, cut short at `w`: where it ends, and whether it
 /// was cut.
 fn put(p: &egui::Painter, (x, y): (f32, f32), line: f32, mut job: egui::text::LayoutJob, w: f32) -> (f32, bool) {
-  job.wrap = egui::text::TextWrapping { max_width: w.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
-  let g = p.layout_job(job);
-  let end = x + g.size().x;
-  let cut = g.elided;
-  p.galley(pos2(x, css_top(&g, y + line / 2.0, line)), g, Color32::WHITE);
-  (end, cut)
+  let cut = super::line::cut(p, &mut job, w);
+  (set_line(p, x, Align::Min, (y + line / 2.0, line), job).max.x, cut)
 }
 
 /// [`put`], up to `x`: where it begins.
 fn put_right(p: &egui::Painter, (x, y): (f32, f32), line: f32, job: egui::text::LayoutJob) -> f32 {
-  let g = p.layout_job(job);
-  let x0 = x - g.size().x;
-  p.galley(pos2(x0, css_top(&g, y + line / 2.0, line)), g, Color32::WHITE);
-  x0
+  set_line(p, x, Align::Max, (y + line / 2.0, line), job).min.x
 }
 
 /// Words wrapped at `w`, `line` a line, `most` lines of them, and how high they stand.
@@ -127,13 +125,16 @@ impl Build<'_> {
   /// The Rules window (`rules.open`) in `rect`, at a step of its detail.
   pub(super) fn rules_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
     let Some(s) = self.scene.rules.clone() else { return };
-    crate::compose::kit::float_plate(ui.painter(), rect, true, true, false);
+    self.plate(ui, PanelId::Rules, rect, Bar::None);
     let mut hui = ui.new_child(
       egui::UiBuilder::new()
         .max_rect(Rect::from_min_max(pos2(rect.min.x + 22.0, rect.min.y + 14.0), pos2(rect.max.x - 100.0, rect.min.y + 44.0)))
         .layout(ELayout::top_down(Align::Min)),
     );
     self.kit_head(&mut hui, "file-code", "RULES");
+    if rect.height() <= HEAD {
+      return; // minimized: its head on its plate, all there is of it
+    }
     let body = Rect::from_min_max(pos2(rect.min.x, rect.min.y + 56.0), pos2(rect.max.x, rect.max.y - FOOT));
     let left = if step == 0 { rect.width() } else { LEFT[2 - step.min(2)] };
     self.rules_list(ui, Rect::from_min_size(body.min, vec2(left, body.height())), &s);
@@ -159,7 +160,7 @@ impl Build<'_> {
     cut_box(&p, field, 8.0, theme::at(Ink::chrome(), theme::strength("--k-s3")));
     let mid = field.center().y;
     if let Some(t) = self.icon("list-filter") {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0)))
+      t.image(16.0)
         .tint(Ink::ink3())
         .paint_at(ui, Rect::from_min_size(pos2(field.min.x + 12.0, mid - 8.0), vec2(16.0, 16.0)));
     }
@@ -172,7 +173,7 @@ impl Build<'_> {
       let r = ui.interact(b, Id::unique("rules-clear"), Sense::click()).on_hover_text("Take the words away  Esc");
       p.rect_filled(b, 0.0, theme::at(Ink::chrome(), theme::strength(if r.hovered() { "--k-s4" } else { "--k-s2" })));
       if let Some(t) = self.icon_at("x", 12.0) {
-        egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(Ink::ink2()).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+        t.image(12.0).tint(Ink::ink2()).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
       }
       self.control(&r, "Take the words away", Command::Rules(RulesCmd::Clear));
       end = put_right(&p, (b.min.x - 8.0, field.min.y), 32.0, theme::job(&format!("{} left", group(s.left as u64)), cap(), Ink::ink3())) - 8.0;
@@ -259,7 +260,7 @@ impl Build<'_> {
     let right = row.max.x - 10.0;
     let icon = |b: &mut Self, name: &str, at: Pos2, side: f32, tint: Color32| {
       if let Some(t) = b.icon_at(name, side) {
-        egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(tint).paint_at(ui, Rect::from_min_size(pos2(at.x, at.y - side / 2.0), vec2(side, side)));
+        t.image(side).tint(tint).paint_at(ui, Rect::from_min_size(pos2(at.x, at.y - side / 2.0), vec2(side, side)));
       }
     };
     let mid = row.center().y;
@@ -288,7 +289,7 @@ impl Build<'_> {
         icon(self, if gates { "circuit-board" } else { "square-function" }, pos2(x + 18.0, mid), 16.0, Ink::holo2());
         let words = form.map_or("…".to_string(), Form::words);
         let n = put_right(p, (right, row.min.y), row.height(), theme::job(&words, cap(), Ink::ink3()));
-        let (_, cut) = put(p, (x + 40.0, row.min.y), row.height(), one_line(name, body(), Ink::ink(), 1.0), n - 6.0 - x - 40.0);
+        let (_, cut) = put(p, (x + 40.0, row.min.y), row.height(), plain(name, body(), Ink::ink()), n - 6.0 - x - 40.0);
         let resp = match (cut, running) {
           (true, true) => resp.on_hover_text(format!("{name}, the rule that runs")),
           (true, false) => resp.on_hover_text(name),
@@ -313,7 +314,7 @@ impl Build<'_> {
       self.icon_crisp(ui, "chevron-right", pos2(x + 5.0, y + 1.0), 10.0, Ink::chrome2());
       x += 20.0;
     }
-    put(&p, (x, y), 12.0, one_line(&page.name, body(), Ink::ink(), 1.0), r.max.x - x);
+    put(&p, (x, y), 12.0, plain(&page.name, body(), Ink::ink()), r.max.x - x);
     y += 12.0 + 7.0;
     // its name, what it is, and a soup under it
     let ready = page.read.is_some();
@@ -350,7 +351,7 @@ impl Build<'_> {
     let taken: f32 = laid.iter().map(|(g, _)| g.size().x + 12.0 + 10.0).sum();
     let title = egui::FontId::new(24.0, egui::FontFamily::Proportional);
     let x0 = r.min.x + 32.0;
-    let (end, cut) = put(&p, (x0, y), 24.0, one_line(&page.name, title, Ink::glow(), 1.0), (b.min.x - 10.0 - taken - 16.0 - x0).max(60.0));
+    let (end, cut) = put(&p, (x0, y), 24.0, plain(&page.name, title, Ink::glow()), (b.min.x - 10.0 - taken - 16.0 - x0).max(60.0));
     let name = ui.interact(Rect::from_min_max(pos2(r.min.x, y), pos2(end, y + 24.0)), Id::unique("rules-name"), Sense::hover());
     let name = if cut { name.on_hover_text(&page.name) } else { name };
     let all = std::iter::once(page.name.clone()).chain(badges.iter().map(|b| b.0.clone())).collect::<Vec<_>>().join(", ");
@@ -409,7 +410,7 @@ impl Build<'_> {
     area.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     for (k, line) in w.lines.iter().enumerate().skip(from).take(room) {
       let y = inner.min.y + (k - from) as f32 * LINE;
-      put_right(p, (inner.min.x + 38.0, y), LINE, one_line(&(k + 1).to_string(), numbers.clone(), Ink::ink3(), 38.0));
+      put_right(p, (inner.min.x + 38.0, y), LINE, plain(&(k + 1).to_string(), numbers.clone(), Ink::ink3()));
       let mut job = egui::text::LayoutJob::default();
       for (kind, t) in &line.pieces {
         job.append(t, 0.0, egui::TextFormat { font_id: mono.clone(), color: ink_of(*kind), ..Default::default() });
@@ -690,7 +691,7 @@ impl Build<'_> {
       let mut v: Vec<String> = states.map(|n| format!("{n} states")).into_iter().collect();
       v.extend(page.circuit().map(|c| format!("{} gates", group(c.0.gates.len() as u64))).or(page.written.as_ref().map(|w| w.form().words())));
       let facts = v.join(" · ");
-      put(p, (r.min.x + 22.0, b.min.y), 14.4, one_line(&page.name, body(), Ink::ink(), 1.0), w);
+      put(p, (r.min.x + 22.0, b.min.y), 14.4, plain(&page.name, body(), Ink::ink()), w);
       put(p, (r.min.x + 22.0, b.min.y + 14.4), 14.4, theme::job(&facts, body(), Ink::ink3()), w);
       let said = format!("{}: {facts}", page.name);
       ui.interact(Rect::from_min_size(pos2(r.min.x + 22.0, b.min.y), vec2(w, 28.8)), Id::unique("rules-foot"), Sense::hover())

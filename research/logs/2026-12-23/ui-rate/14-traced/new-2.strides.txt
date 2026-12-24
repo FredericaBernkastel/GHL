@@ -1,0 +1,54 @@
+  0 s:   16055 gens in   266 strides,    147 ms in them, 1 past the deadline | 2^0: 7 x 2.12  2^4: 8 x 0.42  2^4f: 17 x 0.39  2^5: 23 x 0.42  2^5f: 28 x 0.54  2^6: 146 x 0.50  2^6f: 1 x 0.29  2^7: 36 x 0.65
+         trial: HostCells against Host from generation 0
+         flight: home after 9.180 ms, at generation 0
+         flight: home after 69.692 ms, at generation 0
+         trial: ended from outside after 0.444 s
+         trial: HostCells against Host from generation 0
+         trial: the challenger took the state of generation 0 (336 blocks of 64x64) in 1.357 ms
+  1 s:   89792 gens in  1483 strides,    710 ms in them, 3 past the deadline | 2^4: 59 x 0.31  2^4f: 85 x 0.45  2^5: 82 x 0.37  2^5f: 136 x 0.54  2^6: 957 x 0.48  2^6f: 27 x 0.80  2^7: 137 x 0.53
+         trial: ended from outside after 0.204 s
+         flight: home after 1.355 ms, at generation 16419
+         trial: Host against GpuSharedTile from generation 32995
+         trial: the recursion took the state of generation 32995 (336 blocks of 64x64) in 9.470 ms
+         trial: Host lost against GpuSharedTile after 0.250 s: its time is over
+         trial: Host against GpuSharedTile from generation 56371
+  2 s:  102912 gens in  1652 strides,    759 ms in them, 2 past the deadline | 2^4: 30 x 0.23  2^4f: 100 x 0.45  2^5: 63 x 0.31  2^5f: 134 x 0.56  2^6: 1153 x 0.46  2^6f: 20 x 0.82  2^7: 152 x 0.44
+         trial: ended from outside after 0.650 s
+         trial: Host against GpuSharedTile from generation 131219
+         trial: the recursion took the state of generation 131219 (336 blocks of 64x64) in 8.373 ms
+         trial: Host lost against GpuSharedTile after 0.500 s: its time is over
+         trial: HostCells against GpuSharedTile from generation 183971
+         trial: the challenger took the state of generation 183971 (336 blocks of 64x64) in 2.213 ms
+  3 s:  104096 gens in  1657 strides,    774 ms in them, 3 past the deadline | 2^4: 38 x 0.31  2^4f: 100 x 0.51  2^5: 70 x 0.34  2^5f: 142 x 0.53  2^6: 1093 x 0.46  2^6f: 35 x 0.85  2^7: 179 x 0.42
+         trial: ended from outside after 0.621 s
+         flight: home after 5.526 ms, at generation 200451
+         trial: Host against GpuSharedTile from generation 262243
+         trial: the recursion took the state of generation 262243 (336 blocks of 64x64) in 12.738 ms
+  4 s:  114944 gens in  1688 strides,    793 ms in them, 5 past the deadline | 2^4: 34 x 0.27  2^4f: 82 x 0.52  2^5: 32 x 0.30  2^5f: 160 x 0.54  2^6: 1042 x 0.47  2^6f: 47 x 0.77  2^7: 291 x 0.42
+         trial: Host lost against GpuSharedTile after 1.000 s: its time is over
+         trial: Host against GpuSharedTile from generation 376467
+         trial: the recursion took the state of generation 376467 (336 blocks of 64x64) in 8.780 ms
+  5 s:  119104 gens in  1607 strides,    775 ms in them, 1 past the deadline | 2^4: 3 x 0.18  2^4f: 81 x 0.51  2^5: 47 x 0.38  2^5f: 137 x 0.53  2^6: 873 x 0.47  2^6f: 63 x 0.73  2^7: 400 x 0.46  2^8: 3 x 0.50
+         trial: ended from outside after 1.286 s
+         trial: Host against GpuSharedTile from generation 524451
+         trial: the recursion took the state of generation 524451 (336 blocks of 64x64) in 7.371 ms
+  6 s:  105632 gens in  1638 strides,    794 ms in them, 4 past the deadline | 2^4: 41 x 0.25  2^4f: 89 x 0.49  2^5: 63 x 0.31  2^5f: 153 x 0.53  2^6: 1036 x 0.49  2^6f: 38 x 0.88  2^7: 218 x 0.46
+  7 s:  105760 gens in  1590 strides,    776 ms in them, 1 past the deadline | 2^4: 4 x 0.23  2^4f: 92 x 0.50  2^5: 42 x 0.32  2^5f: 135 x 0.58  2^6: 1058 x 0.48  2^6f: 36 x 0.83  2^7: 223 x 0.46
+         trial: Host lost against GpuSharedTile after 2.001 s: its time is over
+         trial: HostCells against GpuSharedTile from generation 743875
+         trial: the challenger took the state of generation 743875 (336 blocks of 64x64) in 2.455 ms
+  8 s:  105968 gens in  1647 strides,    780 ms in them, 3 past the deadline | 2^4: 19 x 0.32  2^4f: 98 x 0.48  2^5: 47 x 0.33  2^5f: 156 x 0.52  2^6: 1098 x 0.47  2^6f: 31 x 0.88  2^7: 198 x 0.42
+         trial: HostCells lost against GpuSharedTile after 0.250 s: half as fast by half its time
+         trial: the engine of HostCells is back
+         trial: Host against GpuSharedTile from generation 768435
+         trial: the recursion took the state of generation 768435 (336 blocks of 64x64) in 7.869 ms
+  9 s:  111376 gens in  1674 strides,    776 ms in them, 3 past the deadline | 2^4: 61 x 0.30  2^4f: 98 x 0.53  2^5: 42 x 0.31  2^5f: 131 x 0.55  2^6: 1030 x 0.46  2^6f: 40 x 0.76  2^7: 272 x 0.43
+ 10 s:  111264 gens in  1515 strides,    734 ms in them, 1 past the deadline | 2^4: 50 x 0.22  2^4f: 76 x 0.54  2^5: 36 x 0.32  2^5f: 122 x 0.56  2^6: 787 x 0.47  2^6f: 59 x 0.76  2^7: 378 x 0.48  2^7f: 1 x 1.21  2^8: 6 x 0.54
+         trial: ended from outside after 2.545 s
+         flight: home after 68.678 ms, at generation 799155
+         trial: Host against GpuSharedTile from generation 1048787
+         trial: the recursion took the state of generation 1048787 (336 blocks of 64x64) in 7.913 ms
+ 11 s:  104784 gens in  1664 strides,    791 ms in them, 6 past the deadline | 2^4: 25 x 0.29  2^4f: 114 x 0.51  2^5: 65 x 0.34  2^5f: 140 x 0.53  2^6: 1122 x 0.48  2^6f: 20 x 0.95  2^7: 176 x 0.41  2^7f: 1 x 2.05  2^8: 1 x 0.70
+ 12 s:  107808 gens in  1651 strides,    812 ms in them, 2 past the deadline | 2^4: 9 x 0.25  2^4f: 95 x 0.52  2^5: 65 x 0.33  2^5f: 136 x 0.60  2^6: 1092 x 0.48  2^6f: 42 x 0.91  2^7: 212 x 0.45
+ 13 s:  108544 gens in  1559 strides,    810 ms in them, 0 past the deadline | 2^4f: 108 x 0.53  2^5: 29 x 0.33  2^5f: 129 x 0.60  2^6: 943 x 0.52  2^6f: 53 x 0.89  2^7: 297 x 0.43
+ 14 s:   40144 gens in   535 strides,    259 ms in them, 1 past the deadline | 2^4: 7 x 0.26  2^4f: 24 x 0.54  2^5: 10 x 0.27  2^5f: 47 x 0.57  2^6: 276 x 0.47  2^6f: 27 x 0.81  2^7: 144 x 0.44

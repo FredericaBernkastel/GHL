@@ -2,7 +2,7 @@
 //! is kept from one step to the next keeps its colour and its place; and the pieces the drawings are
 //! made of, which cut a number too long for its room to the digits that tell it apart.
 
-mod common;
+use crate::common;
 
 use std::{collections::HashMap, time::Duration};
 

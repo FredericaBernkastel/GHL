@@ -1,0 +1,53 @@
+
+
+d17 0: 473.0 fps, 5.9 % late, work 1.324 (p99 2.23), 2.571e+05 gen/s, lock 0.247 upload 0.381 compute 0.017 draw 0.109 submit 0.505 texture's wait 0.250
+
+
+d23 0: 457.5 fps, 9.3 % late, work 1.512 (p99 3.14), 2.002e+05 gen/s, lock 0.162 upload 0.311 compute 0.017 draw 0.163 submit 0.671 texture's wait 0.056
+
+k 0: 433.3 fps, 12.3 % late, work 1.853 (p99 3.53), 2.688e+05 gen/s, lock 0.200 upload 0.526 compute 0.021 draw 0.171 submit 0.705 after 0.005 texture's wait 0.047
+
+new 0: 475.6 fps, 6.7 % late, work 1.190 (p99 2.28), 2.607e+05 gen/s, lock 0.181 upload 0.206 compute 0.019 draw 0.136 submit 0.527 texture's wait 0.488
+
+new 1: 474.7 fps, 7.2 % late, work 1.212 (p99 2.28), 2.500e+05 gen/s, lock 0.185 upload 0.211 compute 0.019 draw 0.137 submit 0.527 texture's wait 0.436
+
+k 1: 417.8 fps, 15.7 % late, work 1.897 (p99 3.74), 2.708e+05 gen/s, lock 0.207 upload 0.563 compute 0.021 draw 0.175 submit 0.721 after 0.005 texture's wait 0.048
+
+d23 1: 458.9 fps, 8.9 % late, work 1.482 (p99 3.08), 1.945e+05 gen/s, lock 0.163 upload 0.298 compute 0.017 draw 0.164 submit 0.675 texture's wait 0.059
+
+d17 1: 477.9 fps, 5.2 % late, work 1.324 (p99 2.16), 2.467e+05 gen/s, lock 0.244 upload 0.380 compute 0.016 draw 0.109 submit 0.507 texture's wait 0.254
+
+d17 2: 479.7 fps, 5.0 % late, work 1.315 (p99 2.26), 2.590e+05 gen/s, lock 0.249 upload 0.377 compute 0.016 draw 0.109 submit 0.503 texture's wait 0.239
+
+d23 2: 457.9 fps, 7.7 % late, work 1.472 (p99 3.09), 1.843e+05 gen/s, lock 0.160 upload 0.306 compute 0.017 draw 0.163 submit 0.673 texture's wait 0.099
+
+k 2: 420.8 fps, 14.5 % late, work 1.882 (p99 3.61), 2.686e+05 gen/s, lock 0.206 upload 0.558 compute 0.021 draw 0.172 submit 0.719 after 0.005 texture's wait 0.047
+
+new 2: 472.9 fps, 7.8 % late, work 1.205 (p99 2.32), 2.441e+05 gen/s, lock 0.184 upload 0.208 compute 0.019 draw 0.133 submit 0.530 after 0.005 texture's wait 0.456
+
+new 3: 471.0 fps, 8.0 % late, work 1.203 (p99 2.30), 2.596e+05 gen/s, lock 0.185 upload 0.206 compute 0.019 draw 0.134 submit 0.527 texture's wait 0.475
+
+k 3: 430.6 fps, 13.3 % late, work 1.831 (p99 3.50), 2.714e+05 gen/s, lock 0.199 upload 0.519 compute 0.021 draw 0.170 submit 0.713 texture's wait 0.048
+
+d23 3: 454.8 fps, 9.6 % late, work 1.478 (p99 3.03), 2.183e+05 gen/s, lock 0.162 upload 0.299 compute 0.016 draw 0.159 submit 0.667 texture's wait 0.060
+
+d17 3: 475.5 fps, 5.5 % late, work 1.382 (p99 2.22), 2.476e+05 gen/s, lock 0.264 upload 0.399 compute 0.017 draw 0.108 submit 0.520 texture's wait 0.144
+
+d17 4: 476.6 fps, 4.9 % late, work 1.374 (p99 2.22), 2.576e+05 gen/s, lock 0.266 upload 0.402 compute 0.016 draw 0.109 submit 0.505 texture's wait 0.144
+
+d23 4: 452.1 fps, 8.5 % late, work 1.477 (p99 3.02), 1.994e+05 gen/s, lock 0.161 upload 0.294 compute 0.016 draw 0.162 submit 0.669 texture's wait 0.060
+
+k 4: 421.1 fps, 14.9 % late, work 1.898 (p99 3.55), 2.764e+05 gen/s, lock 0.209 upload 0.568 compute 0.021 draw 0.174 submit 0.719 after 0.005 texture's wait 0.047
+
+new 4: 470.1 fps, 8.1 % late, work 1.190 (p99 2.43), 2.559e+05 gen/s, lock 0.181 upload 0.203 compute 0.019 draw 0.134 submit 0.528 texture's wait 0.517
+
+
+
+d17      5 runs: 476.6 fps (473.0 to 479.7), 5.2 % late, work 1.324 ms, 2.571e+05 gen/s
+
+d23      5 runs: 457.5 fps (452.1 to 458.9), 8.9 % late, work 1.478 ms, 1.994e+05 gen/s
+
+k        5 runs: 421.1 fps (417.8 to 433.3), 14.5 % late, work 1.882 ms, 2.708e+05 gen/s
+
+new      5 runs: 472.9 fps (470.1 to 475.6), 7.8 % late, work 1.203 ms, 2.559e+05 gen/s
+

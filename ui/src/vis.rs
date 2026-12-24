@@ -2,6 +2,7 @@
 //! the part of the universe it is about and its steps of detail, as the visuals' drawings have
 //! them (ui/tools/mock_vis.py, `VIS`). Nothing here reads anything.
 
+use crate::nodata::NoData;
 use egui::{vec2, Vec2};
 use serde::{Deserialize, Serialize};
 
@@ -283,7 +284,7 @@ pub struct WordData {
   pub west: u8,
   pub east: u8,
   /// why there is no next generation, where there is none
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// the file the rule's icons are drawn from, as its drawings name it (`Hutton32b.rule`)
   pub icons: Option<String>,
   /// every signal of the rule's network for the word's 32 cells, the inputs and then the gates
@@ -389,7 +390,7 @@ pub struct ViewData {
   pub trace: Vec<u32>,
   pub net: Option<std::sync::Arc<NetInfo>>,
   /// why nothing is drawn, where nothing is
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// not cells of a universe, but every neighbourhood the rule has, `w` of them (the paper's shares)
   pub every: bool,
 }
@@ -409,7 +410,6 @@ pub struct RowsTaken {
   /// the rule, and its table; none for a rule that has none, with how it is given instead
   pub rule: String,
   pub table: Option<std::sync::Arc<ghl::rule::Transitions>>,
-  pub given: &'static str,
   /// the cell, of the word's 32
   pub cell: usize,
   /// the row each of the 32 takes, where one holds it: else it keeps its state
@@ -425,7 +425,7 @@ pub struct RowsTaken {
 impl RowsTaken {
   /// A rule's table with no cell that takes a row of it.
   pub fn table_alone(rule: &ghl::Rule, table: std::sync::Arc<ghl::rule::Transitions>) -> RowsTaken {
-    RowsTaken { generation: 0, x0: 0, y: 0, rule: rule.name().to_string(), table: Some(table), given: "by its table", cell: usize::MAX, rows: Vec::new(), at: None, before: Vec::new() }
+    RowsTaken { generation: 0, x0: 0, y: 0, rule: rule.name().to_string(), table: Some(table), cell: usize::MAX, rows: Vec::new(), at: None, before: Vec::new() }
   }
   /// Whether it is of a cell, or the table alone.
   pub fn of_a_cell(&self) -> bool {
@@ -462,7 +462,7 @@ pub struct RowsData {
   /// the different neighbourhoods among them; where the table takes the neighbours in any order, those that
   /// differ in more than it
   pub kinds: u64,
-  pub why: Option<String>,
+  pub why: Option<NoData>,
 }
 
 /// The entries of a lookup table the cells in view address (`visrule.table`): the library's
@@ -495,7 +495,7 @@ pub struct LutData {
   /// the rule's states, and the cells of its neighbourhood in the table's order (field 0 lowest)
   pub states: u32,
   pub fields: Vec<ghl::Pos>,
-  pub why: Option<String>,
+  pub why: Option<NoData>,
 }
 
 impl ViewData {

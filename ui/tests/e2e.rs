@@ -1,6 +1,6 @@
 //! The window end to end, through egui and kittest: what a person sees and clicks.
 
-mod common;
+use crate::common;
 
 use common::{e2e::*, *};
 use egui_kittest::kittest::Queryable;

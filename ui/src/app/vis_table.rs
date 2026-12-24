@@ -14,6 +14,7 @@ use super::{
   visuals::{the_same, CellsJob, ViewCells},
   App,
 };
+use crate::nodata::NoData;
 use crate::vis::{Around, RowsData, RowsTaken, VisId, WordData, CELL_KEPT};
 
 /// A hash of the few bytes of a neighbourhood: the cells in view are some hundred thousand.
@@ -89,26 +90,18 @@ pub fn any_order(t: &ghl::rule::Transitions) -> bool {
   t.symmetries == "permute"
 }
 
-/// How a rule without a table is given, as the visual says why it has no rows.
-fn given(r: &ghl::Rule) -> &'static str {
-  match r.source() {
-    ghl::rule::Source::LifeLike => "by the counts of live neighbours a cell is born or survives with",
-    ghl::rule::Source::Tree => "as a decision tree",
-    _ => "in another way than a table",
-  }
-}
-
 /// The rows the cells copied take: the different neighbourhoods among them counted, the rows shared
 /// among `threads`, and each looked up once.
 pub fn eval_rows(job: &CellsJob, threads: usize, cache: &Mutex<RowCache>) -> RowsData {
   let t0 = crate::work::Stamp::now();
-  let Some(v) = job.cells.as_deref() else {
-    return RowsData { generation: job.generation, why: Some("nothing lives in view".into()), ..Default::default() };
+  let v = match &job.cells {
+    Ok(v) => v.as_ref(),
+    Err(why) => return RowsData { generation: job.generation, why: Some(why.clone()), ..Default::default() },
   };
   let r = v.rect;
   let mut d = RowsData { x: r.x, y: r.y, w: r.w as usize, h: r.h as usize, generation: v.generation, ..Default::default() };
   let Some(t) = v.rule.transitions() else {
-    d.why = Some(format!("{} is given {}: it has no table of transitions", v.rule.name(), given(&v.rule)));
+    d.why = Some(NoData::no_transitions(&v.rule));
     return d;
   };
   let all = distinct(v, &t, threads);
@@ -210,7 +203,7 @@ impl App {
     };
     let lies = table.as_ref().filter(|_| rows[cell].is_some()).and_then(|t| t.taken(&at(t, cell)[..t.order().len()])).map(|k| k.at);
     self.visuals.taken =
-      Some(Arc::new(RowsTaken { generation: d.generation, x0: d.x0, y: d.y, rule: rule.to_string(), given: given(&self.doc.rule), table, cell, rows, at: lies, before }));
+      Some(Arc::new(RowsTaken { generation: d.generation, x0: d.x0, y: d.y, rule: rule.to_string(), table, cell, rows, at: lies, before }));
   }
 
   /// The cell of the word shown that Transitions is about: the one it is locked on, the cursor's, or

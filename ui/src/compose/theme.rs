@@ -5,6 +5,8 @@ use std::{collections::BTreeMap, sync::OnceLock};
 
 use egui::{Color32, FontFamily, FontId};
 
+use super::line::Metrics;
+
 pub const TOKENS: &str = include_str!("../../data/tokens.json");
 
 /// The token block, parsed once.
@@ -153,6 +155,11 @@ pub fn kit_font(token: &str) -> FontId {
   FontId::new(size(token), FontFamily::Proportional)
 }
 
+/// The kit's caption's face (`.k-cap`, `.k-tag`: 600 at `--k-t-cap`).
+pub fn kit_cap() -> FontId {
+  FontId::new(size("--k-t-cap"), semibold())
+}
+
 /// The kit's caption (`.k-cap`: 600, ink2), its tag (`.k-tag`: 600, uppercase, letter-spaced, ink3).
 pub fn tag_job(text: &str) -> egui::text::LayoutJob {
   tag_job_at(text, 1.0)
@@ -201,6 +208,11 @@ pub fn bold() -> FontFamily {
   FontFamily::Name("bold".into())
 }
 
+/// Rajdhani at 300: the times sign of the dial's figure.
+pub fn light_face() -> FontFamily {
+  FontFamily::Name("light".into())
+}
+
 /// The family numbers are set in: Share Tech Mono (decided 2026-12-06), every digit as wide as the
 /// others, so that a number that changes keeps the width and the place of each of its digits.
 pub fn numbers() -> FontFamily {
@@ -214,6 +226,18 @@ pub const NUM_SCALE: f32 = 0.92;
 /// The numbers' face at the size of `font`.
 pub fn num_of(font: &FontId) -> FontId {
   FontId::new(font.size, numbers())
+}
+
+/// What a line of `font` is laid out with ([`super::line`]), as egui has it: the faces' own ascents and heights, a thousandth of
+/// their size each, to a 32nd of a point.
+pub fn metrics(font: &FontId) -> Metrics {
+  let (ascent, descent) = match &font.family {
+    f if *f == numbers() => (0.885, 0.242),
+    FontFamily::Monospace => (0.9277, 0.2344),
+    _ => (0.930, 0.346),
+  };
+  let ui = |v: f32| (v * font.size * 32.0).round() / 32.0;
+  Metrics { ascent: ui(ascent), height: ui(ascent) + ui(descent) }
 }
 
 /// Whether the character at `i` belongs to a number: a digit, or a comma or a point between two.
@@ -239,10 +263,14 @@ pub fn job_wrapped(text: &str, font: FontId, color: Color32, width: f32) -> egui
 }
 
 /// `text` laid out with its words in `font` and its numbers in the numbers' face, as tall as the
-/// words' capitals.
+/// words' capitals and on their baseline.
 pub fn job(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
   let chars: Vec<char> = text.chars().collect();
   let mono = FontId::new(font.size * NUM_SCALE, numbers());
+  // egui sets the foot of a smaller face's line on the row's, a pixel or two under the words' baseline: the numbers' line is made
+  // as high as puts the two baselines on one
+  let (w, n) = (metrics(&font), metrics(&mono));
+  let high = 2.0 * (n.ascent + w.height - w.ascent) - n.height;
   let mut job = egui::text::LayoutJob::default();
   let mut i = 0;
   while i < chars.len() {
@@ -253,8 +281,12 @@ pub fn job(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
     }
     let run: String = chars[start..i].iter().collect();
     let in_name = n && (joins(start.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)));
-    let f = if n && !in_name { mono.clone() } else { font.clone() };
-    job.append(&run, 0.0, egui::TextFormat { font_id: f, color, ..Default::default() });
+    let (f, line_height) = if n && !in_name { (mono.clone(), Some(high)) } else { (font.clone(), None) };
+    job.append(&run, 0.0, egui::TextFormat { font_id: f, color, line_height, ..Default::default() });
+  }
+  // (a number by itself has no words to stand beside: its line is its own)
+  if job.sections.iter().all(|s| s.format.line_height.is_some()) {
+    job.sections.iter_mut().for_each(|s| s.format.line_height = None);
   }
   job
 }
@@ -267,6 +299,7 @@ pub const SHARE_TECH_MONO: &[u8] = include_bytes!("../../fonts/share-tech-mono/S
 pub const RAJDHANI_MEDIUM: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-Medium.ttf");
 pub const RAJDHANI_SEMIBOLD: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-SemiBold.ttf");
 pub const RAJDHANI_BOLD: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-Bold.ttf");
+pub const RAJDHANI_LIGHT: &[u8] = include_bytes!("../../fonts/rajdhani/Rajdhani-Light.ttf");
 
 /// The fonts and the style of the kit on an egui context. `mono`: Cascadia Mono's bytes, where
 /// Windows has it.
@@ -280,6 +313,9 @@ pub fn install(ctx: &egui::Context, cascadia: Option<Vec<u8>>) {
   // the kit's 700: the dial's engine
   fonts.font_data.insert("rajdhani-bold".into(), egui::FontData::from_static(RAJDHANI_BOLD).into());
   fonts.families.insert(bold(), vec!["rajdhani-bold".into(), "rajdhani".into()]);
+  // and its 300: the times sign of the dial's figure
+  fonts.font_data.insert("rajdhani-light".into(), egui::FontData::from_static(RAJDHANI_LIGHT).into());
+  fonts.families.insert(light_face(), vec!["rajdhani-light".into(), "rajdhani".into()]);
   fonts.font_data.insert("share-tech-mono".into(), egui::FontData::from_static(SHARE_TECH_MONO).into());
   // the numbers' family: Share Tech Mono, and Rajdhani for a sign it lacks
   fonts.families.insert(numbers(), vec!["share-tech-mono".into(), "rajdhani".into()]);

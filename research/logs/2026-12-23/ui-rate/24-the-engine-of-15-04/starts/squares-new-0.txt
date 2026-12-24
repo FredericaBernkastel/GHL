@@ -1,0 +1,43 @@
+perf/ui-n7.exe perf/pat/squares.rle --bench 10 --size 2560x1440 --one --log perf/m1starts/squares-new-0.tsv
+squares.rle (2560x1440 px, 1 pixel a cell)	frames 4825	fps 459.5	median 2.094 ms	p99 4.925 ms	worst 20.549 ms	over 3 ms 9.70 %	generations/s 2.996e5	holder shared-tile kernel	frame thread's work median 0.751 ms, p99 1.572 ms	over 20 ms 1	longest still 513.221 ms	stills over 20 ms 4	reclaims 0	holder switches 1	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 0.0 %	fps while drawing 459.5	generations/s over the run 2.7913e5	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 243, with a cause 243 (57 the display's wait, 14 the interface's drawing, 1 a race's copy, 169 the engine's own steps, 1 a conversion between engines, 1 the machine's other work)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798104206.390251	0	squares.rle	Hutton32	2560x1440	1 pixel a cell	650x423
+ghl-ui: bench-milestone	0	0.0125
+ghl-ui: bench-milestone	1	0.0125
+ghl-ui: bench-milestone	2	0.0125
+ghl-ui: bench-milestone	3	0.0125
+ghl-ui: bench-milestone	4	0.0125
+ghl-ui: bench-milestone	5	0.0125
+ghl-ui: bench-milestone	6	0.0125
+ghl-ui: bench-milestone	7	0.0142
+ghl-ui: bench-milestone	8	0.0142
+ghl-ui: bench-milestone	9	0.0142
+ghl-ui: bench-milestone	10	0.0390
+ghl-ui: bench-milestone	11	0.0390
+ghl-ui: bench-milestone	12	0.0567
+ghl-ui: bench-milestone	13	0.1025
+ghl-ui: bench-milestone	14	0.2230
+ghl-ui: bench-milestone	15	0.2977
+ghl-ui: bench-milestone	16	0.4215
+ghl-ui: bench-milestone	17	0.6502
+ghl-ui: bench-second	1.0004	232932	445	6.963	68.766	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	18	1.0990
+ghl-ui: bench-milestone	19	1.9980
+ghl-ui: bench-second	2.0015	525188	463	5.779	7.257	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	3.0007	829028	468	5.515	7.161	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-milestone	20	3.7402
+ghl-ui: bench-second	4.0008	1121460	474	5.345	7.051	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	5.0010	1423140	471	5.060	8.762	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	6.0007	1729140	439	8.078	9.838	shared-tile kernel	1 pixel a cell	racing host cells · 2 s	0.0
+ghl-ui: bench-second	7.0005	2029236	464	5.972	10.056	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	21	7.2208
+ghl-ui: bench-second	8.0014	2333380	476	5.269	6.923	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	9.0049	2638836	469	4.967	8.115	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	10.0003	2931108	470	5.285	7.851	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-end	10.0003	2931108	time
+sections (median/p99/longest ms): lock 0.087/0.294/4.404 upload 0.076/0.444/1.327 compute 0.016/0.063/0.274 draw 0.112/0.372/25.941 submit 0.395/0.915/1.744 after 0.005/0.058/0.649 poll 0.002/0.269/0.639 lock's wait 0.000/0.000/0.001 texture's wait 1.093/3.673/347.970; egui's builds (median/p99/longest ms, count, total ms) 7.982/8.762/531.133 7 578.9; on the GPU (median/p99/mean ms): gather 0.031/0.032/0.032 light 0.066/0.246/0.090 egui 0.081/0.084/0.081 last 0.056/0.069/0.057 halo 0.065/0.240/0.072 backdrop 0.021/0.022/0.021 frame 0.331/0.696/0.359
+the longest gap, 20.549 ms, 0.021 s into the measured stretch: before its work 4.833, lock 0.096 (its wait 0.000), upload 0.123, compute 0.012, draw 0.084, texture's wait 13.426, submit 1.744, after 0.011, poll 0.003, the rest 0.219
+ghl-ui: the window lost the focus

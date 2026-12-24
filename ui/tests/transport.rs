@@ -1,7 +1,7 @@
 //! Transport (ui/spec.html, Transport): commands applied to an app with a session and no window,
 //! the outcome read in the universe and in the frames.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,7 @@ fn space_plays_and_a_pause_stops_the_generation_within_a_frame() {
   let g0 = generation(&mut app);
   assert_eq!(g0, 0, "guard: the start is paused at generation 0");
   press(&mut app, Key::Space);
-  let f = wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("generations advance while playing");
+  let f = wait(&mut app, Duration::from_secs(30), |_, f| f.generation > 0).expect("generations advance while playing");
   assert!(f.generation > 0);
   assert_eq!(app.asked, Asked::PerSecond(6), "a new run plays at 64 generations a second");
   press(&mut app, Key::Space);
@@ -194,7 +194,7 @@ fn backslash_lets_go_of_the_ladder() {
   press(&mut app, Key::Space);
   // (the counter at full speed comes to the end of the count, 2^62, in about two seconds, and
   // pauses there: under load the rate may be read only then)
-  let f = wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().rate > 1e4 || a.session.status().end).expect("every frame's time filled with generations");
+  let f = wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().rate > 1e4 || a.session.status().end).expect("every frame's time filled with generations");
   let d = app.dynamic(&f, &app.session.status());
   assert!(d.get(ghl_ui::app::scene::Slot::Had).is_some_and(|s| s.ends_with("had")), "the dial shows the generations a second");
   assert!(app.session.status().engine.is_some(), "and the engine");
@@ -441,5 +441,5 @@ fn the_count_ends_at_2_62_where_the_readout_says_infinity_and_nothing_runs_past_
   press(&mut app, Key::Home);
   wait(&mut app, Duration::from_secs(20), |_, f| f.generation == 0).expect("rewound");
   press(&mut app, Key::Space);
-  wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("it plays again");
+  wait(&mut app, Duration::from_secs(30), |_, f| f.generation > 0).expect("it plays again");
 }

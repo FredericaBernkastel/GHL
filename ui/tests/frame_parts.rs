@@ -2,11 +2,11 @@
 //! time). A diagnosis run by hand where the timing run says that the interface's share grew: it asserts nothing, for
 //! its times are the machine's.
 //!
-//!     cargo test --release --offline --test frame_parts -- --ignored --nocapture
+//!     cargo test --release --offline --test alone -- frame_parts:: --ignored --nocapture
 //!
 //! `VIS=visrule.cells,viseng.holder` opens visuals beside the board as shipped.
 
-mod common;
+use crate::common;
 
 use std::{
   collections::BTreeMap,
@@ -54,7 +54,11 @@ fn the_parts_of_a_frame_timed() {
   println!("open: {:?}; {:?} holds the state", app.layout.panels.iter().filter(|p| p.seen()).map(|p| p.id.name()).collect::<Vec<_>>(), app.session.status().holder);
   // what egui draws, sent once as the program sends a build of it, and drawn at every frame
   let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: 1.0, size_in_pixels: [1920, 1080] };
-  let prims = h.ctx.tessellate(h.output().shapes.clone(), 1.0);
+  let apart = h.ctx.tessellate(h.output().shapes.clone(), 1.0);
+  let before = apart.len();
+  let t = Instant::now();
+  let mut prims = ghl_ui::compose::join::joined(apart, 1.0);
+  println!("egui's primitives: {before}, joined into {} in {:.3} ms", prims.len(), t.elapsed().as_secs_f64() * 1e3);
   let calls = prims.iter().filter(|p| matches!(p.primitive, egui::epaint::Primitive::Callback(_))).count();
   println!("egui's primitives: {}, of them {calls} the program's own; {} slots", prims.len(), h.state().out_slots.len());
   {
@@ -107,7 +111,7 @@ fn the_parts_of_a_frame_timed() {
     res.frame_passes(&rs.device, &mut enc, [1920, 1080]);
     ren.callback_resources.insert(res);
     lap(&mut parts, "passes: cells, backdrop");
-    ghl_ui::compose::gpu::chrome_halo(&mut ren, &rs.device, &rs.queue, &mut enc, &prims, &sd, Some(now));
+    ghl_ui::compose::gpu::chrome_halo(&mut ren, &rs.device, &rs.queue, &mut enc, &mut prims, &sd, Some(now));
     lap(&mut parts, "passes: halo");
     {
       let ops = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store };
@@ -120,16 +124,24 @@ fn the_parts_of_a_frame_timed() {
     let cmd = enc.finish();
     lap(&mut parts, "submit: the commands finished");
     rs.queue.submit([cmd]);
+    rs.renderer.write().callback_resources.get_mut::<Resources>().expect("the program's resources").after_submit();
     lap(&mut parts, "submit: handed over");
     let _ = rs.device.poll(wgpu::PollType::Poll);
     std::thread::sleep(Duration::from_micros(700));
   }
   let sum: f64 = parts.iter().filter(|p| !p.0.starts_with('(')).map(|(_, v)| v.iter().sum::<f64>() / v.len() as f64).sum();
   println!("{sum:.3} ms a frame, the mean");
-  println!("{:<32} median ms      p90      p99     mean", "a frame of 1920 × 1080");
-  for (name, mut v) in parts {
-    v.sort_by(f64::total_cmp);
-    let at = |q: f64| v[((v.len() - 1) as f64 * q) as usize];
-    println!("{name:<32} {:>9.4} {:>8.4} {:>8.4} {:>8.4}", at(0.5), at(0.9), at(0.99), v.iter().sum::<f64>() / v.len() as f64);
+  // the slowest frames, one in twenty: what they have more of than a frame in the middle
+  let whole: Vec<f64> = (0..FRAMES).map(|k| parts.iter().filter(|p| !p.0.starts_with('(')).map(|(_, v)| v[k]).sum()).collect();
+  let mut slow: Vec<usize> = (0..FRAMES).collect();
+  slow.sort_by(|&a, &b| whole[b].total_cmp(&whole[a]));
+  let slow = &slow[..FRAMES / 20];
+  println!("{:<32} median ms      p90      p99     mean  more in the slowest 5 %", "a frame of 1920 × 1080");
+  for (name, v) in parts.iter().chain([(&"whole", &whole)]) {
+    let mut s = v.clone();
+    s.sort_by(f64::total_cmp);
+    let at = |q: f64| s[((s.len() - 1) as f64 * q) as usize];
+    let more = slow.iter().map(|&k| v[k]).sum::<f64>() / slow.len() as f64 - at(0.5);
+    println!("{name:<32} {:>9.4} {:>8.4} {:>8.4} {:>8.4} {more:>8.4}", at(0.5), at(0.9), at(0.99), v.iter().sum::<f64>() / v.len() as f64);
   }
 }

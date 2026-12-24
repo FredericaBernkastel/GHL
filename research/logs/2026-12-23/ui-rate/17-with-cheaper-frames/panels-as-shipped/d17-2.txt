@@ -1,0 +1,8 @@
+perf/ui-1217.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/f19/d17-2.tsv --one --zoom-plan 0:0 C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --one --zoom-plan 0:0
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: the surface took its configuration at try 4 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl: GPU engine disabled after an error: the GPU device was lost; the universe went back from generation 20572 to 192, the last state the host held
+ghl-ui: the surface took its configuration at try 10 (Failed to wait for GPU to come idle before reconfiguring the Surface)

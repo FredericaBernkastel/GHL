@@ -1,0 +1,6 @@
+called at 1798104512.049 beside 4 busy threads, {}, class above normal: False
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: no frame for 10 s in the timing run, after 0 frames; leaving

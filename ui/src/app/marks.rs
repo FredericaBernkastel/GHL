@@ -498,15 +498,13 @@ impl App {
     Reads { tip, probe }
   }
 
-  /// Whether what is drawn of the marks is not what was drawn last: a frame is wanted for it.
-  pub(super) fn marks_moved(&self) -> bool {
-    self.marks_drawn != self.marks_now()
-  }
-  /// What the visuals and the viewport draw of the marks, noted as drawn.
-  pub fn marks_shown(&mut self) {
+  /// What the visuals and the viewport draw of the marks, and the visuals' data as they are, noted as drawn: a frame is wanted
+  /// again where they are others ([`App::stirs`]).
+  pub fn drawn(&mut self) {
     self.marks_drawn = self.marks_now();
+    self.visuals.news_drawn = self.visuals.got.news();
   }
-  fn marks_now(&self) -> MarksDrawn {
+  pub(super) fn marks_now(&self) -> MarksDrawn {
     (self.marks.read.clone(), self.picks(), self.cursor_cell(), self.reading_visual())
   }
 }

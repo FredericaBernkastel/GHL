@@ -110,6 +110,12 @@ impl Levels {
       self.sdr_value
     }
   }
+  /// These levels as a window without HDR output has them, whatever the display is in: paper white at Windows' own, and nothing
+  /// brighter.
+  pub fn in_sdr(&self) -> Levels {
+    let paper = self.sdr_value * SCRGB_NITS;
+    Levels { hdr: false, paper, peak: paper, afterglow: false, ..self.clone() }
+  }
   /// The peak as a multiple of paper white.
   pub fn peak_ratio(&self) -> f32 {
     if self.hdr {
@@ -128,6 +134,32 @@ impl Levels {
   }
 }
 
+/// The crosses at the corners of the tiles (`scale.crosses`, the kit's `.k-cross`), which the
+/// universe has where its cells are too small for the lattice's lines: how far apart they stand, and
+/// where on the window. A cross is whole or not there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Crosses {
+  /// the side of the squares whose corners they mark, in cells: a tile's, or where tiles are too
+  /// small for that, what the rulers number
+  pub every: i128,
+  /// how far each arm goes from the middle's pixel, in device pixels
+  pub arm: f32,
+  /// what their middles lie within: left, top, right and bottom, in device pixels
+  pub room: [f32; 4],
+  /// and what each keeps out of, as `room`: the panels, the closed ones' lamps, the drawer's tab and the words of an empty
+  /// view, and as much round them as a cross takes
+  pub out: Vec<[f32; 4]>,
+}
+
+/// The side of a tile of plain cells, in cells: what the engines step, and what a cross marks.
+pub const TILE: i128 = 64;
+/// The least a tile's side is on the window, in points, for every tile's corner to have its cross.
+pub const TILE_LEAST: f64 = 64.0;
+/// How far a cross's middle keeps from a panel and from the window's edges, in points, and from the
+/// rulers' lines, whose ticks and numbers stand there: as the main window's drawing has it.
+pub const CROSS_CLEAR: f32 = 8.0;
+pub const CROSS_RULERS: f32 = 20.0;
+
 /// Everything the renderer needs to light a frame, besides the frame and the palette.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lighting {
@@ -144,6 +176,8 @@ pub struct Lighting {
   pub now: f64,
   /// the lattice between large cells
   pub grid: bool,
+  /// and where the cells are smaller, the crosses at the tiles' corners
+  pub crosses: Option<Crosses>,
   /// the test card's patches, in device pixels
   pub card: Vec<Patch>,
 }
@@ -171,6 +205,7 @@ impl Default for Lighting {
       epoch: 0,
       now: 0.0,
       grid: true,
+      crosses: None,
       card: Vec::new(),
     }
   }
@@ -198,6 +233,8 @@ pub struct LightStats {
   pub mean: f32,
   /// the scale the mean limit put on it
   pub scale: f32,
+  /// it had cells, and none of those in the window lives
+  pub empty: bool,
 }
 
 /// The guard against a flashing screen: when a large area is lit anew more than three times in a
@@ -237,9 +274,11 @@ impl FlashGuard {
 }
 
 /// The share of its block's cells the densest block of a zoomed-out frame has live; `None` for a
-/// frame of single cells.
+/// frame of single cells, and for one whose blocks were made on the graphics card, which counts them
+/// (`Resources::densest`).
 pub fn densest(f: &Frame) -> Option<f64> {
   match &f.pixels {
+    _ if f.gpu.is_some() => None,
     Pixels::Counts(c) | Pixels::Colours { live: c, .. } if f.view.level > 0 => {
       let all = (4f64).powi(f.view.level.min(60) as i32);
       Some(c.iter().copied().max().unwrap_or(0) as f64 / all)
@@ -420,8 +459,47 @@ impl App {
       epoch: self.epoch,
       now: self.now,
       grid: self.settings.scale.grid,
+      crosses: self.crosses(),
       card,
     }
+  }
+
+  /// What lights a panel in a window of its own, which has no HDR output.
+  pub fn panel_lighting(&self) -> Lighting {
+    let mut l = self.lighting(1.0);
+    l.levels = l.levels.in_sdr();
+    l
+  }
+
+  /// The crosses at the tiles' corners. There are none with the lattice switched off, none in the clean view,
+  /// which is the universe and nothing of the program's own, and none where the test card or a visual has
+  /// the window: there are no rulers then either.
+  fn crosses(&self) -> Option<Crosses> {
+    use crate::{
+      layout::{NOTHING, STRIP},
+      vis::BELOW,
+    };
+    use egui::{pos2, Rect};
+    if !self.settings.scale.grid || self.clean || self.card || self.layout.corner.is_some() {
+      return None;
+    }
+    let s = self.scale;
+    let tile = TILE as f64 / self.view.scale.cells_per_px();
+    let every = if tile >= TILE_LEAST * s as f64 { TILE } else { self.view.step(super::scene::RULER_STEP * s as f64) };
+    let px = |r: Rect| [r.min.x * s, r.min.y * s, r.max.x * s, r.max.y * s];
+    let far = self.layout.viewport().max - egui::vec2(CROSS_CLEAR, CROSS_CLEAR);
+    let room = px(Rect::from_min_max(pos2(CROSS_RULERS, STRIP + CROSS_RULERS), far));
+    let panels = self.layout.drawn().into_iter().map(|p| {
+      // (a visual drawn on no plate has its head over its panel, and its key under it)
+      let over = p.vis_above();
+      let under = if over > 0.0 { BELOW } else { 0.0 };
+      Rect::from_min_max(pos2(p.rect.min.x, p.rect.min.y - over), pos2(p.rect.max.x, p.rect.max.y + under))
+    });
+    // (under a visual that covers the board there are neither)
+    let nothing = self.nothing_said.as_ref().map(|n| self.layout.nothing(n.about.0, n.about.1, NOTHING));
+    let beside = [self.layout.lamps(), self.layout.tab.map(|t| t.rect), nothing].into_iter().flatten().filter(|_| self.layout.cover().is_none());
+    let out = panels.chain(beside).map(|r| px(r.expand(CROSS_CLEAR))).collect();
+    Some(Crosses { every, arm: (crate::compose::lattice::arm() * s).round(), room, out })
   }
 
   /// Paper white in nits: as set, else Windows' SDR white for the display.
@@ -449,6 +527,8 @@ impl App {
     let was = self.flash.engaged(self.now);
     let now = self.flash.frame(self.now, s.changed, self.settings.light.fall);
     self.stats = s;
+    self.empty_since = s.empty.then(|| self.empty_since.unwrap_or(self.now));
+    self.note_nothing();
     if was != now && self.settings.light.flash_guard {
       self.chrome_dirty = true;
     }

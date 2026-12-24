@@ -1,7 +1,7 @@
 //! The glossary held to the documents it is from (ui/spec.html, Visuals, in general: every term a
 //! visual uses, defined in the paper's words).
 
-mod common;
+use crate::common;
 
 use std::{path::Path, time::Duration};
 

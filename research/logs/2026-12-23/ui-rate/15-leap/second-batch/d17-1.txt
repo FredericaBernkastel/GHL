@@ -1,0 +1,213 @@
+perf/ui-1217.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --bench 100 --size 2560x1440 --one --log perf/f15/d17-1.tsv --size 2560x1440 --one --panels none
+32x32 movie.mc (2560x1440 px, 1 pixel a cell)	frames 22359	fps 471.5	median 2.078 ms	p99 4.570 ms	worst 17.601 ms	over 3 ms 6.82 %	generations/s 0.000e0	holder host recursion	frame thread's work median 0.660 ms, p99 1.246 ms	over 20 ms 0	longest still 559.071 ms	stills over 20 ms 1	reclaims 0	holder switches 7	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 0.1 %	fps while drawing 472.0	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 725, with a cause 725 (202 the display's wait, 1 the machine's other work, 10 the interface's drawing, 512 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798065661.636806	0	32x32 movie.mc	Hutton32b	2560x1440	1 pixel a cell	928x1513
+ghl-ui: bench-milestone	0	0.0575
+ghl-ui: bench-milestone	1	0.0575
+ghl-ui: bench-milestone	2	0.0575
+ghl-ui: bench-milestone	3	0.0575
+ghl-ui: bench-milestone	4	0.0575
+ghl-ui: bench-milestone	5	0.0575
+ghl-ui: bench-milestone	6	0.0575
+ghl-ui: bench-milestone	7	0.0664
+ghl-ui: bench-milestone	8	0.0664
+ghl-ui: bench-milestone	9	0.0803
+ghl-ui: bench-milestone	10	0.0803
+ghl-ui: bench-milestone	11	0.0854
+ghl-ui: bench-milestone	12	0.1021
+ghl-ui: bench-milestone	13	0.1453
+ghl-ui: bench-milestone	14	0.2204
+ghl-ui: bench-milestone	15	0.3803
+ABSEC	0	415	44681	shared-tile kernel
+ghl-ui: bench-milestone	16	0.7167
+ghl-ui: bench-gauges	1.0007	93545	9.7281e4	shared-tile kernel	shared-tile kernel	128	1.827	4,4,2,2,0,0	ready 0.147	1085945	119931956	2651136	24304800	0	0	0	1391781	239047	0	0	0	0	434	Racing { since: Instant { t: 4612555621.324641003s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:93450:0.8291	challenger:86041:10:70.988
+ghl-ui: bench-second	1.0008	93417	451	5.123	57.526	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 0 s	52.6
+ghl-ui: bench-milestone	17	1.3969
+ABSEC	1	477	96608	shared-tile kernel
+ghl-ui: bench-second	2.0017	189897	480	5.260	6.894	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 1 s	0.0
+ghl-ui: bench-gauges	2.0024	190089	9.7514e4	shared-tile kernel	shared-tile kernel	192	1.721	4,4,2,2,0,0	ready 0.147	1086009	165533552	2651136	24304800	0	0	0	2315790	282260	0	0	0	0	892	Racing { since: Instant { t: 4612555621.324641003s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:189914:1.7346	challenger:101401:15:313.406
+ABSEC	2	482	95936	shared-tile kernel
+ghl-ui: bench-milestone	18	2.7604
+ghl-ui: bench-gauges	3.0005	285817	9.6869e4	shared-tile kernel	shared-tile kernel	192	1.641	6,6,4,2,0,0	ready 0.147	1086003	265096256	2651136	24304800	0	0	0	3601873	344368	0	0	0	0	1351	Racing { since: Instant { t: 4612555622.984293003s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:285610:2.6225	challenger:248665:12:149.140
+ghl-ui: bench-second	3.0010	285817	477	5.061	6.723	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 0 s	0.0
+ABSEC	3	474	97088	shared-tile kernel
+ghl-ui: bench-gauges	4.0009	390649	1.1171e5	shared-tile kernel	shared-tile kernel	224	2.427	6,6,4,2,0,0	ready 0.147	1085938	338187132	2651136	24304800	0	0	0	4542377	384253	0	0	0	0	1804	Racing { since: Instant { t: 4612555622.984293003s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:390474:3.5158	challenger:260953:14:300.048
+ghl-ui: bench-second	4.0014	390649	473	4.728	7.726	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 1 s	0.0
+ABSEC	4	472	105376	shared-tile kernel
+ghl-ui: bench-second	5.0008	490969	464	5.159	6.762	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 0 s	0.0
+ghl-ui: bench-gauges	5.0019	491225	1.0205e5	shared-tile kernel	shared-tile kernel	256	1.740	8,8,6,2,0,0	ready 0.147	1086084	313326560	2651136	24304800	0	0	0	5580202	423912	0	0	0	0	2252	Racing { since: Instant { t: 4612555625.249584103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:491066:4.4073	challenger:475065:11:109.920
+ghl-ui: bench-milestone	19	5.2950
+ABSEC	5	462	110944	shared-tile kernel
+ghl-ui: bench-gauges	6.0008	599481	9.7079e4	shared-tile kernel	shared-tile kernel	128	1.843	8,8,6,2,0,0	ready 0.147	1085943	448291012	2651136	24304800	0	0	0	6000439	440883	0	0	0	0	2708	Racing { since: Instant { t: 4612555625.249584103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:599258:5.3076	challenger:481209:14:731.003
+ghl-ui: bench-second	6.0014	599481	474	5.420	7.313	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 1 s	0.0
+ABSEC	6	470	96112	shared-tile kernel
+ghl-ui: bench-second	7.0009	693097	468	5.260	7.259	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 2 s	0.0
+ghl-ui: bench-gauges	7.0013	693417	9.3043e4	shared-tile kernel	shared-tile kernel	320	2.679	8,8,6,2,0,0	ready 0.147	1085972	646943848	2651136	24304800	0	0	0	7698764	479502	0	0	0	0	3153	Racing { since: Instant { t: 4612555625.249584103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:693178:6.1789	challenger:530361:17:113.787
+ABSEC	7	471	93136	shared-tile kernel
+ghl-ui: bench-second	8.0005	788729	461	5.096	8.636	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 3 s	0.0
+ghl-ui: bench-gauges	8.0022	788729	9.6933e4	shared-tile kernel	shared-tile kernel	176	1.909	8,8,6,2,0,0	ready 0.147	1086078	646943848	2651136	24304800	0	0	0	7698764	479502	0	0	0	0	3603	Racing { since: Instant { t: 4612555625.249584103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:788570:7.0577	challenger:530361:17:1114.719
+ABSEC	8	466	97664	shared-tile kernel
+ghl-ui: bench-second	9.0011	889385	472	5.027	7.404	shared-tile kernel	1 pixel a cell	◟ racing host cells · 4 s	0.0
+ghl-ui: bench-gauges	9.0020	889497	1.0302e5	shared-tile kernel	shared-tile kernel	112	1.759	9,9,7,2,0,0	ready 0.147	1086040	652771216	0	24304800	0	0	0	9756072	575020	0	0	0	0	4058	Racing { since: Instant { t: 4612555629.325600603s }, stayed_with: GpuSharedTile, challengers: [HostCells] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:889370:7.9524	-
+ABSEC	9	462	104304	shared-tile kernel
+ghl-ui: bench-second	10.0002	992249	457	5.635	8.325	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 5 s	0.0
+ghl-ui: bench-gauges	10.0020	992905	1.0171e5	shared-tile kernel	shared-tile kernel	224	1.981	10,10,8,2,0,0	ready 0.147	1086121	652998300	2651136	24304800	0	0	0	9975993	580181	0	0	0	0	4511	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:992666:8.8404	challenger:938473:12:393.393
+ABSEC	10	466	103136	shared-tile kernel
+ghl-ui: bench-milestone	20	10.5367
+ghl-ui: bench-gauges	11.0007	1104553	1.1867e5	shared-tile kernel	shared-tile kernel	192	1.735	10,10,8,2,0,0	ready 0.147	1085888	744476432	2651136	24304800	0	0	0	11136532	609740	0	0	0	0	4963	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1104362:9.7415	challenger:950761:14:223.462
+ghl-ui: bench-second	11.0008	1104553	484	4.643	6.754	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 6 s	0.0
+ABSEC	11	475	108016	shared-tile kernel
+ghl-ui: bench-gauges	12.0005	1198745	9.1088e4	shared-tile kernel	shared-tile kernel	192	1.656	10,10,8,2,0,0	ready 0.147	1085960	744476432	2651136	24304800	0	0	0	11136532	609740	0	0	0	0	5406	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1198586:10.6150	challenger:950761:14:1223.288
+ghl-ui: bench-second	12.0009	1198745	467	5.220	7.216	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 7 s	0.0
+ABSEC	12	474	92704	shared-tile kernel
+ghl-ui: bench-second	13.0006	1294073	479	4.895	7.037	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 8 s	0.0
+ghl-ui: bench-gauges	13.0022	1294265	9.6529e4	shared-tile kernel	shared-tile kernel	192	2.030	10,10,8,2,0,0	ready 0.147	1086019	1284294416	2651136	24304800	0	0	0	13121030	673740	0	0	0	0	5861	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1294042:11.5099	challenger:967145:15:272.835
+ABSEC	13	481	95952	shared-tile kernel
+ghl-ui: bench-gauges	14.0011	1392057	1.0019e5	shared-tile kernel	shared-tile kernel	128	2.201	10,10,8,2,0,0	ready 0.147	1086112	1284294416	2651136	24304800	0	0	0	13121030	673740	0	0	0	0	6315	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1391866:12.4030	challenger:967145:15:1271.792
+ghl-ui: bench-second	14.0013	1391929	473	5.054	6.529	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 9 s	0.0
+ABSEC	14	469	102992	shared-tile kernel
+ghl-ui: bench-gauges	15.0010	1497865	1.0522e5	shared-tile kernel	shared-tile kernel	128	1.790	10,10,8,2,0,0	ready 0.147	1085969	1284294416	2651136	24304800	0	0	0	13121030	673740	0	0	0	0	6766	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1497738:13.3078	challenger:967145:15:2271.707
+ghl-ui: bench-second	15.0011	1497737	471	5.016	7.389	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 10 s	0.0
+ABSEC	15	477	101456	shared-tile kernel
+ghl-ui: bench-gauges	16.0013	1602505	1.1225e5	shared-tile kernel	shared-tile kernel	256	1.741	10,10,8,2,0,0	ready 0.147	1086079	1338519472	2651136	24304800	0	0	0	15757435	749380	0	0	0	0	7216	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1602474:14.2046	challenger:999913:16:721.111
+ghl-ui: bench-second	16.0014	1602505	476	4.925	6.774	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 11 s	0.0
+ABSEC	16	471	111808	shared-tile kernel
+ghl-ui: bench-gauges	17.0008	1706345	9.6578e4	shared-tile kernel	shared-tile kernel	192	1.713	10,10,8,2,0,0	ready 0.147	1085953	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	7668	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1706122:15.1100	challenger:1065449:18:665.362
+ghl-ui: bench-second	17.0012	1706345	475	5.238	9.079	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 12 s	0.0
+ABSEC	17	479	96896	shared-tile kernel
+ghl-ui: bench-gauges	18.0012	1803321	9.6710e4	shared-tile kernel	shared-tile kernel	224	2.069	10,10,8,2,0,0	ready 0.147	1086005	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	8122	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1803146:16.0147	challenger:1065449:18:1665.737
+ghl-ui: bench-second	18.0013	1803097	479	5.373	6.181	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 13 s	0.0
+ABSEC	18	474	96656	shared-tile kernel
+ghl-ui: bench-gauges	19.0005	1900697	9.8394e4	shared-tile kernel	shared-tile kernel	224	2.095	10,10,8,2,0,0	ready 0.147	1086015	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	8579	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:1900538:16.9180	challenger:1065449:18:2665.010
+ghl-ui: bench-second	19.0015	1900697	473	4.847	7.655	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 14 s	0.0
+ABSEC	19	471	98576	shared-tile kernel
+ghl-ui: bench-gauges	20.0012	2006329	1.1206e5	shared-tile kernel	shared-tile kernel	192	1.752	10,10,8,2,0,0	ready 0.147	1085931	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	9033	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2006138:17.8193	challenger:1065449:18:3665.763
+ghl-ui: bench-second	20.0014	2006329	461	5.028	6.999	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 15 s	0.0
+ABSEC	20	458	105712	shared-tile kernel
+ghl-ui: bench-milestone	21	20.9112
+ghl-ui: bench-gauges	21.0008	2107801	1.0338e5	shared-tile kernel	shared-tile kernel	144	1.800	10,10,8,2,0,0	ready 0.147	1086087	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	9490	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2107610:18.7203	challenger:1065449:18:4665.396
+ghl-ui: bench-second	21.0012	2107657	466	4.926	8.825	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 16 s	0.0
+ABSEC	21	468	112048	shared-tile kernel
+ghl-ui: bench-gauges	22.0006	2217657	9.8256e4	shared-tile kernel	shared-tile kernel	192	1.893	10,10,8,2,0,0	ready 0.147	1085946	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	9949	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2217370:19.6282	challenger:1065449:18:5665.145
+ghl-ui: bench-second	22.0016	2217657	470	4.990	7.094	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 17 s	0.0
+ABSEC	22	474	98288	shared-tile kernel
+ghl-ui: bench-second	23.0011	2314073	477	5.173	8.654	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 18 s	0.0
+ghl-ui: bench-gauges	23.0012	2314073	9.5508e4	shared-tile kernel	shared-tile kernel	256	1.820	10,10,8,2,0,0	ready 0.147	1085957	1343895808	2651136	24304800	0	0	0	16965442	775744	0	0	0	0	10406	Racing { since: Instant { t: 4612555629.834136303s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2313914:20.5222	challenger:1065449:18:6665.718
+ABSEC	23	473	94784	shared-tile kernel
+ghl-ui: bench-second	24.0013	2408313	460	4.960	7.671	shared-tile kernel	1 pixel a cell	◟ racing host cells · 1 s	0.0
+ghl-ui: bench-gauges	24.0013	2408505	9.4883e4	shared-tile kernel	shared-tile kernel	192	1.781	11,11,9,2,0,0	ready 0.147	1086067	1464929028	0	24304800	0	0	0	23739499	1015779	0	0	0	0	10851	Racing { since: Instant { t: 4612555643.636826303s }, stayed_with: GpuSharedTile, challengers: [HostCells] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2408330:21.3869	-
+ABSEC	24	462	94896	shared-tile kernel
+ghl-ui: bench-gauges	25.0003	2506057	1.0025e5	shared-tile kernel	shared-tile kernel	320	1.935	12,12,10,2,0,0	ready 0.147	1086009	1474145540	2651136	24304800	0	0	0	24358880	1034595	0	0	0	0	11296	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2505994:22.2632	challenger:2438201:13:126.472
+ghl-ui: bench-second	25.0016	2506057	464	5.349	7.841	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 1 s	0.0
+ABSEC	25	462	105376	shared-tile kernel
+ghl-ui: bench-gauges	26.0011	2610009	9.7108e4	shared-tile kernel	shared-tile kernel	160	1.645	12,12,10,2,0,0	ready 0.147	1086126	1525478064	2651136	24304800	0	0	0	25347827	1057156	0	0	0	0	11743	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2609834:23.1458	challenger:2446393:14:63.467
+ghl-ui: bench-second	26.0014	2610009	471	5.129	6.831	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 2 s	0.0
+ABSEC	26	481	101056	shared-tile kernel
+ghl-ui: bench-gauges	27.0015	2722569	1.1950e5	shared-tile kernel	shared-tile kernel	144	2.126	12,12,10,2,0,0	ready 0.147	1085947	1525478064	2651136	24304800	0	0	0	25347827	1057156	0	0	0	0	12193	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2722362:24.0480	challenger:2446393:14:1063.933
+ghl-ui: bench-second	27.0036	2722425	476	5.470	8.804	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 3 s	0.0
+ABSEC	27	469	109472	shared-tile kernel
+ghl-ui: bench-gauges	28.0008	2820633	9.7654e4	shared-tile kernel	shared-tile kernel	256	1.803	12,12,10,2,0,0	ready 0.147	1085956	1525478064	2651136	24304800	0	0	0	25347827	1057156	0	0	0	0	12651	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2820394:24.9524	challenger:2446393:14:2063.058
+ghl-ui: bench-second	28.0012	2820633	463	5.150	7.250	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 4 s	0.0
+ABSEC	28	465	97888	shared-tile kernel
+ghl-ui: bench-gauges	29.0015	2918617	9.7300e4	shared-tile kernel	shared-tile kernel	160	1.845	12,12,10,2,0,0	ready 0.147	1086053	2735907852	2651136	24304800	0	0	0	27342741	1113065	0	0	0	0	13107	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:2918426:25.8622	challenger:2462777:15:946.238
+ghl-ui: bench-second	29.0016	2918457	477	4.930	6.610	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 5 s	0.0
+ABSEC	29	480	96544	shared-tile kernel
+ghl-ui: bench-gauges	30.0006	3014745	9.6883e4	shared-tile kernel	shared-tile kernel	256	2.152	12,12,10,2,0,0	ready 0.147	1086137	2735907852	2651136	24304800	0	0	0	27342741	1113065	0	0	0	0	13562	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3014618:26.7548	challenger:2462777:15:1945.261
+ghl-ui: bench-second	30.0014	3014745	476	4.845	6.751	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 6 s	0.0
+ABSEC	30	475	102816	shared-tile kernel
+ghl-ui: bench-gauges	31.0011	3120713	1.0327e5	shared-tile kernel	shared-tile kernel	288	2.075	12,12,10,2,0,0	ready 0.147	1086023	2671661124	2651136	24304800	0	0	0	30062479	1178067	0	0	0	0	14018	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3120586:27.6628	challenger:2495545:16:123.134
+ghl-ui: bench-second	31.0015	3120713	479	4.821	6.773	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 7 s	0.0
+ABSEC	31	478	100528	shared-tile kernel
+ghl-ui: bench-second	32.0018	3227881	473	5.272	7.172	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 8 s	0.0
+ghl-ui: bench-gauges	32.0021	3228201	1.1666e5	shared-tile kernel	shared-tile kernel	320	1.696	12,12,10,2,0,0	ready 0.147	1086072	2671661124	2651136	24304800	0	0	0	30062479	1178067	0	0	0	0	14473	Racing { since: Instant { t: 4612555644.645081803s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3228202:28.5640	challenger:2495545:16:1124.111
+ABSEC	32	470	112512	shared-tile kernel
+ghl-ui: bench-second	33.0012	3329177	468	5.112	6.998	shared-tile kernel	1 pixel a cell	◟ racing host cells · 1 s	0.0
+ghl-ui: bench-gauges	33.0019	3329369	9.4343e4	shared-tile kernel	shared-tile kernel	192	1.814	13,13,11,2,0,0	ready 0.147	1085967	2672491576	0	24304800	0	0	0	31536237	1196906	0	0	0	0	14919	Racing { since: Instant { t: 4612555652.655892503s }, stayed_with: GpuSharedTile, challengers: [HostCells] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3329178:29.4327	-
+ABSEC	33	454	94544	shared-tile kernel
+ghl-ui: bench-gauges	34.0006	3424361	9.5591e4	shared-tile kernel	shared-tile kernel	144	1.905	13,13,11,2,0,0	ready 0.147	1086011	2672491576	0	24304800	0	0	0	31536237	1196906	0	0	0	0	15364	Racing { since: Instant { t: 4612555652.655892503s }, stayed_with: GpuSharedTile, challengers: [HostCells] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3424266:30.2902	-
+ghl-ui: bench-second	34.0042	3424361	449	5.185	8.914	shared-tile kernel	1 pixel a cell	◟ racing host cells · 2 s	0.0
+ABSEC	34	461	95040	shared-tile kernel
+ghl-ui: bench-gauges	35.0009	3519433	9.5613e4	shared-tile kernel	shared-tile kernel	224	1.867	14,14,12,2,0,0	ready 0.147	1086002	2673036296	2651136	24304800	0	0	0	32011962	1209286	0	0	0	0	15811	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3519274:31.1612	challenger:3451545:12:235.780
+ghl-ui: bench-second	35.0012	3519433	465	5.176	8.357	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 1 s	0.0
+ABSEC	35	468	97600	shared-tile kernel
+ghl-ui: bench-gauges	36.0011	3624921	1.1124e5	shared-tile kernel	shared-tile kernel	208	2.169	14,14,12,2,0,0	ready 0.147	1085932	2673804488	2651136	24304800	0	0	0	32523331	1223766	0	0	0	0	16265	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3624794:32.0647	challenger:3455641:13:725.812
+ghl-ui: bench-second	36.0011	3624921	471	5.204	6.638	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 2 s	0.0
+ABSEC	36	476	106272	shared-tile kernel
+ghl-ui: bench-gauges	37.0021	3727369	1.0336e5	shared-tile kernel	shared-tile kernel	384	1.915	14,14,12,2,0,0	ready 0.147	1086043	2674643876	2651136	24304800	0	0	0	33307514	1242843	0	0	0	0	16723	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3727322:32.9676	challenger:3463833:14:954.177
+ghl-ui: bench-second	37.0021	3727369	469	5.345	8.583	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 3 s	0.0
+ABSEC	37	462	112688	shared-tile kernel
+ghl-ui: bench-gauges	38.0013	3837033	9.6970e4	shared-tile kernel	shared-tile kernel	320	2.084	14,14,12,2,0,0	ready 0.147	1085956	2676642928	2651136	24304800	0	0	0	34960718	1288276	0	0	0	0	17176	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3836810:33.8667	challenger:3512985:17:382.801
+ghl-ui: bench-second	38.0021	3837033	468	5.062	6.910	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 4 s	0.0
+ABSEC	38	471	96016	shared-tile kernel
+ghl-ui: bench-gauges	39.0014	3930617	9.2440e4	shared-tile kernel	shared-tile kernel	112	2.151	14,14,12,2,0,0	ready 0.147	1085958	2632739708	2651136	24304800	0	0	0	35849746	1291389	0	0	0	0	17620	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:3930458:34.7392	challenger:3644057:18:285.500
+ghl-ui: bench-second	39.0016	3930617	464	5.380	8.182	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 5 s	0.0
+ABSEC	39	459	94368	shared-tile kernel
+ghl-ui: bench-second	40.0001	4025017	467	5.002	7.683	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 6 s	0.0
+ghl-ui: bench-gauges	40.0016	4025433	9.3257e4	shared-tile kernel	shared-tile kernel	160	1.968	14,14,12,2,0,0	ready 0.147	1086094	2632739708	2651136	24304800	0	0	0	35849746	1291389	0	0	0	0	18071	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:4025210:35.6166	challenger:3644057:18:1285.714
+ABSEC	40	477	95184	shared-tile kernel
+ghl-ui: bench-second	41.0019	4123497	480	4.797	6.425	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 7 s	0.0
+ghl-ui: bench-gauges	41.0022	4123497	9.8798e4	shared-tile kernel	shared-tile kernel	224	1.839	14,14,12,2,0,0	ready 0.147	1086014	2632739708	2651136	24304800	0	0	0	35849746	1291389	0	0	0	0	18530	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:4123450:36.5155	challenger:3644057:18:2286.239
+ABSEC	41	472	105856	shared-tile kernel
+ghl-ui: bench-milestone	22	41.6501
+ghl-ui: bench-second	42.0015	4229385	472	4.712	6.798	shared-tile kernel	1 pixel a cell	◟ racing host recursion · 8 s	0.0
+ghl-ui: bench-gauges	42.0015	4229385	9.9396e4	shared-tile kernel	shared-tile kernel	160	1.938	14,14,12,2,0,0	ready 0.147	1086138	3191362428	2651136	24304800	0	0	0	37993561	1291389	0	0	0	0	18989	Racing { since: Instant { t: 4612555654.662872103s }, stayed_with: GpuSharedTile, challengers: [Host] }	host recursion:64:0.0544,host cells:319:0.0093,shared-tile kernel:4229194:37.4178	challenger:3906201:19:835.484
+ABSEC	42	473	101456	shared-tile kernel
+ghl-ui: bench-milestone	23	42.8731
+ghl-ui: bench-milestone	24	42.8731
+ghl-ui: bench-milestone	25	42.8731
+ghl-ui: bench-milestone	26	42.8731
+ghl-ui: bench-milestone	27	42.8731
+ghl-ui: bench-milestone	28	42.8731
+ghl-ui: bench-milestone	29	42.8731
+ghl-ui: bench-milestone	30	42.8731
+ghl-ui: bench-milestone	31	42.8731
+ghl-ui: bench-milestone	32	42.8731
+ghl-ui: bench-milestone	33	42.8731
+ghl-ui: bench-milestone	34	42.8731
+ghl-ui: bench-milestone	35	42.8731
+ghl-ui: bench-milestone	36	42.8731
+ghl-ui: bench-milestone	37	42.8731
+ghl-ui: bench-milestone	38	42.8731
+ghl-ui: bench-milestone	39	42.8731
+ghl-ui: bench-milestone	40	42.8731
+ghl-ui: bench-milestone	41	42.8731
+ghl-ui: bench-milestone	42	42.8731
+ghl-ui: bench-milestone	43	42.8731
+ghl-ui: bench-milestone	44	42.8731
+ghl-ui: bench-milestone	45	42.8731
+ghl-ui: bench-milestone	46	42.8731
+ghl-ui: bench-milestone	47	42.8731
+ghl-ui: bench-milestone	48	42.8731
+ghl-ui: bench-milestone	49	42.8731
+ghl-ui: bench-milestone	50	42.8774
+ghl-ui: bench-milestone	51	42.8774
+ghl-ui: bench-milestone	52	42.8774
+ghl-ui: bench-milestone	53	42.8774
+ghl-ui: bench-milestone	54	42.8774
+ghl-ui: bench-milestone	55	42.8774
+ghl-ui: bench-milestone	56	42.8774
+ghl-ui: bench-milestone	57	42.8774
+ghl-ui: bench-milestone	58	42.8774
+ghl-ui: bench-milestone	59	42.8774
+ghl-ui: bench-milestone	60	42.8774
+ghl-ui: bench-milestone	61	42.8774
+ghl-ui: bench-second	43.0015	2305843009213719566	477	5.023	8.126	host cells	1 pixel a cell	◟ racing host recursion · 0 s	0.0
+ghl-ui: bench-gauges	43.0016	2305843009213719567	4.6219e18	host cells	host cells	1	0.874	15,15,13,3,1,0	ready 0.147	1086086	3260653024	2651136	0	0	0	0	39708612	1318120	0	0	0	0	19429	Racing { since: Instant { t: 4612555663.288287403s }, stayed_with: HostCells, challengers: [Host] }	host recursion:2305843009209391696:8.6642,host cells:438:0.0855,shared-tile kernel:4327434:38.1999	challenger:2305843009213719483:10:105.711
+ABSEC	43	493	2305843009209438976	host cells
+ghl-ui: bench-gauges	44.0008	2305843009213720208	6.8833e2	host cells	host cells	2	1.136	16,16,13,3,1,0	ready 0.147	1086090	3268041724	2651136	0	0	0	0	40640211	1486045	0	0	0	0	19838	Racing { since: Instant { t: 4612555663.553174003s }, stayed_with: HostCells, challengers: [Host] }	host recursion:2305843009209391696:8.6642,host cells:1080:0.6612,shared-tile kernel:4327434:38.1999	challenger:2305843009213725208:13:58.560
+ghl-ui: bench-second	44.0016	2305843009213720206	500	2.513	5.906	host cells	1 pixel a cell	◟ racing host recursion · 1 s	0.0
+ABSEC	44	500	739	host cells
+ghl-ui: bench-gauges	45.0009	2305843009213720931	6.5674e2	host cells	host cells	1	1.548	16,16,13,3,1,0	ready 0.147	1086087	3269111804	2651136	0	0	0	0	41240384	1510365	0	0	0	0	20251	Racing { since: Instant { t: 4612555663.553174003s }, stayed_with: HostCells, challengers: [Host] }	host recursion:2305843009209391696:8.6642,host cells:1802:1.2570,shared-tile kernel:4327434:38.1999	challenger:2305843009213766168:16:241.138
+ghl-ui: bench-second	45.0015	2305843009213720931	500	2.581	4.504	host cells	1 pixel a cell	◟ racing host recursion · 2 s	0.0
+ABSEC	45	499	563	host cells
+ghl-ui: bench-gauges	46.0007	2305843009213721363	3.9117e2	host cells	host cells	1	1.123	16,16,13,3,1,0	ready 0.147	1086095	3269111804	2651136	0	0	0	0	41240384	1510365	0	0	0	0	20641	Racing { since: Instant { t: 4612555663.553174003s }, stayed_with: HostCells, challengers: [Host] }	host recursion:2305843009209391696:8.6642,host cells:2234:1.7957,shared-tile kernel:4327434:38.1999	challenger:2305843009213766168:16:1240.918
+ghl-ui: bench-second	46.0016	2305843009213721362	499	3.739	4.477	host cells	1 pixel a cell	◟ racing host recursion · 3 s	0.0
+ABSEC	46	497	15196	shared-tile kernel
+ghl-ui: bench-milestone	62	46.9215
+ghl-ui: bench-end	46.9215	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.041/0.187/0.724 upload 0.144/0.530/1.519 compute 0.005/0.014/0.264 draw 0.079/0.258/0.850 submit 0.337/0.741/1.555 after 0.003/0.035/0.798 poll 0.002/0.197/0.913 lock's wait 0.000/0.000/0.062 texture's wait 1.159/3.575/16.621; on the GPU (median/p99 ms): gather 0.053/0.169 light 0.203/0.378 egui 0.068/0.073 last 0.055/0.057
+the longest gap, 17.601 ms, 0.026 s into the measured stretch: before its work 0.015, lock 0.036 (its wait 0.000), upload 0.063, compute 0.008, draw 0.058, texture's wait 16.621, submit 0.438, after 0.004, poll 0.004, the rest 0.353
+ghl-ui: the window lost the focus

@@ -102,11 +102,15 @@ impl SesLog {
   }
 
   /// Keep the records that came, the newest last; `ago` turns a record's moment into seconds before
-  /// `now`. A record no newer than the newest kept is of a universe begun again (another pattern):
-  /// what was kept of the races is dropped first.
+  /// `now`. One that is here already comes a second time with every frame cut before the app has said
+  /// what it kept, and is let be. Another that is counted no higher than the newest kept is of a
+  /// universe begun again (another pattern): what was kept of the races is dropped first.
   pub fn merge(&mut self, recs: &[RaceRecord], now: f64, ago: impl Fn(&RaceRecord) -> f64) {
     for r in recs {
       if r.seq <= self.last_seq {
+        if self.races.iter().rev().any(|k| k.rec.seq == r.seq && k.rec.at == r.at) {
+          continue;
+        }
         self.races.clear();
       }
       self.last_seq = r.seq;

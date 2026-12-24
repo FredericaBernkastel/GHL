@@ -658,10 +658,7 @@ pub fn transitions(pen: &mut Pen, b: Rect, step: usize, got: &Got, also: Option<
     pen.cap("finding the rows the cells take", b.min.x, b.min.y, Ink::ink3());
     return;
   };
-  let Some(t) = k.table.as_deref().filter(|t| !t.rows.is_empty()) else {
-    let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
-    return super::rule::word_with_reason(pen, b, d, before, since, &format!("{} is given {}: it has no table of transitions to show", k.rule, k.given));
-  };
+  let Some(t) = k.table.as_deref().filter(|t| !t.rows.is_empty()) else { return };
   let mut cells = Around::default();
   if !k.of_a_cell() {
     return table_alone(pen, b, step, &Shown { d, k, t, view: None, cells, next: 0 }, since);

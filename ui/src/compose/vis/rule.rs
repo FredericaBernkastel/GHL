@@ -482,6 +482,9 @@ fn history(pen: &mut Pen, got: &Got, x: f32, y: f32, pitch: f32, inset: f32, h: 
   pen.cap(t, x, ty, Ink::ink3());
 }
 
+/// What Word says in place of the next generation, under a rule without a gate network.
+const NO_NEXT: &str = "The next generation is not drawn: this rule has no gate network to compute it with.";
+
 /// `visrule.cells`: the word under the cursor with the rows around it, now and one generation on.
 pub fn word(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<WordData>() else { return };
@@ -493,7 +496,7 @@ pub fn word(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let rows = vis_set::ROWS_OF[pen.opt(&vis_set::ROWS) as usize].unwrap_or(WORD_ROWS[step]).min(d.up);
   // why there is no next generation, wrapped at the top; the rest under it
   let b = match &d.why {
-    Some(why) => Rect::from_min_max(egui::pos2(b.min.x, b.min.y + pen.note(why, b.min.x, b.min.y, b.width()) + 6.0), b.max),
+    Some(_) => Rect::from_min_max(egui::pos2(b.min.x, b.min.y + pen.note(NO_NEXT, b.min.x, b.min.y, b.width()) + 6.0), b.max),
     None => b,
   };
   let (x, y) = (b.min.x, b.min.y);
@@ -738,38 +741,6 @@ fn shifted(d: &WordData, k: u32, dy: i32, dx: i32) -> u32 {
   }
 }
 
-/// A visual of the network drawn for a rule without one: why there is none, at the top, and the word
-/// with the rows beside it as large as the rest of the body lets them be.
-fn no_network(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, since: f64) {
-  let why = d.why.clone().unwrap_or_else(|| "the rule is computed without a gate network".into());
-  word_with_reason(pen, b, d, before, since, &why);
-}
-
-/// Why a visual has nothing of its own to draw for the rule, at the top, and the word with the rows
-/// beside it as large as the rest of the body lets them be ([`Pen::reason_places`]).
-pub fn word_with_reason(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, since: f64, why: &str) {
-  let rows = d.rows() as f32;
-  let (at, b) = pen.reason_places(b);
-  let head = if at == b { pen.wrap(FaceId::VisCap, FaceId::VisCapNum, why, b.width()).len() as f32 * CAP_LINE + 10.0 } else { 0.0 };
-  // (the caption under the cells where the height holds it beside cells of three points, the
-  // longest of its sayings that fits the width; else the cells alone)
-  let cap = ["the word and the rows beside it, as they are now", "the word, as it is now"].into_iter().find(|t| pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t) <= b.width());
-  let cap = cap.filter(|_| b.height() - head - 6.0 - CAP_LINE >= rows * 4.0 + 1.0);
-  let foot = if cap.is_some() { 6.0 + CAP_LINE } else { 0.0 };
-  let room = egui::vec2(b.width(), b.height() - head - foot);
-  let n = cell_px(((room.x - 1.0) / 32.0 - 1.0).min((room.y - 1.0) / rows - 1.0).min(31.0), pen.has_icons()).max(2);
-  let (w, h) = (32.0 * (n + 1) as f32 + 1.0, rows * (n + 1) as f32 + 1.0);
-  let tops = super::spread(&[head, h, foot], b.height());
-  pen.note(why, at.min.x, at.min.y + tops[0], at.width());
-  let cx = b.min.x + ((b.width() - w) / 2.0).floor();
-  word_cells(pen, d, before, n, (cx, b.min.y + tops[1]), None, since);
-  if let Some(t) = cap {
-    let tw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t);
-    let tx = if cx + tw <= b.max.x { cx } else { b.min.x };
-    pen.cap(t, tx, b.min.y + tops[2] + 6.0, Ink::ink3());
-  }
-}
-
 /// The full name of a cell of the neighbourhood, as the words say it.
 pub fn pos_name(p: ghl::Pos) -> &'static str {
   pos_word(p)
@@ -901,7 +872,7 @@ fn word_max(pen: &mut Pen, b: Rect, d: &WordData, before: Option<&WordData>, sin
   pen.cap(&format!("generation now: the word in the middle row, {} rows above and below", d.up), cx, y + h + 4.0, Ink::ink3());
   // (with no next generation, why, in its place, and what is under it closer)
   let under = match &d.why {
-    Some(why) if !has_next => ny - 10.0 + pen.note(why, cx, ny - 10.0, 32.0 * c),
+    Some(_) if !has_next => ny - 10.0 + pen.note(NO_NEXT, cx, ny - 10.0, 32.0 * c),
     _ if !show_next => y + h + 4.0 + CAP_LINE,
     _ => {
       pen.cap("one generation on · framed: a cell that changes", cx, ny + h + 4.0, Ink::ink3());
@@ -1180,7 +1151,7 @@ pub fn gate_rows(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
   let since = pen.now - got.at;
   let (x, y) = (b.min.x, b.min.y);
-  let Some(n) = d.net.as_deref() else { return no_network(pen, b, d, before, since) };
+  let Some(n) = d.net.as_deref() else { return };
   let total: u32 = d.trace.iter().map(|v| v.count_ones()).sum();
   // (the first step draws the blocks too where its panel is tall enough for them)
   let step = if step == 0 && b.height() >= 150.0 { 1 } else { step };
@@ -1940,9 +1911,8 @@ fn wire_curve(a: egui::Pos2, b: egui::Pos2) -> [egui::Pos2; 4] {
   [a, egui::pos2(m, a.y), egui::pos2(m, b.y), b]
 }
 
-/// How a network is drawn: with what stands over it (the gates' kinds named, the word now and next)
-/// and its wires at under half of the drawings' strength, as in the visuals' drawings; or without, its
-/// wires as bright as the main window's drawing has them ([`network_drawn`]).
+/// How a network is drawn: with what stands over it (the gates' kinds named, the word now and next);
+/// or without, its wires as fine as the smaller layouts' ([`network_drawn`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
   Visual,
@@ -1980,7 +1950,7 @@ pub fn draw_net(
   let Some(p) = g.p else { return };
   let (u, q) = (p.u, p.q);
   let (full, small) = (key == 2, u < 1.0);
-  let sw = if small {
+  let sw = if small || look == Look::Circuit {
     0.75
   } else if u > 1.0 {
     1.4
@@ -2008,12 +1978,8 @@ pub fn draw_net(
     } else if lit {
       let a = if k < 4 { [0.0, 0.35, 0.55, 0.8][k] } else { 0.9 };
       styles[4 * s + 1] = if hdr { ([1.0, 1.0, 1.0, a], pen.light.peak) } else { (at(rgba(Ink::glow()), a), 1.0) };
-    } else if look == Look::Circuit {
-      // (the main window's drawing: the wires that carry a one for three quarters of the cells or
-      // more are lit)
-      let of = [0.0, 0.35, 0.55, 0.8, 0.9];
-      styles[4 * s + 1] = (at(rgba(Ink::glow()), of[k]), if k == 4 { pen.light.at(0.5) } else { 1.0 });
     } else {
+      // (at under half strength and unlit: some thousand wires at once are a bright patch of the screen)
       let of = [0.0, 0.15, 0.24, 0.34, 0.42];
       styles[4 * s + 1] = (at(rgba(Ink::glow()), of[k]), 1.0);
     }
@@ -2204,21 +2170,12 @@ const CIRCUIT_WORD: f32 = 336.0;
 /// The network as the main window's drawing has it (callout 10; `circuit` of ui/tools/mock_main.py), on
 /// the whole of its plate: beside its head the rule's line and what lights a gate; the gates' kinds at
 /// the label's size in the middle; the word now and next at the right in squares of nine; under them
-/// the planes, the gates and the wires between them, down to 16 over the plate's foot, the wires as
-/// bright as drawn. Its foot, in those 16, is the visual's own.
+/// the planes, the gates and the wires between them, down to 16 over the plate's foot. Its foot, in
+/// those 16, is the visual's own.
 pub fn network_drawn(pen: &mut Pen, rect: Rect, got: &Got) {
   let Some(d) = got.data.downcast_ref::<WordData>() else { return };
-  let since = pen.now - got.at;
   let (x, y, w, h) = (rect.min.x, rect.min.y, rect.width(), rect.height());
-  // (the bar at its left lit: egui has drawn it on the plate, its upper end the corner's slope)
-  let lit = pen.light.at(LIT);
-  let cut = crate::compose::kit::CUT;
-  pen.plain(Plain::Ground, |ink| ink.fill(x, y + cut, crate::compose::kit::BAR, h - cut, rgba(Ink::hot()), lit));
-  let Some(n) = d.net.clone() else {
-    let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
-    let b = Rect::from_min_max(egui::pos2(x + 22.0, y + 62.0), egui::pos2(x + w - 22.0, y + h - 16.0));
-    return no_network(pen, b, d, before, since);
-  };
+  let Some(n) = d.net.clone() else { return };
   let rule = n.rule.clone();
   let (cx, cy) = (x + CIRCUIT_LINE.x, y + CIRCUIT_LINE.y);
   pen.cap(&about(d, &rule), cx, cy, Ink::ink2());
@@ -2277,10 +2234,7 @@ pub fn network(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(d) = got.data.downcast_ref::<WordData>() else { return };
   let since = pen.now - got.at;
   let (x, y) = (b.min.x, b.min.y);
-  let Some(n) = d.net.as_deref() else {
-    let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
-    return no_network(pen, b, d, before, since);
-  };
+  let Some(n) = d.net.as_deref() else { return };
   let rule = d.net.as_ref().map_or_else(|| "the rule".to_string(), |n| n.rule.clone());
   let gates_lit = d.trace[n.n_in..].iter().filter(|&&v| v != 0).count();
   let changes = d.changes();

@@ -351,7 +351,9 @@ impl App {
       VisId::Quadtree | VisId::Computed | VisId::Epoch | VisId::LightCone | VisId::Machine => false,
       VisId::MemoEntry => d.downcast_ref::<super::vis_memo::NodeData>().is_some_and(|d| d.why.is_none() && !d.empty),
       VisId::MemoTable => d.downcast_ref::<super::vis_memo::TableData>().is_some_and(|d| d.why.is_none()),
-      VisId::Learning | VisId::Waves | VisId::Floor => d.downcast_ref::<super::vis_memo::StepData>().is_some_and(|d| d.why.is_none()),
+      VisId::Learning | VisId::Waves => d.downcast_ref::<super::vis_memo::StepData>().is_some_and(|d| d.why.is_none()),
+      // (its windows are what the step computed)
+      VisId::Floor => d.downcast_ref::<super::vis_memo::StepData>().is_some_and(|d| d.why.is_none() && d.totals()[3] > 0),
     }
   }
 

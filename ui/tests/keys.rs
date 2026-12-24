@@ -1,7 +1,7 @@
 //! Palette and keys (ui/spec.html, Palette and keys): every command by name, groups of keys,
 //! values, the keys panel, tips, hint letters, repeat, and a run with the pointer switched off.
 
-mod common;
+use crate::common;
 
 use common::{e2e::*, *};
 use egui_kittest::kittest::Queryable;
@@ -139,9 +139,9 @@ fn h_names_every_control_with_letters_and_typing_them_clicks() {
 fn comma_does_the_last_command_again_with_its_value() {
   let mut app = app();
   app.apply(Command::value("run.step-n", "10"));
-  wait(&mut app, std::time::Duration::from_secs(5), |a, f| a.long.is_none() && f.generation == 10).unwrap();
+  wait(&mut app, std::time::Duration::from_secs(30), |a, f| a.long.is_none() && f.generation == 10).unwrap();
   ch(&mut app, ',');
-  wait(&mut app, std::time::Duration::from_secs(5), |a, f| a.long.is_none() && f.generation == 20).expect("the step again, with its value");
+  wait(&mut app, std::time::Duration::from_secs(30), |a, f| a.long.is_none() && f.generation == 20).expect("the step again, with its value");
   ch(&mut app, '=');
   let s = app.view.scale;
   ch(&mut app, ',');

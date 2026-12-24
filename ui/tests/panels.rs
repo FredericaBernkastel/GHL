@@ -4,7 +4,7 @@
 //! and corners (`Size … by its …`, a splitter), pressed, moved and let go of with the pointer;
 //! where it then stands is read back from the same nodes.
 
-mod common;
+use crate::common;
 
 use common::{e2e::*, *};
 use egui::{pos2, vec2, Modifiers, Pos2, Rect, Role, Vec2};
@@ -12,11 +12,12 @@ use egui_kittest::{kittest::Queryable, Harness};
 use ghl_ui::{
   app::{
     pages::{Section, Value},
-    Command, Focus, SettingCmd,
+    Command, Focus, PanelCmd, SettingCmd,
   },
-  board::{Edges, PanelId, Shown},
+  board::{Edges, PanelId, Place, Shown},
   keys::Key,
   layout::{HEAD, STRIP},
+  vis::VisId,
 };
 
 type H = Harness<'static, World>;
@@ -456,4 +457,243 @@ fn a_panel_closed_by_its_key_while_in_hand_ends_the_gesture_and_opens_movable() 
   let r = pane(&h, PanelId::Drawer);
   drag(&mut h, &grip(PanelId::Drawer), vec2(50.0, 0.0), Modifiers::CTRL);
   assert_eq!(pane(&h, PanelId::Drawer), r.translate(vec2(50.0, 0.0)), "opened, it is moved as before");
+}
+
+/// The drawer's tab, as the screen reader is told it.
+const TAB: &str = "Grip: the drawer of patterns";
+fn tab(h: &H) -> Option<Rect> {
+  h.query_by_role_and_label(Role::Button, TAB).map(|n| n.rect())
+}
+
+/// The drawer's place on the board, set as no gesture has it: `at`, open or as `shown`.
+fn drawer_at(h: &mut H, at: Rect, shown: Shown) {
+  let app = &mut h.state_mut().app;
+  let size = app.size;
+  let p = app.settings.board.panel_mut(PanelId::Drawer);
+  (p.place, p.shown) = (Place::of(at, size), shown);
+  app.relayout();
+  app.chrome_dirty = true;
+  h.run_steps(3);
+}
+
+/// spec: file.drawer-drawn, frame.panels
+#[test]
+fn the_drawers_tab_puts_it_away_and_brings_it_back_as_its_key_and_its_menu_row_do() {
+  let (mut h, _rs) = harness(app_shipped(2560.0, 1440.0));
+  h.run_steps(2);
+  let d = pane(&h, PanelId::Drawer);
+  // where the main window's drawing has it: 14 by 56 on the drawer's right edge, 46 under its top, which is under its head
+  let out = Rect::from_min_size(pos2(288.0, 361.0), vec2(14.0, 56.0));
+  assert_eq!(tab(&h), Some(out));
+  assert_eq!((d.max.x, d.min.y + 46.0), (out.min.x, out.min.y), "on the drawer's edge");
+  // away, it stays as high, at the window's edge; what is beside the drawer stays in its place
+  let tiles = pane(&h, PanelId::Vis(VisId::Tiles));
+  let away = Rect::from_min_size(pos2(0.0, 361.0), vec2(14.0, 56.0));
+  type Way = fn(&mut H);
+  let ways: [(&str, Way); 3] = [
+    ("the tab", |h| click_at(h, tab(h).expect("there").center())),
+    ("its key", |h| apply(h, Command::Key(ghl_ui::keys::Press::new(Key::Char('1'), ghl_ui::keys::Mods::CTRL)))),
+    ("its menu's row", |h| {
+      click(h, "Window");
+      click_menu(h, "The drawer of patterns");
+    }),
+  ];
+  for (name, way) in ways {
+    way(&mut h);
+    h.run_steps(2);
+    assert!(!has_pane(&h, PanelId::Drawer), "{name} puts it away");
+    assert_eq!(tab(&h), Some(away), "{name}: the tab stays");
+    assert_eq!(pane(&h, PanelId::Vis(VisId::Tiles)), tiles, "{name}: Tiles stays where it is");
+    assert!(!has(&h, "Open the patterns"), "{name}: the tab is what opens it, and no lamp is another");
+    way(&mut h);
+    h.run_steps(2);
+    assert_eq!((pane(&h, PanelId::Drawer), tab(&h)), (d, Some(out)), "{name} brings it back where it was");
+  }
+}
+
+/// spec: file.drawer-drawn
+#[test]
+fn the_drawers_tab_is_on_the_edge_that_faces_the_middle_wherever_the_drawer_stands_and_gone_where_it_has_no_edge() {
+  let (mut h, _rs) = harness(app());
+  // moved to the right half: on its left edge; away, at the window's right
+  drawer_at(&mut h, Rect::from_min_size(pos2(1500.0, 300.0), vec2(288.0, 400.0)), Shown::Open);
+  assert_eq!(tab(&h), Some(Rect::from_min_size(pos2(1486.0, 346.0), vec2(14.0, 56.0))));
+  click_at(&mut h, pos2(1493.0, 374.0));
+  assert!(!has_pane(&h, PanelId::Drawer), "pressed there, away");
+  assert_eq!(tab(&h), Some(Rect::from_min_size(pos2(W - 14.0, 346.0), vec2(14.0, 56.0))));
+  click_at(&mut h, pos2(W - 7.0, 374.0));
+  assert_eq!(pane(&h, PanelId::Drawer).min, pos2(1500.0, 300.0), "and back");
+  // as wide as nearly the whole window: the tab stays in the window, over its edge
+  drawer_at(&mut h, Rect::from_min_max(pos2(0.0, 300.0), pos2(W - 4.0, 700.0)), Shown::Open);
+  assert_eq!(tab(&h).map(|t| t.max.x), Some(W), "whole in the window");
+  // minimized to its head, beside the head
+  drawer_at(&mut h, Rect::from_min_size(pos2(0.0, 300.0), vec2(288.0, 400.0)), Shown::Min);
+  let (head, t) = (pane(&h, PanelId::Drawer), tab(&h).expect("beside the head"));
+  assert!(t.min.x == head.max.x && t.min.y >= head.min.y && t.max.y <= head.max.y, "{t:?} beside {head:?}");
+  // at the window's foot, whole in it
+  drawer_at(&mut h, Rect::from_min_size(pos2(0.0, 1000.0), vec2(288.0, 140.0)), Shown::Open);
+  assert!(under().contains_rect(tab(&h).expect("there")), "{:?}", tab(&h));
+  // maximized, in a window of its own, or under a panel that covers the window: no edge of it to be on
+  let r = Rect::from_min_size(pos2(0.0, 300.0), vec2(288.0, 400.0));
+  for shown in [Shown::Max, Shown::Undocked] {
+    drawer_at(&mut h, r, shown);
+    assert_eq!(tab(&h), None, "{shown:?}");
+  }
+  drawer_at(&mut h, r, Shown::Open);
+  assert!(tab(&h).is_some(), "guard: back");
+  let strips = PanelId::Vis(VisId::Strips);
+  apply(&mut h, Command::Panel(PanelCmd::Open(strips)));
+  apply(&mut h, Command::Panel(PanelCmd::Button(strips, "max")));
+  h.run_steps(2);
+  assert_eq!(tab(&h), None, "under a visual that covers the board");
+  apply(&mut h, Command::Panel(PanelCmd::Button(strips, "close")));
+  h.run_steps(2);
+  // (under another panel maximized it is under it, as the drawer is: a click there is that panel's)
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Readout, "max")));
+  click_at(&mut h, pos2(295.0, 374.0));
+  assert_eq!((shown(&h, PanelId::Drawer), h.state().app.focus), (Shown::Open, Focus::Panel(PanelId::Readout)), "under the readout maximized");
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Readout, "max")));
+  apply(&mut h, Command::act("full.clean"));
+  assert_eq!(tab(&h), None, "in the clean view");
+}
+
+/// spec: file.drawer-drawn, frame.panel-overlap
+#[test]
+fn the_drawers_tab_lies_over_what_is_behind_the_drawer_and_under_what_is_in_front_of_it() {
+  let (mut h, _rs) = harness(app());
+  drawer_at(&mut h, Rect::from_min_size(pos2(0.0, 300.0), vec2(288.0, 400.0)), Shown::Open);
+  let at = tab(&h).expect("there").center();
+  // the readout over the tab and the drawer's edge, the drawer handled last
+  let app = &mut h.state_mut().app;
+  let size = app.size;
+  app.settings.board.panel_mut(PanelId::Readout).place = Place::of(Rect::from_min_size(pos2(200.0, 320.0), vec2(360.0, 120.0)), size);
+  app.relayout();
+  app.apply(Command::Panel(PanelCmd::Raise(PanelId::Drawer)));
+  h.run_steps(3);
+  assert!(pane(&h, PanelId::Readout).contains(at), "guard: the two are at one place");
+  click_at(&mut h, at);
+  assert_eq!(shown(&h, PanelId::Drawer), Shown::Closed, "over the readout, the tab takes the click");
+  // away it is behind every panel, as what a panel is put over is
+  let edge = tab(&h).expect("at the window's edge").center();
+  click_at(&mut h, edge);
+  assert_eq!(shown(&h, PanelId::Drawer), Shown::Open, "guard: back");
+  h.state_mut().app.apply(Command::Panel(PanelCmd::Raise(PanelId::Readout)));
+  h.run_steps(3);
+  click_at(&mut h, at);
+  assert_eq!((shown(&h, PanelId::Drawer), h.state().app.focus), (Shown::Open, Focus::Panel(PanelId::Readout)), "in front of the drawer, the readout takes it");
+}
+
+/// spec: file.drawer-drawn
+#[test]
+fn the_drawers_tab_is_lit_under_the_pointer_and_says_what_it_does() {
+  let (mut h, rs) = harness(app_shipped(2560.0, 1440.0));
+  let shot = |h: &mut H| {
+    h.run_steps(3);
+    prepare(h, &rs);
+    h.render().expect("a render")
+  };
+  let t = tab(&h).expect("there");
+  let still = shot(&mut h);
+  h.hover_at(t.center());
+  let over = shot(&mut h);
+  // its ground lighter and its icon in the ink
+  let sum = |img: &image::RgbaImage, r: Rect| (r.min.y as u32..r.max.y as u32).flat_map(|y| (r.min.x as u32..r.max.x as u32).map(move |x| (x, y))).map(|(x, y)| img.get_pixel(x, y).0[..3].iter().map(|&c| c as u64).sum::<u64>()).sum::<u64>();
+  let (ground, icon) = (Rect::from_min_size(t.min + vec2(2.0, 38.0), vec2(8.0, 6.0)), Rect::from_center_size(t.center(), vec2(12.0, 12.0)));
+  assert!(sum(&over, ground) > sum(&still, ground) + 48 * 10, "its ground is lit: {} against {}", sum(&over, ground), sum(&still, ground));
+  assert!(sum(&over, icon) > sum(&still, icon), "and its icon");
+  // held there a second, its words
+  h.run_steps(90);
+  let says = |h: &H, t: &str| h.query_by_label_contains(t).is_some();
+  assert!(says(&h, "Put the drawer of patterns away"), "what a click does, in its tip");
+  click_at(&mut h, t.center());
+  h.hover_at(tab(&h).expect("at the window's edge").center());
+  h.run_steps(90);
+  assert!(says(&h, "Bring the drawer of patterns back"), "and what it does while the drawer is away");
+}
+
+/// The chain on the seam of the drawer and Tiles.
+const CHAIN: &str = "Link Patterns and Tiles";
+fn chain(h: &H) -> Option<Rect> {
+  h.query_by_role_and_label(Role::Button, CHAIN).map(|n| n.rect())
+}
+
+/// spec: file.drawer-drawn, frame.panel-link
+#[test]
+fn the_drawer_and_tiles_are_shipped_linked_their_chain_lit_at_all_times_and_a_click_unlinks_them_for_good() {
+  let tiles = PanelId::Vis(VisId::Tiles);
+  let (mut h, rs) = harness(app_shipped(2560.0, 1440.0));
+  // the pointer away from both, for long
+  h.hover_at(pos2(1500.0, 700.0));
+  h.run_steps(60);
+  let c = Rect::from_min_size(pos2(135.0, 835.0), vec2(18.0, 18.0));
+  assert_eq!(chain(&h), Some(c), "where the main window's drawing has it, on the middle of their seam");
+  assert_eq!(c.center().y, pane(&h, PanelId::Drawer).max.y, "guard: the seam");
+  assert_eq!(pane(&h, PanelId::Drawer).max.y, pane(&h, tiles).min.y, "with no gap");
+  // lit: the warm colour, its icon on it in the ground's
+  prepare(&mut h, &rs);
+  let img = h.render().expect("a render");
+  let warm = |x: u32, y: u32| img.get_pixel(x, y).0[..3].iter().zip([0xDA, 0x8B, 0x64]).all(|(&v, w)| (v as i32 - w).abs() <= 2);
+  assert!([(136, 836), (151, 836), (136, 851), (151, 851)].iter().all(|&(x, y)| warm(x, y)), "lit at its corners");
+  let dark = (138..150).flat_map(|x| (838..850).map(move |y| (x, y))).filter(|&(x, y)| img.get_pixel(x, y).0[0] < 90).count();
+  assert!(dark >= 10, "its icon in the ground's colour: {dark} pixels");
+  // moved as one, by either
+  for (by, d) in [(PanelId::Drawer, vec2(320.0, 40.0)), (tiles, vec2(-40.0, -60.0))] {
+    let was = (pane(&h, PanelId::Drawer), pane(&h, tiles));
+    drag_at(&mut h, &grip(by), if by == tiles { vec2(0.8, 0.02) } else { vec2(0.5, 0.5) }, d, Modifiers::CTRL);
+    assert_eq!((pane(&h, PanelId::Drawer), pane(&h, tiles)), (was.0.translate(d), was.1.translate(d)), "moved by {}", by.name());
+  }
+  // the board kept and read back: linked, in their places, the chain lit
+  let again = |h: &H| {
+    let settings = ghl_ui::settings::Settings::from_json(&h.state().app.settings.to_json());
+    let (mut g, _rs) = harness(ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(2560.0, 1440.0), engines: ghl::Config::cpu(), settings, ..Default::default() }));
+    g.run_steps(3);
+    g
+  };
+  let g = again(&h);
+  assert_eq!((pane(&g, PanelId::Drawer), pane(&g, tiles), chain(&g)), (pane(&h, PanelId::Drawer), pane(&h, tiles), chain(&h)));
+  assert!(chain(&g).is_some(), "guard");
+  // a click unlinks them: each moves alone, and the chain is there only while the pointer is over either
+  let at = chain(&h).expect("lit").center();
+  click_at(&mut h, at);
+  assert!(!h.state().app.settings.board.linked(PanelId::Drawer, tiles));
+  h.hover_at(pos2(1500.0, 700.0));
+  h.run_steps(60);
+  assert_eq!(chain(&h), None, "unlinked, gone with the pointer");
+  h.hover_at(pane(&h, tiles).center());
+  h.run_steps(3);
+  assert!(chain(&h).is_some(), "with the pointer over either, there to link them again");
+  let was = pane(&h, tiles);
+  drag(&mut h, &grip(PanelId::Drawer), vec2(400.0, 0.0), Modifiers::CTRL);
+  assert_eq!(pane(&h, tiles), was, "the other stays");
+  // and they stay so the next time
+  let g = again(&h);
+  assert!(!g.state().app.settings.board.linked(PanelId::Drawer, tiles), "nobody links them again but the person");
+}
+
+/// spec: frame.panel-min
+#[test]
+fn the_drawer_minimized_shows_its_head_on_its_plate() {
+  let (mut h, rs) = harness(app());
+  let shot = |h: &mut H| {
+    h.hover_at(pos2(1500.0, 700.0));
+    h.run_steps(60);
+    prepare(h, &rs);
+    h.render().expect("a render")
+  };
+  let r = pane(&h, PanelId::Drawer);
+  let open = shot(&mut h);
+  h.state_mut().app.apply(Command::Panel(PanelCmd::Button(PanelId::Drawer, "min")));
+  let min = shot(&mut h);
+  assert_eq!(pane(&h, PanelId::Drawer).height(), HEAD, "guard: minimized");
+  // the icon and the name, pixel for pixel as on the drawer open (short of the plate's edges, whose halo is another's)
+  let (x0, y0) = (r.min.x as u32 + 20, r.min.y as u32 + 16);
+  let mut lit = 0;
+  for y in y0..y0 + 26 {
+    for x in x0..x0 + 160 {
+      let (a, b) = (open.get_pixel(x, y).0, min.get_pixel(x, y).0);
+      lit += (a[1] > 150) as usize;
+      assert!(a.iter().zip(b).all(|(&p, q)| (p as i32 - q as i32).abs() <= 3), "the head at {x}, {y}: {a:?} open, {b:?} minimized");
+    }
+  }
+  assert!(lit > 200, "guard: there is a name: {lit} bright pixels");
 }

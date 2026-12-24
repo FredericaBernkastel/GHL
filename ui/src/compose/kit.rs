@@ -23,27 +23,47 @@ pub fn float_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar_right: 
   plate(p, r, cut_tl, cut_br, if bar_right { Bar::Right } else { Bar::None });
 }
 
+/// The plate of a window that stands apart from the main window's chrome (`gpu::apart`): a float plate
+/// with two corners cut, and no halo behind it.
+pub fn window_plate(p: &Painter, r: Rect, bar: Bar) {
+  cut_plate(p, r, true, true, bar, true);
+}
+
 /// The bar at a plate's edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
   None,
   /// of the second chrome, down its right edge (`.k-bar-r`)
   Right,
+  /// the same down its left (`.k-bar-l`)
+  Left,
   /// of the warm colour, down its left (`.k-bar-l.k-bar-hot`): the instrument in use
   LeftHot,
 }
 
 /// [`float_plate`] with the bar asked for.
 pub fn plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar: Bar) {
+  cut_plate(p, r, cut_tl, cut_br, bar, false);
+}
+
+fn cut_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar: Bar, apart: bool) {
   let (tl, br) = (if cut_tl { CUT } else { 0.0 }, if cut_br { CUT } else { 0.0 });
-  let poly =
-    vec![pos2(r.min.x + tl, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, r.max.y - br), pos2(r.max.x - br, r.max.y), pos2(r.min.x, r.max.y), pos2(r.min.x, r.min.y + tl)];
-  p.add(egui_wgpu::Callback::new_paint_callback(r, super::gpu::BackdropCallback { poly: poly.clone(), alpha: p.opacity() }));
+  // (a corner not cut is one point: of two on one another egui sets each in by another way, and a line of the ground
+  // shows across the plate between them)
+  let mut poly = vec![pos2(r.min.x + tl, r.min.y), pos2(r.max.x, r.min.y), pos2(r.max.x, r.max.y - br)];
+  if cut_br {
+    poly.push(pos2(r.max.x - br, r.max.y));
+  }
+  poly.push(pos2(r.min.x, r.max.y));
+  if cut_tl {
+    poly.push(pos2(r.min.x, r.min.y + tl));
+  }
+  p.add(egui_wgpu::Callback::new_paint_callback(r, super::gpu::BackdropCallback { poly: poly.clone(), alpha: p.opacity(), apart }));
   p.add(Shape::convex_polygon(poly, plate_fill(), Stroke::NONE));
-  if bar == Bar::LeftHot {
+  if matches!(bar, Bar::Left | Bar::LeftHot) {
     // the bar follows the cut: its upper end is the corner's slope
     let x1 = r.min.x + BAR;
-    p.add(Shape::convex_polygon(vec![pos2(r.min.x, r.min.y + tl), pos2(x1, r.min.y + (tl - BAR).max(0.0)), pos2(x1, r.max.y), pos2(r.min.x, r.max.y)], Ink::hot(), Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![pos2(r.min.x, r.min.y + tl), pos2(x1, r.min.y + (tl - BAR).max(0.0)), pos2(x1, r.max.y), pos2(r.min.x, r.max.y)], if bar == Bar::Left { Ink::chrome2() } else { Ink::hot() }, Stroke::NONE));
   }
   if bar == Bar::Right {
     // the bar follows the cut: its lower end is the corner's slope

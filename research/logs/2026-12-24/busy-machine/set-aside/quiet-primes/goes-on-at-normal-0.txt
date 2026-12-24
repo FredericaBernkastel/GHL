@@ -1,0 +1,60 @@
+called at 1798097918.804 beside 0 busy threads, {'PACE_GOES_ON': 'normal'}, class above normal: False
+primes.mc (2560x1440 px, 1 pixel a cell)	frames 8862	fps 432.2	median 2.007 ms	p99 4.330 ms	worst 15.910 ms	over 3 ms 3.09 %	generations/s 8.407e6	holder host recursion	frame thread's work median 0.723 ms, p99 1.290 ms	over 20 ms 0	longest still 518.336 ms	stills over 20 ms 99	reclaims 0	holder switches 32	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 12.0 %	fps while drawing 491.4	generations/s over the run 4.3132e6	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 143, with a cause 143 (33 the display's wait, 5 the interface's drawing, 105 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: pace	aside 250ms	frames Err(NotPresent)	cap Err(NotPresent)	flight Err(NotPresent)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: slow	at 0.315	lock 0	up to the choice 0	uploads and marks 1	passes 0	the surface's texture 232	draw 1	submit 2	after it 0	present 0	poll 0 (ms)
+ghl-ui: bench-start	1798097920.064401	0	primes.mc	WireWorld	2560x1440	1 pixel a cell	568x903
+ghl-ui: bench-milestone	0	0.0178
+ghl-ui: bench-milestone	1	0.0178
+ghl-ui: bench-milestone	2	0.0178
+ghl-ui: bench-milestone	3	0.0403
+ghl-ui: bench-milestone	4	0.0403
+ghl-ui: bench-milestone	5	0.0403
+ghl-ui: bench-milestone	6	0.0403
+ghl-ui: bench-milestone	7	0.0403
+ghl-ui: bench-milestone	8	0.0454
+ghl-ui: bench-milestone	9	0.0454
+ghl-ui: bench-milestone	10	0.0609
+ghl-ui: bench-milestone	11	0.0685
+ghl-ui: bench-milestone	12	0.0685
+ghl-ui: bench-milestone	13	0.0685
+ghl-ui: bench-milestone	14	0.0845
+ghl-ui: bench-milestone	15	0.1294
+ghl-ui: bench-milestone	16	0.1948
+ghl-ui: bench-milestone	17	0.3091
+ghl-ui: bench-milestone	18	0.5424
+ghl-ui: bench-milestone	19	0.8152
+ghl-ui: bench-milestone	20	0.9420
+ghl-ui: bench-second	1.0021	1251520	470	5.922	179.176	host recursion	1 pixel a cell	-	39.5
+ghl-ui: bench-milestone	21	1.3002
+ghl-ui: bench-milestone	22	1.7781
+ghl-ui: bench-second	2.0001	4700352	498	3.855	146.156	host recursion	1 pixel a cell	catching up on new content · 0.1 s	0.0
+ghl-ui: bench-milestone	23	2.7169
+ghl-ui: bench-second	3.0001	8582368	396	4.631	257.464	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	205.8
+ghl-ui: bench-second	4.0001	14989504	498	4.572	49.902	host recursion	1 pixel a cell	-	0.0
+ghl-ui: bench-milestone	24	4.2442
+ghl-ui: bench-second	5.0006	19929280	467	3.266	220.495	host recursion	1 pixel a cell	-	67.4
+ghl-ui: bench-second	6.0013	22203168	390	4.894	265.482	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	211.2
+ghl-ui: bench-second	7.0003	30456000	426	5.339	231.467	host recursion	1 pixel a cell	catching up on new content · 0.1 s	145.2
+ghl-ui: bench-second	8.0009	30990656	433	5.343	256.076	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	98.9
+ghl-ui: bench-milestone	25	8.4923
+ghl-ui: bench-second	9.0006	41007296	493	5.047	60.180	host recursion	1 pixel a cell	-	0.0
+ghl-ui: bench-second	10.0220	43628736	424	5.505	254.595	host recursion	1 pixel a cell	catching up on new content · 0.1 s	159.7
+ghl-ui: bench-second	11.0198	47823040	413	5.040	269.829	host recursion	1 pixel a cell	catching up on new content · 0.2 s	151.0
+ghl-ui: bench-second	12.0028	48408928	474	4.936	265.587	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	4.7
+ghl-ui: bench-second	13.0004	60405952	492	4.418	106.009	host recursion	1 pixel a cell	catching up on new content · 0.0 s	0.0
+ghl-ui: bench-second	14.0005	63632992	373	5.182	281.253	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	227.2
+ghl-ui: bench-milestone	26	14.6523
+ghl-ui: bench-second	15.0007	67789856	427	5.126	266.897	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	109.9
+ghl-ui: bench-second	16.0014	68386160	478	4.999	8.663	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	17.0005	71659136	453	4.844	221.470	host recursion	1 pixel a cell	catching up on new content · 0.0 s	69.3
+ghl-ui: bench-second	18.0157	77950592	370	5.351	267.440	host recursion	1 pixel a cell	catching up on new content · 0.1 s	275.2
+ghl-ui: bench-second	19.0005	84242048	361	4.031	358.572	host recursion	1 pixel a cell	catching up on new content · 0.1 s	266.3
+ghl-ui: bench-second	20.0030	88436352	289	4.061	382.433	host recursion	1 pixel a cell	catching up on new content · 0.3 s	438.3
+ghl-ui: bench-end	20.0030	88436352	time
+sections (median/p99/longest ms): lock 0.077/0.229/4.816 upload 0.060/0.306/1.370 compute 0.015/0.029/0.215 draw 0.088/0.301/1.309 submit 0.442/0.814/2.355 after 0.004/0.038/0.393 poll 0.002/0.140/0.678 lock's wait 0.000/0.000/0.295 texture's wait 1.133/3.232/231.827; egui's builds (median/p99/longest ms, count, total ms) 6.459/7.053/511.349 7 548.3; on the GPU (median/p99/mean ms): gather 0.027/0.030/0.028 light 0.064/0.180/0.082 egui 0.081/0.082/0.079 last 0.056/0.057/0.056 halo 0.065/0.066/0.064 backdrop 0.021/0.022/0.021 frame 0.269/0.578/0.333
+the longest gap, 15.910 ms, 0.016 s into the measured stretch: before its work 4.189, lock 0.061 (its wait 0.000), upload 0.538, compute 0.019, draw 0.240, texture's wait 9.964, submit 0.707, after 0.006, poll 0.002, the rest 0.185
+ghl-ui: the window lost the focus

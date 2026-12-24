@@ -4,14 +4,19 @@
 
 pub mod chrome;
 pub mod circuit;
+pub mod cover;
 pub mod dial;
 pub mod gate;
 pub mod gpu;
 pub mod halo;
 pub mod icons;
+pub mod join;
 pub mod kit;
+pub mod lattice;
+pub mod line;
 pub mod overlay;
 pub mod post;
 pub mod reticle;
+pub mod textures;
 pub mod theme;
 pub mod vis;

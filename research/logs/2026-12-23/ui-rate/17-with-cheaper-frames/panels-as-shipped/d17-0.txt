@@ -1,0 +1,31 @@
+perf/ui-1217.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/f19/d17-0.tsv --one --zoom-plan 0:0 C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --one --zoom-plan 0:0
+32x32 movie.mc (2560x1440 px, 1 pixel a cell)	frames 4727	fps 472.7	median 2.000 ms	p99 4.213 ms	worst 5.273 ms	over 3 ms 5.54 %	generations/s 8.722e4	holder shared-tile kernel	frame thread's work median 1.476 ms, p99 2.397 ms	over 20 ms 0	longest still 8.200 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 4.0 s	warm-up's longest gap 182.052 ms	warm-up's longest still 185.263 ms	idle 0.0 %	fps while drawing 472.7	overlays (session/draw ms) none	panels Readout, Patterns, Frames, Engines, Under the cursor, Overlays, Network, Strips, Selection, Tiles	visuals (session/aside/draw ms, data) visrule.word step 2 0.051/-/0.220 at 55 Hz, viseng.strips step 1 -/-/0.005 at -, viseng.selection step 1 -/-/0.004 at -, viseng.work step 1 -/-/0.004 at -	late frames 148, with a cause 148 (91 the engine's own steps, 14 the display's wait, 43 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: the surface took its configuration at try 3 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ABSEC	0	480	92448	shared-tile kernel
+ghl-ui: second	0	scale 1 pixel a cell	frames 480	generations/s 9.245e4	holder shared-tile kernel	background ◟ racing host recursion · 2 s
+ABSEC	1	476	104112	shared-tile kernel
+ghl-ui: second	1	scale 1 pixel a cell	frames 476	generations/s 1.041e5	holder shared-tile kernel	background ◟ racing host recursion · 0 s
+ABSEC	2	483	89152	shared-tile kernel
+ghl-ui: second	2	scale 1 pixel a cell	frames 483	generations/s 8.915e4	holder shared-tile kernel	background ◟ racing host recursion · 1 s
+ABSEC	3	473	89440	shared-tile kernel
+ghl-ui: second	3	scale 1 pixel a cell	frames 473	generations/s 8.944e4	holder shared-tile kernel	background ◟ racing host recursion · 2 s
+ABSEC	4	470	90896	shared-tile kernel
+ghl-ui: second	4	scale 1 pixel a cell	frames 470	generations/s 9.090e4	holder shared-tile kernel	background ◟ racing host recursion · 3 s
+ABSEC	5	479	100096	shared-tile kernel
+ghl-ui: second	5	scale 1 pixel a cell	frames 479	generations/s 1.001e5	holder shared-tile kernel	background ◟ racing host recursion · 4 s
+ABSEC	6	465	94880	shared-tile kernel
+ghl-ui: second	6	scale 1 pixel a cell	frames 465	generations/s 9.488e4	holder shared-tile kernel	background ◟ racing host recursion · 5 s
+ABSEC	7	474	101200	shared-tile kernel
+ghl-ui: second	7	scale 1 pixel a cell	frames 474	generations/s 1.012e5	holder shared-tile kernel	background ◟ racing host recursion · 6 s
+ABSEC	8	469	90880	shared-tile kernel
+ghl-ui: second	8	scale 1 pixel a cell	frames 469	generations/s 9.088e4	holder shared-tile kernel	background ◟ racing host recursion · 7 s
+ABSEC	9	458	86000	shared-tile kernel
+ghl-ui: second	9	scale 1 pixel a cell	frames 458	generations/s 8.600e4	holder shared-tile kernel	background ◟ racing host recursion · 8 s
+sections (median/p99/longest ms): lock 0.354/0.807/1.347 upload 0.395/0.947/1.592 compute 0.017/0.045/0.247 draw 0.110/0.309/0.705 submit 0.525/1.063/1.628 after 0.003/0.044/0.409 poll 0.002/0.301/0.642 lock's wait 0.000/0.000/0.001 texture's wait 0.064/2.512/3.359; on the GPU (median/p99 ms): gather 0.052/0.167 light 0.195/0.372 egui 0.118/0.294 last 0.055/0.060
+the longest gap, 5.273 ms, 0.832 s into the measured stretch: before its work 0.015, lock 0.243 (its wait 0.000), upload 1.592, compute 0.017, draw 0.164, texture's wait 1.009, submit 1.138, after 0.005, poll 0.103, the rest 0.986
+ghl-ui: the window lost the focus

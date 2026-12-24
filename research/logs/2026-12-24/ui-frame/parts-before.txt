@@ -1,0 +1,62 @@
+now: target/debug/deps/alone-a01ac4df452b4e44.exe
+head: join/ui/target/debug/deps/frame_parts-0ee30b48db680576.exe
+=== now 1
+open: ["Readout", "Dial", "Patterns", "Frames", "Engines", "Under the cursor", "Overlays", "Network", "Strips", "Selection", "Tiles"]; GpuSharedTile holds the state
+egui's primitives: 212, of them 40 the program's own; 18 slots
+1.838 ms a frame, the mean
+passes: cells, backdrop             0.0188   0.0252   0.0757   0.0220
+passes: halo                        0.0150   0.2552   0.4518   0.0932
+passes: the window's                0.0976   0.1304   0.2768   0.1037
+submit: handed over                 0.0931   0.1681   0.3734   0.1173
+submit: the commands finished       0.4375   0.7416   1.2322   0.5263
+under the lock: the numbers         0.0565   0.0711   0.1636   0.0621
+under the lock: the tick            0.0966   0.3020   0.5967   0.2027
+under the lock: the visuals         0.0190   0.0222   0.0629   0.0209
+upload: cells, numbers, lamps       0.1628   0.3588   1.0541   0.2382
+upload: overlays, rulers            0.3143   0.4240   0.7277   0.3495
+upload: visuals                     0.0128   0.3405   0.6343   0.1023
+=== head 1
+open: ["Readout", "Dial", "Patterns", "Frames", "Engines", "Under the cursor", "Overlays", "Network", "Strips", "Selection", "Tiles"]; GpuSharedTile holds the state
+egui's primitives: 198, of them 39 the program's own; 17 slots
+1.589 ms a frame, the mean
+passes: cells, backdrop             0.0174   0.0250   0.0960   0.0228
+passes: halo                        0.0086   0.1205   0.4332   0.0568
+passes: the window's                0.0911   0.1356   0.3425   0.1112
+submit: handed over                 0.1071   0.1974   0.8740   0.1506
+submit: the commands finished       0.4177   0.7188   1.7893   0.5100
+under the lock: the numbers         0.0578   0.0779   0.1898   0.0675
+under the lock: the tick            0.0768   0.2901   0.9606   0.1485
+under the lock: the visuals         0.0157   0.0189   0.0817   0.0182
+upload: cells, numbers, lamps       0.1583   0.6993   1.4143   0.2932
+upload: overlays, rulers            0.0468   0.0973   0.4807   0.0833
+upload: visuals                     0.0106   0.3435   0.9597   0.1273
+=== now 2
+open: ["Readout", "Dial", "Patterns", "Frames", "Engines", "Under the cursor", "Overlays", "Network", "Strips", "Selection", "Tiles"]; GpuSharedTile holds the state
+egui's primitives: 209, of them 40 the program's own; 18 slots
+1.656 ms a frame, the mean
+passes: cells, backdrop             0.0172   0.0233   0.0627   0.0193
+passes: halo                        0.0137   0.2393   0.3588   0.0807
+passes: the window's                0.0906   0.1274   0.2186   0.0959
+submit: handed over                 0.0935   0.1603   0.3067   0.1159
+submit: the commands finished       0.4163   0.6737   0.9127   0.4740
+under the lock: the numbers         0.0549   0.0694   0.1282   0.0595
+under the lock: the tick            0.0957   0.2545   0.4650   0.1411
+under the lock: the visuals         0.0185   0.0218   0.0589   0.0199
+upload: cells, numbers, lamps       0.1592   0.2853   0.9423   0.2237
+upload: overlays, rulers            0.3118   0.3847   0.5237   0.3341
+upload: visuals                     0.0114   0.3078   0.5885   0.0915
+=== head 2
+open: ["Readout", "Dial", "Patterns", "Frames", "Engines", "Under the cursor", "Overlays", "Network", "Strips", "Selection", "Tiles"]; GpuSharedTile holds the state
+egui's primitives: 198, of them 39 the program's own; 17 slots
+1.211 ms a frame, the mean
+passes: cells, backdrop             0.0148   0.0208   0.0510   0.0168
+passes: halo                        0.0071   0.1006   0.1969   0.0367
+passes: the window's                0.0853   0.1115   0.1994   0.0907
+submit: handed over                 0.1050   0.1781   0.3873   0.1231
+submit: the commands finished       0.3527   0.5789   0.8405   0.4140
+under the lock: the numbers         0.0539   0.0651   0.1391   0.0592
+under the lock: the tick            0.0681   0.2233   0.4057   0.1130
+under the lock: the visuals         0.0150   0.0171   0.0602   0.0170
+upload: cells, numbers, lamps       0.1416   0.2841   0.9185   0.2095
+upload: overlays, rulers            0.0440   0.0845   0.1507   0.0556
+upload: visuals                     0.0091   0.2666   0.5563   0.0756

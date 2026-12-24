@@ -249,13 +249,15 @@ switch!(SEL_EDGES, "edges", Shows, "The tiles' edges", "The lines between the ti
 switch!(SEL_WHERE, "where", Shows, "Where it lies", "The universe about it, small, with the rectangle framed.", 1);
 switch!(GRID_CELLS, "grid", Shows, "The cells of the grid", "The line of how many the events' grid holds.", 1);
 choice!(Y_CELLS, "y", Scales, "Cells", "The axis up.", LOG_LINEAR, 0);
+/// The least of [`SPEED`].
+pub const SPEED_LEAST: i32 = 1;
 /// The generations a second Lanes plays a dispatch at.
 pub static SPEED: Decl = Decl {
   key: "speed",
   group: Group::Rate,
   name: "Generations a second",
   about: "How fast the dispatch it read is played; the next is read once it has played.",
-  kind: Kind::Number { min: 1, max: 30, unit: "a second" },
+  kind: Kind::Number { min: SPEED_LEAST, max: 30, unit: "a second" },
   shipped: 6,
 };
 switch!(TINT, "tint", Colours, "The lanes that ran, tinted", "Over the cells, in the GPU's colour.", 1);

@@ -1,0 +1,45 @@
+PACE_ASIDE_MS=250 perf/ui-pace.exe perf/pat/squares.rle --bench 10 --size 2560x1440 --one --log perf/g8squares/squares-on-0.tsv
+squares.rle (2560x1440 px, 1 pixel a cell)	frames 5008	fps 476.9	median 2.083 ms	p99 4.559 ms	worst 32.568 ms	over 3 ms 5.17 %	generations/s 3.132e5	holder shared-tile kernel	frame thread's work median 0.686 ms, p99 1.359 ms	over 20 ms 2	longest still 518.394 ms	stills over 20 ms 3	reclaims 0	holder switches 1	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 0.1 %	fps while drawing 477.3	generations/s over the run 2.9009e5	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 130, with a cause 130 (25 the display's wait, 6 the interface's drawing, 1 a conversion between engines, 98 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: pace	aside 250ms	frames Err(NotPresent)	cap Err(NotPresent)	flight Err(NotPresent)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: slow	at 0.454	lock 0	up to the choice 0	uploads and marks 2	passes 0	the surface's texture 186	draw 1	submit 1	after it 0	present 0	poll 0 (ms)
+ghl-ui: bench-start	1798094333.584496	0	squares.rle	Hutton32	2560x1440	1 pixel a cell	650x423
+ghl-ui: bench-milestone	0	0.0176
+ghl-ui: bench-milestone	1	0.0176
+ghl-ui: bench-milestone	2	0.0176
+ghl-ui: bench-milestone	3	0.0176
+ghl-ui: bench-milestone	4	0.0176
+ghl-ui: bench-milestone	5	0.0176
+ghl-ui: bench-milestone	6	0.0176
+ghl-ui: bench-milestone	7	0.0176
+ghl-ui: bench-milestone	8	0.0176
+ghl-ui: bench-milestone	9	0.0176
+ghl-ui: bench-milestone	10	0.0176
+ghl-ui: bench-milestone	11	0.0232
+ghl-ui: bench-milestone	12	0.0362
+ghl-ui: bench-milestone	13	0.0606
+ghl-ui: bench-milestone	14	0.1009
+ghl-ui: bench-milestone	15	0.1604
+ghl-ui: bench-milestone	16	0.2754
+ghl-ui: bench-milestone	17	0.4882
+ghl-ui: bench-milestone	18	0.9105
+ghl-ui: bench-second	1.0007	288930	478	5.134	17.566	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	9.9
+ghl-ui: bench-milestone	19	1.8128
+ghl-ui: bench-second	2.0007	580834	467	32.568	34.375	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	3.0002	887234	485	5.187	8.030	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	20	3.5388
+ghl-ui: bench-second	4.0003	1187010	466	26.734	28.617	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	5.0009	1497970	473	5.034	7.509	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	6.0003	1803538	483	5.361	7.309	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	21	6.9422
+ghl-ui: bench-second	7.0005	2113938	478	5.335	8.182	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	8.0011	2422882	473	5.106	7.058	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	9.0005	2733538	487	4.509	6.734	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	10.0010	3046482	478	5.338	7.232	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-end	10.0010	3046482	time
+sections (median/p99/longest ms): lock 0.076/0.243/31.769 upload 0.067/0.337/1.524 compute 0.013/0.039/0.219 draw 0.101/0.303/1.273 submit 0.369/0.802/1.625 after 0.004/0.044/0.238 poll 0.002/0.176/0.736 lock's wait 0.000/0.000/0.043 texture's wait 1.170/3.404/185.649; egui's builds (median/p99/longest ms, count, total ms) 6.836/7.447/493.337 6 526.2; on the GPU (median/p99/mean ms): gather 0.031/0.032/0.031 light 0.066/0.246/0.087 egui 0.081/0.084/0.079 last 0.056/0.069/0.056 halo 0.065/0.242/0.072 backdrop 0.021/0.022/0.022 frame 0.273/0.686/0.344
+the longest gap, 32.568 ms, 2.314 s into the measured stretch: before its work 0.016, lock 31.769 (its wait 0.000), upload 0.058, compute 0.018, draw 0.103, texture's wait 0.057, submit 0.360, after 0.003, poll 0.002, the rest 0.182
+ghl-ui: the window lost the focus

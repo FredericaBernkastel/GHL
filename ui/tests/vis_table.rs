@@ -1,9 +1,7 @@
 //! The rule's table, a row a transition, and the rows the cells take (ui/spec.html, Visuals: the rule
 //! as a circuit; `visrule.transitions`).
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::time::Duration;
 
@@ -385,11 +383,16 @@ fn a_rule_without_a_table_says_how_it_is_given() {
     let a = &mut h.state_mut().app;
     place(a, T, 100.0, 80.0, size);
     a.tick(a.now + 0.01);
-    let words = written(&mut h, T, vis::draw).replace(" | ", " ");
-    assert!(words.contains("is given by the counts of live neighbours") && words.contains("no table of transitions"), "{size:?}: {words}");
+    let life = h.state().app.doc.rule.clone();
+    assert_eq!(h.state().app.empty_of(T).map(|e| e.why), Some(ghl_ui::nodata::NoData::no_transitions(&life)), "{size:?}");
     let d = drawn(&h.state().app, T).unwrap();
     assert_eq!(faults::faults(&mut h, &d, &format!("{size:?}")), Vec::<String>::new());
   }
+  // in these words, each kind of rule in its own
+  let said = |r: &ghl::Rule| ghl_ui::nodata::NoData::no_transitions(r).line();
+  assert_eq!(said(&h.state().app.doc.rule), "No transition table. B3/S23 is given by its birth and survival counts");
+  let tree = app_with(common::golly("Turmites/Highway2074575.rle")).doc.rule.clone();
+  assert_eq!(said(&tree), "No transition table. AbsoluteTurmite_1N10S11S30N21W01N11S20E1 is given as a decision tree");
 }
 
 /// spec: visrule.transitions

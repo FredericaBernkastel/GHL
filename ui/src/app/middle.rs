@@ -91,6 +91,18 @@ impl App {
     self.layout.corner.is_some_and(|c| c.cells.contains(at))
   }
 
+  /// The middle of what is seen of the universe, in the viewport's device pixels: of the largest region no
+  /// panel covers, or of the corner it is in. The reticle rests there while no cell cursor is placed, and
+  /// a cell cursor put with the pointer elsewhere comes there.
+  pub(super) fn middle_px(&self) -> (f64, f64) {
+    if self.layout.corner.is_some() {
+      let (w, h) = self.viewport_px();
+      return (w / 2.0, h / 2.0);
+    }
+    let (x, y, w, h) = self.free_px();
+    (x + w / 2.0, y + h / 2.0)
+  }
+
   /// The pointer's place in the viewport, where it is over it: a zoom and the cell cursor are about
   /// it. In the corner's visual it is over no cell.
   pub(super) fn pointer_px(&self) -> Option<(f64, f64)> {
@@ -102,7 +114,7 @@ impl App {
 
   /// The region of the window no panel covers, in device pixels: its left, its top, its width and
   /// its height.
-  fn free_px(&self) -> (f64, f64, f64, f64) {
+  pub(super) fn free_px(&self) -> (f64, f64, f64, f64) {
     let (f, s) = (self.layout.free, self.scale as f64);
     (f.min.x as f64 * s, f.min.y as f64 * s, f.width() as f64 * s, f.height() as f64 * s)
   }
@@ -247,10 +259,13 @@ impl App {
     if (self.view, self.universe_box()) != before {
       self.send_view();
     }
-    // the focus is on what is seen: from a panel a visual covers now it goes to that visual
-    if let (Focus::Panel(p), Some(c)) = (self.focus, self.layout.cover()) {
-      if self.layout.is_covered(p) {
-        self.focus = Focus::Panel(c);
+    // the focus is on what is seen: from a panel a visual covers now it goes to that visual, and from one
+    // the layout has closed (over a small window, or giving way to another) to the universe
+    if let Focus::Panel(p) = self.focus {
+      match self.layout.cover() {
+        Some(c) if self.layout.is_covered(p) => self.focus = Focus::Panel(c),
+        _ if self.layout.panel(p).is_none_or(|b| b.shown == Shown::Closed) => self.focus = Focus::Universe,
+        _ => {}
       }
     }
     // a panel opened, moved or sized under a pointer that stays still is under it all the same

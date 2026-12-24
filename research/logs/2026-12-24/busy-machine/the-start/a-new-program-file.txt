@@ -1,0 +1,98 @@
+== a name the driver has not seen, beside four busy threads
+run 0: play begins 10.0 s after the call; []
+    ready and not run for 15.4 s from  0.5 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for 15.4 s from  0.5 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.7 s from  9.6 s on: ui-fresh-a.exe 23296/24388, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  5.5 s from  1.5 s on: svchost.exe 2076/2132, priority 7 (base 7) 
+    ready and not run for  5.0 s from  4.3 s on: ui-fresh-a.exe 23296/15852, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.0 s from  4.3 s on: ui-fresh-a.exe 23296/23068, priority 3 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.0 s from  4.3 s on: ui-fresh-a.exe 23296/22136, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.0 s from  4.3 s on: ui-fresh-a.exe 23296/7044, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.7 s from  1.1 s on: System 4/22892, priority 7 (base 7) 
+    ready and not run for  4.6 s from  4.7 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.2 s from 11.7 s on: ui-fresh-a.exe 23296/10604, priority 7 (base 7) "ghl-race" starts in ui-fresh-a.exe
+    ready and not run for  3.8 s from 12.1 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  2.1 s from  1.1 s on: ui-fresh-a.exe 23296/25348, priority 7 (base 7)  starts in nvoglv64.dll
+    ready and not run for  1.9 s from 14.0 s on: lsass.exe 924/11900, priority 7 (base 7) 
+run 1: play begins 2.9 s after the call; []
+    ready and not run for 10.8 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for 10.8 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.7 s from  4.9 s on: ui-fresh-a.exe 24304/2456, priority 7 (base 7) "ghl-race" starts in ui-fresh-a.exe
+    ready and not run for  5.1 s from  1.9 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  4.7 s from  1.3 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.7 s from  0.0 s on: System 4/22892, priority 7 (base 7) 
+    ready and not run for  4.5 s from  2.5 s on: ui-fresh-a.exe 24304/15104, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  2.5 s on: ui-fresh-a.exe 24304/23884, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  2.5 s on: ui-fresh-a.exe 24304/2256, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  2.5 s on: ui-fresh-a.exe 24304/23268, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.5 s from  2.5 s on: ui-fresh-a.exe 24304/19408, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  2.5 s from  8.3 s on: svchost.exe 2076/2132, priority 7 (base 7) 
+run 2: play begins 1.5 s after the call; []
+    ready and not run for  9.3 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  9.3 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.5 s from  0.2 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  5.5 s from  3.9 s on: ui-fresh-a.exe 25820/19008, priority 7 (base 7) "ghl-free" starts in ui-fresh-a.exe
+    ready and not run for  4.9 s from  0.8 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.7 s from  1.1 s on: svchost.exe 2076/2132, priority 7 (base 7) 
+    ready and not run for  4.7 s from  1.1 s on: ui-fresh-a.exe 25820/10116, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.7 s from  1.1 s on: ui-fresh-a.exe 25820/24656, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.7 s from  1.1 s on: ui-fresh-a.exe 25820/14352, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.7 s from  1.1 s on: ui-fresh-a.exe 25820/23932, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.6 s from  3.4 s on: ui-fresh-a.exe 25820/24332, priority 7 (base 7) "ghl-race" starts in ui-fresh-a.exe
+    ready and not run for  4.6 s from  4.7 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  4.5 s from  0.0 s on: System 4/22892, priority 7 (base 7) 
+    ready and not run for  4.5 s from  0.0 s on: System 4/15748, priority 7 (base 7) 
+== once with nothing else running, nine seconds
+ended 0
+== beside four busy threads again
+run 0: play begins 1.3 s after the call; []
+    ready and not run for  5.7 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  5.7 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.5 s from  0.2 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  5.1 s from  0.6 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  4.9 s from  0.8 s on: svchost.exe 2076/2132, priority 7 (base 7) 
+    ready and not run for  4.9 s from  0.8 s on: ui-fresh-a.exe 21216/18756, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-fresh-a.exe 21216/25464, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-fresh-a.exe 21216/10456, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-fresh-a.exe 21216/15472, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  0.8 s on: ui-fresh-a.exe 21216/22460, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.4 s from  0.0 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+run 1: play begins 1.4 s after the call; []
+    ready and not run for  8.2 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  8.2 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.3 s from  0.6 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 19444/13232, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 19444/25128, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 19444/11884, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 19444/23352, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  1.1 s on: ui-fresh-a.exe 19444/24020, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.8 s from  3.4 s on: ui-fresh-a.exe 19444/18404, priority 7 (base 7) "ghl-race" starts in ui-fresh-a.exe
+    ready and not run for  4.5 s from  0.2 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.4 s from  2.6 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+run 2: play begins 1.3 s after the call; []
+    ready and not run for  6.0 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  6.0 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.3 s from  0.6 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  5.3 s from  0.6 s on: claude.exe 12304/14276, priority 5 (base 4) "ThreadPoolBackgroundWorker" starts in claude.exe
+    ready and not run for  5.3 s from  0.6 s on: claude.exe 12304/16916, priority 5 (base 4) "ThreadPoolBackgroundWorker" starts in claude.exe
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 2452/1556, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 2452/140, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 2452/26304, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 2452/1616, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  1.1 s on: ui-fresh-a.exe 2452/25664, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  3.4 s from  2.6 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  1.5 s from  4.5 s on: lsass.exe 924/536, priority 7 (base 7) 
+run 3: play begins 1.4 s after the call; []
+    ready and not run for  5.9 s from  0.0 s on: System 4/112, priority 0 (base 0) 
+    ready and not run for  5.9 s from  0.0 s on: System 4/120, priority 0 (base 0) 
+    ready and not run for  5.3 s from  0.6 s on: lsass.exe 924/11900, priority 7 (base 7) 
+    ready and not run for  5.1 s from  0.8 s on: svchost.exe 2076/2132, priority 7 (base 7) 
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 14216/25476, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 14216/23888, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 14216/19884, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  5.1 s from  0.8 s on: ui-fresh-a.exe 14216/7488, priority 1 (base 1)  starts in ucrtbase.dll
+    ready and not run for  4.9 s from  1.1 s on: ui-fresh-a.exe 14216/22208, priority 1 (base 1)  starts in nvwgf2umx.dll
+    ready and not run for  4.7 s from  0.0 s on: claude.exe 12304/14276, priority 5 (base 4) "ThreadPoolBackgroundWorker" starts in claude.exe
+    ready and not run for  4.5 s from  0.2 s on: lsass.exe 924/536, priority 7 (base 7) 
+    ready and not run for  4.5 s from  1.5 s on: Memory Compression 2204/3376, priority 7 (base 7) 
+    ready and not run for  3.4 s from  0.0 s on: claude.exe 12304/16916, priority 4 (base 4) "ThreadPoolBackgroundWorker" starts in claude.exe

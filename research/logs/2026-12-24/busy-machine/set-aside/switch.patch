@@ -1,0 +1,47 @@
+--- a/ghl/src/race.rs
++++ b/ghl/src/race.rs
+@@ -475,6 +475,7 @@
+   changed: AtomicBool,
+   /// it holds the universe's state
+   king: AtomicBool,
++  keeps: AtomicBool,
+ }
+ 
+ /// Why a trial ended without a new king, for the rest that follows [3].
+@@ -595,6 +596,7 @@
+       pace: AtomicU64::new(0),
+       changed: AtomicBool::new(false),
+       king: AtomicBool::new(false),
++      keeps: AtomicBool::new(false),
+     })
+   }
+ 
+@@ -1549,7 +1551,7 @@
+     let king = sh.king.load(SeqCst);
+     h.climb.watch(king);
+     // (what a step spawns takes the level it began at)
+-    crate::prio::set_current(flight_level(king));
++    crate::prio::set_current(flight_level(king || sh.keeps.load(SeqCst)));
+     let mut k = h.climb.next(most, now, &t);
+     // (a step after a reclaim may take what it takes: the memo holds less than the pace was learned
+     // with. One that was left for the universe finds what it memoized, and has its deadline: without
+@@ -2085,6 +2087,7 @@
+     }
+     sh.copy.store(king && sh.ask.lock().unwrap().is_some(), SeqCst);
+     sh.changed.store(false, SeqCst);
++    sh.keeps.store(false, SeqCst);
+     sh.king.store(king, SeqCst);
+     sh.raised.store(false, SeqCst);
+     sh.striding.store(false, SeqCst);
+@@ -3237,7 +3240,10 @@
+     }
+     // (as a challenger is sent out, [`Core::launch`])
+     sh.king.store(false, SeqCst);
+-    f.worker.priority(flight_level(false));
++    // (PACE_GOES_ON=normal: a recursion that was king, and whose step the universe still waits for, keeps its priority)
++    let keeps = std::env::var("PACE_GOES_ON").is_ok_and(|v| v == "normal");
++    sh.keeps.store(keeps, SeqCst);
++    f.worker.priority(flight_level(keeps));
+     sh.raised.store(false, SeqCst);
+     sh.striding.store(false, SeqCst);
+     sh.changed.store(false, SeqCst);

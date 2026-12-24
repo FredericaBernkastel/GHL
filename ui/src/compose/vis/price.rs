@@ -239,7 +239,7 @@ pub fn gpu_cost(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         pen.read_in(number, &format!("{unit} a generation on the GPU,\na grid of {} × {} cells", group(e.w), group(e.h)), b);
       }
       (_, why) => {
-        let words = why.as_deref().unwrap_or("the GPU has run nothing yet").replacen(": ", ":\n", 1);
+        let words = why.as_ref().map_or("the GPU has run nothing yet".into(), |w| w.line().replacen(". ", ".\n", 1));
         pen.read_in("–", &words, b);
       }
     }
@@ -273,7 +273,7 @@ pub fn gpu_cost(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
     return;
   }
   let keys = gpu_legend(e);
-  let note = e.why.clone().filter(|_| !pen.printed);
+  let note = e.why.as_ref().filter(|_| !pen.printed).map(|w| w.line());
   if step == 1 {
     let area = Rect::from_min_max(b.min, pos2(b.max.x, b.max.y - CAP_LINE - 6.0));
     gpu_plot(pen, beside(e), area, 40.0, e, false, false);
@@ -559,7 +559,7 @@ pub fn table_or_network(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         }
       }
       None => {
-        let why = d.why.as_deref().unwrap_or("no cell is in view").to_string();
+        let why = d.why.as_ref().map_or("no cell is in view".into(), |w| w.line().replacen(". ", ".\n", 1));
         pen.read_in("–", &why, b);
       }
     }
@@ -570,7 +570,7 @@ pub fn table_or_network(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
     let kw = pen.keys(&keys, x, y);
     let t = match &d.why {
       _ if pen.printed => return,
-      Some(w) => w.clone(),
+      Some(w) => w.line(),
       None => format!("measured {} with {}", results().logs["forms_gpu"].date, f.rule),
     };
     let tw = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &t);

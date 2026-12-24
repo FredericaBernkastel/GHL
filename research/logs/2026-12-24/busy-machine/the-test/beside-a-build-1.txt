@@ -1,0 +1,15 @@
+
+running 1 test
+test vis_nodata::a_universe_too_large_to_try_a_step_of_says_that_none_was_recorded ...      0.000 flight: 2^6 generations to 64 in 378.760 ms; next 2^6; 23 MB, 311193 nodes, 0 reclaims
+     4.768 flight: home after 1.186 ms, at generation 64
+   431.952 flight: 2^6 generations to 128 in 408.628 ms; next 2^6; 46 MB, 591795 nodes, 0 reclaims
+   823.338 flight: 2^6 generations to 192 in 375.993 ms; next 2^6; 46 MB, 857345 nodes, 0 reclaims
+  1157.714 flight: 2^6 generations to 256 in 316.120 ms; next 2^6; 84 MB, 1106362 nodes, 0 reclaims
+  1345.709 flight: 2^6 generations to 320 in 176.918 ms; next 2^6; 95 MB, 1340412 nodes, 0 reclaims
+  1602.824 flight: 2^6 generations to 384 in 244.922 ms; next 2^6; 89 MB, 1561109 nodes, 0 reclaims
+  1805.466 flight: 2^6 generations to 448 in 190.215 ms; next 2^6; 92 MB, 1769146 nodes, 0 reclaims
+  1998.694 flight: 2^6 generations to 512 in 181.130 ms; next 2^6; 102 MB, 1964618 nodes, 0 reclaims
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 614 filtered out; finished in 2.98s
+

@@ -1,0 +1,30 @@
+perf/ui-1217.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/a2/d17nc-0.tsv --one --zoom-plan 0:0 --panels none
+32x32 movie.mc (2560x1440 px, 1 pixel a cell)	frames 1582	fps 158.2	median 1.950 ms	p99 2.375 ms	worst 4.042 ms	over 3 ms 0.06 %	generations/s 1.034e4	holder host recursion	frame thread's work median 0.750 ms, p99 1.198 ms	over 20 ms 0	longest still 1483.108 ms	stills over 20 ms 18	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 4.0 s	warm-up's longest gap 28.084 ms	warm-up's longest still 321.647 ms	idle 70.3 %	fps while drawing 532.1	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 16, with a cause 16 (16 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ABSEC	0	154	40960	host recursion
+ghl-ui: second	0	scale 1 pixel a cell	frames 154	generations/s 4.096e4	holder host recursion	background -
+ABSEC	1	245	24576	host recursion
+ghl-ui: second	1	scale 1 pixel a cell	frames 245	generations/s 2.458e4	holder host recursion	background -
+ABSEC	2	244	24576	host recursion
+ghl-ui: second	2	scale 1 pixel a cell	frames 244	generations/s 2.458e4	holder host recursion	background -
+ABSEC	3	186	16384	host recursion
+ghl-ui: second	3	scale 1 pixel a cell	frames 186	generations/s 1.638e4	holder host recursion	background ◜ catching up on new content · 0.0 s
+ABSEC	4	191	16384	host recursion
+ghl-ui: second	4	scale 1 pixel a cell	frames 191	generations/s 1.638e4	holder host recursion	background ◜ catching up on new content · 0.2 s
+ABSEC	5	96	16384	host recursion
+ghl-ui: second	5	scale 1 pixel a cell	frames 96	generations/s 1.638e4	holder host recursion	background ◜ catching up on new content · 0.6 s
+ABSEC	6	171	8192	host recursion
+ghl-ui: second	6	scale 1 pixel a cell	frames 171	generations/s 8.192e3	holder host recursion	background ◜ catching up on new content · 0.3 s
+ABSEC	7	119	12288	host recursion
+ghl-ui: second	7	scale 1 pixel a cell	frames 119	generations/s 1.229e4	holder host recursion	background -
+ABSEC	8	69	0	host recursion
+ghl-ui: second	8	scale 1 pixel a cell	frames 69	generations/s 0.000e0	holder host recursion	background ◝ catching up on new content · 1.0 s
+ABSEC	9	107	16384	host recursion
+ghl-ui: second	9	scale 1 pixel a cell	frames 107	generations/s 1.638e4	holder host recursion	background ◜ catching up on new content · 0.5 s
+sections (median/p99/longest ms): lock 0.044/0.125/0.221 upload 0.135/0.249/0.415 compute 0.008/0.021/0.184 draw 0.095/0.127/0.252 submit 0.447/0.834/1.099 after 0.004/0.012/0.028 poll 0.002/0.004/0.015 lock's wait 0.000/0.000/0.001 texture's wait 1.047/1.357/3.132; on the GPU (median/p99 ms): gather 0.039/0.046 light 0.198/0.248 egui 0.066/0.091 last 0.055/0.055
+the longest gap, 4.042 ms, 3.934 s into the measured stretch: before its work 0.009, lock 0.044 (its wait 0.000), upload 0.135, compute 0.008, draw 0.098, texture's wait 3.132, submit 0.470, after 0.004, poll 0.003, the rest 0.140
+ghl-ui: the window lost the focus

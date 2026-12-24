@@ -1,0 +1,50 @@
+echo-switch-demo.rle (2560x1440 px, 1 pixel a cell)	frames 615	fps 58.6	median 1.825 ms	p99 3.800 ms	worst 4359.578 ms	over 3 ms 1.63 %	generations/s 1.074e5	holder host recursion	frame thread's work median 0.674 ms, p99 1.162 ms	over 20 ms 2	longest still 5363.265 ms	stills over 20 ms 2	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 48.3 %	fps while drawing 113.2	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 6, with a cause 6 (1 the machine's other work, 3 the display's wait, 2 the engine's own steps)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: bench-start	1798093390.221895	0	echo-switch-demo.rle	Codd	2560x1440	1 pixel a cell	370x659
+     0.000 trial: HostCells against Host from generation 0
+    41.548 flight: the copy for a trial at generation 0: 30 blocks in 0.206 ms
+ABSEC	0	247	0	host recursion
+ABSEC	1	1	16	host recursion
+ghl-ui: bench-milestone	0	4.8625
+ghl-ui: bench-milestone	1	4.8625
+ghl-ui: bench-milestone	2	4.8625
+ghl-ui: bench-milestone	3	4.8625
+ghl-ui: bench-milestone	4	4.8625
+ghl-ui: bench-milestone	5	4.8625
+ghl-ui: bench-milestone	6	4.8625
+ghl-ui: bench-second	4.8625	64	12	4359.578	4862.475	host recursion	1 pixel a cell	◞ racing host cells · 5 s	490.4
+ghl-ui: bench-milestone	7	4.9386
+ghl-ui: bench-milestone	8	4.9386
+ghl-ui: bench-milestone	9	4.9386
+ghl-ui: bench-milestone	10	4.9386
+ghl-ui: bench-milestone	11	4.9386
+ghl-ui: bench-milestone	12	4.9386
+ghl-ui: bench-milestone	13	4.9386
+ghl-ui: bench-milestone	14	4.9386
+ghl-ui: bench-milestone	15	4.9386
+ghl-ui: bench-milestone	16	4.9386
+ghl-ui: bench-milestone	17	4.9386
+  4939.590 trial: the challenger took the state of generation 0 (30 blocks of 64x64) in 1.786 ms
+ghl-ui: bench-milestone	18	4.9663
+ghl-ui: bench-second	5.0020	380608	34	76.126	76.126	host recursion	1 pixel a cell	◜ racing host cells · 5 s	0.0
+ghl-ui: bench-milestone	19	5.0420
+  5065.677 trial: HostCells lost against Host after 0.125 s: half as fast by half its time
+  5088.195 trial: the engine of HostCells is back
+  5088.248 trial: GpuSharedTile against Host from generation 552640
+ABSEC	5	137	552576	host recursion
+ghl-ui: bench-second	6.0067	552640	126	2.367	958.814	host recursion	1 pixel a cell	◜ racing shared-tile kernel · 1 s	781.3
+ABSEC	6	46	0	host recursion
+ghl-ui: bench-second	7.0083	552640	50	1.124	1960.386	host recursion	1 pixel a cell	◜ racing shared-tile kernel · 2 s	954.3
+ABSEC	7	53	0	host recursion
+ghl-ui: bench-second	8.0183	552640	54	1.312	2970.354	host recursion	1 pixel a cell	◜ racing shared-tile kernel · 3 s	959.4
+ABSEC	8	53	0	host recursion
+ghl-ui: bench-second	9.0043	552640	51	1.321	3956.415	host recursion	1 pixel a cell	◜ racing shared-tile kernel · 4 s	938.2
+ABSEC	9	53	0	host recursion
+ghl-ui: bench-second	10.0019	552640	52	1.289	4953.985	host recursion	1 pixel a cell	◜ racing shared-tile kernel · 5 s	947.9
+ghl-ui: bench-end	10.0019	552640	time
+sections (median/p99/longest ms): lock 0.038/0.070/0.228 upload 0.111/0.212/1.393 compute 0.007/0.014/0.103 draw 0.060/0.099/0.763 submit 0.453/0.732/1.651 after 0.004/0.009/0.129 poll 0.002/0.049/0.065 lock's wait 0.000/0.000/0.001 texture's wait 1.154/2.277/5.542; on the GPU (median/p99 ms): gather 0.028/0.029 light 0.231/0.300 egui 0.074/0.083 last 0.055/0.055
+the longest gap, 4359.579 ms, 5.363 s into the measured stretch: before its work 4358.127, lock 0.061 (its wait 0.000), upload 0.135, compute 0.014, draw 0.070, texture's wait 0.057, submit 0.813, after 0.129, poll 0.002, the rest 0.172
+ghl-ui: the window lost the focus

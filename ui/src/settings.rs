@@ -130,7 +130,7 @@ impl Default for LightSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScaleSettings {
-  /// the lattice between cells from four pixels a cell
+  /// the lattice between cells from four pixels a cell; under that, the crosses at the tiles' corners
   pub grid: bool,
   /// each state's icon from sixteen pixels a cell, where the rule has icons
   pub icons: bool,

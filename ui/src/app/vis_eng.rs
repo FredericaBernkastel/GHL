@@ -12,8 +12,14 @@ use std::sync::{Arc, Mutex};
 
 use ghl::{inspect::CellTile, EngineKind, EngineTime, Rect, Work};
 
+use crate::{
+  nodata::{NoData, Part},
+  work::{Aside, Stamp, Wake},
+};
+
 use super::{
   lively::{tile_rect, TileFollow},
+  pace::Did,
   visuals::Params,
 };
 
@@ -96,17 +102,17 @@ impl RunLog {
   /// the span, a generation on the mean (the engines count them summed over the generations they
   /// ran: [`Work`]).
   pub fn plain(&self) -> Vec<PlainSpan> {
-    self
-      .points
-      .windows(2)
-      .filter_map(|w| {
-        let d = w[1].work.since(&w[0].work);
-        (d.generations > 0).then(|| {
-          let n = d.generations as f64;
-          PlainSpan { from: w[0].generation, generation: w[1].generation, ran: d.generations, strips: d.strips as f64 / n, changed: d.strips_changed as f64 / n, tiles: d.tiles as f64 / n, events: d.events as f64 / n }
-        })
+    self.spans().collect()
+  }
+  /// The same, one at a time.
+  pub fn spans(&self) -> impl Iterator<Item = PlainSpan> + '_ {
+    self.points.windows(2).filter_map(|w| {
+      let d = w[1].work.since(&w[0].work);
+      (d.generations > 0).then(|| {
+        let n = d.generations as f64;
+        PlainSpan { from: w[0].generation, generation: w[1].generation, ran: d.generations, strips: d.strips as f64 / n, changed: d.strips_changed as f64 / n, tiles: d.tiles as f64 / n, events: d.events as f64 / n }
       })
-      .collect()
+    })
   }
 }
 
@@ -133,18 +139,21 @@ pub struct CellsData {
   /// the word under the cursor or the pointer (its first cell, its row): framed in Selection
   pub word: Option<(i64, i64)>,
   /// the universe about the live cells and the rectangle, as Selection places the rectangle in it,
-  /// where it is asked (read again at most every [`LOCATOR_EVERY`] while the run moves)
+  /// where the size it has draws that (read again at most every [`LOCATOR_EVERY`] while the run moves)
   pub locator: Option<Arc<Locator>>,
   /// the universe about them is too large to read for the locator
   pub locator_far: bool,
   /// the rectangle asked for, where it is too large to read ([`SEL_READ`])
   pub sel_too_large: Option<Rect>,
-  /// why no tile is drawn, where none is
-  pub why: Option<String>,
+  /// why no tile is drawn, where none is, and why no strip
+  pub why: Option<NoData>,
+  pub why_strips: Option<NoData>,
   /// the rule has no gate network: plain cells are stepped by events, and hold no tiles
   pub by_events: bool,
   /// asked with Selection open: its rectangle is in them, or why it has none
   pub for_selection: bool,
+  /// what making them took beside the run, in seconds (0 where nothing was made there)
+  pub took: f64,
 }
 
 /// The universe about the live cells and the rectangle, at `k` cells a pixel's side: the highest
@@ -175,6 +184,10 @@ pub const LOCATOR_CELLS: u64 = 1 << 22;
 /// The least time between two reads of the locator while the run moves: it shows where the
 /// rectangle lies, which four times a second shows well enough.
 pub const LOCATOR_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// What asking for it may take of the session's thread: one part in so many. Cells the host holds are read as they are asked for, up to
+/// four million of them, and it is asked for the less often, down to once a second ([`super::pace::SELDOM`]).
+const LOCATOR_SHARE: u32 = 100;
 
 /// What Selection keeps of its rectangle along the run, a generation an entry: its live cells, the
 /// cells the next generation changes in it, its strips stepped and those that changed.
@@ -351,40 +364,260 @@ pub const SEL_CELLS: u64 = 1 << 20;
 /// panel says so.
 pub const SEL_READ: u64 = 1 << 24;
 
+/// The universe about the live cells and the rectangle, asked of whatever holds it: its cells come later.
+pub struct LocatorRead {
+  later: ghl::Later<Vec<u8>>,
+  frame: Rect,
+  k: u64,
+  /// what the session's thread took to ask
+  took: std::time::Duration,
+  /// it is on its way for as long as this lives ([`CellsShelf`])
+  coming: Arc<()>,
+}
+
+/// What a locator is to be of: the box of the live cells and the rectangle, on the tiles' lattice, and the rectangle.
+#[derive(Clone, Copy, Debug)]
+struct About {
+  frame: Rect,
+  rect: Option<Rect>,
+}
+
+impl About {
+  /// Whether a locator has it: of the same box, or one the rectangle lies in.
+  fn is_in(&self, l: &Locator) -> bool {
+    l.frame == self.frame || self.rect.is_none_or(|r| l.frame.intersect(&r) == r)
+  }
+}
+
+impl LocatorRead {
+  /// The locator, its cells waited for where they did not come yet; `prev`, the one read before, for what changed since.
+  pub fn finish(self, prev: Option<&Locator>) -> Locator {
+    let LocatorRead { later, frame, k, .. } = self;
+    let generation = later.generation();
+    let cells = later.wait();
+    let (w, h) = (frame.w.div_ceil(k) as usize, frame.h.div_ceil(k) as usize);
+    let cells = pool(&cells, frame.w as usize, frame.h as usize, k as usize);
+    let changed = match prev {
+      Some(p) if p.frame == frame && p.k == k && p.cells.len() == cells.len() => cells.iter().zip(&p.cells).map(|(a, b)| a != b).collect(),
+      _ => Vec::new(),
+    };
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    Locator { seq, generation, frame, k, w, h, cells, changed }
+  }
+}
+
+/// Whether a fetch of the plain cells' data asks for a locator with them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Locate {
+  /// yes
+  Now,
+  /// where the last has not the rectangle or, while the universe stands, is not of its box
+  Moved,
+  /// one is on its way
+  Coming,
+}
+
+/// The plain cells' data as they came: set down by the run that asks for them, or by the thread beside it before it wakes the window, and
+/// taken from here by the app, so that none wait for the frame of a next generation. It outlives the fetch itself, which is begun anew with
+/// every change of what is asked of the run; another universe has another.
+#[derive(Default)]
+pub struct CellsShelf {
+  /// how many fetches were asked for, and the newest data, with which of those they are of
+  asked: u64,
+  data: Option<(u64, Arc<CellsData>)>,
+  /// the locator read last, when, and with which of them it was asked for
+  locator: Option<(Arc<Locator>, Stamp, u64)>,
+  /// held by the read of another for as long as that is on its way
+  coming: std::sync::Weak<()>,
+  /// the least time to the next, by what asking for one took
+  every: Option<std::time::Duration>,
+}
+
+impl CellsShelf {
+  /// The newest data.
+  pub fn data(&self) -> Option<Arc<CellsData>> {
+    self.data.as_ref().map(|d| d.1.clone())
+  }
+
+  /// The data of the `n`th fetch set down, where none of a later one are there.
+  fn set_down(&mut self, n: u64, d: CellsData) {
+    if self.data.as_ref().is_none_or(|h| h.0 < n) {
+      self.data = Some((n, Arc::new(d)));
+    }
+  }
+
+  /// The locator asked for with the `n`th set down, likewise.
+  fn set_locator(&mut self, n: u64, l: Locator) {
+    if self.locator.as_ref().is_none_or(|h| h.2 < n) {
+      self.locator = Some((Arc::new(l), Stamp::now(), n));
+    }
+  }
+
+  /// Whether another locator is wanted with a fetch at generation `g`.
+  fn wanted(&self, g: u64, running: bool) -> Locate {
+    let every = self.every.unwrap_or(LOCATOR_EVERY);
+    let old = self.locator.as_ref().is_none_or(|(l, at, _)| l.generation != g && (!running || at.elapsed() >= every));
+    match old {
+      // (a universe that stands waits for none: one on its way is of the run that stopped, and no cut is sure to follow it)
+      _ if running && self.coming.strong_count() > 0 => Locate::Coming,
+      true => Locate::Now,
+      false => Locate::Moved,
+    }
+  }
+}
+
+/// The plain cells' fetch from one frame's cut to the next: the cells asked for that have not come, and the thread beside the run that makes
+/// the data of those that came ([`CellsRead::finish`]): the selection's next generation and its counts, and the locator of up to four million
+/// cells. On the session's thread, that took a run on the GPU 4 % of its generations with Selection alone open, and 7 % with Strips and Tiles
+/// beside it (2026-12-24).
+pub struct CellsFetch {
+  follow: Arc<Mutex<TileFollow>>,
+  shelf: Arc<Mutex<CellsShelf>>,
+  wake: Wake,
+  beside: Option<Aside<(u64, CellsRead), ()>>,
+  pending: Option<(u64, CellsRead)>,
+  /// the newest data a cut has seen on the shelf
+  seen: u64,
+}
+
+impl CellsFetch {
+  pub fn new(follow: Arc<Mutex<TileFollow>>, shelf: Arc<Mutex<CellsShelf>>, wake: Wake) -> CellsFetch {
+    let seen = shelf.lock().expect("lock poisoned").data.as_ref().map_or(0, |d| d.0);
+    CellsFetch { follow, shelf, wake, beside: None, pending: None, seen }
+  }
+
+  /// Whether the cells asked for last are still to come, or to be handed on.
+  pub fn waits(&self) -> bool {
+    self.pending.is_some()
+  }
+
+  /// Whether there are data on the shelf no cut has seen.
+  fn news(&mut self) -> bool {
+    let n = self.shelf.lock().expect("lock poisoned").data.as_ref().map_or(0, |d| d.0);
+    std::mem::replace(&mut self.seen, n) < n
+  }
+
+  /// The data of the `n`th fetch's cells, their locator's among them, onto the shelf; whoever follows a tile told what is in it. `beside`:
+  /// not on the session's thread, and how long it took is said.
+  fn make(n: u64, mut r: CellsRead, follow: &Mutex<TileFollow>, shelf: &Mutex<CellsShelf>, beside: bool) {
+    let from = Stamp::now();
+    let (follows, locator, about) = (r.follows, r.locator.take(), r.about);
+    let mut d = r.finish();
+    if let Some(l) = locator {
+      let (_coming, prev) = (l.coming.clone(), shelf.lock().expect("lock poisoned").locator.as_ref().map(|k| k.0.clone()));
+      let l = l.finish(prev.as_deref());
+      shelf.lock().expect("lock poisoned").set_locator(n, l);
+    }
+    // (the newest there is by now, be it asked for with these cells or with those before)
+    d.locator = about.and_then(|a| shelf.lock().expect("lock poisoned").locator.as_ref().map(|k| k.0.clone()).filter(|l| a.is_in(l)));
+    if let Some(s) = d.sel.as_ref().filter(|s| follows && s.tile && s.k == 1) {
+      follow.lock().expect("lock poisoned").saw(s.rect, &s.cells);
+    }
+    if beside {
+      d.took = from.elapsed().as_secs_f64();
+    }
+    shelf.lock().expect("lock poisoned").set_down(n, d);
+  }
+
+  /// One frame's cut later: cells that came go to the thread beside the run, which sets their data down as it has them. For a universe that
+  /// stands all of it is waited for: no later cut is sure to come, and there is no run to hold up.
+  pub fn turn(&mut self, running: bool) -> Did {
+    if let (false, Some(b)) = (running, &self.beside) {
+      b.settle();
+    }
+    let mut given = false;
+    if let Some((n, r)) = self.pending.take() {
+      if !running {
+        Self::make(n, r, &self.follow, &self.shelf, false);
+      } else if r.ready() && self.beside.as_ref().is_none_or(Aside::idle) {
+        let (follow, shelf) = (self.follow.clone(), self.shelf.clone());
+        let beside =
+          self.beside.get_or_insert_with(|| Aside::new("visuals: the selection's cells", self.wake.clone(), move |(n, r)| Self::make(n, r, &follow, &shelf, true)));
+        beside.give((n, r));
+        given = true;
+      } else {
+        self.pending = Some((n, r));
+      }
+    }
+    match (self.news(), given) {
+      (true, _) => Did::Fetched,
+      (false, true) => Did::Part,
+      (false, false) => Did::Nothing,
+    }
+  }
+
+  /// Ask anew, where nothing [`waits`](CellsFetch::waits).
+  pub fn ask(&mut self, u: &ghl::Universe, p: &Params, view: Rect) -> Did {
+    let (n, locate) = {
+      let mut shelf = self.shelf.lock().expect("lock poisoned");
+      shelf.asked += 1;
+      // (one of before the map was closed is none for when it is opened again)
+      if !p.sel_map {
+        shelf.locator = None;
+      }
+      let was = shelf.locator.as_ref().map(|k| k.0.frame);
+      (shelf.asked, p.sel_map.then(|| (was, shelf.wanted(u.generation(), p.running))))
+    };
+    let r = CellsRead::ask(u, p, &mut self.follow.lock().expect("lock poisoned"), locate, view);
+    if let Some(l) = &r.locator {
+      let mut shelf = self.shelf.lock().expect("lock poisoned");
+      (shelf.coming, shelf.every) = (Arc::downgrade(&l.coming), Some((l.took * LOCATOR_SHARE).clamp(LOCATOR_EVERY, super::pace::SELDOM)));
+    }
+    // (the tiles alone are data as they are)
+    if !p.running || r.sel.is_none() && r.locator.is_none() {
+      Self::make(n, r, &self.follow, &self.shelf, false);
+      self.news();
+      return Did::Fetched;
+    }
+    self.pending = Some((n, r));
+    // (what the host holds is there at once)
+    match self.turn(true) {
+      Did::Nothing => Did::Part,
+      did => did,
+    }
+  }
+}
+
 /// What the plain cells' fetch asked at a frame's cut: the tiles plain cells hold and their live
 /// cells, read at once (the host's, while they hold the state), and the selection's cells, which
 /// come when whatever holds the state has them ([`ghl::Later`]).
 pub struct CellsRead {
   data: CellsData,
   sel: Option<(ghl::Later<Vec<u8>>, Rect, Rect, bool, u64)>,
-  locator: Option<(ghl::Later<Vec<u8>>, Rect, u64, u64)>,
+  /// the locator asked for with them, and what theirs is to be of, whichever it comes to be
+  locator: Option<LocatorRead>,
+  about: Option<About>,
   rule: ghl::Rule,
+  /// the rectangle is that of a tile followed
+  follows: bool,
 }
 
 impl CellsRead {
   /// Ask: the tiles plain cells hold, each one's live cells, and the selection's cells (or the tile's followed) with a ring of one cell (for their next
   /// generation) or, at more than [`SEL_CELLS`], the cells themselves to be pooled.
-  /// `locate`, where Selection is open: the locator kept, and whether it is due to be read again
-  /// (it is read again anyway where the universe about the rectangle moved).
-  pub fn ask(u: &ghl::Universe, p: &Params, follow: &mut TileFollow, locate: Option<(Option<Arc<Locator>>, bool)>, view: Rect) -> CellsRead {
+  /// `locate`, where Selection draws where it lies: the box the locator read last is of, and whether another is wanted.
+  pub fn ask(u: &ghl::Universe, p: &Params, follow: &mut TileFollow, locate: Option<(Option<Rect>, Locate)>, view: Rect) -> CellsRead {
     let bbox = p.bbox;
     let all = u.rule();
     let generation = u.generation();
     let rule = all.for_generation(generation).clone();
     let holder = u.holder();
-    let mut d = CellsData { generation, holder: Some(holder), states: rule.states(), by_events: rule.network().is_none(), for_selection: locate.is_some(), ..Default::default() };
+    let mut d = CellsData { generation, holder: Some(holder), states: rule.states(), by_events: rule.network().is_none(), for_selection: p.sel_open, ..Default::default() };
     // (every tile there is, and not those about the box of the live cells: that is of a moment ago,
     // and a pattern that moves may have left it)
     d.tiles = u.cell_tiles(EVERY_TILE);
     // (every tile reports its live cells: `CellTile::live`)
     d.live = d.tiles.iter().map(|t| Some(t.live)).collect();
     if d.tiles.is_empty() {
-      d.why = match holder {
-        _ if bbox.is_none() => Some("nothing lives in the universe".into()),
-        EngineKind::HostCells if d.by_events => Some("the rule has no gate network, and the events step its plain cells".into()),
-        EngineKind::HostCells => None,
-        _ => Some(format!("plain cells do not hold the state: the {} does", holder_words(holder))),
+      let none = |part| match holder {
+        _ if bbox.is_none() => NoData::nothing_alive(),
+        _ if d.by_events => NoData::stepped_by_events(&rule, part),
+        // (they are held with the next generation)
+        EngineKind::HostCells => NoData::waiting(),
+        _ => NoData::held_by(holder, part),
       };
+      (d.why, d.why_strips) = (Some(none(Part::Tiles)), Some(none(Part::Strips)));
     }
     // the rectangle: the one asked for, or the tile followed; the ring, the cell cursor's tile, one
     // plain cells hold under the pointer, or that one
@@ -396,8 +629,8 @@ impl CellsRead {
     d.word = p.cursor.or(p.on.cell()).map(|(x, y)| (x.div_euclid(32) * 32, y));
     // the universe the rectangle lies in, to place it there: the box of the live cells and the
     // rectangle grown by a tile on the tiles' lattice, where it is small enough to read
-    let mut kept = None;
-    let locator = locate.and_then(|(was, due)| {
+    let mut about = None;
+    let locator = locate.and_then(|(was, want)| {
       let b = match (bbox, sel) {
         (Some(b), Some((r, _))) => b.union(&r),
         (Some(b), None) => b,
@@ -413,17 +646,20 @@ impl CellsRead {
         return None;
       }
       let frame = Rect::new(x0, y0, fw, fh);
-      if let Some(l) = was.filter(|l| l.frame == frame && !due) {
-        kept = Some(l);
+      about = Some(About { frame, rect: sel.map(|s| s.0) });
+      // (a box that grew is another one: while the run moves, the map there is still has the rectangle, and is read again in its time)
+      let there = was.is_some_and(|f| f == frame || p.running && sel.is_none_or(|(r, _)| f.intersect(&r) == r));
+      if want == Locate::Coming || want == Locate::Moved && there {
         return None;
       }
       let mut k = 1u64;
       while frame.w.div_ceil(k) * frame.h.div_ceil(k) > LOCATOR_PX {
         k *= 2;
       }
-      Some((u.read_later(frame), frame, k, generation))
+      let from = Stamp::now();
+      let later = u.read_later(frame);
+      Some(LocatorRead { later, frame, k, took: from.elapsed(), coming: Arc::new(()) })
     });
-    d.locator = kept;
     d.sel_too_large = sel.filter(|(r, _)| r.w.saturating_mul(r.h) > SEL_READ).map(|(r, _)| r);
     let sel = sel.filter(|(r, _)| r.w.saturating_mul(r.h) <= SEL_READ).map(|(r, tile)| {
       let k = sel_k(r);
@@ -431,29 +667,20 @@ impl CellsRead {
       let read = if k == 1 { Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2) } else { r };
       (u.read_later(read), read, r, tile, k)
     });
-    CellsRead { data: d, sel, locator, rule }
+    CellsRead { data: d, sel, locator, about, rule, follows: p.sel_follow }
   }
 
-  /// Whether the selection's cells are in: finishing then waits for nothing.
+  /// Whether the cells are in, the selection's and the locator's: finishing then waits for nothing. (A thread that waits for cells of the
+  /// GPU's holds up whoever presents a frame meanwhile, and the run behind it.)
   pub fn ready(&self) -> bool {
-    self.sel.as_ref().is_none_or(|s| s.0.is_ready()) && self.locator.as_ref().is_none_or(|l| l.0.is_ready())
+    self.sel.as_ref().is_none_or(|s| s.0.is_ready()) && self.locator.as_ref().is_none_or(|l| l.later.is_ready())
   }
 
-  /// The data, of the generation they were asked at; `prev`, the locator read before, for what
-  /// changed in the new one.
-  pub fn finish(self, prev: Option<&Locator>) -> CellsData {
+  /// The data, of the generation they were asked at.
+  pub fn finish(self) -> CellsData {
     let mut d = self.data;
-    if let Some((later, frame, k, generation)) = self.locator {
-      let cells = later.wait();
-      let (w, h) = (frame.w.div_ceil(k) as usize, frame.h.div_ceil(k) as usize);
-      let cells = pool(&cells, frame.w as usize, frame.h as usize, k as usize);
-      let changed = match prev {
-        Some(p) if p.frame == frame && p.k == k && p.cells.len() == cells.len() => cells.iter().zip(&p.cells).map(|(a, b)| a != b).collect(),
-        _ => Vec::new(),
-      };
-      static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-      let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-      d.locator = Some(Arc::new(Locator { seq, generation, frame, k, w, h, cells, changed }));
+    if let Some(l) = self.locator {
+      d.locator = Some(Arc::new(l.finish(None)));
     }
     if let Some((later, read, r, tile, k)) = self.sel {
       let cells = later.wait();
@@ -594,9 +821,6 @@ pub const EVENTS_LISTED: usize = 32;
 /// Where Events reads what it draws (its maximized step's "Read from").
 pub const EVENTS_READ: &str = "The cells in view are the viewport's own, fitted into the picture (`Universe::colours`); the cells evaluated are the engine's list for the generation it makes next (`Universe::events`), and the grid the rectangle it keeps a state per cell of (`Universe::events_grid`), read on the session's thread with the frame. The run so far is the engines' own count since the pattern was loaded or the run went back (`Universe::work`), read with every frame.";
 
-/// Why the events keep no list for a rule with a gate network (the words of its overlay's lamp).
-pub const EVENTS_NETWORK: &str = "the rule has a gate network, and the events step only rules without one";
-
 /// What Events draws (`viseng.events`): the cells in view and those of them the next generation
 /// evaluates, every cell it evaluates counted, and the grid the events keep a state per cell of.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -626,9 +850,7 @@ pub struct EventsData {
   /// what reading the list took on the session's thread (seconds)
   pub took: f64,
   /// why the events keep no list, where they keep none
-  pub why: Option<String>,
-  /// why the cells in view are not drawn, where a picture is asked and they are not
-  pub why_view: Option<String>,
+  pub why: Option<NoData>,
 }
 
 impl EventsData {
@@ -653,12 +875,12 @@ pub fn events_read(u: &mut ghl::Universe, name: &str, view: Rect, room: (usize, 
     d.population = Some(u.population());
   }
   if network {
-    d.why = Some(EVENTS_NETWORK.into());
+    d.why = Some(NoData::stepped_in_strips(&rule));
   } else if holder != EngineKind::HostCells && d.population == Some(0) {
     // (nothing lives: nothing is evaluated, whatever holds the universe)
     d.n = Some(0);
   } else if holder != EngineKind::HostCells {
-    d.why = Some(format!("the {} holds the state: the events keep no list now", holder_words(holder)));
+    d.why = Some(NoData::held_by(holder, Part::Events));
   } else {
     d.grid = u.events_grid();
     let t = crate::work::Stamp::now();
@@ -676,8 +898,6 @@ pub fn events_read(u: &mut ghl::Universe, name: &str, view: Rect, room: (usize, 
   if room.0 > 0 && room.1 > 0 {
     if host {
       d.view = Some(super::vis_film::raster_in(u, view, room, palette));
-    } else {
-      d.why_view = Some(format!("the {} holds the state: the cells in view are not read for this picture", holder_words(holder)));
     }
   }
   d
@@ -715,6 +935,71 @@ mod tests {
     assert!(l.points.len() <= RUN_KEPT, "{}", l.points.len());
     assert_eq!(l.points.last().unwrap().generation, RUN_KEPT as u64 + 1, "the newest is kept");
     assert_eq!(l.points[0].generation, 1, "and the first");
+  }
+
+  /// A soup of Life on the host, and what Selection asks of it with its map while it runs.
+  fn soup() -> (ghl::Universe, Params, Rect) {
+    let mut u = ghl::Universe::new(ghl::Rule::named("B3/S23").unwrap(), ghl::Config::cpu()).unwrap();
+    u.load(&ghl::Pattern::Cells(crate::results::harness_soup(256, 1)), (0, 0)).unwrap();
+    let whole = Rect::new(0, 0, 256, 256);
+    (u, Params { sel: Some((Rect::new(64, 64, 64, 64), true)), bbox: Some(whole), running: true, sel_open: true, sel_map: true, ..Default::default() }, whole)
+  }
+
+  /// spec: viseng.selection
+  #[test]
+  fn a_map_is_never_followed_by_the_one_before_it() {
+    let (mut u, p, view) = soup();
+    let (follow, shelf) = (Mutex::new(TileFollow::default()), Mutex::new(CellsShelf::default()));
+    let ask = |u: &ghl::Universe, want| CellsRead::ask(u, &p, &mut follow.lock().unwrap(), Some((None, want)), view);
+    let shown = || shelf.lock().unwrap().data().map(|d| (d.generation, d.locator.as_ref().map(|l| l.generation)));
+    CellsFetch::make(1, ask(&u, Locate::Now), &follow, &shelf, true);
+    assert_eq!(shown(), Some((0, Some(0))));
+    // one asked for with another map, and the next asked for while that is on its way
+    u.step(8);
+    let second = ask(&u, Locate::Now);
+    u.step(8);
+    let third = ask(&u, Locate::Coming);
+    CellsFetch::make(2, second, &follow, &shelf, true);
+    assert_eq!(shown(), Some((8, Some(8))));
+    CellsFetch::make(3, third, &follow, &shelf, true);
+    assert_eq!(shown(), Some((16, Some(8))), "the newest map there is, though it had not come when these cells were asked for");
+    // data that come after those of a later fetch are passed over
+    CellsFetch::make(2, ask(&u, Locate::Moved), &follow, &shelf, true);
+    assert_eq!(shown(), Some((16, Some(8))));
+    // and so is a map that comes after a later one: of the run that was paused, whose helper was still at it
+    let late = ask(&u, Locate::Now);
+    u.step(8);
+    CellsFetch::make(5, ask(&u, Locate::Now), &follow, &shelf, false);
+    CellsFetch::make(4, late, &follow, &shelf, true);
+    CellsFetch::make(6, ask(&u, Locate::Moved), &follow, &shelf, false);
+    assert_eq!(shown(), Some((24, Some(24))));
+  }
+
+  /// spec: viseng.selection
+  #[test]
+  fn a_run_whose_box_grows_reads_its_map_no_sooner_for_it() {
+    let (u, p, view) = soup();
+    let asks = |p: &Params, was: Rect| CellsRead::ask(&u, p, &mut TileFollow::default(), Some((Some(was), Locate::Moved)), view).locator.is_some();
+    // the map there is, of a smaller box that has the rectangle, and of one that has not
+    let (has, not) = (Rect::new(0, 0, 192, 192), Rect::new(128, 128, 192, 192));
+    assert_eq!([asks(&p, has), asks(&p, not)], [false, true], "while the run moves");
+    let stands = Params { running: false, ..p.clone() };
+    assert_eq!([asks(&stands, has), asks(&stands, not)], [true, true], "and of a universe that stands");
+  }
+
+  /// spec: viseng.selection
+  #[test]
+  fn a_map_that_was_given_up_is_asked_for_again() {
+    let (u, p, view) = soup();
+    let mut shelf = CellsShelf::default();
+    assert_eq!(shelf.wanted(0, true), Locate::Now);
+    let r = CellsRead::ask(&u, &p, &mut TileFollow::default(), Some((None, Locate::Now)), view);
+    shelf.coming = Arc::downgrade(&r.locator.as_ref().expect("asked for").coming);
+    assert_eq!(shelf.wanted(8, true), Locate::Coming);
+    assert_eq!(shelf.wanted(8, false), Locate::Now, "a universe that stands waits for none of the run that stopped");
+    // (the run's fetches are begun anew with every panel opened or closed: what was on its way goes with them)
+    drop(r);
+    assert_eq!(shelf.wanted(8, true), Locate::Now);
   }
 
   #[test]

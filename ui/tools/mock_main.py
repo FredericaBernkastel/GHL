@@ -631,10 +631,11 @@ def circuit(net, val, ones, word, nxt, pal, w, h, row_x):
     for sig, (xa, ya), (xb, yb) in L.wires:
         m = (xb - xa) * 0.5
         wires[level(sig)] = wires.get(level(sig), "") + f"M{xa:.1f},{ya:.1f}C{xa + m:.1f},{ya:.1f} {xb - m:.1f},{yb:.1f} {xb:.1f},{yb:.1f}"
-    o.append(f'<path class="k-c-link" d="{wires.get(0, "")}"/>')
-    for k, strength in ((1, .35), (2, .55), (3, .8)):
-        o.append(f'<path class="k-c-link is-on" style="stroke-opacity:{strength}" d="{wires.get(k, "")}"/>')
-    o.append(f'<path class="k-c-link is-on"{kit.LIT_GLOW} d="{wires.get(4, "")}"/>')
+    # (three quarters of the kit's thickness, at under half strength, none lit: some thousand of them at once are a bright patch
+    # of the screen; as the program draws them, `draw_net` of ui/src/compose/vis/rule.rs)
+    o.append(f'<path class="k-c-link" style="stroke-width:.45" d="{wires.get(0, "")}"/>')
+    for k, strength in ((1, .15), (2, .24), (3, .34), (4, .42)):
+        o.append(f'<path class="k-c-link is-on" style="stroke-opacity:{strength};stroke-width:.675" d="{wires.get(k, "")}"/>')
 
     def gate(op, x, y, k, big=1.0):
         cls = "k-c-node" + (" is-on" if k else "")
@@ -1047,7 +1048,8 @@ def main():
         return f'<span class="zone" data-item="{item}" style="left:{x0:.0f}px;top:{y0:.0f}px;width:{x1 - x0:.0f}px;height:{y1 - y0:.0f}px">{cl}</span>'
     fxl.append(at(cpx, cpy, cpw, cph, inner=(
         '<div class="k-plate k-float k-s2 k-cut-tl k-cut-br k-bar-l k-bar-hot fill">'
-        + stage(cpw, cph, net_svg, ";position:absolute;left:0;top:0")
+        # (over the whole plate: without the eight a stage under a head keeps from it, or the lines from the word would end over its row)
+        + stage(cpw, cph, net_svg, ";position:absolute;left:0;top:0;margin:0")
         + f'<div class="k-head circuit-h">{ic("circuit-board")}Circuit</div>'
         f'<div class="circuit-c"><span class="k-cap">Hutton32 · {len(net.order)} gates · depth {net.depth()}</span>'
         '<span class="k-cap k-dim">lit by how many of the 32 cells give a one</span></div>' + lock("circuit-l") + ctl("circuit-b") + "</div>"
@@ -1110,7 +1112,7 @@ where the focus is on its key.</figcaption>
 <li><span class="cl">2</span><span>The overlay of the CPU's tiles: {snap["held"]} tiles held, {snap["stepped"]} stepped in the last generation, {snap["strips"]} strips of them, a mark at the left of each of the {snap["changed"]} that changed.</span></li>
 <li><span class="cl">3</span><span>The cursor: a cell and the word of 32 cells it lies in, in the focus colour, with a mark on each ruler. This is the one focus mark on screen.</span></li>
 <li><span class="cl">4</span><span>The generation, the largest thing on screen; under it the pattern.</span></li>
-<li><span class="cl">5</span><span>The dial: the scale is logarithmic from a generation every 16&nbsp;s to 2<sup>40</sup> a second, then cut, and past the cut <em>max</em>, as fast as the frames allow; the figure is the speed had with its power of ten, on one line at one size, in generations a second (<em>gens/s</em>), and under the scale the frames a second (<em>FPS</em>); the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute. The outer ring turns at the speed of the rate, on its logarithm (here once in 27 seconds; still while paused, once in twelve at 2<sup>40</sup>). Under the figure, the circuit, after a station's electrical page: the race's bus above the engines feeds those whose breakers are closed, the hold's below feeds the one engine whose switch is closed (here none: the engines race, and the GPU's three are dashed, as the run is on the CPU alone); the engine that holds the state lights the output's rail, which turns up and in at 45° and ends on the newest mark of the inner ring, a pulse running in once a second as the ring takes its mark; the sources that feed and the engines that run are lamps, lit past white on a display in HDR; current moves along what is live, in sparks.</span></li>
+<li><span class="cl">5</span><span>The dial: the scale is logarithmic from a generation every 16&nbsp;s to 2<sup>40</sup> a second, then cut, and past the cut <em>max</em>, as fast as the frames allow; the figure is the speed had with its power of ten, on one line at one size, in generations a second (<em>gens/s</em>), and under the scale the frames a second (<em>FPS</em>); the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute of play. The outer ring turns at the speed of the rate, on its logarithm (here once in 27 seconds; still while paused, once in twelve at 2<sup>40</sup>). Under the figure, the circuit, after a station's electrical page: the race's bus above the engines feeds those whose breakers are closed, the hold's below feeds the one engine whose switch is closed (here none: the engines race, and the GPU's three are dashed, as the run is on the CPU alone); the engine that holds the state lights the output's rail, which turns up and in at 45° and ends on the newest mark of the inner ring, a pulse running in once a second as the ring takes its mark; the sources that feed and the engines that run are lamps, lit past white on a display in HDR; current moves along what is live, in sparks.</span></li>
 <li><span class="cl">6</span><span>The strips stepped in every {m_every}th generation up to this one, the engine's own count, the newest lit.</span></li>
 <li><span class="cl">7</span><span>The tiles at work, a visual that moves with every generation: each of the {snap["held"]} tiles the CPU holds is a point, its live cells across and the strips of it stepped in the last generation up, on a fibre from the root of the {snap["stepped"]} stepped or of the {snap["held"] - snap["stepped"]} asleep ({empty} of those hold no live cell and share one point). The tile under the cursor is in the warm colour.</span></li>
 <li><span class="cl">8</span><span>A bar a frame, the newest lit.</span></li>
@@ -1314,9 +1316,8 @@ chrome: the cells, the overlay of tiles in the colour of the engine whose tiles 
 series of a chart and the cells themselves at paper white. Lit, where the display has the light: the warm bar of the
 circuit's plate, which is the instrument in use, since it computes the word under the cursor; the reticle and its marks on
 the rulers and in the enlarged tile, which are the focus; the dashed lines and the outline of the tile; the needle of the
-dial; the newest bar of each meter; the wires of the network that carry a one for more than three quarters of the word;
-the fibre of the tile under the cursor among the fans. Up to the peak: the cells that changed, each in its own state's
-colour five times as bright as at paper white, as in the frame of a change (each colour a picture of its own,
+dial; the newest bar of each meter; the fibre of the tile under the cursor among the fans. Up to the peak: the cells that
+changed, each in its own state's colour five times as bright as at paper white, as in the frame of a change (each colour a picture of its own,
 <code>ui/mock/light</code>), and their sparks; and the lamps of what is on, each in its own colour as bright as the peak lets that colour be, which for no
 colour but white is the peak's full 1000 nits (<a href="#kit">the kit</a> gives each colour's figure). A lamp that is
 off keeps half its colour and four fifths of its light. Each of these has a second sign, a colour or a shape or a
@@ -1329,6 +1330,10 @@ checks what it draws: two steps of the rule's network from the cells of generati
 __GEN__ on the whole frame, the strips drawn as stepped and as changed are as many as the engine reported, the live
 cells of the tiles at work add up to the population, the lamps that are lit are those of the visuals and overlays the
 window shows, and no instrument lies over a live cell.</p>
+<p>The program is held to it. <code>ui/tools/mock_shot.mjs --parts</code> writes where the browser has set each line of
+words, icon, lamp and mark of the chrome (<code>ui/tests/drawn.json</code>), and a test finds each again in the program's own
+picture of this moment (<code>ui/tests/drawn.rs</code>): none stands a pixel off. When the drawing is changed, its parts are
+written again; the test says so until they are.</p>
 <div class="tw"><table>
 <tr><th>In the drawing</th><th>Where it is from</th></tr>
 <tr><td>The cells; the cells that glow as changed (__CHG__ of them changed in the last two generations), each in its state's colour</td><td>The CPU tiles' run of the paper's Fig. 4, at generation __GEN__ and two generations before</td></tr>
@@ -1351,7 +1356,7 @@ reference library of <a href="#look">the look</a>, which the kit was then cut fr
 <tr><th>Seen there</th><th>Here</th></tr>
 <tr><td>One subject fills the screen, and the readouts stand around it, tied to its parts by thin lines</td><td>The universe is the window. An instrument is joined to what it reads: the word to the circuit, the tile to its enlargement</td></tr>
 <tr><td>One number far larger than everything else: a countdown, a reading in the middle of a ring</td><td>The generation, at a hundred pixels; the rate in the dial</td></tr>
-<tr><td>Round gauges: a ring of ticks, a band, a figure inside</td><td>The dial of speed asked and speed had, with the holders of the last minute as its inner ring</td></tr>
+<tr><td>Round gauges: a ring of ticks, a band, a figure inside</td><td>The dial of speed asked and speed had, with the holders of the last minute of play as its inner ring</td></tr>
 <tr><td>Panes with cut corners that fit round each other, not rectangles in a grid</td><td>Plates of unequal sizes with two cut corners each, placed in the pattern's own empty regions</td></tr>
 <tr><td>Rulers along the edges of a picture, and a reticle on the thing looked at</td><td>The two rulers in cells along the window's edges, and the cursor marked on them</td></tr>
 <tr><td>The subject twice, whole and enlarged, side by side</td><td>The tile under the cursor at four pixels a cell, with its strips; the word at nine</td></tr>

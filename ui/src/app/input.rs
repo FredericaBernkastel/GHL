@@ -30,12 +30,17 @@ impl App {
     } else if self.settings_window.is_some() {
       Place::Settings
     } else {
-      match self.focus {
-        // (in the clean view the panels are away: the keys are the universe's)
-        Focus::Panel(PanelId::Vis(_)) if !self.clean => Place::Visual,
-        Focus::Panel(_) if !self.clean => Place::Panel,
-        _ => Place::Viewport,
-      }
+      self.place_of_focus()
+    }
+  }
+
+  /// The same, of what lies under a text being typed or the settings window: where the keys go once that is away.
+  pub fn place_of_focus(&self) -> Place {
+    match self.focus {
+      // (in the clean view the panels are away: the keys are the universe's)
+      Focus::Panel(PanelId::Vis(_)) if !self.clean => Place::Visual,
+      Focus::Panel(_) if !self.clean => Place::Panel,
+      _ => Place::Viewport,
     }
   }
 
@@ -235,6 +240,13 @@ impl App {
       }
     }
     v
+  }
+
+  /// What wears the one focus mark on screen (`frame.focus`): the region the keys go to, its reticle or
+  /// its bar; none while something over the window has them, the palette or the settings, each of which
+  /// has a mark of its own, nor where there is nothing but the universe to see.
+  pub fn focus_mark(&self) -> Option<Focus> {
+    (!self.clean && !self.card && self.palette.is_none() && self.settings_window.is_none()).then_some(self.focus)
   }
 
   pub(super) fn cycle_focus(&mut self, forward: bool) {

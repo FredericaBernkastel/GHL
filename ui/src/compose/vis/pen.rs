@@ -99,6 +99,8 @@ pub enum Plain {
   Over,
   /// a line that joins marks that read
   Join,
+  /// the instrument of a visual with nothing to show, and the open line through it
+  Unlit,
 }
 
 /// How bright a visual's light goes, as factors of paper white: what carries, lit; what changed,
@@ -172,6 +174,8 @@ pub struct NetReq {
   /// the styles of the network's own items
   own: Vec<Style>,
   pub extra: Vec<Shape>,
+  /// those of the shapes that are hairlines ([`Brush::hairlines`]), by their number, in order
+  pub hairs: Vec<usize>,
   /// the shapes' styles
   beside: Vec<Style>,
   /// the shapes' geometry, hashed as they came
@@ -188,6 +192,7 @@ impl Default for NetReq {
       sw: 1.0,
       own: Vec::new(),
       extra: Vec::new(),
+      hairs: Vec::new(),
       beside: Vec::new(),
       shaped: 0,
     }
@@ -285,8 +290,12 @@ pub struct Pen<'a> {
   pub lit: Option<Thing>,
   /// the things picked, marked where the drawing has them
   pub picks: Picks,
+  /// the universe has the focus: the cursor's marks are in the focus colour and lit
+  pub focus: bool,
   /// the visual is drawn as the paper printed it: nothing of the universe on screen is beside it
   pub printed: bool,
+  /// where the chrome set the words of a visual with nothing to show ([`super::empty`])
+  pub gap: Option<super::empty::Gap>,
   /// whose words it writes ([`crate::terms`]); whether their terms are underlined; those underlined, or
   /// asked after, so far; and whether what is written now is a term's own definition
   pub among: Among,
@@ -324,7 +333,9 @@ impl<'a> Pen<'a> {
       word_at: None,
       lit: None,
       picks: Picks::default(),
+      focus: true,
       printed: false,
+      gap: None,
       among: Among::All,
       underline: false,
       terms_seen: Vec::new(),
@@ -828,6 +839,19 @@ impl Brush<'_, '_> {
     nr.shaped = h.finish();
     nr.extra.push(s);
     nr.beside.push((c, light));
+  }
+
+  /// Lines of one colour as the kit strokes a fan's fibres (`.k-c-fib`), all of them at once: where they cross or run together
+  /// it is no brighter, and on a plate they are what the drawings' browser makes of them, whatever the target blends in. Unlit.
+  pub fn hairlines(&mut self, s: Shape, c: [f32; 4]) {
+    self.shape(s, c, 1.0);
+    if !self.pen.canvas.mute {
+      let nr = self.pen.canvas.net.get_or_insert_default();
+      nr.hairs.push(nr.extra.len() - 1);
+      let mut h = Quick(nr.shaped);
+      h.write_u32(1);
+      nr.shaped = h.finish();
+    }
   }
 
   /// A line through points, `width` thick, as a vector mark.

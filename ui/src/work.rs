@@ -38,21 +38,29 @@ pub struct Job<T> {
   pub what: String,
   result: Option<T>,
   lost: bool,
+  /// its thread is over, whether or not anybody asked for what it made
+  over: Arc<AtomicBool>,
 }
 
 impl<T: Send + 'static> Job<T> {
-  pub fn spawn(what: impl Into<String>, f: impl FnOnce(&Progress) -> T + Send + 'static) -> Job<T> {
+  /// `f` on a thread of its own; `wake` is told when it is over, however it ends: a window at rest looks at nothing till then.
+  pub fn spawn(wake: &Wake, what: impl Into<String>, f: impl FnOnce(&Progress) -> T + Send + 'static) -> Job<T> {
     let (tx, rx) = mpsc::channel();
     let progress = Progress::default();
     let p = progress.clone();
     let what = what.into();
+    let over = Arc::new(AtomicBool::new(false));
+    let ends = Over(over.clone(), wake.clone());
     std::thread::Builder::new()
       .name(format!("ghl-ui {what}"))
       .spawn(move || {
+        // (dropped after the result is sent, or its sender gone with none)
+        let _ends = ends;
+        let tx = tx;
         let _ = tx.send(f(&p));
       })
       .expect("a thread for work in flight");
-    Job { rx, progress, what, result: None, lost: false }
+    Job { rx, progress, what, result: None, lost: false, over }
   }
 
   /// The result, once there is one (taken: a second call gives `None`).
@@ -72,9 +80,26 @@ impl<T: Send + 'static> Job<T> {
     self.lost
   }
 
+  /// Whether its thread is over, its result taken or not: nobody waits for more of it.
+  pub fn over(&self) -> bool {
+    self.over.load(Ordering::Acquire)
+  }
+
   /// Wait for the result.
   pub fn wait(mut self) -> Option<T> {
     self.result.take().or_else(|| self.rx.recv().ok())
+  }
+}
+
+/// Says that a job's thread is over, and wakes the frames' thread, as it is dropped.
+struct Over(Arc<AtomicBool>, Wake);
+
+impl Drop for Over {
+  fn drop(&mut self) {
+    self.0.store(true, Ordering::Release);
+    if let Some(w) = self.1.get() {
+      w();
+    }
   }
 }
 
@@ -166,6 +191,7 @@ impl<J: Send + 'static, R: Send + Sync + 'static> Aside<J, R> {
           g.done = Some(r);
           g.busy = false;
         }
+        s.1.notify_all();
         if let Some(w) = wake.get() {
           w();
         }
@@ -177,7 +203,13 @@ impl<J: Send + 'static, R: Send + Sync + 'static> Aside<J, R> {
   pub fn give(&self, job: J) {
     let (m, cv) = &*self.shared;
     m.lock().expect("lock poisoned").job = Some(job);
-    cv.notify_one();
+    cv.notify_all();
+  }
+  /// Wait until it has nothing to do (for a few seconds at the most: its thread may have failed).
+  pub fn settle(&self) {
+    let (m, cv) = &*self.shared;
+    let g = m.lock().expect("lock poisoned");
+    drop(cv.wait_timeout_while(g, std::time::Duration::from_secs(5), |g| g.busy || g.job.is_some()).expect("lock poisoned"));
   }
   /// Whether it has nothing to do: a job given now is begun at once.
   pub fn idle(&self) -> bool {

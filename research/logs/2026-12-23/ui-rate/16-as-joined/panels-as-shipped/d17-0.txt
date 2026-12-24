@@ -1,0 +1,32 @@
+perf/ui-1217.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/f17/d17-0.tsv --one --zoom-plan 0:0
+32x32 movie.mc (2560x1440 px, 1 pixel a cell)	frames 4725	fps 472.4	median 1.993 ms	p99 4.232 ms	worst 5.003 ms	over 3 ms 6.05 %	generations/s 8.993e4	holder shared-tile kernel	frame thread's work median 1.434 ms, p99 2.282 ms	over 20 ms 0	longest still 7.862 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 4.0 s	warm-up's longest gap 211.225 ms	warm-up's longest still 211.225 ms	idle 0.0 %	fps while drawing 472.4	overlays (session/draw ms) none	panels Readout, Patterns, Frames, Engines, Under the cursor, Overlays, Network, Strips, Selection, Tiles	visuals (session/aside/draw ms, data) visrule.word step 2 0.051/-/0.216 at 54 Hz, viseng.strips step 1 -/-/0.005 at -, viseng.selection step 1 -/-/0.004 at -, viseng.work step 1 -/-/0.004 at -	late frames 146, with a cause 146 (88 the engine's own steps, 17 the display's wait, 41 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: the surface took its configuration at try 3 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: the surface took its configuration at try 5 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ABSEC	0	474	93600	shared-tile kernel
+ghl-ui: second	0	scale 1 pixel a cell	frames 474	generations/s 9.360e4	holder shared-tile kernel	background ◟ racing host recursion · 0 s
+ABSEC	1	471	102640	shared-tile kernel
+ghl-ui: second	1	scale 1 pixel a cell	frames 471	generations/s 1.026e5	holder shared-tile kernel	background ◟ racing host recursion · 1 s
+ABSEC	2	481	91216	shared-tile kernel
+ghl-ui: second	2	scale 1 pixel a cell	frames 481	generations/s 9.122e4	holder shared-tile kernel	background ◟ racing host cells · 2 s
+ABSEC	3	468	89152	shared-tile kernel
+ghl-ui: second	3	scale 1 pixel a cell	frames 468	generations/s 8.915e4	holder shared-tile kernel	background ◟ racing host recursion · 1 s
+ABSEC	4	475	90512	shared-tile kernel
+ghl-ui: second	4	scale 1 pixel a cell	frames 475	generations/s 9.051e4	holder shared-tile kernel	background ◟ racing host recursion · 2 s
+ABSEC	5	473	98640	shared-tile kernel
+ghl-ui: second	5	scale 1 pixel a cell	frames 473	generations/s 9.864e4	holder shared-tile kernel	background ◟ racing host recursion · 3 s
+ABSEC	6	466	95392	shared-tile kernel
+ghl-ui: second	6	scale 1 pixel a cell	frames 466	generations/s 9.539e4	holder shared-tile kernel	background ◟ racing host recursion · 4 s
+ABSEC	7	471	98752	shared-tile kernel
+ghl-ui: second	7	scale 1 pixel a cell	frames 471	generations/s 9.875e4	holder shared-tile kernel	background ◟ racing host cells · 1 s
+ABSEC	8	470	87216	shared-tile kernel
+ghl-ui: second	8	scale 1 pixel a cell	frames 470	generations/s 8.722e4	holder shared-tile kernel	background ◟ racing host recursion · 1 s
+ABSEC	9	476	90304	shared-tile kernel
+ghl-ui: second	9	scale 1 pixel a cell	frames 476	generations/s 9.030e4	holder shared-tile kernel	background ◟ racing host recursion · 2 s
+sections (median/p99/longest ms): lock 0.340/0.753/1.124 upload 0.383/0.873/1.401 compute 0.017/0.034/0.234 draw 0.110/0.269/0.819 submit 0.522/1.000/1.511 after 0.003/0.039/0.361 poll 0.002/0.289/0.808 lock's wait 0.000/0.000/0.001 texture's wait 0.107/2.544/3.279; on the GPU (median/p99 ms): gather 0.052/0.214 light 0.194/0.374 egui 0.118/0.294 last 0.055/0.060
+the longest gap, 5.003 ms, 3.165 s into the measured stretch: before its work 0.013, lock 0.306 (its wait 0.000), upload 0.450, compute 0.020, draw 0.114, texture's wait 3.181, submit 0.439, after 0.003, poll 0.002, the rest 0.476
+ghl-ui: the window lost the focus

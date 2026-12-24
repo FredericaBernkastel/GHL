@@ -1,11 +1,7 @@
 //! The visuals on any rule, any cells and at every size (ui/spec.html, Visuals, in general): what a
 //! visual has no data for it says, and nothing it draws is laid out for another rule.
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
-#[path = "common/session.rs"]
-mod session;
+use crate::common::{self, faults, session};
 
 use std::{sync::Arc, time::Duration};
 
@@ -68,7 +64,7 @@ fn a_rule_with_no_network_has_dashes_for_what_only_a_network_tells() {
   wait(&mut h.state_mut().app, Duration::from_secs(10), |a, _| drawn(a, VisId::Word).is_some_and(|d| d.got.is_some()) && word_rows(a) >= 5).expect("its data");
   h.run_steps(2);
   let words = written(&mut h, VisId::Word, vis::draw_body).replace(" | ", " ");
-  for w in ["cells that change –", "cells that stay –", "changes in the row above –", "without a gate network"] {
+  for w in ["cells that change –", "cells that stay –", "changes in the row above –", "this rule has no gate network"] {
     assert!(words.contains(w), "{w}: {words}");
   }
 }
@@ -589,7 +585,7 @@ fn pictured(rule: &str, generations: u64, name: &str) {
   snapshot(&mut h, &rs, name);
 }
 
-/// The same of the kinds of rule no picture is kept of, to be looked at: `cargo test --test vis_rules -- --ignored
+/// The same of the kinds of rule no picture is kept of, to be looked at: `cargo test --offline --test all -- --ignored
 /// rule_looks` writes `target/tmp/snapshots/rule_*.look.png`.
 #[test]
 #[ignore = "writes pictures to look at"]
@@ -604,7 +600,7 @@ fn rule_looks() {
   look(&mut h, &rs, "rule_row");
 }
 
-/// The squares' visuals on displays of other scales, to be looked at: `cargo test --test vis_rules -- --ignored
+/// The squares' visuals on displays of other scales, to be looked at: `cargo test --offline --test all -- --ignored
 /// scale_looks` writes `target/tmp/snapshots/scale_*.look.png`.
 #[test]
 #[ignore = "writes pictures to look at"]

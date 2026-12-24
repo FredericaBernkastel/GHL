@@ -2,9 +2,7 @@
 //! against what the engine itself says of its quadtree, its tables and its steps, the two that are drawn
 //! over the cells, and their pictures at every step of detail.
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::time::Duration;
 

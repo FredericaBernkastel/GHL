@@ -8,7 +8,7 @@
 //! dial is a control as well: a press or a drag on its scale asks for a speed, the wheel over it
 //! halves or doubles it, and what a click works is lit under the pointer.
 
-mod common;
+use crate::common;
 
 use common::{e2e::*, *};
 use egui_kittest::kittest::Queryable;

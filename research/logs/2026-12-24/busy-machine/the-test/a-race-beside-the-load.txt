@@ -1,0 +1,116 @@
+
+running 1 test
+test vis_race::holder_keeps_the_sessions_status_and_every_race_the_universe_held ... FAILED
+
+failures:
+
+failures:
+    vis_race::holder_keeps_the_sessions_status_and_every_race_the_universe_held
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 614 filtered out; finished in 36.14s
+
+     0.000 trial: HostCells against Host from generation 0
+    61.297 flight: the copy for a trial at generation 0: 65 blocks in 0.540 ms
+   141.297 flight: 2^12 generations to 6848 in 34.603 ms; next 2^9; 11 MB, 145513 nodes, 0 reclaims
+   259.509 flight: 2^10 generations to 10176 in 20.660 ms; next 2^9; 13 MB, 231994 nodes, 0 reclaims
+   371.551 flight: 2^11 generations to 15488 in 29.051 ms; next 2^8; 24 MB, 408994 nodes, 0 reclaims
+   472.793 flight: 2^10 generations to 17664 in 26.455 ms; next 2^9; 41 MB, 481843 nodes, 0 reclaims
+   566.846 flight: a step of 2^11 given up after 60.552 ms; next 2^9
+   838.593 flight: a step of 2^13 given up after 203.516 ms; next 2^9
+  1003.200 flight: 2^11 generations to 32704 in 63.971 ms; next 2^12; 87 MB, 1121081 nodes, 0 reclaims
+  1091.765 flight: 2^12 generations to 36800 in 87.585 ms; next 2^8; 88 MB, 1256420 nodes, 0 reclaims
+  1198.176 flight: a step of 2^10 given up after 59.035 ms; next 2^8
+  1324.047 flight: a step of 2^10 given up after 63.558 ms; next 2^8
+  1449.070 flight: a step of 2^11 given up after 61.798 ms; next 2^8
+  1528.655 flight: a step of 2^12 given up after 58.419 ms; next 2^9
+  1683.362 flight: 2^11 generations to 51072 in 89.287 ms; next 2^12; 168 MB, 1949517 nodes, 0 reclaims
+  1834.008 flight: 2^12 generations to 55168 in 146.659 ms; next 2^13; 166 MB, 2219900 nodes, 0 reclaims
+  2083.610 flight: 2^13 generations to 63360 in 208.397 ms; next 2^8; 176 MB, 2565077 nodes, 0 reclaims
+  2139.188 flight: home after 3.772 ms, at generation 63616
+  2303.684 flight: a step of 2^12 given up after 121.615 ms; next 2^10
+  2334.665 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+  2353.007 flight: 2^11 generations to 69632 in 48.073 ms; next 2^12; 192 MB, 2838381 nodes, 0 reclaims
+  2467.799 flight: 2^12 generations to 73728 in 101.415 ms; next 2^13; 193 MB, 3018696 nodes, 0 reclaims
+  2691.628 flight: 2^13 generations to 81920 in 222.701 ms; next 2^14; 197 MB, 3447897 nodes, 0 reclaims
+  3207.077 flight: 2^14 generations to 98304 in 514.118 ms; next 2^10; 331 MB, 4309443 nodes, 0 reclaims
+  3288.327 flight: 2^10 generations to 100352 in 54.236 ms; next 2^10; 332 MB, 4475011 nodes, 0 reclaims
+  3357.977 flight: 2^10 generations to 103104 in 24.429 ms; next 2^11; 348 MB, 4565361 nodes, 0 reclaims
+  3462.920 flight: 2^11 generations to 105152 in 103.915 ms; next 2^12; 349 MB, 4723134 nodes, 0 reclaims
+  3616.694 flight: 2^12 generations to 109248 in 152.698 ms; next 2^13; 351 MB, 5021874 nodes, 0 reclaims
+  4113.240 flight: 2^13 generations to 117440 in 495.295 ms; next 2^7; 385 MB, 5666751 nodes, 0 reclaims
+  4247.847 flight: a step of 2^12 given up after 61.296 ms; next 2^10
+  4280.975 flight: 2^11 generations to 123648 in 29.114 ms; next 2^12; 386 MB, 5966310 nodes, 0 reclaims
+  4371.363 flight: 2^12 generations to 127744 in 89.294 ms; next 2^13; 387 MB, 6184589 nodes, 0 reclaims
+  4648.121 flight: 2^13 generations to 135936 in 272.373 ms; next 2^14; 389 MB, 6657396 nodes, 0 reclaims
+  5169.879 flight: 2^14 generations to 152320 in 517.833 ms; next 2^15; 646 MB, 7574593 nodes, 0 reclaims
+  5228.027 trial: the challenger took the state of generation 0 (65 blocks of 64x64) in 0.371 ms
+  5243.401 trial: the engine of HostCells is back
+  5243.479 trial: HostCells against Host from generation 152320
+  6413.412 flight: 2^15 generations to 185088 in 1226.338 ms; next 2^10; 668 MB, 9771236 nodes, 0 reclaims
+  6413.737 flight: the copy for a trial at generation 185088: 65 blocks in 0.259 ms
+  6478.047 flight: a step of 2^10 given up after 63.257 ms; next 2^9
+  6520.757 flight: 2^10 generations to 186880 in 42.476 ms; next 2^11; 701 MB, 9949712 nodes, 0 reclaims
+  6562.095 flight: 2^11 generations to 188928 in 40.287 ms; next 2^13; 701 MB, 9976845 nodes, 0 reclaims
+  6870.752 flight: 2^13 generations to 197120 in 307.552 ms; next 2^14; 704 MB, 10560138 nodes, 0 reclaims
+  7874.316 flight: 2^14 generations to 213504 in 984.214 ms; next 2^9; 765 MB, 11538810 nodes, 0 reclaims
+  7937.325 flight: 2^9 generations to 214528 in 32.072 ms; next 2^9; 766 MB, 11640625 nodes, 0 reclaims
+  8028.844 flight: 2^10 generations to 215808 in 46.715 ms; next 2^11; 767 MB, 11768026 nodes, 0 reclaims
+  8072.371 flight: 2^11 generations to 217856 in 42.502 ms; next 2^13; 767 MB, 11838396 nodes, 0 reclaims
+  8526.375 flight: 2^13 generations to 226048 in 452.959 ms; next 2^14; 775 MB, 12639033 nodes, 0 reclaims
+  8674.131 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+  9029.650 flight: 2^14 generations to 242432 in 502.186 ms; next 2^16; 779 MB, 13561197 nodes, 0 reclaims
+ 11157.469 trial: the challenger took the state of generation 185088 (65 blocks of 64x64) in 0.155 ms
+ 11172.820 trial: the engine of HostCells is back
+ 11172.874 trial: HostCells against Host from generation 242432
+ 11708.949 flight: 2^16 generations to 307968 in 2678.202 ms; next 2^11; 1321 MB, 17715915 nodes, 0 reclaims
+ 11709.327 flight: the copy for a trial at generation 307968: 65 blocks in 0.321 ms
+ 11748.342 flight: 2^11 generations to 310016 in 35.348 ms; next 2^11; 1321 MB, 17772269 nodes, 0 reclaims
+ 11869.884 flight: 2^11 generations to 312064 in 120.515 ms; next 2^11; 1322 MB, 18000860 nodes, 0 reclaims
+ 11893.996 flight: 2^11 generations to 314112 in 23.061 ms; next 2^11; 1323 MB, 18048197 nodes, 0 reclaims
+ 12031.960 flight: 2^11 generations to 316160 in 126.915 ms; next 2^11; 1324 MB, 18310668 nodes, 0 reclaims
+ 12086.981 flight: 2^11 generations to 318208 in 23.582 ms; next 2^11; 1324 MB, 18358908 nodes, 0 reclaims
+ 12149.008 flight: 2^11 generations to 320256 in 60.978 ms; next 2^11; 1325 MB, 18490906 nodes, 0 reclaims
+ 12154.949 flight: home after 5.874 ms, at generation 320256
+ 12256.833 flight: 2^11 generations to 322304 in 100.887 ms; next 2^11; 1326 MB, 18676468 nodes, 0 reclaims
+ 12348.859 flight: 2^11 generations to 324352 in 90.931 ms; next 2^11; 1327 MB, 18810666 nodes, 0 reclaims
+ 12380.520 flight: 2^10 generations to 325376 in 30.466 ms; next 2^10; 1327 MB, 18874323 nodes, 0 reclaims
+ 12479.121 flight: 2^9 generations to 325888 in 56.810 ms; next 2^10; 1328 MB, 18967461 nodes, 0 reclaims
+ 12540.211 flight: 2^11 generations to 327936 in 60.016 ms; next 2^12; 1328 MB, 19078211 nodes, 0 reclaims
+ 12649.071 flight: 2^12 generations to 332032 in 107.821 ms; next 2^13; 1329 MB, 19307292 nodes, 0 reclaims
+ 13054.022 flight: 2^13 generations to 340224 in 403.584 ms; next 2^14; 1332 MB, 20007352 nodes, 0 reclaims
+ 14221.821 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+ 14359.027 flight: 2^14 generations to 356608 in 1303.737 ms; next 2^15; 1276 MB, 21133773 nodes, 0 reclaims
+ 15747.264 flight: 2^15 generations to 389376 in 1387.165 ms; next 2^10; 1542 MB, 23319867 nodes, 0 reclaims
+ 15829.665 flight: 2^10 generations to 390400 in 81.310 ms; next 2^10; 1543 MB, 23477161 nodes, 0 reclaims
+ 15922.316 flight: 2^10 generations to 391424 in 63.240 ms; next 2^10; 1544 MB, 23600301 nodes, 0 reclaims
+ 15954.177 flight: 2^10 generations to 393216 in 23.527 ms; next 2^11; 1544 MB, 23637220 nodes, 0 reclaims
+ 16080.751 flight: 2^11 generations to 395264 in 125.546 ms; next 2^12; 1545 MB, 23858321 nodes, 0 reclaims
+ 16541.107 flight: 2^12 generations to 399360 in 399.429 ms; next 2^13; 1531 MB, 24225798 nodes, 0 reclaims
+ 16834.764 flight: 2^13 generations to 407552 in 272.425 ms; next 2^15; 1533 MB, 24704472 nodes, 0 reclaims
+ 17094.643 trial: the challenger took the state of generation 307968 (65 blocks of 64x64) in 0.079 ms
+ 17099.091 trial: the engine of HostCells is back
+ 17099.136 trial: HostCells against Host from generation 407552
+ 18152.980 flight: 2^15 generations to 440320 in 1317.162 ms; next 2^16; 1541 MB, 27042708 nodes, 0 reclaims
+ 18153.517 flight: the copy for a trial at generation 440320: 65 blocks in 0.475 ms
+ 21160.625 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+ 21498.786 flight: 2^16 generations to 505856 in 3343.894 ms; next 2^9; 2584 MB, 32143235 nodes, 0 reclaims
+ 21649.802 flight: 2^10 generations to 508672 in 122.836 ms; next 2^11; 2585 MB, 32331222 nodes, 0 reclaims
+ 22074.616 flight: 2^11 generations to 510720 in 423.691 ms; next 2^12; 2522 MB, 32470876 nodes, 0 reclaims
+ 22340.512 flight: 2^12 generations to 514816 in 264.642 ms; next 2^14; 2588 MB, 32843953 nodes, 0 reclaims
+ 23042.703 trial: the challenger took the state of generation 440320 (65 blocks of 64x64) in 0.097 ms
+ 23058.194 trial: the engine of HostCells is back
+ 23168.377 trial: HostCells against Host from generation 514816
+ 23171.545 flight: 2^14 generations to 531200 in 829.887 ms; next 2^15; 2593 MB, 33892596 nodes, 0 reclaims
+ 23171.934 flight: the copy for a trial at generation 531200: 65 blocks in 0.293 ms
+ 24706.954 flight: 2^15 generations to 563968 in 1531.393 ms; next 2^16; 2637 MB, 36259668 nodes, 0 reclaims
+ 27186.984 trial: HostCells lost against Host after 0.000 s: it did not take the state in time
+ 27769.916 flight: 2^16 generations to 629504 in 3061.868 ms; next 2^17; 2789 MB, 41067995 nodes, 0 reclaims
+ 28971.624 trial: the challenger took the state of generation 531200 (65 blocks of 64x64) in 0.122 ms
+ 28987.224 trial: the engine of HostCells is back
+ 29192.378 trial: HostCells against Host from generation 629504
+ 34803.677 flight: home after 15.698 ms, at generation 629504
+ 34803.727 trial: ended from outside after 5.611 s
+
+thread 'vis_race::holder_keeps_the_sessions_status_and_every_race_the_universe_held' (24760) panicked at tests\vis_race.rs:130:3:
+races at a second and three seconds in: [RaceRecord { seq: 1, at: Instant { t: 4612588458.252046603s }, duel: false, from: 0, king: Host, contenders: [Contender { engine: Host, generations: 0, ran: 0ns }, Contender { engine: HostCells, generations: 0, ran: 0ns }], copy: 540.2µs, winner: Some(Host), held: false, why: "not held: it did not take the state in time" }, RaceRecord { seq: 2, at: Instant { t: 4612588464.591495903s }, duel: false, from: 185088, king: Host, contenders: [Contender { engine: Host, generations: 0, ran: 0ns }, Contender { engine: HostCells, generations: 0, ran: 0ns }], copy: 259.4µs, winner: Some(Host), held: false, why: "not held: it did not take the state in time" }, RaceRecord { seq: 3, at: Instant { t: 4612588470.139175203s }, duel: false, from: 307968, king: Host, contenders: [Contender { engine: Host, generations: 0, ran: 0ns }, Contender { engine: HostCells, generations: 0, ran: 0ns }], copy: 321.4µs, winner: Some(Host), held: false, why: "not held: it did not take the state in time" }, RaceRecord { seq: 4, at: Instant { t: 4612588477.077992803s }, duel: false, from: 440320, king: Host, contenders: [Contender { engine: Host, generations: 0, ran: 0ns }, Contender { engine: HostCells, generations: 0, ran: 0ns }], copy: 475µs, winner: Some(Host), held: false, why: "not held: it did not take the state in time" }, RaceRecord { seq: 5, at: Instant { t: 4612588483.104336503s }, duel: false, from: 531200, king: Host, contenders: [Contender { engine: Host, generations: 0, ran: 0ns }, Contender { engine: HostCells, generations: 0, ran: 0ns }], copy: 293.1µs, winner: Some(Host), held: false, why: "not held: it did not take the state in time" }, RaceRecord { seq: 6, at: Instant { t: 4612588490.721029203s }, duel: false, from: 629504, king: Host, contenders: [Contender { engine: Host, generations: 0, ran: 0ns }, Contender { engine: HostCells, generations: 0, ran: 0ns }], copy: 0ns, winner: None, held: false, why: "cut short from outside: an edit, a read or a pause" }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

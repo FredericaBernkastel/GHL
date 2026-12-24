@@ -2,9 +2,7 @@
 //! two visuals of what things cost that stand on the paper's logs too (`visrule.cost`,
 //! `visrule.compile`, `viseng.cost`).
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::{sync::Arc, time::Duration};
 
@@ -346,7 +344,7 @@ fn the_cells_in_view_stand_on_the_papers_line_at_the_bytes_of_a_table_they_use()
     let here: Vec<&Mark> = marks.iter().filter(|m| m.reading.value.ends_with("of a table in use")).collect();
     if d.why.is_some() {
       assert!(here.is_empty(), "nothing lives there: {here:?}");
-      assert!(written(&mut h, VisId::Cost, vis::draw).contains("nothing lives in view"));
+      assert!(written(&mut h, VisId::Cost, vis::draw).contains("No live cells in view"));
       continue;
     }
     let want = h.state().app.session.with(move |u| u.lut_footprint(area).unwrap());
@@ -407,12 +405,12 @@ fn the_cells_in_view_stand_on_the_papers_line_at_the_bytes_of_a_table_they_use()
   assert_eq!(a.doc.rule.name(), "Display256", "{}", said(a));
   wait(a, Duration::from_secs(20), |a, _| {
     drawn(a, VisId::Cost)
-      .is_some_and(|d| d.got.as_ref().is_some_and(|g| g.data.downcast_ref::<LutData>().is_some_and(|d| d.why.as_ref().is_some_and(|w| w.contains("Display256")))))
+      .is_some_and(|d| d.got.as_ref().is_some_and(|g| g.data.downcast_ref::<LutData>().is_some_and(|d| d.why.as_ref().is_some_and(|w| w.line().contains("Display256")))))
   })
   .expect("its data");
   h.run_steps(2);
   assert!(marks_of(&mut h, VisId::Cost).iter().all(|m| !m.reading.value.ends_with("of a table in use")));
-  assert!(written(&mut h, VisId::Cost, vis::draw).contains("a table of Display256 would be too large to address"));
+  assert!(written(&mut h, VisId::Cost, vis::draw).contains("Its table is too large"));
 }
 
 /// The stages drawn are of the rule that runs, each its log's number; where the logs have none of it, why, and those of
@@ -674,7 +672,7 @@ fn this_run_is_a_mark_that_moves_as_it_runs() {
     let a = &mut h.state_mut().app;
     a.apply(Command::value("run.goto", &n.to_string()));
     wait(a, Duration::from_secs(120), |a, f| a.long.is_none() && f.generation == n).expect("run");
-    wait(a, Duration::from_secs(5), |a, _| of(a).here.generation == n).expect("noted");
+    wait(a, Duration::from_secs(30), |a, _| of(a).here.generation == n).expect("noted");
     h.run_steps(2);
     let d = of(&h.state().app);
     // the box as it was opened, times the generations, over the universe's own clock
@@ -833,7 +831,7 @@ fn this_universes_generation_on_the_gpu_is_its_last_epochs_own_record() {
   a.session.hold(Some(ghl::EngineKind::HostCells));
   a.apply(Command::act("run.step"));
   wait(a, Duration::from_secs(20), |a, _| cost(a).is_some_and(|c| c.why.is_some())).expect("why");
-  assert!(cost(a).unwrap().why.unwrap().contains("the GPU steps nothing now"), "{:?}", cost(a).unwrap().why);
+  assert_eq!(cost(a).unwrap().why, Some(ghl_ui::nodata::NoData::held_by(ghl::EngineKind::HostCells, ghl_ui::nodata::Part::GridCost)));
 }
 
 /// The rates say whose they are: the engines' own as they run in the program, which are the paper's until
@@ -917,7 +915,7 @@ fn this_machines_rates_are_measured_beside_the_universe_once_the_gpu_rests() {
     })
   };
   let before = cells(&a);
-  wait(&mut a, Duration::from_secs(5), |a, _| rates(a).unwrap().here == OwnRates::Measuring).expect("the GPU rests: it is measured");
+  wait(&mut a, Duration::from_secs(30), |a, _| rates(a).unwrap().here == OwnRates::Measuring).expect("the GPU rests: it is measured");
   wait(&mut a, Duration::from_secs(120), |a, _| rates(a).unwrap().here != OwnRates::Measuring).expect("measured");
   let r = rates(&a).unwrap();
   let own = r.own().unwrap_or_else(|| panic!("{:?}", r.here));

@@ -29,7 +29,9 @@ pub fn open(app: &mut App, v: VisId) {
   app.apply(Command::Panel(PanelCmd::Open(vis(v))));
 }
 
+/// `v` put at a place by itself: a panel it is linked to stays where it is, and the two are linked no more.
 pub fn place(app: &mut App, v: VisId, x: f32, y: f32, size: egui::Vec2) {
+  app.settings.board.links.retain(|l| l.0 != vis(v) && l.1 != vis(v));
   app.settings.board.panel_mut(vis(v)).place = Place { ax: Side::Start, ay: Side::Start, dx: x, dy: y, w: size.x, h: size.y };
   app.relayout();
 }
@@ -235,12 +237,19 @@ pub struct Made {
 }
 
 pub fn made(h: &mut H, v: VisId) -> Made {
+  // (one with nothing to show is drawn round its words, which the chrome sets: built before)
+  let empty = drawn(&h.state().app, v).is_some_and(|d| d.empty.is_some());
+  if empty {
+    h.run_steps(2);
+  }
   let pics = h.state_mut().app.vis_pics();
   let w = h.state();
+  let gap = w.gaps.iter().find(|g| g.0 == v).map(|g| g.1).filter(|_| empty);
   let draw = drawn(&w.app, v).unwrap_or_else(|| panic!("{} is drawn", v.name()));
   let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
   let ppp = w.app.scale;
   let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, w.app.now, &palette);
+  pen.gap = gap;
   ghl_ui::compose::vis::draw(&mut pen, &draw);
   let rect_of = |q: &ghl_ui::compose::vis::VQuad| Rect::from_min_size(pos2(q.rect[0], q.rect[1]) / ppp, egui::vec2(q.rect[2], q.rect[3]) / ppp);
   // (before the first part begins the marks are the panel's; a chart's grid, a map and a network
@@ -259,6 +268,7 @@ pub fn made(h: &mut H, v: VisId) -> Made {
     }
     marks.extend(nr.extra.iter().map(|s| (Part::Middle, s.visual_bounding_rect())));
   }
+  marks.extend(gap.map(|g| (Part::Middle, g.words)));
   // (a chart's grid without a line has no place)
   marks.retain(|m| m.1.is_finite());
   Made { wide: pen.wide, marks, draw }

@@ -1,0 +1,48 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798102312.846614	0	32x32 movie.mc	Hutton32b	2560x1440	1 pixel a cell	928x1513
+ghl-ui: bench-milestone	0	0.0143
+ghl-ui: bench-milestone	1	0.0143
+ghl-ui: bench-milestone	2	0.0174
+ghl-ui: bench-milestone	3	0.0283
+ghl-ui: bench-milestone	4	0.0479
+ghl-ui: bench-milestone	5	0.0880
+ghl-ui: bench-milestone	6	0.1718
+ghl-ui: bench-milestone	7	0.3439
+ghl-ui: bench-milestone	8	0.3620
+ghl-ui: bench-milestone	9	0.3962
+ghl-ui: bench-milestone	10	0.3962
+ghl-ui: bench-milestone	11	0.4106
+ghl-ui: bench-milestone	12	0.4428
+ghl-ui: bench-milestone	13	0.5046
+ghl-ui: bench-milestone	14	0.6162
+ghl-ui: bench-milestone	15	0.7920
+ghl-ui: bench-second	1.0013	52704	442	14.218	34.166	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	9.1
+ghl-ui: bench-milestone	16	1.1275
+ghl-ui: bench-milestone	17	1.7724
+ghl-ui: bench-second	2.0002	154560	480	10.300	15.956	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	18	2.9941
+ghl-ui: bench-second	3.0018	262592	481	9.512	9.512	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	4.0002	376240	480	4.680	6.492	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	5.0010	488640	482	5.056	6.842	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-milestone	19	5.2970
+ghl-ui: bench-second	6.0011	605488	477	6.933	7.900	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	7.0005	712384	487	4.619	6.947	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	8.0003	820096	488	4.872	7.136	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-second	9.0007	935584	486	5.009	6.898	shared-tile kernel	1 pixel a cell	racing host recursion · 4 s	0.0
+ghl-ui: bench-second	10.0009	1033264	491	4.958	122.902	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	20	10.1432
+ghl-ui: bench-second	11.0020	1149792	482	8.939	10.346	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0
+ghl-ui: bench-second	12.0007	1256688	490	4.679	6.831	shared-tile kernel	1 pixel a cell	racing host recursion · 2 s	0.0
+ghl-ui: bench-second	13.0002	1362176	482	4.860	7.987	shared-tile kernel	1 pixel a cell	racing host recursion · 3 s	0.0
+ghl-ui: bench-second	14.0013	1476272	492	4.913	6.923	shared-tile kernel	1 pixel a cell	racing host recursion · 4 s	0.0
+ghl-ui: bench-second	15.0011	1588400	492	5.377	6.685	shared-tile kernel	1 pixel a cell	racing host recursion · 5 s	0.0
+ghl-ui: bench-second	16.0008	1706304	487	4.786	6.250	shared-tile kernel	1 pixel a cell	racing host recursion · 6 s	0.0
+ghl-ui: bench-second	17.0007	1811904	492	4.618	6.703	shared-tile kernel	1 pixel a cell	racing host recursion · 7 s	0.0
+ghl-ui: bench-second	18.0005	1918000	487	5.398	7.886	shared-tile kernel	1 pixel a cell	racing host recursion · 8 s	0.0
+ghl-ui: bench-second	19.0008	2033216	486	5.061	6.865	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-milestone	21	19.6060
+ghl-ui: bench-second	20.0009	2144256	478	13.906	13.906	shared-tile kernel	1 pixel a cell	racing host recursion · 0 s	0.0
+ghl-ui: bench-second	21.0006	2258512	485	5.054	6.884	shared-tile kernel	1 pixel a cell	racing host recursion · 1 s	0.0

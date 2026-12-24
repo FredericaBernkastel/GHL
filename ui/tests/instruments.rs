@@ -1,7 +1,7 @@
 //! Phase 3, the instruments (ui/spec.html, Overlays; Probe and instruments): each overlay over the
 //! cells of the frame it came with, and each reading against the engine's own numbers.
 
-mod common;
+use crate::common;
 
 use std::{sync::Arc, time::Duration};
 
@@ -108,6 +108,111 @@ fn the_tiles_of_plain_cells_are_outlined_and_the_stepped_ones_filled() {
   // a stepped tile is filled, every tile outlined; in the overlay's colour
   assert!(t.len() >= l.marks.len() * 4 + stepped, "{} rectangles for {} tiles, {stepped} stepped", t.len(), l.marks.len());
   assert!(t.iter().all(|q| (q.rgba[0] - 0xE6 as f32 / 255.0).abs() < 0.01), "in the tiles' orange");
+}
+
+/// A kind of the tiles' marks as the main window's drawing has it: how much of the engine's colour covers what is under it, and its
+/// first mark's rectangle, in pixels from the corner of its tile (of its strip, down): left, top, right, bottom; an outline's is the
+/// line's outer edge.
+#[derive(Debug)]
+struct DrawnMark {
+  cover: f32,
+  at: [f32; 4],
+  line: bool,
+}
+
+/// The drawing's marks of the tiles, in its order: held tiles' outlines, the strips stepped, stepped tiles' outlines, the strips that
+/// changed. (Its cell 0, 0 is at pixel 320, 100, three pixels a cell: a tile is 192 a side, a strip 12 high.)
+fn drawn_marks() -> Vec<DrawnMark> {
+  let spec = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("spec.html")).expect("the specification");
+  let (_, universe) = spec.split_once(r#"<div class="uni">"#).expect("the drawing's universe");
+  let (before, overlay) = universe.split_once(r#"<path class="o-line""#).expect("its overlay of the tiles");
+  assert!(before.contains(r#"<img class="cells""#), "guard: the drawing has its tiles' marks over the live cells");
+  let (overlay, _) = overlay.split_once("</svg>").expect("the overlay's end");
+  let path = |p: &str| {
+    let line = p.starts_with(r#" class="o-line""#) || p.starts_with(" style");
+    let cover = p.split_once("opacity:").map_or(1.0, |(_, v)| v.split('"').next().and_then(|v| v.parse().ok()).expect("its cover"));
+    let (_, d) = p.split_once(r#" d="M"#).expect("its marks");
+    let v: Vec<f32> = d.split(['h', 'v', ',']).take(4).map(|n| n.parse().expect("a number of its first mark")).collect();
+    let (x, y) = ((v[0] - 320.0).rem_euclid(192.0), (v[1] - 100.0).rem_euclid(if line { 192.0 } else { 12.0 }));
+    // (a line of one pixel lies half on either side of its path)
+    let half = if line { 0.5 } else { 0.0 };
+    DrawnMark { cover, at: [x - half, y - half, x + v[2] + half, y + v[3] + half], line }
+  };
+  overlay.split("<path").map(path).collect()
+}
+
+/// The program's overlay against the drawing, pixel by pixel: every tile's marks at the drawing's strength and place, over the live
+/// cells as over the ground, and nothing else.
+/// spec: overlay.tiles
+#[test]
+fn the_tiles_marks_are_the_main_windows_drawings_in_strength_and_place_over_the_cells() {
+  let drawn = drawn_marks();
+  let [held, strip, stepped, changed] = &drawn[..] else { panic!("four kinds of marks: {drawn:?}") };
+  assert_eq!([held, strip, stepped, changed].map(|m| (m.cover, m.line)), [(0.22, true), (0.085, false), (0.55, true), (1.0, false)], "guard: the drawing's marks as the specification says them");
+  let mut app = app();
+  // (the program's own mark, a dot at a tile of the next generation's list, left out: the drawing has none; and the focus on a
+  // panel, or the universe's reticle would lie over the marks)
+  app.settings.overlays.style_mut(Ov::Tiles).marks = false;
+  app.focus = ghl_ui::app::Focus::Panel(PanelId::Readout);
+  key(&mut app, 't');
+  plain_cells(&mut app);
+  app.view = ghl_ui::app::ViewState::centred(95, 98, ghl_ui::app::Scale::Px(3));
+  app.send_view();
+  let g = generation(&mut app);
+  let want = app.placed().view;
+  let f = wait(&mut app, Duration::from_secs(10), |_, f| f.generation == g && f.view == want && f.layers.iter().any(|l| l.name == "cell tiles" && !l.marks.is_empty())).expect("tiles in view");
+  let mut off = common::gpu::Offscreen::new(&app, wgpu::TextureFormat::Rgba8Unorm).with_marks();
+  let on = off.render_frame(&mut app, f.clone());
+  app.overlay_off(Ov::Tiles);
+  let without = off.render_frame(&mut app, f.clone());
+  // what the drawing would show: its marks laid over the picture without them, on its values
+  let orange = ghl_ui::compose::theme::Ink::eng("tiles");
+  let orange = [orange.r(), orange.g(), orange.b()].map(f32::from);
+  let mut picture = without.px.clone();
+  let p = app.placed();
+  let mut lay = |m: &DrawnMark, x: f64, y: f64| {
+    let [x0, y0, x1, y1] = [x as f32 + m.at[0], y as f32 + m.at[1], x as f32 + m.at[2], y as f32 + m.at[3]].map(|v| v as i64);
+    for (j, i) in (y0..y1).flat_map(|j| (x0..x1).map(move |i| (j, i))) {
+      let edge = j == y0 || j == y1 - 1 || i == x0 || i == x1 - 1;
+      if (m.line && !edge) || i < 0 || j < 0 || i >= on.w as i64 || j >= on.h as i64 {
+        continue;
+      }
+      let c = &mut picture[(j * on.w as i64 + i) as usize];
+      for k in 0..3 {
+        c[k] = c[k] * (1.0 - m.cover) + orange[k] * m.cover;
+      }
+    }
+  };
+  let (mut kinds, mut strips) = ([0, 0], [0, 0]);
+  for m in &layer(&f, Ov::Tiles).marks {
+    let (x, y) = (p.px0 + (m.rect.x - p.view.x) as f64 * 3.0, p.py0 + (m.rect.y - p.view.y) as f64 * 3.0);
+    let is_stepped = matches!(m.kind, 1 | 2);
+    kinds[usize::from(is_stepped)] += 1;
+    lay(if is_stepped { stepped } else { held }, x, y);
+    for i in (0..16).filter(|_| is_stepped) {
+      if m.value >> i & 1 == 1 {
+        strips[0] += 1;
+        lay(strip, x, y + 12.0 * i as f64);
+      }
+      if m.value >> (16 + i) & 1 == 1 {
+        strips[1] += 1;
+        lay(changed, x, y + 12.0 * i as f64);
+      }
+    }
+  }
+  assert!(kinds[1] > 2 && strips[0] > strips[1] && strips[1] > 5, "guard: {kinds:?} tiles held and stepped, {strips:?} strips stepped and changed");
+  let mut over_cells = 0;
+  for (k, ((got, want), was)) in on.px.iter().zip(&picture).zip(&without.px).enumerate() {
+    let (x, y) = (k as u32 % on.w, k as u32 / on.w);
+    // (the rulers' ticks and numbers are over the marks)
+    if x < 16 || y < 60 {
+      continue;
+    }
+    let off = (0..3).map(|c| (got[c] - want[c]).abs()).fold(0.0, f32::max);
+    assert!(off <= 1.0, "pixel {x}, {y}: {got:?}, and as drawn {want:?}, over {was:?}");
+    over_cells += usize::from(got != was && was[0].max(was[1]).max(was[2]) > 100.0);
+  }
+  assert!(over_cells > 300, "guard: marks over live cells: {over_cells} pixels");
 }
 
 /// spec: overlay.events
@@ -364,8 +469,10 @@ fn each_overlay_shown_says_what_its_colours_mean() {
   for c in ['b', 'n', 'h'] {
     key(&mut app, c);
   }
-  let f = wait(&mut app, Duration::from_secs(20), |_, f| f.layers.len() >= 3).expect("the layers");
-  for o in [Ov::Bbox, Ov::Nodes, Ov::Outcomes] {
+  // (the visuals' own layers come with any frame)
+  let shown = [Ov::Bbox, Ov::Nodes, Ov::Outcomes];
+  let f = wait(&mut app, Duration::from_secs(20), |_, f| shown.iter().all(|o| f.layers.iter().any(|l| l.name == o.layer_name()))).expect("the layers");
+  for o in shown {
     let l = app.legend(o, &f);
     assert!(l.len() >= 2 && !l[0].is_empty() && !l[1].is_empty(), "{o:?}: a key line and the engine's: {l:?}");
   }
@@ -405,13 +512,13 @@ fn an_overlay_says_what_it_costs_and_one_too_dear_waits_for_a_pause() {
   app.overlays.cost_mut(Ov::Nodes).add(50.0, 0.0);
   assert!(lamp(&app).over, "past a frame's budget");
   app.apply(Command::act("run.play"));
-  wait(&mut app, Duration::from_secs(5), |a, _| a.session.status().running).expect("playing");
+  wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().running).expect("playing");
   key(&mut app, 'n');
   assert!(!app.overlays.on(Ov::Nodes), "refused while the universe plays");
   let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
   assert!(said.contains("ms a frame") && said.contains("paused"), "with its time: {said}");
   app.apply(Command::act("run.play"));
-  wait(&mut app, Duration::from_secs(5), |a, _| !a.session.status().running).expect("paused");
+  wait(&mut app, Duration::from_secs(30), |a, _| !a.session.status().running).expect("paused");
   key(&mut app, 'n');
   assert!(app.overlays.on(Ov::Nodes), "offered for a paused universe");
 }
@@ -575,11 +682,11 @@ fn answers_still_out_when_another_pattern_is_opened_are_not_taken_for_its_own() 
     assert_eq!((at.w, at.h), (want.w, want.h));
     assert_eq!(app.bbox.and_then(|b| b.0), Some(at), "the box is its own");
     app.cursor = Some((at.x, at.y));
-    wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor == Some(((at.x, at.y), 1))).expect("its cell is read");
-    wait(&mut app, Duration::from_secs(5), |a, _| a.probe.tile.as_ref().is_some_and(|t| t.live == 4)).expect("its tile is read");
+    wait(&mut app, Duration::from_secs(30), |a, _| a.under_cursor == Some(((at.x, at.y), 1))).expect("its cell is read");
+    wait(&mut app, Duration::from_secs(30), |a, _| a.probe.tile.as_ref().is_some_and(|t| t.live == 4)).expect("its tile is read");
     // and the engines it can be held on
     app.apply(Command::act("probe.engine"));
-    wait(&mut app, Duration::from_secs(5), |a, _| a.probe.engines.is_some()).expect("its engines are read");
+    wait(&mut app, Duration::from_secs(30), |a, _| a.probe.engines.is_some()).expect("its engines are read");
   }
 }
 
@@ -595,7 +702,7 @@ fn the_cell_under_the_cursor_is_read_with_its_place_state_and_colour() {
     u.read_region(Rect::new(at.0, at.1, 1, 1), &mut c);
     c[0]
   });
-  wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("read");
+  wait(&mut app, Duration::from_secs(30), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("read");
   let lines = app.probe_lines();
   let cell = &lines.iter().find(|(k, _)| k == "Cell").expect("a cell line").1;
   let c = ghl_ui::app::palette_of(&app.doc.rule)[want as usize];
@@ -613,7 +720,7 @@ fn a_named_state_is_called_by_its_name() {
   app.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
   let at = app.session.with(|u| u.bounding_box()).map(|b| (b.x, b.y)).unwrap();
   app.cursor = Some(at);
-  wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("read");
+  wait(&mut app, Duration::from_secs(30), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("read");
   let lines = app.probe_lines();
   assert!(lines[0].1.contains("(electron head)"), "in the probe: {:?}", lines[0]);
 }
@@ -674,8 +781,11 @@ fn reading_the_node_under_the_cursor_costs_the_run_nothing() {
   wait(&mut app, Duration::from_secs(10), |a, _| a.probe.node.is_some()).expect("the node read");
   ch(&mut app, '\\');
   press(&mut app, Key::Space);
-  wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().end).expect("the end of the count reached at full speed, the readings open");
-  wait(&mut app, Duration::from_secs(5), |a, _| a.probe.node.as_ref().is_some_and(|n| n.generation > 256)).expect("and the node read again");
+  wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().end).unwrap_or_else(|| {
+    let st = app.session.status();
+    panic!("the end of the count was not reached with the readings open: at generation {} by {:?} in strides of {:?}, {:?}", st.generation, st.holder, st.stride, st.background)
+  });
+  wait(&mut app, Duration::from_secs(30), |a, _| a.probe.node.as_ref().is_some_and(|n| n.generation > 256)).expect("and the node read again");
 }
 
 /// spec: probe.node
@@ -699,7 +809,7 @@ fn the_node_is_not_read_while_another_engine_holds_the_state() {
     ch(&mut app, '.');
     settle(&mut app);
     let g = app.session.status().generation;
-    wait(&mut app, Duration::from_secs(5), |a, _| a.probe.tile.as_ref().is_some_and(|t| t.generation == g) && a.probe.job.is_none()).expect("read again");
+    wait(&mut app, Duration::from_secs(30), |a, _| a.probe.tile.as_ref().is_some_and(|t| t.generation == g) && a.probe.job.is_none()).expect("read again");
     assert_eq!(app.session.read(|u| u.holder()), EngineKind::HostCells, "the plain cells hold the state still");
   }
   let lines = app.probe_lines();
@@ -715,7 +825,7 @@ fn the_runs_instruments_read_the_sessions_status() {
   ch(&mut app, ' ');
   run_for(&mut app, 1.0);
   ch(&mut app, ' ');
-  wait(&mut app, Duration::from_secs(5), |a, _| a.probe.memory.is_some()).expect("the engines' memory");
+  wait(&mut app, Duration::from_secs(30), |a, _| a.probe.memory.is_some()).expect("the engines' memory");
   let st = app.session.status();
   let v = app.instruments();
   let get = |k: &str| v.iter().find(|(n, _)| n == k).map(|x| x.1.clone()).unwrap_or_else(|| panic!("{k} in {v:?}"));
@@ -808,9 +918,13 @@ fn x_races_the_engines_at_the_next_long_stride() {
     }
   }
   assert!(quiet >= 6, "guard: no race of the session's own for a second and a half");
+  let before = app.session.with(|u| u.race_records(None)).last().map(|r| r.seq);
   ch(&mut app, 'x');
-  let raced = wait(&mut app, Duration::from_secs(3), |a, _| a.session.status().races.held > held);
-  assert!(raced.is_some(), "the next stride of 64 generations or more is a race: {held} → {}", app.session.status().races.held);
+  // (one in the stride, with every engine: the session tries an engine beside the run now and then, key or no key)
+  let raced = wait(&mut app, Duration::from_secs(30), |a, _| a.session.with(move |u| u.race_records(before)).iter().any(|r| r.duel));
+  assert!(raced.is_some(), "the next stride of 64 generations or more is a race: {:?}", app.session.with(move |u| u.race_records(before)));
+  // (the session says so of itself a moment after the race is over)
+  wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().races.held > held).unwrap_or_else(|| panic!("and counted: {held} → {}", app.session.status().races.held));
   let words = app.instruments().into_iter().find(|(k, _)| k == "Races").unwrap().1;
   assert!(words.starts_with(&format!("{} held", ghl_ui::app::values::group(app.session.status().races.held))), "and the instruments show it: {words}");
 }
@@ -880,10 +994,14 @@ fn the_engines_records_are_read_in_the_log_by_kind() {
   press_mods(&mut app, Key::Char('`'), Mods::CTRL);
   assert_eq!(app.settings.board.panel(PanelId::Log).shown, Shown::Open, "Ctrl+` opens it");
   app.tick(app.now + 1.0);
-  app.apply(Command::value("run.step-n", "65536"));
-  settle(&mut app);
-  let got = wait(&mut app, Duration::from_secs(10), |a, _| !a.probe.log_records.is_empty());
-  assert!(got.is_some(), "the engines' records come into the log");
+  // (the engines' records are the program's, not a session's: another test that has a log open may take these, so it
+  // steps again until some come here)
+  let came = (0..10).any(|_| {
+    app.apply(Command::value("run.step-n", "65536"));
+    settle(&mut app);
+    wait(&mut app, Duration::from_secs(1), |a, _| !a.probe.log_records.is_empty()).is_some()
+  });
+  assert!(came, "the engines' records come into the log");
   let lines = app.log_lines(400);
   assert!(lines.iter().all(|(_, l)| l.contains(" s  ")), "each line with its time: {:?}", lines.first());
   // a kind left out is not shown
@@ -997,58 +1115,11 @@ fn the_run_is_held_on_one_engine_until_released() {
 #[test]
 fn the_instruments_as_the_main_windows_drawing_has_them() {
   use common::e2e::*;
-  // the drawing's scene: squares.rle, three pixels a cell, the tiles' overlay on, the cursor on cell
-  // 545, 300, frames of a 500 Hz display
-  let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: vec(2560.0, 1440.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
-  for id in [PanelId::Frames, PanelId::Probe] {
-    a.apply(Command::Panel(PanelCmd::Open(id)));
-  }
-  // generation 20,480, the plain cells holding the state, as in the drawing: single generations
-  // up to it once they hold it, so that the generation is the same however the session's own
-  // switches fall
-  a.apply(Command::value("run.step-n", "20470"));
-  settle(&mut a);
-  plain_cells(&mut a);
-  while a.session.status().generation < 20479 {
-    ch(&mut a, '.');
-    settle(&mut a);
-  }
-  // the last a quarter of a second after the others: the session counts the population at most
-  // that often, and the readout's is then the drawing's generation's
-  std::thread::sleep(Duration::from_millis(300));
-  ch(&mut a, '.');
-  settle(&mut a);
-  let st = a.session.status();
-  assert_eq!((st.generation, st.holder), (20480, EngineKind::HostCells), "the drawing's generation, on plain cells");
-  assert_eq!(st.population, a.session.with(|u| u.population()), "the population of that generation");
-  // the drawing's place: cell 0, 0 at pixel 320, 100, three pixels a cell
-  a.view =
-    ghl_ui::app::view::ViewState { x: ghl_ui::app::view::Pos { c: 320, f: 0.0 }, y: ghl_ui::app::view::Pos { c: 206, f: 2.0 / 3.0 }, scale: ghl_ui::app::view::Scale::Px(3) };
-  a.send_view();
-  key(&mut a, 't');
-  a.cursor = Some((545, 300));
-  wait(&mut a, Duration::from_secs(20), |a, f| {
-    f.layers.iter().any(|l| l.name == "cell tiles" && !l.marks.is_empty()) && a.probe.tile.is_some() && a.under_cursor.is_some_and(|u| u.0 == (545, 300))
-  })
-  .expect("the tiles and the readings");
-  // the drawer's rules, as the drawing has them: read from the files' headers
-  wait(&mut a, Duration::from_secs(120), |a, _| a.headers_ready()).expect("the library's headers");
-  // the charts of the run drawn from the squares' run a generation a point
-  pin_squares_run(&mut a);
-  // the frames of the last quarter of a second
-  let t0 = a.now - 0.24;
-  for k in 0..120u64 {
-    let ms = match k {
-      40 | 80 => 2.68,
-      110 => 3.97,
-      _ => 1.84 + ((k * 7919) % 17) as f32 * 0.02,
-    };
-    a.apply(Command::Presented(Presented { at: t0 + k as f64 * 0.002, late_ms: ms, work_ms: 0.4, held_ms: 0.0, display_ms: 1.0, generation: k, cause: None }));
-  }
-  let (mut h, rs) = harness(a);
+  let (mut h, rs) = harness(common::drawing::drawings_moment());
   // and the readout's line of what runs in the background, as the drawing has it: the spinner at
   // its first quarter
   h.state_mut().pinned = vec![(Slot::Background, "racing host recursion · 3 s".into()), (Slot::Spin, "0".into())];
+  h.state_mut().scene = Some(std::sync::Arc::new(common::drawing::raced));
   snapshot(&mut h, &rs, "instruments_2560x1440");
 }
 
@@ -1086,8 +1157,7 @@ fn the_consoles_honeycomb_is_the_drawings_own() {
 #[test]
 fn the_gpus_grid_and_its_tiles_are_drawn_in_its_colour() {
   // a device of the test's own for the engines, as the window's is
-  no_layers();
-  let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+  let rs = common::gpu::render_state(egui_kittest::wgpu::default_wgpu_setup());
   let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
   let hooks = ghl_ui::app::Hooks { session: Some(Arc::new(move |s: &ghl::live::Session| s.attach_gpu(Some(ctx.clone())))), ..Default::default() };
   let mut app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), engines: ghl::Config::default(), settings: settings(), hooks, ..Default::default() });

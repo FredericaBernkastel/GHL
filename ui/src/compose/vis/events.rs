@@ -217,14 +217,13 @@ fn legend(pen: &Pen) -> Vec<(Color32, &'static str, Swatch)> {
 /// The cells in view in `room` at `(x, y)` (`picture` in the drawing): fitted into it whole, each
 /// block of cells a pixel or more, on black, centred across (and with `middle` down too); a cell
 /// that changed since the data before glows and falls back; the cells evaluated framed in the
-/// events' colour at the peak, a spark amid them. Where the cells in view were not read, the room
-/// on black with why. Its rectangle.
+/// events' colour at the peak, a spark amid them. With no cell in view, or none read (a grid on the GPU is not
+/// brought to the host for them), the room on black with that in it. Its rectangle.
 #[allow(clippy::too_many_arguments)]
 fn picture(pen: &mut Pen, d: &EventsData, got: &Got, x: f32, y: f32, room: (f32, f32), middle: bool) -> Rect {
   let Some(r) = d.view.as_ref().filter(|r| r.w > 0 && r.h > 0) else {
     pen.ground(x, y, room.0, room.1);
-    let why = d.why_view.clone().unwrap_or_else(|| "nothing in view".to_string());
-    pen.note(&why, x + 10.0, y + 10.0, room.0 - 20.0);
+    pen.note(d.why.as_ref().filter(|_| d.view.is_none()).map_or("nothing in view", |w| w.head()), x + 10.0, y + 10.0, room.0 - 20.0);
     return Rect::from_min_size(pos2(x, y), egui::vec2(room.0, room.1));
   };
   let s = (room.0 / r.w as f32).min(room.1 / r.h as f32);
@@ -304,28 +303,19 @@ fn picture(pen: &mut Pen, d: &EventsData, got: &Got, x: f32, y: f32, room: (f32,
   Rect::from_min_size(pos2(px, py), egui::vec2(dw, dh))
 }
 
-/// The reading at the first step (`V.read`): the cells evaluated, and the grid they are of; where
-/// the events keep no list, why.
+/// The reading at the first step (`V.read`): the cells evaluated, and the grid they are of.
 fn reading(pen: &mut Pen, d: &EventsData, x: f32, bottom: f32, w: f32) {
   let number = n_words(d);
-  match &d.why {
-    None => {
-      // (in full where it fits, else in fewer words, then in fewer figures)
-      let few = d.n.map_or(number.clone(), brief);
-      let (long, short) = (["cells evaluated in this generation,".to_string(), grid_words(d, false)], ["cells evaluated,".to_string(), grid_words(d, true)]);
-      let forms = [(&number, &long), (&number, &short), (&few, &short)];
-      let (number, [a, of]) = forms.into_iter().find(|(n, t)| pen.fits_beside(n, &t.join("\n"), w)).unwrap_or(forms[2]);
-      let nw = pen.big(number, &format!("{}\n{of}", a.trim_end_matches(',')), x, bottom - 34.0);
-      let lh = 14.0;
-      let (wx, top) = (x + nw + 10.0, bottom - 3.0 - 2.0 * lh);
-      pen.line(FaceId::VisCap, FaceId::VisCapNum, &beside(number, a), wx, top, lh, rgba(Ink::ink2()), 1.0);
-      pen.line(FaceId::VisCap, FaceId::VisCapNum, of, wx, top + lh, lh, rgba(Ink::ink2()), 1.0);
-    }
-    Some(why) => {
-      let nw = pen.width(FaceId::VisRead, &number, 0.0) + 10.0;
-      pen.read(&number, &format!("cells evaluated: {why}"), x, bottom, w - nw);
-    }
-  }
+  // (in full where it fits, else in fewer words, then in fewer figures)
+  let few = d.n.map_or(number.clone(), brief);
+  let (long, short) = (["cells evaluated in this generation,".to_string(), grid_words(d, false)], ["cells evaluated,".to_string(), grid_words(d, true)]);
+  let forms = [(&number, &long), (&number, &short), (&few, &short)];
+  let (number, [a, of]) = forms.into_iter().find(|(n, t)| pen.fits_beside(n, &t.join("\n"), w)).unwrap_or(forms[2]);
+  let nw = pen.big(number, &format!("{}\n{of}", a.trim_end_matches(',')), x, bottom - 34.0);
+  let lh = 14.0;
+  let (wx, top) = (x + nw + 10.0, bottom - 3.0 - 2.0 * lh);
+  pen.line(FaceId::VisCap, FaceId::VisCapNum, &beside(number, a), wx, top, lh, rgba(Ink::ink2()), 1.0);
+  pen.line(FaceId::VisCap, FaceId::VisCapNum, of, wx, top + lh, lh, rgba(Ink::ink2()), 1.0);
 }
 
 /// The three items of a row as the drawing spreads them (`v-between`): the first at the left, the
@@ -364,15 +354,10 @@ pub fn events(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         pen.cap("cells evaluated", cx, y + 38.0, Ink::ink2());
         cy += 8.0;
       }
-      match &d.why {
-        None => {
-          let words = [false, true].map(|short| format!("{} cells", grid_words(d, short)));
-          let fits = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &words[0]) <= cw;
-          pen.cap(&words[!fits as usize], cx, cy, Ink::ink2());
-          cy += 22.0;
-        }
-        Some(why) => cy += pen.note(why, cx, cy, cw) + 10.0,
-      }
+      let words = [false, true].map(|short| format!("{} cells", grid_words(d, short)));
+      let fits = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &words[0]) <= cw;
+      pen.cap(&words[!fits as usize], cx, cy, Ink::ink2());
+      cy += 22.0;
       pen.keys(&evaluated, cx, cy);
       cy += 22.0;
       pen.text_at(FaceId::VisMono, FaceId::VisMono, &d.name, cx, pen.baseline(FaceId::VisMono, cy, 14.0), false, Ink::holo2());
@@ -384,11 +369,16 @@ pub fn events(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       let run = Run::of(log, d);
       let chx = x + room.0 + 16.0;
       chart(pen, d, &run, chx, y, (x + w - chx).max(120.0), room.1, true);
+      let lg = legend(pen);
+      // (another engine holds the state, and the run so far has some: what is drawn is that)
       let cap = match &d.why {
         None => format!("{} cells evaluated {}", n_words(d), grid_words(d, false)),
-        Some(why) => format!("no cell evaluated by events: {why}"),
+        Some(why) => {
+          let left = w - pen.keys_width(&evaluated) - pen.keys_width(&lg) - 24.0;
+          let whole = why.line();
+          if pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &whole) <= left { whole } else { why.head().to_string() }
+        }
       };
-      let lg = legend(pen);
       between(pen, x, y + room.1 + 10.0, w, &cap, &evaluated, &lg);
     }
     _ => events_max(pen, b, d, got, log),
@@ -418,7 +408,7 @@ fn events_max(pen: &mut Pen, b: Rect, d: &EventsData, got: &Got, log: Option<&Ru
   ];
   // (what is measured here is none of the paper's)
   if !pen.printed {
-    rows.push(KvRow::Row("the events were fetched in", if d.holder == Some(ghl::EngineKind::HostCells) && d.why.is_none() { ms(d.took) } else { dash() }, None));
+    rows.push(KvRow::Row("the events were fetched in", if d.holder == Some(ghl::EngineKind::HostCells) { ms(d.took) } else { dash() }, None));
   }
   rows.push(KvRow::Head("The run"));
   match run.span {
@@ -434,27 +424,23 @@ fn events_max(pen: &mut Pen, b: Rect, d: &EventsData, got: &Got, log: Option<&Ru
   rows.push(KvRow::Row("states of the rule", d.states.to_string(), None));
   let mut ly = y + pen.kv_list(&rows, x, y, lw) + 18.0;
   ly += pen.h("The cells evaluated", x, ly, lw) + 8.0;
-  match &d.why {
-    None if d.listed.is_empty() => {
-      pen.note("none: no cell's neighbourhood changed", x, ly, lw);
-    }
-    None => {
-      // (as many as the column holds)
-      let most = super::table_rows(ly, parts.left.max.y, 6.0 + CAP_LINE);
-      let table: Vec<Vec<Td>> =
-        d.listed.iter().take(most).enumerate().map(|(i, &(cx, cy, s))| vec![Td::num((i + 1).to_string()), Td::place(group_i(cx)), Td::place(group_i(cy)), Td::num(s.to_string())]).collect();
-      let read = |r: usize| {
-        let (cx, cy, s) = d.listed[r];
-        Reading::of(state_words(s), cell_name(cx, cy)).against(format!("evaluated in this generation, {} of {}", r + 1, n_words(d)))
-      };
-      ly += pen.table(&["cell", "x", "y", "state"], &table, &[], (x, ly, lw), &|r| Some(Thing::Cell(d.listed[r].0, d.listed[r].1)), &read);
-      let n = d.n.unwrap_or(0);
-      if n > table.len() as u64 {
-        pen.note(&format!("the first {} of {}, in the engine's order", table.len(), group(n)), x, ly + 6.0, lw);
-      }
-    }
-    Some(why) => {
-      pen.note(&format!("none: {why}"), x, ly, lw);
+  if let Some(why) = &d.why {
+    pen.note(&why.line(), x, ly, lw);
+  } else if d.listed.is_empty() {
+    pen.note("none: no cell's neighbourhood changed", x, ly, lw);
+  } else {
+    // (as many as the column holds)
+    let most = super::table_rows(ly, parts.left.max.y, 6.0 + CAP_LINE);
+    let table: Vec<Vec<Td>> =
+      d.listed.iter().take(most).enumerate().map(|(i, &(cx, cy, s))| vec![Td::num((i + 1).to_string()), Td::place(group_i(cx)), Td::place(group_i(cy)), Td::num(s.to_string())]).collect();
+    let read = |r: usize| {
+      let (cx, cy, s) = d.listed[r];
+      Reading::of(state_words(s), cell_name(cx, cy)).against(format!("evaluated in this generation, {} of {}", r + 1, n_words(d)))
+    };
+    ly += pen.table(&["cell", "x", "y", "state"], &table, &[], (x, ly, lw), &|r| Some(Thing::Cell(d.listed[r].0, d.listed[r].1)), &read);
+    let n = d.n.unwrap_or(0);
+    if n > table.len() as u64 {
+      pen.note(&format!("the first {} of {}, in the engine's order", table.len(), group(n)), x, ly + 6.0, lw);
     }
   }
   // the middle: the picture and the run so far, as drawn where the room holds them (the picture at

@@ -1,0 +1,23 @@
+perf/ui-old-on-old.exe C:/git/rust/hutton32-gpu/research/hutton32-computer/32x32 movie/32x32 movie.mc --measure 10 --settle-at-most 4 --size 2560x1440 --log perf/d1/oo-2.tsv --one --zoom-plan 0:0 --panels none
+32x32 movie.mc (2560x1440 px, 1 pixel a cell)	frames 4814	fps 481.3	median 2.086 ms	p99 4.396 ms	worst 5.247 ms	over 3 ms 4.76 %	generations/s 1.054e5	holder shared-tile kernel	frame thread's work median 0.636 ms, p99 1.183 ms	over 20 ms 0	longest still 8.488 ms	stills over 20 ms 0	reclaims 0	holder switches 0	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 4.0 s	warm-up's longest gap 180.714 ms	warm-up's longest still 180.714 ms	idle 0.0 %	fps while drawing 481.3	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 178, with a cause 178 (126 the engine's own steps, 3 the interface's drawing, 49 the display's wait)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the surface took its configuration at try 7 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: the surface took its configuration at try 4 (Failed to wait for GPU to come idle before reconfiguring the Surface)
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 478	generations/s 1.174e5	holder shared-tile kernel	background ◟ racing host recursion · 1 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 485	generations/s 1.018e5	holder shared-tile kernel	background ◟ racing host recursion · 2 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 479	generations/s 1.020e5	holder shared-tile kernel	background ◟ racing host recursion · 3 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 483	generations/s 1.033e5	holder shared-tile kernel	background ◟ racing host recursion · 4 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 483	generations/s 1.118e5	holder shared-tile kernel	background ◟ racing host recursion · 5 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 481	generations/s 1.179e5	holder shared-tile kernel	background ◟ racing host recursion · 1 s
+ghl-ui: second	6	scale 1 pixel a cell	frames 485	generations/s 1.031e5	holder shared-tile kernel	background ◟ racing host recursion · 2 s
+ghl-ui: second	7	scale 1 pixel a cell	frames 480	generations/s 9.979e4	holder shared-tile kernel	background ◟ racing host recursion · 3 s
+ghl-ui: second	8	scale 1 pixel a cell	frames 484	generations/s 1.045e5	holder shared-tile kernel	background ◟ racing host recursion · 4 s
+ghl-ui: second	9	scale 1 pixel a cell	frames 476	generations/s 1.111e5	holder shared-tile kernel	background ◟ racing host recursion · 5 s
+sections (median/p99/longest ms): lock 0.038/0.170/0.462 upload 0.142/0.488/0.765 compute 0.005/0.012/0.218 draw 0.077/0.234/0.402 submit 0.330/0.704/1.438 after 0.003/0.038/0.520 poll 0.018/0.183/0.643 lock's wait 0.000/0.000/0.032 texture's wait 1.200/3.447/4.118 finish 0.191/0.466/0.835 present 0.178/0.839/1.552; on the GPU (median/p99 ms): gather 0.053/0.167/0.056 light 0.142/0.312/0.154 egui 0.074/0.078/0.071 last 0.055/0.056/0.055 frame 0.339/0.630/0.388 gather-light 0.004/0.005/0.004 light-egui 0.006/0.012/0.008 egui-last 0.004/0.236/0.040
+strides (2^k: count, share of the time, share of the generations): 2^4: 1133 7% 2% 2^5: 2684 15% 8% 2^6: 11399 67% 68% 2^7: 1854 11% 22% 2^8: 11 0% 0%; past the deadline 32; in strides 9133 ms
+the longest gap, 5.247 ms, 4.075 s into the measured stretch: before its work 0.012, lock 0.056 (its wait 0.000), upload 0.158, compute 0.011, draw 0.249, texture's wait 3.463, submit 0.636, after 0.013, poll 0.306, the rest 0.343
+ghl-ui: the window lost the focus

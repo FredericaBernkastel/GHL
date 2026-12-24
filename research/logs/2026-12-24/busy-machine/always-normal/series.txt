@@ -1,0 +1,65 @@
+14:40:57 nothing else running, primes.mc
+  now              0: play begins 3.7 s after the call, longest gap 6 ms, 8.44e+07 generations; 
+  always-normal    0: play begins 1.5 s after the call, longest gap 14 ms, 8.1e+07 generations; 
+  always-normal    1: play begins 1.3 s after the call, longest gap 13 ms, 8.99e+07 generations; 
+  now              1: play begins 1.2 s after the call, longest gap 8 ms, 8.47e+07 generations; 
+  now              begins after [3.7, 1.2] s, longest gaps [6, 8] ms, generations ['8.4e+07', '8.5e+07']
+  always-normal    begins after [1.5, 1.3] s, longest gaps [14, 13] ms, generations ['8.1e+07', '9e+07']
+14:42:34 the movie, readout alone
+now-0           113.2k  [116 121 110 106 116 113 118 107 107 118]  last 125k fps 474 work 0.73 late 6.7% still 9.444 (0) sw 0 | cpu own 1.96 others 1.25 | card 2857 (2857) mem 14001 load 93% 65C P0 | nan | finish nan submit 0.384 present nan
+always-normal-0  112.9k  [116 118 107 107 120 118 112 108 106 118]  last 112k fps 472 work 0.73 late 7.3% still 10.338 (0) sw 0 | cpu own 2.01 others 1.15 | card 2857 (2857) mem 14001 load 94% 63C P0 | nan | finish nan submit 0.386 present nan
+always-normal-1  114.6k  [118 111 110 110 117 117 124 109 116 114]  last 114k fps 467 work 0.71 late 6.9% still 264.065 (1) sw 2 | cpu own 2.04 others 1.04 | card 2857 (2857) mem 14001 load 94% 62C P0 | nan | finish nan submit 0.385 present nan
+now-1           112.9k  [117 120 109 109 116 107 116 108 109 118]  last 124k fps 478 work 0.71 late 5.7% still 55.859 (1) sw 0 | cpu own 2.11 others 1.13 | card 2857 (2857) mem 14001 load 94% 62C P0 | nan | finish nan submit 0.379 present nan
+now-2           113.1k  [115 113 109 111 118 123 108 109 110 115]  last 107k fps 476 work 0.71 late 6.2% still 15.461 (0) sw 0 | cpu own 1.98 others 1.04 | card 2857 (2857) mem 14001 load 94% 62C P0 | nan | finish nan submit 0.376 present nan
+always-normal-2  113.7k  [115 114 110 110 118 112 131 98 110 118]  last 114k fps 456 work 0.71 late 6.5% still 586.355 (1) sw 2 | cpu own 2.10 others 1.07 | card 2857 (2857) mem 14001 load 94% 61C P0 | nan | finish nan submit 0.383 present nan | host recursion/shared-tile kernel
+(a run's mean over the seconds held by the shared-tile kernel, those of 60 % or more of its median second)
+now          mean over the run, median of 3: 113.1k (112.9 to 113.2), +0.0 %; clean 113.1k +0.0 % (0 s left out); last half second 124.3k; fps 476; work 0.71 ms; over 3 ms 6.2 %; own cpu 1.98, others 1.13 cores; clock 2857; a frame on the card 0.364 ms
+always-normal mean over the run, median of 3: 113.7k (112.9 to 114.6), +0.5 %; clean 112.9k -0.2 % (1 s left out); last half second 113.7k; fps 467; work 0.71 ms; over 3 ms 6.9 %; own cpu 2.04, others 1.07 cores; clock 2857; a frame on the card 0.363 ms
+14:44:13 beside four busy threads, hutton32b_8bit_counter.rle
+  now              0: play begins 2.1 s after the call, longest gap 6 ms, 4.61e+18 generations; 
+  always-normal    0: play begins 2.5 s after the call, longest gap 89 ms, 4.61e+18 generations; 
+  always-normal    1: play begins 2.2 s after the call, longest gap 0 ms, 4.61e+18 generations; 
+  now              1: play begins 7.2 s after the call, longest gap 0 ms, 4.61e+18 generations; 
+  now              2: play begins 7.2 s after the call, longest gap 0 ms, 4.61e+18 generations; 
+  always-normal    2: play begins 2.0 s after the call, longest gap 157 ms, 4.61e+18 generations; 
+  now              begins after [2.1, 7.2, 7.2] s, longest gaps [6, None, None] ms, generations ['4.6e+18', '4.6e+18', '4.6e+18']
+  always-normal    begins after [2.5, 2.2, 2.0] s, longest gaps [89, None, 157] ms, generations ['4.6e+18', '4.6e+18', '4.6e+18']
+14:45:26 beside four busy threads, echo-switch-demo.rle
+  now              0: play begins 2.1 s after the call, longest gap 84 ms, 1.29e+08 generations; 
+  always-normal    0: play begins 2.3 s after the call, longest gap 22 ms, 1.15e+10 generations; 
+  always-normal    1: play begins None s after the call, longest gap 0 ms, 0 generations; 
+  now              1: play begins 7.9 s after the call, longest gap 55 ms, 6.4e+08 generations; 
+  now              2: play begins 2.0 s after the call, longest gap 25 ms, 1.02e+08 generations; 
+  always-normal    2: play begins 7.2 s after the call, longest gap 67 ms, 1.27e+10 generations; 
+  now              begins after [2.1, 7.9, 2.0] s, longest gaps [84, 55, 25] ms, generations ['1.3e+08', '6.4e+08', '1e+08']
+  always-normal    begins after [2.3, None, 7.2] s, longest gaps [22, None, 67] ms, generations ['1.2e+10', None, '1.3e+10']
+14:47:02 beside four busy threads, primes.mc
+  now              0: play begins None s after the call, longest gap 0 ms, 0 generations; 
+  always-normal    0: play begins 2.0 s after the call, longest gap 63 ms, 2.74e+07 generations; 
+  always-normal    1: play begins 2.0 s after the call, longest gap 63 ms, 3.04e+07 generations; 
+  now              1: play begins 2.0 s after the call, longest gap 49 ms, 4.94e+06 generations; 
+  now              2: play begins 1.7 s after the call, longest gap 6 ms, 1.14e+07 generations; 
+  always-normal    2: play begins 7.1 s after the call, longest gap 11 ms, 2.37e+07 generations; 
+  now              begins after [None, 2.0, 1.7] s, longest gaps [None, 49, 6] ms, generations [None, '4.9e+06', '1.1e+07']
+  always-normal    begins after [2.0, 2.0, 7.1] s, longest gaps [63, 63, 11] ms, generations ['2.7e+07', '3e+07', '2.4e+07']
+14:48:52 four programs with work of their own beside primes.mc
+  nothing    0: the work took 11.4 s
+  now        0: the work took 14.4 s, the universe 7.48e+05 generations a second at 481 frames
+  always-normal 0: the work took 17.6 s, the universe 4.44e+06 generations a second at 437 frames
+  always-normal 1: the work took 22.1 s, the universe 3.9e+06 generations a second at 454 frames
+  now        1: the work took 19.2 s, the universe 1.71e+06 generations a second at 472 frames
+  nothing    1: the work took 11.9 s
+  beside nothing    11.7 s, 1.00 times
+  beside now        16.8 s, 1.44 times
+  beside always-normal 19.8 s, 1.70 times
+14:50:55 four programs with work of their own beside 32x32 movie.mc
+  nothing    0: the work took 8.2 s
+  now        0: the work took 16.0 s, the universe 1.14e+05 generations a second at 488 frames
+  always-normal 0: the work took 18.4 s, the universe 1.12e+05 generations a second at 486 frames
+  always-normal 1: the work took 17.5 s, the universe 1.11e+05 generations a second at 486 frames
+  now        1: the work took 15.2 s, the universe 1.13e+05 generations a second at 481 frames
+  nothing    1: the work took 10.9 s
+  beside nothing    9.6 s, 1.00 times
+  beside now        15.6 s, 1.63 times
+  beside always-normal 18.0 s, 1.88 times
+14:52:46 done

@@ -22,6 +22,7 @@ use crate::{
 /// arrow held passes over rules whose LUTs take a second each to make.
 const READ_AFTER: f64 = 0.12;
 const PROVE_AFTER: f64 = 0.4;
+const _: () = assert!(READ_AFTER < super::rest::ATTENTION && PROVE_AFTER < super::rest::ATTENTION);
 /// The size of the soup the page's button makes, a side.
 const SOUP: u32 = 512;
 
@@ -89,6 +90,18 @@ impl Page {
   /// Its circuit's network and its gates by kind, once it is read, where it has one.
   pub fn circuit(&self) -> Option<&(Arc<NetInfo>, [usize; 4])> {
     self.read.as_ref()?.circuit.as_ref()
+  }
+
+  /// What stands at its rule's right in the list, as soon as that is known: its circuit's gates or, where it has none,
+  /// the form its text is written in, which another thread reads and may bring later.
+  fn form(&self) -> Option<Form> {
+    if self.failed.is_some() {
+      return Some(Form::Unread);
+    }
+    match &self.read.as_ref()?.circuit {
+      Some((net, _)) => Some(Form::Gates(net.gates.len() as u32)),
+      None => self.written.as_ref().map(|t| t.form()),
+    }
   }
 }
 
@@ -296,7 +309,7 @@ impl App {
     if self.rules.readers.is_none() {
       self.rules.readers = Some(Readers::new(self.visuals.wake.clone()));
       let (dirs, running) = (self.settings.rule_folders.clone(), self.doc.rule_at.clone());
-      self.rules.listing = Some(Job::spawn("the library's rules", move |_| rules::library(&dirs, &running)));
+      self.rules.listing = Some(Job::spawn(&self.visuals.wake, "the library's rules", move |_| rules::library(&dirs, &running)));
       if self.rules.page.at.is_none() {
         // (a board kept with the window open)
         self.choose_rule(self.doc.rule_at.clone());
@@ -334,7 +347,7 @@ impl App {
     let out = Arc::new(Mutex::new(Vec::new()));
     let o = out.clone();
     let wake = self.visuals.wake.clone();
-    let job = Job::spawn("what the library's rules are", move |p| {
+    let job = Job::spawn(&self.visuals.wake, "what the library's rules are", move |p| {
       for at in todo {
         if p.stopped() {
           return;
@@ -370,7 +383,6 @@ impl App {
         Done::Read(a, x) if *a == at => {
           match x {
             Ok(x) => {
-              w.forms.insert(at.clone(), x.circuit.as_ref().map_or_else(|| w.page.written.as_ref().map_or(Form::Unread, |t| t.form()), |c| Form::Gates(c.0.gates.len() as u32)));
               if let Some((net, _)) = &x.circuit {
                 r.works.aside.give(Work::Lay(at.clone(), net.clone()));
               }
@@ -395,6 +407,9 @@ impl App {
     if let Some(p) = r.proofs.take().filter(|p| p.0 == at) {
       w.page.proof = Some(p.1);
       changed = true;
+    }
+    if let (true, Some(f)) = (changed, w.page.form()) {
+      w.forms.insert(at.clone(), f);
     }
     // what comes next: its text at once, the rest once it has been chosen for a moment
     if !w.asked.text {
@@ -421,11 +436,6 @@ impl App {
       }
     }
     changed
-  }
-
-  /// Whether the window waits for a moment to have passed: frames keep coming until it has.
-  pub(super) fn rules_waiting(&self) -> bool {
-    self.rules_shown() && self.rules.page.at.is_some() && self.now - self.rules.since < PROVE_AFTER + 0.1
   }
 
   /// A rule chosen in the list: its page from its text's first line.
@@ -650,5 +660,32 @@ impl App {
       }
     };
     w.readers.is_some() && w.listing.is_none() && (!whole || w.forming.is_none()) && done && (page.written.is_some() || page.failed.is_some())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// spec: rules.open
+  #[test]
+  fn what_stands_beside_a_rule_waits_for_whichever_thread_comes_last() {
+    let life = RuleAt::Named(rules::LIFE.into());
+    let text = Arc::new(rules::text(&life).unwrap());
+    let read = |circuit: bool| {
+      let mut r = rules::read(&life).unwrap();
+      if !circuit {
+        r.circuit = None;
+      }
+      Arc::new(r)
+    };
+    let of = |read: Option<Arc<Read>>, written: Option<Arc<Written>>| Page { read, written, ..Default::default() }.form();
+    // its circuit says it alone; without one its text does, and until that is there nothing is said
+    assert!(matches!(of(Some(read(true)), None), Some(Form::Gates(n)) if n > 0));
+    assert_eq!(of(None, Some(text.clone())), None);
+    assert_eq!(of(Some(read(false)), None), None);
+    assert_eq!(of(Some(read(false)), Some(text)), Some(Form::Notation));
+    // what could not be read is said to be so
+    assert_eq!(Page { failed: Some("no such file".into()), ..Default::default() }.form(), Some(Form::Unread));
   }
 }

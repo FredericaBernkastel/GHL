@@ -1,0 +1,74 @@
+perf/ui-n4.exe C:/git/rust/hutton32-gpu/research/golly/Patterns/Life/Guns/loafer-gun-p210.rle --bench 10 --size 2560x1440 --one --log perf/g8starts/loafer-gun-p210-new-1.tsv
+loafer-gun-p210.rle (2560x1440 px, 1 pixel a cell)	frames 291	fps 373.7	median 2.189 ms	p99 16.346 ms	worst 21.264 ms	over 3 ms 21.31 %	generations/s 0.000e0	holder host recursion	frame thread's work median 0.762 ms, p99 2.018 ms	over 20 ms 1	longest still 508.844 ms	stills over 20 ms 1	reclaims 0	holder switches 3	session thread Mmcss	frames thread highest, in MMCSS Games	raised cap off	zoomed-out frames on the device	not settled in 0.0 s	warm-up's longest gap 0.000 ms	warm-up's longest still 0.000 ms	idle 0.0 %	fps while drawing 373.7	generations/s over the run 5.9223e18	overlays (session/draw ms) none	panels Readout	visuals (session/aside/draw ms, data) none	late frames 25, with a cause 25 (23 the display's wait, 2 the interface's drawing)
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1440 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	whole
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq
+ghl-ui: the window has the focus
+ghl-ui: bench-start	1798089751.133324	0	loafer-gun-p210.rle	B3/S23	2560x1440	1 pixel a cell	226x195
+ghl-ui: bench-milestone	0	0.0086
+ghl-ui: bench-milestone	1	0.0086
+ghl-ui: bench-milestone	2	0.0086
+ghl-ui: bench-milestone	3	0.0086
+ghl-ui: bench-milestone	4	0.0086
+ghl-ui: bench-milestone	5	0.0086
+ghl-ui: bench-milestone	6	0.0086
+ghl-ui: bench-milestone	7	0.0086
+ghl-ui: bench-milestone	8	0.0086
+ghl-ui: bench-milestone	9	0.0104
+ghl-ui: bench-milestone	10	0.0289
+ghl-ui: bench-milestone	11	0.0333
+ghl-ui: bench-milestone	12	0.0421
+ghl-ui: bench-milestone	13	0.0789
+ghl-ui: bench-milestone	14	0.1433
+ghl-ui: bench-milestone	15	0.1739
+ghl-ui: bench-milestone	16	0.1933
+ghl-ui: bench-milestone	17	0.2104
+ghl-ui: bench-milestone	18	0.2104
+ghl-ui: bench-milestone	19	0.2104
+ghl-ui: bench-milestone	20	0.2104
+ghl-ui: bench-milestone	21	0.2104
+ghl-ui: bench-milestone	22	0.2104
+ghl-ui: bench-milestone	23	0.2104
+ghl-ui: bench-milestone	24	0.2104
+ghl-ui: bench-milestone	25	0.2104
+ghl-ui: bench-milestone	26	0.2124
+ghl-ui: bench-milestone	27	0.2124
+ghl-ui: bench-milestone	28	0.2173
+ghl-ui: bench-milestone	29	0.2192
+ghl-ui: bench-milestone	30	0.2192
+ghl-ui: bench-milestone	31	0.2220
+ghl-ui: bench-milestone	32	0.2261
+ghl-ui: bench-milestone	33	0.2261
+ghl-ui: bench-milestone	34	0.2284
+ghl-ui: bench-milestone	35	0.2328
+ghl-ui: bench-milestone	36	0.2328
+ghl-ui: bench-milestone	37	0.2343
+ghl-ui: bench-milestone	38	0.2360
+ghl-ui: bench-milestone	39	0.2360
+ghl-ui: bench-milestone	40	0.2406
+ghl-ui: bench-milestone	41	0.2424
+ghl-ui: bench-milestone	42	0.2424
+ghl-ui: bench-milestone	43	0.2443
+ghl-ui: bench-milestone	44	0.2484
+ghl-ui: bench-milestone	45	0.2484
+ghl-ui: bench-milestone	46	0.2501
+ghl-ui: bench-milestone	47	0.2501
+ghl-ui: bench-milestone	48	0.2543
+ghl-ui: bench-milestone	49	0.2543
+ghl-ui: bench-milestone	50	0.2563
+ghl-ui: bench-milestone	51	0.2602
+ghl-ui: bench-milestone	52	0.2602
+ghl-ui: bench-milestone	53	0.2621
+ghl-ui: bench-milestone	54	0.2662
+ghl-ui: bench-milestone	55	0.2662
+ghl-ui: bench-milestone	56	0.2684
+ghl-ui: bench-milestone	57	0.2684
+ghl-ui: bench-milestone	58	0.2703
+ghl-ui: bench-milestone	59	0.2703
+ghl-ui: bench-milestone	60	0.2703
+ghl-ui: bench-milestone	61	0.2741
+ghl-ui: bench-milestone	62	0.2785
+ghl-ui: bench-end	0.2785	4611686018427387904	generations
+sections (median/p99/longest ms): lock 0.079/0.568/1.567 upload 0.060/0.349/1.586 compute 0.015/0.048/0.105 draw 0.086/0.321/1.503 submit 0.454/1.135/3.293 after 0.005/0.028/0.162 poll 0.002/0.390/0.493 lock's wait 0.000/0.000/0.001 texture's wait 1.140/14.534/242.094; egui's builds (median/p99/longest ms, count, total ms) 6.209/12.824/524.698 6 558.6; on the GPU (median/p99/mean ms): gather 0.025/0.028/0.025 light 0.064/0.178/0.086 egui 0.080/0.081/0.058 last 0.056/0.058/0.056 halo 0.065/0.022/0.043 backdrop 0.022/0.022/0.021 frame 0.263/0.495/0.299
+the longest gap, 21.264 ms, 0.021 s into the measured stretch: before its work 4.467, lock 0.072 (its wait 0.000), upload 0.091, compute 0.012, draw 1.015, texture's wait 14.534, submit 0.796, after 0.007, poll 0.001, the rest 0.269
+ghl-ui: the window lost the focus
