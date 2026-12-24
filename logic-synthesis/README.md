@@ -727,6 +727,8 @@ by hand supplies the contracts, and the marks to beat.
 ## 7. Programme of work
 
 The order below is proposed. Each step gives a result that stands without the later ones.
+[roadmap.md](roadmap.md) sets the steps out in detail: what each starts from, what it leaves
+behind, and when it is done.
 
 1. **Census.** Over the experiments of the reference, record the set of states and the set of
    neighbourhoods, the rows of the expanded table, that occur. The result is the measured form
