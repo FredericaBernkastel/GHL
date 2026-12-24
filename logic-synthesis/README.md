@@ -387,15 +387,21 @@ second, for a loop that is gone through a bounded number of times: the serial ad
 adds words of 8 bits with a chain of eight half adders and no loop. *Interleaving*, part (c), adds
 no logic but that of the one-shots: the loop that sets $`c`$ stays as long as it is, up to rounding,
 the others are lengthened, and all are filled with $`c`$ computations in place of one. It serves a
-design that has $`c`$ streams to offer, and is known in circuit design as C-slow retiming, which
-[[WMPW03]] describe as a way to raise the throughput of designs with feedback loops by pipelining
-them finely. *Look-ahead*, part (b), is the general one for a single stream. It keeps the period and
-pays with cells: its tables have $`n\lceil\log_2 n\rceil`$ bits for $`n`$ states. For the carry of a
-serial adder, a machine of two states, the maps $`f_x`$ are the *generate*, *propagate* and *kill*
-of a carry look-ahead adder. Methods of this kind are known for finite-state machines: those of
-[[LM91]] raise the throughput beyond the bound that the loops set, at the expense of latency, and
-are efficient for a moderate number of states. What lies on a loop can also be made less: by
-Shannon decomposition (Section 6.4).
+design that has $`c`$ streams to offer. In circuit design it is the $`c`$-slow circuit of [[LS91]],
+which has $`c`$ registers in place of every one and behaves as $`c`$ independent copies that take
+turns. For circuits of unit delay they prove that a circuit can be retimed to a period of at most
+$`c`$ exactly when its $`c`$-slow circuit can be retimed to hold a register on every edge; part (c)
+is the counterpart of that theorem for a layout, in which every cell of wire is such a register.
+[[WMPW03]] describe C-slow retiming as a way to raise the throughput of designs with feedback loops
+by pipelining them finely: every stream becomes slower, and the total rises. In a cellular medium it
+was seen in 2001: for quantum-dot cellular automata, in which every clock zone holds its signal,
+[[NK01]] design by hand a feedback path that carries four computations in turn. *Look-ahead*, part
+(b), is the general one for a single stream. It keeps the period and pays with cells: its tables
+have $`n\lceil\log_2 n\rceil`$ bits for $`n`$ states. For the carry of a serial adder, a machine of
+two states, the maps $`f_x`$ are the *generate*, *propagate* and *kill* of a carry look-ahead adder.
+Methods of this kind are known for finite-state machines: those of [[LM91]] raise the throughput
+beyond the bound that the loops set, at the expense of latency, and are efficient for a moderate
+number of states. What lies on a loop can also be made less: by Shannon decomposition (Section 6.4).
 
 Timing is thus a system of difference constraints on the potentials, and a layout is a retiming
 [[LS91]] of the netlist with $`T`$ registers in place of every flip-flop: registers are added at
@@ -489,7 +495,12 @@ it cannot be met, which is more than a search that gives up.
   delays of the signals taken into account. The circuit in that work is one fixed machine;
   Conjecture 1 asks for the same guarantee for a circuit that is given as input. [[Car20]], whose
   gates [[MC25]] start from, compiles circuits drawn in a logic simulator to patterns of Life,
-  without proofs.
+  without proofs: a program places the pattern of a gate for every gate of the drawing on a grid of
+  tiles, with signals of period 60, and in the last part of the series it chooses the delays on the
+  wires by solving a linear system [[Car22]]. A search of the literature found no flow that adds to
+  this the optimisation of the logic, a library of cells of different latencies, the least latency
+  as the aim, or a proof. What it found, and how it searched, is in
+  [research/literature.md](research/literature.md).
 
 ## 4. Conjecture 2: optimisation, correctness, optimality
 
@@ -665,12 +676,15 @@ decided; without one it is the semi-decision of Section 5.1.
 
 - *Circuit universality*, by Proposition 6 (c).
 - *Intrinsic universality*, by the classical construction: a block of cells computes the local
-  function of another automaton, and copies of the block, wired to their neighbours, tile the
-  plane. Banks built a universal automaton with two states on the von Neumann neighbourhood by
-  encoding Boolean circuits ([[Ban71]]; Theorem 4 of [[Oll09]]), and in two dimensions [[Oll09]]
-  identifies intrinsic universality with Boolean circuit universality. The construction has not
-  been written out for Definition 2. [[MC25]] carry it out, with proofs, for the Game of Life
-  simulating itself.
+  function of another automaton, and copies of the block, wired to their neighbours, tile the plane.
+  Banks built a universal automaton with two states on the von Neumann neighbourhood by encoding
+  Boolean circuits ([[Ban71]]; Theorem 4 of [[Oll09]]). In two dimensions the criterion is exact: an
+  automaton is intrinsically universal if and only if it simulates circuits of AND and OR gates
+  repeatably, which means that every block of every valid configuration, a gate or a piece of wire,
+  makes its transition after one fixed delay and can be used again [[The21]]. Simulation in which a
+  gate works once does not suffice. A basis in the sense of Definition 2 serves every slot and is of
+  the repeatable kind; that a certificate meets the definitions of that theorem has not been written
+  out. [[MC25]] carry the construction out, with proofs, for the Game of Life simulating itself.
 - *Turing universality*, which intrinsic universality implies, the converse being false
   [[Oll09]]. The configurations that compute are then not finite: an intrinsically universal
   automaton encodes a finite configuration into an ultimately periodic one [[Oll09]].
@@ -734,7 +748,7 @@ work is open-ended: to several of its questions the sources read give no answer.
 
 A circuit on a field-programmable gate array has a clock that is brought to its flip-flops, and its
 timing is a set of inequalities with margins. A circuit on a light-cone basis has no clock to
-distribute and no margin to keep: its timing is the equation of Section 3.2 on every edge. Three
+distribute and no margin to keep: its timing is the equation of Section 3.2 on every edge. Four
 technologies are nearer to it.
 
 - *Wave pipelining* is pipelining inside logic, without latches or registers between the stages
@@ -749,11 +763,20 @@ technologies are nearer to it.
   simplify retiming, which affects all stages of clustering, placement and routing, and more
   performance still comes from changing the design itself [[LCC16]]. Here every cell of routing is
   such a flip-flop, and none can be bypassed.
+- *Field-coupled nanocomputing*, quantum-dot cellular automata among it, is the nearest: cells in
+  clocked zones on a grid, each zone holding its signal. Placement and routing are harder there than
+  in CMOS because of synchronisation: paths have to balance, and paths that part and meet again have
+  to agree [[FFN21]]. It has an exact method of placement and routing, for some tens of gates
+  [[WWG18]], and one that decides the logic with them, for a few [[WHW21]]. Its clock is a scheme of
+  zones given from outside, where here the only clock is the generation, and its cells are devices,
+  where here they are states of a rule.
 
-Three things together set this medium apart. There is no fabric: the plane is free, and the library
-of cells is not given but found (Section 5.5). The delay of a wire is geometry: the number of its
-cells, to be met exactly and not within a margin. And a finished pattern can be proved against the
-medium itself, which is a netlist of a few hundred gates and not a device with tolerances.
+Three things together distinguish this medium from these four, as far as the sources read show.
+There is no fabric: the plane is free, and the library of cells is not given by a maker but has to
+be found (Section 5.5), as it has begun to be for one of the four (Section 6.7). The delay of a wire
+is geometry: the number of its cells, to be met exactly and not within a margin. And a finished
+pattern can be proved against the medium itself, which is a netlist of a few hundred gates and not a
+device with tolerances.
 
 ### 6.2 Logic optimisation
 
@@ -773,8 +796,10 @@ which lowers the delay [[MCB06]]. Three things change here.
   latency, generation by generation, and balancing serves the first aim directly. On a loop it
   counts against the bound of Section 3.2.
 - *Don't-cares and equal signals.* A node is expressed anew with the don't-cares of a window around
-  it, and with external ones such as unreachable states [[MBJJ09]]. Signals that are equal are found
-  by simulation and satisfiability [[MCBE06]]; in sequential logic they are found and merged by
+  it, and with external ones such as unreachable states [[MBJJ09]]. A subcircuit of several outputs
+  is resynthesised by SAT under the don't-cares of a window that encloses it [[RSS24]], which is the
+  re-synthesis of a window of Section 4.3, for netlists. Signals that are equal are found by
+  simulation and satisfiability [[MCBE06]]; in sequential logic they are found and merged by
   induction, with a result that an independent prover verifies [[MCBJ08]]; and two sequential
   circuits that differ by retiming and optimisation can be proved equal through the signals that are
   equal in both, without a traversal of their states [[vE00]]. The compiler of this workspace has
@@ -856,35 +881,59 @@ Section 4.3: the search is for its shortest form.
 
 ### 6.7 Beyond the state of the art
 
-In the sources read for this document none does what follows. That is a statement about these
-sources: each aim is checked against the literature again before it is claimed as new.
+A search of the literature, recorded in [research/literature.md](research/literature.md), found the
+work named under each aim below, and none that reaches the aim. That is a statement about a search
+with stated limits: most sources were read in the abstract alone, and the databases of the
+publishers of design automation were not searched directly.
 
-1. *A flow that proves every stage.* Sequential synthesis with a result that an independent prover
-   verifies exists for the merging of equivalent nodes [[MCBJ08]], and a verified compiler exists
-   for one fixed machine in the Game of Life [[MC25]]. The aim is a certificate from every pass,
-   from logic optimisation to routing, checked by a second program, and for the finished pattern
-   against the rule itself.
+1. *A flow that proves every stage.* Verified tools exist for the front of a flow: for logic
+   minimisation [[AL91]], and from Verilog to a netlist mapped to lookup tables, with placement and
+   routing left to unverified tools [[Loo21]]. Certificates that a second program checks exist for
+   equivalence after combinational optimisation [[CMBK07]] and after retiming with resynthesis
+   [[SS26]]; the merging of sequentially equivalent nodes is verified by an independent prover
+   [[MCBJ08]]. A verified compiler exists for one fixed machine in the Game of Life, with the places
+   and delays of its gates in the proof [[MC25]]. Tests of a commercial place-and-route engine find
+   errors and cannot check its decisions of placement and routing [[CDW26]]. The aim is a
+   certificate from every pass, from logic optimisation to routing, checked by a second program, and
+   for the finished pattern against the rule itself.
 2. *A library derived from the medium.* The cells are found by search from the netlist of the rule,
-   with proofs of optimality on bounded regions (Sections 4.3 and 5.5).
+   with proofs of optimality on bounded regions (Sections 4.3 and 5.5). In other media gates have
+   been found by search: for cascades of molecules, by model checking, which gave a complete library
+   of combinational gates [[CCTP08]]; for silicon dangling bonds, by enumeration checked in a
+   physical simulation [[DWW23]]. In cellular automata, a universal rule is reported as discovered
+   by evolutionary algorithms [[SBCC04]].
 3. *The speed of logic.* Proposition 5 (a) bounds latency by distance. Which functions a rule
    computes at this bound, with no generation beyond a wire, and what the least excess is for the
-   others, is not answered in the sources read. In Hutton32b the reference has OR at the bound, and
-   AND and XNOR one generation above it. Whether AND can be had at the bound is a question that (S2)
-   can answer region by region: a pattern settles it, and a refutation holds for its region and its
-   ports only.
+   others: one paper may have posed this, or a question near it, in 1987. Its title is on the
+   temporal complexity of realising Boolean mappings in two-dimensional homogeneous automata, and
+   zbMATH classes it under cellular automata; it could not be read, and the literature around it
+   was not searched [[Pod87]]. The theory of real-time cellular automata, which was
+   searched, is about words of growing length and automata that may be chosen. In Hutton32b the
+   reference has OR at the bound, and AND and XNOR one generation above it. Whether AND can be had
+   at the bound is a question that (S2) can answer region by region: a pattern settles it, and a
+   refutation holds for its region and its ports only.
 4. *Space and time as one problem.* A wire is a register and a delay at once, so that a layout is a
-   retiming. Exact placement, routing and timing together exist for quantum-dot cellular automata
-   [[WWG18]], and mapping with retiming for lookup tables [[MCCB07]]. The aim is all of them with
-   mapping, in this medium: exactly on small cases, with bounds on larger ones.
+   retiming. For quantum-dot cellular automata, placement, routing and timing are solved together
+   and exactly [[WWG18]], and logic structure, placement and routing in one formulation, for a given
+   clocking scheme, without loops, up to a few gates [[WHW21]]. Mapping is joined with retiming for
+   lookup tables [[MCCB07]]. In Life, a compiler chooses the delays on its wires by solving a linear
+   system [[Car22]]. The aim is all of them in this medium, where the length of a wire is its delay
+   and loops have to close exactly: exactly on small cases, with bounds on larger ones.
 5. *Full pipelines.* Circuits of duty 1, with full loops and the least padding (Section 3.3): the
-   use of every cell in every generation as an objective of synthesis.
+   use of every cell in every generation as an objective of synthesis. The least cost of balancing
+   paths under limits of fan-out is a studied problem in superconducting logic, posed mostly on
+   logic levels [[BLT24]]; loops filled by interleaving are [[LS91]] and [[NK01]].
 6. *Universality by certificate, for many rules.* Conjecture 3 carried through a collection of
    rules: for each of them, under a given scheme, a certificate, or bounds within which there is
-   none.
+   none. What a certificate has to establish in two dimensions is known exactly [[The21]]. No proof
+   of the universality of a rule that a machine checks was found, and no search that itself yields
+   one; the nearest is the proof that Life simulates itself [[MC25]].
 7. *Circuits that build circuits.* In Hutton32b signals on special transmission states write and
    erase cells, as the reference documents. Definition 1 fixes the region of a pattern. A contract
    for patterns that change their own region would bring construction into synthesis. It lies
-   outside the definitions of this document.
+   outside the definitions of this document. In the literature searched, constructing machines are
+   designs and not the output of a synthesis; what has been automated is the discovery of structures
+   that replicate themselves.
 
 ## 7. Summary
 
@@ -900,7 +949,8 @@ Conjecture 3 asks to find it. It need not be made by hand (Section 5.5). The one
 by hand supplies the contracts, and the marks to beat.
 
 Section 6 widens the programme from the conjectures to a whole flow of synthesis, with a proof
-for every stage, and names seven aims that the sources read do not report as reached.
+for every stage, and names seven aims that a search of the literature did not find reached
+([research/literature.md](research/literature.md)).
 
 ## 8. Programme of work
 
@@ -942,9 +992,15 @@ The bibliographic data were checked on 2026-12-24 against the records of arXiv, 
 DataCite and the pages of the publishers. [[WWG18]] was read in full; [[MC25]], [[Oll09]],
 [[GSW15]], [[SL06]], [[WWS19]] and [[Car20]] in the parts cited; [[LS91]], [[LM91]], [[SBCC04]],
 [[WMPW03]] and the sources that only Sections 3.2 and 6 cite, from [[Avi61]] to [[vE00]], in
-their abstracts; [[Oll03]] and [[Ban71]] in their records and through [[Oll09]]; the two pages of
-LifeWiki as they stood on that day.
+their abstracts; [[Oll03]] in its record, [[Ban71]] in its abstract, and both through [[Oll09]];
+the two pages of LifeWiki as they stood on that day. The sources added on 2026-12-25 come from the
+review in [research/literature.md](research/literature.md), whose list says for each how it was
+read;
+[[LS91]], [[WMPW03]], [[Oll09]], the five parts of the series of [[Car20]] and the conference
+version of [[STE07]] were read in full for it, by a reader whose reports the review describes.
 
+- [[AL91]] M. Aagaard, M. Leeser. A formally verified system for logic synthesis. *IEEE
+  International Conference on Computer Design (ICCD)* pp. 346-350, 1991.
 - [[Avi61]] A. Avižienis. Signed-digit number representations for fast parallel arithmetic. *IRE
   Transactions on Electronic Computers* EC-10 (3), pp. 389-400, 1961.
 - [[Ban71]] E. R. Banks. *Information Processing and Transmission in Cellular Automata.* PhD
@@ -952,13 +1008,30 @@ LifeWiki as they stood on that day.
 - [[BCKL98]] W. P. Burleson, M. Ciesielski, F. Klass, W. Liu. Wave-pipelining: a tutorial and
   research survey. *IEEE Transactions on Very Large Scale Integration (VLSI) Systems* 6 (3), pp.
   464-474, 1998.
+- [[BLT24]] R. Bairamkulov, S.-Y. Lee, A. T. Calvino, D. S. Marakkalage, M. Yu, G. De Micheli.
+  Technology-Aware Logic Synthesis for Superconducting Electronics. *Design, Automation & Test in
+  Europe Conference & Exhibition (DATE)* pp. 1-6, 2024.
 - [[Car20]] N. Carlini. *Digital Logic Gates on Conway's Game of Life, Part 1.* 2020.
+- [[Car22]] N. Carlini. *Multiplexing Circuits on the Game of Life, Part 5.* 2022.
+- [[CCTP08]] J. Carmona, J. Cortadella, Y. Takada, F. Peper. Formal methods for the analysis and
+  synthesis of nanometer-scale cellular arrays. *ACM Journal on Emerging Technologies in Computing
+  Systems* 4 (2), pp. 1-27, 2008.
 - [[CD94]] J. Cong, Y. Ding. FlowMap: an optimal technology mapping algorithm for delay optimization
   in lookup-table based FPGA designs. *IEEE Transactions on Computer-Aided Design of Integrated
   Circuits and Systems* 13 (1), pp. 1-12, 1994.
+- [[CDW26]] O. Cosgrove, A. F. Donaldson, J. Wickerson. Finding and Understanding Bugs in FPGA
+  Place-and-Route Engines. *ACM/SIGDA International Symposium on Field Programmable Gate Arrays* pp.
+  23-33, 2026.
+- [[CMBK07]] S. Chatterjee, A. Mishchenko, R. Brayton, A. Kuehlmann. On resolution proofs for
+  combinational equivalence. *Annual conference on Design automation - DAC '07* pp. 600-605, 2007.
 - [[DG98]] A. Dasdan, R. K. Gupta. Faster maximum and minimum mean cycle algorithms for
   system-performance analysis. *IEEE Transactions on Computer-Aided Design of Integrated Circuits
   and Systems* 17 (10), pp. 889-899, 1998.
+- [[DWW23]] J. Drewniok, M. Walter, R. Wille. Minimal Design of SiDB Gates: An Optimal Basis for
+  Circuits Based on Silicon Dangling Bonds. *ACM International Symposium on Nanoscale Architectures*
+  pp. 1-6, 2023.
+- [[FFN21]] R. E. Formigoni, R. S. Ferreira, J. A. M. Nacif. Survey on Placement and Routing for
+  Field-Coupled Nanocomputing. *Journal of Integrated Circuits and Systems* 16 (1), pp. 1-9, 2021.
 - [[Fis90]] J. P. Fishburn. Clock skew optimization. *IEEE Transactions on Computers* 39 (7), pp.
   945-951, 1990.
 - [[GSW15]] J. M. Gómez Soto, A. Wuensche. The X-rule: universal computation in a non-isotropic
@@ -972,6 +1045,8 @@ LifeWiki as they stood on that day.
 - [[LLS]] LifeWiki. *Logic Life Search.*
 - [[LM91]] H.-D. Lin, D. G. Messerschmitt. Finite state machine has unlimited concurrency. *IEEE
   Transactions on Circuits and Systems* 38 (5), pp. 465-475, 1991.
+- [[Loo21]] A. Lööw. Lutsig: a verified Verilog compiler for verified circuit development. *ACM
+  SIGPLAN International Conference on Certified Programs and Proofs* pp. 46-60, 2021.
 - [[LS91]] C. E. Leiserson, J. B. Saxe. Retiming synchronous circuitry. *Algorithmica* 6,
   pp. 5-35, 1991.
 - [[MBJJ09]] A. Mishchenko, R. Brayton, J.-H. R. Jiang, S. Jang. Scalable don't-care-based logic
@@ -994,6 +1069,8 @@ LifeWiki as they stood on that day.
   354-361, 2007.
 - [[ME95]] L. McMurchie, C. Ebeling. PathFinder: a negotiation-based performance-driven router for
   FPGAs. *ACM International Symposium on Field-Programmable Gate Arrays (FPGA)*, pp. 111-117, 1995.
+- [[NK01]] M. Niemier, P. Kogge. Exploring and exploiting wire-level pipelining in emerging
+  technologies. *Annual International Symposium on Computer Architecture (ISCA)* pp. 166-177, 2001.
 - [[Oll03]] N. Ollinger. The Intrinsic Universality Problem of One-Dimensional Cellular
   Automata. *STACS 2003*, Lecture Notes in Computer Science 2607, Springer, pp. 632-641, 2003.
 - [[Oll09]] N. Ollinger. Intrinsically Universal Cellular Automata. *The Complexity of Simple
@@ -1002,16 +1079,24 @@ LifeWiki as they stood on that day.
   architectures. *IEEE Transactions on Circuits and Systems* 38 (4), pp. 358-375, 1991.
 - [[PM91]] K. K. Parhi, D. G. Messerschmitt. Static rate-optimal scheduling of iterative data-flow
   programs via optimum unfolding. *IEEE Transactions on Computers* 40 (2), pp. 178-195, 1991.
+- [[Pod87]] A. S. Podkolzin. On the temporal complexity of Boolean mappings realizations in two-
+  dimensional homogeneous automata. *Fundamentals of Computation Theory (FCT 1987), Lecture Notes in
+  Computer Science 278, Springer* pp. 354-358, 1987.
 - [[PP19]] G. Pasandi, M. Pedram. PBMap: a path balancing technology mapping algorithm for single
   flux quantum logic circuits. *IEEE Transactions on Applied Superconductivity* 29 (4), 2019.
 - [[PWB92]] K. K. Parhi, C.-Y. Wang, A. P. Brown. Synthesis of control circuits in folded pipelined
   DSP architectures. *IEEE Journal of Solid-State Circuits* 27 (1), pp. 29-43, 1992.
+- [[RSS24]] F.-X. Reichl, F. Slivovsky, S. Szeider. eSLIM: Circuit minimization with SAT based local
+  improvement. *Theory and Applications of Satisfiability Testing (SAT 2024), LIPIcs, article 23*,
+  2024.
 - [[SBCC04]] E. Sapin, O. Bailleux, J.-J. Chabrier, P. Collet. A New Universal Cellular
   Automaton Discovered by Evolutionary Algorithms. *GECCO 2004*, Lecture Notes in Computer
   Science, Springer, pp. 175-187, 2004.
 - [[SL06]] A. Solar-Lezama, L. Tancau, R. Bodík, S. Seshia, V. Saraswat. Combinatorial sketching
   for finite programs. *ASPLOS XII*, ACM, pp. 404-415, 2006.
 - [[Snark]] LifeWiki. *Snark.*
+- [[SS26]] T. Seufert, C. Scholl. Certified Sequential Sweep Without Unrolling. arXiv:2607.27498,
+  2026. Also TU Wien Academic Press, DOI 10.34727/2026/isbn.978-3-85448-093-8_51.
 - [[STE07]] C. Soviani, O. Tardieu, S. A. Edwards. Optimizing sequential cycles through Shannon
   decomposition and retiming. *IEEE Transactions on Computer-Aided Design of Integrated Circuits and
   Systems* 26 (3), pp. 456-467, 2007.
@@ -1020,6 +1105,7 @@ LifeWiki as they stood on that day.
   1993.
 - [[TE77]] K. S. Trivedi, M. D. Ercegovac. On-line algorithms for division and multiplication. *IEEE
   Transactions on Computers* C-26 (7), pp. 681-687, 1977.
+- [[The21]] G. Theyssier. The Mirage of Universality in Cellular Automata. arXiv:2112.01090, 2021.
 - [[TLRD21]] E. Testa, S.-Y. Lee, H. Riener, G. De Micheli. Algebraic and Boolean optimization
   methods for AQFP superconducting circuits. *Asia and South Pacific Design Automation Conference
   (ASP-DAC)*, pp. 779-785, 2021.
@@ -1029,6 +1115,9 @@ LifeWiki as they stood on that day.
 - [[vE00]] C. A. J. van Eijk. Sequential equivalence checking based on structural similarities.
   *IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems* 19 (7), pp.
   814-819, 2000.
+- [[WHW21]] M. Walter, W. Haaswijk, R. Wille, F. S. Torres, R. Drechsler. One-pass Synthesis for
+  Field-coupled Nanocomputing Technologies. *Asia and South Pacific Design Automation Conference*
+  pp. 574-580, 2021.
 - [[WMPW03]] N. Weaver, Y. Markovskiy, Y. Patel, J. Wawrzynek. Post-placement C-slow retiming
   for the Xilinx Virtex FPGA. *ACM/SIGDA International Symposium on Field Programmable Gate
   Arrays (FPGA)*, pp. 185-194, 2003.
@@ -1038,18 +1127,27 @@ LifeWiki as they stood on that day.
 - [[WWS19]] M. Walter, R. Wille, F. Sill Torres, D. Große, R. Drechsler. fiction: An Open Source
   Framework for the Design of Field-coupled Nanocomputing Circuits. arXiv:1905.02477, 2019.
 
+[AL91]: https://doi.org/10.1109/iccd.1991.139915
 [Avi61]: https://doi.org/10.1109/TEC.1961.5219227
 [Ban71]: https://hdl.handle.net/1721.1/149397
 [BCKL98]: https://doi.org/10.1109/92.711317
+[BLT24]: https://doi.org/10.23919/date58400.2024.10546721
 [Car20]: https://nicholas.carlini.com/writing/2020/digital-logic-game-of-life.html
+[Car22]: https://nicholas.carlini.com/writing/2022/multiplexing-circuits-game-of-life.html
+[CCTP08]: https://doi.org/10.1145/1350763.1350768
 [CD94]: https://doi.org/10.1109/43.273754
+[CDW26]: https://doi.org/10.1145/3748173.3779185
+[CMBK07]: https://doi.org/10.1145/1278480.1278631
 [DG98]: https://doi.org/10.1109/43.728912
+[DWW23]: https://doi.org/10.1145/3611315.3633241
+[FFN21]: https://doi.org/10.29292/jics.v16i1.480
 [Fis90]: https://doi.org/10.1109/12.55696
 [GSW15]: https://arxiv.org/abs/1504.01434
 [HSMD20]: https://doi.org/10.1109/TCAD.2019.2897703
 [LCC16]: https://doi.org/10.1145/2847263.2847267
 [LLS]: https://conwaylife.njohnston.ca/wiki/Logic_Life_Search
 [LM91]: https://doi.org/10.1109/31.76483
+[Loo21]: https://doi.org/10.1145/3437992.3439916
 [LS91]: https://doi.org/10.1007/BF01759032
 [MBJJ09]: https://doi.org/10.1145/1508128.1508152
 [MBR00]: https://doi.org/10.1145/329166.329208
@@ -1059,21 +1157,27 @@ LifeWiki as they stood on that day.
 [MCBJ08]: https://doi.org/10.1109/ICCAD.2008.4681580
 [MCCB07]: https://doi.org/10.1109/ICCAD.2007.4397290
 [ME95]: https://doi.org/10.1109/FPGA.1995.242049
+[NK01]: https://doi.org/10.1109/isca.2001.937445
 [Oll03]: https://doi.org/10.1007/3-540-36494-3_55
 [Oll09]: https://doi.org/10.4204/EPTCS.1.19
 [Par91]: https://doi.org/10.1109/31.75394
 [PM91]: https://doi.org/10.1109/12.73588
+[Pod87]: https://doi.org/10.1007/3-540-18740-5_77
 [PP19]: https://doi.org/10.1109/TASC.2018.2880343
 [PWB92]: https://doi.org/10.1109/4.109555
+[RSS24]: https://doi.org/10.4230/LIPIcs.SAT.2024.23
 [SBCC04]: https://doi.org/10.1007/978-3-540-24854-5_16
 [SL06]: https://doi.org/10.1145/1168857.1168907
 [Snark]: https://conwaylife.njohnston.ca/wiki/Snark
+[SS26]: https://arxiv.org/abs/2607.27498
 [STE07]: https://doi.org/10.1109/TCAD.2006.890583
 [TB93]: https://doi.org/10.1109/43.184852
 [TE77]: https://doi.org/10.1109/TC.1977.1674901
+[The21]: https://arxiv.org/abs/2112.01090
 [TLRD21]: https://doi.org/10.1145/3394885.3431606
 [TSAD19]: https://doi.org/10.1145/3316781.3317893
 [vE00]: https://doi.org/10.1109/43.851997
+[WHW21]: https://doi.org/10.1145/3394885.3431607
 [WMPW03]: https://doi.org/10.1145/611817.611845
 [WWG18]: https://doi.org/10.23919/DATE.2018.8342060
 [WWS19]: https://arxiv.org/abs/1905.02477

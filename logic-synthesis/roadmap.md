@@ -478,7 +478,8 @@ either is taken.
 ## 8. Research questions
 
 The aims of Section 6.7 of the README as questions, each with what would count as an answer. An
-answer is a result whichever way it falls.
+answer is a result whichever way it falls. What the literature holds on each is in
+[research/literature.md](research/literature.md).
 
 1. **Can every stage of a flow be proved?** A certificate from every pass on every benchmark; the
    cost of proving beside the cost of doing; the pass that resists, if one does.
