@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use super::*;
 
-/// The frames the log keeps: a minute at 600 a second.
-const LOG: usize = 36_000;
+/// How long the log keeps a frame, in seconds: the longest a person may have its numbers of.
+const KEPT: f64 = STRIP_MOST as f64;
+const STRIP_MOST: f32 = 60.0;
 /// How often the probe's reads are asked of the session at the most, in seconds: the tile and the
 /// node under the cursor, the engines' memory.
 pub const PROBE_EVERY: f64 = 0.25;
@@ -24,8 +25,8 @@ const _: () = assert!(PROBE_EVERY < super::rest::ATTENTION);
 pub struct ProbeSettings {
   /// the seconds the frame strip's numbers are taken over
   pub strip_secs: f32,
-  /// the longest a race the session starts may hold a frame, ms; `None`: the session's own (a
-  /// frame of the display, 8 ms at the least)
+  /// the longest a race the session starts may hold a frame, ms; `None`: the session's own (a frame's
+  /// time, 8 ms at the least and 50 at the most)
   pub race_pause_ms: Option<f32>,
   /// the kinds of the engines' records the log leaves out, by name
   pub log_hidden: Vec<String>,
@@ -179,7 +180,7 @@ pub struct FrameStats {
 
 impl FrameLog {
   pub fn push(&mut self, p: Presented) {
-    if self.frames.len() >= LOG {
+    while self.frames.front().is_some_and(|f| p.at - f.at > KEPT) {
       self.frames.pop_front();
     }
     self.frames.push_back(p);
@@ -202,10 +203,15 @@ impl FrameLog {
     let median = if r50 < r99 { *v[..r99].select_nth_unstable_by(r50, f32::total_cmp).1 } else { p99 };
     FrameStats { frames: n, late, median, p99, worst, shown_rate }
   }
-  /// The frames presented in the second before `now`. (Alone it costs nothing: the ranks of [`FrameLog::stats`] are of
+  /// The frames a second presented in the second before `now`, by the time from the first of them to the last: at a moment between two
+  /// of them a count is one short. It falls once the next is overdue. (Alone it costs nothing: the ranks of [`FrameLog::stats`] are of
   /// thousands of frames.)
   pub fn shown_rate(&self, now: f64) -> f64 {
-    self.frames.iter().rev().take_while(|p| now - p.at <= 1.0).count() as f64
+    let mut at = self.frames.iter().rev().map(|p| p.at).take_while(|t| now - t <= 1.0);
+    let Some(last) = at.next() else { return 0.0 };
+    let (n, first) = at.fold((0u32, last), |(n, _), t| (n + 1, t));
+    let secs = last - first;
+    if n == 0 || secs <= 0.0 { 1.0 } else { n as f64 / secs.max(now - first - secs / n as f64) }
   }
 }
 
@@ -361,6 +367,7 @@ impl App {
   /// A frame presented, from the platform: into the log, a late one counted with its cause. The
   /// interface's own cause is the frames' thread's work beyond its share (half the display's frame).
   pub fn presented(&mut self, mut p: Presented) {
+    self.presents += 1;
     let late = self.late_ms();
     if p.late_ms > late {
       if p.cause.is_none() {
@@ -691,9 +698,15 @@ impl App {
         Setting::new(
           "The seconds its numbers are of",
           "The median, the 99th percentile, the worst and the late frames are of this many seconds",
-          Field::Number { value: ps.strip_secs, min: 2.0, max: 60.0, step: 1.0, unit: "s" },
+          Field::Number { value: ps.strip_secs, min: 2.0, max: STRIP_MOST, step: 1.0, unit: "s" },
         ),
-        Setting::new(format!("A frame is late more than {:.1} ms after the one before", self.late_ms()), "Two of the display's intervals", Field::Note),
+        // (with a cap in force a frame's time is counted from when it was due)
+        Setting::new(
+          format!("A frame is late more than {:.1} ms after {}", self.late_ms(), if self.frame_time() > self.frame_interval { "it was due" } else { "the one before" }),
+          "Two of the display's intervals",
+          Field::Note,
+        ),
+        Setting::new("Frame rate…", "How many frames a second a run is drawn with, and what they cost it", Field::Button),
       ],
       PanelId::Engines => vec![
         Setting::new("What it shows", "The session's numbers at the frame's generation, the engines' memory a few times a second", Field::Note),
@@ -702,7 +715,7 @@ impl App {
           "No race the session starts by itself holds a stride up for longer; one asked for (X) is held whatever it takes. The instruments count the races not held for it",
           Field::Choice {
             index: PAUSES.iter().position(|p| *p == ps.race_pause_ms).unwrap_or(0),
-            options: PAUSES.iter().map(|p| p.map_or("a frame of the display, 8 ms at the least (as shipped)".to_string(), |ms| format!("{ms:.0} ms"))).collect(),
+            options: PAUSES.iter().map(|p| p.map_or("a frame's time, from 8 ms to 50 (as shipped)".to_string(), |ms| format!("{ms:.0} ms"))).collect(),
           },
         ),
       ],
@@ -724,6 +737,7 @@ impl App {
   pub fn set_instrument_page(&mut self, p: PanelId, i: usize, v: pages::Value) {
     match (p, i, v) {
       (PanelId::Frames, 0, pages::Value::Num(n)) => self.settings.probe.strip_secs = n.round().clamp(2.0, 60.0),
+      (PanelId::Frames, 2, pages::Value::Press) => self.open_settings(pages::Section::Frames),
       (PanelId::Dial, 0, pages::Value::Bool(on)) => self.settings.dial.needle_glows = on,
       (PanelId::Vis(v), i, value) => self.set_vis_page(v, i, value),
       (PanelId::Engines, 1, pages::Value::Index(k)) => {
@@ -892,6 +906,7 @@ impl App {
   /// source, lets it go); a breaker leaves its engine out of the race or takes it back, the last one
   /// that can run here staying in (`probe.hold-switch`, `probe.race-among`).
   pub(super) fn circuit(&mut self, c: super::CircuitCmd) {
+    self.stop_measuring();
     match c {
       super::CircuitCmd::Hold(None) => {
         let _ = self.hold_value("release");

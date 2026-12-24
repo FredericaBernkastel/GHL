@@ -113,6 +113,7 @@ impl App {
 
   /// F9: the playlist, fullscreen and clean, from its first entry (shuffled where it is set so).
   pub fn start_saver(&mut self, os: bool) {
+    self.stop_measuring();
     let entries = self.settings.screen.entries();
     let mut order: Vec<usize> = (0..entries.len()).collect();
     if self.settings.screen.shuffle {
@@ -134,7 +135,7 @@ impl App {
       soup: self.doc.soup.map(|(s, seed)| (s, seed, self.doc.rule.name().to_string())),
       view: self.window_view(),
       asked: self.asked,
-      playing: self.session.status().running,
+      playing: self.playing,
       fullscreen: self.fullscreen,
       clean: self.clean,
       card: std::mem::take(&mut self.card),

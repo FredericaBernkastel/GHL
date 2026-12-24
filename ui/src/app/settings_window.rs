@@ -55,10 +55,10 @@ impl App {
       SettingCmd::Close(keep) => {
         if let Some(w) = self.settings_window.take() {
           if !keep {
-            // what was changed since it opened goes back; the board stays as it is now
-            let board = self.settings.board.clone();
+            // what was changed since it opened goes back; the board stays as it is now, and what was measured meanwhile is no change
+            let (board, costs) = (self.settings.board.clone(), self.settings.frame_costs.clone());
             self.settings = w.before;
-            self.settings.board = board;
+            (self.settings.board, self.settings.frame_costs) = (board, costs);
           }
         }
       }
@@ -115,7 +115,7 @@ impl App {
       }
       Key::Down => {
         if let Some(w) = &mut self.settings_window {
-          w.focused = (w.focused + 1).min(n.saturating_sub(1));
+          w.focused = (w.focused + 1..n).find(|&i| !skip(i)).unwrap_or(w.focused);
           w.sub = 0;
         }
       }

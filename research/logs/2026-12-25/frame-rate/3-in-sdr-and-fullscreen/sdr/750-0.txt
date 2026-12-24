@@ -1,0 +1,14 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1392 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	across
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Bgra8UnormSrgb in Srgb, Mailbox
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 586	generations/s 1.770e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 575	generations/s 1.748e5	holder shared-tile kernel	background racing host cells · 0 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 588	generations/s 1.690e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 579	generations/s 1.673e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 597	generations/s 1.840e5	holder shared-tile kernel	background racing host recursion · 3 s
+ghl-ui: in front	all of 5.0 s
+sections (median/p99/longest ms): lock 0.198/0.578/2.597 upload 0.253/0.859/1.406 compute 0.021/0.083/0.342 draw 0.119/0.574/1.284 submit 0.580/1.085/1.475 after 0.005/0.066/0.322 poll 0.002/0.312/0.775 lock's wait 0.000/0.001/0.085 texture's wait 0.049/0.191/0.474 present 0.164/0.612/1.418; egui's builds (median/p99/longest ms, count, total ms) 10.650/13.667/515.991 17 691.4; on the GPU (median/p99/mean ms): gather 0.029/0.031/0.029 light 0.064/0.169/0.077 egui 0.161/0.282/0.158 last 0.039/0.042/0.038 halo 0.228/0.230/0.214 backdrop 0.034/0.035/0.034 frame 0.349/0.832/0.440
+the longest gap, 5.286 ms, 0.019 s into the measured stretch: before its work 0.119, lock 0.490 (its wait 0.000), upload 1.406, compute 0.040, draw 1.284, texture's wait 0.059, submit 1.260, after 0.006, poll 0.039, the rest 0.583
+ghl-ui: the window lost the focus

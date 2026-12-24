@@ -10,6 +10,8 @@ teal, the cool accent the look gives small marks. The program will build them fr
 egui 0.37 release 0.4.0), restyled to these measures and carried to the set shadcn/ui has; MAP below says, for each
 of shadcn/ui's components, where it starts and what it is here.
 """
+import html
+import math
 
 # ---- the controls' rules, written into kit.css and into the specification's copy of it ------------------------------
 CSS = r'''
@@ -57,6 +59,15 @@ CSS = r'''
 .k-slider>u{position:absolute;left:var(--s);top:-5px;width:7px;height:5px;translate:-3.5px 0;background:var(--c-ink3);clip-path:polygon(0 0,100% 0,50% 100%)}
 .k-slider.is-mod>b{background:var(--c-hot)}
 .k-slider.is-off{opacity:.4}
+/* the frames a second of a run (rate()): a scale of equal ratios in the slider's ticks, each as high as the speed left at its rate; the
+   value a post, the shipped one marked; under it the common rates, and how much slower the run is at each */
+.k-rate{display:block;flex:none;overflow:visible}
+.k-rate>path{fill:color-mix(in srgb,var(--k-chrome2) 45%,transparent)} .k-rate>path.is-on{fill:var(--c-holo2)} .k-rate>path.is-named{fill:var(--k-chrome2)}
+.k-rate>path.is-own{fill:var(--c-ink3)} .k-rate>path.is-post{fill:var(--c-glow)}
+.k-rate>text{dominant-baseline:central;font:600 var(--k-t-cap)/1 var(--c-font);fill:var(--c-ink3)} .k-rate>text.is-mid,.k-rate>text>.is-mid{text-anchor:middle}
+.k-rate>.is-body{font:500 var(--k-t-body)/1 var(--c-font);fill:var(--c-ink2)} .k-rate>.is-num,.k-rate>text>.is-num{font:400 var(--k-t-body)/1 var(--c-num)}
+.k-rate>text>.is-beside{fill:var(--c-ink3)}
+.k-rate>.is-now{fill:var(--c-ink)} .k-rate.is-mod>.is-now,.k-rate.is-mod>path.is-post{fill:var(--c-hot)}
 /* a figure: the number, its unit, two small steps at its end */
 .k-number{display:inline-flex;align-items:stretch;flex:none;height:var(--k-field);--ctr:6px;background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);
   clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);font:600 var(--k-t-body)/1 var(--c-font);color:var(--c-ink)}
@@ -251,6 +262,7 @@ MAP = (
 # what the kit adds that shadcn/ui has no component for
 OURS = (
     ("Figure with its unit", "slider", ".k-number", "drawn", "nits, seconds, a share, with two small steps"),
+    ("The frames a second", "slider", ".k-rate", "drawn", "a scale of equal ratios, held by the common rates and the display's own, with the speed a run has left along it"),
     ("A state of the rule", "color_picker", ".k-chip", "drawn", "which states glow; a rule's colours"),
     ("Changed, and the way back", "", ".k-mod, .k-reset", "drawn", "a value that is not the shipped one, and the shipped one beside it"),
     ("What a search found", "", ".k-hl", "drawn", "teal: the cool accent of small marks"),
@@ -280,6 +292,66 @@ def map_rows():
     return "".join(row(*r) for r in MAP), "".join(row(*r) for r in OURS)
 
 
+# the specimen's: a universe at 240 frames a second on a display of 500 Hz
+RATE = {"fps": 240, "name": "240", "beside": "", "cost": "10 % slower", "own": 500, "least": 30, "most": 2000,
+        "stops": [(30, "30", "0 %"), (60, "60", "0 %"), (75, "", ""), (90, "", ""), (120, "120", "4 %"), (144, "", ""), (165, "", ""), (240, "240", "10 %"), (360, "", ""),
+                  (500, "500", "21 %"), (750, "750", "45 %"), (1000, "1,000", "52 %"), (2000, "no cap", "53 %")],
+        "speed": [(30, 1.0), (60, 1.0), (120, 0.96), (240, 0.9), (500, 0.79), (750, 0.55), (1000, 0.48), (2000, 0.47)]}
+
+
+def rate(r, width, attrs=""):
+    """The frames a second on their scale, `width` across, as the program draws them (compose/chrome.rs, `rate_scale`): the rate chosen in `r`
+    (`fps`, `name`, what there is `beside` it, its `cost`), the display's `own`, the `least` and the `most`, the `stops` that hold the post
+    (the rate, its name, how much slower the run is) and the `speed` left at the rates measured."""
+    x0, x1, over, top, base, names, losses = 56.0, width - 24.0, 9.0, 26.0, 62.0, 79.0, 94.0
+    span = math.log(2000 / r["least"])
+    at = lambda n: x0 + (x1 - x0) * math.log(n / r["least"]) / span  # noqa: E731
+
+    def left(n):
+        v = r["speed"]
+        k = next((i for i, m in enumerate(v) if m[0] >= n - 0.01), None)
+        if len(v) < 2 or k is None:
+            return None
+        (a, b) = (v[max(k - 1, 0)], v[k])
+        return b[1] if k == 0 else a[1] + (b[1] - a[1]) * (n - a[0]) / (b[0] - a[0])
+    ticks, x = {True: "", False: ""}, x0
+    while x <= x1:
+        h = left(r["least"] * math.exp(span * (x - x0) / (x1 - x0)))
+        h = 6.0 if h is None else max(36.0 * h, 2.0)
+        ticks[x <= at(r["fps"])] += f"M{x:.1f} {base - h:.1f}h1.4V{base:g}h-1.4z"
+        x += 5.8
+    mark = lambda x, y0, y1, w: f"M{x - w / 2:.1f} {y0:g}h{w:g}V{y1:g}h-{w:g}z"  # noqa: E731
+    digits = lambda t: t[:1].isdigit()  # noqa: E731
+    wide = lambda t: 7.4 * len(t) if digits(t) else 6.2 * len(t)  # noqa: E731
+    out = [f'<path d="{ticks[False]}"/><path class="is-on" d="{ticks[True]}"/>',
+           '<path d="' + "".join(mark(at(n), base + 3, base + 6, 1) for n, name, _ in r["stops"] if not name) + '"/>',
+           '<path class="is-named" d="' + "".join(mark(at(n), base + 3, base + 8, 1) for n, name, _ in r["stops"] if name) + '"/>',
+           f'<path class="is-own" d="M{at(r["own"]) - 3.5:.1f} {top - 8:g}h7l-3.5 5z"/>',
+           f'<path class="is-post" d="{mark(at(r["fps"]), top - 2, base + 3, 3)}"/>']
+    # over the post what there is to say of it, and the display's own by name where there is room
+    said = [(r["name"], "is-num" if digits(r["name"]) else ""), (r["beside"], "is-beside"), (r["cost"], "")]
+    said = [(t, c) for t, c in said if t]
+    w = sum(wide(t) for t, _ in said) + 8 * (len(said) - 1)
+    mid = min(max(at(r["fps"]), w / 2), width - w / 2)
+    out.append(f'<text class="is-body is-now is-mid" x="{mid:.1f}" y="{over:g}">' + "".join(f'<tspan class="{c}"{" dx=8" if k else ""}>{html.escape(t)}</tspan>' for k, (t, c) in enumerate(said)) + "</text>")
+    if abs(at(r["own"]) - mid) > w / 2 + 6 + 20:
+        out.append(f'<text class="is-mid" x="{at(r["own"]):.1f}" y="{over:g}">display</text>')
+    ends = (r["stops"][0][0], r["stops"][-1][0])
+    taken = []
+    for n, name, loss in sorted((t for t in r["stops"] if t[1]), key=lambda t: (t[0] != r["own"], t[0] != r["fps"], t[0] not in ends)):
+        x, half = min(at(n), width - wide(name) / 2), wide(name) / 2
+        if any(abs(x - b) < half + h + 6 for b, h in taken):
+            continue
+        taken.append((x, half))
+        now = " is-now" if n == r["fps"] else ""
+        out.append(f'<text class="is-body is-mid{" is-num" if digits(name) else ""}{now}" x="{x:.1f}" y="{names:g}">{html.escape(name)}</text>')
+        if loss:
+            out.append(f'<text class="is-mid{now}" x="{x:.1f}" y="{losses:g}">{html.escape(loss)}</text>')
+    out.append(f'<text x="0" y="{names:g}">a second</text>' + (f'<text x="0" y="{losses:g}">slower</text>' if any(t[2] for t in r["stops"]) else ""))
+    mod = " is-mod" if r["fps"] != r["own"] else ""
+    return f'<svg class="k-rate{mod}" width="{width}" height="102" viewBox="0 0 {width} 102"{attrs}>' + "".join(out) + "</svg>"
+
+
 def specimens(ic, pal):
     """The controls on the kit's page: one block, every piece in a state that shows it; `pal` the colours of the
     rule whose states the chips are (Hutton32's)."""
@@ -299,6 +371,7 @@ def specimens(ic, pal):
         '<div style="display:flex;gap:8px"><span class="k-btn is-quiet">Cancel</span><span class="k-btn is-line k-small">Changed</span><span class="k-btn is-warn k-small">Put every setting back</span></div>'
         '<div style="display:flex;gap:6px;align-items:center"><span class="k-badge">40</span><span class="k-badge is-cool">3</span><span class="k-badge is-hot">2 changed</span><span class="k-mod"></span>'
         '<span class="k-reset">280 nits as shipped <span class="k-btn k-small">Put back</span></span></div></div></div>'
+        + rate(RATE, 520) +
         '<div class="k-chips">' + "".join(f'<span class="k-chip{" is-on" if i not in (13, 14) else ""}" style="--st:{pal[i]}"><i></i>{i}</span>'
                                           for i in range(9, 19)) + '</div>'
         f'<div class="k-crumbs"><span>Visuals</span>{ic("chevron-right")}<span>The rule as a circuit</span>{ic("chevron-right")}<span>Network</span>{ic("chevron-right")}<span>Colours</span></div>'

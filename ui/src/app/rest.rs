@@ -309,6 +309,8 @@ pub struct Woken {
   /// what came from outside last: a key, the pointer, a frame of the session's, work that is over; nothing where it was only
   /// egui's build of what the app had to show already, for which a frame is drawn and nothing else follows
   pub outside: Option<&'static str>,
+  /// something else than a frame of the session's was among what came from outside: a hand, it may be
+  pub asked: bool,
 }
 
 /// What wakes the frames' thread, and the threads of the undocked panels' windows.
@@ -326,7 +328,14 @@ pub struct Wakes {
 impl Wakes {
   /// `what` came from outside: the frames' thread looks at the app, now and for a while after.
   pub fn kick(&self, what: &'static str) {
-    *self.woken.lock().expect("lock poisoned") = Woken { any: true, outside: Some(what) };
+    *self.woken.lock().expect("lock poisoned") = Woken { any: true, outside: Some(what), asked: true };
+    self.wake.notify_one();
+  }
+  /// The session has published a frame: as something from outside, but no hand's.
+  pub fn published(&self) {
+    let mut w = self.woken.lock().expect("lock poisoned");
+    *w = Woken { any: true, outside: Some("a frame of the session's"), asked: w.asked };
+    drop(w);
     self.wake.notify_one();
   }
   /// egui's build is there to be drawn.
@@ -349,6 +358,13 @@ impl Wakes {
       Some(d) => self.wake.wait_timeout_while(g, d, |w| !w.any).expect("lock poisoned").0,
       None => self.wake.wait_while(g, |w| !w.any).expect("lock poisoned"),
     };
+    std::mem::take(&mut *g)
+  }
+  /// The frames' thread between two frames of a run that has fewer than the display shows (`view.cap`): asleep for `rest`, or
+  /// until something comes that is no frame of the session's.
+  pub fn between(&self, rest: Duration) -> Woken {
+    let g = self.woken.lock().expect("lock poisoned");
+    let mut g = self.wake.wait_timeout_while(g, rest, |w| !w.asked).expect("lock poisoned").0;
     std::mem::take(&mut *g)
   }
   /// The undocked panels' windows have something new to draw: the app has, or one of them.
@@ -497,12 +513,26 @@ mod tests {
     w.kick("a key");
     assert_eq!(w.sleep(None).outside, Some("a key"), "at once, though it came before the wait");
     w.built();
-    assert_eq!(w.sleep(None), Woken { any: true, outside: None }, "a build of egui's comes from nobody outside");
+    assert_eq!(w.sleep(None), Woken { any: true, ..Default::default() }, "a build of egui's comes from nobody outside");
     // (a build after a key hides nothing of the key)
     w.kick("a key");
     w.built();
     assert_eq!(w.sleep(None).outside, Some("a key"));
     assert_eq!(w.sleep(Some(Duration::from_millis(5))), Woken::default(), "and once taken, there is none");
+  }
+
+  /// spec: view.cap
+  #[test]
+  fn between_two_frames_of_a_capped_run_a_hand_wakes_it_and_a_frame_of_the_sessions_does_not() {
+    let w = Wakes::default();
+    w.published();
+    let woken = w.between(Duration::from_millis(5));
+    assert!(!woken.asked && woken.outside.is_some(), "the whole wait, and told of the frame: {woken:?}");
+    // (a key before the wait, with a frame of the session's after it)
+    w.kick("a key");
+    w.published();
+    assert!(w.between(Duration::from_secs(60)).asked, "at once");
+    assert_eq!(w.between(Duration::from_millis(5)), Woken::default(), "and once taken, there is none");
   }
 
   #[test]

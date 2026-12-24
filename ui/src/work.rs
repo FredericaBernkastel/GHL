@@ -119,6 +119,14 @@ impl Stamp {
   pub fn now() -> Stamp {
     Stamp(std::time::Instant::now())
   }
+  /// The moment a thing that carries one says it was made at.
+  pub fn of(t: std::time::Instant) -> Stamp {
+    Stamp(t)
+  }
+  /// How long after `earlier` it is (nothing, where it is before it).
+  pub fn since(&self, earlier: Stamp) -> std::time::Duration {
+    self.0.saturating_duration_since(earlier.0)
+  }
   pub fn elapsed(&self) -> std::time::Duration {
     self.0.elapsed()
   }

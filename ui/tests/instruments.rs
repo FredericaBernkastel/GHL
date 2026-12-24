@@ -868,6 +868,35 @@ fn the_frame_strips_median_99th_percentile_and_worst_are_those_of_its_frames_in_
 
 /// spec: probe.frames
 #[test]
+fn how_many_frames_a_second_are_shown_is_told_as_it_is_whenever_it_is_asked_and_a_minute_of_them_is_kept() {
+  use ghl_ui::app::probe::FrameLog;
+  let frame = |at: f64| Presented { at, late_ms: 0.1, work_ms: 0.3, held_ms: 0.0, display_ms: 1.0, generation: 0, cause: None };
+  for fps in [30.0, 60.0, 144.0, 240.0, 500.0, 930.0] {
+    let mut log = FrameLog::default();
+    let n = (3.0 * fps) as u32;
+    for k in 0..=n {
+      log.push(frame(k as f64 / fps));
+    }
+    // just after a frame, between two, and just before the next
+    for late in [0.0, 0.5, 0.99] {
+      let had = log.shown_rate((n as f64 + late) / fps);
+      assert!((had - fps).abs() < 0.01, "{fps} a second shown, {had:.2} told {late} of a frame after the last");
+    }
+    // none comes any more: half of them half a second later, and none after a second
+    let last = n as f64 / fps;
+    assert!((log.shown_rate(last + 0.5) / fps - 0.5).abs() < 0.03, "{}", log.shown_rate(last + 0.5));
+    assert_eq!(log.shown_rate(last + 1.01), 0.0);
+  }
+  // the longest its numbers may be of, however many frames that is
+  let mut log = FrameLog::default();
+  for k in 0..90_000 {
+    log.push(frame(k as f64 / 1000.0));
+  }
+  assert_eq!(log.stats(89.999, 60.0, 4.0).frames, 60_001);
+}
+
+/// spec: probe.frames
+#[test]
 fn every_frames_time_is_kept_and_a_late_one_counted() {
   let mut app = app();
   app.apply(Command::Panel(PanelCmd::Open(PanelId::Frames)));
@@ -1118,7 +1147,8 @@ fn the_instruments_as_the_main_windows_drawing_has_them() {
   let (mut h, rs) = harness(common::drawing::drawings_moment());
   // and the readout's line of what runs in the background, as the drawing has it: the spinner at
   // its first quarter
-  h.state_mut().pinned = vec![(Slot::Background, "racing host recursion · 3 s".into()), (Slot::Spin, "0".into())];
+  // (and its frames a second: how long ago the last of them came is this machine's)
+  h.state_mut().pinned = vec![(Slot::Background, "racing host recursion · 3 s".into()), (Slot::Spin, "0".into()), (Slot::DialFps, "120".into())];
   h.state_mut().scene = Some(std::sync::Arc::new(common::drawing::raced));
   snapshot(&mut h, &rs, "instruments_2560x1440");
 }

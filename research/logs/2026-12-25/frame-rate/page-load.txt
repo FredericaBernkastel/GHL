@@ -1,0 +1,45 @@
+0.5	busy 19 %	python.exe 6
+1.0	busy 39 %	python.exe 15  qbittorrent.exe 5  nvcontainer.exe 2  explorer.exe 2
+1.6	busy 79 %	ui-t.exe 51  explorer.exe 2
+2.1	busy 76 %	ui-t.exe 53  qbittorrent.exe 3  Taskmgr.exe 3
+2.6	busy 77 %	ui-t.exe 64  qbittorrent.exe 2
+3.1	busy 88 %	ui-t.exe 59  qbittorrent.exe 8  Taskmgr.exe 2
+4.6	busy 92 %	ui-t.exe 69  qbittorrent.exe 4  explorer.exe 3
+5.1	busy 100 %	ui-t.exe 57  qbittorrent.exe 5
+5.6	busy 98 %	ui-t.exe 54  qbittorrent.exe 2
+6.2	busy 89 %	ui-t.exe 47
+6.7	busy 81 %	ui-t.exe 42
+7.2	busy 69 %	ui-t.exe 47
+7.8	busy 91 %	ui-t.exe 71  qbittorrent.exe 3
+8.3	busy 82 %	ui-t.exe 51  Taskmgr.exe 3
+8.8	busy 86 %	ui-t.exe 59  qbittorrent.exe 4
+9.4	busy 89 %	ui-t.exe 63
+9.9	busy 75 %	ui-t.exe 47
+10.4	busy 77 %	ui-t.exe 60  qbittorrent.exe 4
+10.9	busy 58 %	ui-t.exe 41  qbittorrent.exe 6
+11.4	busy 67 %	ui-t.exe 47
+12.0	busy 90 %	ui-t.exe 58  qbittorrent.exe 4
+12.5	busy 94 %	ui-t.exe 58
+13.0	busy 98 %	ui-t.exe 60  qbittorrent.exe 7
+13.6	busy 93 %	ui-t.exe 63  qbittorrent.exe 2
+14.1	busy 88 %	ui-t.exe 64  explorer.exe 3
+14.6	busy 90 %	ui-t.exe 70  qbittorrent.exe 2
+15.2	busy 98 %	ui-t.exe 72  qbittorrent.exe 4
+15.7	busy 79 %	ui-t.exe 46
+16.2	busy 75 %	ui-t.exe 51
+16.7	busy 47 %	ui-t.exe 34  qbittorrent.exe 2  explorer.exe 2
+17.2	busy 61 %	ui-t.exe 33
+17.8	busy 58 %	ui-t.exe 31
+18.3	busy 61 %	ui-t.exe 36  qbittorrent.exe 3  explorer.exe 2
+18.8	busy 81 %	ui-t.exe 57  qbittorrent.exe 2
+19.3	busy 94 %	ui-t.exe 67  qbittorrent.exe 7  Taskmgr.exe 3  explorer.exe 2
+19.9	busy 89 %	ui-t.exe 69
+20.4	busy 86 %	ui-t.exe 59  explorer.exe 2
+20.9	busy 90 %	ui-t.exe 59
+21.5	busy 95 %	ui-t.exe 66
+22.0	busy 96 %	ui-t.exe 66
+22.5	busy 86 %	ui-t.exe 57  qbittorrent.exe 5  explorer.exe 2
+23.0	busy 79 %	ui-t.exe 60  qbittorrent.exe 5
+23.6	busy 58 %	ui-t.exe 38  qbittorrent.exe 4
+24.1	busy 49 %	ui-t.exe 39  qbittorrent.exe 2
+24.6	busy 78 %	ui-t.exe 61

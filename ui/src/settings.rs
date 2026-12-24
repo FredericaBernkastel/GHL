@@ -175,6 +175,51 @@ impl EngineSettings {
   }
 }
 
+/// Frames a second, as many as a person may ask for: from [`Fps::LEAST`] to [`Fps::MOST`]. (A settings file that says another
+/// number gives the nearest of these.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "f64", into = "u32")]
+pub struct Fps(u32);
+
+impl Fps {
+  pub const LEAST: Fps = Fps(30);
+  pub const MOST: Fps = Fps(2000);
+
+  pub fn new(n: u32) -> Fps {
+    Fps(n.clamp(Fps::LEAST.0, Fps::MOST.0))
+  }
+  pub fn get(self) -> u32 {
+    self.0
+  }
+  /// The time between two of so many.
+  pub fn every(self) -> std::time::Duration {
+    std::time::Duration::from_secs_f64(1.0 / self.0 as f64)
+  }
+}
+
+impl From<f64> for Fps {
+  fn from(n: f64) -> Fps {
+    // (one below nothing is nothing, and one past the largest number that)
+    Fps::new(n.round() as u32)
+  }
+}
+
+impl From<Fps> for u32 {
+  fn from(f: Fps) -> u32 {
+    f.0
+  }
+}
+
+/// How many frames a second a universe is drawn with while it plays (`view.cap`; what each costs the run: `app::rate`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FrameCap {
+  /// one a refresh of the display the window is on, whichever that is
+  #[default]
+  Display,
+  /// at most so many, whatever the display shows: fewer, or more
+  At(Fps),
+}
+
 /// How an entry of the playlist shows its universe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EntryView {
@@ -296,6 +341,9 @@ pub struct Settings {
   pub window: Option<(i32, i32, u32, u32, bool)>,
   pub light: LightSettings,
   pub scale: ScaleSettings,
+  /// the frames a second of a run (`view.cap`), and what they cost the universe they were measured on last (`view.cap-cost`)
+  pub frames: FrameCap,
+  pub frame_costs: crate::app::rate::Costs,
   pub screen: ScreenSettings,
   pub engines: EngineSettings,
   /// the overlays' styles, the sets kept under a digit, one's own (ui/spec.html, Overlays)
@@ -379,6 +427,8 @@ impl Default for Settings {
       window: None,
       light: LightSettings::default(),
       scale: ScaleSettings::default(),
+      frames: FrameCap::default(),
+      frame_costs: Default::default(),
       screen: ScreenSettings::default(),
       engines: EngineSettings::default(),
       overlays: Default::default(),

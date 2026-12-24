@@ -1,0 +1,49 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1392 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	across
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: the window has the focus
+ghl-ui: the window lost the focus
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Mailbox
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Mailbox
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Mailbox
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: rate	30	30.1	1.5285e5	1.0000	0.0000
+ghl-ui: rate	60	61.8	1.5592e5	1.0195	0.0706
+ghl-ui: rate	120	118.9	1.4572e5	0.9836	0.0778
+ghl-ui: rate	240	240.1	1.2436e5	0.8079	0.0654
+ghl-ui: rate	500	473.6	9.3049e4	0.6008	0.1504
+ghl-ui: rate	750	560.7	6.7445e4	0.4420	0.0081
+ghl-ui: rate	1000	541.8	6.5718e4	0.4282	0.0121
+ghl-ui: rate	2000	532.5	6.5873e4	0.4304	0.0612
+ghl-ui: rates-page	Frames a second while a universe plays, at most	Every frame takes time from the engines: at full speed (max) fewer frames make a faster run; at a speed it keeps they cost nothing. Past the display's rate each refresh shows a newer generation, and the frames between are drawn for nothing. Panning, zooming or dragging a panel gets every refresh whatever is chosen.	the display's own, 500
+ghl-ui: rates-scale	240	240		21 % slower	500	30	2000
+ghl-ui: rates-stop	30	30	2 %
+ghl-ui: rates-stop	60	60	0 %
+ghl-ui: rates-stop	75		
+ghl-ui: rates-stop	90		
+ghl-ui: rates-stop	120	120	4 %
+ghl-ui: rates-stop	144		
+ghl-ui: rates-stop	165		
+ghl-ui: rates-stop	240	240	21 %
+ghl-ui: rates-stop	360		
+ghl-ui: rates-stop	500	500	41 %
+ghl-ui: rates-stop	750	750	57 %
+ghl-ui: rates-stop	1000	1,000	58 %
+ghl-ui: rates-stop	2000	no cap	58 %
+ghl-ui: rates-speed	30	0.9809
+ghl-ui: rates-speed	60	1.0000
+ghl-ui: rates-speed	120	0.9648
+ghl-ui: rates-speed	240	0.7925
+ghl-ui: rates-speed	500	0.5893
+ghl-ui: rates-speed	750	0.4335
+ghl-ui: rates-speed	1000	0.4200
+ghl-ui: rates-speed	2000	0.4222
+ghl-ui: rates-page	32x32 movie.mc: 124,000 generations a second at full speed, 21 % slower than at 60 (2026-12-25)		
+ghl-ui: rates-page	Measure what each costs	By turns on this universe, in 15 s; the run goes on meanwhile	
+ghl-ui: in front	all of 17.3 s
+sections (median/p99/longest ms): lock 0.206/0.645/7.505 upload 0.278/1.029/1.751 compute 0.022/0.092/0.307 draw 0.137/0.853/1.485 submit 0.602/1.176/1.870 after 0.005/0.076/0.587 poll 0.002/0.342/0.933 lock's wait 0.000/0.001/0.026 texture's wait 0.053/1.968/12.911 present 0.175/2.045/6.588; egui's builds (median/p99/longest ms, count, total ms) 11.240/20.069/476.223 82 1380.9; on the GPU (median/p99/mean ms): gather 0.031/0.033/0.032 light 0.077/0.249/0.097 egui 0.181/0.368/0.185 last 0.056/0.066/0.056 halo 0.230/0.231/0.230 backdrop 0.034/0.036/0.036 frame 0.551/0.888/0.567
+the longest gap, 15.868 ms, 7.399 s into the measured stretch: before its work 0.645, lock 0.432 (its wait 0.000), upload 0.701, compute 0.028, draw 0.719, texture's wait 12.687, submit 0.921, after 0.008, poll 0.002, the rest 0.000
+ghl-ui: the window lost the focus

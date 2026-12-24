@@ -275,7 +275,7 @@ impl App {
     } else {
       ViewState::fitting(l.x, l.y, l.w, l.h, w, h, (0.0, strip, rw, rh))
     };
-    self.send_view();
+    self.moved_by_hand();
     self.chrome_dirty = true;
   }
 

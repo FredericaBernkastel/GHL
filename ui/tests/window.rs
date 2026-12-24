@@ -39,6 +39,7 @@ fn run(args: &[&str]) -> (String, String) {
   let _ = std::fs::remove_file(&log);
   let out = Command::new(exe()).args(args).arg("--log").arg(&log).output().expect("the program runs");
   let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+  assert!(!said.contains(": to be timed again"), "another window was in front of it: {said}");
   let line = std::fs::read_to_string(&log).unwrap_or_default();
   (line, said)
 }
@@ -178,6 +179,51 @@ fn the_display_rate_on_four_universes_with_a_view_of_the_displays_size() {
   // 8 in 100 late on 2026-12-24; 477 and 5 in the program of 2026-12-17), and no less than that
   let (fps, late, line) = rate(&[&squares]);
   assert!(fps >= 460.0 && late <= 10.0, "no slower than it was: {line}");
+}
+
+/// spec: view.cap, view.cap-cost
+#[test]
+#[ignore = "covers the display for a minute and a half"]
+fn a_run_is_drawn_as_often_as_was_chosen_and_the_settings_say_what_that_costs_it() {
+  let squares = hutton32("misc/squares.rle");
+  // (a maximized window, as a person has it, with the readout alone; the first second is the zoom plan's own step, for which every
+  // refresh has its frame)
+  let seconds = |rate: &str| -> (f64, f64) {
+    let mut a = vec![squares.as_str(), "--one", "--panels", "none", "--measure", "5", "--settle-at-most", "3", "--zoom-plan", "0:0"];
+    if rate != "display" {
+      a.extend(["--frames", rate]);
+    }
+    let (_, said) = run(&a);
+    let rows: Vec<(f64, f64)> = said
+      .lines()
+      .filter(|l| l.starts_with("ghl-ui: second\t"))
+      .filter_map(|l| {
+        let mut f = l.split('\t').filter_map(|f| f.strip_prefix("frames ").or(f.strip_prefix("generations/s ")).and_then(|n| n.parse().ok()));
+        Some((f.next()?, f.next()?))
+      })
+      .skip(1)
+      .collect();
+    assert!(rows.len() >= 3, "a line a second: {said}");
+    let mean = |v: &mut dyn Iterator<Item = f64>| v.sum::<f64>() / rows.len() as f64;
+    let had = (mean(&mut rows.iter().map(|r| r.0)), mean(&mut rows.iter().map(|r| r.1)));
+    println!("{rate}: {:.1} frames a second, {:.4e} generations a second", had.0, had.1);
+    had
+  };
+  let (few, some, own, past) = (seconds("30"), seconds("240"), seconds("display"), seconds("750"));
+  assert!((few.0 - 30.0).abs() < 1.0 && (some.0 - 240.0).abs() < 5.0, "as many as were chosen: {few:?} {some:?}");
+  assert!(past.0 > 1.1 * own.0, "and more than the display shows: {past:?}, where its own rate has {own:?}");
+  assert!(some.1 > 1.15 * own.1 && own.1 > 1.15 * past.1, "the fewer the faster");
+  // the settings' own measurement, by turns on one run, says the same
+  let (_, said) = run(&[&squares, "--one", "--panels", "none", "--measure", "1", "--settle-at-most", "3", "--rates"]);
+  let share = |fps: &str| -> f64 {
+    let l = said.lines().find(|l| l.starts_with(&format!("ghl-ui: rate\t{fps}\t"))).unwrap_or_else(|| panic!("no cost of {fps}: {said}"));
+    l.split('\t').nth(4).and_then(|s| s.parse().ok()).expect("a share")
+  };
+  for (fps, had) in [("240", some), ("500", own), ("750", past)] {
+    let (says, is) = (share(fps), had.1 / few.1);
+    println!("{fps}: by turns {says:.3} of the speed at 30, by a run each {is:.3}");
+    assert!((says - is).abs() < 0.1, "{fps} frames a second: {says:.3} of the speed at 30 by turns, {is:.3} by a run each");
+  }
 }
 
 /// spec: run.max-recursion

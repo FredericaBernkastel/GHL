@@ -1,0 +1,17 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1392 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	across
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: the window lost the focus
+ghl-ui: the window has the focus
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 230	generations/s 1.427e5	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 120	generations/s 1.447e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 120	generations/s 1.440e5	holder shared-tile kernel	background racing host cells · 2 s
+ghl-ui: second	3	scale 1 pixel a cell	frames 119	generations/s 1.526e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 120	generations/s 1.578e5	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 120	generations/s 1.452e5	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: in front	all of 6.0 s
+sections (median/p99/longest ms): lock 0.210/0.583/7.845 upload 0.524/1.084/1.478 compute 0.021/0.106/0.237 draw 0.205/0.623/1.104 submit 0.740/1.333/2.048 after 0.005/0.063/0.270 poll 0.002/0.381/0.567 lock's wait 0.000/0.001/0.135 texture's wait 0.048/1.192/3.417 present 0.368/1.770/2.663; egui's builds (median/p99/longest ms, count, total ms) 9.804/18.904/487.525 24 724.4; on the GPU (median/p99/mean ms): gather 0.031/0.032/0.031 light 0.077/0.192/0.125 egui 0.159/0.163/0.160 last 0.055/0.058/0.055 halo 0.230/0.231/0.230 backdrop 0.034/0.035/0.034 frame 0.753/0.871/0.687
+the longest gap, 10.025 ms, 0.886 s into the measured stretch: before its work 0.081, lock 7.845 (its wait 0.000), upload 0.362, compute 0.019, draw 0.268, texture's wait 0.044, submit 0.770, after 0.004, poll 0.002, the rest 0.632
+ghl-ui: the window lost the focus

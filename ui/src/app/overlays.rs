@@ -752,7 +752,7 @@ impl App {
       return Err(why);
     }
     let playing = self.session.status().running;
-    let frame_ms = self.frame_interval.as_secs_f64() * 1e3;
+    let frame_ms = self.frame_time().as_secs_f64() * 1e3;
     if let (true, Some(c)) = (playing, self.overlays.cost(ov)) {
       if c.n > 0 && c.total() > frame_ms {
         return Err(format!("it took {:.1} ms a frame, more than a frame's {frame_ms:.1} ms: it is offered while the universe is paused", c.total()));
@@ -776,7 +776,7 @@ impl App {
       }
     };
     self.overlays.cost_mut(ov).add_session(ms);
-    let frame_ms = self.frame_interval.as_secs_f64() * 1e3;
+    let frame_ms = self.frame_time().as_secs_f64() * 1e3;
     if self.session.status().running && ms > frame_ms {
       self.refuse(Refusal::Value {
         asked: ov_name(self, ov),

@@ -1,0 +1,18 @@
+ghl-ui: NVIDIA GeForce RTX 5060 Ti on Vulkan, 2560x1392 px at 1, a frame every 2.000 ms
+ghl-ui: placed	\\.\DISPLAY1	across
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: the window has the focus
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Mailbox
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Fifo
+ghl-ui: 0.000 s into the measured stretch, the zoom plan's step to 1 pixel a cell
+ghl-ui: second	0	scale 1 pixel a cell	frames 482	generations/s 8.291e4	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	1	scale 1 pixel a cell	frames 486	generations/s 9.325e4	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	2	scale 1 pixel a cell	frames 491	generations/s 8.994e4	holder shared-tile kernel	background racing host cells · 2 s
+ghl-ui: the swapchain is Rgb10a2Unorm in Bt2100Pq, Mailbox
+ghl-ui: second	3	scale 1 pixel a cell	frames 477	generations/s 9.934e4	holder shared-tile kernel	background racing host recursion · 0 s
+ghl-ui: second	4	scale 1 pixel a cell	frames 562	generations/s 5.483e4	holder shared-tile kernel	background racing host recursion · 1 s
+ghl-ui: second	5	scale 1 pixel a cell	frames 546	generations/s 6.758e4	holder shared-tile kernel	background racing host recursion · 2 s
+ghl-ui: in front	all of 6.0 s
+sections (median/p99/longest ms): lock 0.204/0.625/8.538 upload 0.275/1.008/1.422 compute 0.022/0.081/0.300 draw 0.131/0.545/1.488 submit 0.584/1.151/1.845 after 0.005/0.104/0.406 poll 0.002/0.337/0.902 lock's wait 0.000/0.001/0.007 texture's wait 0.063/1.568/10.340 present 0.168/0.990/1.878; egui's builds (median/p99/longest ms, count, total ms) 10.536/12.528/485.479 24 721.0; on the GPU (median/p99/mean ms): gather 0.031/0.035/0.033 light 0.074/0.179/0.091 egui 0.163/0.275/0.165 last 0.058/0.068/0.057 halo 0.230/0.408/0.239 backdrop 0.034/0.036/0.035 frame 0.384/0.944/0.493
+the longest gap, 12.976 ms, 3.926 s into the measured stretch: before its work 0.037, lock 0.205 (its wait 0.000), upload 0.605, compute 0.020, draw 0.511, texture's wait 10.340, submit 0.902, after 0.004, poll 0.002, the rest 0.352
+ghl-ui: the window lost the focus

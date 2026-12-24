@@ -415,6 +415,15 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 .k-slider>u{position:absolute;left:var(--s);top:-5px;width:7px;height:5px;translate:-3.5px 0;background:var(--c-ink3);clip-path:polygon(0 0,100% 0,50% 100%)}
 .k-slider.is-mod>b{background:var(--c-hot)}
 .k-slider.is-off{opacity:.4}
+/* the frames a second of a run (rate()): a scale of equal ratios in the slider's ticks, each as high as the speed left at its rate; the
+   value a post, the shipped one marked; under it the common rates, and how much slower the run is at each */
+.k-rate{display:block;flex:none;overflow:visible}
+.k-rate>path{fill:color-mix(in srgb,var(--k-chrome2) 45%,transparent)} .k-rate>path.is-on{fill:var(--c-holo2)} .k-rate>path.is-named{fill:var(--k-chrome2)}
+.k-rate>path.is-own{fill:var(--c-ink3)} .k-rate>path.is-post{fill:var(--c-glow)}
+.k-rate>text{dominant-baseline:central;font:600 var(--k-t-cap)/1 var(--c-font);fill:var(--c-ink3)} .k-rate>text.is-mid,.k-rate>text>.is-mid{text-anchor:middle}
+.k-rate>.is-body{font:500 var(--k-t-body)/1 var(--c-font);fill:var(--c-ink2)} .k-rate>.is-num,.k-rate>text>.is-num{font:400 var(--k-t-body)/1 var(--c-num)}
+.k-rate>text>.is-beside{fill:var(--c-ink3)}
+.k-rate>.is-now{fill:var(--c-ink)} .k-rate.is-mod>.is-now,.k-rate.is-mod>path.is-post{fill:var(--c-hot)}
 /* a figure: the number, its unit, two small steps at its end */
 .k-number{display:inline-flex;align-items:stretch;flex:none;height:var(--k-field);--ctr:6px;background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);
   clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);font:600 var(--k-t-body)/1 var(--c-font);color:var(--c-ink)}

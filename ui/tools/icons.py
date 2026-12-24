@@ -142,7 +142,7 @@ ICONS = (
     )),
     ("Instruments", (
         ("gauge", L, ("probe.hud", "probe.dial"), None),
-        ("activity", L, ("probe.frames",), None),
+        ("activity", L, ("probe.frames", "view.frames"), "The frames: their strip, and how many a second there are"),
         ("flag", L, ("probe.race",), None),
         ("pin", L, ("probe.engine",), None),
         ("logs", L, ("probe.log",), None),
