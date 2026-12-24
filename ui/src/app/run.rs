@@ -258,6 +258,7 @@ impl App {
     let from = if g >= now {
       now
     } else if g >= origin {
+      self.unmeasured = None;
       self.session.rewind();
       origin
     } else {
@@ -380,6 +381,10 @@ impl App {
         self.ask(a, Ask::Cell);
         return true;
       }
+      "view.frames" => {
+        self.ask(a, Ask::Frames);
+        return true;
+      }
       "view.keep" => match arg {
         Arg::Digit(d) => self.keep_view(d),
         _ => {
@@ -396,7 +401,7 @@ impl App {
       },
       _ => return false,
     }
-    self.send_view();
+    self.moved_by_hand();
     true
   }
 
@@ -436,7 +441,7 @@ impl App {
     self.view.x = view::Pos::mid(x);
     self.view.y = view::Pos::mid(y);
     self.cursor = Some((x, y));
-    self.send_view();
+    self.moved_by_hand();
   }
 
   fn notes_key(&self) -> Option<String> {
@@ -460,7 +465,7 @@ impl App {
     self.follow_off();
     self.set_window_view(ViewState { x: view::Pos { c: k.cx, f: k.fx }, y: view::Pos { c: k.cy, f: k.fy }, scale: Scale::from_code(k.scale) });
     self.cursor = k.cursor;
-    self.send_view();
+    self.moved_by_hand();
     true
   }
 
@@ -716,7 +721,7 @@ impl App {
       PointerCmd::Drag(d) => {
         self.follow_off();
         self.view.pan_px(-(d.x as f64) * s, -(d.y as f64) * s);
-        self.send_view();
+        self.moved_by_hand();
       }
       PointerCmd::Wheel(notches, at) => {
         let mut sc = self.view.scale;
@@ -726,7 +731,7 @@ impl App {
         }
         let (px, py) = self.px_of(at);
         self.view.zoom_to(sc, w, h, px, py);
-        self.send_view();
+        self.moved_by_hand();
       }
       PointerCmd::Nudge(notches, at) => {
         let mut sc = self.view.scale;
@@ -736,7 +741,7 @@ impl App {
         }
         let (px, py) = self.px_of(at);
         self.view.zoom_to(sc, w, h, px, py);
-        self.send_view();
+        self.moved_by_hand();
       }
       PointerCmd::Right(at) => {
         // the palette, the commands for what is under the pointer first
@@ -757,6 +762,7 @@ impl App {
   /// A speed asked on the dial's scale (`probe.dial-set`): a speed a second, or as fast as the
   /// frames allow, in place of whatever was asked (a speed by frames too); the run takes it.
   pub(super) fn ask_speed(&mut self, a: Asked) {
+    self.stop_measuring();
     if self.asked != a {
       self.asked = a;
       self.session.set_speed(a.speed());

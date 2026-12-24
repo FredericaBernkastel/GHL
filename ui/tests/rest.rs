@@ -45,7 +45,7 @@ impl Loop {
     let wakes = WAKES.with(Arc::clone);
     let (w, f) = (wakes.clone(), wakes.clone());
     let _ = a.visuals.wake.set(Arc::new(move || w.kick("work that is over")));
-    a.session.on_frame(Arc::new(move || f.kick("a frame of the session's")));
+    a.session.on_frame(Arc::new(move || f.published()));
     Loop { looks: Looks::default(), wakes, built: None, ahead: 0.0, frames: 0, looked: 0 }
   }
 

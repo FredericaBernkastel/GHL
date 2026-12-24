@@ -150,6 +150,8 @@ impl App {
         return false;
       }
     };
+    // (its cells as they stand, not as a measurement has run them)
+    self.stop_measuring();
     let origin = self.session.status().origin;
     let saved = match self.session.try_read(move |u| {
       let mut out = Vec::new();

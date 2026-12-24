@@ -2,7 +2,7 @@
 //!
 //!     ghl-ui [PATTERN] [--fullscreen] [--size WxH] [--display NAME] [--measure SECONDS --log PATH]
 //!            [--settle-at-most SECONDS] [--zoom-plan SECONDS:K,...] [--bench SECONDS]
-//!            [--soup N|WxH] [--one] [--memory MB] [--recursion] [--leave-one] [--frames-highest]
+//!            [--soup N|WxH] [--one] [--memory MB] [--recursion] [--leave-one] [--frames N] [--rates] [--frames-highest]
 //!            [--frames-mmcss-priority low|normal|high|critical]
 //!
 //! `--bench SECONDS` is the run research/tools/bench_ui.py makes of every pattern of its suite: a
@@ -19,7 +19,9 @@
 //! name as `ghl-ui --displays` lists the displays, or `primary`), else the primary one. A window
 //! the system places may lie across two displays, and its frames then follow the timing of either.
 //! A timing run says where its window lies (`ghl-ui: placed NAME whole|across`), and why where
-//! the pattern named did not open (`ghl-ui: refused ...`; the window then runs its preset).
+//! the pattern named did not open (`ghl-ui: refused ...`; the window then runs its preset). It puts its window in front of
+//! all others, and says at its end whether it was there all the while (`ghl-ui: in front all of 8.0 s`, or for how much of them): a
+//! window behind others is timed in another case than a person's.
 //! `ghl-ui --opens FILE...` opens each file as the window would, prints `opens FILE ok` or the
 //! refusal, and leaves: research/tools/bench_ui.py schedules only what opens.
 //!
@@ -40,7 +42,11 @@
 //! Life in place of the pattern, `--one` at one cell a pixel; `--memory` sets the engines' memory
 //! limit, `--recursion` keeps the universe on the host's recursion, `--leave-one` turns on the
 //! setting "Leave one processor free for drawing" (a timing run has every setting as shipped, and
-//! that one is shipped off), and `--frames-highest` keeps
+//! that one is shipped off), `--frames N` draws the run with at most N frames a second, fewer than the
+//! display shows or more, in place of one a refresh (the setting under Frame rate), `--rates` has the
+//! settings measure what each of these rates costs the run, writes a line of each to standard error
+//! (`ghl-ui: rate`: the frames a second asked and had, the generations a second, their share of those
+//! with the fewest frames, and how far its turns lay apart) and is over with that, and `--frames-highest` keeps
 //! the frames' thread at the highest priority alone, out of the multimedia class scheduler's task
 //! "Games" it joins by default (`--frames-mmcss`, the default, is taken as well);
 //! `--frames-mmcss-priority` sets its priority within that task, the task's own by default.

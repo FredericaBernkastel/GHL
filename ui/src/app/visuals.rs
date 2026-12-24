@@ -1647,7 +1647,7 @@ impl App {
     let moved = self.visual_params();
     let begun = self.visuals_changed();
     let fetches: Vec<(Fetch, std::time::Duration)> = self.visuals.fetching.iter().map(|&f| (f, self.asked_every(f))).collect();
-    self.visuals.pace.lock().expect("lock poisoned").open(self.frame_interval * self.frame_parts, &fetches);
+    self.visuals.pace.lock().expect("lock poisoned").open(self.frame_every().max(self.frame_interval * self.frame_parts), &fetches);
     // a universe that stands publishes no frame by itself: the session is asked for one, with the
     // fetches of the new place (one that runs fetches them with its next frame anyway); where only
     // the pointer moved, by the same fetches, so that those it does not concern read nothing again

@@ -22,6 +22,7 @@ mod limits;
 mod lint;
 mod panel_pointer;
 mod panels;
+mod rate;
 mod readback;
 mod rest;
 mod results;

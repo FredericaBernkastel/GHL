@@ -1187,7 +1187,7 @@ impl App {
         key,
         index: i.min(255) as u8,
         disabled: self.overlay_disabled(ov),
-        over: self.overlays.cost(ov).is_some_and(|c| c.n > 0 && c.total() > self.frame_interval.as_secs_f64() * 1e3),
+        over: self.overlays.cost(ov).is_some_and(|c| c.n > 0 && c.total() > self.frame_time().as_secs_f64() * 1e3),
       });
     }
     let frame = self.session.frame();

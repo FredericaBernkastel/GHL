@@ -19,6 +19,7 @@ pub mod pace;
 pub mod pages;
 pub mod palette;
 pub mod probe;
+pub mod rate;
 pub mod refusal;
 pub mod rest;
 pub mod saver;
@@ -592,7 +593,22 @@ pub struct App {
   /// No gesture sets it yet (phase 5)
   pub selected: Option<ghl::Rect>,
   hooks: Hooks,
+  /// the display's refresh interval
   frame_interval: Duration,
+  /// the time between two frames the session was told last ([`App::pace_session`])
+  cut: Duration,
+  /// the frames the window has presented, and what a run past the display's rate keeps of them (`view.cap`)
+  presents: u64,
+  reach: rate::Reach,
+  /// when a person last moved the view ([`App::moved_by_hand`])
+  hand_at: f64,
+  /// the rates of the frames being measured on the run (`view.cap-cost`), and the settings that show them, where they do
+  pub turns: Option<rate::Turns>,
+  rates_shown: Option<rate::Shown>,
+  /// why the last measurement of them on this universe found nothing, and which rate was in force
+  unmeasured: Option<(rate::Rate, String)>,
+  /// since when the universe plays as fast as it can
+  full_since: Option<f64>,
   /// the main window is minimized: nobody sees its frames
   minimized: bool,
   /// the draws the renderer takes to send one frame (`set_frame_parts`)
@@ -734,6 +750,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("view.keep", None),
   ("view.recall", None),
   ("view.scale", None),
+  ("view.frames", None),
   ("keys.palette", None),
   ("keys.help", None),
   ("keys.hints", None),
@@ -912,9 +929,11 @@ impl App {
       Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), rule_at: opened.rule_at.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()), start: Start::File(opened.path.clone()) };
     let forms = scene::forms_words(&u.rule());
     let raised_cap = settings.engines.raised_cap();
+    // (whether the driver can show more frames than the display has refreshes is known once the window is there)
+    let cut = rate::Paced::by(settings.frames, cfg.frame_interval, false).every(cfg.frame_interval);
     let session = Arc::new(Session::new(
       u,
-      SessionConfig { speed: START.speed(), frame_interval: cfg.frame_interval, raised_cap, blocks_on_device: cfg.blocks_on_device, ..Default::default() },
+      SessionConfig { speed: START.speed(), frame_interval: cut, raised_cap, blocks_on_device: cfg.blocks_on_device, ..Default::default() },
     ));
     let mut app = App {
       forms,
@@ -973,6 +992,14 @@ impl App {
       selected: None,
       hooks: cfg.hooks,
       frame_interval: cfg.frame_interval,
+      cut,
+      presents: 0,
+      reach: rate::Reach::default(),
+      hand_at: f64::NEG_INFINITY,
+      turns: None,
+      rates_shown: None,
+      unmeasured: None,
+      full_since: None,
       minimized: false,
       frame_parts: 1,
       engines: cfg.engines,
@@ -1067,14 +1094,18 @@ impl App {
   /// Replace the universe with `u`, of the pattern `doc`: the old session closes (its thread
   /// joins), the new one starts paused.
   fn replace(&mut self, u: Universe, doc: Doc) {
+    // (what the frames cost was being measured on the one before)
+    self.stop_measuring();
+    (self.unmeasured, self.full_since, self.reach) = (None, None, rate::Reach::default());
     self.forms = scene::forms_words(&u.rule());
     // (the cap as it is set now: a session reads it once, when it is made)
     self.raised_cap = self.settings.engines.raised_cap();
+    self.cut = self.cut_every();
     let session = Arc::new(Session::new(
       u,
       SessionConfig {
         speed: self.asked.speed(),
-        frame_interval: self.cut_every(),
+        frame_interval: self.cut,
         raised_cap: self.raised_cap,
         blocks_on_device: self.blocks_on_device,
         ..Default::default()
@@ -1255,12 +1286,12 @@ impl App {
       Command::DeviceLost(why) => self.device_lost(&why),
       Command::Interval(i) => {
         self.frame_interval = i;
-        self.session.set_frame_interval(self.cut_every());
+        self.pace_session();
       }
       Command::Minimized(m) => {
         if self.minimized != m {
           self.minimized = m;
-          self.session.set_frame_interval(self.cut_every());
+          self.pace_session();
         }
       }
       Command::Menu(name) => {
@@ -1344,6 +1375,18 @@ impl App {
       }
     }
     self.chrome_dirty = true;
+    if action.starts_with("run.") || action.starts_with("file.") || matches!(action, "probe.race" | "full.saver") {
+      let played = self.playing;
+      self.stop_measuring();
+      // (Pause, over a universe that a measurement played: with the end of that it stands)
+      if action == "run.play" && played && !self.playing {
+        return true;
+      }
+    }
+    if action == "run.rewind" {
+      // (from there it can run)
+      self.unmeasured = None;
+    }
     match action {
       a if a.starts_with("run.") => self.run_action(a, arg),
       a if a.starts_with("view.") => self.view_action(a, arg),
@@ -1478,6 +1521,9 @@ impl App {
   /// A command given its value from the palette. `false` where the value was refused.
   pub fn with_value(&mut self, action: &str, text: &str) -> bool {
     self.chrome_dirty = true;
+    if action.starts_with("run.") || action.starts_with("file.") || action == "probe.engine" {
+      self.stop_measuring();
+    }
     let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
     let bad = |why: String| Refusal::Value { asked: format!("{label}, {}", text.trim()), why };
     match action {
@@ -1579,9 +1625,16 @@ impl App {
           let s = if q < 0 { Scale::Px((-q) as u32) } else { Scale::of_fine(q) };
           let (w, h) = self.viewport_px();
           self.view.zoom_to(s, w, h, w / 2.0, h / 2.0);
-          self.send_view();
+          self.moved_by_hand();
           true
         }
+        Err(w) => {
+          self.refuse(bad(w));
+          false
+        }
+      },
+      "view.frames" => match self.rate_value(text) {
+        Ok(()) => true,
         Err(w) => {
           self.refuse(bad(w));
           false
@@ -1608,7 +1661,8 @@ impl App {
     self.scale = scale;
     self.relayout();
     self.show_resized();
-    self.send_view();
+    // (by a person's hand on its border, it may be: it is drawn at every refresh meanwhile)
+    self.moved_by_hand();
   }
 
   /// Done every frame: held arrows, following, work in flight, the hover's time.
@@ -1616,6 +1670,8 @@ impl App {
     let dt = (now - self.now).max(0.0);
     self.now = now;
     self.held_arrows(now);
+    // (a hand on the view, or off it again: the session's frames come at another pace)
+    self.pace_session();
     self.point(now);
     self.poll_open();
     self.poll_library();
@@ -1637,6 +1693,8 @@ impl App {
     self.steps_since = (st.pending_steps > 0).then(|| self.steps_since.unwrap_or(now));
     self.near_the_end(&st);
     self.at_the_edge(&st);
+    self.reach_out();
+    self.poll_rates();
     let times = self.visuals.again.as_ref().is_some_and(|a| !a.over()) || self.visuals.lengths.as_ref().is_some_and(|l| !l.over());
     self.note_standing(&st, times);
     // the rates for the engines' chart, four times a second, but not of a universe that stands: its line ends at none, and
@@ -1792,18 +1850,7 @@ impl App {
     let n = n.clamp(1, 64);
     if n != self.frame_parts {
       self.frame_parts = n;
-      self.session.set_frame_interval(self.cut_every());
-    }
-  }
-
-  /// The least time between two frames of the session: the display's own, as many times as a frame has parts to be sent in; with the main
-  /// window minimized no less than a sixtieth of a second, for the panels that have windows of their own.
-  fn cut_every(&self) -> Duration {
-    let own = self.frame_interval * self.frame_parts;
-    if self.minimized {
-      own.max(Duration::from_micros(16_667))
-    } else {
-      own
+      self.pace_session();
     }
   }
 

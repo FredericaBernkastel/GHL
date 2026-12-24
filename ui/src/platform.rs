@@ -27,6 +27,7 @@ use ghl_ui::{
     self,
     light::{self, Display},
     pages::Section,
+    rate::{Due, Paced},
     rest::{Looks, Next, Renders, Wakes, Watched, LOOK},
     App, AppConfig, Command, Hooks, PanelCmd, Request,
   },
@@ -40,7 +41,7 @@ use ghl_ui::{
   files,
   keys::{Key, Mods, Press},
   layout::{PanelId, Shown},
-  settings::{Entry, Settings},
+  settings::{Entry, Fps, FrameCap, Settings},
 };
 use winit::{
   application::ApplicationHandler,
@@ -116,6 +117,12 @@ pub struct Args {
   /// a timing run with one processor left for drawing (`--leave-one`): the setting of that name,
   /// which a timing run otherwise has as shipped, off
   pub leave_one: bool,
+  /// a timing run with at most so many frames a second (`--frames N`, `view.cap`), fewer than the display shows or more, in
+  /// place of one a refresh
+  pub frames: FrameCap,
+  /// a timing run in which the settings' page of the frames measures what each rate costs, as a person asks it to: each cost a
+  /// line on standard error, and the run over with them (`--rates`, `view.cap-cost`)
+  pub rates: bool,
   /// the frames' thread at the highest priority alone (`--frames-highest`), not in the
   /// multimedia class scheduler's task "Games" as well: the comparison for its timing runs
   /// (`--frames-mmcss` asks for the default)
@@ -223,7 +230,15 @@ impl Args {
         }
         "--recursion" => a.recursion = true,
         "--leave-one" => a.leave_one = true,
+        "--frames" => {
+          i += 1;
+          match v.get(i).and_then(|s| s.parse().ok()) {
+            Some(n) => a.frames = FrameCap::At(Fps::new(n)),
+            None => eprintln!("ghl-ui: --frames takes how many frames a second a run is drawn with at most, {} to {}", Fps::LEAST.get(), Fps::MOST.get()),
+          }
+        }
         "--blocks-on-host" => a.blocks_on_host = true,
+        "--rates" => a.rates = true,
         "--frames-highest" => a.frames_highest = true,
         "--frames-mmcss" => a.frames_highest = false,
         "--frames-mmcss-priority" => {
@@ -447,6 +462,9 @@ struct Shared {
   /// engine holding the universe changed in it
   reclaims_from: Mutex<Option<u64>>,
   holder_switches: AtomicU64,
+  /// the main window as Windows names it, and for how much of the timing run's measured stretch another had the foreground
+  hwnd: isize,
+  behind_us: AtomicU64,
   /// the frames' thread's place among the machine's threads, as the timing run's log says it
   frames_class: Mutex<String>,
   /// the timing run's longest gap between two frames and where its time went
@@ -462,6 +480,8 @@ struct Shared {
   settle_at_most: f64,
   /// the timing run's zoom plan ([`Args::zoom_plan`])
   zoom_plan: Vec<(f64, i32)>,
+  /// the timing run measures what each rate of the frames costs ([`Args::rates`])
+  rates: AtomicBool,
   /// `--bench`: when play was asked for and the generation then ([`Args::bench`]); before that,
   /// play is due at the first frame presented
   bench: Mutex<Option<(Instant, u64)>>,
@@ -501,6 +521,7 @@ pub fn run(args: Args) {
     s.light.ground &= !args.no_ground;
     s.scale.grid &= !args.no_grid;
     s.engines.leave_one = args.leave_one;
+    s.frames = args.frames;
     if let Some(m) = args.minutes {
       s.screen.playlist = s.screen.entries().into_iter().map(|e| Entry { minutes: m, ..e }).collect();
     }
@@ -608,9 +629,9 @@ fn engines_device(device: &wgpu::Device, queue: &wgpu::Queue, info: wgpu::Adapte
 
 /// The frame thread's sections, a frame at a time, in a timing run's measured stretch (ms): the
 /// app's lock (the wait for it and the work under it), upload, the compute pass recorded, egui and
-/// the last pass recorded, submit, after submit, poll; then the wait for the app's lock alone, and
-/// the wait for the swapchain's next texture.
-static PROF: Mutex<Vec<[f32; 9]>> = Mutex::new(Vec::new());
+/// the last pass recorded, submit, after submit, poll; then the wait for the app's lock alone,
+/// the wait for the swapchain's next texture, and the present.
+static PROF: Mutex<Vec<[f32; 10]>> = Mutex::new(Vec::new());
 
 /// Seconds since the frames' clock was first read: what the chrome's halo is made by.
 fn frames_clock() -> f64 {
@@ -648,7 +669,7 @@ fn prof_line() -> String {
       gpu.push_str(&format!(" {name} {:.3}/{:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100], c.iter().sum::<f32>() / c.len() as f32));
     }
   }
-  let names = ["lock", "upload", "compute", "draw", "submit", "after", "poll", "lock's wait", "texture's wait"];
+  let names = ["lock", "upload", "compute", "draw", "submit", "after", "poll", "lock's wait", "texture's wait", "present"];
   let mut out = String::from("sections (median/p99/longest ms):");
   for (k, name) in names.iter().enumerate() {
     let mut c: Vec<f32> = v.iter().map(|x| x[k]).collect();
@@ -1199,6 +1220,9 @@ struct Gpu {
   pq: bool,
   /// the swapchain takes light past paper white (HDR10, or scRGB)
   hdr: bool,
+  /// the surface can show the newest of more frames than the display has refreshes, and the swapchain does (`view.cap`)
+  mailbox: bool,
+  past: bool,
   /// this frame copied its passes' times out (a timing run)
   timing_copied: bool,
   renderer: egui_wgpu::Renderer,
@@ -1212,6 +1236,11 @@ struct Gpu {
   sized: bool,
   /// it was made anew after a loss, and waits for the build that has every texture of egui's
   bare: bool,
+}
+
+/// Whether a surface can be given more frames than the display has refreshes and show the newest at each, whole.
+fn shows_the_newest(caps: &wgpu::SurfaceCapabilities) -> bool {
+  caps.present_modes.contains(&wgpu::PresentMode::Mailbox)
 }
 
 /// How often a refused configuration of the surface is tried again in one go, a millisecond
@@ -1238,6 +1267,7 @@ impl Gpu {
     let sdr_format = caps.formats.iter().copied().find(|f| matches!(f, wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb)).unwrap_or(caps.formats[0]);
     let hdr_format = egui_wgpu::preferred_hdr_framebuffer_format(&caps);
     let pq = caps.format_capabilities.iter().any(|f| f.format == wgpu::TextureFormat::Rgb10a2Unorm && f.color_spaces.contains(wgpu::SurfaceColorSpaces::BT2100_PQ));
+    let mailbox = shows_the_newest(&caps);
     let config = wgpu::SurfaceConfiguration {
       usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
       format: sdr_format,
@@ -1265,6 +1295,8 @@ impl Gpu {
       float: false,
       pq,
       hdr: false,
+      mailbox,
+      past: false,
       timing_copied: false,
       renderer,
       post,
@@ -1275,14 +1307,15 @@ impl Gpu {
       sized: size.width > 0 && size.height > 0,
       bare: false,
     };
-    g.configure(false);
+    g.configure(false, false);
     g
   }
 
   /// The swapchain for HDR output on or off, configured at the frame's next turn: on, HDR10 where the surface offers it (ten bits a
   /// primary, BT.2100's perceptual quantizer: measured, it presents in time more often than half
-  /// floats, ui/spec.html Lessons), else scRGB; off, sRGB.
-  fn configure(&mut self, hdr: bool) {
+  /// floats, ui/spec.html Lessons), else scRGB; off, sRGB. And for a frame a refresh at the most, or for more (`past`): of those
+  /// each refresh shows the newest, whole, with a third image to draw into while one is shown and one waits.
+  fn configure(&mut self, hdr: bool, past: bool) {
     let (format, space) = match (hdr, self.pq, self.hdr_format) {
       (true, true, _) => (wgpu::TextureFormat::Rgb10a2Unorm, wgpu::SurfaceColorSpace::Bt2100Pq),
       (true, false, Some(f)) => (f, wgpu::SurfaceColorSpace::ExtendedSrgbLinear),
@@ -1292,6 +1325,8 @@ impl Gpu {
     self.config.color_space = space;
     self.float = format == post::SCENE;
     self.hdr = space != wgpu::SurfaceColorSpace::Srgb;
+    self.past = past;
+    (self.config.present_mode, self.config.desired_maximum_frame_latency) = if past && self.mailbox { (wgpu::PresentMode::Mailbox, 2) } else { (wgpu::PresentMode::Fifo, 1) };
     // (configured at the frame's next turn, [`configure_alone`])
     self.configured = false;
   }
@@ -1529,6 +1564,7 @@ fn display_of(surface: &wgpu::Surface, adapter: &wgpu::Adapter, monitors: &(Stri
     full_frame: lum.max_full_frame_nits.filter(|&n| n > 0.0).unwrap_or(peak),
     sdr_white,
     bits: info.bits_per_color,
+    past: shows_the_newest(&caps),
     name: monitors.0.clone(),
     all: monitors.1.clone(),
   }
@@ -1693,7 +1729,7 @@ struct WorstFrame {
   /// from the frame before to the start of this one's work: the top of the loop
   before: f32,
   /// this frame's sections (`PROF`)
-  sections: [f32; 9],
+  sections: [f32; 10],
   /// the seconds into the measured stretch it ended at
   at: f32,
 }
@@ -1863,6 +1899,8 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   // the timing run's frame presented last, and its longest gap so far
   let mut last_present: Option<Instant> = None;
   let mut worst_gap = 0f32;
+  // `--rates`: whether the page was asked to measure
+  let mut rates_asked = false;
   let mut display_check = true;
   // the frame presented last, when the thread last woke from a wait with nothing new to draw
   // since, and the time waited so (`Shared::late`, `Shared::idle_us`)
@@ -1875,6 +1913,11 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   // what is on screen, and how long it stays awake with nothing new to draw
   let mut looks = Looks::default();
   looks.woken(sh.now());
+  // what paces the frames, as of the last look at the app, and when the next is due where that is not the display (`view.cap`)
+  let mut paced = Paced::Display;
+  let mut due = Due::default();
+  // something came that may be a hand, while this thread waited with nothing new to draw
+  let mut hand = false;
   // what this thread measured, for the app at the next frame: each frame presented
   // (`probe.frames`), what each overlay took to draw (`overlay.cost`), the kernels' cache
   let mut reports: Vec<Command> = Vec::new();
@@ -1967,8 +2010,35 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       }
       let _ = proxy.send_event(Wake::Lost(format!("{why}; drawing again after {:.0} ms", t.elapsed().as_secs_f64() * 1e3)));
     }
+    // the next frame is not due yet: asleep till it is, or till a hand may have come, which a look at the app says. (The last of
+    // the wait is slept: one on the condition variable ends up to two ticks of the timer late, a sleep half a tick. A frame that is sent
+    // in parts waits for none between two of them)
+    let on_its_way = gpu.renderer.callback_resources.get::<Resources>().is_some_and(|r| r.sending());
+    let by_hand = std::mem::take(&mut hand);
+    if let Some(rest) = due.rest(paced, sh.now()).filter(|_| !on_its_way && !by_hand) {
+      let (t, rest) = (Instant::now(), Duration::from_secs_f64(rest));
+      let asked = match rest.checked_sub(SLEPT) {
+        Some(d) if !d.is_zero() => {
+          let woken = sh.wakes.between(d);
+          if woken.outside.is_some() {
+            looks.woken(sh.now());
+          }
+          woken.asked
+        }
+        _ => {
+          std::thread::sleep(rest);
+          false
+        }
+      };
+      let now = Instant::now();
+      idle += now - t;
+      woke = Some(now);
+      if !asked {
+        continue;
+      }
+    }
     let t_work = Instant::now();
-    let mut prof = [0f32; 9];
+    let mut prof = [0f32; 10];
     let have_meshes = sh.meshes.lock().expect("lock poisoned").is_some();
     // what the renderer measured of the frame before, for the guard against flashing
     let (stats, densest, parts, sending, falling, halo) = {
@@ -1982,10 +2052,15 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       (s, d, n, sending, falling, halo)
     };
     // what this frame draws, taken from the app under its lock
-    let (live, (next, lasts), why, asks, running, post, shot, holder, scale, halted) = {
+    let (live, (next, lasts), why, asks, running, post, shot, holder, scale, halted, (pace, past)) = {
       let t_lock = Instant::now();
       let mut a = sh.app.lock().expect("lock poisoned");
       prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
+      // what the frames before measured, before the numbers of them are worked out: each frame presented, each overlay's drawing, the
+      // kernels
+      for c in reports.drain(..) {
+        a.apply(c);
+      }
       a.tick(sh.now());
       if let Some(s) = stats {
         a.apply(Command::Stats(s));
@@ -2008,10 +2083,6 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let key = a.icons_key(placed.cell_px);
       if key != icons.0 {
         icons = (key, a.icons_for(placed.cell_px).map(Arc::new));
-      }
-      // what the frames before measured: each frame presented, each overlay's drawing, the kernels
-      for c in reports.drain(..) {
-        a.apply(c);
       }
       let vis_light = a.vis_light(&light.levels);
       let pics = a.vis_pics();
@@ -2040,14 +2111,17 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       // (the run stopped where it can go no further, and at which generation: the end of the count,
       // or the universe's edge)
       let halted = if st.end { Some(("generations", ghl::END)) } else { st.edge.map(|g| ("edge", g)) };
-      (live, (look.next, look.lasts()), why, a.chrome_dirty || !a.requests.is_empty(), st.running, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale, halted)
+      (live, (look.next, look.lasts()), why, a.chrome_dirty || !a.requests.is_empty(), st.running, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale, halted, (a.paced(), a.past(gpu.past)))
     };
+    paced = pace;
     prof[0] = t_work.elapsed().as_secs_f32() * 1e3;
     // the timing run's next moment, whatever is shown: the end of its warm-up or of its
     // measured stretch (a millisecond past it, the end being after it)
     let deadline = match (measure, measure_done) {
       (Some(secs), false) => match (*sh.bench.lock().expect("lock poisoned"), settled_at, measure_from) {
         (Some((from, _)), ..) => after(from, secs + 1e-3),
+        // (`--rates` is over with its measurement, not at a moment)
+        (None, Some(_), _) if sh.rates.load(Ordering::Relaxed) => None,
         (None, Some(s0), _) if !sh.bench_due.load(Ordering::SeqCst) => after(s0, secs + 1e-3),
         (None, None, Some(t0)) => after(t0, sh.settle_at_most + 1e-3),
         _ => None,
@@ -2083,7 +2157,9 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let fault = faults.frames.map(|f| f.1).into_iter().chain(lose_after).map(|t| Duration::from_secs_f64((t - sh.now()).max(0.0)));
       let most = most.into_iter().chain(deadline.map(|d| d.saturating_duration_since(Instant::now()))).chain(fault).min();
       let t = Instant::now();
-      if let Some(what) = sh.wakes.rest(most, halted.is_some()).outside {
+      let woken = sh.wakes.rest(most, halted.is_some());
+      hand = woken.asked;
+      if let Some(what) = woken.outside {
         looks.woken(sh.now());
         if sh.alone.load(Ordering::Relaxed) {
           eprintln!("ghl-ui: {:.3} s: woken by {what}", sh.now());
@@ -2093,6 +2169,13 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       idle += now - t;
       woke = Some(now);
       continue;
+    }
+    // (what came between two frames was no hand on the view: what there is to draw is owed, and drawn when a frame is due)
+    if !timed && !on_its_way && shot.is_none() && due.rest(paced, sh.now()).is_some() {
+      continue;
+    }
+    if !on_its_way {
+      due.drawn(paced, sh.now());
     }
     // (the undocked panels' windows show the same app)
     sh.wakes.ring();
@@ -2115,11 +2198,11 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     if sh.alone.load(Ordering::Relaxed) {
       eprintln!("ghl-ui: {:.3} s: a frame for {why}", sh.now());
     }
-    // the swapchain follows HDR output: HDR10 (or scRGB) on, sRGB off
-    if post.hdr != gpu.hdr {
-      gpu.configure(post.hdr);
+    // the swapchain follows HDR output: HDR10 (or scRGB) on, sRGB off; and whether more frames are drawn than the display shows
+    if post.hdr != gpu.hdr || past != gpu.past {
+      gpu.configure(post.hdr, past);
       if measure.is_some() {
-        eprintln!("ghl-ui: the swapchain is {:?} in {:?}", gpu.config.format, gpu.config.color_space);
+        eprintln!("ghl-ui: the swapchain is {:?} in {:?}, {:?}", gpu.config.format, gpu.config.color_space, gpu.config.present_mode);
       }
     }
     let mut enc = gpu.device.create_command_encoder(&Default::default());
@@ -2161,7 +2244,8 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
           failures = 0;
           sh.lost.lock().expect("lock poisoned").get_or_insert(why);
         }
-        // nothing of this frame is on screen: it is owed (`Looks::look`), and so is the picture asked for of it
+        // nothing of this frame is on screen: it is owed (`Looks::look`), and at once; and so is the picture asked for of it
+        due = Due::default();
         if let Some((path, _)) = shot {
           sh.shot.lock().expect("lock poisoned").get_or_insert(path);
         }
@@ -2214,6 +2298,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     let t_present = Instant::now();
     gpu::present(&gpu.queue, frame);
     let presenting = t_present.elapsed();
+    prof[9] = presenting.as_secs_f32() * 1e3;
     let t = Instant::now();
     let _ = gpu.device.poll(wgpu::PollType::Poll);
     prof[6] = t.elapsed().as_secs_f32() * 1e3;
@@ -2279,6 +2364,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     if let (Some(secs), false) = (measure, measure_done) {
       let t0 = *measure_from.get_or_insert_with(|| {
         MEASURING.store(true, Ordering::Relaxed);
+        // (where it did not come there as it was shown)
+        if foreground() != sh.hwnd {
+          in_front(&window);
+        }
         // room for every frame of the run at up to 600 a second: a vector of a million entries
         // that grows copies itself, on this thread
         let n = (secs * 600.0) as usize + 1024;
@@ -2328,6 +2417,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         }
         measured_holder = Some(holder);
         if let Some(prev) = last_present {
+          // (not while a benchmark's play is still to begin, `BENCH_LEAD` after its first frame: its window is on its way there)
+          if !sh.bench_due.load(Ordering::Relaxed) && ![0, sh.hwnd].contains(&foreground()) {
+            sh.behind_us.fetch_add((now - prev).as_micros() as u64, Ordering::Relaxed);
+          }
           let gap = late.unwrap_or((now - prev).as_secs_f64() * 1e3);
           sh.late.lock().expect("lock poisoned").push(gap);
           sh.idle_us.fetch_add(idled.as_micros() as u64, Ordering::Relaxed);
@@ -2456,7 +2549,31 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
             measure_done = true;
           }
         }
-        if bench.is_none() && into > secs {
+        if sh.rates.load(Ordering::Relaxed) {
+          let mut a = sh.app.lock().expect("lock poisoned");
+          if !std::mem::replace(&mut rates_asked, true) {
+            a.measure_all_rates();
+          } else if a.turns.is_none() {
+            for c in &a.settings.frame_costs.costs {
+              eprintln!("ghl-ui: rate\t{}\t{:.1}\t{:.4e}\t{:.4}\t{:.4}", c.fps, c.drawn, c.speed, c.share, c.spread);
+            }
+            // (the page as it stands then, in its own words: what the specification draws it from)
+            for s in a.page(Section::Frames) {
+              eprintln!("ghl-ui: rates-page\t{}\t{}\t{}", s.name, s.about, s.shipped.unwrap_or_default());
+              if let app::pages::Field::Rate(r) = s.field {
+                eprintln!("ghl-ui: rates-scale\t{}\t{}\t{}\t{}\t{}\t{}\t{}", r.fps, r.name, r.beside, r.cost, r.own, r.scale.fps(0.0), r.most);
+                for t in &r.stops {
+                  eprintln!("ghl-ui: rates-stop\t{}\t{}\t{}", t.fps, t.name.as_deref().unwrap_or_default(), t.loss.as_deref().unwrap_or_default());
+                }
+                for (fps, left) in &r.speed {
+                  eprintln!("ghl-ui: rates-speed\t{fps}\t{left:.4}");
+                }
+              }
+            }
+            let _ = proxy.send_event(Wake::Done);
+            measure_done = true;
+          }
+        } else if bench.is_none() && into > secs {
           let _ = proxy.send_event(Wake::Done);
           measure_done = true;
         }
@@ -2464,6 +2581,21 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     }
     looks.presented(shown_seq, live.dynamic);
   }
+}
+
+/// A timing run's window above all others and with the foreground, as a person has it. One that a program in the background starts, a
+/// script or a test, Windows leaves behind the windows there are: its frames then go by way of the compositor, and what is in front has
+/// the longer turns on the processors.
+fn in_front(w: &Window) {
+  w.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
+  w.focus_window();
+}
+
+/// The window that has the foreground, as Windows names it; 0 for the moment in which it goes from one to another. (Asked of Windows: a
+/// window that has it before it is shown is told nothing of it.)
+fn foreground() -> isize {
+  // SAFETY: it takes nothing and gives a window's handle, which is only compared
+  unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() as isize }
 }
 
 /// Every panel closed but the readout, the visuals' panels with the rest (`--panels none`, and
@@ -2651,6 +2783,10 @@ fn watch_loss(sh: &Arc<Shared>, device: &wgpu::Device) {
 /// The least time between two looks at the app of a window that is minimized while something stirs it: a run's frames would wake its
 /// thread hundreds of times a second for nobody.
 const MINIMIZED: Duration = Duration::from_millis(16);
+
+/// The last of a wait between two frames of a capped run, which is slept and not waited on the condition variable: that one's
+/// timeouts are whole milliseconds and end up to two ticks of the timer late.
+const SLEPT: Duration = Duration::from_millis(2);
 
 /// How often a surface that gives no texture to draw into is asked again, a few milliseconds apart, before its window waits for something
 /// that wakes it: a window minimized may give none till it is back, which does.
@@ -2858,7 +2994,7 @@ impl ApplicationHandler<Wake> for Platform {
         // (on the session's thread, as it publishes: a flag set and a thread woken, no more)
         s.on_frame(Arc::new(move || {
           if let Some(sh) = to.get().and_then(Weak::upgrade) {
-            sh.kick("a frame of the session's");
+            sh.wakes.published();
           }
         }));
       })),
@@ -2922,6 +3058,11 @@ impl ApplicationHandler<Wake> for Platform {
       shot: Mutex::new(None),
       reclaims_from: Mutex::new(None),
       holder_switches: AtomicU64::new(0),
+      hwnd: match winit::raw_window_handle::HasWindowHandle::window_handle(&window).map(|h| h.as_raw()) {
+        Ok(winit::raw_window_handle::RawWindowHandle::Win32(h)) => h.hwnd.get(),
+        _ => 0,
+      },
+      behind_us: AtomicU64::new(0),
       frames_class: Mutex::new("highest".to_string()),
       worst_frame: Mutex::new(None),
       warm_presents: Mutex::new(Vec::new()),
@@ -2930,6 +3071,7 @@ impl ApplicationHandler<Wake> for Platform {
       settled: Mutex::new(None),
       settle_at_most: self.args.settle_at_most.unwrap_or(SETTLE_AT_MOST),
       zoom_plan: self.args.zoom_plan.clone(),
+      rates: AtomicBool::new(self.args.rates && self.args.measure.is_some()),
       bench: Mutex::new(None),
       bench_due: AtomicBool::new(false),
     });
@@ -3037,6 +3179,9 @@ impl ApplicationHandler<Wake> for Platform {
       std::thread::Builder::new().name("the hand".into()).spawn(move || left_alone(&sh, &p, &steps, secs)).expect("a thread");
     }
     window.set_visible(true);
+    if self.args.measure.is_some() {
+      in_front(&window);
+    }
     self.window = Some(window);
     self.shared = Some(shared);
     self.egui = Some(ctx);
@@ -3337,6 +3482,12 @@ impl Platform {
       return;
     }
     let secs = (p[p.len() - 1] - p[0]).as_secs_f64();
+    // (a run behind other windows is of another case than a person's: whoever reads its numbers is told. research/tools/bench_ui.py takes
+    // `in front`, a tab and `all ` for a good run, and makes one again where anything else follows the tab)
+    match sh.behind_us.load(Ordering::Relaxed) as f64 / 1e6 {
+      b if b > 0.0 => eprintln!("ghl-ui: in front\t{:.1} of {secs:.1} s: to be timed again", secs - b),
+      _ => eprintln!("ghl-ui: in front\tall of {secs:.1} s"),
+    }
     let fps = (p.len() - 1) as f64 / secs;
     let waited = sh.idle_us.load(Ordering::Relaxed) as f64 / 1e6;
     let idle = waited / secs * 100.0;

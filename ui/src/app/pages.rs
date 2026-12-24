@@ -14,6 +14,8 @@ pub const OVERLAP_CHOICES: [&str; 2] = ["Both stay, the last handled in front", 
 pub enum Section {
   Light,
   Scale,
+  /// how many frames a second a run is drawn with, and what they cost it
+  Frames,
   Screen,
   Engines,
   /// the overlays together: the legend, the sets, one's own
@@ -42,9 +44,10 @@ impl Section {
     }
     v
   }
-  pub const ALL: [Section; 22] = [
+  pub const ALL: [Section; 23] = [
     Section::Light,
     Section::Scale,
+    Section::Frames,
     Section::Screen,
     Section::Engines,
     Section::Overlays,
@@ -70,6 +73,7 @@ impl Section {
     match self {
       Section::Light => "Light",
       Section::Scale => "Scale",
+      Section::Frames => "Frame rate",
       Section::Screen => "Fullscreen and screensaver",
       Section::Engines => "Engines",
       Section::Overlays => "Overlays",
@@ -113,6 +117,9 @@ pub enum Field {
     index: usize,
     options: Vec<String>,
   },
+  /// the frames a second on a scale of equal ratios, with what they cost along it (`view.cap`, `view.cap-cost`); its value, the
+  /// place on the scale
+  Rate(rate::RateScale),
   Text(String),
   Button,
   /// a line that says something and changes nothing
@@ -170,6 +177,8 @@ impl Setting {
         let n = options.len().max(1);
         Some(Value::Index(if up { (index + 1) % n } else { (index + n - 1) % n }))
       }
+      // (from one rate that holds the post to the next)
+      Field::Rate(s) => s.next(up).map(Value::Num),
       _ => None,
     }
   }
@@ -265,6 +274,7 @@ impl App {
           Field::Switch(self.settings.scale.blend),
         ),
       ],
+      Section::Frames => self.rates_page(),
       Section::Screen => {
         let sc = &self.settings.screen;
         let mut options = vec!["the one the window is on".to_string()];
@@ -449,6 +459,7 @@ impl App {
         }
         _ => {}
       },
+      Section::Frames => self.set_rates_page(i, v),
       Section::Screen => self.set_screen(i, v),
       Section::Engines => {
         match (i, &v) {

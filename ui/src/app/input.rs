@@ -274,6 +274,7 @@ impl App {
       "light.glow" => Ask::Glow,
       "light.states" => Ask::States,
       "view.scale" => Ask::Scale,
+      "view.frames" => Ask::Frames,
       "probe.engine" => Ask::Engine,
       "vis.find" => Ask::Visual,
       "vis.case" => Ask::Case,
@@ -304,6 +305,7 @@ impl App {
       palette::Mode::Value { ask: Ask::Engine, .. } => self.engine_rows(&p.text),
       palette::Mode::Value { ask: Ask::Visual, .. } => self.visual_rows(&p.text),
       palette::Mode::Value { ask: Ask::Case, .. } => self.case_rows(&p.text),
+      palette::Mode::Value { ask: Ask::Frames, .. } => self.rate_rows(&p.text),
       palette::Mode::Value { ask, .. } => self
         .completions(*ask, &p.text)
         .into_iter()
@@ -453,7 +455,8 @@ impl App {
             }
             None => return,
           },
-          Ask::Recent | Ask::Case => chosen.unwrap_or(pal.text.clone()),
+          // (a number of frames typed has a row of its own)
+          Ask::Recent | Ask::Case | Ask::Frames => chosen.unwrap_or(pal.text.clone()),
           _ => pal.text.clone(),
         };
         self.palette = None;

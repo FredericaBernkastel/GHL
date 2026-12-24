@@ -40,6 +40,8 @@ pub struct Display {
   /// the white Windows gives SDR content on it, in nits
   pub sdr_white: f32,
   pub bits: Option<u8>,
+  /// the driver can show, at each refresh, the newest of more frames than the display has refreshes (`view.cap`)
+  pub past: bool,
   /// the display's name, and every display's, for fullscreen's choice
   pub name: String,
   pub all: Vec<String>,
@@ -48,7 +50,7 @@ pub struct Display {
 impl Default for Display {
   /// A display without HDR, at Windows' own SDR white of 80 nits.
   fn default() -> Self {
-    Display { hdr: false, peak: 80.0, full_frame: 80.0, sdr_white: 80.0, bits: None, name: String::new(), all: Vec::new() }
+    Display { hdr: false, peak: 80.0, full_frame: 80.0, sdr_white: 80.0, bits: None, past: false, name: String::new(), all: Vec::new() }
   }
 }
 

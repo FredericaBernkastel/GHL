@@ -210,6 +210,14 @@
   "icon": "ruler-dimension-line"
  },
  {
+  "action": "view.frames",
+  "label": "Cap the frames a second…",
+  "where": "palette",
+  "group": "View",
+  "item": "view.cap",
+  "icon": "activity"
+ },
+ {
   "action": "keys.palette",
   "label": "Find a command",
   "key": "Ctrl+K",

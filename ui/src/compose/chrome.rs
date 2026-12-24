@@ -3424,8 +3424,13 @@ impl Build<'_> {
   fn settings(&mut self) {
     use crate::app::pages::{Field, Value};
     let s = self.scene;
-    let Some(crate::app::scene::SettingsScene { section, focused, sub, typing, sections }) = &s.settings else { return };
     let ctx = self.ctx.clone();
+    // the setting that has the keys is brought into view when it comes to have them, and not held there: the wheel goes past it
+    let kept = Id::unique("settings: brought into view");
+    let Some(crate::app::scene::SettingsScene { section, focused, sub, typing, sections }) = &s.settings else {
+      ctx.data_mut(|d| d.remove::<(crate::app::pages::Section, usize)>(kept));
+      return;
+    };
     let w = 820.0f32.min(s.size.x - 32.0);
     let h = (s.size.y - crate::layout::STRIP - 120.0).max(240.0);
     let at = pos2((s.size.x - w) / 2.0, crate::layout::STRIP + 60.0);
@@ -3541,6 +3546,10 @@ impl Build<'_> {
                         self.control(&r, &st.name, set(next));
                       });
                     }
+                    Field::Rate(r) => {
+                      ui.label(theme::job(&st.name, theme::body(), ink));
+                      self.rate_scale(ui, r, st.shipped.is_some(), |at| set(Value::Num(at)));
+                    }
                     Field::Text(t) => {
                       button_row(ui, theme::mono(), |ui| {
                         ui.label(theme::job(&st.name, theme::body(), ink));
@@ -3590,7 +3599,14 @@ impl Build<'_> {
                 }
                 if i == *focused && st.field != Field::Note {
                   ui.painter().rect_stroke(row.response.rect.expand(2.0), 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Outside);
-                  ui.scroll_to_rect(row.response.rect.expand(3.0), None);
+                  let had = ctx.data_mut(|d| {
+                    let had = d.get_temp(kept);
+                    d.insert_temp(kept, (*section, i));
+                    had
+                  });
+                  if had != Some((*section, i)) {
+                    ui.scroll_to_rect(row.response.rect.expand(3.0), None);
+                  }
                 }
                 ui.add_space(4.0);
               }
@@ -3610,6 +3626,115 @@ impl Build<'_> {
         });
       });
     }));
+  }
+
+  /// The frames a second as the settings' drawing has them (`.k-rate`): a scale of equal ratios in the slider's ticks, each as high as the
+  /// speed left at its rate, where that is known; the one chosen a glowing post, warm where it is not as shipped, with what there is to say
+  /// of it over it; the display's own marked; and under it the common ones by name, with how much slower the run is at each. `set`
+  /// chooses the rate at a place of the scale.
+  fn rate_scale(&mut self, ui: &mut Ui, s: &crate::app::rate::RateScale, changed: bool, set: impl Fn(f32) -> Command) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), RATE_SCALE), Sense::hover());
+    let p = ui.painter().clone();
+    let (body, cap) = (theme::kit_font("--k-t-body"), theme::kit_font("--k-t-cap"));
+    let num = egui::FontId::new(body.size, theme::numbers());
+    let (x0, x1) = (rect.min.x + 56.0, rect.max.x - 24.0);
+    let x = |at: f32| x0 + (x1 - x0) * at;
+    let (over, top) = (rect.min.y + 9.0, rect.min.y + 26.0);
+    let base = top + RATE_HIGH;
+    let (names, losses) = (base + 17.0, base + 32.0);
+    let (chosen, own, most) = (s.scale.at(s.fps), s.scale.at(s.own), s.scale.at(s.most));
+    let faint = theme::at(Ink::chrome2(), 0.45);
+    let pale = if s.elsewhere { theme::at(Ink::holo2(), 0.5) } else { Ink::holo2() };
+    let warm = if changed { Ink::hot() } else { Ink::ink() };
+
+    let mut at = x0;
+    while at <= x1 {
+      let t = (at - x0) / (x1 - x0);
+      let high = s.left(t).map_or(6.0, |l| (l * RATE_HIGH).max(2.0));
+      let colour = if t > most { theme::at(Ink::chrome2(), 0.2) } else if t <= chosen { pale } else { faint };
+      p.rect_filled(Rect::from_min_max(pos2(at, base - high), pos2(at + 1.4, base)), 0.0, colour);
+      at += 5.8;
+    }
+    // the pointer anywhere over it has the post there, held by the rate it comes by
+    let resp = ui.interact(Rect::from_min_max(pos2(x0 - 8.0, rect.min.y), pos2(x1 + 8.0, base + 8.0)), ui.scope_id().with("frames a second"), Sense::drag());
+    resp.widget_info(|| egui::WidgetInfo::slider(true, s.fps as f64, crate::app::rate::FRAMES));
+    let there = |q: egui::Pos2| s.held((q.x - x0) / (x1 - x0), RATE_HOLDS / (x1 - x0));
+    if let Some(at) = resp.interact_pointer_pos().map(there).filter(|&at| s.scale.fps(at) != s.fps) {
+      self.out.intents.push(set(at));
+    }
+
+    // over the post, what there is to say of the rate chosen; over the display's own its mark, with its name where there is room
+    let line = |mid: f32, f: &egui::FontId| (mid, f.size * 1.2);
+    let clear = |a: egui::Rangef, taken: &[egui::Rangef]| taken.iter().all(|b| a.max + 6.0 <= b.min || b.max + 6.0 <= a.min);
+    let centred = |x: f32, w: f32| egui::Rangef::point(x.clamp(rect.min.x + w / 2.0, rect.max.x - w / 2.0)).expand(w / 2.0);
+    // (digits in the numbers' face, words in the text's)
+    let face = |t: &str| if t.starts_with(|c: char| c.is_ascii_digit()) { num.clone() } else { body.clone() };
+    let mut said = theme::job(&s.name, face(&s.name), warm);
+    for (text, colour) in [(&s.beside, Ink::ink3()), (&s.cost, warm)] {
+      if !text.is_empty() {
+        said.append(text, 8.0, egui::TextFormat { font_id: body.clone(), color: colour, ..Default::default() });
+      }
+    }
+    let at = centred(x(chosen), p.layout_job(said.clone()).size().x);
+    set_line(&p, at.min, Align::Min, line(over, &body), said);
+    let mut taken = vec![at];
+    p.add(egui::Shape::convex_polygon(vec![pos2(x(own) - 3.5, top - 8.0), pos2(x(own) + 3.5, top - 8.0), pos2(x(own), top - 3.0)], Ink::ink3(), Stroke::NONE));
+    // (under the pointer, what is there to be chosen, with a thin line of its own)
+    let under = resp.hover_pos().filter(|_| !resp.is_pointer_button_down_on()).map(there).filter(|&at| s.scale.fps(at) != s.fps);
+    let mut told = vec![(own, "display".to_string(), Ink::ink3())];
+    if let Some(at) = under {
+      p.vline(x(at), egui::Rangef::new(top - 2.0, base + 3.0), Stroke::new(1.0, Ink::ink2()));
+      told.insert(0, (at, s.said(at), Ink::ink2()));
+    }
+    for (at, text, colour) in told {
+      let job = theme::job(&text, cap.clone(), colour);
+      let r = centred(x(at), p.layout_job(job.clone()).size().x);
+      if clear(r, &taken) {
+        set_line(&p, r.min, Align::Min, line(over, &cap), job);
+        taken.push(r);
+      }
+    }
+    p.rect_filled(Rect::from_min_max(pos2(x(chosen) - 1.5, top - 2.0), pos2(x(chosen) + 1.5, base + 3.0)), 0.0, if changed { Ink::hot() } else { Ink::glow() });
+
+    // under it the rates that hold the post, each with a mark; those with a name, the display's own first, then the one chosen and the
+    // ends, where two would stand in one another's way
+    let mut stops: Vec<&crate::app::rate::RateStop> = s.stops.iter().collect();
+    let ends = [s.stops.first(), s.stops.last()].map(|t| t.map(|t| t.fps));
+    stops.sort_by_key(|t| (t.fps != s.own, t.fps != s.fps, !ends.contains(&Some(t.fps))));
+    let mut taken = Vec::new();
+    for t in stops {
+      let (at, on) = (s.scale.at(t.fps), t.fps == s.fps);
+      p.vline(x(at), egui::Rangef::new(base + 3.0, base + if t.name.is_some() { 8.0 } else { 6.0 }), Stroke::new(1.0, if t.name.is_some() { Ink::chrome2() } else { faint }));
+      let Some(name) = &t.name else { continue };
+      let colour = if t.off { Ink::ink3() } else if on { warm } else { Ink::ink2() };
+      let job = theme::job(name, face(name), colour);
+      let r = centred(x(at), p.layout_job(job.clone()).size().x);
+      if !clear(r, &taken) {
+        continue;
+      }
+      taken.push(r);
+      let label = if t.fps >= crate::settings::Fps::MOST.get() { "No cap on the frames".to_string() } else { format!("{name} frames a second") };
+      let whole = Rect::from_x_y_ranges(r.expand(4.0), egui::Rangef::new(base + 9.0, rect.max.y));
+      let resp = ui.interact(whole, ui.scope_id().with(("frames a second", t.fps)), if t.off { Sense::hover() } else { Sense::click() });
+      resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !t.off, on, &label));
+      if !t.off {
+        if resp.hovered() {
+          p.rect_filled(whole, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s1")));
+        }
+        self.out.controls.push(Control { label, rect: whole, command: set(at) });
+        if resp.clicked() {
+          self.out.intents.push(set(at));
+        }
+      }
+      set_line(&p, r.min, Align::Min, line(names, &num), job);
+      if let Some(l) = &t.loss {
+        set_line(&p, r.center(), Align::Center, line(losses, &cap), theme::job(l, cap.clone(), if on { warm } else { Ink::ink3() }));
+      }
+    }
+    let known = s.stops.iter().any(|t| t.loss.is_some());
+    for (mid, head) in [(names, "a second")].into_iter().chain(known.then_some((losses, "slower"))) {
+      set_line(&p, rect.min.x, Align::Min, line(mid, &cap), theme::job(head, cap.clone(), Ink::ink3()));
+    }
   }
 
   /// Selection's leads, as the main window's drawing has them (callout 9: `.k-lead`, over the
@@ -3742,6 +3867,12 @@ fn in_letters(text: &str, room: usize, end: bool) -> String {
 
 /// A row of the drawer's tree (`.k-tree > div`).
 const TREE_ROW: f32 = 24.0;
+
+/// The settings' scale of the frames a second (`.k-rate`): how high it is with what is written over and under it, how high its
+/// ticks are where nothing of the speed is lost, and how near the pointer comes to a rate that holds the post.
+const RATE_SCALE: f32 = 102.0;
+const RATE_HIGH: f32 = 36.0;
+const RATE_HOLDS: f32 = 6.0;
 
 /// Where the drawer's columns stand at its largest step, from the right end of its rows: the date
 /// (ten digits of the numbers' face at 10), the size written to its right edge, the rule.

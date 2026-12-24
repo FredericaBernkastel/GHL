@@ -1,15 +1,17 @@
-"""The drawing of the settings window in ui/spec.html, in two states, made of the kit's pieces.
+"""The drawing of the settings window in ui/spec.html, in three states, made of the kit's pieces.
 
     python ui/tools/mock_settings.py      # rewrites the drawing between its markers in the section `s-own`
 
 The window is a panel over the universe, which plays on beneath it (ui/spec.html, Making it one's own): at its left a
 field that finds settings by name and the tree of every group of settings, as deep as they go; at its right the page
-of the group chosen. Two states are drawn, one a figure:
+of the group chosen. Three states are drawn, one a figure:
 
   1. at rest, on The program > Light, two settings changed: the light's page, each changed setting with its shipped
      value beside it and a way back;
   2. while a search runs: "glow" typed, the tree narrowed to the groups that hold a match, each with its count, and
-     the last of its matches on its page, four levels down (Visuals > The rule as a circuit > Network > Colours).
+     the last of its matches on its page, four levels down (Visuals > The rule as a circuit > Network > Colours);
+  3. on The program > View > Frame rate, 240 frames a second chosen: what each rate costs the universe under the window,
+     as the program measured it on that universe, on the page and in the words the program had then.
 
 The settings are declared here as data, as the program declares them (a name, what it changes, a kind, a range, the
 shipped value, the item of the registry it belongs to); the tree, its counts and what a search finds are computed from
@@ -22,6 +24,9 @@ the declarations, not typed. What the drawing is made from:
                                     the display the window is on, as wgpu read it from Windows: its peak, its full
                                     frame, its SDR white, its gamut and its bits
     ui/spike/egui-board/src/look.rs the sparks a frame at most, as the look's cost was measured with them
+    research/logs/2026-12-25/frame-rate/page.txt
+                                    the page of the frame rates as the program had it (`ghl-ui squares.rle --frames 240
+                                    --measure 1 --rates`): its words, its rows, what each rate cost the universe
     ui/tools/pictos.py, ui/tools/mock_vis.py
                                     the visuals and overlays, a group each, by the names their panels have
     ui/src/vis_set.rs               the visuals' settings, as the program declares them (vis_settings.py)
@@ -41,6 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SPEC = os.path.join(ROOT, "ui", "spec.html")
 sys.path.insert(0, HERE)
+import controls  # noqa: E402
 import icons  # noqa: E402
 import kit  # noqa: E402
 import pictos  # noqa: E402
@@ -54,6 +60,7 @@ LEFT = 344                    # the width of the column of the search and the tr
 PX = 3                        # the universe's pixels a cell, as in the main window
 CROP = (40, 12)               # the universe's cell at the figure's upper left
 BEGIN, END = "<!-- mock_settings: begin -->", "<!-- mock_settings: end -->"
+RATE_WIDE = 800               # the scale of the frames a second across, under its name
 
 
 # ---- what the drawing is made from -----------------------------------------------------------------------------------
@@ -72,6 +79,23 @@ def display():
     return {"peak": float(g(r"max_nits: Some\(([\d.]+)\)")), "full": float(g(r"max_full_frame_nits: Some\(([\d.]+)\)")),
             "white": float(g(r"sdr_white_nits: Some\(([\d.]+)\)")), "gamut": g(r"gamut: Some\((\w+)\)"), "bits": int(g(r"bits_per_color: Some\((\d+)\)")),
             "hdr": g(r"high_dynamic_range: Some\((\w+)\)") == "true"}
+
+
+PAGE = os.path.join(ROOT, "research", "logs", "2026-12-25", "frame-rate", "page.txt")
+
+
+def frame_rates():
+    """The page of the frame rates as the program wrote it down after it measured them: the setting (its name, its words, its
+    shipped value), what the rate in force costs, and the button; and the scale: the rate chosen, the stops that hold the post,
+    the speed left at the rates measured."""
+    lines = [ln[len("ghl-ui: "):].split("\t") for ln in open(PAGE, encoding="utf-8").read().splitlines() if ln.startswith("ghl-ui: rates-")]
+    of = lambda kind: [x[1:] for x in lines if x[0] == "rates-" + kind]  # noqa: E731
+    page, (one,), stops, speed = of("page"), of("scale"), of("stop"), of("speed")
+    assert len(page) == 3 and len(stops) >= 8 and len(speed) >= 5, "the page has three parts, and its scale what each rate costs"
+    fps, name, beside, cost, own, least, most = one
+    scale = {"fps": int(fps), "name": name, "beside": beside, "cost": cost, "own": int(own), "least": int(least), "most": int(most),
+             "stops": [(int(n), t, loss) for n, t, loss in stops], "speed": [(int(n), float(v)) for n, v in speed]}
+    return {"name": page[0][0], "about": page[0][1], "shipped": page[0][2], "words": page[1][0], "button": page[2][0], "button_about": page[2][1], "scale": scale}
 
 
 def sparks_a_frame():
@@ -133,7 +157,7 @@ class G:
         return g
 
 
-def tree(disp, pal, budget, titles):
+def tree(disp, pal, budget, titles, rates):
     white = disp["white"]
     light = G("Light", "sun", item="light.hdr", kids=[
         G("The display", sets=[
@@ -166,7 +190,11 @@ def tree(disp, pal, budget, titles):
             S("Test card", "Steps from 100 to 1000 nits, each with its number, and where the display clips", "button", "light.card", "monitor-check",
               label="Show the test card")]),
     ])
-    program = G("The program", "sliders-horizontal", item="own.window", kids=[light if n == "Light" else G(n) for n in PROGRAM])
+    scale = rates["scale"]
+    frames = G("Frame rate", item="view.cap", sets=[
+        S(rates["name"], rates["about"], "rate", "view.cap", "activity", now=scale["fps"], shipped=scale["own"], scale=scale, shipped_words=rates["shipped"])])
+    view = G("View", kids=[frames])
+    program = G("The program", "sliders-horizontal", item="own.window", kids=[{"Light": light, "View": view}.get(n) or G(n) for n in PROGRAM])
     panels = G("Panels", "gauge", item="frame.panel-settings", kids=[G(n) for n in PANELS])
     # a visual's settings as the program declares them, a group for each of its kinds it has any of
     own = vis_settings.declared()
@@ -281,6 +309,8 @@ def control(s, items, q=""):
         return f'<span class="k-seg"{b}>' + "".join(f'<span{" class=is-on" if o == k["now"] else ""}>{esc(o)}</span>' for o in k["options"]) + "</span>"
     if s.kind == "button":
         return f'<span class="k-btn is-line"{b}>{esc(k["label"])}</span>'
+    if s.kind == "rate":
+        return controls.rate(k["scale"], RATE_WIDE, b)
     raise ValueError(s.kind)
 
 
@@ -290,7 +320,7 @@ def setting(s, items, q="", searching=False, n=None):
         cls.append("is-mod")
     if searching:
         cls.append("is-hit" if q.lower() in s.name.lower() else "is-dim")
-    if s.kind == "chips":
+    if s.kind in ("chips", "rate"):
         cls.append("is-wide")
     back = ""
     if s.changed:
@@ -342,6 +372,20 @@ def page_light(g, items, disp, n0):
            f'<span class="k-badge is-hot">{ch} changed</span><span class="s-grow"></span>'
            f'<span class="k-btn is-quiet k-small" data-item="own.reset">Put the section back</span></div></div>')
     return top + note + "".join(body), len(sets), ch
+
+
+def page_rates(g, items, rates, n0):
+    """The page of the frame rates: their scale with what each costs, what the one in force costs the universe under the window,
+    and the button that measures them again."""
+    ch = sum(1 for s in g.sets if s.changed)
+    top = (f'<div class="s-head"><div class="k-crumbs"><span>The program</span>{ic("chevron-right")}<span>View</span>{ic("chevron-right")}<span>Frame rate</span></div>'
+           f'<div class="s-title"><p class="k-head">{ic("activity")}Frame rate</p>'
+           f'<span class="k-badge is-hot">{ch} changed</span><span class="s-grow"></span>'
+           f'<span class="k-btn is-quiet k-small" data-item="own.reset">Put the section back</span></div></div>')
+    said = f'<div class="k-note is-said" data-item="view.cap-cost">{ic("activity")}<span>{esc(rates["words"])}</span><span class="cl">{n0 + 1}</span></div>'
+    again = (f'<div class="s-again"><span class="k-btn" data-item="view.cap-cost">{esc(rates["button"])}</span>'
+             f'<span class="k-body">{esc(rates["button_about"])}</span><span class="cl">{n0 + 2}</span></div>')
+    return top + setting(g.sets[0], items, n=n0) + said + again
 
 
 def page_found(g, path, items, q, owner_title, n0):
@@ -430,6 +474,9 @@ figure.mock.whole:target .setfig{width:min(100vw,135.8vh)}
 .setfig .k-set>div:nth-of-type(2)>.k-number{margin-left:4px}
 .setfig .k-chips{gap:4px 4px}
 .setfig .k-set.is-wide>div:nth-of-type(2){padding:8px 0 0 24px}
+.setfig .k-note.is-said{margin-top:12px;--bar:var(--c-hot);color:var(--c-ink)}
+.setfig .s-again{position:relative;display:flex;align-items:center;gap:14px;padding:8px 0 0 14px} .setfig .s-again>.k-body{color:var(--c-ink3)}
+.setfig .s-again>.cl{left:2px;top:4px}
 .setfig .s-find>.cl{left:6px;top:4px}
 .setfig .s-left>.cl{left:8px;top:74px}
 .setfig .s-foot{position:relative;display:flex;align-items:center;gap:10px;padding:11px 18px 12px 22px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 25%,transparent)}
@@ -452,7 +499,10 @@ def main():
     disp = display()
     assert disp["hdr"], "the probe's display is in HDR"
     budget = sparks_a_frame()
-    roots = tree(disp, pal, budget, items)
+    rates = frame_rates()
+    # (what the frames' rate is, is the third drawing's: in the others it is as shipped)
+    at_rest = {**rates, "scale": {**rates["scale"], "fps": rates["scale"]["own"]}}
+    roots = tree(disp, pal, budget, items, at_rest)
     under = universe(d, snap, cells)
     changed_all = sum(1 for g in roots for s in g.all_sets() if s.changed)
 
@@ -491,7 +541,22 @@ def main():
                   "Only the groups that hold a match are left, all open, each with its count of matches; the words lit in teal wherever they stand",
                   "The match on its page: a teal ground and bar; the page's other settings stay, dimmed, so the match is seen among its neighbours"])
 
-    block = BEGIN + "\n" + STYLE + "\n" + one + "\n" + two + "\n" + END
+    # 3. the frame rate, 240 a second chosen
+    roots3 = tree(disp, pal, budget, items, rates)
+    changed3 = sum(1 for g in roots3 for s in g.all_sets() if s.changed)
+    path3 = ["The program", "View", "Frame rate"]
+    left3 = (search("", changed=changed3), "".join(tree_rows(roots3, path3, path3)))
+    scale = rates["scale"]
+    three = figure("mock-settings-frames", under + window(left3, page_rates(roots3[0].find(path3[1:]), items, rates, 1), bottom=foot(changed3)),
+                   f"<b>The settings window, at the frame rate.</b> <span data-badge=\"view.cap\"></span> {scale['name']} frames a second chosen on a display of {scale['own']} Hz. "
+                   f"Every word and figure on the page is the program's own, as it had them after it measured the rates on the universe under the window "
+                   f"(<code>research/logs/2026-12-25/frame-rate/page.txt</code>).",
+                   ["The frames a second on a slider: twice as many is as far everywhere, from 30 to no cap. The common rates and the display's own hold the post as it comes by (the marks under the ticks), and between them it takes any number. "
+                    "Each tick is as high as the speed a run at full speed has left with so many frames; under each common rate stands how much slower that is, and over the post the same of the one chosen",
+                    "What the rate in force costs the universe that is open, in a sentence: measured by itself while the page is open over a run at full speed (<span data-badge=\"view.cap-cost\"></span>)",
+                    "All of them measured again, or for the first time: a universe that stands is played for it and put back"])
+
+    block = BEGIN + "\n" + STYLE + "\n" + one + "\n" + two + "\n" + three + "\n" + END
     s = open(SPEC, encoding="utf-8", newline="").read()
     crlf = "\r\n" in s
     if crlf:
