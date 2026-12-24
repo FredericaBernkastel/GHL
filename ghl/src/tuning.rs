@@ -153,7 +153,9 @@ impl Default for Budget {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trials {
   /// a challenger becomes king when it made more generations than the king in the time each
-  /// ran, by this margin: 1/8 (two engines of one pace would else take turns)
+  /// ran, by this margin: 1/8 (two engines of one pace would else take turns); before its trial's
+  /// time is over, by as much as the king makes in this share of `first` at the least; the
+  /// recursion by as much as it makes in all of `first`, whenever
   pub margin: f64,
   /// the first trial of an engine lasts this long: 250 ms; each trial it loses makes the next
   /// one twice as long, up to `longest`: 8 s
@@ -188,6 +190,9 @@ pub struct Trials {
   /// a step is given up after this many times the time it is expected to take, and not before
   /// this long: 50 ms, 4
   pub deadline: (Duration, f64),
+  /// a king that has been in one step for this long gives the state to the GPU, at its last landing,
+  /// and goes on with the step beside it: 250 ms (`Duration::MAX`: never)
+  pub aside: Duration,
   /// a step that does not fit the memory twice lowers the longest step by one for this long,
   /// twice as long when it happens again soon, within: 2 s to 64 s
   pub ceiling: (Duration, Duration),
@@ -202,6 +207,22 @@ pub struct Trials {
 }
 
 impl Trials {
+  /// By how much of the king's time (ns) a challenger `x` that ran `busy` ns has to be ahead to win
+  /// [`scheduling.md`, section 3]: the margin of that time, and at the least, before the trial's
+  /// time is `over`, the margin of a first trial's length (over a few milliseconds a rate says
+  /// little). The recursion: a first trial's whole length, over or not. Its pace is that of content
+  /// its memo knows, which may end with the next step: it won over the GPU by a lead of 30 to 180
+  /// ms, then stood on one step for up to twelve seconds (`32x32 movie.mc`, 2026-12-24). A leap is
+  /// ahead by more at once, and until then the recursion loses nothing by going on as challenger.
+  pub(crate) fn lead(&self, x: crate::EngineKind, busy: f64, over: bool) -> f64 {
+    let first = self.first.as_nanos() as f64;
+    let least = match x {
+      crate::EngineKind::Host => first,
+      _ if over => 0.0,
+      _ => self.margin * first,
+    };
+    (self.margin * busy).max(least)
+  }
   /// The rest of engine `x` after a trial it lost, in trial lengths.
   pub fn rest_of(&self, x: crate::EngineKind) -> u32 {
     if x == crate::EngineKind::Host {
@@ -228,6 +249,7 @@ impl Default for Trials {
       stand: 0.25,
       still: Duration::from_millis(20),
       deadline: (Duration::from_millis(50), 4.0),
+      aside: Duration::from_millis(250),
       ceiling: (Duration::from_secs(2), Duration::from_secs(64)),
       first_step: Duration::from_millis(16),
       max_blocks: 1 << 16,

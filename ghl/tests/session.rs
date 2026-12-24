@@ -276,7 +276,8 @@ fn a_paused_session_has_no_race_on() {
 }
 
 /// A hook given to `on_frame` is called once for every frame the session publishes, by the time
-/// the session says it has settled.
+/// the session says it has settled, and beside that at most once for every time the session came to
+/// a stand (a race that was on is over).
 #[test]
 fn a_frame_hook_hears_of_every_frame() {
   use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
@@ -302,7 +303,8 @@ fn a_frame_hook_hears_of_every_frame() {
   std::thread::sleep(Duration::from_millis(50));
   let published = s.frame().seq - before;
   assert!(published > 3, "the session published {published} frames");
-  assert_eq!(heard.load(SeqCst), published, "frames heard of");
+  let heard = heard.load(SeqCst);
+  assert!((published..=published + 4).contains(&heard), "heard {heard} times of {published} frames and four stops");
 }
 
 /// Steps by keypress, playing at a pace, pausing, edits, a rewind, a change of speed: every frame
@@ -1113,6 +1115,12 @@ fn a_session_that_stopped_says_so() {
     Layer::default()
   });
   let s = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig { view, overlays: vec![Overlay::Custom(boom)], ..Default::default() });
+  let before = settled(&s).seq;
+  let heard = Arc::new(std::sync::atomic::AtomicU64::new(0));
+  let h = heard.clone();
+  s.on_frame(Arc::new(move || {
+    h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+  }));
   assert_eq!(s.try_read(|u| u.generation()), Ok(0));
   assert!(s.stopped().is_none());
   s.step(5);
@@ -1126,7 +1134,15 @@ fn a_session_that_stopped_says_so() {
   assert_eq!(s.try_read(|u| u.generation()), Err(ghl::live::Stopped(why.clone())));
   assert!(s.try_with(|u| u.generation()).is_err());
   assert!(s.try_settle().is_err());
-  assert_eq!(s.status().stopped, Some(why));
+  // (the status is set after the answer to `stopped`, and the front end is told after that: once more
+  // than there were frames)
+  while heard.load(std::sync::atomic::Ordering::SeqCst) != s.frame().seq - before + 1 {
+    assert!(t.elapsed() < Duration::from_secs(20), "the front end was not told");
+    std::thread::sleep(Duration::from_millis(2));
+  }
+  // nothing goes on in a session that stopped with steps to run
+  let st = s.status();
+  assert_eq!((st.stopped, st.running, st.pending_steps, st.background.len()), (Some(why), false, 0, 0));
   let _ = s.frame();
   assert!(s.frame_after(u64::MAX - 1, Duration::from_millis(10)).is_none());
   drop(s);

@@ -12,11 +12,12 @@
 //!     cargo run --release -p ghl --example playbench -- <pattern|soup:SIDE[:RULE]> [--rule NAME|FILE]
 //!         [--config cpu|gpu] [--screen WxH] [--level L] [--device-frames] [--interval-ms MS]
 //!         [--seconds S] [--until GEN] [--zoom L:S,L:S,...] [--every S] [--memory MB] [--blocks-on-device]
-//!         [--still-ms MS] [--tsv FILE]
+//!         [--still-ms MS] [--aside-ms MS] [--tsv FILE]
 //!
 //! `--still-ms MS`: the least a step of the recursion that is not known to pay may stand a shown
 //! generation still, and the least an excursion may lose (`tuning.trials.still`, 20 ms unless
-//! given; `scheduling.md`, section 5).
+//! given; `scheduling.md`, section 5). `--aside-ms MS`: how long the recursion as king may be in one
+//! step before the GPU stands in for it (`tuning.trials.aside`, 250 ms unless given; 0: never).
 //! `--blocks-on-device`: zoomed-out frames reduced on the device where the GPU holds the state
 //! (`SessionConfig::blocks_on_device`), with `--device-frames`. `--memory MB`: the host's memo limit.
 //!
@@ -110,6 +111,7 @@ fn main() {
   // (the host's memo limit, as the UI's --memory gives it; --limit-mb as well)
   let limit_mb: Option<u64> = take("--memory").or_else(|| take("--limit-mb")).map(|s| s.parse().expect("--memory MB"));
   let still_ms: Option<f64> = take("--still-ms").map(|s| s.parse().expect("--still-ms MS"));
+  let aside_ms: Option<f64> = take("--aside-ms").map(|s| s.parse().expect("--aside-ms MS"));
   let tsv = take("--tsv");
   let arg = args.first().cloned().expect("a pattern, or soup:SIDE[:RULE]");
 
@@ -128,6 +130,9 @@ fn main() {
   let mut config = Config { host_memory_limit: limit_mb.map_or(Config::default().host_memory_limit, |m| m << 20), ..Config::default() };
   if let Some(ms) = still_ms {
     config.tuning.trials.still = Duration::from_secs_f64(ms / 1e3);
+  }
+  if let Some(ms) = aside_ms {
+    config.tuning.trials.aside = if ms > 0.0 { Duration::from_secs_f64(ms / 1e3) } else { Duration::MAX };
   }
   let mut u = Universe::new(rule.clone(), config).unwrap();
   u.load(&pattern, (0, 0)).unwrap();

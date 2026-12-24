@@ -223,7 +223,9 @@ impl Kernels {
     if let Some(dir) = self.path.parent() {
       std::fs::create_dir_all(dir)?;
     }
-    let tmp = self.path.with_extension(format!("tmp{}", std::process::id()));
+    // (of this save alone: two contexts of a process may save at once)
+    static SAVES: AtomicU64 = AtomicU64::new(0);
+    let tmp = self.path.with_extension(format!("tmp{}-{}", std::process::id(), SAVES.fetch_add(1, Ordering::Relaxed)));
     std::fs::write(&tmp, &data)?;
     std::fs::rename(&tmp, &self.path).inspect_err(|_| {
       let _ = std::fs::remove_file(&tmp);

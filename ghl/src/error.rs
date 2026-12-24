@@ -30,6 +30,16 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl Error {
+  /// What went wrong, without the kind that [`Error`]'s `Display` puts in front: for a caller that
+  /// says the kind itself.
+  pub fn message(&self) -> &str {
+    match self {
+      Error::Rule(m) | Error::Io(m) | Error::Pattern(m) | Error::Gpu(m) | Error::Config(m) => m,
+    }
+  }
+}
+
 /// The message that marks a GPU memo table that filled up.
 const TABLE_FULL: &str = "a memo table is full";
 

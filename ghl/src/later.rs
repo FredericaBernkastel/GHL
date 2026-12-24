@@ -21,6 +21,13 @@ type Make<T> = Box<dyn FnOnce(Vec<u8>) -> T + Send>;
 /// [`Universe::word_later`], [`Universe::lut_footprint_later`]). Polling it never waits; it may be
 /// sent to another thread and taken there.
 ///
+/// Taking it is work for the thread that does it: the cells are unpacked there, and what is made of
+/// them is made there (some 10 ms for four million cells; done four times a second on a session's
+/// thread that cost a run on the GPU 4 % of its generations, 2026-12-23). A front end that reads
+/// often takes it on a thread of its own, once [`Later::is_ready`] says that the cells came
+/// ([`Later::wait`] before that, on a thread that sent nothing to the GPU's queue itself, waits for
+/// everything that is on it).
+///
 /// [`Universe::read_later`]: crate::Universe::read_later
 /// [`Universe::word_later`]: crate::Universe::word_later
 /// [`Universe::lut_footprint_later`]: crate::Universe::lut_footprint_later

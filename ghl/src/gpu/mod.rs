@@ -130,9 +130,10 @@ pub enum GpuView {
 }
 
 /// The words of the least dense grid for live cells that span `(bw, bh)` cells: groups of 32
-/// cells with 64 cells of room on either side, a row of room above and below.
+/// cells with 64 cells of room on either side, a row of room above and below (`u64::MAX` where they
+/// are more than that: a universe that leapt may be 2^62 cells wide).
 pub(crate) fn dense_words(bw: u64, bh: u64, planes: u64) -> u64 {
-  ((bw + 128).div_ceil(32) + 2) * (bh + 130) * planes
+  (bw.saturating_add(128).div_ceil(32) + 2).saturating_mul(bh.saturating_add(130)).saturating_mul(planes)
 }
 
 /// Free cells to leave around a universe of `bw × bh` cells in a dense grid: room for the rest of a
@@ -599,6 +600,13 @@ impl GpuCore {
   /// not a trial is submitted before the record of the epoch before it is read
   /// ([`DenseGrid::step_ahead`]). The time it reports is the wait for that record, about what the
   /// epoch before took on the GPU: no variant's pace is measured by it.
+  ///
+  /// A session's strides, which run ahead, are powers of two and seldom two epochs long. So they use
+  /// no active tile whose dispatches do not make the stride up: the one of twelve generations leaves
+  /// four or eight of each to the plain kernel over the whole light cone, and never runs ahead. And
+  /// they leave the plain kernel by a trial that takes a whole stride. A run that a challenger's
+  /// longer epochs had left either as the best kept it to its end: 10,000 to 24,000 generations a
+  /// second of `32x32 movie.mc` in place of 107,000, in 4 runs of 51 (2026-12-23).
   #[allow(clippy::type_complexity)]
   fn dense_advance(&mut self, left: u64, gen0: u64, cancel: Option<&std::sync::atomic::AtomicBool>, ahead: bool) -> Result<Option<(u64, Option<(i64, i64, i64, i64)>, Option<(i64, i64, i64, i64)>, Duration)>> {
     let _for = crate::link::purpose(crate::link::Purpose::Steps);
@@ -606,7 +614,9 @@ impl GpuCore {
     let plain = nvar - 1;
     // (the variants the race allows: the plain kernel alone, or the active tile's alone)
     let (tile_on, plain_on) = self.kernels_on;
-    let allowed = |v: usize| if v == plain { plain_on } else { tile_on };
+    let per_dispatch: Vec<u64> = (0..nvar).map(|v| self.kernels.k_of(v)).collect();
+    let whole = |v: usize| !ahead || v == 0 || v == plain || left % per_dispatch[v] == 0;
+    let allowed = |v: usize| if v == plain { plain_on } else { tile_on && whole(v) };
     if !allowed(self.variant_best) {
       self.variant_best = if tile_on { 0 } else { plain };
       self.variant_per_gen = f64::INFINITY;
@@ -617,7 +627,8 @@ impl GpuCore {
       // the plain kernel first where it can win
       others.sort_by_key(|&v| v != plain);
     }
-    let trial = self.tuning.variant_trials && !others.is_empty() && self.dense_gens >= self.tuning.trial_min_generations && left >= 2 * self.dense_gens && self.since_trial >= self.trial_gap;
+    let room = left >= 2 * self.dense_gens || (ahead && self.variant_best == plain);
+    let trial = self.tuning.variant_trials && !others.is_empty() && self.dense_gens >= self.tuning.trial_min_generations && room && self.since_trial >= self.trial_gap;
     let variant = if trial { others[self.trials as usize % others.len()] } else { self.variant_best };
     let kk = self.kernels.k_of(variant);
     let mut gens = self.dense_gens.min(left).max(1);
@@ -813,7 +824,7 @@ impl GpuCore {
     let planes = self.rule.planes() as usize;
     let (bw, bh) = ((x1 - x0) as u64, (y1 - y0) as u64);
     let least = dense_words(bw, bh, planes as u64);
-    if least * 4 > self.ctx.max_binding().min(256 << 20) {
+    if least > self.ctx.max_binding().min(256 << 20) / 4 {
       return Ok(false);
     }
     // a few nanoseconds a word: the rows made, written and cleared around
@@ -885,7 +896,7 @@ impl GpuCore {
     }
     let planes = self.rule.planes() as usize;
     let (bw, bh) = ((x1 - x0) as u64, (y1 - y0) as u64);
-    let least = ((bw + 128).div_ceil(32) + 2) * (bh + 130) * planes as u64;
+    let least = dense_words(bw, bh, planes as u64);
     let shard_words = self.grid_shard_words.unwrap_or((self.ctx.max_binding() / 4) & !1023).max(least.div_ceil(4));
     if least > shard_words {
       // beyond one binding: the grid in shards, one kernel spanning them
@@ -2030,5 +2041,83 @@ impl Core {
     hub.publish(s);
     hub.serve(self);
     Ok(Some((gens, engine, cu, wall)))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// The words of a grid around any box the universe can hold: exact where they fit, and never few for a
+  /// box of a universe that leapt (they overflowed: 2^39 cells a side already).
+  #[test]
+  fn the_words_of_a_grid_do_not_wrap() {
+    assert_eq!(dense_words(1000, 700, 5), (1128u64.div_ceil(32) + 2) * 830 * 5);
+    for side in [1u64 << 34, 549_755_859_504, 1 << 48, 1 << 62, u64::MAX] {
+      assert!(dense_words(side, side, 1) > 1 << 60 && dense_words(side, side, 5) > 1 << 60, "{side}");
+      assert!(dense_words(side, 64, 1) >= side / 32, "{side} by 64");
+    }
+  }
+
+
+  /// A session's strides on the GPU leave a variant that a challenger's longer epochs had chosen and
+  /// they cannot use well: the active tile of twelve generations at once, and the plain kernel by a
+  /// trial once the content is not for it. The cells are the host's all along.
+  #[test]
+  fn short_strides_leave_a_variant_that_is_not_for_them() {
+    let Ok(ctx) = GpuContext::new() else {
+      eprintln!("no GPU, skipping");
+      return;
+    };
+    let rule = Rule::named("B3/S23").unwrap();
+    // gliders and blinkers far apart: few tiles are active
+    let mut g = Grid::new(1500, 1400);
+    for (i, (x, y)) in (0..5).flat_map(|j| (0..5).map(move |i| (150 + 290 * i, 120 + 280 * j))).enumerate() {
+      let cells: &[(usize, usize)] = if i % 2 == 0 { &[(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)] } else { &[(0, 1), (1, 1), (2, 1)] };
+      for (dx, dy) in cells {
+        g.cells[(y + dy) * g.w + x + dx] = 1;
+      }
+    }
+    let config = Config::default();
+    let mut gpu = GpuCore::new(ctx, &rule, &config).unwrap();
+    gpu.set_base_tile(4);
+    let plain = gpu.kernels.variants() - 1;
+    let twelve = (0..plain).find(|&v| gpu.kernels.k_of(v) == 12).expect("the variant of twelve generations");
+    for (first, name, within) in [(twelve, "twelve generations", 1), (plain, "the plain kernel", 40)] {
+      let mut host = Engine::new(&rule, 4, 6);
+      let (id, level) = host.from_grid(&g);
+      let root = Root { id, level, x: 0, y: 0 };
+      assert!(gpu.prepare_dense(&host, root, 1 << 14, None).unwrap());
+      (gpu.variant_best, gpu.variant_per_gen, gpu.since_trial, gpu.trial_gap) = (first, 1e-9, 0, gpu.tuning.trial_gap.0);
+      let mut strides = 0;
+      while gpu.variant_best != 0 {
+        assert!(strides < within, "{name} after {strides} strides");
+        let mut left = 64;
+        while left > 0 {
+          let at = strides * 64 + 64 - left;
+          left -= gpu.dense_advance(left, at, None, true).unwrap().expect("an epoch without a cancel").0;
+        }
+        strides += 1;
+      }
+      // and they run ahead from there
+      for _ in 0..4 {
+        assert_eq!(gpu.dense_advance(64, strides * 64, None, true).unwrap().unwrap().0, 64);
+        strides += 1;
+      }
+      assert!(matches!(&gpu.state, State::Dense(d) if d.has_ahead()), "{name}: the strides after it run ahead");
+      let mut got = Engine::new(&rule, 4, 6);
+      let r = gpu.download(&mut got, 6).unwrap();
+      let mut s = (id, level, 0i64, 0i64);
+      for _ in 0..strides {
+        s = host.step_root_fast(s.0, s.1, s.2, s.3, 6).expect("no budget is set");
+      }
+      let cells = |e: &Engine, id: u32, l: usize, x: i64, y: i64| {
+        let mut v = Vec::new();
+        e.for_each_cell(id, l, x, y, &mut |x, y, s| v.push((y, x, s)));
+        v.sort_unstable();
+        v
+      };
+      assert_eq!(cells(&got, r.id, r.level, r.x, r.y), cells(&host, s.0, s.1, s.2, s.3), "{name}: the cells after {strides} strides");
+    }
   }
 }

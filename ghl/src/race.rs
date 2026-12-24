@@ -304,7 +304,7 @@ fn grown(e: &mut Engine, mut r: Root, min: usize) -> Root {
 
 /// A thread of the pool the engines run on while they are out ([`Pool`]).
 struct Worker {
-  tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
+  tx: std::sync::mpsc::Sender<(crate::prio::Level, Box<dyn FnOnce() + Send>)>,
   thread: std::thread::Thread,
   handle: Option<JoinHandle<()>>,
 }
@@ -323,6 +323,33 @@ impl Worker {
     #[cfg(not(windows))]
     let _ = level;
   }
+
+  /// The priority it has.
+  #[cfg(all(test, windows))]
+  fn level(&self) -> crate::prio::Level {
+    use std::os::windows::io::AsRawHandle;
+    crate::prio::of_handle(self.handle.as_ref().expect("a thread of the pool").as_raw_handle() as isize)
+  }
+}
+
+/// The priority of the recursion's flight, as king and as challenger: normal, below the threads of the
+/// session and of the frames, which are raised. Below normal it got no core beside a program that keeps
+/// them all busy: as king it stood the universe still (a step of 0.3 s took 41 s beside a compiler), as
+/// challenger it never leapt. One priority for both: the threads a step spawns take the one it began
+/// with, and a step goes on where the recursion becomes king or challenger in the middle of it.
+const FLIGHT_LEVEL: crate::prio::Level = crate::prio::NORMAL;
+
+/// The priority of a linear challenger. Plain cells run at normal, as the recursion does as king: below
+/// it they got no core beside a load, and lost every trial for not having taken the state in time. The
+/// GPU's thread computes next to nothing, and is in calls of wgpu most of the time, whose locks the frames' thread
+/// needs as well: put off inside one of them on a busy machine, it stood the window still for the five
+/// seconds after which Windows lifts a starved thread. It runs above normal, to be out of them.
+fn lane_level(x: EngineKind) -> crate::prio::Level {
+  if x == EngineKind::GpuSharedTile {
+    crate::prio::ABOVE_NORMAL
+  } else {
+    crate::prio::NORMAL
+  }
 }
 
 /// Threads kept from trial to trial: a thread that starts costs what every library the process
@@ -338,13 +365,13 @@ impl Pool {
     if let Some(w) = self.idle.pop() {
       return w;
     }
-    let (tx, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+    let (tx, rx) = std::sync::mpsc::channel::<(crate::prio::Level, Box<dyn FnOnce() + Send>)>();
     let handle = std::thread::Builder::new()
       .name("ghl-race".into())
       .spawn(move || {
-        while let Ok(job) = rx.recv() {
-          // (each job at the challengers' priority: one the universe waited for was raised)
-          crate::prio::set_current(crate::prio::BELOW_NORMAL);
+        while let Ok((level, job)) = rx.recv() {
+          // (each job at its own priority: a thread the universe waited for was raised)
+          crate::prio::set_current(level);
           job();
         }
       })
@@ -404,8 +431,10 @@ struct Shared {
   /// the universe's interrupt, and whether this challenger raised it
   interrupt: Arc<AtomicBool>,
   raised: AtomicBool,
-  /// how much faster the challenger has to be (the bits of an `f64`)
+  /// how much longer than the challenger the king has to have run for the challenger to have won
+  /// ([`crate::tuning::Trials::lead`]): the share (the bits of an `f64`), and the least, ns
   margin: AtomicU64,
+  least: AtomicU64,
   // -- the recursion's flight --
   /// after this time ([`ns`]) it parks at its next landing, if it landed since `shown`
   due: AtomicU64,
@@ -419,6 +448,8 @@ struct Shared {
   limit: AtomicU64,
   /// the serial of a step that is over its limit ([`Core::flight_watch`])
   over: AtomicU64,
+  /// the step in progress is left for a copy of the state it began at, and taken again after it
+  aside: AtomicBool,
   /// a linear challenger did not take the copy for its size
   refused: AtomicBool,
   /// a challenger on the device stands where its grid ends: it goes no further by itself, and
@@ -509,6 +540,13 @@ fn flight_copy(h: &mut Hold, sh: &Shared, ask: &CopyAsk) -> std::result::Result<
 }
 
 impl Shared {
+  /// The flight's step is over, however it ended: what cancelled it for a copy is taken down.
+  fn aside_over(&self) {
+    if self.aside.swap(false, SeqCst) && !self.hold.load(SeqCst) && !self.stop.load(SeqCst) {
+      self.cancel.store(false, SeqCst);
+    }
+  }
+
   fn new(interrupt: Arc<AtomicBool>) -> Arc<Shared> {
     Arc::new(Shared {
       at: AtomicU64::new(0),
@@ -530,7 +568,8 @@ impl Shared {
       interrupt,
       raised: AtomicBool::new(false),
       gain: AtomicU64::new(0),
-      margin: AtomicU64::new(1.125f64.to_bits()),
+      margin: AtomicU64::new(0.125f64.to_bits()),
+      least: AtomicU64::new(0),
       due: AtomicU64::new(u64::MAX),
       landings: AtomicU64::new(0),
       shown: AtomicU64::new(0),
@@ -539,6 +578,7 @@ impl Shared {
       began: AtomicU64::new(0),
       limit: AtomicU64::new(u64::MAX),
       over: AtomicU64::new(0),
+      aside: AtomicBool::new(false),
       refused: AtomicBool::new(false),
       spent: AtomicBool::new(false),
       copy: AtomicBool::new(false),
@@ -563,17 +603,39 @@ impl Shared {
 
   /// A challenger that stands at the end of the king's stride, or past it, while the king is
   /// still running it: once the king has run longer since the copy than the challenger by the
-  /// margin, the challenger has won [3], and ends the stride.
+  /// lead a win takes, the challenger has won [3], and ends the stride.
   fn finish_first(&self, at: u64) {
     if !self.striding.load(SeqCst) || at < self.end.load(SeqCst) || self.raised.load(SeqCst) {
       return;
     }
     let king = self.king_busy.load(SeqCst) + ns().saturating_sub(self.stride_since.load(SeqCst));
-    if king as f64 >= f64::from_bits(self.margin.load(SeqCst)) * self.busy.load(SeqCst) as f64 && self.striding.load(SeqCst) {
+    let busy = self.busy.load(SeqCst);
+    let lead = (f64::from_bits(self.margin.load(SeqCst)) * busy as f64).max(self.least.load(SeqCst) as f64);
+    if king as f64 >= busy as f64 + lead && self.striding.load(SeqCst) {
       self.raised.store(true, SeqCst);
       self.interrupt.store(true, SeqCst);
     }
   }
+}
+
+/// Whether the challenger `x`, which made `ran` generations in `busy` ns, is far enough ahead of a king of
+/// `rate` generations a ns to have won [3]: it made what the king makes in that time and the lead's
+/// ([`crate::tuning::Trials::lead`]).
+fn ahead(x: EngineKind, ran: u64, busy: u64, rate: f64, over: bool, t: &crate::tuning::Trials) -> bool {
+  ran > 0 && ran as f64 >= rate * (busy as f64 + t.lead(x, busy as f64, over))
+}
+
+/// Whether a recursion that made `ran` generations in `busy` ns and is `took` into a step of `2^k` would be
+/// far enough ahead of an engine of `rate` generations a ns, to have the state, if the step landed now [3].
+fn would_win(ran: u64, busy: u64, step: (u32, Duration), rate: f64, t: &crate::tuning::Trials) -> bool {
+  ahead(EngineKind::Host, ran.saturating_add(1 << step.0), busy + step.1.as_nanos() as u64, rate, true, t)
+}
+
+/// Whether a king has lost what it won by [3]: the engine it won over, of `rate` generations a ns, would
+/// by now stand further than the king does, which stands `ahead` generations past where that engine
+/// stood when it lost and has run for `busy` ns since.
+fn behind(ahead: u64, busy: u64, rate: f64) -> bool {
+  ahead as f64 + 1.0 <= rate * busy as f64
 }
 
 /// A linear engine, out of the universe while it is a challenger.
@@ -726,8 +788,8 @@ fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source
         Ok(true) => Ok(()),
         Ok(false) => Err("a grid larger than a run of strides keeps on the GPU".into()),
         Err(err) => {
-          *sh.error.lock().unwrap() = Some(err.to_string());
-          Err(err.to_string())
+          *sh.error.lock().unwrap() = Some(err.message().to_string());
+          Err(err.message().to_string())
         }
       }
     }
@@ -832,8 +894,8 @@ fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source
           ran
         }
         Err(err) => {
-          *sh.error.lock().unwrap() = Some(err.to_string());
-          fail(&sh, err.to_string());
+          *sh.error.lock().unwrap() = Some(err.message().to_string());
+          fail(&sh, err.message().to_string());
           0
         }
       },
@@ -1094,6 +1156,11 @@ impl Climb {
     // (a challenger's steps are limited by its trial alone)
     if climb_doubles() || !self.watched {
       return None;
+    }
+    if self.pace == 0.0 && self.given_up > 0 {
+      // (the first step at a length the climb came down to: it is not known to pay, and one took
+      // 14 s, `32x32 movie.mc`, 2026-12-24)
+      return Some(Duration::try_from_secs_f64(self.stand(t)).unwrap_or(Duration::MAX).max(t.deadline.0));
     }
     let e = self.expect()?.as_secs_f64() * t.deadline.1;
     Some(Duration::try_from_secs_f64(e).unwrap_or(Duration::MAX).max(t.deadline.0))
@@ -1358,6 +1425,11 @@ enum StepEnd {
 
 /// The flight's thread: while its engine is in the slot and nobody wants it, steps after the
 /// target [5], the memo reclaimed when a step does not fit [6].
+///
+/// Without an engine, or with one that failed, it sleeps until it is woken: whoever gives it one,
+/// takes it, or ends the thread sets what the loop reads first and wakes it after
+/// ([`Core::launch`], [`Core::land`], [`Race`]'s end), so that no wake is lost. (It looked twenty times a
+/// second, in a paused window too.)
 fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
   let idle = Duration::from_millis(50);
   loop {
@@ -1367,14 +1439,14 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
     if sh.hold.load(SeqCst) {
       sh.parked.store(true, SeqCst);
       sh.wake();
-      std::thread::park_timeout(idle);
+      std::thread::park();
       continue;
     }
     let mut guard = slot.lock().unwrap();
     let Some(h) = guard.as_mut() else {
       drop(guard);
       sh.parked.store(true, SeqCst);
-      std::thread::park_timeout(idle);
+      std::thread::park();
       continue;
     };
     if sh.hold.load(SeqCst) || sh.stop.load(SeqCst) {
@@ -1419,7 +1491,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
       drop(guard);
       sh.parked.store(true, SeqCst);
       sh.wake();
-      std::thread::park_timeout(idle);
+      std::thread::park();
       continue;
     }
     // a reclaim that came along is carried on first
@@ -1473,14 +1545,16 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
     let most = log2_floor(left).min(cpu::hl::MAX_STEP_LOG2 as u32);
     h.climb.watch(sh.king.load(SeqCst));
     let mut k = h.climb.next(most, now, &t);
-    // (a step after a reclaim, or one taken again, may take what it takes: the memo holds less
-    // than the pace was learned with)
-    let again = std::mem::take(&mut h.retake) || h.climb.retaking();
+    // (a step after a reclaim may take what it takes: the memo holds less than the pace was learned
+    // with. One that was left for the universe finds what it memoized, and has its deadline: without
+    // one a king called home for a frame stood on its next step for twelve seconds)
+    let reclaimed = std::mem::take(&mut h.retake);
+    let again = reclaimed || h.climb.retaking();
     // (a step that is recorded says nothing of the pace either, and takes longer: on one thread, up
     // to as many times as there are threads)
     let recording = h.e.recording();
     h.e.begins_at(at);
-    let limit = if again { None } else { h.climb.limit(&t).map(|d| if recording { d.saturating_mul(4) } else { d }) };
+    let limit = if reclaimed { None } else { h.climb.limit(&t).map(|d| if recording { d.saturating_mul(4) } else { d }) };
     let serial = sh.serial.fetch_add(1, SeqCst) + 1;
     sh.step_k.store(k, SeqCst);
     sh.limit.store(limit.map_or(u64::MAX, |d| d.as_nanos().min(u64::MAX as u128 / 2) as u64), SeqCst);
@@ -1515,7 +1589,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
         h.root = Root { id, level, x, y };
         break StepEnd::Landed;
       }
-      let cancelled = |sh: &Shared| sh.stop.load(SeqCst) || sh.hold.load(SeqCst) || sh.over.load(SeqCst) == serial;
+      let cancelled = |sh: &Shared| sh.stop.load(SeqCst) || sh.hold.load(SeqCst) || sh.over.load(SeqCst) == serial || sh.aside.load(SeqCst);
       if on_threads && !cancelled(&sh) && !h.e.memory_short() {
         // the rest of the step on threads; what the one thread memoized stays
         let mut stepped = false;
@@ -1543,7 +1617,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
       if sh.over.load(SeqCst) == serial {
         break StepEnd::Over;
       }
-      if sh.hold.load(SeqCst) {
+      if sh.hold.load(SeqCst) || sh.aside.load(SeqCst) {
         break StepEnd::Left;
       }
       if h.e.memory_short() || h.e.nodes_created() >= full || on_threads {
@@ -1594,6 +1668,7 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
     sh.bytes.store(h.e.memory_bytes(), SeqCst);
     sh.nodes.store(h.e.total_nodes() as u64, SeqCst);
     sh.tiles.store(h.e.num_tiles() as u64, SeqCst);
+    sh.aside_over();
     match end {
       StepEnd::Landed => {
         let at = at + (1u64 << k);
@@ -1649,7 +1724,8 @@ fn flight_main(slot: Arc<Mutex<Option<Box<Hold>>>>, sh: Arc<Shared>) {
         }
       }
       StepEnd::Left => {
-        h.retake = true;
+        // (after a reclaim within it, its next attempt is still one after a reclaim)
+        h.retake = reclaimed || tries > 0;
         h.climb.left(took);
       }
     }
@@ -1703,6 +1779,27 @@ struct Trial {
   /// at the last judgement: the generations the king and the challenger had made from the copy,
   /// and the nanoseconds each ran for them
   standing: Option<[(u64, u64); 2]>,
+  /// the challenger is to stand in for a king in a long step ([`Core::stand_in`])
+  stands: bool,
+}
+
+/// The trial the king won, while the old king rests for it [3] ([`Core::won_watch`]).
+struct Won {
+  king: EngineKind,
+  /// the old king, and its generations a nanosecond in that trial
+  over: EngineKind,
+  rate: f64,
+  /// the generation the king took over at, the one the old king stood at then, and when
+  from: u64,
+  stood: u64,
+  since: Instant,
+  /// the nanoseconds it ran since on the universe's thread, and those its flight had run by then
+  ran: u64,
+  flown: u64,
+  /// the length of the trial it won
+  len: Duration,
+  /// it lost what it won by, and the old king's rest ended with that
+  behind: bool,
 }
 
 /// The race of a universe: its schedule [2] and the engines that are out.
@@ -1719,6 +1816,11 @@ pub(crate) struct Race {
   /// rest that pays for the king's time on a copy
   unheld: [u32; 3],
   paid: [Option<Instant>; 3],
+  won: Option<Won>,
+  /// the last time the GPU was to stand in for the recursion came to nothing (it then rests as after
+  /// a trial it lost), and what the last copy of a king in flight took
+  stood_down: bool,
+  copied_in: Duration,
   /// the recursion's step rule as king
   pub(super) climb: Option<Climb>,
   /// what stands in for the recursion's engine while it is out
@@ -1765,6 +1867,9 @@ impl Default for Race {
       len: [None; 3],
       unheld: [0; 3],
       paid: [None; 3],
+      won: None,
+      stood_down: false,
+      copied_in: Duration::ZERO,
       climb: None,
       spare: None,
       pool: Pool::default(),
@@ -1927,7 +2032,7 @@ impl Core {
       let slot: Arc<Mutex<Option<Box<Hold>>>> = Arc::new(Mutex::new(None));
       let (slot2, sh2) = (slot.clone(), sh.clone());
       // (the flight adds its parts to the universe's account: `trace::carried`)
-      worker.tx.send(crate::trace::carried(Box::new(move || flight_main(slot2, sh2)))).expect("a thread of the pool");
+      worker.tx.send((FLIGHT_LEVEL, crate::trace::carried(Box::new(move || flight_main(slot2, sh2))))).expect("a thread of the pool");
       self.race.flight = Some(Flight { sh, slot, worker, out: false, king, seen: (0, 0) });
     }
     let floor_lut = self.config.tuning.lookups.floor_lut;
@@ -1964,6 +2069,7 @@ impl Core {
     sh.failed.store(false, SeqCst);
     sh.parked.store(false, SeqCst);
     sh.over.store(0, SeqCst);
+    sh.aside.store(false, SeqCst);
     // (a trial that waits for the king's copy gets it at the flight's next landing; a copy that
     // was made and is not taken yet stays: the flight came home in between, and making it again
     // cost a king that comes home every frame the copy's time over and over)
@@ -1977,7 +2083,8 @@ impl Core {
     sh.raised.store(false, SeqCst);
     sh.striding.store(false, SeqCst);
     sh.gain.store(0, SeqCst);
-    sh.margin.store((1.0 + t.margin).to_bits(), SeqCst);
+    sh.margin.store(t.margin.to_bits(), SeqCst);
+    sh.least.store(t.lead(EngineKind::Host, 0.0, false) as u64, SeqCst);
     sh.due.store(u64::MAX, SeqCst);
     sh.shown.store(sh.landings.load(SeqCst), SeqCst);
     if !king {
@@ -2014,7 +2121,7 @@ impl Core {
         f.worker.priority(crate::prio::current());
         sh.cancel.store(true, SeqCst);
         let h = f.slot.lock().unwrap().take().expect("the flight's engine");
-        f.worker.priority(crate::prio::BELOW_NORMAL);
+        f.worker.priority(FLIGHT_LEVEL);
         break h;
       }
       std::thread::park_timeout(Duration::from_micros(200));
@@ -2072,6 +2179,55 @@ impl Core {
     if self.flying() {
       let patience = self.race.pause.clamp(Duration::from_millis(1), Duration::from_millis(16));
       self.land(patience, None);
+    }
+  }
+
+  /// The step a recursion in flight is in, if it is in one, is set aside for the copy that was asked
+  /// for, and taken again after it from what it memoized.
+  fn flight_aside(&self) {
+    let Some(f) = self.race.flight.as_ref().filter(|f| f.out) else { return };
+    if f.sh.began.load(SeqCst) != 0 {
+      f.sh.aside.store(true, SeqCst);
+      f.sh.cancel.store(true, SeqCst);
+    }
+  }
+
+  /// The GPU can take the state of a king that stands ([`Core::stand_in`]).
+  fn can_stand_in(&self) -> bool {
+    #[cfg(feature = "gpu")]
+    {
+      let gpu = EngineKind::GpuSharedTile;
+      let there = self.gpu.is_some() || self.race.trial.as_ref().is_some_and(|t| t.x == gpu) || self.race.retiring.iter().any(|l| l.kind == gpu);
+      there && self.regime().is_none() && self.racers().gpu && self.config.tuning.trials.aside < Duration::MAX && (!self.race.stood_down || self.race.due[idx(gpu)].is_none_or(|t| Instant::now() >= t))
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+      false
+    }
+  }
+
+  /// A king in flight that has been in one step for a while ([`crate::tuning::Trials::aside`]) stands
+  /// the picture still, however right it is to be king. The GPU takes the state from where it last
+  /// landed and is king, and the recursion goes on with its step as the challenger: ahead again when it
+  /// lands, it has the state again. (On the thread of the universe, every millisecond of a flight.)
+  fn stand_in(&mut self) {
+    let t = self.config.tuning.trials;
+    let Some((_, took)) = self.flight_step() else { return };
+    // (a copy costs the king its time: an eighth of the step's at the most, by the last one's)
+    if took < t.aside.max(self.race.copied_in * 8) || self.race.trial.as_ref().is_some_and(|t| t.stands) {
+      return;
+    }
+    if self.race.trial.is_some() {
+      self.trial_lost("the king stands in a long step, and the GPU is given the state");
+    }
+    #[cfg(feature = "gpu")]
+    if self.gpu.is_some() && self.race.aim.saturating_sub(self.race.flight.as_ref().map_or(0, |f| f.sh.at.load(SeqCst))) >= 64 {
+      self.trial_start(EngineKind::GpuSharedTile, EngineKind::Host);
+      if let Some(t) = self.race.trial.as_mut() {
+        t.stands = true;
+        self.race.stood_down = true;
+        self.flight_aside();
+      }
     }
   }
 
@@ -2194,6 +2350,9 @@ impl Core {
     self.race.len = [None; 3];
     self.race.unheld = [0; 3];
     self.race.paid = [None; 3];
+    self.race.won = None;
+    self.race.stood_down = false;
+    self.race.copied_in = Duration::ZERO;
     self.race.climb = None;
     self.race.pace_k = 0;
     self.race.pace_gen = 0.0;
@@ -2256,7 +2415,7 @@ impl Core {
     drop(b);
     let keep = self.race.buffers.clone();
     let w = self.race.pool.take();
-    let _ = w.tx.send(Box::new(move || {
+    let _ = w.tx.send((crate::prio::BELOW_NORMAL, Box::new(move || {
       // (written, not allocated zeroed: an allocation's pages come with their first write)
       let mut r: Vec<u64> = Vec::with_capacity(rows);
       r.resize(rows, 0);
@@ -2270,7 +2429,7 @@ impl Core {
         b.cells = c;
       }
       b.preparing = false;
-    }));
+    })));
     self.race.pool.give_back(w);
   }
 
@@ -2407,6 +2566,11 @@ impl Core {
     CopyAsk { max_blocks: self.config.tuning.trials.max_blocks, takes }
   }
 
+  /// The nanoseconds the flight has run and its landings, for what is counted from here.
+  fn flight_so_far(&self) -> (u64, u64) {
+    self.race.flight.as_ref().map_or((0, 0), |f| (f.sh.busy.load(SeqCst), f.sh.landings.load(SeqCst)))
+  }
+
   /// Begin the trial of `x` against the king, which holds the state: the copy is made, or sent
   /// for.
   fn trial_start(&mut self, x: EngineKind, king: EngineKind) {
@@ -2416,7 +2580,8 @@ impl Core {
       return;
     }
     let t0 = Instant::now();
-    let trial = |copy: Copying, f: u64| Trial { x, king, f, began: t0, copy, lane: None, ran_from: None, king_busy: Duration::ZERO, king_busy0: 0, king_landings: 0, spent: Duration::ZERO, spawned: None, copy_took: Duration::ZERO, standing: None };
+    let (busy0, landings) = self.flight_so_far();
+    let trial = |copy: Copying, f: u64| Trial { x, king, f, began: t0, copy, lane: None, ran_from: None, king_busy: Duration::ZERO, king_busy0: busy0, king_landings: landings, spent: Duration::ZERO, spawned: None, copy_took: Duration::ZERO, standing: None, stands: false };
     if tracing() {
       crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {x:?} against {king:?} from generation {}", self.generation));
     }
@@ -2446,6 +2611,10 @@ impl Core {
           f.sh.copy.store(true, SeqCst);
           f.worker.thread.unpark();
           self.race.trial = Some(trial(Copying::Flight, self.generation));
+          if self.race.won.as_ref().is_some_and(|w| w.behind && w.over == x) {
+            // (a king that lost what it won by is not waited for)
+            self.flight_aside();
+          }
         } else {
           // at home, a state small enough to be copied between two strides
           let (planes, max) = (self.rule.planes() as usize, self.config.tuning.trials.max_blocks);
@@ -2529,11 +2698,12 @@ impl Core {
     let sh = Shared::new(self.interrupt.clone());
     sh.target.store(aim, SeqCst);
     sh.at.store(f, SeqCst);
-    sh.margin.store((1.0 + tt.margin).to_bits(), SeqCst);
+    sh.margin.store(tt.margin.to_bits(), SeqCst);
+    sh.least.store(tt.lead(x, 0.0, false) as u64, SeqCst);
     let slot = Arc::new(Mutex::new(Some(eng)));
     let worker = self.race.pool.take();
     let (slot2, sh2) = (slot.clone(), sh.clone());
-    worker.tx.send(crate::trace::carried(Box::new(move || linear_main(slot2, p, f, src, sh2)))).expect("a thread of the pool");
+    worker.tx.send((lane_level(x), crate::trace::carried(Box::new(move || linear_main(slot2, p, f, src, sh2))))).expect("a thread of the pool");
     if let Some(t) = self.race.trial.as_mut() {
       t.lane = Some(Lane { kind: x, sh, slot, worker });
     }
@@ -2560,6 +2730,7 @@ impl Core {
           t.king_busy = Duration::ZERO;
           t.king_landings = f.sh.landings.load(SeqCst);
           t.copy_took = c.took;
+          self.race.copied_in = c.took;
           match c.rows {
             Ok(rows) => self.trial_spawn(Frozen::Rows(rows)),
             Err(why) => {
@@ -2579,11 +2750,13 @@ impl Core {
           let until = t0 + RACE_SLICE * 2;
           self.copy_unasked();
           let rows = tree_rows(&mut self.host, root, planes, max, &mut || Instant::now() >= until);
+          let so_far = self.flight_so_far();
           let Some(t) = self.race.trial.as_mut() else { return };
           match rows {
             Some(rows) => {
               t.f = g0;
               t.king_busy = Duration::ZERO;
+              (t.king_busy0, t.king_landings) = so_far;
               self.trial_spawn(Frozen::Rows(rows));
             }
             None => {
@@ -2742,11 +2915,43 @@ impl Core {
     };
     let (ran_x, ran_k) = (a_x.saturating_sub(f), a_k.saturating_sub(f));
     let rate_x = ran_x as f64 / b_x as f64;
-    // (a king that has not landed since the copy is credited the pace of its last step)
-    let rate_k = if ran_k > 0 { ran_k as f64 / b_k as f64 } else { credit };
     t.standing = Some([(ran_k, b_k), (ran_x, b_x)]);
-    t.spent += t0.elapsed();
-    if (landed || over) && a_x >= a_k && ran_x > 0 && rate_x >= (1.0 + tt.margin) * rate_k {
+    // (a king that has not landed since the copy is credited the pace of its last step, or, having
+    // lost what it won by to this challenger, the pace since it won)
+    let (mut rate_k, mut landed) = (if ran_k > 0 { ran_k as f64 / b_k as f64 } else { credit }, landed);
+    if ran_k == 0 {
+      if let Some(w) = self.race.won.as_ref().filter(|w| w.behind && w.over == x && w.king == king) {
+        let (made, busy) = self.since_won(w);
+        rate_k = made as f64 / busy.max(1) as f64;
+      }
+    }
+    // in the middle of a step it is no faster than if the step landed now: by that it is judged
+    // there as well
+    if let Some((k, took)) = self.flight_step().filter(|_| self.flying()) {
+      rate_k = rate_k.min((ran_k as f64 + (k as f64).exp2()) / (b_k as f64 + took.as_nanos() as f64));
+      landed = true;
+    }
+    // a recursion in the middle of a step that would win if it landed now goes on, whatever its trial's
+    // length, for four times the longest: the step is what the trial is for
+    let step = self.flight_step().filter(|_| x == EngineKind::Host && !spent && elapsed < tt.longest * 4);
+    let over = over && !step.is_some_and(|step| would_win(ran_x, b_x, step, rate_k, &tt));
+    let mut stands = false;
+    if let Some(t) = self.race.trial.as_mut() {
+      t.spent += t0.elapsed();
+      stands = t.stands && ran_k == 0;
+      if t.stands && !stands {
+        // (the king landed after all: a trial as any other, and no failure to stand in)
+        t.stands = false;
+        self.race.stood_down = false;
+      }
+    }
+    if stands && ran_x > 0 {
+      if tracing() {
+        crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {x:?} stands in at {a_x} for {king:?}, in a step from {a_k}"));
+      }
+      return self.trial_won(rep);
+    }
+    if (landed || over) && a_x >= a_k && ahead(x, ran_x, b_x, rate_k, over, &tt) {
       if tracing() {
         crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {x:?} stands at {a_x} with {king:?} at {a_k}: {:.3e} generations a second against {:.3e}", rate_x * 1e9, rate_k * 1e9));
       }
@@ -2797,7 +3002,52 @@ impl Core {
         }
       }
     }
+    if self.race.won.as_ref().is_some_and(|w| w.over == t.x) {
+      self.race.won = None;
+    }
     self.trial_rests(t.x, took, ended, t.copy_took);
+  }
+
+  /// The generations the king made since it won and the nanoseconds it ran for them, the step it is
+  /// in among them (of which nothing has landed).
+  fn since_won(&self, w: &Won) -> (u64, u64) {
+    let (mut at, mut busy) = (self.generation, w.ran);
+    if let (EngineKind::Host, Some(f)) = (w.king, self.race.flight.as_ref()) {
+      if f.out {
+        at = f.sh.at.load(SeqCst);
+      }
+      busy += f.sh.busy.load(SeqCst).saturating_sub(w.flown);
+      busy += self.flight_step().map_or(0, |s| s.1.as_nanos() as u64);
+    }
+    (at.saturating_sub(w.from), busy)
+  }
+
+  /// The king since it won [3]: once the engine it won over would stand further by now, that engine's
+  /// rest is over, and it is asked at once. What the king won on was a moment's content.
+  fn won_watch(&mut self) {
+    let king = self.king();
+    let Some(w) = self.race.won.as_ref().filter(|w| !w.behind) else { return };
+    if w.king != king || self.race.due[idx(w.over)].is_none_or(|t| Instant::now() >= t) {
+      // (the state changed hands without a trial, or the old king is asked again as it is)
+      self.race.won = None;
+      return;
+    }
+    let (made, busy) = self.since_won(w);
+    if !behind((w.from + made).saturating_sub(w.stood), busy, w.rate) {
+      return;
+    }
+    if tracing() {
+      crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {king:?} made {made} generations in {:.3} ms since it won, behind the {:.3e} a second of {:?}, which is asked again", busy as f64 * 1e-6, w.rate * 1e9, w.over));
+    }
+    let (over, since) = (w.over, w.since);
+    if let Some(w) = self.race.won.as_mut() {
+      w.behind = true;
+    }
+    self.race.due[idx(over)] = Some(since);
+    // (a trial of the third engine would go on for its whole length against a king in a long step)
+    if self.race.trial.as_ref().is_some_and(|t| t.x != over) {
+      self.trial_lost("the king lost what it won by, and the engine before it is asked");
+    }
   }
 
   /// The challenger became king where it stands: its engine comes home with the state (the
@@ -2808,9 +3058,14 @@ impl Core {
     let tt = self.config.tuning.trials;
     let took = t.ran_from.map_or(Duration::ZERO, |f| f.elapsed());
     let mut rec = trial_record(&t, t.x, format!("won: ahead, and faster by {} % or more", (tt.margin * 100.0).round()));
+    if t.stands {
+      rec.why = "won: the king was in a long step, and goes on with it beside the winner".into();
+    }
     let gen = self.generation;
     let at;
     let pace;
+    // (the time the winner ran from the copy, where the old king goes on after it)
+    let mut goes_on = None;
     match t.lane {
       Some(l) => {
         // its engine, with the state it stands at (its thread lets go of the slot between runs)
@@ -2818,7 +3073,8 @@ impl Core {
         l.worker.thread.unpark();
         let eng = l.slot.lock().unwrap().take();
         at = l.sh.at.load(SeqCst);
-        pace = l.sh.busy.load(SeqCst) as f64 * 1e-9 / at.saturating_sub(t.f).max(1) as f64;
+        let l_busy = l.sh.busy.load(SeqCst);
+        pace = l_busy as f64 * 1e-9 / at.saturating_sub(t.f).max(1) as f64;
         let failed = l.sh.failed.load(SeqCst);
         l.stop();
         let sh = l.sh.clone();
@@ -2843,14 +3099,13 @@ impl Core {
           }
         };
         self.race.retiring.push(l);
-        // what held the state holds nothing from here on
-        if self.host_out() {
-          // (a king in flight: its step in progress is given up)
-          if let Some(f) = self.race.flight.as_mut() {
-            f.king = false;
-          }
-          self.land(Duration::ZERO, None);
-        }
+        // what held the state holds nothing from here on. A recursion in flight goes on from the
+        // copy's generation as challenger where the step it is in would win if it landed now; else it
+        // comes home, and begins from where the new king stands (a soup it was ground down by has come
+        // to rest there: going on from the start, it leapt at 0.32 s and not at 0.09)
+        let [(ran_k, b_k), (ran_x, b_x)] = t.standing.unwrap_or_default();
+        let worth = self.flight_step().is_some_and(|step| would_win(ran_k, b_k, step, ran_x as f64 / b_x.max(1) as f64, &tt));
+        goes_on = self.flight_goes_on(t.king_busy0, worth).then(|| Duration::from_nanos(l_busy));
         match t.king {
           EngineKind::HostCells => {
             self.tiles_ahead = false;
@@ -2918,8 +3173,20 @@ impl Core {
     self.races.from_gpu += (t.king == EngineKind::GpuSharedTile) as u64;
     // the old king's next trial waits; the new king's schedule begins anew
     self.race.due[idx(t.king)] = Some(Instant::now() + took.max(tt.first) * tt.rest_of(t.king));
-    self.race.len[idx(t.king)] = None;
-    self.race.len[idx(t.x)] = None;
+    // (where the old king had won over this one and fallen behind it, that trial was lost after
+    // all: its next is twice as long as that one was)
+    let lost = self.race.won.take().filter(|w| w.behind && w.over == t.x && w.king == t.king);
+    // (the recursion's trials stay as long as they had become, whoever is king in between: it wins as
+    // soon as it is ahead whatever their length, and a leap is found in long ones)
+    let host = idx(EngineKind::Host);
+    let kept = self.race.len[host];
+    self.race.len[idx(t.king)] = lost.map(|w| (w.len * 2).min(tt.longest));
+    let len = self.race.len[idx(t.x)].take().unwrap_or(tt.first);
+    self.race.len[host] = self.race.len[host].max(kept);
+    if let Some([(ran, busy), _]) = t.standing.filter(|s| s[0].0 > 0) {
+      let flown = self.race.flight.as_ref().map_or(0, |f| f.sh.busy.load(SeqCst));
+      self.race.won = Some(Won { king: t.x, over: t.king, rate: ran as f64 / busy.max(1) as f64, from: at, stood: t.f + ran, since: Instant::now(), ran: 0, flown, len, behind: false });
+    }
     self.race.unheld[idx(t.x)] = 0;
     self.race.seen = [0.0; 32];
     self.race.took = [0.0; 32];
@@ -2934,8 +3201,46 @@ impl Core {
     if tracing() {
       crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {:?} is king in place of {:?} at generation {at}, {:.3} s after generation {} (handed over in {:.3} ms)", t.x, t.king, t.began.elapsed().as_secs_f64(), t.f, ts.elapsed().as_secs_f64() * 1e3));
     }
+    if t.x == EngineKind::GpuSharedTile {
+      self.race.stood_down = false;
+    }
+    if let Some(ran) = goes_on {
+      let now = Instant::now();
+      let landings = self.flight_so_far().1;
+      self.race.trial = Some(Trial { x: t.king, king: t.x, f: t.f, began: now, copy: Copying::Done, lane: None, ran_from: Some(now), king_busy: ran, king_busy0: 0, king_landings: landings, spent: Duration::ZERO, spawned: Some(now), copy_took: Duration::ZERO, standing: None, stands: false });
+      if tracing() {
+        crate::trace::line(crate::trace::TraceKind::Trial, format!("trial: {:?} goes on against {:?} from generation {}", t.king, t.x, t.f));
+      }
+    }
     self.races.longest_hold = self.races.longest_hold.max(ts.elapsed());
     crate::trace::part(crate::trace::Part::Conversion, ts.elapsed());
+    true
+  }
+
+  /// The recursion, king and in flight until now, goes on as the challenger of whoever took the state
+  /// from its copy, before which it had run for `busy0` ns: nothing of what it does is given up.
+  /// `false` where it is home (it holds nothing then), or comes home: not `worth` it, or it failed.
+  fn flight_goes_on(&mut self, busy0: u64, worth: bool) -> bool {
+    let Some(f) = self.race.flight.as_mut().filter(|f| f.out) else { return false };
+    f.king = false;
+    let sh = &f.sh;
+    if !worth || sh.failed.load(SeqCst) || sh.done.load(SeqCst) || self.interrupt.load(SeqCst) {
+      self.land(Duration::ZERO, None);
+      return false;
+    }
+    // (as a challenger is sent out, [`Core::launch`])
+    sh.king.store(false, SeqCst);
+    sh.raised.store(false, SeqCst);
+    sh.striding.store(false, SeqCst);
+    sh.changed.store(false, SeqCst);
+    sh.gain.store(0, SeqCst);
+    sh.due.store(u64::MAX, SeqCst);
+    sh.shown.store(sh.landings.load(SeqCst), SeqCst);
+    sh.limit.store(u64::MAX, SeqCst);
+    // (its time counts from the copy, as a challenger's does)
+    sh.busy.fetch_sub(busy0, SeqCst);
+    f.seen.0 = 0;
+    f.worker.thread.unpark();
     true
   }
 
@@ -2978,6 +3283,10 @@ impl Core {
       self.race.cap_until = Some((Instant::now(), wait));
     }
     let mut ours = self.trial_stride_over(rep.wall);
+    if let Some(w) = self.race.won.as_mut() {
+      w.ran += rep.wall.as_nanos() as u64;
+    }
+    self.won_watch();
     if self.regime().is_none() && self.race.trial.is_some() && self.trial_judge(&mut rep) {
       rep.interrupted = rep.generations < gens;
       ours = true;
@@ -3032,8 +3341,8 @@ impl Core {
         loop {
           let left = aim.saturating_sub(self.generation);
           let (r, ours) = if king == EngineKind::Host && left < 1 << MIN_STEP && self.regime().is_none() {
-            self.race_home();
-            (self.run_cpu(left, None, hub), false)
+            // (the recursion became king in this stride)
+            (self.short_run(left, hub), false)
           } else {
             self.king_stride(king, left, aim, hub)
           };
@@ -3057,6 +3366,22 @@ impl Core {
     #[cfg(feature = "gpu")]
     if let Some(g) = self.gpu.as_mut() {
       g.set_horizon(0);
+    }
+    self.striding = false;
+    rep
+  }
+
+  /// The few generations of a run that are none of the recursion's steps in flight, run by the
+  /// recursion as king, which it stays: plain cells that ran them held the state after it, and were
+  /// king without a trial. (A recursion that had won over the GPU lost its place to them 5 ms later
+  /// for 4 generations, and the run made 30,000 in two seconds; `32x32 movie.mc`, 2026-12-23.)
+  fn short_run(&mut self, gens: u64, hub: &Hub) -> StepReport {
+    self.striding = true;
+    self.race_home();
+    let rep = self.run_cpu(gens, Some(Regime::HostRecursion), hub);
+    if self.tiles_ahead {
+      // (a single generation of an alternating rule is plain cells' all the same)
+      self.sync_host();
     }
     self.striding = false;
     rep
@@ -3219,7 +3544,8 @@ impl Core {
             } else {
               below
             };
-            let r = self.stride(n, hub);
+            // (the last of a run are whose content they are; before a flight they are the king's)
+            let r = if left < 1 << MIN_STEP { self.stride(n, hub) } else { self.short_run(n, hub) };
             merge(&mut rep, &r);
             if r.interrupted || r.generations == 0 || self.interrupt.load(SeqCst) {
               rep.interrupted = r.interrupted;
@@ -3459,10 +3785,16 @@ impl Core {
         }
         return false;
       }
-      self.flight_watch();
+      // (a step's deadline is for a king nobody can stand in for)
+      if self.can_stand_in() {
+        self.stand_in();
+      } else {
+        self.flight_watch();
+      }
       if sh.changed.swap(false, SeqCst) {
         self.race_due_now();
       }
+      self.won_watch();
       if self.regime().is_none() && (self.race.trial.is_some() || !self.race.retiring.is_empty() || self.race.due.iter().any(|d| d.is_none_or(|t| now >= t))) {
         self.reap(false);
         if self.trial_turn(EngineKind::Host, rep) {
@@ -3526,6 +3858,307 @@ impl Core {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// Who wins a trial, by the standings of real ones on `32x32 movie.mc` (traces of 2026-12-23 and 24,
+  /// generations and generations a second of the challenger and of the king). The recursion: by its
+  /// leaps and by paces that held for seconds, and by none of the moments it won before and then lost
+  /// the run seconds over, whether the trial's time is over or not. The GPU, whose pace is steady: as
+  /// soon as it is ahead by more than chance.
+  #[test]
+  fn a_trial_is_not_won_on_a_moments_evidence() {
+    use EngineKind::{GpuSharedTile, Host};
+    let t = crate::tuning::Trials::default();
+    let won = |x: EngineKind, ran: u64, rate: f64, king: f64, over: bool| ahead(x, ran, (ran as f64 / rate * 1e9) as u64, king * 1e-9, over, &t);
+    for (ran, rate, king) in [
+      (3072, 2.904e5, 1.066e5),
+      (2048, 2.394e5, 1.983e5),
+      (3072, 1.840e5, 1.336e5),
+      (6144, 1.339e5, 1.186e5),
+      (768, 2.855e4, 1.927e4),
+      // (these had the lead of a linear engine)
+      (30_720, 3.254e5, 1.908e5),
+      (15_872, 3.486e5, 1.911e5),
+      (11_264, 4.063e5, 1.482e5),
+      (88_064, 2.707e5, 1.745e5),
+      (15_360, 3.607e5, 1.285e5),
+      (6_144, 6.522e5, 1.398e5),
+      (7_168, 8.635e5, 1.673e5),
+      (14_336, 2.125e5, 1.381e5),
+    ] {
+      for over in [false, true] {
+        assert!(!won(Host, ran, rate, king, over), "{ran} generations at {rate} a second against {king}, over: {over}");
+      }
+    }
+    for (ran, rate, king) in [
+      // against the GPU
+      (22_908_201_984, 4.493e9, 1.217e5),
+      (5_749_734_400, 8.231e8, 1.261e5),
+      (190_577_664, 2.482e7, 1.220e5),
+      (5_765_120, 9.252e5, 1.256e5),
+      (359_424, 1.536e5, 1.237e5),
+      // against plain cells
+      (6_144, 5.954e5, 4.164e3),
+      (1_024, 1.990e4, 1.494e3),
+      (1_472, 1.642e3, 1.122e3),
+      (512, 4.626e4, 6.634e2),
+    ] {
+      assert!(won(Host, ran, rate, king, false), "{ran} generations at {rate} a second against {king}");
+    }
+    // the GPU, against the recursion
+    for (ran, rate, king) in [(3_580, 1.207e5, 1.788e4), (5_112, 1.106e5, 4.506e4), (8_172, 1.202e5, 5.564e4), (22_488, 1.496e5, 5.515e4)] {
+      assert!(won(GpuSharedTile, ran, rate, king, false), "{ran} generations at {rate} a second against {king}");
+    }
+    // a quarter of a second at the margin wins, a little less does not; nor does nothing run
+    assert!(won(GpuSharedTile, 28_126, 1.125e5, 1e5, false) && !won(GpuSharedTile, 27_800, 1.112e5, 1e5, false));
+    assert!(!won(GpuSharedTile, 1_125, 1.13e5, 1e5, false) && won(GpuSharedTile, 1_125, 1.13e5, 1e5, true), "its time over: by the margin alone");
+    assert!(!ahead(GpuSharedTile, 0, 1, 0.0, true, &t) && ahead(GpuSharedTile, 1, 1, 0.0, false, &t));
+    // the recursion, twice as fast, after a quarter of a second; faster by the margin, after two
+    assert!(won(Host, 50_002, 2e5, 1e5, false) && !won(Host, 49_000, 2e5, 1e5, false));
+    assert!(won(Host, 226_000, 1.126e5, 1e5, true) && !won(Host, 200_000, 1.126e5, 1e5, true));
+  }
+
+  /// Which kings have lost what they won by: once the old king would have made the generations
+  /// between where it stood and where the new one stands, by the traces of the test before.
+  #[test]
+  fn a_king_that_falls_behind_the_old_one_is_found() {
+    let lost = |ahead: u64, ms: f64, king: f64| behind(ahead, (ms * 1e6) as u64, king * 1e-9);
+    // (won at 1,083,160 with the GPU at 1,074,248, then 2^14 generations in 213 ms; won 44,992 ahead,
+    // then none)
+    assert!(lost((1 << 14) + 8_912, 212.9, 1.911e5) && !lost((1 << 14) + 8_912, 100.0, 1.911e5));
+    assert!(!lost(44_992, 250.0, 1.745e5) && lost(44_992, 260.0, 1.745e5));
+    // a leap stands as long as its steps take it
+    assert!(!lost(22_908_201_984, 60_000.0, 1.217e5));
+    // no engine loses to one that would not have made a generation
+    assert!(!lost(0, 1e6, 0.0) && !lost(0, 400.0, 2.0) && lost(0, 501.0, 2.0));
+  }
+
+  /// A gun on the host's engines, held by the recursion at generation 4 as if it had just won over
+  /// plain cells that made `rate` generations a nanosecond; no engine's trial is due.
+  fn just_won(rate: f64) -> crate::Universe {
+    let text = "x = 36, y = 9, rule = B3/S23\n24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o4bobo$10bo5bo7bo$11bo3bo$12b2o!\n";
+    let (g, _) = crate::io::read_rle(text).unwrap();
+    let mut u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config { detect_cycles: false, ..crate::Config::cpu() }).unwrap();
+    u.load(&crate::Pattern::Cells(g), (0, 0)).unwrap();
+    u.step(4);
+    let mut c = u.core.write().unwrap();
+    c.sync_host();
+    let now = Instant::now();
+    c.race.due = [Some(now + Duration::from_secs(3600)); 3];
+    c.race.won = Some(Won { king: EngineKind::Host, over: EngineKind::HostCells, rate, from: c.generation, stood: c.generation, since: now, ran: 0, flown: 0, len: Duration::from_millis(500), behind: false });
+    assert_eq!((c.king(), c.generation), (EngineKind::Host, 4));
+    drop(c);
+    u
+  }
+
+  /// The recursion that became king where what is left of the run is no multiple of its shortest
+  /// step runs the few over it itself: plain cells, which ran them, were king after it without a trial.
+  /// In a run within a time budget, and where it won within a stride.
+  #[test]
+  fn the_recursion_stays_king_over_its_first_generations() {
+    let mut u = just_won(0.0);
+    let rep = u.step_within(Duration::from_millis(20), (1 << 20) - 4);
+    assert!(rep.generations >= 60 && rep.by_engine.iter().all(|e| e.0 == EngineKind::Host), "{rep:?}");
+    let mut c = u.core.write().unwrap();
+    c.race_land();
+    assert_eq!(c.king(), EngineKind::Host);
+    assert_eq!(c.generation % (1 << MIN_STEP), 0, "what is left to the run's end is a multiple of its shortest step");
+    let g = c.generation;
+    let hub = u.hub.clone();
+    let rep = c.short_run(37, &hub);
+    assert!(rep.generations == 37 && c.generation == g + 37 && c.king() == EngineKind::Host, "{rep:?}");
+    drop(c);
+    // (the state is the one of as many plain steps)
+    let mut v = just_won(0.0);
+    v.step(u.generation() - 4);
+    assert_eq!((u.generation(), u.population(), u.fingerprint()), (v.generation(), v.population(), v.fingerprint()));
+  }
+
+  /// A king that falls behind the pace it won over ends the old king's rest, and one that keeps its
+  /// lead does not.
+  #[test]
+  fn a_king_that_falls_behind_ends_the_old_ones_rest() {
+    let mut u = just_won(1e30);
+    let t = Instant::now();
+    // (asked is enough: on a busy machine a trial may not come about)
+    while u.races().chased + u.races().not_held == 0 && u.core.read().unwrap().race.trial.is_none() {
+      assert!(t.elapsed() < Duration::from_secs(20), "the old king was not asked again: {:?}", u.races());
+      u.step_within(Duration::from_millis(5), 1 << 40);
+    }
+    // (a trial may come all the same, as the king's pace changes: not by this rule)
+    let mut u = just_won(1e-12);
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(1) {
+      u.step_within(Duration::from_millis(5), 1 << 40);
+      assert!(!u.core.read().unwrap().race.won.as_ref().is_some_and(|w| w.behind));
+    }
+  }
+
+  /// Life's soup of 1500 by 1500 cells in `u`, held by the recursion, which is to take a step of `2^k`
+  /// generations it has never taken, with no deadline near, and no engine's trial due.
+  fn before_a_long_step(u: &mut crate::Universe, k: u32) -> u64 {
+    let mut g = crate::Grid::new(1500, 1500);
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    for c in g.cells.iter_mut() {
+      x ^= x << 13;
+      x ^= x >> 7;
+      x ^= x << 17;
+      *c = (x % 100 < 35) as u8;
+    }
+    u.load(&crate::Pattern::Cells(g), (0, 0)).unwrap();
+    let mut c = u.core.write().unwrap();
+    c.sync_host();
+    c.race.due = [Some(Instant::now() + Duration::from_secs(3600)); 3];
+    c.race.climb = Some(Climb { pace: 1.0, ..Climb::new(k, true) });
+    assert_eq!(c.king(), EngineKind::Host);
+    c.generation
+  }
+
+  /// A king that lost what it won by in the middle of a long step is not waited for: the step is set
+  /// aside for the old king's copy, and the old king takes the state before anything of it landed. The
+  /// king that was goes on with the step, as the challenger. (The recursion, at 2^18 generations.)
+  #[test]
+  fn a_king_in_a_long_step_loses_the_state() {
+    let mut u = just_won(1e-6);
+    let from = before_a_long_step(&mut u, 18);
+    // (plain cells: a thousand generations a second, a hundred generations behind when they lost)
+    u.core.write().unwrap().race.won = Some(Won { king: EngineKind::Host, over: EngineKind::HostCells, rate: 1e-6, from, stood: from.saturating_sub(100), since: Instant::now(), ran: 0, flown: 0, len: Duration::from_millis(500), behind: false });
+    u.set_flight_across_calls(true);
+    let t = Instant::now();
+    while u.races().changed == 0 {
+      assert!(t.elapsed() < Duration::from_secs(60), "the old king did not get the state: {:?}, at generation {}", u.races(), u.generation());
+      u.step_within(Duration::from_millis(5), 1 << 40);
+    }
+    assert_eq!(u.holder(), EngineKind::HostCells);
+    assert!(u.generation() < from + (1 << 18), "generation {} from {from}: the step had landed", u.generation());
+    let won = u.race_records(None).pop().unwrap();
+    assert!(won.held && won.winner == Some(EngineKind::HostCells) && won.contenders[0].generations == 0, "{won:?}");
+    let c = u.core.read().unwrap();
+    // (the recursion's trial is as long as the one after the trial it won)
+    assert_eq!(c.race.len[idx(EngineKind::Host)], Some(Duration::from_secs(1)));
+    let trial = c.race.trial.as_ref().expect("the recursion goes on");
+    assert_eq!((trial.x, trial.king, trial.f), (EngineKind::Host, EngineKind::HostCells, from));
+    assert!(c.host_out() && !c.flying());
+  }
+
+  /// Which steps a recursion goes on with when it lost the state, by the traces of 2026-12-24: those
+  /// that would win it back, as a step of 2^24 against the GPU for its whole 14 s, and not a step at the
+  /// start of a soup that plain cells have long run past.
+  #[test]
+  fn a_step_is_gone_on_with_where_it_would_win() {
+    let t = crate::tuning::Trials::default();
+    let worth = |k: u32, ms: f64, rate: f64| would_win(0, 0, (k, Duration::from_secs_f64(ms * 1e-3)), rate * 1e-9, &t);
+    for (k, ms, rate) in [(24, 250.0, 1.371e5), (24, 14_266.0, 1.371e5), (19, 585.0, 1.371e5), (22, 431.0, 9.96e5), (23, 1_108.0, 9.95e5)] {
+      assert!(worth(k, ms, rate), "2^{k}, {ms} ms in, against {rate} a second");
+    }
+    for (k, ms, rate) in [(8, 15.0, 3.507e4), (9, 40.0, 2.887e5), (12, 1.0, 2.887e5), (15, 50.0, 1.371e5), (19, 4_000.0, 1.371e5)] {
+      assert!(!worth(k, ms, rate), "2^{k}, {ms} ms in, against {rate} a second");
+    }
+  }
+
+  /// A king that lost the state in a step that would win it nothing comes home, its engine with it; one
+  /// whose step is worth it stays out, as a challenger, its time counted from the copy.
+  #[test]
+  fn a_king_whose_step_is_worth_nothing_comes_home() {
+    for worth in [false, true] {
+      let mut u = just_won(0.0);
+      before_a_long_step(&mut u, 18);
+      u.set_flight_across_calls(true);
+      u.step_within(Duration::from_millis(5), 1 << 40);
+      let mut c = u.core.write().unwrap();
+      assert!(c.flying());
+      let busy = c.race.flight.as_ref().unwrap().sh.busy.fetch_add(60_000_000_000, SeqCst);
+      assert_eq!(c.flight_goes_on(busy + 60_000_000_000, worth), worth);
+      assert_eq!((c.host_out(), c.flying()), (worth, false));
+      assert!(c.race.flight.as_ref().unwrap().sh.busy.load(SeqCst) < 30_000_000_000 || !worth);
+    }
+  }
+
+  /// The recursion flies at one priority: as king, as the challenger it becomes in the middle of a step,
+  /// and out again after it was called home, for which its thread was raised to the universe's.
+  #[cfg(windows)]
+  #[test]
+  fn a_flight_keeps_its_priority() {
+    let mut u = just_won(0.0);
+    before_a_long_step(&mut u, 18);
+    u.set_flight_across_calls(true);
+    // (on a busy machine its thread may take a while to get there)
+    let into_a_step = |u: &mut crate::Universe| {
+      let t = Instant::now();
+      while u.core.read().unwrap().flight_step().is_none() {
+        assert!(t.elapsed() < Duration::from_secs(60), "the king is in no step");
+        u.step_within(Duration::from_millis(30), 1 << 40);
+      }
+    };
+    into_a_step(&mut u);
+    let level = |c: &Core| c.race.flight.as_ref().unwrap().worker.level();
+    let mut c = u.core.write().unwrap();
+    assert_eq!((c.flying(), level(&c)), (true, FLIGHT_LEVEL));
+    assert!(c.flight_goes_on(0, true));
+    assert_eq!((c.flying(), level(&c)), (false, FLIGHT_LEVEL));
+    drop(c);
+    // home from the middle of its step, at once, and out again as king
+    crate::prio::set_current(crate::prio::ABOVE_NORMAL);
+    u.core.write().unwrap().land(Duration::ZERO, None);
+    crate::prio::set_current(crate::prio::NORMAL);
+    assert_eq!(level(&u.core.read().unwrap()), FLIGHT_LEVEL);
+    u.rest();
+    into_a_step(&mut u);
+    let c = u.core.read().unwrap();
+    assert_eq!((c.flying(), level(&c)), (true, FLIGHT_LEVEL));
+    assert_eq!((lane_level(EngineKind::GpuSharedTile), lane_level(EngineKind::HostCells)), (crate::prio::ABOVE_NORMAL, crate::prio::NORMAL));
+  }
+
+  /// A king in one step for a quarter of a second gives the state to the GPU, which runs on from where
+  /// it last landed, and goes on with that step as the challenger. The states are the plain run's
+  /// through every change of hands, the recursion's landing among them.
+  #[cfg(feature = "gpu")]
+  #[test]
+  fn the_gpu_stands_in_for_a_king_in_a_long_step() {
+    let Ok(ctx) = crate::GpuContext::new() else {
+      eprintln!("no GPU, skipping");
+      return;
+    };
+    let config = crate::Config { engines: crate::Engines::Gpu, calibrate: false, detect_cycles: false, ..Default::default() };
+    let mut u = crate::Universe::with_gpu(crate::Rule::named("B3/S23").unwrap(), config, ctx).unwrap();
+    let from = before_a_long_step(&mut u, 17);
+    u.set_flight_across_calls(true);
+    // (a flight that has run for a while before)
+    u.step_within(Duration::from_millis(5), 1 << 40);
+    u.core.read().unwrap().race.flight.as_ref().expect("it flies").sh.busy.fetch_add(60_000_000_000, SeqCst);
+    let t = Instant::now();
+    while u.races().changed == 0 {
+      assert!(t.elapsed() < Duration::from_secs(60), "nobody stood in: {:?}, at generation {}", u.races(), u.generation());
+      u.step_within(Duration::from_millis(5), 1 << 40);
+    }
+    assert_eq!(u.holder(), EngineKind::GpuSharedTile, "{:?}", u.race_records(None));
+    assert!(u.generation() < from + (1 << 17), "generation {} from {from}: the step had landed", u.generation());
+    {
+      let c = u.core.read().unwrap();
+      let trial = c.race.trial.as_ref().expect("the recursion goes on");
+      assert_eq!((trial.x, trial.f, c.host_out(), c.flying()), (EngineKind::Host, from, true, false));
+      // (its time counts from the copy)
+      assert!(!c.race.stood_down && c.race.flight.as_ref().unwrap().sh.busy.load(SeqCst) < 30_000_000_000);
+    }
+    // the plain run beside it, looked at as the state changes hands and at the end
+    let mut v = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config { detect_cycles: false, regime: Some(crate::Regime::HostRecursion), ..crate::Config::cpu() }).unwrap();
+    assert_eq!(before_a_long_step(&mut v, 6), from, "the same soup at the same generation");
+    let mut looks = vec![u.races().changed];
+    let same = |u: &mut crate::Universe, v: &mut crate::Universe| {
+      // (home first: a king in flight lands further on when its state is read)
+      u.rest();
+      v.step(u.generation() - v.generation());
+      assert_eq!((u.population(), u.fingerprint()), (v.population(), v.fingerprint()), "generation {}, the state held by {:?}", u.generation(), u.holder());
+    };
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(4) {
+      u.step_within(Duration::from_millis(5), 1 << 40);
+      if u.races().changed != *looks.last().unwrap() && looks.len() < 4 {
+        looks.push(u.races().changed);
+        same(&mut u, &mut v);
+      }
+    }
+    same(&mut u, &mut v);
+  }
 
   /// A room cut at the edge ends on the roundest generation in its second half: the movie's room
   /// of 2^61 - 3678 from the start is cut to 2^60, and every room keeps more than half its
