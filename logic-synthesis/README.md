@@ -18,9 +18,10 @@ timing and limits measured in GHL, in the
 3. [Conjecture 1: synthesis](#3-conjecture-1-synthesis)
 4. [Conjecture 2: optimisation, correctness, optimality](#4-conjecture-2-optimisation-correctness-optimality)
 5. [Conjecture 3: universality](#5-conjecture-3-universality)
-6. [Summary](#6-summary)
-7. [Programme of work](#7-programme-of-work)
-8. [References](#8-references)
+6. [The whole flow](#6-the-whole-flow)
+7. [Summary](#7-summary)
+8. [Programme of work](#8-programme-of-work)
+9. [References](#9-references)
 
 ## 1. Setting
 
@@ -248,15 +249,18 @@ an element that shifts the parity.
 
 The observation behind Conjecture 2: the circuits of `component-basis.rle` were made by hand and
 use 16 to 24 of the 32 states of Hutton32b, whereas a synthesiser can consider every state and
-every transition of the rule. The figure is an estimate; step 1 of Section 7 measures it.
+every transition of the rule. The figure is an estimate; step 1 of Section 8 measures it.
 
 **Aim.** The project aims at serial logic: period 1, a bit a generation on every wire, which is
 the period of the circuits of the reference. Its synthesised circuits are to be faster than those
 made by hand. Under the pulse convention a wire carries no more than a bit a generation, so at
 period 1 faster means less latency (Section 4.2). And they are pipelined from the start, under
-the principle that no cell should sit idle (Section 3.3).
+the principle that no cell should sit idle (Section 3.3). Beyond the conjectures, the project
+sets out to build a whole flow of synthesis for this medium, with a proof for every stage, and
+to answer questions that the sources read for this document leave open (Section 6).
 
-Sections 3 to 5 take the conjectures in turn, and Section 6 collects the result.
+Sections 3 to 5 take the conjectures in turn, Section 6 sets out the flow, and Section 7
+collects the result.
 
 ## 3. Conjecture 1: synthesis
 
@@ -371,8 +375,10 @@ the distance $`\ell_e`$ of its ends, and therefore
 T \ge \max_{C}\ \frac{\sum_{e\in C}\bigl(\ell_e+g_e\bigr)}{\sum_{e\in C}r_e} :
 ```
 
-the period is bounded below by the maximum cycle ratio of the layout. A netlist without a cycle
-sets no such bound.
+the period is bounded below by the maximum cycle ratio of the layout. This is the *iteration
+bound*, the lower bound on the period of an iteration that the loops of a program set [[PM91]],
+with the distance of a wire counted as time.
+A netlist without a cycle sets no such bound.
 
 A netlist whose loops have fewer flip-flops than they take generations may be helped by a shorter
 layout or by faster tiles. Where it is not, four ways are left. A longer period is one, where the
@@ -388,7 +394,8 @@ pays with cells: its tables have $`n\lceil\log_2 n\rceil`$ bits for $`n`$ states
 serial adder, a machine of two states, the maps $`f_x`$ are the *generate*, *propagate* and *kill*
 of a carry look-ahead adder. Methods of this kind are known for finite-state machines: those of
 [[LM91]] raise the throughput beyond the bound that the loops set, at the expense of latency, and
-are efficient for a moderate number of states.
+are efficient for a moderate number of states. What lies on a loop can also be made less: by
+Shannon decomposition (Section 6.4).
 
 Timing is thus a system of difference constraints on the potentials, and a layout is a retiming
 [[LS91]] of the netlist with $`T`$ registers in place of every flip-flop: registers are added at
@@ -401,11 +408,12 @@ generations.
 
 ### 3.3 Pipelining
 
-A circuit is pipelined when registers cut its logic into stages, so that a new input enters
-before the last one has left. In serial logic this is given: every cell is a register and every
-stage is one generation long, whatever the depth of the circuit. What is left to design is how
-full the pipeline is. The principle of this project is that no cell should sit idle. Three kinds
-of idleness are told apart, each with its measure.
+A circuit is pipelined when registers cut its logic into stages, so that a new input enters before
+the last one has left. In serial logic this is given: every cell is a register and every stage is
+one generation long, whatever the depth of the circuit. It is pipelining in its extreme form, and it
+shares with wave pipelining (Section 6.1) that the delays of paths have to agree. What is left to
+design is how full the pipeline is. The principle of this project is that no cell should sit idle.
+Three kinds of idleness are told apart, each with its measure.
 
 - *Idle slots.* A slot of a port is idle if it carries no bit of a word: a gap between two
   words, a guard bit, a slot in which the circuit is still busy with the last word. The measure
@@ -418,31 +426,33 @@ of idleness are told apart, each with its measure.
   netlist has $`r\lt\lambda`$ flip-flops, closes only at a longer period, and then holds a bit
   in $`r`$ of every $`\lambda`$ generations at best. The measure is this share. Interleaving
   brings it to 1: the loop that sets $`c`$ holds a bit of some copy in every generation of its
-  delay, up to rounding. The other loops are lengthened, which is slack.
+  delay, up to rounding. The other loops are lengthened, which is padding.
 - *Idle cells.* A cell of the frame that stays at the ground does nothing, and a wire cell beyond
   the distance between the ends of its wire only delays its bit. The measures are the *fill* of a
-  frame, the share of its cells that are off the ground, and the *slack* of a wire, $`d_e-\ell_e`$,
-  which by Lemma 1 is at least 0 and which a straight wire of a light-cone basis does not have.
-  Slack on an edge with flip-flops may be the store that the netlist asks for. Fill is raised by a
-  smaller frame and not by more cells: a detour fills cells too, and is slack.
+  frame, the share of its cells that are off the ground, and the *padding* of a wire,
+  $`d_e-\ell_e`$, which by Lemma 1 is at least 0 and which a straight wire of a light-cone basis
+  does not have. The word slack is avoided: in timing analysis it means the margin of a path
+  against the time that is required of it. Padding on an edge with flip-flops may be the store
+  that the netlist asks for. Fill is raised by a smaller frame and not by more cells: a detour
+  fills cells too, and is padding.
 
-For a placement and paths that are given, the potentials of least total slack solve a linear
-program: the slack is linear in the potentials, and the constraints are those on their differences,
-the conditions at the ports included. It has a solution in integers, and it has the form of retiming
-for the least number of registers, which [[LS91]] show to be solvable in polynomial time, the
-pipelining of combinational circuits at the least cost in registers being a case of it. Placement
-and potentials together are no linear program, and they are the problem of the composer of
-Section 7.
+For a placement and paths that are given, the potentials of least total padding solve a linear
+program: the padding is linear in the potentials, and the constraints are those on their
+differences, the conditions at the ports included. It has a solution in integers, and it has the
+form of retiming for the least number of registers, which [[LS91]] show to be solvable in
+polynomial time, the pipelining of combinational circuits at the least cost in registers being a
+case of it. Placement and potentials together are no linear program, and they are the problem of
+Sections 6.3 to 6.5.
 
-Duty 1, full loops and no slack is the ideal, and it cannot always be had. Two paths that part
+Duty 1, full loops and no padding is the ideal, and it cannot always be had. Two paths that part
 and meet again have to agree in the sum of $`d_e+g_e-r_e\,T`$ over their edges. Where one of them
 is a bare wire and the other leads through a gate, the wire has to make up for the latency of the
 gate in every placement, up to the size of the tiles: the way round is no shorter than the
 straight one. The principle is therefore a cost to be driven down, and three rules that hold
 from the first version of the crate. A contract records the framing of its words and their duty
-beside phase and latency. A layout is priced by slack and fill beside latency. And a loop with
-too few flip-flops is closed by a shorter layout, faster tiles, unrolling, interleaving or
-look-ahead, never by a longer period.
+beside phase and latency. A layout is priced by padding and fill beside latency. And a loop with
+too few flip-flops is closed by a shorter layout, faster tiles, unrolling, interleaving,
+look-ahead or Shannon decomposition, never by a longer period.
 
 ### 3.4 Constraints
 
@@ -472,7 +482,7 @@ it cannot be met, which is more than a search that gives up.
   what is missing: a verified light-cone basis (Section 5.4). Part (b) pays for the period with
   cells and with latency. What is to be shown is an algorithm whose layouts have less latency than
   the circuits made by hand: placement, routing with exact delays, and the choice between unrolling,
-  interleaving, look-ahead and loops short enough to need none of them.
+  interleaving, look-ahead, Shannon decomposition and loops short enough to need none of them.
 - *Nearest work.* [[MC25]] build, in the HOL4 proof assistant, a verified compiler that turns a
   configuration of the Game of Life into a tiling of logic gates, themselves patterns of Life, that
   simulates it. The gates are specified by symbolic simulation of the rule and composed with the
@@ -531,7 +541,7 @@ throughput, and the latency $`L`$. They trade against one another: in the exact 
 costs throughput. An optimisation is therefore stated for one cost under bounds on the others.
 
 For the aim of Section 2 the period is held at 1, and the cost is the latency, then the cells, with
-duty, fill and slack (Section 3.3) telling how well the cells are used. The circuits of the
+duty, fill and padding (Section 3.3) telling how well the cells are used. The circuits of the
 reference set the marks. Its serial adder of 8 bits, a chain of eight half adders of latency 16, has
 a latency of 157 generations in a frame of 37 × 12 cells. The bound from below is that of
 Proposition 5 (a), the distance between the ports. Three things can make a synthesised circuit
@@ -711,7 +721,172 @@ open, and Hutton32b is the place to find out. Its sheet holds the answers: a sea
 given the netlist and a scheme, and finds the wire and the corner of the sheet again, has passed
 its first test.
 
-## 6. Summary
+## 6. The whole flow
+
+The conjectures say what can be done. This section says what the project sets out to build: a
+complete flow of synthesis from a netlist to a pattern, with the main stages of the design
+automation of circuits, each adapted to a medium whose only clock is the generation, and each with a
+proof of what it did. It names the techniques that are taken over, with the change that each
+undergoes here, and then the aims that go beyond what the sources read for this document report. The
+work is open-ended: to several of its questions the sources read give no answer.
+
+### 6.1 The nearest technologies
+
+A circuit on a field-programmable gate array has a clock that is brought to its flip-flops, and its
+timing is a set of inequalities with margins. A circuit on a light-cone basis has no clock to
+distribute and no margin to keep: its timing is the equation of Section 3.2 on every edge. Three
+technologies are nearer to it.
+
+- *Wave pipelining* is pipelining inside logic, without latches or registers between the stages
+  [[BCKL98]]. A circuit of period 1 is like it in that no register is inserted and the delays of
+  paths have to agree, here exactly. It is unlike it in that every cell is itself a register.
+- *Superconducting logic.* In dc-biased single-flux-quantum circuits path balancing is required for
+  correct operation, and technology mapping is done so that balancing costs little [[PP19]]. The
+  cells of another family take their data in timing windows and have limits of fan-out, so that path
+  balancing and fan-out are constraints of logic optimisation [[TLRD21]]. Both are constraints of
+  this medium: path balancing, whose price is the padding of Section 3.3, and fan-out by a tile.
+- *Registers in the routing.* One family of gate arrays has flip-flops throughout its routing. They
+  simplify retiming, which affects all stages of clustering, placement and routing, and more
+  performance still comes from changing the design itself [[LCC16]]. Here every cell of routing is
+  such a flip-flop, and none can be bypassed.
+
+Three things together set this medium apart. There is no fabric: the plane is free, and the library
+of cells is not given but found (Section 5.5). The delay of a wire is geometry: the number of its
+cells, to be met exactly and not within a margin. And a finished pattern can be proved against the
+medium itself, which is a netlist of a few hundred gates and not a device with tolerances.
+
+### 6.2 Logic optimisation
+
+Before a netlist is laid out it is made smaller and shallower. One technique works on graphs of
+two-input AND gates and inverters, and alternates rewriting, which shares logic, with balancing,
+which lowers the delay [[MCB06]]. Three things change here.
+
+- *The costs are those of the tiles at hand.* Beyond a wire between the same ports, the OR of the
+  sheet costs nothing, its AND and its XNOR one generation, its NOT three, its XOR and its NAND four
+  (the marks of `roadmap.md`). These are the costs of circuits made by hand, not of the medium. The
+  NOT is an XNOR with one input that is never driven, as the reference describes it, and the rest of
+  what it costs is the way round the cell of that input. What the medium itself charges for each
+  function is a result of the search of Section 4.3, and the internal form follows it: a graph of
+  AND, XNOR and OR is the first candidate, an inverter being an XNOR. Optimisation for the count of
+  one kind of gate, in networks of AND, XOR and inverters, is the model [[TSAD19]].
+- *Depth is latency.* Off the loops, the depth of the logic does not limit the rate. It adds to the
+  latency, generation by generation, and balancing serves the first aim directly. On a loop it
+  counts against the bound of Section 3.2.
+- *Don't-cares and equal signals.* A node is expressed anew with the don't-cares of a window around
+  it, and with external ones such as unreachable states [[MBJJ09]]. Signals that are equal are found
+  by simulation and satisfiability [[MCBE06]]; in sequential logic they are found and merged by
+  induction, with a result that an independent prover verifies [[MCBJ08]]; and two sequential
+  circuits that differ by retiming and optimisation can be proved equal through the signals that are
+  equal in both, without a traversal of their states [[vE00]]. The compiler of this workspace has
+  resubstitution with don't-cares, re-cutting and factoring for the netlist of a rule. The same
+  passes are to run on the netlist of a circuit.
+
+### 6.3 Technology mapping
+
+A netlist is covered by the cells of a library. For lookup tables a cover of least depth is found in
+polynomial time, by cuts of least height [[CD94]], and a search over mappings and retimings together
+gains depth over mapping followed by retiming [[MCCB07]]. Four things are particular here.
+
+- *The library is the set of proved tiles*, each with the cells of its ports and its latency. Where
+  the inputs of a tile do not share a phase, the timing equation takes a latency for each of them.
+  The library grows with every pattern that the search of Section 4.3 finds.
+- *A database of exact results.* Exact synthesis by satisfiability serves technology mapping and
+  emerging technologies, with runtimes that are hard to predict [[HSMD20]]. For every function of a
+  few inputs the best pattern within stated bounds is searched once for each arrangement of the
+  ports, with its proof, and kept.
+- *The cost of a cover is latency, then padding.* Mapping that keeps the average difference between
+  the levels of the inputs of a gate small [[PP19]] is the model for the second.
+- *Mapping, retiming and placement are one problem*, since the delay of a wire is the length of its
+  path, and at least the distance of its ends. What [[MCCB07]] gain by joining two of them is a
+  reason to join all three (Section 6.7).
+
+### 6.4 Timing and loops
+
+- *Arrival times.* The potentials of Section 3.2 are times of arrival at the outputs of the nodes,
+  and the bound on the period there is the iteration bound. Algorithms for the related problem of
+  the cycle of greatest mean, Karp's and faster ones, are the subject of [[DG98]].
+- *Skew.* To choose the delays of the clock to the flip-flops so that the period is least is a
+  linear program [[Fis90]]. The constraints on the potentials are of the same form, with the
+  potentials in the place of the delays of the clock.
+- *The start.* A retimed circuit needs an initial state that is equivalent to the old one, and it
+  can be computed when the old one satisfies a condition [[TB93]]. The past of Section 3.2 is the
+  form that this problem takes here.
+- *Shannon decomposition.* Tight loops defeat retiming. Shannon decomposition combined with
+  retiming, in effect a form of speculation, speeds some such circuits, about half of the benchmarks
+  tried, at a modest cost in area [[STE07]]. Here it can reduce what lies on a loop to a choice
+  between values that were computed ahead. Where that choice is shorter than the logic it replaces,
+  interleaving needs fewer copies and look-ahead fewer steps.
+- *Unfolding and folding.* Unfolding multiplies the tasks of an iterative program [[PM91]]. Applied
+  to a bit-serial architecture it gives a digit-serial one, in which several bits of a sample are
+  handled in one clock cycle [[Par91]]. Here it is a way past the limit of a bit a generation on a
+  wire: several wires side by side. The bound of a loop stays, and look-ahead or interleaving has to
+  go with it. Folding goes the other way: in [[PWB92]] it assigns tasks to operators and to the
+  times at which they run. It is a use for slots that would be idle.
+
+### 6.5 Placement and routing
+
+- *Placement* by simulated annealing, with a cost that trades the use of wire against the delay of
+  the critical path [[MBR00]]. Here the cost is latency, padding and frame, and a move has to keep
+  the conditions of Corollary 1.
+- *Routing* by negotiation: all signals are routed, signals negotiate for a resource that several of
+  them want, and the more critical ones have the greater say [[ME95]]. Here a resource is a cell
+  together with what may lie beside it, and the length of a route is prescribed: a path is found and
+  then lengthened by detours where the plane is free. On the von Neumann neighbourhood a detour adds
+  an even number of generations. An odd one is left to the element that shifts the parity, or to
+  placement.
+- *Fan-out trees.* Where a signal goes to many gates, the tree of fan-out tiles is built so that the
+  branches that are needed early leave near the root, and those that are needed late share their
+  delay on a common stem.
+- *Hierarchy.* A component with a contract is laid out and proved once, and placed as often as it is
+  used. The serial adder of the reference is eight half adders.
+
+### 6.6 Arithmetic
+
+The carry is where serial arithmetic has its loop. Signed-digit representations, which are
+redundant, limit the propagation of a carry in addition and subtraction to one position [[Avi61]],
+and division and multiplication digit by digit from the most significant end require a redundant
+digit set, at least for the result [[TE77]]. Another redundant form is a pair of streams, and in
+serial logic its effect is plain. An adder of three streams, least significant bit first, that gives
+a stream of sums and a stream of carries has no loop: its carry is a stream of its own, one slot
+later. A datapath that adds in this form has no carry loop. The carry is resolved only where a
+number in plain form is needed, at the end or for a comparison, by a loop or by an unrolled chain,
+and the carry out of the last bit of a word has to be kept from the next word. The loop of a carry,
+$`c'=g\lor(p\land c)`$ with $`g=a\land b`$ and $`p=a\lor b`$, is a first target of the search of
+Section 4.3: the search is for its shortest form.
+
+### 6.7 Beyond the state of the art
+
+In the sources read for this document none does what follows. That is a statement about these
+sources: each aim is checked against the literature again before it is claimed as new.
+
+1. *A flow that proves every stage.* Sequential synthesis with a result that an independent prover
+   verifies exists for the merging of equivalent nodes [[MCBJ08]], and a verified compiler exists
+   for one fixed machine in the Game of Life [[MC25]]. The aim is a certificate from every pass,
+   from logic optimisation to routing, checked by a second program, and for the finished pattern
+   against the rule itself.
+2. *A library derived from the medium.* The cells are found by search from the netlist of the rule,
+   with proofs of optimality on bounded regions (Sections 4.3 and 5.5).
+3. *The speed of logic.* Proposition 5 (a) bounds latency by distance. Which functions a rule
+   computes at this bound, with no generation beyond a wire, and what the least excess is for the
+   others, is not answered in the sources read. In Hutton32b the reference has OR at the bound, and
+   AND and XNOR one generation above it. Whether AND can be had at the bound is a question that (S2)
+   can answer region by region: a pattern settles it, and a refutation holds for its region and its
+   ports only.
+4. *Space and time as one problem.* A wire is a register and a delay at once, so that a layout is a
+   retiming. Exact placement, routing and timing together exist for quantum-dot cellular automata
+   [[WWG18]], and mapping with retiming for lookup tables [[MCCB07]]. The aim is all of them with
+   mapping, in this medium: exactly on small cases, with bounds on larger ones.
+5. *Full pipelines.* Circuits of duty 1, with full loops and the least padding (Section 3.3): the
+   use of every cell in every generation as an objective of synthesis.
+6. *Universality by certificate, for many rules.* Conjecture 3 carried through a collection of
+   rules: for each of them, under a given scheme, a certificate, or bounds within which there is
+   none.
+7. *Circuits that build circuits.* In Hutton32b signals on special transmission states write and
+   erase cells, as the reference documents. Definition 1 fixes the region of a pattern. A contract
+   for patterns that change their own region would bring construction into synthesis. It lies
+   outside the definitions of this document.
+
+## 7. Summary
 
 | | As stated | What holds | Open |
 |---|---|---|---|
@@ -724,7 +899,10 @@ Conjecture 1 composes it, Conjecture 2 proves patterns against it and searches b
 Conjecture 3 asks to find it. It need not be made by hand (Section 5.5). The one that is made
 by hand supplies the contracts, and the marks to beat.
 
-## 7. Programme of work
+Section 6 widens the programme from the conjectures to a whole flow of synthesis, with a proof
+for every stage, and names seven aims that the sources read do not report as reached.
+
+## 8. Programme of work
 
 The order below is proposed. Each step gives a result that stands without the later ones.
 [roadmap.md](roadmap.md) sets the steps out in detail: what each starts from, what it leaves
@@ -737,54 +915,120 @@ behind, and when it is done.
 2. **Contracts.** Give every documented circuit a contract in the sense of Section 1: region,
    ports, convention, period, latency, the framing of its words with their duty, and its model
    as the specification. The result is the data type of this crate, and the tables of the
-   reference in a form that a program reads, with duty, fill and slack measured for every
+   reference in a form that a program reads, with duty, fill and padding measured for every
    circuit of the sheet.
 3. **Checker.** Decide Proposition 4 on the netlist of the rule, by evaluation for patterns of
    finite memory and by induction otherwise, and decide the conditions of Corollary 1 for
    patterns that are joined. The result is the reference proved where it is now tested, and the
    certificate of Section 5.2 for Hutton32b.
-4. **Composer.** From a netlist to a layout of the tiles of a light-cone basis with wires of exact
-   delay, as in Proposition 2, for the least latency and the least slack, its loops closed by
-   unrolling, interleaving or look-ahead. The first target is the serial adder of the reference:
-   built from its Spade model, and then with another structure, against the 157 generations of the
-   pattern made by hand and its word every 12 generations.
+4. **The flow.** From a netlist to a layout of the tiles of a light-cone basis with wires of exact
+   delay, as in Proposition 2, for the least latency and the least padding, in the stages of Section
+   6: logic optimisation, mapping, timing and loops, placement and routing, and a library of serial
+   arithmetic. Every stage leaves a certificate. The first target is the serial adder of the
+   reference: built from its Spade model, and then with other structures, against the 157
+   generations of the pattern made by hand and its word every 12 generations.
 5. **Search below the basis.** (S2) for primitives and for windows of the circuits of the sheet,
    with proofs of optimality on small regions.
 6. **Rediscovery.** The stages of Section 5.5 on Hutton32b, from its netlist and a scheme alone,
    with the sheet as the answer to compare with.
 7. **Search for a basis** in other rules.
+8. **Benchmarks and results.** Every number of this programme reproduced by one command, on the
+   circuits of the sheet and on a set of arithmetic circuits, with the aims of Section 6.7 as the
+   questions to answer.
 
-## 8. References
+## 9. References
 
 The bibliographic data were checked on 2026-12-24 against the records of arXiv, Crossref and
 DataCite and the pages of the publishers. [[WWG18]] was read in full; [[MC25]], [[Oll09]],
-[[GSW15]], [[SL06]], [[WWS19]] and [[Car20]] in the parts cited; [[LS91]], [[LM91]], [[SBCC04]] and
-[[WMPW03]] in their abstracts; [[Oll03]] and [[Ban71]] in their records and through [[Oll09]]; the
-two pages of LifeWiki as they stood on that day.
+[[GSW15]], [[SL06]], [[WWS19]] and [[Car20]] in the parts cited; [[LS91]], [[LM91]], [[SBCC04]],
+[[WMPW03]] and the sources that only Sections 3.2 and 6 cite, from [[Avi61]] to [[vE00]], in
+their abstracts; [[Oll03]] and [[Ban71]] in their records and through [[Oll09]]; the two pages of
+LifeWiki as they stood on that day.
 
+- [[Avi61]] A. Avižienis. Signed-digit number representations for fast parallel arithmetic. *IRE
+  Transactions on Electronic Computers* EC-10 (3), pp. 389-400, 1961.
 - [[Ban71]] E. R. Banks. *Information Processing and Transmission in Cellular Automata.* PhD
   thesis, Massachusetts Institute of Technology, January 1971. Project MAC report MAC TR-81.
+- [[BCKL98]] W. P. Burleson, M. Ciesielski, F. Klass, W. Liu. Wave-pipelining: a tutorial and
+  research survey. *IEEE Transactions on Very Large Scale Integration (VLSI) Systems* 6 (3), pp.
+  464-474, 1998.
 - [[Car20]] N. Carlini. *Digital Logic Gates on Conway's Game of Life, Part 1.* 2020.
+- [[CD94]] J. Cong, Y. Ding. FlowMap: an optimal technology mapping algorithm for delay optimization
+  in lookup-table based FPGA designs. *IEEE Transactions on Computer-Aided Design of Integrated
+  Circuits and Systems* 13 (1), pp. 1-12, 1994.
+- [[DG98]] A. Dasdan, R. K. Gupta. Faster maximum and minimum mean cycle algorithms for
+  system-performance analysis. *IEEE Transactions on Computer-Aided Design of Integrated Circuits
+  and Systems* 17 (10), pp. 889-899, 1998.
+- [[Fis90]] J. P. Fishburn. Clock skew optimization. *IEEE Transactions on Computers* 39 (7), pp.
+  945-951, 1990.
 - [[GSW15]] J. M. Gómez Soto, A. Wuensche. The X-rule: universal computation in a non-isotropic
   Life-like Cellular Automaton. *Journal of Cellular Automata* 10 (3-4), 2015. arXiv:1504.01434.
+- [[HSMD20]] W. Haaswijk, M. Soeken, A. Mishchenko, G. De Micheli. SAT-based exact synthesis:
+  encodings, topology families, and parallelism. *IEEE Transactions on Computer-Aided Design of
+  Integrated Circuits and Systems* 39 (4), pp. 871-884, 2020.
+- [[LCC16]] D. Lewis, G. Chiu, J. Chromczak and others. The Stratix 10 highly pipelined FPGA
+  architecture. *ACM/SIGDA International Symposium on Field-Programmable Gate Arrays (FPGA)*, pp.
+  159-168, 2016.
 - [[LLS]] LifeWiki. *Logic Life Search.*
 - [[LM91]] H.-D. Lin, D. G. Messerschmitt. Finite state machine has unlimited concurrency. *IEEE
   Transactions on Circuits and Systems* 38 (5), pp. 465-475, 1991.
 - [[LS91]] C. E. Leiserson, J. B. Saxe. Retiming synchronous circuitry. *Algorithmica* 6,
   pp. 5-35, 1991.
+- [[MBJJ09]] A. Mishchenko, R. Brayton, J.-H. R. Jiang, S. Jang. Scalable don't-care-based logic
+  optimization and resynthesis. *ACM/SIGDA International Symposium on Field Programmable Gate Arrays
+  (FPGA)*, pp. 151-160, 2009.
+- [[MBR00]] A. Marquardt, V. Betz, J. Rose. Timing-driven placement for FPGAs. *ACM/SIGDA
+  International Symposium on Field Programmable Gate Arrays (FPGA)*, pp. 203-213, 2000.
 - [[MC25]] M. O. Myreen, M. Carneiro. GOL in GOL in HOL: Verified Circuits in Conway's Game of
   Life. *Interactive Theorem Proving (ITP 2025)*, LIPIcs 352, pp. 25:1-25:18, 2025.
   arXiv:2504.00263.
+- [[MCB06]] A. Mishchenko, S. Chatterjee, R. Brayton. DAG-aware AIG rewriting: a fresh look at
+  combinational logic synthesis. *Design Automation Conference (DAC)*, 2006.
+- [[MCBE06]] A. Mishchenko, S. Chatterjee, R. Brayton, N. Eén. Improvements to combinational
+  equivalence checking. *IEEE/ACM International Conference on Computer-Aided Design (ICCAD)*, 2006.
+- [[MCBJ08]] A. Mishchenko, M. Case, R. Brayton, S. Jang. Scalable and scalably-verifiable
+  sequential synthesis. *IEEE/ACM International Conference on Computer-Aided Design (ICCAD)*, pp.
+  234-241, 2008.
+- [[MCCB07]] A. Mishchenko, S. Cho, S. Chatterjee, R. Brayton. Combinational and sequential mapping
+  with priority cuts. *IEEE/ACM International Conference on Computer-Aided Design (ICCAD)*, pp.
+  354-361, 2007.
+- [[ME95]] L. McMurchie, C. Ebeling. PathFinder: a negotiation-based performance-driven router for
+  FPGAs. *ACM International Symposium on Field-Programmable Gate Arrays (FPGA)*, pp. 111-117, 1995.
 - [[Oll03]] N. Ollinger. The Intrinsic Universality Problem of One-Dimensional Cellular
   Automata. *STACS 2003*, Lecture Notes in Computer Science 2607, Springer, pp. 632-641, 2003.
 - [[Oll09]] N. Ollinger. Intrinsically Universal Cellular Automata. *The Complexity of Simple
   Programs 2008*, EPTCS 1, pp. 199-204, 2009. arXiv:0906.3213.
+- [[Par91]] K. K. Parhi. A systematic approach for design of digit-serial signal processing
+  architectures. *IEEE Transactions on Circuits and Systems* 38 (4), pp. 358-375, 1991.
+- [[PM91]] K. K. Parhi, D. G. Messerschmitt. Static rate-optimal scheduling of iterative data-flow
+  programs via optimum unfolding. *IEEE Transactions on Computers* 40 (2), pp. 178-195, 1991.
+- [[PP19]] G. Pasandi, M. Pedram. PBMap: a path balancing technology mapping algorithm for single
+  flux quantum logic circuits. *IEEE Transactions on Applied Superconductivity* 29 (4), 2019.
+- [[PWB92]] K. K. Parhi, C.-Y. Wang, A. P. Brown. Synthesis of control circuits in folded pipelined
+  DSP architectures. *IEEE Journal of Solid-State Circuits* 27 (1), pp. 29-43, 1992.
 - [[SBCC04]] E. Sapin, O. Bailleux, J.-J. Chabrier, P. Collet. A New Universal Cellular
   Automaton Discovered by Evolutionary Algorithms. *GECCO 2004*, Lecture Notes in Computer
   Science, Springer, pp. 175-187, 2004.
 - [[SL06]] A. Solar-Lezama, L. Tancau, R. Bodík, S. Seshia, V. Saraswat. Combinatorial sketching
   for finite programs. *ASPLOS XII*, ACM, pp. 404-415, 2006.
 - [[Snark]] LifeWiki. *Snark.*
+- [[STE07]] C. Soviani, O. Tardieu, S. A. Edwards. Optimizing sequential cycles through Shannon
+  decomposition and retiming. *IEEE Transactions on Computer-Aided Design of Integrated Circuits and
+  Systems* 26 (3), pp. 456-467, 2007.
+- [[TB93]] H. J. Touati, R. K. Brayton. Computing the initial states of retimed circuits. *IEEE
+  Transactions on Computer-Aided Design of Integrated Circuits and Systems* 12 (1), pp. 157-162,
+  1993.
+- [[TE77]] K. S. Trivedi, M. D. Ercegovac. On-line algorithms for division and multiplication. *IEEE
+  Transactions on Computers* C-26 (7), pp. 681-687, 1977.
+- [[TLRD21]] E. Testa, S.-Y. Lee, H. Riener, G. De Micheli. Algebraic and Boolean optimization
+  methods for AQFP superconducting circuits. *Asia and South Pacific Design Automation Conference
+  (ASP-DAC)*, pp. 779-785, 2021.
+- [[TSAD19]] E. Testa, M. Soeken, L. Amarù, G. De Micheli. Reducing the multiplicative complexity in
+  logic networks for cryptography and security applications. *Design Automation Conference (DAC)*,
+  2019.
+- [[vE00]] C. A. J. van Eijk. Sequential equivalence checking based on structural similarities.
+  *IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems* 19 (7), pp.
+  814-819, 2000.
 - [[WMPW03]] N. Weaver, Y. Markovskiy, Y. Patel, J. Wawrzynek. Post-placement C-slow retiming
   for the Xilinx Virtex FPGA. *ACM/SIGDA International Symposium on Field Programmable Gate
   Arrays (FPGA)*, pp. 185-194, 2003.
@@ -794,18 +1038,42 @@ two pages of LifeWiki as they stood on that day.
 - [[WWS19]] M. Walter, R. Wille, F. Sill Torres, D. Große, R. Drechsler. fiction: An Open Source
   Framework for the Design of Field-coupled Nanocomputing Circuits. arXiv:1905.02477, 2019.
 
+[Avi61]: https://doi.org/10.1109/TEC.1961.5219227
 [Ban71]: https://hdl.handle.net/1721.1/149397
+[BCKL98]: https://doi.org/10.1109/92.711317
 [Car20]: https://nicholas.carlini.com/writing/2020/digital-logic-game-of-life.html
+[CD94]: https://doi.org/10.1109/43.273754
+[DG98]: https://doi.org/10.1109/43.728912
+[Fis90]: https://doi.org/10.1109/12.55696
 [GSW15]: https://arxiv.org/abs/1504.01434
+[HSMD20]: https://doi.org/10.1109/TCAD.2019.2897703
+[LCC16]: https://doi.org/10.1145/2847263.2847267
 [LLS]: https://conwaylife.njohnston.ca/wiki/Logic_Life_Search
 [LM91]: https://doi.org/10.1109/31.76483
 [LS91]: https://doi.org/10.1007/BF01759032
+[MBJJ09]: https://doi.org/10.1145/1508128.1508152
+[MBR00]: https://doi.org/10.1145/329166.329208
 [MC25]: https://doi.org/10.4230/LIPIcs.ITP.2025.25
+[MCB06]: https://doi.org/10.1145/1146909.1147048
+[MCBE06]: https://doi.org/10.1145/1233501.1233679
+[MCBJ08]: https://doi.org/10.1109/ICCAD.2008.4681580
+[MCCB07]: https://doi.org/10.1109/ICCAD.2007.4397290
+[ME95]: https://doi.org/10.1109/FPGA.1995.242049
 [Oll03]: https://doi.org/10.1007/3-540-36494-3_55
 [Oll09]: https://doi.org/10.4204/EPTCS.1.19
+[Par91]: https://doi.org/10.1109/31.75394
+[PM91]: https://doi.org/10.1109/12.73588
+[PP19]: https://doi.org/10.1109/TASC.2018.2880343
+[PWB92]: https://doi.org/10.1109/4.109555
 [SBCC04]: https://doi.org/10.1007/978-3-540-24854-5_16
 [SL06]: https://doi.org/10.1145/1168857.1168907
 [Snark]: https://conwaylife.njohnston.ca/wiki/Snark
+[STE07]: https://doi.org/10.1109/TCAD.2006.890583
+[TB93]: https://doi.org/10.1109/43.184852
+[TE77]: https://doi.org/10.1109/TC.1977.1674901
+[TLRD21]: https://doi.org/10.1145/3394885.3431606
+[TSAD19]: https://doi.org/10.1145/3316781.3317893
+[vE00]: https://doi.org/10.1109/43.851997
 [WMPW03]: https://doi.org/10.1145/611817.611845
 [WWG18]: https://doi.org/10.23919/DATE.2018.8342060
 [WWS19]: https://arxiv.org/abs/1905.02477
