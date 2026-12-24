@@ -1294,6 +1294,21 @@ impl Universe {
     self.core_mut().race_stop();
   }
 
+  /// A reclaim of the memo in parts that a run left unfinished ([`crate::Activity::Reclaiming`])
+  /// goes on for `budget`; `true` while there is more of it. A run gives it its turns between its
+  /// strides, so that one that stops leaves it where it is, with the memory it would free: a front
+  /// end calls this until it is done, as a session does when it stands still.
+  pub fn reclaim_on(&mut self, budget: Duration) -> bool {
+    let mut c = self.core_mut();
+    c.reclaim_turn(budget);
+    c.reclaim_job.is_some()
+  }
+
+  /// A reclaim in parts is under way, and its next turn is the universe's to give.
+  pub(crate) fn reclaiming(&self) -> bool {
+    self.peek().reclaim_job.is_some()
+  }
+
   /// Get ready for single generations: where the content is for plain cells, bring the state
   /// into their tiles now, which the first small step would otherwise do (at the cost of the
   /// universe, once). A front end calls this while nothing else is asked of the universe: after a
@@ -2203,7 +2218,7 @@ impl Core {
         Err(_) => lost = g.ctx.is_lost(),
       }
     }
-    let cause = if lost { crate::gpu::context::LOST.to_string() } else { e.to_string() };
+    let cause = if lost { crate::gpu::context::LOST.to_string() } else { e.message().to_string() };
     let mut back = false;
     let what = if kept {
       if lost {
@@ -4827,7 +4842,7 @@ impl Core {
         Some(Ok(ok)) => ok,
         Some(Err(e)) => {
           crate::trace::warn(format!("ghl: GPU engine disabled after an error: {e}"));
-          self.gpu_error = Some(e.to_string());
+          self.gpu_error = Some(e.message().to_string());
           self.gpu = None;
           false
         }
@@ -4976,7 +4991,7 @@ impl Core {
               match r {
                 Ok(true) => finish(3),
                 Ok(false) => {}
-                Err(err) => *gerr.lock().unwrap() = Some(err.to_string()),
+                Err(err) => *gerr.lock().unwrap() = Some(err.message().to_string()),
               }
             })
           });
@@ -5386,7 +5401,7 @@ impl Core {
       Ok(fed) => fed,
       Err(e) => {
         crate::trace::warn(format!("ghl: GPU engine disabled after an error: {e}"));
-        self.gpu_error = Some(e.to_string());
+        self.gpu_error = Some(e.message().to_string());
         self.gpu = None;
         false
       }

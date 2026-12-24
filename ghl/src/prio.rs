@@ -28,6 +28,7 @@ use std::cell::Cell;
 pub(crate) struct Level(i32);
 
 pub(crate) const BELOW_NORMAL: Level = Level(-1);
+pub(crate) const NORMAL: Level = Level(0);
 pub(crate) const ABOVE_NORMAL: Level = Level(1);
 pub(crate) const TIME_CRITICAL: Level = Level(15);
 
@@ -87,6 +88,12 @@ pub(crate) fn set_thread<T>(thread: &std::thread::JoinHandle<T>, level: Level) {
 #[cfg(windows)]
 pub(crate) fn set_handle(handle: isize, level: Level) {
   os::SetThreadPriority(handle, level.0);
+}
+
+/// The priority of a thread by its handle (which has to be a live one of this process).
+#[cfg(all(test, windows))]
+pub(crate) fn of_handle(handle: isize) -> Level {
+  Level(os::GetThreadPriority(handle))
 }
 
 /// The calling thread's priority, to give to the threads that work for it: taken where they are

@@ -33,7 +33,10 @@ fits the engine (C: a quarter of the memory limit; D: the grid a device keeps; R
 state of more than 2^16 live blocks is not copied for a trial.
 
 **Threads.** The universe's thread S takes commands, cuts frames, and runs the strides of a
-linear engine. An engine that is *out* runs on a thread of its own, below S's priority.
+linear engine. An engine that is *out* runs on a thread of its own: R and C at normal priority, below S
+and the frames, which are raised, whether king or challenger; below normal they got no core beside a
+program that keeps them all busy, and an engine without one can neither win nor lead; D above normal, as it computes next to nothing and is in calls of
+the graphics interface most of the time, whose locks the frames need as well.
 
 **Target.** A run has a target generation G: 2^62 at full speed, g + n for a step of n
 generations or a paced tick.
@@ -139,15 +142,55 @@ handicap), the king's its strides (in flight: its steps). The rates and the *lea
   r_x = (a_x − f) / b_x,  r_κ = (a_κ − f) / b_κ,  λ = r_x / r_κ.
 
 A king in flight that has not landed since the copy is credited the pace of its last finished
-step, so that no challenger wins for the king being in the middle of a step.
+step, so that no challenger wins for the king being in the middle of a step. In the middle of one of
+2^k generations, begun e ago, its rate is no more than it would be if the step landed now,
+(a_κ − f + 2^k) / (b_κ + e).
 
 **Judgement.** The trial is judged where the king's standing is exact: after every stride of a
-linear king, after every landing of a king in flight, and when the trial's time is over.
+linear king, after every landing of a king in flight and in the middle of its steps by the bound
+above, and when the trial's time is over.
 
-* **Won** when a_x ≥ a_κ and λ ≥ 1 + μ. The challenger becomes king where it stands: g ← a_x,
-  the old king's state is dropped (a king in flight gives its step up). due(old king) ← now +
-  m(old king) · max(t, T₀) with t the trial's length so far and m(e) the engine's *rest*
-  (below), T(old king) ← T₀, T(x) ← T₀.
+* **Won** when a_x ≥ a_κ and the challenger is ahead by the lead Λ(x) of the king's time: by now it
+  made what the king makes in b_x + Λ, that is λ ≥ 1 + Λ / b_x. For a linear engine Λ is μ b_x, and
+  before the trial's time is over μ T₀ (31 ms) at the least; for R it is μ b_x and T₀ (250 ms) at the
+  least, over or not. The challenger becomes king where it stands: g ← a_x, the old king's state is
+  dropped (a king in flight gives its step up). due(old king) ← now + m(old king) · max(t, T₀) with t
+  the trial's length so far and m(e) the engine's *rest* (below), T(old king) ← T₀, T(x) ← T₀,
+  but T(R) stays whoever is king in between: a leap is found in long trials.
+  (Over a few milliseconds a rate is mostly chance, or a moment's content: with λ ≥ 1 + μ alone the
+  recursion won trials of 8 s against D after 2 ms, 14 runs of 51 of `32x32 movie.mc`, 2026-12-23.
+  R asks for more because its pace is that of content its memo knows. With the lead of a linear
+  engine it went on winning over D, by 35 to 180 ms, at round generations; then came to a step it
+  did not know and stood on it for up to 12 s, and two runs of five did not leap within 100 s,
+  their long trials cut by those wins, 2026-12-24. A leap is seconds ahead within milliseconds, and
+  until then R loses nothing as challenger: it climbs on, and the king runs beside it.)
+* **A win that does not hold.** The old king o had the pace r_o in that trial, which is kept while o
+  rests for it, and stood at a_o when it lost. With b the time the new king ran since, a step in
+  progress included, o would by now stand at a_o + r_o b. Once that is past the generation the new
+  king stands at, it has lost what it won by: due(o) ← the time of the win, a trial of the third
+  engine ends as lost, and o's begins, for whose copy a step the king is in is set aside (below). In
+  that trial a king that has not landed since the copy has the pace it made since it won. This happens
+  once a win. If o does win the state back, the king's own trial was lost after all: its next is twice
+  as long as that one was.
+* **A king that stands.** However right R is to be king, a step of its flight stands the picture still
+  until it lands. Once one has lasted S = 250 ms (and eight times what the last copy took), the
+  device D is given the state: a trial in progress ends as lost, the step is *set aside* (left where
+  it is, the copy made of the state it began at, 2 ms for 336 blocks, and taken again from what it
+  memoized), and D is king as soon as it has made a generation from the copy, whatever its pace. R
+  does not come home: it goes on with its step as D's challenger from the copy's generation, and has
+  the state again when it lands ahead by its lead. A trial of R's in the middle of a step of 2^k that
+  would win it if the step landed now is not over with its length, for 4 T_max at the most. If R lands
+  before D is there, D's trial is one as any other. If D does not take the state (its box, a failure),
+  it is asked again only once due(D) has come.
+  (R won over D 2.4 M generations ahead, at 10.4 M of `32x32 movie.mc`, went on to 52.3 M, and took
+  a step of 2^24 there for 14 s, at eight times D's pace: right, and a picture that stood for 14 s;
+  2026-12-24. Until 2026-12-18 R won no trial before it leapt, for a fault in how its time was
+  counted, and D ran beside it all the while: that is what this keeps, on purpose.)
+* **The old king R goes on**, so, whenever an engine wins the state from it in flight and the step it
+  is in would win the state back if it landed now. Else it comes home, and its next trial begins from
+  a copy of the new king's state: a soup that grinds it down at the start has come to rest where the
+  new king stands. (Going on from the start in every case, R leapt from a soup of 512² at 0.32 s and
+  not at 0.09.)
 * **Lost** when T(x) has passed since the challenger began to run and it has not won, when it
   has not taken the copy T(x) + 2 s after it was given it (the wait for the king's landing is
   not the challenger's time), or when it failed (the state outgrew it, an error). due(x) ← now
@@ -170,8 +213,8 @@ linear king, after every landing of a king in flight, and when the trial's time 
   4 T_max at the most. A trial that ends on a plateau never learns what lies past it; one that
   climbs is not cut off for the plateau's length.
 * **First to finish.** A challenger that stands at or past the end of the king's stride in
-  progress ends that stride (it raises the universe's interrupt) once the king has run 1 + μ
-  times as long since the copy as the challenger: the judgement that follows finds it won.
+  progress ends that stride (it raises the universe's interrupt) once the king has run
+  b_x + Λ since the copy: the judgement that follows finds it won.
 
 A challenger faster by less than μ never wins, which is what keeps two engines of one pace
 from taking turns.
@@ -220,7 +263,11 @@ again until the two lengths below it predict 0.6 β or less. The times are forgo
 king and with a change of content (section 3).
 
 A stride of fewer than 64 generations asked of a king R is not R's to take: plain cells run it
-where the content is theirs, as they always did.
+where the content is theirs, as they always did. The generations a king R has to run before it can
+fly, so that what is left to the run's target is a multiple of 64, are another matter: R runs them,
+by steps shorter than its shortest in flight, and stays king. (Plain cells ran those as well, held
+the state after them, and so were king without a trial: R, having won over D, lost its place 5 ms
+later for 4 generations, and had to win it again from plain cells at a hundredth of D's pace.)
 
 ## 5. The recursion's flight
 
@@ -325,9 +372,13 @@ king makes in 16 ms, within [6, 30].
 π₀ at home, at the pace of the step before on an excursion. S watches the clock and has the
 step given up; what it memoized stays. An excursion's step given up ends the excursion as one
 that lost its allowance. A home step given up moves home down by 1, then 2, 4, 8 exponents for
-steps given up in a row, and π₀ is taken anew. A step after a reclaim, and one taken again
-after it was given up for the universe, has no deadline: the memo holds less than the pace
-was learned with.
+steps given up in a row, and π₀ is taken anew. A step after a reclaim has no deadline: the memo
+holds less than the pace was learned with. One taken again after it was given up for the universe
+has the deadline of any other, as it finds what it memoized. (It had none: a king called home for a
+frame in its first step then stood on the next for 12 s.) The first step at a length the climb came
+down to, whose pace is not known, may stand as long as one that is not known to pay, max(50 ms, σF).
+Where D can stand in for R (section 3) no step has a deadline: it is D that ends the standing, and
+nothing of the step is lost.
 
 **A step taken again.** A step given up for the universe (section 7) is taken again from what
 it memoized. Its time is the time of all its attempts: the last one finds the others' work in
@@ -443,7 +494,8 @@ S publishes a frame when the state or the view changed, at the display's pace.
   asks again and again goes this way: a box of the live cells asked every quarter of a second
   through a plain read gave up every step longer than that, which then landed only through
   what its attempts had left in the memo.
-* A pause brings R home and it stays (`Universe::rest`).
+* A pause brings R home and it stays (`Universe::rest`). Its thread, without an engine, sleeps until
+  it is given one: nothing of the race runs while a session is paused.
 
 **Across calls.** A flight outlives the call only where the caller says so
 (`Universe::set_flight_across_calls`; a session does). Elsewhere a run within a budget ends with

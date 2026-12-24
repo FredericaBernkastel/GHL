@@ -45,6 +45,9 @@ pub struct DenseKernels {
   scan_layout: wgpu::BindGroupLayout,
 }
 
+/// A front end that asks for the bounding box again within this many ms asks at every frame: three
+/// frames of a display at 60 Hz.
+const BOX_ASKED: u64 = 50;
 /// Bytes of one uniform record of the active-tile kernel.
 const RECORD: u64 = 64;
 /// Tiles in a dispatch's rectangle from which the active tiles are listed first and only they are
@@ -476,6 +479,9 @@ pub struct DenseGrid {
   exact: Option<Option<(i64, i64, i64, i64)>>,
   /// when the box was last asked for: milliseconds since `born`, plus one (0: never)
   box_asked: std::sync::atomic::AtomicU64,
+  /// when it was asked for before that, and how many ms apart asks at every frame are at the most
+  box_before: std::sync::atomic::AtomicU64,
+  box_often: u64,
   born: std::time::Instant,
   /// where cells may be live (absolute; exact after a census, to a tile's precision after the
   /// flags were read)
@@ -652,7 +658,7 @@ impl DenseGrid {
     let plain_r_bg = [pb(0), pb(1)];
     let live = cells.and_then(|g| g.bbox()).map(|(a, b, c, d)| (x0 + a as i64, y0 + b as i64, x0 + c as i64, y0 + d as i64));
     let census = cells.map(|c| Census { population: c.population() as u64, bbox: live });
-    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_start: None, epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), exact: None, box_asked: Default::default(), born: std::time::Instant::now(), live, activity: Activity::default(), ahead: Default::default(), ahead_staging, ahead_turn: 0, stepped: 0, measured: None, spreading: false, ahead_done: None, ahead_took: [0.0; 64], ahead_at: None })
+    Ok(DenseGrid { ww, h: hh, x0, y0, b, bufs, cur: 0, uni, census_out, plain_bg, census_bg, shape, ntx, nty, flags, tile_uni, stride, tile_bg, list, args, scan_bg, acc, bound_out, small_staging, bound_bg, epoch_dispatches: 0, epoch_regions: Vec::new(), epoch_start: None, epoch_k: 0, epoch_stepped: 0, last_dispatches: 0, list_from: k.list_from, max_dispatches: k.max_dispatches, flagged: None, force: true, variant: 0, plain_r_bg, fresh: 0, start_live: None, census: Mutex::new(census), exact: None, box_asked: Default::default(), box_before: Default::default(), box_often: BOX_ASKED, born: std::time::Instant::now(), live, activity: Activity::default(), ahead: Default::default(), ahead_staging, ahead_turn: 0, stepped: 0, measured: None, spreading: false, ahead_done: None, ahead_took: [0.0; 64], ahead_at: None })
   }
 
   /// Base tiles into the grid made empty: `words`, their bit-planes one tile after another
@@ -1160,20 +1166,29 @@ impl DenseGrid {
     (r, Some((b[2] > 0).then(|| (self.x0 + b[0] as i64, self.y0 + b[1] as i64, self.x0 + b[2] as i64, self.y0 + b[3] as i64))))
   }
 
-  /// Whether a front end asked for the bounding box within the last second
-  /// ([`DenseGrid::known_box`]): the epochs read it with their record meanwhile.
+  /// Whether a front end asks for the bounding box at every frame ([`DenseGrid::known_box`]: twice
+  /// within [`BOX_ASKED`] ms, and within as many of now): the epochs read it with their record
+  /// meanwhile. One that asks a few times a second pays a census each time and nothing between: the
+  /// pass over the grid's rows with every epoch of the second after each ask, as it was, took a run
+  /// 6 % of its generations (2026-12-23).
   fn box_wanted(&self) -> bool {
-    let asked = self.box_asked.load(std::sync::atomic::Ordering::Relaxed);
-    asked != 0 && (self.born.elapsed().as_millis() as u64 + 1).saturating_sub(asked) <= 1000
+    use std::sync::atomic::Ordering::Relaxed;
+    let (asked, before) = (self.box_asked.load(Relaxed), self.box_before.load(Relaxed));
+    before != 0 && asked.saturating_sub(before) <= self.box_often && self.box_clock().saturating_sub(asked) <= self.box_often
+  }
+  /// Milliseconds since the grid was made, from 1 on.
+  fn box_clock(&self) -> u64 {
+    self.born.elapsed().as_millis() as u64 + 1
   }
 
   /// The exact bounding box of the current cells (absolute) where it is known without a read of
   /// the GPU: from a census, or read with the last epoch's record. `None`: not known (a census
-  /// tells, [`DenseGrid::census`]). Asking makes the next epochs read it with their records for a
-  /// second, so that a front end that asks at every frame waits for none.
+  /// tells, [`DenseGrid::census`]). Asking at every frame makes the epochs read it with their
+  /// records ([`DenseGrid::box_wanted`]), so that such a front end waits for none.
   #[allow(clippy::type_complexity)]
   pub fn known_box(&self) -> Option<Option<(i64, i64, i64, i64)>> {
-    self.box_asked.store(self.born.elapsed().as_millis() as u64 + 1, std::sync::atomic::Ordering::Relaxed);
+    let before = self.box_asked.swap(self.box_clock(), std::sync::atomic::Ordering::Relaxed);
+    self.box_before.store(before, std::sync::atomic::Ordering::Relaxed);
     if let Some(c) = *self.census.lock().unwrap() {
       return Some(c.bbox);
     }
@@ -1558,6 +1573,8 @@ mod tests {
       }
     }
     let mut d = DenseGrid::new(&ctx, &k, w, h, -100, 40, Some(&g)).unwrap();
+    // (the rounds are the frames, however long a busy machine takes for one)
+    d.box_often = 60_000;
     assert_eq!(d.known_box().unwrap(), g.bbox().map(|(a, b, c, e)| (a as i64 - 100, b as i64 + 40, c as i64 - 100, e as i64 + 40)), "the uploaded cells' box");
     // the first epochs: nobody asked since the step, so the box is not known without a read
     let mut gen = 0;
@@ -1573,13 +1590,25 @@ mod tests {
       }
       assert!(census.is_some(), "a live soup");
     }
+    // asks further apart than frames: the epochs between them read no box
+    d.box_often = 0;
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let _ = d.known_box();
+    for _ in 0..2 {
+      std::thread::sleep(std::time::Duration::from_millis(5));
+      assert!(!d.box_wanted());
+      d.step(&ctx, &k, 64, gen, true);
+      gen += 64;
+      d.refresh(&ctx, &k);
+      assert_eq!(d.known_box(), None, "nobody asks at every frame");
+    }
   }
 
   /// Epochs submitted ahead of their records step the grid as epochs read one by one do: the
   /// same cells and counts after every epoch, whatever the epochs' lengths and with plain steps
   /// between them, while the box that holds the cells for certain holds them; and once the last
-  /// record is read, the same box and activity. The exact box, asked for from the tenth epoch on,
-  /// comes with the record of the epoch ahead.
+  /// record is read, the same box and activity. The exact box, asked for at every epoch from the
+  /// tenth on, comes with the record of the epoch ahead from the twelfth.
   #[test]
   fn epochs_ahead_step_as_epochs_read_one_by_one() {
     let Ok(ctx) = GpuContext::new() else {
@@ -1604,6 +1633,7 @@ mod tests {
     let (x0, y0) = (-300, 70);
     let mut one = DenseGrid::new(&ctx, &k, w, h, x0, y0, Some(&g)).unwrap();
     let mut ahead = DenseGrid::new(&ctx, &k, w, h, x0, y0, Some(&g)).unwrap();
+    ahead.box_often = 60_000;
     let all = Rect::new(x0, y0, w, h);
     let (mut a, mut b) = (vec![0u8; (w * h) as usize], vec![0u8; (w * h) as usize]);
     let (mut stepped_one, mut stepped_ahead) = (0u64, 0u64);
@@ -1623,7 +1653,7 @@ mod tests {
         assert!(ahead.has_ahead(), "epoch {epoch}: its record is read later");
       }
       gen += gens;
-      if epoch >= 10 {
+      if epoch >= 9 {
         let asked = ahead.known_box();
         if epoch >= 11 && epoch % 7 != 6 {
           assert_eq!(asked, None, "epoch {epoch}: the box of an epoch ahead is not known without a wait");

@@ -305,7 +305,8 @@ pub struct Status {
   /// choice that takes ([`Session::race_among`])
   pub among_refused: Option<String>,
   /// the session's thread stopped on a panic, with its message ([`Session::stopped`]): no stride,
-  /// frame or command follows
+  /// frame or command follows, `running` is false, no steps are pending and nothing is in the
+  /// background
   pub stopped: Option<String>,
   /// the generation at which the run stopped at the universe's edge ([`crate::Universe::edge`]): a
   /// live cell came to it, the run paused and the steps asked for were dropped. Cleared by an edit,
@@ -333,6 +334,11 @@ impl std::error::Error for Stopped {}
 /// leaves its locks to the front end as they were.
 fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
   m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The message of a caught panic.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+  payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic".to_string())
 }
 
 /// How long after the last stride of the steps asked for a paused session keeps a trial that is on:
@@ -558,7 +564,8 @@ struct Shared {
   interrupt: Interrupt,
   frame: Mutex<Arc<Frame>>,
   frame_cv: Condvar,
-  /// called on the session's thread after each new frame ([`Session::on_frame`])
+  /// called on the session's thread after each new frame, and at a change of the status that none
+  /// follows ([`Session::on_frame`])
   frame_hooks: Mutex<Vec<FrameHook>>,
   status: Mutex<Status>,
   /// the GPU's kernels being compiled ([`Session::attach_gpu`]): since when, and the rule's gates
@@ -576,6 +583,13 @@ struct Shared {
 }
 
 impl Shared {
+  /// Call the front end's hooks ([`Session::on_frame`]).
+  fn tell(&self) {
+    for hook in locked(&self.frame_hooks).iter() {
+      hook();
+    }
+  }
+
   fn send(&self, cmd: Cmd, interrupt: bool) {
     let mut q = locked(&self.queue);
     if locked(&self.stopped).is_some() {
@@ -671,16 +685,28 @@ impl Session {
             // the panic was printed by the hook; what waits on the session is let go of: the
             // commands queued are dropped with their answers' channels, later ones are refused,
             // and the status says why
-            let why = payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic".to_string());
+            let why = panic_text(&*payload);
             let queued: Vec<Cmd> = {
               let mut q = locked(&sh.queue);
               *locked(&sh.stopped) = Some(why.clone());
               q.drain(..).collect()
             };
             drop(queued);
-            locked(&sh.status).stopped = Some(why);
+            *locked(&sh.compiling) = None;
+            {
+              // (nothing goes on, and nothing asked for will come)
+              let mut st = locked(&sh.status);
+              (st.running, st.pending_steps, st.rate, st.frame_rate) = (false, 0, 0.0, 0.0);
+              st.background.clear();
+              if st.gpu == GpuState::Compiling {
+                st.gpu = GpuState::Failed("the session's thread stopped".into());
+              }
+              st.stopped = Some(why);
+            }
             sh.frame_cv.notify_all();
             sh.wake.notify_all();
+            // (one of the hooks may be what panicked)
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sh.tell()));
             None
           }
         }
@@ -716,7 +742,10 @@ impl Session {
       if let Some(ms) = std::env::var("GHL_KERNEL_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()) {
         std::thread::sleep(Duration::from_millis(ms));
       }
-      match ctx.map_or_else(crate::GpuContext::new, Ok).and_then(|c| crate::gpu::GpuCore::new(c, &rule, &config)) {
+      // (a device that is lost, or whose errors its owner does not take, panics in wgpu instead of
+      // answering: the kernels failed then as well)
+      let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ctx.map_or_else(crate::GpuContext::new, Ok).and_then(|c| crate::gpu::GpuCore::new(c, &rule, &config))));
+      match made.map_err(|p| panic_text(&*p)).and_then(|r| r.map_err(|e| e.message().to_string())) {
         Ok(gpu) => {
           let seconds = t.elapsed().as_secs_f64();
           let done = sh.clone();
@@ -729,15 +758,23 @@ impl Session {
             false,
           );
         }
-        Err(e) => {
-          sh.status.lock().unwrap().gpu = GpuState::Failed(e.to_string());
-          *sh.compiling.lock().unwrap() = None;
+        Err(why) => {
+          // (by the session's thread as well: it takes the compiling off its background, and tells
+          // a front end that waits for it)
+          let done = sh.clone();
+          sh.send(
+            Cmd::Engines(Box::new(move |_| {
+              done.status.lock().unwrap().gpu = GpuState::Failed(why);
+              *done.compiling.lock().unwrap() = None;
+            })),
+            false,
+          );
         }
       }
     });
     if let Err(e) = spawned {
-      self.shared.status.lock().unwrap().gpu = GpuState::Failed(e.to_string());
-      *self.shared.compiling.lock().unwrap() = None;
+      locked(&self.shared.status).gpu = GpuState::Failed(e.to_string());
+      *locked(&self.shared.compiling) = None;
     }
   }
 
@@ -976,7 +1013,9 @@ impl Session {
   }
 
   /// Have `f` called after every new frame, on the session's thread, once the frame is out (what
-  /// [`Session::frame`] returns, and what wakes [`Session::frame_after`]). It is for a front end
+  /// [`Session::frame`] returns, and what wakes [`Session::frame_after`]), and where the status
+  /// changes with no frame to follow: what went on in the background of a session that stands still
+  /// is over ([`Status::background`]), or its thread stopped ([`Status::stopped`]). It is for a front end
   /// that sleeps while nothing new is shown and wants a wake instead of a thread of its own
   /// waiting in `frame_after`, which would hold the session. It runs in the session's time
   /// between strides, so it should only note the frame and wake whoever draws (set a flag, notify
@@ -1648,6 +1687,12 @@ impl Sim {
         }
         return;
       }
+      if self.u.reclaiming() {
+        // a reclaim in parts that the run left, whose turns came between its strides: nobody waits
+        // for one now, and it goes on to its end, a command looked for after every turn
+        self.u.reclaim_on(Duration::from_millis(2));
+        return;
+      }
       self.commands(Some(None));
       return;
     }
@@ -1739,6 +1784,8 @@ impl Sim {
     }
     background.extend(self.u.background());
     let mut st = self.sh.status.lock().unwrap();
+    // (no frame follows that would tell the front end)
+    let over = self.stands() && !self.dirty && background.is_empty() && !st.background.is_empty();
     st.running = self.running;
     st.generation = generation;
     st.speed = self.speed;
@@ -1767,6 +1814,10 @@ impl Sim {
     }
     if let Some(r) = self.among_refused.take() {
       st.among_refused = r;
+    }
+    drop(st);
+    if over {
+      self.sh.tell();
     }
   }
 
@@ -1907,9 +1958,7 @@ impl Sim {
       std::mem::replace(&mut *f, frame)
     };
     self.sh.frame_cv.notify_all();
-    for hook in self.sh.frame_hooks.lock().unwrap().iter() {
-      hook();
-    }
+    self.sh.tell();
     // the last frame's buffer serves again once nobody holds the frame
     if let Ok(old) = Arc::try_unwrap(old) {
       if self.spare.len() < 4 {
@@ -2136,6 +2185,86 @@ mod tests {
     s.settle();
     assert_eq!(s.status().background, Vec::new(), "a paused session's background");
     assert_eq!(s.read(|u| u.background()), Vec::new());
+  }
+
+  /// A run that stops in the middle of a reclaim in parts: the session runs the reclaim to its end
+  /// while it stands still, and its background is empty after.
+  #[test]
+  fn a_reclaim_in_parts_ends_when_the_run_stops() {
+    let config = crate::Config { regime: Some(crate::Regime::HostRecursion), detect_cycles: false, host_memory_limit: 16 << 20, ..crate::Config::cpu() };
+    let mut u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), config).unwrap();
+    let mut g = crate::Grid::new(500, 400);
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    for c in g.cells.iter_mut() {
+      x ^= x << 13;
+      x ^= x >> 7;
+      x ^= x << 17;
+      *c = (x % 100 < 35) as u8;
+    }
+    u.load(&crate::Pattern::Cells(g), (0, 0)).unwrap();
+    let s = Session::new(u, SessionConfig::default());
+    // (the run and its stop in one command: the session has given the reclaim no turn since)
+    let (at, before) = s.with(|u| {
+      // (the recursion comes home with every call, and the reclaim with it)
+      u.set_flight_across_calls(false);
+      let t = Instant::now();
+      while !u.reclaiming() {
+        assert!(t.elapsed() < Duration::from_secs(60), "no reclaim in parts in a memo of 16 MB");
+        u.step_for(Duration::from_millis(2));
+      }
+      assert!(matches!(u.background()[..], [crate::Activity::Reclaiming { .. }]), "{:?}", u.background());
+      ((u.generation(), u.fingerprint()), u.stats().reclaims_in_parts)
+    });
+    let t = Instant::now();
+    while s.read(|u| u.reclaiming()) || !s.status().background.is_empty() {
+      assert!(t.elapsed() < Duration::from_secs(20), "the reclaim stands: {:?}", s.status().background);
+      std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(s.read(|u| (u.generation(), u.fingerprint())), at);
+    assert_eq!(s.read(|u| u.stats().reclaims_in_parts), before + 1);
+  }
+
+  /// Kernels that a device refuses, by an error of its own or by a panic of wgpu's: the status says
+  /// so, the compiling leaves the background of a session that stands still, and the front end is
+  /// told once it has.
+  #[cfg(feature = "gpu")]
+  #[test]
+  fn refused_kernels_leave_the_background() {
+    for takes_errors in [false, true] {
+      let Ok(ctx) = crate::GpuContext::new() else { return };
+      if takes_errors {
+        ctx.device.on_uncaptured_error(Arc::new(|_| {}));
+      }
+      ctx.device.destroy();
+      kernels_refused_by(ctx);
+    }
+  }
+
+  #[cfg(feature = "gpu")]
+  fn kernels_refused_by(ctx: crate::GpuContext) {
+    let u = crate::Universe::new(crate::Rule::named("B3/S23").unwrap(), crate::Config::cpu()).unwrap();
+    let s = Session::new(u, SessionConfig::default());
+    s.settle();
+    let (told, of) = (Arc::new(Mutex::new(Vec::new())), Arc::downgrade(&s.shared));
+    let t2 = told.clone();
+    s.on_frame(Arc::new(move || {
+      // (what a front end reads once it is woken)
+      if let Some(sh) = of.upgrade() {
+        let st = locked(&sh.status).clone();
+        locked(&t2).push((st.gpu, st.background));
+      }
+    }));
+    // (the compiling is in the background from the start, however soon it is refused)
+    *locked(&s.shared.compiling) = Some((Instant::now(), None));
+    s.settle();
+    assert!(matches!(s.status().background[..], [crate::Activity::CompilingKernels { .. }]));
+    s.attach_gpu(Some(ctx));
+    let t = Instant::now();
+    let over = |x: &(GpuState, Vec<crate::Activity>)| matches!(x.0, GpuState::Failed(_)) && x.1.is_empty();
+    while !locked(&told).last().is_some_and(over) {
+      assert!(t.elapsed() < Duration::from_secs(60), "the front end was told {:?}; the status: {:?}, {:?}", locked(&told), s.status().gpu, s.status().background);
+      std::thread::sleep(Duration::from_millis(5));
+    }
   }
 
   /// The pools of a session's strides: as large as the machine without a cap (the default), one
