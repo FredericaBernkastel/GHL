@@ -153,6 +153,39 @@ fn along_arc(phi: f32, d: f32, from: f32, to: f32) -> f32 {
   [p, p - tau].iter().map(|&p| overlap(p * d - 0.5, p * d + 0.5, from * d, to * d)).sum::<f32>().min(1.0)
 }
 
+/// An arc asked about pixel after pixel: [`along_arc`], the angle worked out only of those near its ends, which are few.
+struct Arc {
+  from: f32,
+  to: f32,
+  /// which way its ends lie
+  ends: [(f32, f32); 2],
+}
+
+impl Arc {
+  /// From `from` to `to` (radians, less than a turn on).
+  fn new(from: f32, to: f32) -> Arc {
+    Arc { from, to, ends: [from, to].map(f32::sin_cos) }
+  }
+
+  /// How much of the pixel `(dx, dy)` from the centre, `dist` from it, the arc covers along it.
+  fn along(&self, dx: f32, dy: f32, dist: f32) -> f32 {
+    // how far the pixel lies clockwise of the line through the centre and each end
+    let [a, b] = self.ends.map(|(s, c)| dy * c - dx * s);
+    if a.abs() < 2.0 || b.abs() < 2.0 {
+      return along_arc(dy.atan2(dx), dist, self.from, self.to);
+    }
+    let within = if self.to - self.from <= std::f32::consts::PI { a > 0.0 && b < 0.0 } else { a > 0.0 || b < 0.0 };
+    within as u8 as f32
+  }
+
+  /// The box round it at the radius `r`, in pixels from the centre: its left, top, right and bottom.
+  fn bounds(&self, r: f32) -> [f32; 4] {
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let corners = ((self.from / quarter).ceil() as i32..=(self.to / quarter).floor() as i32).map(|k| (k as f32 * quarter).sin_cos());
+    self.ends.into_iter().chain(corners).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |[x0, y0, x1, y1], (s, c)| [x0.min(c * r), y0.min(s * r), x1.max(c * r), y1.max(s * r)])
+  }
+}
+
 /// A pen of squares: each pixel of a row at its share, the whole ones of a colour side by side as
 /// one square.
 struct Pen<'a> {
@@ -188,10 +221,17 @@ impl Pen<'_> {
 
 /// Each pixel of the ring between `r0` and `r1` about `(cx, cy)` (device pixels), at what `at`
 /// gives it from where it is (its offset from the centre): a colour and how much of it is covered.
-fn ring(out: &mut Vec<Mark>, (cx, cy): (f32, f32), r0: f32, r1: f32, light: f32, at: impl Fn(f32, f32) -> Option<([f32; 4], f32)>) {
+fn ring(out: &mut Vec<Mark>, c: (f32, f32), r0: f32, r1: f32, light: f32, at: impl Fn(f32, f32) -> Option<([f32; 4], f32)>) {
+  ring_in(out, c, r0, r1, [f32::MIN, f32::MIN, f32::MAX, f32::MAX], light, at);
+}
+
+/// The same of those pixels alone that lie in the box `within`, in pixels from the centre, or a pixel past it.
+fn ring_in(out: &mut Vec<Mark>, (cx, cy): (f32, f32), r0: f32, r1: f32, within: [f32; 4], light: f32, at: impl Fn(f32, f32) -> Option<([f32; 4], f32)>) {
   let (ri, ro) = ((r0 - 1.0).max(0.0), r1 + 1.0);
   let mut pen = Pen { out, light, run: None };
-  for j in (cy - ro).floor() as i32..(cy + ro).ceil() as i32 {
+  let [x0, y0, x1, y1] = within;
+  let (x0, x1) = ((cx + x0 - 1.0).floor() as i32, (cx + x1 + 1.0).ceil() as i32);
+  for j in (cy + y0.max(-ro) - 1.0).floor() as i32..(cy + y1.min(ro) + 1.0).ceil() as i32 {
     let dy = j as f32 + 0.5 - cy;
     if dy.abs() > ro {
       continue;
@@ -205,7 +245,7 @@ fn ring(out: &mut Vec<Mark>, (cx, cy): (f32, f32), r0: f32, r1: f32, light: f32,
       [((cx - xo).floor() as i32, (cx + xo).ceil() as i32), (0, 0)]
     };
     for (a, b) in spans {
-      for i in a..b {
+      for i in a.max(x0)..b.min(x1) {
         match at(i as f32 + 0.5 - cx, dy) {
           Some((c, cover)) => pen.pixel(i, j, c, cover),
           None => pen.flush(),
@@ -241,7 +281,8 @@ fn spoke(out: &mut Vec<Mark>, (cx, cy): (f32, f32), deg: f32, r0: f32, r1: f32, 
 /// the needle over it, the inner ring where it is shown, and the circuit's current and pulse.
 pub fn marks(d: &DialDraw, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   let mut out = ring_marks(d.turn, rect, ppp);
-  out.extend(part_marks(d, rect, ppp));
+  out.extend(band_marks(Band::of(d), rect, ppp));
+  out.extend(held_marks(&d.held, rect, ppp));
   out.extend(current_marks(d, rect, ppp));
   out
 }
@@ -327,49 +368,71 @@ fn frame(rect: egui::Rect, ppp: f32) -> ((f32, f32), f32) {
   ((rect.center().x * ppp, rect.center().y * ppp), rect.width().min(rect.height()) / BOX * ppp)
 }
 
-/// The ring that turns, `turn` degrees on: a mark every 9°, longer every 45°, and a warm arc.
+/// The ring that turns, `turn` degrees on: a mark every 9°, longer every 45°, and a warm arc. (It is made anew some eighty times a second:
+/// nothing is worked out but where the marks and the arc are.)
 pub fn ring_marks(turn: f32, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   let mut out = Vec::new();
   // (a hairline is a pixel at every size)
   let (c, u) = frame(rect, ppp);
-  let tau = std::f32::consts::TAU;
   let turn = turn.to_radians();
   let tick = rgba(Ink::chrome(), 0.8);
   let hot = rgba(Ink::hot(), 1.0);
   let step = 9f32.to_radians();
-  ring(&mut out, c, 136.0 * u, 142.0 * u, 1.0, |dx, dy| {
+  for k in 0..40 {
+    let (s, co) = (turn + k as f32 * step).sin_cos();
+    let (r0, r1) = (136.0 * u, if k % 5 == 0 { 142.0 } else { 139.0 } * u);
+    // the box round it, in pixels from the centre: as wide as a pixel lies askew, and one more
+    let box_of = |v: f32| ((r0 * v).min(r1 * v) - 2.0, (r0 * v).max(r1 * v) + 2.0);
+    let ((x0, x1), (y0, y1)) = (box_of(co), box_of(s));
+    let mut pen = Pen { out: &mut out, light: 1.0, run: None };
+    for j in (c.1 + y0).floor() as i32..(c.1 + y1).ceil() as i32 {
+      for i in (c.0 + x0).floor() as i32..(c.0 + x1).ceil() as i32 {
+        let (dx, dy) = (i as f32 + 0.5 - c.0, j as f32 + 0.5 - c.1);
+        let (across, dist) = (dy * co - dx * s, (dx * dx + dy * dy).sqrt());
+        pen.pixel(i, j, tick, overlap(across - 0.5, across + 0.5, -0.5, 0.5) * overlap(dist - 0.5, dist + 0.5, r0, r1));
+      }
+      pen.flush();
+    }
+  }
+  let (hw, arc) = (1.5 * u, Arc::new(turn + 250f32.to_radians(), turn + 292f32.to_radians()));
+  let (out_at, in_at) = (arc.bounds(139.0 * u + hw), arc.bounds(139.0 * u - hw));
+  let within = [out_at[0].min(in_at[0]), out_at[1].min(in_at[1]), out_at[2].max(in_at[2]), out_at[3].max(in_at[3])];
+  ring_in(&mut out, c, 139.0 * u - hw, 139.0 * u + hw, within, 1.0, |dx, dy| {
     let dist = (dx * dx + dy * dy).sqrt();
-    let phi = dy.atan2(dx) - turn;
-    let k = (phi / step).round();
-    let off = (phi - k * step + tau / 2.0).rem_euclid(tau) - tau / 2.0;
-    let across = dist * off.sin();
-    let long = (k as i32).rem_euclid(5) == 0;
-    let r1 = if long { 142.0 } else { 139.0 } * u;
-    let cover = overlap(across - 0.5, across + 0.5, -0.5, 0.5) * overlap(dist - 0.5, dist + 0.5, 136.0 * u, r1);
-    (cover > 0.0).then_some((tick, cover))
-  });
-  let hw = 1.5 * u;
-  ring(&mut out, c, 139.0 * u - hw, 139.0 * u + hw, 1.0, |dx, dy| {
-    let dist = (dx * dx + dy * dy).sqrt();
-    let cover = overlap(dist - 0.5, dist + 0.5, 139.0 * u - hw, 139.0 * u + hw) * along_arc(dy.atan2(dx) - turn, dist, 250f32.to_radians(), 292f32.to_radians());
+    let cover = overlap(dist - 0.5, dist + 0.5, 139.0 * u - hw, 139.0 * u + hw) * arc.along(dx, dy, dist);
     (cover > 0.0).then_some((hot, cover))
   });
   out
 }
 
-/// The band, the notch and the needle, and the inner ring where it is shown.
-pub fn part_marks(d: &DialDraw, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
+/// What the band says, with the notch and the needle over it: all that their marks are made of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Band {
+  had: f32,
+  first: Option<f32>,
+  engine: [u8; 3],
+  light: f32,
+}
+
+impl Band {
+  pub fn of(d: &DialDraw) -> Band {
+    Band { had: d.had, first: d.first, engine: d.engine, light: d.light }
+  }
+}
+
+/// The band, the notch and the needle.
+pub fn band_marks(d: Band, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   let mut out = Vec::new();
   let (c, u) = frame(rect, ppp);
-  let tau = std::f32::consts::TAU;
   // the band, from the scale's start to the rate had, in the engine's colour
   let had = angle(d.had);
   if d.had > 0.0 {
     let (rb, hw) = ((R - 9.0) * u, 3.5 * u);
     let col = srgb(d.engine, 1.0);
+    let arc = Arc::new(A0.to_radians(), had.to_radians());
     ring(&mut out, c, rb - hw, rb + hw, 1.0, |dx, dy| {
       let dist = (dx * dx + dy * dy).sqrt();
-      let cover = overlap(dist - 0.5, dist + 0.5, rb - hw, rb + hw) * along_arc(dy.atan2(dx), dist, A0.to_radians(), had.to_radians());
+      let cover = overlap(dist - 0.5, dist + 0.5, rb - hw, rb + hw) * arc.along(dx, dy, dist);
       (cover > 0.0).then_some((col, cover))
     });
   }
@@ -379,13 +442,20 @@ pub fn part_marks(d: &DialDraw, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   }
   // the needle, in the glow's colour, lit
   spoke(&mut out, c, had, (R - 24.0) * u, (R + 12.0) * u, 2.0 * u, rgba(Ink::glow(), 1.0), d.light.max(1.0));
-  // the inner ring: a mark a second, the newest at the scale's end, in the colour of what held the
-  // state then; what holds it now at four fifths, a second before the pattern dim
-  if !d.held.is_empty() {
+  out
+}
+
+/// The inner ring, where it is shown: a mark a second, the newest at the scale's end, in the colour of what held the
+/// state then; what holds it now at four fifths, a second before the pattern dim.
+pub fn held_marks(held: &[Option<([u8; 3], bool)>], rect: egui::Rect, ppp: f32) -> Vec<Mark> {
+  let mut out = Vec::new();
+  let (c, u) = frame(rect, ppp);
+  let tau = std::f32::consts::TAU;
+  if !held.is_empty() {
     let (ri, hw) = ((R - 29.0) * u, 2.0 * u);
-    let n = d.held.len() as f32;
+    let n = held.len() as f32;
     let dim = rgba(Ink::chrome(), 0.5);
-    let cols: Vec<[f32; 4]> = d.held.iter().map(|h| h.map_or(dim, |(c, now)| srgb(c, if now { 0.8 } else { 1.0 }))).collect();
+    let cols: Vec<[f32; 4]> = held.iter().map(|h| h.map_or(dim, |(c, now)| srgb(c, if now { 0.8 } else { 1.0 }))).collect();
     let (a0, a1) = (A0.to_radians(), A1.to_radians());
     ring(&mut out, c, ri - hw, ri + hw, 1.0, |dx, dy| {
       let dist = (dx * dx + dy * dy).sqrt();
@@ -437,6 +507,61 @@ mod tests {
     assert!(at(&m, x, y, orange) < 0.01, "no band past the rate's 270°");
     let glow = rgba(Ink::glow(), 1.0);
     assert!(at(&m, 160.0, 160.0 - R, [glow[0], glow[1], glow[2]]) > 0.5, "the needle at the top, on the scale's circle");
+  }
+
+  /// The marks and the band are made where they are, the angle worked out of few of their pixels; they are those that a search through
+  /// the whole of their rings finds, the angle asked of every pixel.
+  #[test]
+  fn the_marks_made_where_they_are_are_those_found_in_the_whole_ring() {
+    let tau = std::f32::consts::TAU;
+    let covers = |m: &[Mark], n: usize| {
+      let mut g = vec![0f32; n * n];
+      for k in m {
+        for j in 0..k.rect[3] as usize {
+          for i in 0..k.rect[2] as usize {
+            g[(k.rect[1] as usize + j) * n + k.rect[0] as usize + i] += k.rgba[3];
+          }
+        }
+      }
+      g
+    };
+    for (side, ppp) in [(320.0, 1.0), (320.0, 1.25), (200.0, 1.0), (460.0, 2.0)] {
+      let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(side, side));
+      let ((cx, cy), u) = frame(rect, ppp);
+      let n = (side * ppp).ceil() as usize;
+      let searched = |at: &dyn Fn(f32, f32) -> f32| -> Vec<f32> {
+        (0..n * n)
+          .map(|k| {
+            let (dx, dy) = ((k % n) as f32 + 0.5 - cx, (k / n) as f32 + 0.5 - cy);
+            at((dx * dx + dy * dy).sqrt(), dy.atan2(dx))
+          })
+          .collect()
+      };
+      for k in 0..24 {
+        let turn = k as f32 * 15.2;
+        let of = |c: egui::Color32| {
+          let c = rgba(c, 1.0);
+          ring_marks(turn, rect, ppp).into_iter().filter(|m| m.rgba[..3] == c[..3]).collect::<Vec<_>>()
+        };
+        let ticks = searched(&|dist, phi| {
+          let (phi, step) = (phi - turn.to_radians(), 9f32.to_radians());
+          let k = (phi / step).round();
+          let across = dist * ((phi - k * step + tau / 2.0).rem_euclid(tau) - tau / 2.0).sin();
+          let r1 = if (k as i32).rem_euclid(5) == 0 { 142.0 } else { 139.0 } * u;
+          0.8 * overlap(across - 0.5, across + 0.5, -0.5, 0.5) * overlap(dist - 0.5, dist + 0.5, 136.0 * u, r1)
+        });
+        let radial = |dist: f32, r: f32, hw: f32| overlap(dist - 0.5, dist + 0.5, (r - hw) * u, (r + hw) * u);
+        let arc = searched(&|dist, phi| radial(dist, 139.0, 1.5) * along_arc(phi - turn.to_radians(), dist, 250f32.to_radians(), 292f32.to_radians()));
+        let had = k as f32 / 23.0;
+        let d = DialDraw { first: None, ..draw(had) };
+        let band: Vec<Mark> = band_marks(Band::of(&d), rect, ppp).into_iter().filter(|m| m.rgba[..3] == srgb(d.engine, 1.0)[..3]).collect();
+        let on_band = searched(&|dist, phi| if had > 0.0 { radial(dist, R - 9.0, 3.5) * along_arc(phi, dist, A0.to_radians(), angle(had).to_radians()) } else { 0.0 });
+        for (what, m, want) in [("the marks", of(Ink::chrome()), ticks), ("the arc", of(Ink::hot()), arc), ("the band", band, on_band)] {
+          let worst = covers(&m, n).iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+          assert!(worst < 0.004, "{what} at {turn}° and {had}, {side} points at {ppp}: a pixel is {worst} off");
+        }
+      }
+    }
   }
 
   #[test]

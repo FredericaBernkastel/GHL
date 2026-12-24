@@ -2,9 +2,7 @@
 //! circuit; `visrule.gate`), and the rule's network as the main window's drawing has it
 //! (`visrule.drawn`).
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::time::Duration;
 
@@ -165,6 +163,13 @@ fn toward_hot(from: [f32; 4], to: [f32; 4]) -> f32 {
   n / d.max(1.0)
 }
 
+/// On black and without the lattice, whose crosses lie on empty cells (`scale.crosses`): a pixel's light is its cells' and the mark's.
+fn cells_alone() -> ghl_ui::settings::Settings {
+  let mut s = on_black();
+  s.scale.grid = false;
+  s
+}
+
 /// spec: visrule.gate
 #[test]
 fn each_cell_marked_is_tinted_and_framed_and_no_other_is_touched_at_every_scale() {
@@ -174,7 +179,7 @@ fn each_cell_marked_is_tinted_and_framed_and_no_other_is_touched_at_every_scale(
       open: Some(hutton32("misc/squares.rle")),
       size: vec2(900.0, 700.0),
       engines: ghl::Config::cpu(),
-      settings: on_black(),
+      settings: cells_alone(),
       ..Default::default()
     });
     a.apply(Command::value("run.step-n", "64"));
@@ -260,7 +265,7 @@ fn a_gate_that_is_one_on_empty_cells_is_marked_past_the_pattern_too() {
     open: Some(hutton32("misc/squares.rle")),
     size: vec2(900.0, 700.0),
     engines: ghl::Config::cpu(),
-    settings: on_black(),
+    settings: cells_alone(),
     ..Default::default()
   });
   a.apply(Command::value("run.step-n", "64"));
@@ -296,7 +301,7 @@ fn a_gate_that_is_one_on_empty_cells_is_marked_past_the_pattern_too() {
 
 /// spec: visrule.drawn
 #[test]
-fn the_circuits_wires_are_as_bright_as_drawn_and_those_most_cells_set_are_lit() {
+fn the_circuits_wires_are_at_under_half_strength_as_drawn_and_none_that_stands_is_lit() {
   let mut a = squares(&[VisId::Network]);
   a.cursor = Some((WORD.x + 6, WORD.y));
   place(&mut a, VisId::Network, 40.0, 700.0, CIRCUIT);
@@ -309,6 +314,12 @@ fn the_circuits_wires_are_as_bright_as_drawn_and_those_most_cells_set_are_lit() 
   let mut pen = vis::Pen::new(&[], 1.0, [1024.0, 1024.0], None, hdr, d.got.as_ref().unwrap().at + 10.0, &palette);
   vis::draw(&mut pen, &d);
   let styles: Vec<vis::net::Style> = pen.net().expect("the network's mesh").styles().copied().collect();
+  // the strengths of the main window's drawing, a path of wires a class
+  let spec = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("spec.html")).expect("the specification");
+  let drawing = &spec[spec.find("<div class=\"win k-ground\"").expect("the drawing")..];
+  let drawing = &drawing[..drawing.find("<a class=\"whole-close\"").expect("its end")];
+  let of: Vec<f32> = drawing.split("<path class=\"k-c-link is-on\" style=\"stroke-opacity:").skip(1).map(|t| t[..t.find(';').expect("then how thick")].parse().expect("a strength")).collect();
+  assert_eq!(of.len(), 4, "guard: the drawing's classes: {of:?}");
   let mut seen = [0; 5];
   for (s, v) in w.trace.iter().enumerate() {
     // by how many of the 32 cells it is one for: none, and a class each eight
@@ -319,8 +330,8 @@ fn the_circuits_wires_are_as_bright_as_drawn_and_those_most_cells_set_are_lit() 
     seen[k] += 1;
     if k > 0 {
       let (c, light) = styles[4 * s + 1];
-      assert!((c[3] - [0.0, 0.35, 0.55, 0.8, 0.9][k]).abs() < 1e-6, "signal {s}, one for {}: {c:?}", v.count_ones());
-      assert_eq!(light, if k == 4 { 3.0 } else { 1.0 }, "signal {s}");
+      assert!((c[3] - of[k - 1]).abs() < 1e-6 && c[3] < 0.5, "signal {s}, one for {}: {c:?}, drawn at {}", v.count_ones(), of[k - 1]);
+      assert_eq!(light, 1.0, "signal {s}");
     }
   }
   assert!(seen.iter().all(|&n| n > 0), "guard: every class: {seen:?}");

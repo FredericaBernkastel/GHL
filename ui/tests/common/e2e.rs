@@ -27,6 +27,8 @@ pub struct World {
   pub lit_edges: Option<(ghl_ui::board::PanelId, ghl_ui::board::Edges)>,
   /// the lamps that are on, for the program's drawing to light
   pub lamps: Vec<ghl_ui::compose::gpu::LitLamp>,
+  /// where the words of the visuals with nothing to show stand
+  pub gaps: Vec<(ghl_ui::vis::VisId, ghl_ui::compose::vis::empty::Gap)>,
   /// the term whose definition is in a tip, and where the tip is
   pub term: Option<(&'static str, egui::Rect)>,
   pub t: f64,
@@ -39,14 +41,18 @@ pub struct World {
   /// what of the dial stands, changed as given before the chrome draws it: the room of a figure
   /// and the engine of a run no test can make the engines have at the moment it renders
   pub dial_scene: Option<fn(&mut ghl_ui::app::scene::DialScene)>,
+  /// the scene changed as given before the chrome draws it: words of a run no test can make the engines have at the moment
+  /// it renders ([`super::drawing`])
+  pub scene: Option<Arc<dyn Fn(&mut ghl_ui::app::scene::Scene)>>,
   /// the window is an undocked panel's, and not the main one
   pub window: Option<ghl_ui::board::PanelId>,
+  /// [`ProgramRenderer`]'s
+  pub sent: Arc<std::sync::Mutex<ghl_ui::compose::textures::Sent>>,
 }
 
 /// A harness over `app`, at the app's size and scale, rendering with wgpu.
 pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
-  super::no_layers();
-  let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+  let rs = super::gpu::render_state(egui_kittest::wgpu::default_wgpu_setup());
   harness_on(app, rs)
 }
 
@@ -59,27 +65,72 @@ pub fn harness_on(app: App, rs: egui_wgpu::RenderState) -> (Harness<'static, Wor
 
 /// A harness over the window of its own an undocked panel has, `size` points large, as the
 /// program gives it its size and draws it.
-pub fn harness_window(mut app: App, id: ghl_ui::board::PanelId, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
-  super::no_layers();
-  let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+pub fn harness_window(app: App, id: ghl_ui::board::PanelId, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  harness_window_on(app, id, size, super::gpu::render_state(egui_kittest::wgpu::default_wgpu_setup()))
+}
+
+/// [`harness_window`], drawn from its first frame on by a chrome that has drawn another window.
+#[allow(dead_code)]
+pub fn harness_window_by(chrome: Chrome, mut app: App, id: ghl_ui::board::PanelId, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  app.apply(Command::Panel(ghl_ui::app::PanelCmd::Window(id, size)));
+  harness_by(chrome, app, super::gpu::render_state(egui_kittest::wgpu::default_wgpu_setup()), Some(id), size)
+}
+
+fn harness_window_on(mut app: App, id: ghl_ui::board::PanelId, size: egui::Vec2, rs: egui_wgpu::RenderState) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   app.apply(Command::Panel(ghl_ui::app::PanelCmd::Window(id, size)));
   harness_of(app, rs, Some(id), size)
 }
 
+/// A device whose window is a float target.
+fn float_target() -> egui_wgpu::RenderState {
+  let mut rs = super::gpu::render_state(egui_kittest::wgpu::default_wgpu_setup());
+  rs.target_format = wgpu::TextureFormat::Rgba16Float;
+  *rs.renderer.write() = egui_wgpu::Renderer::new(&rs.device, rs.target_format, egui_wgpu::RendererOptions::PREDICTABLE);
+  rs
+}
+
+/// [`harness`] for a display in HDR (`app` told of one: `Command::Display`): the window drawn into a float target, which [`nits`]
+/// reads back.
+pub fn harness_hdr(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  harness_on(app, float_target())
+}
+
+/// [`harness_window`] for a display in HDR, likewise.
+pub fn harness_window_hdr(app: App, id: ghl_ui::board::PanelId, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  harness_window_on(app, id, size, float_target())
+}
+
+/// The window of [`harness_hdr`] as it is now, filled ([`prepare`]) and read back.
+pub fn nits(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) -> super::gpu::Picture {
+  prepare(h, rs);
+  let w = h.state();
+  rs.renderer.write().set_paper_white(if w.window.is_some() { w.app.panel_lighting().levels } else { w.app.levels() }.paper_value());
+  let (w, hh, px) = window_bytes(rs, &h.ctx, h.output(), false, None).expect("the window rendered");
+  let c = |b: &[u8]| super::gpu::f16(u16::from_le_bytes([b[0], b[1]]));
+  super::gpu::Picture { w, h: hh, px: px.chunks_exact(8).map(|p| [c(&p[0..]), c(&p[2..]), c(&p[4..]), c(&p[6..])]).collect() }
+}
+
 fn harness_of(app: App, rs: egui_wgpu::RenderState, window: Option<ghl_ui::board::PanelId>, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
+  harness_by(Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), app, rs, window, size)
+}
+
+fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Option<ghl_ui::board::PanelId>, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {
   rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
   let ppp = app.scale;
   // (the app's clock goes on from where the test left it, and never back: not after the test has run it on
   // between two passes either)
   let t = app.now;
-  let world = World { app, chrome: Chrome::new(ghl_ui::files::windows_font("CascadiaMono.ttf")), out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), term: None, t, pinned: Vec::new(), dial: None, dial_scene: None, window };
-  let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone() }).build_ui_state(
+  let world = World { app, chrome, out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), gaps: Vec::new(), term: None, t, pinned: Vec::new(), dial: None, dial_scene: None, scene: None, window, sent: Default::default() };
+  let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone(), sent: world.sent.clone() }).build_ui_state(
     |ui, w: &mut World| {
       w.t = w.t.max(w.app.now) + 1.0 / 60.0;
       w.app.tick(w.t);
       let mut scene = w.app.scene();
       if let (Some(f), Some(d)) = (w.dial_scene, scene.dial.as_mut()) {
         f(d);
+      }
+      if let Some(f) = &w.scene {
+        f(&mut scene);
       }
       let out = match w.window {
         // (the window whole, as the program's is: kittest leaves a margin round what it builds)
@@ -99,6 +150,7 @@ fn harness_of(app: App, rs: egui_wgpu::RenderState, window: Option<ghl_ui::board
       w.faces = out.faces;
       w.lit_edges = out.lit_edges;
       w.lamps = out.lamps;
+      w.gaps = out.gaps;
       w.term = out.term;
       w.app.chrome_dirty = false;
       for c in out.intents {
@@ -114,10 +166,13 @@ fn harness_of(app: App, rs: egui_wgpu::RenderState, window: Option<ghl_ui::board
 /// before egui's pass (`gpu::chrome_halo`), as the window's thread makes it.
 pub struct ProgramRenderer {
   rs: egui_wgpu::RenderState,
+  /// what egui's textures are, as the window's thread keeps it for a device made anew
+  sent: Arc<std::sync::Mutex<ghl_ui::compose::textures::Sent>>,
 }
 
 impl egui_kittest::TestRenderer for ProgramRenderer {
   fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
+    self.sent.lock().expect("lock poisoned").note(delta);
     let mut r = self.rs.renderer.write();
     // (in no order: each texture's deltas are its own)
     for (id, images) in delta.set.drain() {
@@ -131,61 +186,129 @@ impl egui_kittest::TestRenderer for ProgramRenderer {
   }
 
   fn render(&mut self, ctx: &egui::Context, output: &egui::FullOutput) -> Result<image::RgbaImage, String> {
-    let (device, queue) = (&self.rs.device, &self.rs.queue);
-    let mut r = self.rs.renderer.write();
-    let mut enc = device.create_command_encoder(&Default::default());
-    let size = ctx.content_rect().size() * ctx.pixels_per_point();
-    let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: ctx.pixels_per_point(), size_in_pixels: [size.x.round() as u32, size.y.round() as u32] };
-    let prims = ctx.tessellate(output.shapes.clone(), ctx.pixels_per_point());
-    let user = r.update_buffers(device, queue, &mut enc, &prims, &sd);
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-      label: Some("the window"),
-      size: wgpu::Extent3d { width: sd.size_in_pixels[0], height: sd.size_in_pixels[1], depth_or_array_layers: 1 },
-      mip_level_count: 1,
-      sample_count: 1,
-      dimension: wgpu::TextureDimension::D2,
-      format: self.rs.target_format,
-      usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-      view_formats: &[],
-    });
-    let view = texture.create_view(&Default::default());
-    ghl_ui::compose::gpu::chrome_halo(&mut r, device, queue, &mut enc, &prims, &sd, None);
-    {
-      let mut pass = enc
-        .begin_render_pass(&wgpu::RenderPassDescriptor {
-          label: Some("the window"),
-          color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &view,
-            resolve_target: None,
-            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
-            depth_slice: None,
-          })],
-          ..Default::default()
-        })
-        .forget_lifetime();
-      r.render(&mut pass, &prims, &sd);
-    }
-    // the picture's rows, each padded to the copy's alignment
-    let (w, h) = (sd.size_in_pixels[0], sd.size_in_pixels[1]);
-    let row = (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-    let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("the window's pixels"), size: (row * h) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    enc.copy_texture_to_buffer(
-      texture.as_image_copy(),
-      wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
-      wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-    );
-    let index = queue.submit(user.into_iter().chain(std::iter::once(enc.finish())));
-    buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: Some(std::time::Duration::from_secs(10)) }).map_err(|e| format!("{e}"))?;
-    let data = buf.slice(..).get_mapped_range().map_err(|e| format!("{e:?}"))?;
-    let mut px = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h as usize {
-      px.extend_from_slice(&data[y * row as usize..y * row as usize + (w * 4) as usize]);
-    }
-    drop(data);
-    buf.unmap();
+    let (w, h, px) = window_bytes(&self.rs, ctx, output, false, None)?;
     image::RgbaImage::from_raw(w, h, px).ok_or_else(|| "the picture's size".to_string())
   }
+}
+
+/// The window as egui last built it, drawn into a target of the device's format: its size, and its pixels row after row.
+/// Its meshes are joined into few draws, as the window's thread has them (`compose::join`), or (`apart`) drawn as egui cuts them; the
+/// halo is made anew, or (`clock`, the frames' clock) where the window's thread would make it at that time.
+fn window_bytes(rs: &egui_wgpu::RenderState, ctx: &egui::Context, output: &egui::FullOutput, apart: bool, clock: Option<f64>) -> Result<(u32, u32, Vec<u8>), String> {
+  let (device, queue) = (&rs.device, &rs.queue);
+  let mut r = rs.renderer.write();
+  let mut enc = device.create_command_encoder(&Default::default());
+  let size = ctx.content_rect().size() * ctx.pixels_per_point();
+  let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: ctx.pixels_per_point(), size_in_pixels: [size.x.round() as u32, size.y.round() as u32] };
+  let mut prims = ctx.tessellate(output.shapes.clone(), ctx.pixels_per_point());
+  if !apart {
+    prims = ghl_ui::compose::join::joined(prims, ctx.pixels_per_point());
+  }
+  let user = r.update_buffers(device, queue, &mut enc, &prims, &sd);
+  let texture = device.create_texture(&wgpu::TextureDescriptor {
+    label: Some("the window"),
+    size: wgpu::Extent3d { width: sd.size_in_pixels[0], height: sd.size_in_pixels[1], depth_or_array_layers: 1 },
+    mip_level_count: 1,
+    sample_count: 1,
+    dimension: wgpu::TextureDimension::D2,
+    format: rs.target_format,
+    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    view_formats: &[],
+  });
+  let view = texture.create_view(&Default::default());
+  ghl_ui::compose::gpu::chrome_halo(&mut r, device, queue, &mut enc, &mut prims, &sd, clock);
+  {
+    let mut pass = enc
+      .begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("the window"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+          view: &view,
+          resolve_target: None,
+          ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+          depth_slice: None,
+        })],
+        ..Default::default()
+      })
+      .forget_lifetime();
+    r.render(&mut pass, &prims, &sd);
+  }
+  // the picture's rows, each padded to the copy's alignment
+  let (w, h) = (sd.size_in_pixels[0], sd.size_in_pixels[1]);
+  let wide = w * rs.target_format.block_copy_size(None).expect("a plain format");
+  let row = wide.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+  let buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("the window's pixels"), size: (row * h) as u64, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+  enc.copy_texture_to_buffer(
+    texture.as_image_copy(),
+    wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
+    wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+  );
+  let index = queue.submit(user.into_iter().chain(std::iter::once(enc.finish())));
+  if let Some(res) = r.callback_resources.get_mut::<Resources>() {
+    res.after_submit();
+  }
+  buf.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+  device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: Some(std::time::Duration::from_secs(10)) }).map_err(|e| format!("{e}"))?;
+  let data = buf.slice(..).get_mapped_range().map_err(|e| format!("{e:?}"))?;
+  let mut px = Vec::with_capacity((wide * h) as usize);
+  for y in 0..h as usize {
+    px.extend_from_slice(&data[y * row as usize..y * row as usize + wide as usize]);
+  }
+  drop(data);
+  buf.unmap();
+  Ok((w, h, px))
+}
+
+/// The window as egui last built it, drawn with the program's drawing as it is now ([`prepare`]): kittest's own
+/// `render` gives the picture it made of a build again, whatever changed in the drawing since.
+#[allow(dead_code)]
+pub fn drawn_again(h: &Harness<'static, World>, rs: &egui_wgpu::RenderState) -> image::RgbaImage {
+  egui_kittest::TestRenderer::render(&mut ProgramRenderer { rs: rs.clone(), sent: Default::default() }, &h.ctx, h.output()).expect("the window rendered")
+}
+
+/// The same on a graphics device made anew, which has nothing but what it is given after a loss: egui's textures, whole.
+#[allow(dead_code)]
+pub fn drawn_on_a_new_device(h: &mut Harness<'static, World>) -> image::RgbaImage {
+  let rs = super::gpu::render_state(egui_kittest::wgpu::default_wgpu_setup());
+  let mut whole = h.state().sent.lock().expect("lock poisoned").whole();
+  egui_kittest::TestRenderer::handle_delta(&mut ProgramRenderer { rs: rs.clone(), sent: Default::default() }, &mut whole);
+  // (what is new to it is drawn, and has its light, by the first of two)
+  for _ in 0..2 {
+    prepare(h, &rs);
+    drawn_again(h, &rs);
+  }
+  prepare(h, &rs);
+  drawn_again(h, &rs)
+}
+
+/// The window drawn as its thread draws a frame for which egui built nothing anew, the frames' clock at `t`; when its halo was made, and
+/// whether a frame is owed for that at `then`.
+#[allow(dead_code)]
+pub fn frame_at(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, t: f64, then: f64) -> (Option<f64>, bool) {
+  prepare_after(h, rs, false);
+  window_bytes(rs, &h.ctx, h.output(), false, Some(t)).expect("the window rendered");
+  let r = rs.renderer.read();
+  let halo = &r.callback_resources.get::<Resources>().expect("the program's resources").halo;
+  (halo.made.map(|m| m.at), halo.owed(then))
+}
+
+/// The bytes of the window as it is on its target, its meshes joined into few draws, and drawn as egui cuts them; and into how many the
+/// two are drawn.
+#[allow(dead_code)]
+pub fn joined_and_apart(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) -> [(usize, Vec<u8>); 2] {
+  let prims = |apart: bool| {
+    let (ctx, shapes) = (&h.ctx, h.output().shapes.clone());
+    let p = ctx.tessellate(shapes, ctx.pixels_per_point());
+    if apart { p } else { ghl_ui::compose::join::joined(p, ctx.pixels_per_point()) }.len()
+  };
+  let n = [prims(false), prims(true)];
+  let mut draw = |apart: bool| {
+    prepare(h, rs);
+    window_bytes(rs, &h.ctx, h.output(), apart, None).expect("the window rendered").2
+  };
+  // (what changed since the picture before is drawn, and has its light, by the first of three)
+  draw(false);
+  let [a, b] = [draw(false), draw(true)];
+  [(n[0], a), (n[1], b)]
 }
 
 /// Fill the program's drawing for the newest frame before a render: the cells, the palette,
@@ -198,9 +321,11 @@ pub fn prepare(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) {
 /// the drawing kept of the frame before stands where it may.
 pub fn prepare_after(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState, built: bool) {
   let live = live_of(h);
+  let own = h.ctx.content_rect().size() * h.ctx.pixels_per_point();
   let w = h.state();
-  let (pw, ph) = w.app.window_px();
   let window = w.window.is_some();
+  // (a window of one panel has a size of its own)
+  let (pw, ph) = if window { (own.x.round() as f64, own.y.round() as f64) } else { w.app.window_px() };
   let mut r = rs.renderer.write();
   let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::new(&rs.device, rs.target_format, 1.0));
   res.slots = w.out_slots.clone();
@@ -209,9 +334,12 @@ pub fn prepare_after(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderStat
   // last is made again)
   res.builds += built as u64;
   res.lamps = w.lamps.clone();
+  res.gaps = w.gaps.clone();
   res.bind_atlas(&rs.device, &r);
-  res.upload(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
-  if !window {
+  if window {
+    res.upload_panel(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
+  } else {
+    res.upload(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
     res.overlays(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale, &|| 0.0);
   }
   res.visuals(&rs.device, &rs.queue, &live, w.app.scale, w.app.now, &|| 0.0);
@@ -232,7 +360,8 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
   // is how fast this machine ran the test: pinned, so the picture does not depend on it.
   st.frame_rate = 0.0;
   let gain = w.app.update_gain(&frame);
-  let light = w.app.lighting(gain);
+  // (a panel in a window of its own is lit as the program lights that)
+  let light = if w.window.is_some() { w.app.panel_lighting() } else { w.app.lighting(gain) };
   let pics = w.app.vis_pics();
   let palette = w.app.palette();
   let vis_light = w.app.vis_light(&light.levels);
@@ -241,9 +370,9 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
   let icons = w.app.icons_for(placed.cell_px).map(Arc::new);
   // the reticle's rings turn with the clock, and the harness's clock runs as far as the library
   // took to read: pinned where they start
-  let mut dynamic = w.app.dynamic(&frame, &st);
-  if let Some(c) = &mut dynamic.cursor {
-    c.turn = 0.0;
+  let mut dynamic = w.app.dynamic_in(&frame, &st, &light.levels);
+  if let Some(r) = &mut dynamic.marks.reticle {
+    r.turn = 0.0;
   }
   // and so do the dial's ring and its seconds: its ring where it starts, its seconds each before
   // the pattern was opened
@@ -311,12 +440,14 @@ fn to_look_at(image: &image::RgbaImage, name: &str) {
 
 fn picture(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) -> image::RgbaImage {
   // (the drawer's rows with their rules: the files' headers read, as a window has them a moment
-  // after it opens)
+  // after it opens; the app's clock stands meanwhile, so that what fades or goes by itself is where the test left it
+  // however long this machine reads)
   for _ in 0..3000 {
-    if h.state().app.headers_ready() {
+    let a = &mut h.state_mut().app;
+    if a.headers_ready() {
       break;
     }
-    h.run_steps(1);
+    a.tick(a.now);
     std::thread::sleep(std::time::Duration::from_millis(10));
   }
   h.run_steps(4);
@@ -434,8 +565,7 @@ pub fn gpu_render_state() -> (egui_wgpu::RenderState, ghl_ui::app::Hooks) {
       ..Default::default()
     });
   }
-  super::no_layers();
-  let rs = egui_kittest::wgpu::create_render_state(setup, egui_wgpu::RendererOptions::PREDICTABLE);
+  let rs = super::gpu::render_state(setup);
   let ctx = ghl::GpuContext::from_device(rs.device.clone(), rs.queue.clone(), rs.adapter.get_info());
   let beside = ctx.clone();
   // (and its frames made on the device, as the program's are: a view zoomed out made from the

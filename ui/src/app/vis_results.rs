@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use super::{values::group, visuals::Fetch, App, Doc, Message, PaletteRow, Refusal, Start};
 use crate::{
   layout::PanelId,
+  nodata::{NoData, Part},
   results::{self, case, cases_of, same_rule, First, Kind, With},
   vis::VisId,
   work::{Job, Stamp},
@@ -138,7 +139,7 @@ struct Board {
 /// A timing in flight or over.
 pub struct Again {
   board: Arc<Mutex<Board>>,
-  job: Job<()>,
+  pub(super) job: Job<()>,
   /// its times are among those kept
   kept: bool,
 }
@@ -154,10 +155,10 @@ pub struct AgainOf {
 }
 
 impl Again {
-  pub fn start(of: AgainOf) -> Again {
+  pub fn start(wake: &crate::work::Wake, of: AgainOf) -> Again {
     let board = Arc::new(Mutex::new(Board { what: of.what.clone(), phase: Phase::Reading, current: None, why: [None, None], failed: None, interrupt: None, cut: false }));
     let b = board.clone();
-    let job = Job::spawn("timing as the benchmark", move |p| time(&b, p, of));
+    let job = Job::spawn(wake, "timing as the benchmark", move |p| time(&b, p, of));
     Again { board, job, kept: false }
   }
 
@@ -373,7 +374,7 @@ pub fn track(points: &[super::vis_eng::RunPoint], cells: f64, origin: u64) -> Ve
 pub struct EpochCost {
   pub generation: u64,
   /// why there is none: who holds the state, or that no epoch was run
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   /// the grid's cells across and down, the generations a dispatch (0: the plain kernel), the epoch's
   /// generations and its seconds
   pub w: u64,
@@ -424,15 +425,15 @@ pub fn epoch_cost(u: &ghl::Universe, before: &[EpochWas]) -> EpochCost {
     ..Default::default()
   };
   if !holder.on_gpu() {
-    e.why = Some(format!("the {} holds the state: the GPU steps nothing now", super::vis_eng::holder_words(holder)));
+    e.why = Some(NoData::held_by(holder, Part::GridCost));
     return e;
   }
   match u.gpu_epoch() {
     Some(g) => (e.w, e.h, e.k, e.gens, e.took, e.kernel) = (g.w, g.h, g.k, g.generations, g.took.as_secs_f64(), g.kernel),
     None => {
       e.why = Some(match holder {
-        EngineKind::GpuMemo | EngineKind::GpuMemoHost => "the GPU's memo holds the state: it steps nodes of the recursion, and no grid".into(),
-        _ => "the GPU has run no epoch on its grid yet".into(),
+        EngineKind::GpuMemo | EngineKind::GpuMemoHost => NoData::held_by(holder, Part::GridCost),
+        _ => NoData::no_epoch(),
       })
     }
   }
@@ -479,6 +480,7 @@ type Measurer = crate::work::Aside<(RatesOf, ghl::Rule, ghl::Config, ghl::GpuCon
 
 /// How long the GPU has had nothing to step before it is measured (seconds).
 const RATES_REST: f64 = 0.5;
+const _: () = assert!(RATES_REST < super::rest::ATTENTION);
 
 /// This machine's rates as they are measured: once a rule for as long as the program runs, on a thread of its own,
 /// while the GPU steps nothing (its epochs would count as the measurement's time).
@@ -518,7 +520,7 @@ impl App {
     let data = self.log_data();
     let st = self.session.status();
     if logs {
-      self.hand(Fetch::Logs, data.clone(), st.generation);
+      self.hand_on(Fetch::Logs, data.clone(), st.generation);
     }
     if here {
       let due = self.visuals.got.get(&Fetch::Here).is_none_or(|g| {
@@ -530,7 +532,7 @@ impl App {
         let g = h.here.generation;
         let same = self.visuals.got.get(&Fetch::Here).and_then(|g| g.data.downcast_ref::<HereData>()).is_some_and(|o| *o == h);
         if !same {
-          self.hand(Fetch::Here, Arc::new(h), g);
+          self.hand_on(Fetch::Here, Arc::new(h), g);
         }
       }
     }
@@ -539,11 +541,6 @@ impl App {
   /// The engines' rates as the session read them: [`App::rates_here`] sets this machine's own beside them.
   pub(super) fn engines_rates(&mut self, data: Arc<dyn std::any::Any + Send + Sync>, took: f64) {
     self.visuals.rates.engines = Some((data, took));
-  }
-
-  /// Whether Why the floor waits for the GPU to have rested a while: frames keep coming until it has.
-  pub(super) fn rates_waiting(&self) -> bool {
-    self.visuals.fetching.contains(&Fetch::Rates) && self.visuals.rates.rest.is_some_and(|t| self.now - t < RATES_REST + 0.1)
   }
 
   /// Why the floor's data: the engines' rates with this machine's own, which are measured while it is open.
@@ -606,16 +603,14 @@ impl App {
     let next = RatesNow { here, ..(*engines).clone() };
     if self.visuals.got.get(&Fetch::Rates).and_then(|g| g.data.downcast_ref::<RatesNow>()) != Some(&next) {
       let g = next.generation;
-      self.hand(Fetch::Rates, Arc::new(next), g);
-      if let Some(g) = self.visuals.got.get_mut(&Fetch::Rates) {
-        g.took = took;
-      }
+      self.hand_on(Fetch::Rates, Arc::new(next), g);
+      self.visuals.got.took(Fetch::Rates, took);
       self.chrome_dirty = true;
     }
   }
 
   /// Data made on this thread handed to their visuals: new where they are of another allocation.
-  fn hand(&mut self, f: Fetch, data: Arc<dyn std::any::Any + Send + Sync>, generation: u64) {
+  fn hand_on(&mut self, f: Fetch, data: Arc<dyn std::any::Any + Send + Sync>, generation: u64) {
     if self.visuals.got.get(&f).is_some_and(|g| Arc::ptr_eq(&g.data, &data)) {
       return;
     }
@@ -691,7 +686,7 @@ impl App {
     // session's has half of what that may hold)
     let config = ghl::Config { host_memory_limit: self.engines.host_memory_limit / 2, ..Default::default() };
     let gpu = self.hooks.gpu.as_ref().and_then(|h| h());
-    self.visuals.again = Some(Again::start(AgainOf { what, start: d.start.clone(), rule: d.rule.clone(), config, gpu, rule_dirs: self.settings.rule_folders.clone() }));
+    self.visuals.again = Some(Again::start(&self.visuals.wake, AgainOf { what, start: d.start.clone(), rule: d.rule.clone(), config, gpu, rule_dirs: self.settings.rule_folders.clone() }));
     // where it is drawn, where neither plot is open
     if ![VisId::XlRate, VisId::XlRatio].iter().any(|&v| self.vis_on(v)) {
       self.open_panel(PanelId::Vis(VisId::XlRate));

@@ -2,7 +2,7 @@
 //! viewport they keep (ui/spec.html, Visuals, in general: its cost and its rate, the generation its
 //! data are of).
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 
@@ -186,7 +186,7 @@ fn the_foot_says_how_far_behind_a_visual_is_and_reads_in_full() {
   // running, with data the viewport went past a third of a second ago
   let a = &mut h.state_mut().app;
   a.apply(Command::act("run.play"));
-  wait(a, Duration::from_secs(5), |a, _| a.session.status().running).expect("it plays");
+  wait(a, Duration::from_secs(30), |a, _| a.session.status().running).expect("it plays");
   a.visuals.got.get_mut(&Fetch::Word).unwrap().stale = 0.34;
   let d = drawn(a, VisId::Word).unwrap();
   assert_eq!(d.behind, Some(0.4));
@@ -231,4 +231,86 @@ fn a_panel_closed_gives_its_share_back() {
   run_for(&mut a, 1.0);
   let alone = every(&a, VisId::Gate);
   assert!(alone < both || both <= 0.0167, "{alone} s alone, {both} s beside the other");
+}
+
+/// What the panels open over a run cost it where the graphics card holds the state: generations a second with none of them, each by itself and
+/// all together, in turn, `ROUNDS` times, and how much of the session's thread their fetches took (`GHL_RATE_OF`: the pattern, else the
+/// squares; `GHL_RATE_OPEN`: visuals by their names, commas between, each with the place of its rate where it is not as shipped: `Tiles@2`;
+/// `GHL_RATE_CURSOR`: with a cell cursor placed).
+/// No window: what a frame takes to draw is not in it.
+///
+///     cargo test --offline --test alone -- what_open_panels --ignored --nocapture
+#[test]
+#[ignore = "a diagnosis, by hand: times"]
+fn what_open_panels_cost_a_run_on_the_gpu() {
+  const ROUNDS: usize = 9;
+  const SECS: f64 = 1.5;
+  let _alone = alone();
+  let size = vec2(2560.0, 1440.0);
+  let (_rs, hooks) = gpu_render_state();
+  let path = std::env::var("GHL_RATE_OF").map_or_else(|_| hutton32("misc/squares.rle"), std::path::PathBuf::from);
+  let of: Vec<(VisId, i32)> = std::env::var("GHL_RATE_OPEN").map_or_else(
+    |_| [VisId::Strips, VisId::Selection, VisId::Tiles].map(|v| (v, ghl_ui::vis_set::RATE.shipped)).to_vec(),
+    |s| {
+      let one = |n: &str| {
+        let (name, rate) = n.trim().split_once('@').map_or((n.trim(), ghl_ui::vis_set::RATE.shipped), |(n, r)| (n, r.parse().expect("a rate's place")));
+        (ghl_ui::vis::ALL.iter().map(|i| i.id).find(|v| v.name().eq_ignore_ascii_case(name)).unwrap_or_else(|| panic!("a visual: {n}")), rate)
+      };
+      s.split(',').map(one).collect()
+    },
+  );
+  let mut a = App::new(AppConfig { open: Some(path), size, engines: ghl::Config::default(), settings: apart(size), hooks, ..Default::default() });
+  wait(&mut a, Duration::from_secs(120), |a, _| matches!(a.session.status().gpu, ghl::live::GpuState::Ready { .. })).expect("the GPU's kernels");
+  a.apply(Command::value("view.scale", "1"));
+  // (the cell cursor on the middle of the live cells, whose tile Selection then reads at every fetch)
+  if std::env::var_os("GHL_RATE_CURSOR").is_some() {
+    a.cursor = a.session.with(|u| u.bounding_box()).map(|b| (b.x + (b.w / 2) as i64, b.y + (b.h / 2) as i64));
+  }
+  a.session.hold(Some(ghl::EngineKind::GpuSharedTile));
+  a.apply(Command::act("run.max"));
+  a.apply(Command::act("run.play"));
+  run_for(&mut a, 3.0);
+  assert_eq!(a.session.status().holder, ghl::EngineKind::GpuSharedTile, "the run is held on the GPU");
+  let mut sets: Vec<Vec<(VisId, i32)>> = vec![Vec::new()];
+  sets.extend(of.iter().map(|&v| vec![v]));
+  sets.push(of.clone());
+  let mut rates = vec![Vec::new(); sets.len()];
+  let mut shares = vec![Vec::new(); sets.len()];
+  let spent = |a: &App| -> f64 { a.visuals.fetch_costs.values().map(|c| c.session.total).sum::<f64>() / 1e3 };
+  for round in 0..ROUNDS {
+    for k in 0..sets.len() {
+      let k = (k + round) % sets.len();
+      of.iter().for_each(|&(v, _)| a.apply(Command::Panel(PanelCmd::Button(vis(v), "close"))));
+      for &(v, rate) in &sets[k] {
+        a.settings.vis.set(v, &ghl_ui::vis_set::RATE, rate);
+        open(&mut a, v);
+      }
+      run_for(&mut a, 0.4);
+      let (g0, t0, s0) = (a.session.status().generation, Instant::now(), spent(&a));
+      run_for(&mut a, SECS);
+      let secs = t0.elapsed().as_secs_f64();
+      rates[k].push((a.session.status().generation - g0) as f64 / secs / 1e3);
+      shares[k].push(100.0 * (spent(&a) - s0) / secs);
+    }
+  }
+  let middle = |v: &[f64]| {
+    let mut v = v.to_vec();
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
+  };
+  let none = middle(&rates[0]);
+  for ((s, r), share) in sets.iter().zip(&rates).zip(&shares) {
+    let names: Vec<String> = s.iter().map(|(v, rate)| if *rate == ghl_ui::vis_set::RATE.shipped { v.name().to_string() } else { format!("{}@{rate}", v.name()) }).collect();
+    // (against the run with none of the same round, which the machine's other work held up as much)
+    let against: Vec<f64> = r.iter().zip(&rates[0]).map(|(x, n)| 100.0 * (x / n - 1.0)).collect();
+    println!(
+      "{:>8.1}k {:>+6.1} % ({:>+5.1} % by rounds)  {:>5.2} % of the session's thread  {:?}  {}",
+      middle(r),
+      100.0 * (middle(r) / none - 1.0),
+      middle(&against),
+      middle(share),
+      r.iter().map(|x| x.round()).collect::<Vec<_>>(),
+      if names.is_empty() { "no panel".into() } else { names.join(", ") }
+    );
+  }
 }

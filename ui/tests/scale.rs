@@ -1,7 +1,7 @@
 //! Scale and antialiasing (ui/spec.html): what a pixel shows at every scale, read back from the
 //! frame in linear light (8-bit sRGB would round the half-greys).
 
-mod common;
+use crate::common;
 
 use common::{gpu::*, *};
 use egui::vec2;
@@ -10,9 +10,12 @@ use ghl_ui::app::{App, AppConfig, Command, PointerCmd, Scale, ViewState};
 const F16: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// An app of `w × h` points with a pattern of its own, on the host's engines, without HDR: paper
-/// white is 1.0 in the target. On black (`light.ground`): a pixel read is its cells' light alone.
+/// white is 1.0 in the target. On black (`light.ground`), without the lattice and its crosses
+/// (`scale.grid`, `scale.crosses`): a pixel read is its cells' light alone.
 fn sized(path: std::path::PathBuf, w: f32, h: f32) -> App {
-  App::new(AppConfig { open: Some(path), size: vec2(w, h), engines: ghl::Config::cpu(), settings: on_black(), ..Default::default() })
+  let mut s = on_black();
+  s.scale.grid = false;
+  App::new(AppConfig { open: Some(path), size: vec2(w, h), engines: ghl::Config::cpu(), settings: s, ..Default::default() })
 }
 
 fn view(app: &mut App, scale: Scale, cx: i64, cy: i64) {
@@ -150,7 +153,6 @@ fn a_sparse_universe_far_out_is_lifted_by_a_gain_the_readout_says() {
 #[test]
 fn past_a_pixel_a_cell_cells_are_sharp_squares_of_whole_pixels() {
   let mut app = sized(research("hutton32b/hutton32b_8bit_counter.rle"), 640.0, 360.0);
-  app.settings.scale.grid = false;
   view(&mut app, Scale::Px(3), 95, 98);
   let mut off = Offscreen::new(&app, F16);
   let pic = off.render(&mut app);
@@ -182,6 +184,7 @@ fn past_a_pixel_a_cell_cells_are_sharp_squares_of_whole_pixels() {
 fn from_four_pixels_a_cell_the_lattice_lies_between_cells_heavier_every_ten() {
   let rows: String = (0..30).map(|_| "30o$").collect();
   let mut app = sized(scratch("grid-block.rle", format!("x = 30, y = 30, rule = B3/S23\n{rows}!\n").as_bytes()), 320.0, 180.0);
+  app.settings.scale.grid = true;
   view(&mut app, Scale::Px(10), 15, 15);
   let mut off = Offscreen::new(&app, F16);
   let pic = off.render(&mut app);
@@ -216,6 +219,291 @@ fn from_four_pixels_a_cell_the_lattice_lies_between_cells_heavier_every_ten() {
     } else {
       assert_eq!(g, 1.0, "no lattice at {n} pixels a cell");
     }
+  }
+}
+
+const SRGB: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// An app of `w × h` points as shipped but for its board, which has no panel on it: nothing for the crosses to keep out of
+/// but the strip, the rulers, the window's edges, and what the closed panels leave there ([`clear`]).
+fn bare(path: std::path::PathBuf, w: f32, h: f32, scale: f32) -> App {
+  let mut s = apart(vec2(w, h));
+  s.board.panels.iter_mut().for_each(|p| p.shown = ghl_ui::board::Shown::Closed);
+  App::new(AppConfig { open: Some(path), size: vec2(w, h), scale, engines: ghl::Config::cpu(), settings: s, ..Default::default() })
+}
+
+/// Whether a cross about a pixel is clear of what stands in the window though no panel does: the closed ones' lamps and the
+/// drawer's tab.
+fn clear(app: &App, (x, y): (i64, i64)) -> bool {
+  let at = egui::pos2(x as f32 / app.scale, y as f32 / app.scale);
+  !app.layout.lamps().into_iter().chain(app.layout.tab.map(|t| t.rect)).any(|r| r.expand(8.0).shrink(0.01).contains(at))
+}
+
+/// The window's universe with the crosses and without them: one picture each.
+fn with_and_without(app: &mut App, off: &mut Offscreen) -> (Picture, Picture) {
+  let mut on = off.render(app);
+  // (a zoomed-out frame is shown once all of it is sent)
+  while off.res.sending() {
+    on = off.render(app);
+  }
+  app.settings.scale.grid = false;
+  let without = off.render(app);
+  app.settings.scale.grid = true;
+  (on, without)
+}
+
+/// The pixels of the crosses about `mids`, each with arms of `arm` pixels, whole.
+fn crosses_at(mids: &[(i64, i64)], arm: i64) -> std::collections::HashSet<(i64, i64)> {
+  mids.iter().flat_map(|&(x, y)| (-arm..=arm).flat_map(move |d| [(x + d, y), (x, y + d)])).collect()
+}
+
+/// The device pixel a cell begins at along one axis, its place the centre's (`c`, `f`) in the middle of `size` pixels: the first
+/// whose middle is in it, worked out in whole numbers but for the fraction of a cell.
+fn begins(p: ghl_ui::app::view::Pos, cells_a_px: f64, size: f64, cell: i128) -> i64 {
+  (size / 2.0 + ((cell - p.c as i128) as f64 - p.f) / cells_a_px - 0.5).ceil() as i64
+}
+
+/// `under` with the kit's cross on it: the chrome at 70 %, on sRGB values (`.k-cross`).
+fn crossed(under: [f32; 4]) -> [f32; 3] {
+  let c = ghl_ui::compose::theme::Ink::chrome();
+  [c.r(), c.g(), c.b()].iter().zip(under).map(|(&c, u)| 0.7 * c as f32 + 0.3 * u).collect::<Vec<_>>().try_into().expect("three primaries")
+}
+
+/// spec: scale.crosses
+#[test]
+fn below_four_pixels_a_cell_a_cross_marks_every_corner_of_a_tile_under_the_cells() {
+  // soup over the tiles about the origin; round them the universe is empty
+  let mut app = bare(scratch("crosses.rle", GLIDER.as_bytes()), 1281.0, 723.0, 1.0);
+  app.apply(Command::value("file.soup", "200 B3/S23 7"));
+  settle(&mut app);
+  let (pw, ph) = app.viewport_px();
+  for (px, format) in [(1u32, SRGB), (2, SRGB), (3, SRGB), (3, F16)] {
+    view(&mut app, Scale::Px(px), 37, -21);
+    let mut off = Offscreen::new(&app, format);
+    let (on, without) = with_and_without(&mut app, &mut off);
+    // the corners there are, by the view alone; a cross is where the whole of it clears the edges and the rulers
+    let mids: Vec<(i64, i64)> = (-20..20)
+      .flat_map(|ty| (-20..20).map(move |tx| (64 * tx, 64 * ty)))
+      .map(|(x, y)| (begins(app.view.x, 1.0 / px as f64, pw, x), begins(app.view.y, 1.0 / px as f64, ph, y)))
+      .filter(|&(x, y)| x > 20 && y > 64 && (x as f64) < pw - 8.0 && (y as f64) < ph - 8.0 && clear(&app, (x, y)))
+      .collect();
+    assert!(mids.len() >= [150, 40, 15][px as usize - 1], "guard: {} corners in view at {px} pixels a cell", mids.len());
+    let marks = crosses_at(&mids, 6);
+    let p = app.view.placed(pw, ph);
+    let (cells, _) = frame_and_universe(&app, &app.session.frame());
+    let (mut on_ground, mut hidden) = (0, 0);
+    for y in 0..on.h {
+      for x in 0..on.w {
+        let (i, j) = (((x as f64 + 0.5 - p.px0) / px as f64).floor() as usize, ((y as f64 + 0.5 - p.py0) / px as f64).floor() as usize);
+        let live = cells[j * p.view.w as usize + i] != 0;
+        let (a, b) = (on.at(x, y), without.at(x, y));
+        if live || !marks.contains(&(x as i64, y as i64)) {
+          assert_eq!(a, b, "{px} pixels a cell: pixel {x}, {y}, {}", if live { "a live cell's, is its own" } else { "on no cross, is as without them" });
+          hidden += u32::from(live && marks.contains(&(x as i64, y as i64)));
+          continue;
+        }
+        on_ground += 1;
+        // (the window's target has linear light, paper white 1: the drawing's colour all the same)
+        let srgb = |c: [f32; 4]| if format == F16 { c.map(|v| 255.0 * ghl_ui::compose::theme::from_linear(v)) } else { c };
+        let (got, want) = (srgb(a), crossed(srgb(b)));
+        assert!((0..3).all(|k| (got[k] - want[k]).abs() <= 1.0), "{px} pixels a cell: pixel {x}, {y} of a cross is {got:?}, not {want:?}");
+      }
+    }
+    assert!(on_ground > 20 * mids.len() / 2 && hidden > 50, "guard: {on_ground} pixels of crosses on the ground, {hidden} under live cells");
+  }
+}
+
+/// Those of `mids` that have a cross of arms of `arm` pixels in the first picture, where the second has none.
+fn seen(on: &Picture, without: &Picture, mids: &[(i64, i64)], arm: i64) -> Vec<(i64, i64)> {
+  let differs = |&(x, y): &(i64, i64)| x >= 0 && y >= 0 && x < on.w as i64 && y < on.h as i64 && on.at(x as u32, y as u32) != without.at(x as u32, y as u32);
+  mids.iter().copied().filter(|&m| crosses_at(&[m], arm).iter().any(differs)).collect()
+}
+
+/// spec: scale.crosses
+#[test]
+fn the_crosses_of_the_main_windows_drawing_are_the_programs() {
+  // the drawing's place in the universe and the board as shipped, the universe empty so that no cell hides a cross
+  let glider = scratch("drawn-crosses.rle", GLIDER.as_bytes());
+  let mut app = App::new(AppConfig { open: Some(glider), size: vec2(2560.0, 1440.0), engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+  app.view = ViewState { x: ghl_ui::app::view::Pos { c: 320, f: 0.0 }, y: ghl_ui::app::view::Pos { c: 206, f: 2.0 / 3.0 }, scale: Scale::Px(3) };
+  app.send_view();
+  settle(&mut app);
+  let spec = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("spec.html")).expect("the specification");
+  let number = |s: &str, after: &str| s.split_once(after).and_then(|(_, r)| r.split_once("px")).and_then(|(n, _)| n.parse::<i64>().ok());
+  let drawn: Vec<(i64, i64)> = spec
+    .lines()
+    .filter(|l| l.starts_with(r#"<i class="k-cross" style=""#))
+    .map(|l| (number(l, "left:").expect("across"), number(l, "top:").expect("down")))
+    .collect();
+  assert!(drawn.len() > 40, "guard: the drawing's crosses: {}", drawn.len());
+  let mut off = Offscreen::new(&app, SRGB);
+  let (on, without) = with_and_without(&mut app, &mut off);
+  let corners: Vec<(i64, i64)> = (-1..9).flat_map(|j| (-2..13).map(move |i| (320 + 192 * i, 100 + 192 * j))).collect();
+  let seen = seen(&on, &without, &corners, 6);
+  let missing: Vec<_> = drawn.iter().filter(|m| !seen.contains(m)).collect();
+  // two that the tip of the tool under the drawing's pointer lies over, and one its boards do, a panel the program has not yet
+  let more: Vec<_> = seen.iter().filter(|m| !drawn.contains(m) && ![(1088, 100), (1280, 100), (2432, 292)].contains(m)).collect();
+  assert!(missing.is_empty() && more.is_empty(), "drawn and not in the window: {missing:?}; in the window and not drawn: {more:?}");
+}
+
+/// spec: scale.crosses
+#[test]
+fn zoomed_out_a_cross_stands_where_two_numbers_of_the_rulers_meet_however_far_out_and_wherever() {
+  let mut app = bare(scratch("far-crosses.rle", GLIDER.as_bytes()), 1280.0, 720.0, 1.0);
+  let (pw, ph) = app.viewport_px();
+  let mut off = Offscreen::new(&app, SRGB);
+  let far = (1i64 << 60) + 12345;
+  let mut most = 0;
+  for scale in [Scale::Fine(64), Scale::Cells(1), Scale::Fine(400), Scale::Cells(5), Scale::Cells(13), Scale::Cells(40), Scale::Cells(54), Scale::Cells(57), Scale::Cells(58), Scale::Cells(62)] {
+    for (cx, cy) in [(1, 1), (far, -far)] {
+      view(&mut app, scale, cx, cy);
+      let (on, without) = with_and_without(&mut app, &mut off);
+      let (f, st) = app.frame();
+      let rulers = app.dynamic(&f, &st).marks.rulers.expect("the rulers");
+      let numbered = |t: &[ghl_ui::app::scene::Tick]| t.iter().filter(|t| t.label.is_some()).map(|t| t.px as i64).collect::<Vec<_>>();
+      let (across, down) = (numbered(&rulers.top), numbered(&rulers.left));
+      for v in [&across, &down] {
+        assert!(v.windows(2).all(|w| w[1] - w[0] >= 128), "{scale:?}: closer than 128 pixels: {v:?}");
+      }
+      // whole, or not there: clear of the rulers and of the window's edges, and no arm past the universe's
+      let cpp = scale.cells_per_px();
+      let ends = |p, size| (begins(p, cpp, size, -(1 << 61)), begins(p, cpp, size, 1 << 61));
+      let ((x0, x1), (y0, y1)) = (ends(app.view.x, pw), ends(app.view.y, ph));
+      let mids: Vec<(i64, i64)> = down
+        .iter()
+        .flat_map(|&y| across.iter().map(move |&x| (x, y)))
+        .filter(|&(x, y)| x > 20 && y > 64 && x < 1272 && y < 712 && x - 6 >= x0 && x + 6 < x1 && y - 6 >= y0 && y + 6 < y1 && clear(&app, (x, y)))
+        .collect();
+      most = most.max(mids.len());
+      assert_eq!(mids.is_empty(), scale == Scale::Cells(62), "guard: {scale:?} at {cx}, {cy}: {} crosses", mids.len());
+      let marks = crosses_at(&mids, 6);
+      for y in 0..on.h {
+        for x in 0..on.w {
+          let crossed = marks.contains(&(x as i64, y as i64));
+          // (a pixel lit by the glider shows no ground)
+          let lit = without.at(x, y)[1] > 60.0;
+          assert!((on.at(x, y) != without.at(x, y)) == crossed || lit, "{scale:?} at {cx}, {cy}: pixel {x}, {y}: {:?}, without the crosses {:?}", on.at(x, y), without.at(x, y));
+        }
+      }
+    }
+  }
+  assert!((30..60).contains(&most), "guard: a calm picture: {most} crosses at the most");
+}
+
+/// spec: scale.crosses
+#[test]
+fn the_crosses_move_with_the_view_and_never_by_themselves() {
+  let mut app = bare(scratch("moved-crosses.rle", GLIDER.as_bytes()), 900.0, 600.0, 1.0);
+  app.settings.light.ground = false;
+  view(&mut app, Scale::Px(2), 5, 5);
+  let mut off = Offscreen::new(&app, SRGB);
+  let a = off.render(&mut app);
+  let t = app.now;
+  app.tick(t + 3600.0);
+  assert!(off.render(&mut app).px == a.px, "an hour later the picture is what it was");
+  // a pan by pixels, across and down: the cells and the crosses with it (off the edges, where a cross comes or goes whole)
+  app.view.pan_px(1.0, 3.0);
+  app.send_view();
+  settle(&mut app);
+  let b = off.render(&mut app);
+  let mut lit = 0;
+  for y in 80..a.h - 40 {
+    for x in 40..a.w - 40 {
+      assert_eq!(b.at(x, y), a.at(x + 1, y + 3), "pixel {x}, {y}");
+      lit += usize::from(b.at(x, y)[2] > 100.0);
+    }
+  }
+  assert!(lit > 25 * 15, "guard: crosses were read: {lit} pixels");
+}
+
+/// spec: scale.crosses
+#[test]
+fn no_cross_is_under_a_panel_or_beside_the_universe_alone_and_each_is_whole_at_any_scale_of_the_display() {
+  use ghl_ui::{
+    app::PanelCmd,
+    board::Edges,
+    layout::{PanelId, STRIP},
+  };
+  let glider = scratch("panel-crosses.rle", GLIDER.as_bytes());
+  // the corners in view whose cross is clear of the window's edges and of the rulers: those a panel is over, or nearer to than
+  // eight points, or so the closed panels' lamps or the drawer's tab, and the others; and how long an arm is
+  let corners = |app: &App| {
+    let (pw, ph) = app.viewport_px();
+    let (s, cpp) = (app.scale as f64, app.view.scale.cells_per_px());
+    let every = if 64.0 / cpp >= 64.0 * s { 64 } else { app.view.step(128.0 * s) };
+    let along = |p: ghl_ui::app::view::Pos, size: f64, from: f64| {
+      let first = (p.c as i128 - (size * cpp) as i128).div_euclid(every) * every;
+      (0..).map(move |k| begins(p, cpp, size, first + k * every)).skip_while(move |&x| x as f64 <= from).take_while(move |&x| (x as f64) < size - 8.0 * s).collect::<Vec<_>>()
+    };
+    let (xs, ys) = (along(app.view.x, pw, 20.0 * s), along(app.view.y, ph, (STRIP as f64 + 20.0) * s));
+    let all: Vec<(i64, i64)> = ys.iter().flat_map(|&y| xs.iter().map(move |&x| (x, y))).collect();
+    // (Selection has its head over its panel, and its key under it)
+    let whole = |p: &ghl_ui::layout::PanelBox| {
+      let over = p.vis_above();
+      egui::Rect::from_min_max(p.rect.min - vec2(0.0, over), p.rect.max + vec2(0.0, if over > 0.0 { ghl_ui::vis::BELOW } else { 0.0 }))
+    };
+    let kept: Vec<egui::Rect> = app.layout.drawn().into_iter().map(whole).chain(app.layout.lamps()).chain(app.layout.tab.map(|t| t.rect)).collect();
+    let near = |&(x, y): &(i64, i64)| kept.iter().any(|r| r.expand(8.0).shrink(0.01).contains(egui::pos2(x as f32 / app.scale, y as f32 / app.scale)));
+    let (under, clear): (Vec<_>, Vec<_>) = all.into_iter().partition(near);
+    (under, clear, (6.0 * s).round() as i64)
+  };
+  for (w, h, scale, px) in [(1920.0, 1080.0, 1.0, 2), (1920.0, 1080.0, 1.0, 1), (1280.0, 720.0, 1.5, 2), (1280.0, 720.0, 1.25, 1), (640.0, 360.0, 1.0, 1)] {
+    let what = format!("{w} × {h} at {scale} pixels a point, {px} pixels a cell");
+    let mut app = App::new(AppConfig { open: Some(glider.clone()), size: vec2(w, h), scale, engines: ghl::Config::cpu(), settings: settings(), ..Default::default() });
+    view(&mut app, Scale::Px(px), 9, -4);
+    let mut off = Offscreen::new(&app, SRGB);
+    let (on, without) = with_and_without(&mut app, &mut off);
+    let (under, clear, arm) = corners(&app);
+    assert!(under.len() > 3 && clear.len() > 3, "guard: {what}: {} corners under panels, {} clear", under.len(), clear.len());
+    assert_eq!(seen(&on, &without, &under, arm), [], "{what}: under a panel");
+    let marks = crosses_at(&clear, arm);
+    let off_marks = (0..on.h).flat_map(|y| (0..on.w).map(move |x| (x, y))).filter(|&(x, y)| (on.at(x, y) != without.at(x, y)) != marks.contains(&(x as i64, y as i64))).filter(|&(x, y)| without.at(x, y)[1] < 60.0).count();
+    assert_eq!(off_marks, 0, "{what}: pixels of a cross that is not whole, or none that should have one");
+    if px == 2 && scale == 1.0 {
+      // a panel dragged: the crosses come out from under it, and those it comes over go
+      let p = *app.layout.panel(PanelId::Drawer).expect("the drawer");
+      let at = p.rect.min + vec2(60.0, 12.0);
+      for c in [PanelCmd::Begin(PanelId::Drawer, Edges::MOVE, at), PanelCmd::To(at + vec2(500.0, 120.0), ghl_ui::gesture::Snapping::Off), PanelCmd::End] {
+        app.apply(Command::Panel(c));
+      }
+      assert!(app.layout.panel(PanelId::Drawer).is_some_and(|q| q.rect.min.x > p.rect.min.x + 300.0), "guard: moved");
+      let (now_under, now_clear, _) = corners(&app);
+      assert!(now_clear.iter().any(|m| under.contains(m)) && now_under.iter().any(|m| clear.contains(m)), "guard: some of each");
+      let (on, without) = with_and_without(&mut app, &mut off);
+      assert_eq!((seen(&on, &without, &now_under, arm), seen(&on, &without, &now_clear, arm)), (vec![], now_clear), "the drawer dragged");
+      // the universe alone, and the test card in its place: none
+      for key in ["full.clean", "light.card"] {
+        app.apply(Command::act(key));
+        let (on, without) = with_and_without(&mut app, &mut off);
+        assert!(on.px == without.px, "{key}: nothing of the crosses");
+      }
+    }
+    if px == 1 && scale == 1.0 {
+      // under a plate the universe is a haze without them, whatever is clear of the panels the board has
+      let m = clear[clear.len() / 2];
+      let plate = egui::Rect::from_center_size(egui::pos2(m.0 as f32, m.1 as f32), vec2(90.0, 70.0));
+      let with = off.paint(&mut app, plate, true);
+      app.settings.scale.grid = false;
+      let none = off.paint(&mut app, plate, true);
+      let inside = |k: usize| plate.contains(egui::pos2((k as u32 % with.w) as f32 + 0.5, (k as u32 / with.w) as f32 + 0.5));
+      let differ: Vec<bool> = with.px.iter().zip(&none.px).enumerate().filter(|(_, (a, b))| a != b).map(|(k, _)| inside(k)).collect();
+      assert!(!differ.is_empty() && !differ.contains(&true), "{} pixels beside the plate differ, {} under it", differ.iter().filter(|i| !**i).count(), differ.iter().filter(|i| **i).count());
+    }
+  }
+  // from four pixels a cell, where the lattice's lines are drawn, none
+  let mut app = bare(glider, 800.0, 500.0, 1.0);
+  view(&mut app, Scale::Px(4), 0, 0);
+  let mut off = Offscreen::new(&app, SRGB);
+  let (on, without) = with_and_without(&mut app, &mut off);
+  let (_, clear, _) = corners(&app);
+  assert!(clear.len() >= 3, "guard: corners in view: {}", clear.len());
+  for (x, y) in clear {
+    // (an arm would go across the lattice's cells, over pixels its lines leave alone)
+    for (x, y) in [(x - 2, y - 2), (x + 2, y + 2), (x + 5, y + 1)] {
+      assert_eq!(on.at(x as u32, y as u32), without.at(x as u32, y as u32), "guard: the ground between the lines");
+    }
+    let (got, ground) = (on.at(x as u32 + 5, y as u32), without.at(x as u32 + 5, y as u32));
+    assert!(ground[1] > 60.0 || got[2] < crossed(ground)[2] - 30.0, "the lattice's line, or the glider, and no arm of a cross at {x}, {y}: {got:?}");
   }
 }
 
@@ -340,11 +628,67 @@ fn a_zoomed_out_view_of_the_gpus_state_is_drawn_from_the_device_as_the_host_woul
   assert!(lit > 500, "pixels lit: {lit}");
 }
 
+/// spec: scale.gain
+/// spec: scale.device
+#[test]
+fn a_sparse_view_made_on_the_device_is_lifted_as_the_one_the_host_cuts() {
+  // blocks of Life, four cells each, far apart: some hundredths of a pixel's cells live
+  let mut app = sized(scratch("a-block.rle", b"x = 2, y = 2, rule = B3/S23\n2o$2o!\n"), 640.0, 360.0);
+  view(&mut app, Scale::Cells(4), 1024, 512);
+  let off = Offscreen::new(&app, F16);
+  if off.info.device_type == wgpu::DeviceType::Cpu {
+    eprintln!("no GPU, skipping");
+    return;
+  }
+  let ctx = ghl::GpuContext::from_device(off.device.clone(), off.queue.clone(), off.info.clone());
+  let config = ghl::Config { engines: ghl::Engines::Gpu, calibrate: false, regime: Some(ghl::Regime::PlainCells), detect_cycles: false, ..ghl::Config::default() };
+  let mut u = ghl::Universe::with_gpu(app.doc.rule.clone(), config, ctx.clone()).expect("the GPU's kernels");
+  let (w, h) = (2048usize, 1024usize);
+  let cells = (0..w * h).map(|i| (i % w % 97 < 2 && i / w % 61 < 2) as u8).collect();
+  u.load(&ghl::Pattern::Cells(ghl::Grid { w, h, cells }), (0, 0)).expect("the cells load");
+  u.step(64);
+  assert!(u.holder().on_gpu(), "the GPU holds the state: {:?}", u.holder());
+  let v = app.placed().view;
+  let mut store = ghl::FrameStore::new(ctx).expect("a store of frames");
+  let gf = u.device_blocks(ghl::Blocks { bx0: v.x, by0: v.y, level: v.level, nx: v.w, ny: v.h }, &mut store, None).expect("a frame of blocks on the device");
+  let frame = |counts: Vec<u32>, gpu: Option<ghl::GpuFrame>, u: &ghl::Universe| {
+    let at = std::time::Instant::now();
+    let (generation, holder) = (u.generation(), u.holder());
+    std::sync::Arc::new(ghl::live::Frame { seq: 1, generation, view: v, pixels: ghl::live::Pixels::Counts(counts), layers: Vec::new(), holder, render: std::time::Duration::ZERO, at, gpu, blend: None })
+  };
+  let on_device = frame(Vec::new(), Some(gf), &u);
+  let (mut live, mut mean) = (vec![0u32; (v.w * v.h) as usize], vec![0u32; (v.w * v.h) as usize]);
+  let pal = app.linear_palette();
+  u.colours(v.x, v.y, v.level, v.w as usize, v.h as usize, &pal, &mut live, &mut mean);
+  let cut = frame(live, None, &u);
+  // as the window draws: each frame at the gain found in those before, for as long as a draw is owed
+  let settled = |app: &mut App, mut o: Offscreen, f: std::sync::Arc<ghl::live::Frame>| {
+    o.gain_after = true;
+    app.gain = 0;
+    for _ in 0..12 {
+      let g = app.gain;
+      let p = o.render_frame(app, f.clone());
+      if !o.res.counting(true) && g == app.gain && app.gain > 0 {
+        return (p, app.gain);
+      }
+    }
+    panic!("no gain after twelve draws: {:?}", o.res.densest);
+  };
+  let (b, host) = settled(&mut app, Offscreen::on(&off), cut);
+  let (a, device) = settled(&mut app, off, on_device);
+  assert_eq!((device, host), (6, 6), "four cells of 256 are lifted by 2^6");
+  let mut lit = 0;
+  for (p, q) in a.px.iter().zip(&b.px) {
+    assert!((0..3).all(|c| (p[c] - q[c]).abs() <= q[c] * 0.02 + 0.004), "{p:?} from the device, {q:?} cut on the host");
+    lit += (q[0] > 0.2) as usize;
+  }
+  assert!(lit > 100, "blocks lit: {lit}");
+}
+
 /// spec: scale.icons
 #[test]
 fn from_sixteen_pixels_a_cell_each_state_is_drawn_with_its_icon() {
   let mut app = sized(research("presets/hutton32b_8bit_counter.rle"), 640.0, 360.0);
-  app.settings.scale.grid = false;
   view(&mut app, Scale::Px(31), 95, 98);
   let mut off = Offscreen::new(&app, F16);
   let pic = off.render(&mut app);

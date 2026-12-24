@@ -127,6 +127,11 @@ impl App {
     self.keep_touching_links();
   }
 
+  /// A panel that is there with more than its head: on the board, maximized, or in a window of its own.
+  pub(super) fn on_view(&self, id: PanelId) -> Option<&layout::PanelBox> {
+    self.layout.there().iter().find(|b| b.id == id && matches!(b.shown, Shown::Open | Shown::Max | Shown::Undocked))
+  }
+
   /// Whether a panel is open and nothing of it is seen: a visual in the middle, or maximized, covers
   /// it, another panel is the one open over a small window, or it gave way whole to those in front
   /// of it. Its key, or its lamp, then shows it.
@@ -152,7 +157,7 @@ impl App {
     }
   }
 
-  /// The drawer's key and grip: away, or back with its folders as they were.
+  /// The drawer's key and its tab: away, or back with its folders as they were.
   pub(super) fn toggle_drawer(&mut self) {
     if self.layout.panel(PanelId::Drawer).is_some_and(|b| b.shown.on_screen()) && !self.hidden(PanelId::Drawer) {
       self.close_panel(PanelId::Drawer);
@@ -237,6 +242,10 @@ impl App {
         self.focus = Focus::Panel(id);
         self.toggle_lock(id);
       }
+      PanelCmd::Fill(id, f) => {
+        self.focus = Focus::Panel(id);
+        self.fill_visual(id, f);
+      }
       PanelCmd::Paper(id) => {
         self.focus = Focus::Panel(id);
         if let PanelId::Vis(v) = id {
@@ -283,9 +292,7 @@ impl App {
     }
   }
 
-  /// Link two panels that touch, or unlink two that are linked. Each group then keeps where its
-  /// panels stand, anchored together to the edges it is nearest, so that a smaller window moves
-  /// it as one.
+  /// Link two panels that touch, or unlink two that are linked.
   fn chain(&mut self, a: PanelId, b: PanelId) {
     let on = !self.settings.board.linked(a, b);
     let rect = |id: PanelId| self.in_place(id).map(|p| p.rect);
@@ -293,17 +300,7 @@ impl App {
     if on && !touch {
       return;
     }
-    let (size, before) = (self.size, self.settings.board.clone());
-    let under = egui::Rect::from_min_max(pos2(0.0, layout::STRIP), pos2(size.x, size.y));
-    self.settings.board.set_link(a, b, on);
-    for one in [a, b] {
-      let rects: Vec<(PanelId, egui::Rect)> = self.settings.board.group(one).into_iter().map(|id| (id, layout::in_place(&before, id, size, under))).collect();
-      let whole = rects.iter().map(|r| r.1).reduce(|x, y| x.union(y)).expect("a group has its panel");
-      let anchor = crate::board::Place::of(whole, size);
-      for (id, r) in rects {
-        self.settings.board.panel_mut(id).place = crate::board::Place::anchored(r, size, anchor.ax, anchor.ay);
-      }
-    }
+    self.settings.board.chain(a, b, on, self.size);
     self.relayout();
   }
 

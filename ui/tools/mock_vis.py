@@ -10,6 +10,9 @@ A visual is one page, ui/mock/vis/<item>.html, drawn in the browser by ui/tools/
 packs: nothing on a page is typed, and nothing moves that the engine did not report. The pages are made of the kit
 (ui/kit/kit.css) and stand in the specification as frames that load when they are scrolled to.
 
+One page more, ui/mock/vis/nodata.html, is what every visual shows when its data are not there: the kit's part for it in the
+network, a table, the lanes and four others, for a reason of each kind, at every step (NODATA, below; ui/tools/vis/nodata.js).
+
 The data, and where each comes from:
 
     research/out/visdump/tiles      plain cells on the CPU's tiles, a generation a frame from 20,479: the cells, every
@@ -812,6 +815,121 @@ PAGE = """<!doctype html>
 """
 
 
+# ---- a visual with nothing to show ----------------------------------------------------------------------------------------------
+# The cases the part is drawn in (ui/tools/vis/nodata.js lays them out; its look is the kit's .k-nodata). What a case says is what
+# the program says: `said` are the pieces of it in ui/src/nodata.rs, where every such reason is made, and pages() looks for them there.
+TURMITE = "AbsoluteTurmite_1N10S11S30N21W01N11S20E1"        # the rule of Events' drawing (Highway2074575.rle): ten states, a tree
+LONGEST = "Turmite_611000000000000000000126000000000000000000142422582612000000313042183223313144245346243124284314000000000143125285315000000000343126286316000000000"
+OTHER = ("file.library", "Open another pattern")
+NO_NETWORK = dict(visual="visrule.word", kind="never", head="No gate network", act=OTHER, about=TURMITE, why=TURMITE + " is run from its decision tree, one cell at a time.",
+                  said=(" is run from its decision tree, one cell at a time.",))
+MEMO_RESTS = dict(visual="vismemo.table", kind="later", head="The GPU holds the state", act=("probe.engine", "Switch to the recursion"), why="Only the recursion keeps a memo.",
+                  said=("Only the recursion keeps a memo.", "{who} {} the state", '("The GPU", false)'))
+BY_EVENTS = dict(visual="viseng.strips", kind="never", head="No strips", act=("vis.find", "Show Events", None), about=TURMITE,
+                 why=TURMITE + " has no gate network, so its cells are stepped one at a time.", said=(" has no gate network, so its cells are stepped one at a time.",))
+NO_GPU = dict(visual="viseng.lanes", kind="absent", head="No GPU engines here", act=None, why="Only a software adapter: Microsoft Basic Render Driver.", said=("No GPU engines here",))
+NOT_SELECTED = dict(visual="viseng.selection", kind="later", head="Nothing selected", act=("view.cursor", "Cell cursor", None), why="Point at live cells to see their tile.",
+                    said=("Point at live cells to see their tile.",))
+NO_FILE = dict(visual="viseng.events", kind="absent", head="Pattern file missing", act=("vis.paper", "Show it live"), about="Turmites/Highway2074575.rle", file=True,
+               why="Turmites/Highway2074575.rle is not in the library.", said=(" is not in the library.",))
+MADE_NOW = dict(visual="vismemo.node", kind="coming", head="Computing: 37 %", act=None, why="The paper's own universe is run again for Fig. 1 (3).",
+                said=("Computing: {} %", "The paper's own universe is run again for {figure}."))
+# the instruments of the visuals that are empty for the same reasons
+HOLDS = dict(MEMO_RESTS)
+REST = (dict(NO_NETWORK, visual="visrule.rows"), dict(NO_NETWORK, visual="visrule.gate"), dict(NO_NETWORK, visual="visrule.share"),
+        dict(NO_NETWORK, visual="visrule.transitions", head="No transition table", why=TURMITE + " is given as a decision tree.", said=(" is given as a decision tree.", "No transition table")),
+        dict(HOLDS, visual="vismemo.learning"), dict(HOLDS, visual="vismemo.waves"), dict(HOLDS, visual="vismemo.floor"),
+        dict(visual="viseng.film", kind="later", head="No pictures yet", act=("run.play", "Play"), why="One is kept at every power of two, from generation 1,024 on.",
+             said=("One is kept at every power of two, from generation {} on.", "No pictures yet")),
+        dict(visual="viseng.race", kind="later", head="No race yet", act=("probe.race", "Race now"), why="The engines race in strides of 64 generations or more.", said=("The engines race in strides of 64 generations or more.",)),
+        dict(visual="viseng.lengths", kind="later", head="Not timed yet", act=("vis.time", "Time them"), why="Every engine, and the race, can be timed on a copy of this universe.",
+             said=("Every engine, and the race, can be timed on a copy of this universe.",)))
+
+
+NODATA = (NO_NETWORK, MEMO_RESTS, BY_EVENTS, NO_GPU, NOT_SELECTED, NO_FILE, MADE_NOW)
+NO_TILES = dict(BY_EVENTS, visual="viseng.work", head="No tiles")
+# in what rows a page shows them: every one; for a picture, the network's steps and the other cases; and the figure of the specification
+NODATA_VIEWS = {
+    "steps": [["visrule.word.1", "least", "visrule.word.2"], ["longest"], ["visrule.word.3"], ["visrule.word.4"]],
+    "cases": [["tiles", "strips", "viseng.work.2"], ["vismemo.table.3", "viseng.strips.3"], ["viseng.lanes.3", "viseng.selection.3"], ["viseng.events.3", "vismemo.node.3"],
+              ["vismemo.table.2", "viseng.strips.2", "viseng.lanes.2"], ["viseng.selection.2", "viseng.events.2", "vismemo.node.2"],
+              ["vismemo.table.1", "viseng.strips.1", "viseng.lanes.1"], ["viseng.selection.1", "viseng.events.1", "vismemo.node.1"]],
+    "embed": [["main"], ["vismemo.table.2", "viseng.lanes.2", "vismemo.node.2"], [["visrule.word.1", "least"], "visrule.word.2"], ["visrule.word.4"]],
+}
+NODATA_VIEWS["rest"] = [[c["visual"] + ".rest" for c in REST[i:i + 2]] for i in range(0, len(REST), 2)]
+NODATA_VIEWS["all"] = [["main"]] + NODATA_VIEWS["steps"] + NODATA_VIEWS["cases"] + NODATA_VIEWS["rest"]
+# the callouts of the figure: a number and the part of the drawing it is of; NODATA_KEY says what each is
+NODATA_MARKS = {"main": [[1, "instrument"], [2, "contact"], [3, "words"], [4, "control"]], "vismemo.table.2": [[5, "contact"]], "viseng.lanes.2": [[6, "contact"]],
+                "vismemo.node.2": [[7, "contact"]], "visrule.word.1": [[8, "corner"]], "least": [[9, "corner"]]}
+
+
+def nodata_cases():
+    """Every case the page has, as (key, the case, its step, its size, the words over it): the network at the main window's size and at
+    its steps; each of the others at its steps; the smallest panel, and a rule with the longest name of the library's."""
+    names, size = {v[0]: v[1] for v in VIS}, {v[0]: dict(zip((1, 2, 3), v[4])) for v in VIS}
+    of = {"visrule.word": "under a rule without a network", "vismemo.table": "while the GPU holds the state", "viseng.strips": "under a rule the events step", "viseng.work": "under a rule the events step",
+          "viseng.lanes": "on a machine without a GPU", "viseng.selection": "with nothing selected", "viseng.events": "as printed, its pattern's file missing",
+          "vismemo.node": "as printed, being made"}
+    kind = {"never": "Not with this rule", "later": "Not right now", "absent": "Not available", "coming": "In progress"}
+    # the three the main window has open that are of a rule's network or of tiles, at their sizes there (ui/tools/mock_main.py), under a turmite
+    out = [("main", dict(NO_NETWORK, name="Circuit", icon="circuit-board"), "main", (1204, 300), kind["never"], f"{names['visrule.word']} {of['visrule.word']}, at the main window's size"),
+           ("tiles", dict(NO_TILES, icon="chart-scatter"), 2, (288, 334), kind["never"], "Tiles, at the main window's size"),
+           ("strips", dict(BY_EVENTS, icon="rows-3"), 2, (352, 300), kind["never"], "Strips, at the main window's size"),
+           ("viseng.work.2", NO_TILES, 2, size["viseng.work"][2], kind["never"], f"{names['viseng.work']} {of['viseng.work']}")]
+    for c in NODATA:
+        v = c["visual"]
+        for n in (3, 2, 1):
+            step = v == "visrule.word"
+            out.append((f"{v}.{n}", c, n, size[v][n], f"Step {n}" if step else kind[c["kind"]], "" if step else f"{names[v]} {of[v]}"))
+    out += [(c["visual"] + ".rest", c, 3, (760, 460), kind[c["kind"]], names[c["visual"]]) for c in REST]
+    out.append(("visrule.word.4", NO_NETWORK, 4, (2560, 1372), "Step 4", "maximized"))
+    out.append(("least", NO_NETWORK, 1, (200, 60), "Smaller still", ""))
+    out.append(("longest", dict(NO_NETWORK, about=LONGEST, why=NO_NETWORK["why"].replace(TURMITE, LONGEST)), 2, size["visrule.word"][2], "Step 2", f"the longest name of a rule in the library, {len(LONGEST)} characters"))
+    return out
+
+
+def nodata_page(keys, drawn, buttons, symbols):
+    """ui/mock/vis/nodata.html: the cases, each held to what it is drawn from."""
+    import pictos
+    said = open(os.path.join(ROOT, "ui", "src", "nodata.rs"), encoding="utf-8").read()
+    rules = [os.path.splitext(f)[0] for f in os.listdir(os.path.join(ROOT, "research", "golly", "Rules")) if f.endswith(".rule")]
+    assert TURMITE in rules and LONGEST == max(rules, key=len), "the rules named are the library's, and the longest name is"
+    assert js(os.path.join(DUMP, "events"), "events.json")["rule"] == TURMITE, "the word is of the run Events plays"
+    assert all(len(c["head"]) <= 30 for c in NODATA), "the few words have their room in the smallest panel, 288 x 104, with the line and the control"
+    cases = []
+    for key, c, step, (w, h_), title, note in nodata_cases():
+        for words in c["said"] + ((c["act"][1],) if c["act"] else ()):
+            assert words in said, f"{c['visual']}: the program does not say this any more (src/nodata.rs): {words}"
+        fam, drawing = drawn[c["visual"]]
+        act = c["act"] and dict(id=c["act"][0], label=c["act"][1], name=keys[c["act"][0]]["label"], icon=keys[c["act"][0]]["icon"], key=keys[c["act"][0]].get("key") if len(c["act"]) == 2 else None)
+        cases.append(dict(key=key, visual=c["visual"], name=c.get("name", dict((v[0], v[1]) for v in VIS)[c["visual"]]), family=fam, mask=pictos.mask(drawing), step=step, w=w, h=h_,
+                          kind=c["kind"], head=c["head"], why=c["why"], about=c.get("about"), file=c.get("file", False), act=act, icon=c.get("icon"), title=title, note=(note + ", " if note else "") + f"{w:,} × {h_:,}"))
+    want = sorted({c["act"]["icon"] for c in cases if c["act"]} | {c["icon"] for c in cases if c["icon"]} | {b[0] for b in buttons})
+    sym = [l for l in symbols.split("\n") if re.match(r'<symbol id="i-(%s)"' % "|".join(want), l)]
+    assert len(sym) == len(want), "every icon has its drawing"
+    conf = dict(cases=cases, buttons=buttons, views=NODATA_VIEWS, marks=NODATA_MARKS)
+    return NODATA_PAGE.format(symbols="".join(sym), conf=json.dumps(conf, separators=(",", ":"), ensure_ascii=False))
+
+
+NODATA_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>No data · a GHL visual that has nothing to show</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../../kit/kit.css">
+<link rel="stylesheet" href="vis.css">
+</head>
+<body class="app k-ground">
+<!-- Written by ui/tools/mock_vis.py: do not edit. The part every visual shows when its data are not there, in its cases. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">{symbols}</svg>
+<div class="v-page"></div>
+<script src="vis.js"></script>
+<script src="nodata.js"></script>
+<script src="data/e.js"></script>
+<script>V.startNodata({conf});</script>
+</body></html>
+"""
+
+
 def pages():
     import shutil
 
@@ -830,7 +948,7 @@ def pages():
     every = [i for i in items if i.split(".")[0] in ("visrule", "vismemo", "viseng", "visres") and i in drawn]
     merged = {"visrule.network": "visrule.word"}          # the network is drawn by the visual that lights it
     assert sorted(live + list(STATIC) + list(merged)) == sorted(every), sorted(set(live + list(STATIC) + list(merged)) ^ set(every))
-    for f in ("vis.css", "vis.js", "env.js", "rule.js", "memo.js", "eng.js"):
+    for f in ("vis.css", "vis.js", "env.js", "rule.js", "memo.js", "eng.js", "nodata.js"):
         shutil.copyfile(os.path.join(HERE, "vis", f), os.path.join(OUT, f))
     for item, name, file, packs, sizes in VIS:
         fam, drawing = drawn[item]
@@ -844,8 +962,11 @@ def pages():
                            packs="\n".join(f'<script src="data/{p}.js"></script>' for p in packs),
                            conf=json.dumps(conf, separators=(",", ":"), ensure_ascii=False))
         open(os.path.join(OUT, item + ".html"), "w", encoding="utf-8", newline="\n").write(html)
+    html = nodata_page(keys, drawn, buttons, icons.symbols())
+    open(os.path.join(OUT, "nodata.html"), "w", encoding="utf-8", newline="\n").write(html)
     # a page of them all, for looking through
     rows = "".join(f'<a class="k-row k-act" href="{v[0]}.html" style="text-decoration:none"><span></span><span>{v[1]}</span><i class="k-file">{v[0]}</i></a>' for v in VIS)
+    rows += '<a class="k-row k-act" href="nodata.html" style="text-decoration:none"><span></span><span>A visual with nothing to show</span><i class="k-file">nodata</i></a>'
     open(os.path.join(OUT, "index.html"), "w", encoding="utf-8", newline="\n").write(
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GHL visuals</title><link rel="stylesheet" href="../../kit/kit.css"></head>'
         f'<body class="app k-ground" style="margin:0;padding:24px"><div class="k-head" style="margin-bottom:16px">The visuals, each at its four steps of detail</div>'
@@ -936,7 +1057,7 @@ LIT = {
     "visrule.transitions": "The row taken is lit, its marks in their states' colours, and flashes at the peak in the generation the cell came to it.",
     "viseng.strips": "The lines of strips stepped, of tiles stepped and of every strip held are lit, and the line of strips that changed glows at the peak; a spark sits in the ring of each newest sample and on the newest bar.",
     "viseng.selection": "The cells that change glow; the strips stepped are lit and those that changed glow at the peak; the frames of the selection and of the cursor's word are lit, each with a spark, and so are the bar of states and the lines of the largest step, each line ending in a spark.",
-    "viseng.work": "The tiles stepped, their points and fibres, are lit and their root glows at the peak; the tile under the cursor is ringed in light with a spark at its point; the newest bar is a spark.",
+    "viseng.work": "The points of the tiles stepped are lit and their root glows at the peak; their fibres are hairlines, a kind stroked at once, unlit; the tile under the cursor is ringed in light with a spark at its point; the newest bar is a spark.",
     "viseng.events": "The cells that change glow; the frames of the cells evaluated glow at the peak, with a spark on the turmite's head; the two series are lit, a spark in the ring of each newest sample.",
     "viseng.epoch": "The cells that changed in the dispatch flash; the frames of the tiles it stepped are lit and those that changed glow at the peak; its rectangle is lit with a spark at each corner; the newest bar is a spark.",
     "viseng.cone": "The cells that changed flash; the dispatch's rectangle is lit with a spark at each corner; in the largest step its band of columns is lit, a spark at each end of its newest row; the newest bar is a spark.",
@@ -1116,7 +1237,8 @@ epoch of the GPU, the run so far. Running, stepping and going back change it; <k
 under the pointer is framed and read in a tip beside it, and so is the one the visual's own cursor is on
 (<span data-badge="vis.hover"></span>): its value with its unit, what it is a mark of, and what the value is measured against. A reading
 costs the engines nothing, being worked out from the data the drawing has, and goes on with them: while the universe runs the tip says
-the newest value of the same mark. A mark smaller than a pointer can hold is read from a little beside it, and the smallest one there first.</p>
+the newest value of the same mark. A mark smaller than a pointer can hold is read from a little beside it, and the smallest one there first.
+A visual, live or as the paper printed it, cannot be written with a point that does not read: <a href="#building">it would not compile</a>.</p>
 <div class="tw"><table>
 <tr><th>To</th><th>By the pointer</th><th>By keys, the visual focused</th><th>What follows</th></tr>
 <tr><td>Read a mark</td><td>Move onto it</td><td>The arrows, to the nearest that way; with <kbd>Shift</kbd>, to the very next of all</td><td>Its tip; the probe says the same, and <kbd>Ctrl</kbd> <kbd>C</kbd> copies it. The cells it stands for are marked in the viewport and in every visual that has them</td></tr>
@@ -1207,6 +1329,22 @@ window when both are put back; a board kept so opens so.</li>
 </ul>
 {shot("vis_middle_1920x1080", 1920, 1080, "In the middle, in the program.", "Network at its last step of detail in a window of 1920&nbsp;×&nbsp;1080, the universe running on at the foot of its "
       "left column.", "vis.middle")}
+<h3 id="vis-paper">As the paper printed it</h3>
+<p><kbd>F</kbd> <kbd>P</kbd> draws the focused visual as the paper has it
+(<span data-badge="vis.paper"></span>): the same drawing, of the paper's own universe at the paper's own moment, or of its logs. The 24
+visuals that stand in a figure of the paper have such a view; of any other the key says that it is not in the paper.</p>
+<ul>
+<li><b>It is made, not copied.</b> The universe is opened and run to its moment on a thread beside the run on screen, and read as the
+live visual reads its own; what the engines would take minutes to come to again is shipped with the program. A test holds the numbers
+to those the figures were built with.</li>
+<li><b>It says what it is of.</b> Its head wears a mark as long as it is printed, and its foot names the figure, the pattern and its moment, or when
+and on what machine a log was measured. Nothing of the run on screen is in it.</li>
+<li><b>Its marks read as any visual's do,</b> every point of the data has its value under the pointer and for the arrows, and a case of the
+logs is picked and opened.</li>
+<li><b>The same key brings the live one back,</b> and so does a click on the mark. A board keeps which of its visuals are printed.</li>
+</ul>
+{shot("paper_memo_step3", 760, 650, "The memo's table, printed.", "Fig. 1 (3)'s table of level 4, from the numbers the figure was drawn with.", "vis.paper")}
+
 <h3 id="vis-light">Light</h3>
 <p>On a display in HDR a visual spends the range above paper white on what is happening, as the universe does
 (<a href="#s-light">Light</a>), at three levels. A <b>spark</b> is a point of white at the peak, 1000 nits at a paper white of
@@ -1306,6 +1444,74 @@ def figure(item, name, sizes, title):
             f'<iframe data-src="mock/vis/{item}.html#embed" title="{name}: the visual at its four steps of detail, playing" data-sizes="{szs}"></iframe>\n'
             f'<figcaption><b>{name}.</b> <span data-badge="{item}"></span> <code>{item}</code>: {title[0].lower() + title[1:]}. {SHOWN[item]} '
             f'<a href="mock/vis/{item}.html">Open it alone</a>.</figcaption>\n</figure>')
+
+
+def nodata_section():
+    """What a visual shows when it has nothing to show: the rules of the part, the kinds of reason, and the figure."""
+    size = {key: (w, h) for key, _, _, (w, h), _, _ in nodata_cases()}
+    rows = []                                     # a row of the figure as one box, for the frame's height before its page is there
+    for row in NODATA_VIEWS["embed"]:
+        cols = [k if isinstance(k, list) else [k] for k in row]
+        w = sum(max(size[k][0] for k in c) for c in cols) + 24 * (len(cols) - 1)
+        rows.append((max(w, 0), max(size[c[0]][1] for c in cols)))
+    full = max(w for w, _ in rows if w < 2000)
+    boxes = " ".join(f"{max(w, full)}x{h}" for w, h in rows)
+    key = (
+        "The instrument, unlit: here the rows of the word's planes, the cell's and those of the four neighbours the rule reads, and at the right the rows "
+        "of the next generation. The bits at the left are the word's own, at generation 60,000 of <code>Highway2074575.rle</code>: they are known whatever computes the cells",
+        "The line, open between two contacts. Two rings: not with this rule",
+        "Of what kind the reason is, what is missing in a few words, and why in one sentence",
+        "What would fill the picture, by the icon of its action, with its key where a key does just the same. This one lists the library's patterns",
+        "Not right now: a switch that stands open. The table's slots leave the words their room, whole ones and never a part of one",
+        "Not available: the contacts warm, their leads dashed. No control, since no action of the program brings a GPU",
+        "In progress: the kit's spinner in the place of the first contact, the one thing that moves",
+        "At a panel's smallest the sentence has given way, and what is left still says which instrument it is, why it is empty and what would fill it",
+        "Smaller than any panel goes: the line and the few words",
+    )
+    assert len(key) == max(n for m in NODATA_MARKS.values() for n, _ in m), "every callout has its words"
+    keys = "".join(f'<li><span class="cl">{n}</span><span>{words}</span></li>' for n, words in enumerate(key, 1))
+    return f"""<h3 id="vis-nodata">A visual with nothing to show</h3>
+<p>A visual whose data are not there is an instrument without a signal, not an error. One part of the kit stands in its room then, the same
+for every visual and every reason (<a href="kit/index.html#nodata">No data</a>). It says which instrument this is, why it is empty and what
+would fill it <span data-badge="vis.nodata"></span>, by three things:</p>
+<ul>
+<li><b>The instrument, unlit.</b> The visual's own drawing without its data, at the kit's low strengths: the rows of the network and the ends of
+its wires, the slots of a table, the lanes of a workgroup, the axes of a series, or no more than the corners of a frame. What the visual
+still knows is drawn in it. There is no legend, no list of numbers and no dash in the place of one, and the panel's foot is empty, since
+there are no data to be of a generation or to have cost anything. The lamp in its head is out.</li>
+<li><b>A line that is open.</b> It runs from where the data would come in to where they would go out, and is open in the middle between two
+contacts, which say of what kind the reason is.</li>
+<li><b>The words, between the contacts.</b> The kind; what is missing, in at most 30 characters, on the line; why, in one sentence that never says the
+same again; and the one control that would fill the picture, with its key, where the program has such an action. All of them are written in one
+place, <code>ui/src/nodata.rs</code>: a visual cannot be empty without a reason made there.</li>
+</ul>
+<div class="tw"><table>
+<tr><th>The kind</th><th>The contacts</th><th>For example</th><th>What it offers</th></tr>
+<tr><td>Not with this rule</td><td>Two rings</td><td>The rule has no gate network, or no table; its cells are stepped one at a time, with no tiles</td><td>Another pattern, or the visual that shows what this rule has in its place</td></tr>
+<tr><td>Not right now</td><td>A switch that stands open</td><td>Another engine holds the state; no live cell is in view; nothing is selected; no race has begun</td><td>What closes it: the run switched to the engine, the pattern fitted, the cell cursor on live cells, a race</td></tr>
+<tr><td>Not available</td><td>Warm, their leads dashed</td><td>The machine has no GPU, or its engines did not come up; the pattern of a printed figure is not in the library</td><td>For a printed figure the live visual; for the GPU nothing</td></tr>
+<tr><td>In progress</td><td>The spinner in place of the first</td><td>A printed visual is being made; the first data have not come after a quarter of a second</td><td>Nothing: it comes by itself</td></tr>
+</table></div>
+<p>The part stands in the middle of the visual's room, and its words keep the kit's sizes however large the room is. As the room gets less the
+words are set smaller first, then the instrument gives way, then the sentence, whole, then the control; the line and the few words, 30
+characters at the most, stay to the last. A screen reader has all of it at every size, the kind first. A name longer than its line loses its middle, and nothing else is cut. Nothing in the part is lit, and nothing in it moves but the spinner: a universe that stands draws no frame for it. A visual that
+has the data of an earlier moment, or of the run so far, shows those, with their generation, and not this; and one that lacks only a part (Word its next generation,
+Bit-planes its outputs, Floor the windows of a step that found them all, the costs this universe's mark) draws the rest, and says it in that part's place.</p>
+<p>A control that would do nothing where the visual stands is not offered: none to play a run that goes on, by play or by a long step, or one
+that has come to the universe's edge or to the end of the count; none to open a visual that is seen; none to switch to an engine the rule or
+the machine leaves out; and while the visuals are held still, none that they would not show. Where something has to come first, that is what is
+offered: a universe that stands is played before it is raced, one held on an engine let go, one at a speed whose strides are too short for a
+race set to full speed; and a run switched to an engine while it stands has its state there with the next stride, so the control is then to
+play it. A panel locked on a place offers its padlock where it would offer the cursor. The cursor is put on the live cells nearest the middle
+of what no panel covers, not under the pointer, which is on the control. A key is shown only where it works with the focus as it is.</p>
+<figure class="visfig" id="fig-nodata">
+<iframe data-src="mock/vis/nodata.html#embed" title="A visual with nothing to show: the network, a table, the lanes and an entry of the memo, and the network at its steps" data-sizes="{boxes}"></iframe>
+<figcaption><b>A visual with nothing to show.</b> The network under a rule that has none, <code>{TURMITE}</code>, a turmite of ten
+states given as a tree, at the size it has in the main window; a visual for each of the other kinds of reason, at the second step of detail; and the network at its
+steps, all but the last at one scale. The words are the program's own.
+<a href="mock/vis/nodata.html">Open it alone</a>, with every other visual that can be empty, and every step at its own size.
+<ul class="clkey">{keys}</ul></figcaption>
+</figure>"""
 
 
 def settings_table():
@@ -1419,6 +1625,7 @@ is made of: {out}. Pictures of them stand in their own sections, made by the pro
 {VIS_STYLE}
 {VIS_SCRIPT.replace("__NOTE__", str(NOTE_H))}"""
     put("s-vis", "all", general)
+    put("s-vis", "nodata", nodata_section())
     for fam, section, head in SECTIONS:
         figs = "\n".join(figure(item, name, sizes, items[item]["title"]) for item, name, file, packs, sizes in VIS if file == fam)
         n = sum(1 for v in VIS if v[2] == fam)

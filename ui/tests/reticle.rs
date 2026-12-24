@@ -2,17 +2,18 @@
 //! universe; the main window's drawing, its callout 3): the window rendered and read back, on an
 //! empty stretch of the universe, where every pixel that is not black is a mark.
 
-mod common;
+use crate::common;
 
 use common::{e2e::*, *};
 use egui::vec2;
 use ghl::Config;
+use egui_kittest::kittest::Queryable;
 use ghl_ui::{
   app::{
-    scene::{CursorMark, Dynamic},
-    App, AppConfig, Command,
+    scene::{CursorMark, Marked, Reticle},
+    App, AppConfig, Command, Focus,
   },
-  board::{PanelId, Shown},
+  board::{PanelId, Place, Shown},
   compose::reticle,
   keys::Key,
   layout::STRIP,
@@ -121,11 +122,13 @@ fn the_cell_cursor_frames_its_cell_and_its_word_marks_both_rulers_and_goes_with_
   assert!((d - box_at).abs() <= 1.5 * s, "framed where it went: {d}");
   assert!(accent(px(&img, nx, (STRIP as f64 + 6.0) * s)), "the top ruler's mark went with it");
   assert!(!accent(px(&img, cx, (STRIP as f64 + 6.0) * s)), "and left the column it was in");
-  // C takes the cursor away, and every mark of it
+  // C takes the cursor away, and every mark of it (a panel with the focus: without one the reticle rests
+  // in the middle of what is seen)
   {
     let a = &mut h.state_mut().app;
     ch(a, 'c');
     assert!(a.cursor.is_none(), "guard: the cursor is off");
+    press(a, Key::Tab);
   }
   let img = shot(&mut h, &rs);
   let near = (-60..=60).flat_map(|dy| (-60..=60).map(move |dx| (dx, dy))).filter(|&(dx, dy)| accent(px(&img, nx + dx as f64, ny + dy as f64))).count();
@@ -162,10 +165,15 @@ fn at_sixty_four_pixels_a_cell_the_reticle_rings_the_cell_and_crosses_none_of_it
 
 /// spec: view.cursor
 #[test]
-fn the_reticle_about_the_cursor_turns_with_the_clock_and_comes_round_again() {
+fn the_reticle_about_the_cursor_turns_while_the_universe_plays_and_comes_round_again() {
   let at = |turn: f32| {
-    let d = Dynamic { cursor: Some(CursorMark { cell: [1000.0, 600.0, 5.0, 5.0], word: [1000.0, 600.0, 160.0, 5.0], turn }), ..Default::default() };
-    reticle::marks(&d, [1920, 1080], 1.0).cursor
+    let d = Marked {
+      cursor: Some(CursorMark { cell: [1000.0, 600.0, 5.0, 5.0], word: [1000.0, 600.0, 160.0, 5.0] }),
+      reticle: Some(Reticle { at: [1002.5, 602.5], cell: 5.0, turn }),
+      ..Default::default()
+    };
+    let m = reticle::marks(&d, [1920, 1080], 1.0);
+    m.cursor.into_iter().chain(m.focus).collect::<Vec<_>>()
   };
   let still = at(0.0);
   assert!(!still.is_empty(), "the reticle is drawn");
@@ -176,13 +184,175 @@ fn the_reticle_about_the_cursor_turns_with_the_clock_and_comes_round_again() {
     let in_word = r.x >= 995.0 && r.x + r.w <= 1166.0 && r.y >= 594.0 && r.y + r.h <= 611.0;
     assert!(far <= 49.0 || in_word, "a mark at {},{} lies past the reticle's outer ring", r.x, r.y);
   }
-  assert_ne!(at(4.5), still, "four seconds and a half on, it has turned");
+  assert_ne!(at(4.5), still, "after four seconds and a half of play it has turned");
   // its rings turn in 72 and in 40 seconds: in 360 both have come round
   let again = at(360.0);
   assert_eq!(again.len(), still.len(), "come round, the same marks");
   for (a, b) in again.iter().zip(&still) {
     assert!((a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3 && (a.rgba[3] - b.rgba[3]).abs() < 1e-3, "come round, the same marks: {a:?} and {b:?}");
   }
+}
+
+/// spec: view.cursor
+#[test]
+fn the_reticle_turns_by_the_seconds_the_universe_has_played_and_by_no_others() {
+  let size = vec2(900.0, 600.0);
+  let mut a = App::new(AppConfig { open: Some(common::scratch("glider-turns.rle", GLIDER.as_bytes())), size, engines: Config::cpu(), settings: apart(size), ..Default::default() });
+  let turn = |a: &App| a.dynamic(&a.session.frame(), &a.session.status()).marks.reticle.expect("the universe has the focus").turn;
+  let first = turn(&a);
+  a.tick(a.now + 90.0);
+  assert_eq!(turn(&a), first, "a minute and a half over a universe that stands");
+  a.apply(Command::act("run.play"));
+  settle(&mut a);
+  for _ in 0..180 {
+    a.tick(a.now + 1.0 / 60.0);
+  }
+  assert!((2.75..=3.0).contains(&(turn(&a) - first)), "three seconds of play: turned from {first} to {}", turn(&a));
+  a.apply(Command::act("run.play"));
+  settle(&mut a);
+  a.tick(a.now + 0.01);
+  let stood = turn(&a);
+  a.tick(a.now + 90.0);
+  assert_eq!(turn(&a), stood, "paused again");
+}
+
+/// The pixels of the focus colour between `r0` and `r1` from a point.
+fn ring(img: &image::RgbaImage, (x, y): (f64, f64), r0: f64, r1: f64) -> usize {
+  let r = r1.ceil() as i64;
+  (-r..=r).flat_map(|dy| (-r..=r).map(move |dx| (dx, dy))).filter(|&(dx, dy)| (r0..=r1).contains(&((dx * dx + dy * dy) as f64).sqrt()) && accent(px(img, x + dx as f64, y + dy as f64))).count()
+}
+
+/// Whether a pixel is the warm colour of the kit (#DA8B64), a step or two of rounding off it at most.
+fn warm(p: [u8; 4]) -> bool {
+  [0xDA, 0x8B, 0x64].iter().zip(p).all(|(&w, v)| (w as i32 - v as i32).abs() <= 2)
+}
+
+/// Where the readout's warm bar stands while it has the focus: on no plate, four out from its left edge, four wide and as tall as it.
+fn readouts_bar(h: &H) -> egui::Rect {
+  let r = h.state().app.layout.panel(PanelId::Readout).expect("open").rect;
+  egui::Rect::from_min_max(egui::pos2(r.min.x - 8.0, r.min.y), egui::pos2(r.min.x - 4.0, r.max.y))
+}
+
+/// spec: frame.focus-drawn
+#[test]
+fn the_universe_with_the_focus_wears_its_reticle_a_panel_its_warm_bar_and_nothing_else_of_the_window_tells() {
+  let (mut h, rs) = far(4096, 4096);
+  assert_eq!(h.state().app.focus, Focus::Universe, "guard");
+  let universe = shot(&mut h, &rs);
+  // (no cell lives here: the words of an empty view, and under them its control, which names its key where the key works)
+  let control = |h: &H| h.get_all_by_label("Fit the pattern").map(|n| n.rect()).find(|r| r.min.y > 100.0).expect("the control of an empty view");
+  let mut controls = vec![control(&h)];
+  let (cx, cy, c) = cell_px(&h);
+  press(&mut h.state_mut().app, Key::Tab);
+  assert_eq!(h.state().app.focus, Focus::Panel(PanelId::Readout), "guard: the readout has the focus");
+  let panel = shot(&mut h, &rs);
+  controls.push(control(&h));
+  let bar = readouts_bar(&h);
+  // the reticle's rings about the cursor while the universe has the focus, and none of them with the panel
+  assert!(ring(&universe, (cx, cy), 22.0, 26.0) >= 20, "the inner ring in the focus colour");
+  assert_eq!(ring(&panel, (cx, cy), 0.0, 60.0), 0, "with a panel focused nothing about the cursor is in the focus colour");
+  // the panel's bar, warm from its foot to its head
+  for y in bar.min.y as u32..bar.max.y as u32 {
+    for x in bar.min.x as u32..bar.max.x as u32 {
+      assert!(warm(panel.get_pixel(x, y).0), "the bar at {x}, {y}: {:?}", panel.get_pixel(x, y).0);
+      assert!(!warm(universe.get_pixel(x, y).0), "none without the focus, at {x}, {y}");
+    }
+  }
+  // and the two pictures are the same but for the reticle, the frames about the cursor, its marks on the rulers, the bar and that
+  // control: no frame runs around the window, nor around the panel
+  let word = {
+    let a = &h.state().app;
+    let (w, hh) = a.viewport_px();
+    let (x, y) = a.cursor.expect("a cursor");
+    let (left, _) = a.view.pixel_of(w, hh, x.div_euclid(32) * 32, y);
+    (left - c / 2.0 - 6.0, left + 32.0 * c + 6.0)
+  };
+  for (i, (a, b)) in universe.pixels().zip(panel.pixels()).enumerate() {
+    if a == b {
+      continue;
+    }
+    let (x, y) = ((i as u32 % universe.width()) as f64, (i as u32 / universe.width()) as f64);
+    let rings = ((x + 0.5 - cx).powi(2) + (y + 0.5 - cy).powi(2)).sqrt() <= 49.0;
+    let frames = x >= word.0 && x <= word.1 && (y + 0.5 - cy).abs() <= c / 2.0 + 6.0;
+    let rulers = (x - cx).abs() <= 2.0 && y <= STRIP as f64 + 14.0 || (y - cy).abs() <= 2.0 && x <= 14.0;
+    let at = egui::pos2(x as f32 + 0.5, y as f32 + 0.5);
+    assert!(rings || frames || rulers || bar.contains(at) || controls.iter().any(|c| c.expand(1.0).contains(at)), "the pixel at {x}, {y} tells who has the focus: {a:?} with the universe, {b:?} with the panel");
+  }
+}
+
+/// spec: frame.focus-drawn, view.cursor
+#[test]
+fn with_no_cursor_in_sight_the_reticle_rests_in_the_middle_of_what_is_seen_and_c_puts_the_cursor_there() {
+  let (mut h, rs) = far(4096, 4096);
+  ch(&mut h.state_mut().app, 'c');
+  assert!(h.state().app.cursor.is_none(), "guard: no cursor");
+  let middle = |h: &H| {
+    let f = h.state().app.layout.free.center();
+    ((f.x as f64).round(), (f.y as f64).round())
+  };
+  let m = middle(&h);
+  let img = shot(&mut h, &rs);
+  let all = |img: &image::RgbaImage| img.pixels().filter(|p| accent(p.0)).count();
+  assert!(ring(&img, m, 22.0, 26.0) >= 20, "its inner ring about the middle of the largest region no panel covers, {m:?}");
+  assert_eq!(ring(&img, m, 22.0, 26.0), all(&img), "and nothing else in the focus colour: no cell framed, no mark on the rulers");
+  // a panel over it: the middle is another, and the reticle goes there
+  let at = egui::Rect::from_center_size(egui::pos2(m.0 as f32, m.1 as f32), vec2(500.0, 400.0));
+  let app = &mut h.state_mut().app;
+  let size = app.size;
+  let p = app.settings.board.panel_mut(PanelId::Drawer);
+  (p.place, p.shown) = (Place::of(at, size), Shown::Open);
+  app.relayout();
+  app.chrome_dirty = true;
+  let n = middle(&h);
+  assert!(!at.contains(egui::pos2(n.0 as f32, n.1 as f32)), "guard: the middle is elsewhere: {n:?}");
+  let img = shot(&mut h, &rs);
+  assert!(ring(&img, n, 22.0, 26.0) >= 20, "the reticle where the universe is seen, {n:?}");
+  // C with the pointer nowhere over the universe: the cursor there
+  ch(&mut h.state_mut().app, 'c');
+  let (cx, cy, c) = cell_px(&h);
+  assert!((cx - n.0).abs() <= c / 2.0 + 0.5 && (cy - n.1).abs() <= c / 2.0 + 0.5, "the cursor's cell at {cx}, {cy} is the one in the reticle at {n:?}");
+  // the cursor out of sight, beyond the window or under the panel: the reticle is not lost with it
+  for away in ["9000,4096", "under"] {
+    let app = &mut h.state_mut().app;
+    if away == "under" {
+      let (w, hh) = app.viewport_px();
+      app.cursor = Some(app.view.cell_at(w, hh, at.center().x as f64, at.center().y as f64));
+    } else {
+      app.view.pan_cells(4000, 0);
+      app.send_view();
+    }
+    let img = shot(&mut h, &rs);
+    assert!(ring(&img, n, 22.0, 26.0) >= 20, "{away}: the reticle rests in the middle");
+  }
+}
+
+/// spec: frame.focus-drawn
+#[test]
+fn the_mark_of_the_focus_is_lit_where_the_display_has_the_headroom() {
+  // a display of 1000 nits, paper white at 200: what is lit stands at three times paper white, its colour kept
+  let size = vec2(1920.0, 1080.0);
+  let mut settings = apart(size);
+  settings.light.halo = false;
+  settings.light.ground = false;
+  let mut app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: Config::cpu(), settings, ..Default::default() });
+  app.apply(Command::Display(ghl_ui::app::light::Display::hdr(1000.0, 200.0)));
+  app.apply(Command::value("view.goto", "4096,4096"));
+  let (mut h, rs) = harness_hdr(app);
+  h.run_steps(3);
+  let (cx, cy, c) = cell_px(&h);
+  // the cell's frame, two points out from its left side
+  let frame = |p: &common::gpu::Picture| (0..5).map(|k| p.nits((cx - c / 2.0 - 4.0) as u32 + k, cy as u32)).fold(0.0, f32::max);
+  let linear = |v: u8| ((v as f32 / 255.0 + 0.055) / 1.055).powf(2.4);
+  let on = nits(&mut h, &rs);
+  let (accent, hot) = (linear(0xE6) * 200.0, linear(0xDA) * 200.0);
+  assert!((frame(&on) - 3.0 * accent).abs() < 0.05 * accent, "the cursor's frame lit: {} nits, {accent} at paper white", frame(&on));
+  press(&mut h.state_mut().app, Key::Tab);
+  h.run_steps(3);
+  let off = nits(&mut h, &rs);
+  let bar = readouts_bar(&h).center();
+  let at = off.nits(bar.x as u32, bar.y as u32);
+  assert!((at - 3.0 * hot).abs() < 0.05 * hot, "the panel's bar lit: {at} nits, {hot} at paper white");
+  assert!(frame(&off) < 200.0, "and the cursor's frame no more: {} nits", frame(&off));
 }
 
 /// The columns of a row (or the rows of a column) where the rulers' blue lies, in runs: each
@@ -238,7 +408,7 @@ fn the_rulers_number_the_cells_along_the_top_and_the_left_edge_and_go_with_them(
     // each on the left edge of a cell a power of two of cells apart, numbered by it
     let step = (gap * cpp).round() as i64;
     assert!(step.count_ones() == 1, "a power of two of cells apart: {step}");
-    let labels = a.dynamic(&a.session.frame(), &a.session.status()).rulers.expect("the rulers are shown").top;
+    let labels = a.dynamic(&a.session.frame(), &a.session.status()).marks.rulers.expect("the rulers are shown").top;
     for &x in &top {
       let (cell, _) = a.view.cell_at(w, hh, x + 0.5, hh / 2.0);
       let left = a.view.pixel_of(w, hh, cell, 0).0 - 0.5 / cpp;
@@ -252,8 +422,9 @@ fn the_rulers_number_the_cells_along_the_top_and_the_left_edge_and_go_with_them(
     // the short ticks between them, three to a step
     let fine = all.iter().filter(|&&x| x > top[0] && x < top[top.len() - 1] && !ink(px(img, x, deep))).count();
     assert_eq!(fine, 3 * (top.len() - 1), "three short ticks between each two long: {all:?}");
-    // the left ruler, below the readout: its long ticks the same distance apart
-    let left: Vec<f64> = runs(((300.0 * s) as i64..(hh - 4.0 * s) as i64).map(|y| (y, ink(px(img, 2.5 * s, y as f64))))).into_iter().filter(|&y| ink(px(img, 9.5 * s, y))).collect();
+    // the left ruler, below the readout and the drawer's tab at the window's edge: its long ticks the same distance apart
+    let from = a.layout.tab.map_or(300.0f64, |t| t.rect.max.y as f64 + 2.0).max(300.0);
+    let left: Vec<f64> = runs(((from * s) as i64..(hh - 4.0 * s) as i64).map(|y| (y, ink(px(img, 2.5 * s, y as f64))))).into_iter().filter(|&y| ink(px(img, 9.5 * s, y))).collect();
     assert!(left.len() >= 2, "the left ruler has its long ticks: {left:?}");
     assert!((left[1] - left[0] - gap).abs() <= 1.0, "as far apart as the top's: {left:?}");
     for &y in &left {
@@ -284,7 +455,7 @@ fn the_rulers_number_the_cells_along_the_top_and_the_left_edge_and_go_with_them(
   h.state_mut().app.apply(Command::act("full.clean"));
   let a = &h.state().app;
   assert!(a.clean, "guard: the clean view");
-  assert!(a.dynamic(&a.session.frame(), &a.session.status()).rulers.is_none(), "the clean view keeps the universe alone, with no rulers");
+  assert!(a.dynamic(&a.session.frame(), &a.session.status()).marks.rulers.is_none(), "the clean view keeps the universe alone, with no rulers");
 }
 
 /// spec: view.edge

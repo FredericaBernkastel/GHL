@@ -29,7 +29,7 @@ use crate::{
     vis_eng::{sel_stats, CellsData, CellsKept, Locator, SelCells, SelHistory, SelStats},
     visuals::Got,
   },
-  compose::{chrome::FaceId, theme::Ink},
+  compose::{chrome::FaceId, reticle::cursor_ink, theme::Ink},
   vis::{VisId, HEAD_ABOVE},
 };
 
@@ -355,8 +355,9 @@ fn picture(pen: &mut Pen, s: &SelCells, st: &SelStats, word: Option<(i64, i64)>,
     let (w0, w1) = (wx.max(r.x), (wx + 32).min(rx1));
     if w1 > w0 && wy >= r.y && wy < ry1 {
       let (fx, fy) = (cx(w0), cy(wy));
+      let (c, light) = (rgba(cursor_ink(pen.focus)), if pen.focus { lit } else { 1.0 });
       pen.plain(Plain::Over, |ink| {
-        ink.frame(fx - 1.0, fy - 2.0, (w1 - w0) as f32 * zc + 2.0, zc.max(1.0) + 4.0, rgba(Ink::accent()), lit);
+        ink.frame(fx - 1.0, fy - 2.0, (w1 - w0) as f32 * zc + 2.0, zc.max(1.0) + 4.0, c, light);
         if !o.drawn {
           ink.spark(fx - 0.5, fy + zc / 2.0);
         }
@@ -537,6 +538,7 @@ fn state_share(s: u8, n: u64, live: u64) -> Reading {
 fn legend(pen: &mut Pen, x: f32, top: f32) -> f32 {
   let tiles = Ink::eng("tiles");
   let mid = top + CAP_LINE / 2.0;
+  let word = rgba(cursor_ink(pen.focus));
   let mut at = x;
   for (k, (t, kind)) in legend_items(pen).into_iter().enumerate() {
     if k > 0 {
@@ -555,7 +557,7 @@ fn legend(pen: &mut Pen, x: f32, top: f32) -> f32 {
           c[3] *= 0.65;
           ink.fill(at, mid - 1.0, 10.0, 2.0, c, 1.0);
         }
-        _ => ink.frame(at, mid - 5.0, 10.0, 10.0, rgba(Ink::accent()), 1.0),
+        _ => ink.frame(at, mid - 5.0, 10.0, 10.0, word, 1.0),
       }
     });
     at += sw + 6.0;
@@ -602,12 +604,12 @@ fn read_stack(pen: &mut Pen, number: &str, words: &str, x: f32, top: f32, w: f32
 fn strips_why(d: &CellsData, st: &SelStats) -> Option<String> {
   if d.tiles.is_empty() {
     Some(match d.holder {
-      Some(ghl::EngineKind::HostCells) if d.by_events => "no strips: the events step a rule without a network".into(),
-      Some(ghl::EngineKind::HostCells) | None => "plain cells hold no strips".into(),
-      Some(_) => "no strips: plain cells do not hold the state".into(),
+      _ if d.by_events => "no strips: this rule has no gate network".into(),
+      Some(ghl::EngineKind::HostCells) | None => "no strips are held here".into(),
+      Some(_) => "no strips: only plain cells are stepped in them".into(),
     })
   } else if st.held == 0 {
-    Some("no tile of it is held: nothing lives beside it".into())
+    Some("no strips are held here: nothing lives beside it".into())
   } else {
     None
   }
@@ -616,17 +618,6 @@ fn strips_why(d: &CellsData, st: &SelStats) -> Option<String> {
 /// Why the next generation is not counted, where it is not: a rectangle drawn pooled.
 fn next_why(s: &SelCells) -> Option<String> {
   (s.k > 1).then(|| format!("over {} cells: its next generation is not counted", group(crate::app::vis_eng::SEL_CELLS)))
-}
-
-/// Why nothing is drawn, where nothing is.
-fn nothing_words(d: &CellsData) -> String {
-  if let Some(r) = d.sel_too_large {
-    return format!("the selection is {} × {} cells: too large to read at every frame", group(r.w), group(r.h));
-  }
-  match &d.why {
-    Some(w) => format!("{w}: no tile to follow; point at live cells to show their tile"),
-    None => "point at live cells to show their tile".into(),
-  }
 }
 
 /// `viseng.selection`: the rectangle selected (with nothing selected, the tile under the cursor),
@@ -642,10 +633,7 @@ pub fn selection(pen: &mut Pen, rect: Rect, b: Rect, step: usize, got: &Got, sti
     return drawn(pen, rect, d, before, since, still, head);
   }
   let (x, y) = (b.min.x, b.min.y);
-  let Some(s) = &d.sel else {
-    pen.note(&nothing_words(d), x, y, b.width());
-    return;
-  };
+  let Some(s) = &d.sel else { return };
   let st = sel_stats(d);
   let ch = changed_of(s, before);
   let why = strips_why(d, &st);
@@ -941,18 +929,23 @@ fn charts(pen: &mut Pen, hist: Option<&SelHistory>, st: &SelStats, x: f32, y: f3
   pen.keys(&ks, x, y + ph + 8.0);
 }
 
+/// The top of the line of words over Selection's top edge, as the main window's drawing has them.
+fn head_top(rect: Rect) -> f32 {
+  rect.min.y - HEAD_ABOVE + (18.0 - CAP_LINE) / 2.0
+}
+
+/// Its name there, beside its icon, where there is no rectangle to name (`vis.nodata`).
+pub fn named(pen: &mut Pen, rect: Rect) {
+  let x = drawn_target(rect, 64, 64, pen.ppp).min.x + 24.0;
+  pen.cap("Selection", x, head_top(rect), Ink::ink2());
+}
+
 /// Selection as the main window's drawing has it (callout 9): on no plate, its head a caption
 /// over its top edge (the chrome draws its icon), the rectangle at the panel's right edge with its
 /// strips' marks in the ten at its left, a line at every strip's top, the cursor's word framed; its
 /// key under it, which held still says from when it is, in place of how large a cell is.
 fn drawn(pen: &mut Pen, rect: Rect, d: &CellsData, before: Option<&SelCells>, since: f64, still: bool, head: f32) {
-  let head_top = rect.min.y - HEAD_ABOVE + (18.0 - CAP_LINE) / 2.0;
-  let Some(s) = &d.sel else {
-    let (pic, _) = drawn_picture(rect, 64, 64, pen.ppp);
-    pen.cap("Selection", pic.min.x + 24.0, head_top, Ink::ink2());
-    pen.note(&nothing_words(d), pic.min.x, rect.min.y, pic.width());
-    return;
-  };
+  let Some(s) = &d.sel else { return };
   let (pic, zc) = drawn_picture(rect, s.rect.w, s.rect.h, pen.ppp);
   let z = zc * s.k as f32;
   // (as much of it as stands clear of the marks in its head)
@@ -961,7 +954,7 @@ fn drawn(pen: &mut Pen, rect: Rect, d: &CellsData, before: Option<&SelCells>, si
   let sides = place.split(" at ").next().unwrap_or_default().to_string();
   let words = [format!("Selection · {place}"), place, sides].into_iter().find(|t| x + pen.line_width(FaceId::VisCap, FaceId::VisCapNum, t) + 6.0 <= head);
   if let Some(t) = words {
-    pen.cap(&t, x, head_top, Ink::ink2());
+    pen.cap(&t, x, head_top(rect), Ink::ink2());
   }
   let st = sel_stats(d);
   let ch = changed_of(s, before);

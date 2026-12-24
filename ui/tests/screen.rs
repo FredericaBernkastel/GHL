@@ -1,6 +1,6 @@
 //! Fullscreen, the clean view and the screensaver (ui/spec.html, Fullscreen and screensaver).
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

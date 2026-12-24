@@ -1,0 +1,22 @@
+--- a/ghl/src/race.rs
++++ b/ghl/src/race.rs
+@@ -336,7 +336,9 @@
+ /// threads of the session and of the frames alone, which are raised: while it waits the universe stands.
+ /// (Below normal as king too, a step of 0.3 s took 41 s beside a compiler on every core, 2026-12-24.)
+ fn flight_level(king: bool) -> crate::prio::Level {
+-  if king {
++  // (PACE_CHALLENGER=normal: the recursion at normal priority as challenger too)
++  static ALWAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++  if king || *ALWAYS.get_or_init(|| std::env::var("PACE_CHALLENGER").is_ok_and(|v| v == "normal")) {
+     crate::prio::NORMAL
+   } else {
+     crate::prio::BELOW_NORMAL
+@@ -2134,7 +2136,7 @@
+         f.worker.priority(crate::prio::current());
+         sh.cancel.store(true, SeqCst);
+         let h = f.slot.lock().unwrap().take().expect("the flight's engine");
+-        f.worker.priority(crate::prio::BELOW_NORMAL);
++        f.worker.priority(flight_level(false));
+         break h;
+       }
+       std::thread::park_timeout(Duration::from_micros(200));

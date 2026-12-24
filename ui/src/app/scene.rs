@@ -4,7 +4,7 @@
 //! slots the chrome leaves by the program's own renderer, so that egui need not build while the
 //! universe plays (ui/spec.html, How it is built and held: the toolkit, option A).
 
-use super::*;
+use super::{empty::Nothing, *};
 use crate::{
   keys::{key_name, Place},
   layout::{Seam, TOOL_KINDS},
@@ -102,6 +102,8 @@ pub struct Scene {
   /// the rate had as the scene was built: the room a tip gives the rate it says live
   pub rate: f64,
   pub focus: Focus,
+  /// what wears the focus mark ([`App::focus_mark`]): a panel its bar, warm and at its left
+  pub focus_mark: Option<Focus>,
   pub readout: ReadoutWords,
   pub drawer: Vec<DrawerLine>,
   pub drawer_selected: usize,
@@ -119,6 +121,8 @@ pub struct Scene {
   pub palette: Option<(String, String, Vec<PaletteRow>, usize)>,
   pub keys_panel: Option<(String, Vec<KeyCap>)>,
   pub message: Option<(String, bool)>,
+  /// what is said of a view with no live cell in it (`view.lost`)
+  pub nothing: Option<Nothing>,
   pub hints: Option<String>,
   pub pointer_off: bool,
   pub settings: Option<SettingsScene>,
@@ -158,6 +162,8 @@ pub struct Scene {
   pub tile: Option<TileScene>,
   /// what of the dial stands, where it is on the board
   pub dial: Option<DialScene>,
+  /// the visuals on screen that have nothing to show, each with why and what would fill it (`vis.nodata`)
+  pub empties: Vec<(crate::vis::VisId, super::empty::Empty)>,
   /// Selection drawn as the main window's drawing has it: its miniature and its rectangle in the
   /// universe, joined by two dashed lines
   pub sel_lead: Option<SelLead>,
@@ -193,7 +199,7 @@ pub struct ReadScene {
 pub struct SelLead {
   pub picture: egui::Rect,
   pub on_screen: Option<egui::Rect>,
-  /// its panel is locked on the rectangle: it is framed as a held place is (`Dynamic::held`)
+  /// its panel is locked on the rectangle: it is framed as a held place is (`Marked::held`)
   pub held: bool,
 }
 
@@ -243,6 +249,8 @@ pub enum Slot {
   Background,
   /// the spinner before it (`.k-spin`): the quarter it stands at, 0 the upper left and on clockwise
   Spin,
+  /// the same in a visual whose data are on their way (`vis.nodata`)
+  Waits(crate::vis::VisId),
   /// a line of the run's instruments, its value (`probe.hud`)
   Instrument(u8),
   /// a line of the probe's readings under the cursor (`probe.cell`, `probe.tile`, `probe.node`)
@@ -256,8 +264,13 @@ pub enum Slot {
   Legend(u8),
   /// what an overlay costs a frame, by its place among the lamps (`overlay.cost`)
   Cost(u8),
+  /// how far off the pattern is, where the view shows none of it (`view.lost`)
+  Lost,
   /// the swatch of the state under the cursor (`Dynamic::swatch`)
   Swatch,
+  /// the bar of the panel that has the focus, or of the circuit while it computes the word under the
+  /// cursor: lit where the display has the light (`Dynamic::lit`)
+  Bar,
   /// the dial's moving parts: its band, needle and notch, its inner ring, the ring that turns and
   /// the circuit's current (`Dynamic::dial`)
   Dial,
@@ -293,14 +306,30 @@ pub struct Strip {
   pub top_ms: f32,
 }
 
-/// What the renderer writes at every frame: the slots' texts, and where an empty view's
-/// pattern is.
+/// What the renderer writes at every frame: the slots' texts, and the marks that move by themselves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dynamic {
   pub slots: Vec<(Slot, String)>,
-  pub lost: Option<String>,
+  pub marks: Marked,
+  /// how bright what is lit stands, as a factor of paper white
+  pub lit: f32,
+  /// the frame strip, where the frames' panel is shown
+  pub strip: Option<Strip>,
+  /// the colour of the state under the cursor, sRGB, for its swatch
+  pub swatch: Option<[u8; 3]>,
+  /// the dial's moving parts, where the dial is shown
+  pub dial: Option<DialDraw>,
+}
+
+/// What is marked over the cells and along the window's edges. All that the marks drawn of it say is in here, so that they stand,
+/// as they were made, for as long as it is the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Marked {
   /// the cell cursor, where one is on
   pub cursor: Option<CursorMark>,
+  /// the reticle, while the universe has the focus: about the cell cursor, or where none is in sight in
+  /// the middle of what is seen of the universe
+  pub reticle: Option<Reticle>,
   /// the rulers along the window's top and left edges, where they are shown
   pub rulers: Option<Rulers>,
   /// the places panels are locked on, and the one a padlock is held over
@@ -308,12 +337,6 @@ pub struct Dynamic {
   /// the cells framed for the visuals, and what points to those out of view
   pub cells: Vec<CellMark>,
   pub away: Vec<AwayMark>,
-  /// the frame strip, where the frames' panel is shown
-  pub strip: Option<Strip>,
-  /// the colour of the state under the cursor, sRGB, for its swatch
-  pub swatch: Option<[u8; 3]>,
-  /// the dial's moving parts, where the dial is shown
-  pub dial: Option<DialDraw>,
 }
 
 /// Cells framed in the viewport because a panel is locked on them (`vis.lock`), in device pixels:
@@ -440,6 +463,9 @@ pub fn dial_figure(rate: f64) -> (String, Option<i32>) {
 
 /// The seconds the dial's inner ring holds, a mark each.
 pub const HELD_KEPT: usize = 60;
+/// The readout says that the GPU is ready until the pattern has played for so many seconds (over a universe that stands it
+/// goes on saying so: no frame is drawn to take it away).
+pub const GPU_READY_SHOWN: f64 = 10.0;
 
 /// The fastest the dial's ring turns, in degrees a second: at 2^40 generations a second and past
 /// it, once round in twelve seconds.
@@ -574,15 +600,24 @@ pub struct DialDraw {
 }
 
 /// The cell cursor as the renderer draws it (ui/spec.html, the main window's drawing, its
-/// callout 3): the cell framed, the word of 32 cells it lies in framed, a reticle about it, a mark
-/// on each ruler.
+/// callout 3): the cell framed, the word of 32 cells it lies in framed, a mark on each ruler; about
+/// it, while the universe has the focus, the reticle ([`Reticle`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CursorMark {
   /// the cell: its left, top, width and height, in device pixels
   pub cell: [f32; 4],
   /// the word it lies in, the same way
   pub word: [f32; 4],
-  /// where the reticle's rings have turned to: the app's seconds, an eighth at a time (a step of
+}
+
+/// The reticle: the universe's mark of the focus.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Reticle {
+  /// its middle, in device pixels
+  pub at: [f32; 2],
+  /// the side of the cell it is about (0, about none)
+  pub cell: f32,
+  /// where its rings have turned to: the seconds the universe has played, an eighth at a time (a step of
   /// its outer ring under a point), within 360 (both rings come round in it)
   pub turn: f32,
 }
@@ -635,10 +670,12 @@ impl Dynamic {
     self.slots.iter().find(|x| x.0 == s).map(|x| x.1.as_str())
   }
   /// Whether two frames' readouts differ in what is a reason to draw: every slot but those that
-  /// follow from the frames presented (`Slot::of_frames`), the cursor, the lost line.
+  /// follow from the frames presented (`Slot::of_frames`), the cursor. (Asked at every frame: nothing is copied for it.)
   pub fn differs(&self, other: &Dynamic) -> bool {
-    let own = |d: &Dynamic| d.slots.iter().filter(|(s, _)| !s.of_frames()).cloned().collect::<Vec<_>>();
-    self.lost != other.lost || self.cursor != other.cursor || self.dial != other.dial || own(self) != own(other)
+    fn own(d: &Dynamic) -> impl Iterator<Item = &(Slot, String)> {
+      d.slots.iter().filter(|(s, _)| !s.of_frames())
+    }
+    self.marks.cursor != other.marks.cursor || self.marks.reticle != other.marks.reticle || self.dial != other.dial || !own(self).eq(own(other))
   }
 }
 
@@ -715,7 +752,7 @@ impl App {
   /// kind of work with the time it was first seen: the app asks no clock, and how long a work
   /// has run is the app's time since then ([`App::background_words`]).
   pub fn note_background(&mut self, st: &Status, now: f64) {
-    let kinds: Vec<_> = st.background.iter().map(std::mem::discriminant).collect();
+    let kinds: Vec<_> = st.background.iter().filter(|a| super::rest::goes_on(a, st)).map(std::mem::discriminant).collect();
     self.background.retain(|(k, _)| kinds.contains(k));
     for k in kinds {
       if !self.background.iter().any(|(seen, _)| *seen == k) {
@@ -740,7 +777,7 @@ impl App {
       Activity::Growing { .. } => 4,
       _ => 5,
     };
-    let a = st.background.iter().filter(|a| !matches!(a, Activity::Growing { urgency } if *urgency < 0.5)).min_by_key(|a| rank(a))?;
+    let a = st.background.iter().filter(|a| super::rest::goes_on(a, st) && !matches!(a, Activity::Growing { urgency } if *urgency < 0.5)).min_by_key(|a| rank(a))?;
     let seen = self.background.iter().find(|(k, _)| *k == std::mem::discriminant(a)).map_or(self.background_now, |s| s.1);
     let secs = (self.background_now - seen).max(0.0);
     let text = match a {
@@ -763,8 +800,15 @@ impl App {
     ((self.background_now.max(0.0) * 8.0) as usize % 4) as u8
   }
 
+  /// Of what kind [`App::gpu_words`] are now, if any: the state line is built again when that changes.
+  pub(super) fn gpu_said(&self, st: &Status) -> Option<std::mem::Discriminant<ghl::live::GpuState>> {
+    use ghl::live::GpuState as G;
+    let says = matches!(st.gpu, G::Compiling | G::Failed(_)) || matches!(st.gpu, G::Ready { .. } if self.played < GPU_READY_SHOWN);
+    says.then(|| std::mem::discriminant(&st.gpu))
+  }
+
   /// Where the GPU's engines stand, as the readout's state line says it: compiling (with the
-  /// gates of the rule's network, where it has one), ready in the first ten seconds, or failed and
+  /// gates of the rule's network, where it has one), ready in the first ten seconds of play, or failed and
   /// why; `None` otherwise.
   pub fn gpu_words(&self, st: &Status) -> Option<String> {
     match &st.gpu {
@@ -777,7 +821,7 @@ impl App {
           None => "GPU kernels compiling".to_string(),
         },
       ),
-      ghl::live::GpuState::Ready { seconds } if self.now - self.started < 10.0 => Some(format!("GPU ready in {seconds:.2} s")),
+      ghl::live::GpuState::Ready { seconds } if self.played < GPU_READY_SHOWN => Some(format!("GPU ready in {seconds:.2} s")),
       ghl::live::GpuState::Failed(why) => Some(format!("no GPU: {why}")),
       _ => None,
     }
@@ -1030,6 +1074,7 @@ impl App {
       tools: self.tools(),
       rate: self.session.status().rate,
       focus: self.focus,
+      focus_mark: self.focus_mark(),
       readout: self.readout_words(),
       drawer,
       drawer_selected: self.library.selected,
@@ -1045,15 +1090,14 @@ impl App {
       palette,
       keys_panel: self.keys_panel(),
       message,
+      nothing: self.nothing(),
       hints: self.hints.clone(),
       pointer_off: self.settings.pointer_off,
       settings,
       moving: self.moving.as_ref().map(|m| m.0),
       dragging: self.drag.as_ref().map(|g| g.panel),
       linking: self.linking,
-      // a visual is opened from the console's lamps, not from the closed panels' (it is closed
-      // until it is first asked for), a window by its command
-      closed: self.layout.panels.iter().filter(|b| b.shown == Shown::Closed && !matches!(b.id, PanelId::Vis(_)) && !b.id.is_window()).map(|b| b.id).collect(),
+      closed: self.layout.closed().collect(),
       clean: self.clean,
       key_shown: self.key_shown.as_ref().map(|(k, t)| (k.clone(), (1.0 - (self.now - t) / saver::KEY_SHOWN).clamp(0.0, 1.0) as f32)),
       saver_name: self.saver_name(),
@@ -1080,6 +1124,7 @@ impl App {
         strips: t.strips,
       }),
       dial: self.layout.there().iter().any(|b| b.id == PanelId::Dial && matches!(b.shown, Shown::Open | Shown::Max)).then(|| self.dial_scene()),
+      empties: self.visuals.empties.clone(),
       sel_lead: self.sel_lead(),
       word_lead: self.word_lead(),
       padlocks: self.padlocks(),
@@ -1170,6 +1215,26 @@ impl App {
   /// What the renderer writes at this frame: the readout's numbers from the frame it is drawn
   /// over and the status of that moment.
   pub fn dynamic(&self, frame: &Frame, st: &Status) -> Dynamic {
+    self.dynamic_in(frame, st, &self.levels())
+  }
+
+  /// Where the reticle is, in device pixels, and the side of the cell it is about: a cell cursor that is seen or, with that out of view or
+  /// under a panel, none, in the middle (the universe's focus is marked wherever the cursor was left).
+  pub(super) fn reticle_px(&self) -> (f64, f64, f32) {
+    let (w, h) = self.viewport_px();
+    let seen = |x: f64, y: f64| x >= 0.0 && y >= 0.0 && x < w && y < h && (self.layout.corner.is_some() || self.cells_under(pos2(x as f32, y as f32) / self.scale));
+    match self.cursor.map(|(x, y)| self.view.pixel_of(w, h, x, y)).filter(|&(x, y)| seen(x, y)) {
+      Some((x, y)) => (x, y, (1.0 / self.view.scale.cells_per_px()).max(1.0) as f32),
+      None => {
+        let (x, y) = self.middle_px();
+        (x.round(), y.round(), 0.0)
+      }
+    }
+  }
+
+  /// [`App::dynamic`] for a window lit at `lv`: the main one's levels, or those of a panel in a window of its own
+  /// ([`App::panel_lighting`]).
+  pub fn dynamic_in(&self, frame: &Frame, st: &Status, lv: &super::light::Levels) -> Dynamic {
     let mut slots = vec![(Slot::Generation, values::generation(frame.generation))];
     if let Some(t) = self.doc.tick {
       let since = frame.generation.saturating_sub(st.origin);
@@ -1187,6 +1252,11 @@ impl App {
     ));
     slots.push((Slot::Engine, st.engine.map_or(String::new(), |e| e.name().to_string())));
     slots.push((Slot::RunTime, format!("{:.1} s since the start", (self.now - self.started).max(0.0))));
+    for (v, e) in &self.visuals.empties {
+      if e.why.kind() == crate::nodata::Kind::Coming {
+        slots.push((Slot::Waits(*v), ((self.now.max(0.0) * 8.0) as usize % 4).to_string()));
+      }
+    }
     match self.background_words(st) {
       Some(b) => {
         slots.push((Slot::Background, b));
@@ -1202,21 +1272,25 @@ impl App {
       }
     }
     let (w, h) = self.viewport_px();
+    let focus = self.focus_mark() == Some(Focus::Universe);
+    let c = (1.0 / self.view.scale.cells_per_px()).max(1.0);
     let cursor = self.cursor.filter(|_| !self.card).map(|(x, y)| {
       let (px, py) = self.view.pixel_of(w, h, x, y);
-      let c = (1.0 / self.view.scale.cells_per_px()).max(1.0);
       // the word: the 32 cells of the row the engines hold as one, the cursor's among them
       let x0 = x.div_euclid(32) * 32;
       let (wl, _) = self.view.pixel_of(w, h, x0, y);
       let (wr, _) = self.view.pixel_of(w, h, x0.saturating_add(31), y);
       let left = (wl - c / 2.0).min(px - c / 2.0);
       let right = (wr + c / 2.0).max(px + c / 2.0);
-      let turn = ((self.now.max(0.0) * 8.0).floor() / 8.0).rem_euclid(360.0) as f32;
       CursorMark {
         cell: [(px - c / 2.0) as f32, (py - c / 2.0) as f32, c as f32, c as f32],
         word: [left as f32, (py - c / 2.0) as f32, (right - left) as f32, c as f32],
-        turn,
       }
+    });
+    let reticle = focus.then(|| {
+      let turn = ((self.played * 8.0).floor() / 8.0).rem_euclid(360.0) as f32;
+      let (x, y, cell) = self.reticle_px();
+      Reticle { at: [x as f32, y as f32], cell, turn }
     });
     let rulers = (!self.clean && !self.card && self.layout.corner.is_none()).then(|| {
       let least = RULER_STEP * self.scale as f64;
@@ -1302,20 +1376,19 @@ impl App {
       } else {
         Vec::new()
       };
-      let lv = self.levels();
       dial = Some(DialDraw {
         had: dial_drawn(dial_share(st.rate)),
         first: self.first_rate.map(|f| dial_drawn(dial_share(f))),
         engine: engine_colour(engine),
         held,
         turn: dial_turn(self.dial_turned),
-        light: if self.settings.dial.needle_glows { self.vis_light(&lv).lit } else { 1.0 },
+        light: if self.settings.dial.needle_glows { self.vis_light(lv).lit } else { 1.0 },
         current: (full && st.running).then(|| {
           let c = self.dial_circuit(st);
           // (to a 48th of the way between two sparks, a quarter of a pixel; the pulse to a 60th of
           // its second)
           let flow = ((self.now / ghl_flow_seconds()).rem_euclid(1.0) * 48.0).floor() as f32 / 48.0;
-          let t = ((self.now - self.holders_at).clamp(0.0, 1.0) * 60.0).floor() as f32 / 60.0;
+          let t = ((self.played - self.holders_at).clamp(0.0, 1.0) * 60.0).floor() as f32 / 60.0;
           Current {
             fed: c.fed(),
             held: c.held.map(Circuit::index),
@@ -1323,13 +1396,18 @@ impl App {
             colour: engine_colour(c.holder),
             flow,
             pulse: (t < crate::compose::dial::circuit::PULSE_RUN).then_some(t),
-            light: self.vis_light(&lv).lit,
+            light: self.vis_light(lv).lit,
           }
         }),
       });
     }
+    if let Some(far) = self.nothing_said.as_ref().and_then(|_| self.lost()?.far) {
+      slots.push((Slot::Lost, far));
+    }
     let held = if self.clean || self.card { Vec::new() } else { self.held_places().into_iter().filter_map(|(l, shut)| self.held_mark(l, shut)).collect() };
-    Dynamic { slots, lost: self.lost(), cursor, rulers, held, cells: self.cell_marks(), away: self.away_marks(), strip, swatch, dial }
+    let lit = self.vis_light(lv).lit;
+    let marks = Marked { cursor, reticle, rulers, held, cells: self.cell_marks(), away: self.away_marks() };
+    Dynamic { slots, marks, lit, strip, swatch, dial }
   }
 }
 

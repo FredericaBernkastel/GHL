@@ -349,7 +349,8 @@ impl Keymap {
     by.into_values().collect()
   }
 
-  fn applies(&self, row: &Row, place: Place) -> bool {
+  /// Whether a row's key acts with the focus at `place`.
+  pub fn applies(&self, row: &Row, place: Place) -> bool {
     match row.place.as_str() {
       "anywhere" => true,
       "anywhere but a text field" => place != Place::Text,

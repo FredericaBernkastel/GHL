@@ -3,13 +3,29 @@
 //! sRGB), at times the test chooses.
 #![allow(dead_code, reason = "each test file uses a part of these helpers")]
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use egui::vec2;
 use ghl_ui::{
   app::{self, App},
   compose::gpu::{BackdropCallback, CellsCallback, LampCallback, LitLamp, Live, Resources},
 };
+
+/// The instance every test's device is asked of: one for the program, made before the first device and never let go. The
+/// driver is unloaded with the last instance there is, and where tests make and drop one each, side by side, that is
+/// again and again: it fell over threads of its own that were still running.
+pub fn instance() -> &'static wgpu::Instance {
+  static ONE: OnceLock<wgpu::Instance> = OnceLock::new();
+  ONE.get_or_init(|| pollster::block_on(egui_kittest::wgpu::default_wgpu_setup().new_instance()))
+}
+
+/// A device of a test's own with egui's renderer on it, as the harness makes one
+/// (`egui_kittest::wgpu::create_render_state`), of the program's one [`instance`].
+pub fn render_state(setup: egui_wgpu::WgpuSetup) -> egui_wgpu::RenderState {
+  super::no_layers();
+  let config = egui_wgpu::WgpuConfiguration { wgpu_setup: setup, ..Default::default() };
+  pollster::block_on(egui_wgpu::RenderState::create(&config, instance(), None, egui_wgpu::RendererOptions::PREDICTABLE)).expect("a device for the test")
+}
 
 /// A device, the program's drawing on it, and a target to read back.
 pub struct Offscreen {
@@ -26,6 +42,8 @@ pub struct Offscreen {
   /// the frames' clock the chrome's halo is made by, as the window's thread gives it (seconds);
   /// `None`, made at every paint
   pub halo_clock: Option<f64>,
+  /// the gain is that of the frame drawn before, as the window's thread has it ([`Resources::densest`]), and not of the very frame drawn
+  pub gain_after: bool,
 }
 
 /// A frame read back: linear values for a float target, 0 to 255 for an 8-bit one.
@@ -46,7 +64,7 @@ impl Picture {
   }
 }
 
-fn f16(b: u16) -> f32 {
+pub fn f16(b: u16) -> f32 {
   let (s, e, m) = (b >> 15, ((b >> 10) & 31) as i32, (b & 1023) as f32);
   let v = if e == 0 {
     m * 2f32.powi(-24)
@@ -65,8 +83,7 @@ fn f16(b: u16) -> f32 {
 impl Offscreen {
   /// A target of the app's viewport size, in `format`.
   pub fn new(app: &App, format: wgpu::TextureFormat) -> Offscreen {
-    super::no_layers();
-    let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+    let rs = render_state(egui_kittest::wgpu::default_wgpu_setup());
     rs.device.set_device_lost_callback(|r, m| eprintln!("the test's device was lost: {r:?}: {m}"));
     let (w, h) = app.window_px();
     let size = [w as u32, h as u32];
@@ -81,7 +98,34 @@ impl Offscreen {
       view_formats: &[],
     });
     let res = Resources::new(&rs.device, format, 1.0);
-    Offscreen { device: rs.device.clone(), queue: rs.queue.clone(), res, format, target, size, info: rs.adapter.get_info(), painter: None, halo_clock: None }
+    Offscreen { device: rs.device.clone(), queue: rs.queue.clone(), res, format, target, size, info: rs.adapter.get_info(), painter: None, halo_clock: None, gain_after: false }
+  }
+
+  /// Another drawing on the same device, of the same size and format: for what is drawn by both.
+  pub fn on(o: &Offscreen) -> Offscreen {
+    let (device, queue) = (o.device.clone(), o.queue.clone());
+    let res = Resources::new(&device, o.format, 1.0);
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+      label: Some("off screen"),
+      size: wgpu::Extent3d { width: o.size[0], height: o.size[1], depth_or_array_layers: 1 },
+      mip_level_count: 1,
+      sample_count: 1,
+      dimension: wgpu::TextureDimension::D2,
+      format: o.format,
+      usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+      view_formats: &[],
+    });
+    Offscreen { device, queue, res, format: o.format, target, size: o.size, info: o.info.clone(), painter: None, halo_clock: None, gain_after: o.gain_after }
+  }
+
+  /// With egui's white texel bound, which the overlays' marks and the rulers' are drawn from: without it a frame has its
+  /// cells alone.
+  pub fn with_marks(mut self) -> Offscreen {
+    let mut r = egui_wgpu::Renderer::new(&self.device, self.format, egui_wgpu::RendererOptions::PREDICTABLE);
+    let white = egui::epaint::ImageDelta::full(egui::ColorImage::filled([1, 1], egui::Color32::WHITE), egui::TextureOptions::NEAREST);
+    r.update_texture(&self.device, &self.queue, egui::TextureId::default(), &white);
+    self.res.bind_atlas(&self.device, &r);
+    self
   }
 
   /// The app's newest frame drawn at the app's time, read back.
@@ -90,14 +134,26 @@ impl Offscreen {
     self.render_frame(app, frame)
   }
 
-  /// A frame of the app's session drawn at the app's time, read back.
-  pub fn render_frame(&mut self, app: &mut App, frame: Arc<ghl::live::Frame>) -> Picture {
-    let live = live(app, frame);
+  /// A frame uploaded and its passes recorded, as the window's thread does before it has a texture to draw into.
+  fn begun(&mut self, app: &mut App, frame: Arc<ghl::live::Frame>) -> wgpu::CommandEncoder {
+    let before = self.gain_after.then_some(self.res.densest);
+    let live = live(app, frame, before);
     self.res.upload(&self.device, &self.queue, &live, self.size, 1.0);
     self.res.overlays(&self.device, &self.queue, &live, self.size, 1.0, &|| 0.0);
     self.res.visuals(&self.device, &self.queue, &live, 1.0, app.now, &|| 0.0);
     let mut enc = self.device.create_command_encoder(&Default::default());
     self.res.encode(&mut enc);
+    enc
+  }
+
+  /// A frame given up there: the window gave no texture, and nothing of what was recorded goes to the device.
+  pub fn give_up(&mut self, app: &mut App, frame: Arc<ghl::live::Frame>) {
+    drop(self.begun(app, frame));
+  }
+
+  /// A frame of the app's session drawn at the app's time, read back.
+  pub fn render_frame(&mut self, app: &mut App, frame: Arc<ghl::live::Frame>) -> Picture {
+    let mut enc = self.begun(app, frame);
     let view = self.target.create_view(&Default::default());
     {
       let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -126,7 +182,7 @@ impl Offscreen {
     let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
     let prims = vec![
       egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(full, CellsCallback)) },
-      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly, alpha: 1.0 })) },
+      egui::ClippedPrimitive { clip_rect: full, primitive: egui::epaint::Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly, alpha: 1.0, apart: false })) },
     ];
     self.paint_prims(app, prims, build, Vec::new(), false)
   }
@@ -153,8 +209,8 @@ impl Offscreen {
     self.paint_prims(app, prims, true, Vec::new(), true)
   }
 
-  fn paint_prims(&mut self, app: &mut App, prims: Vec<egui::ClippedPrimitive>, build: bool, lamps: Vec<LitLamp>, halo: bool) -> Picture {
-    let live = live(app, app.session.frame());
+  fn paint_prims(&mut self, app: &mut App, mut prims: Vec<egui::ClippedPrimitive>, build: bool, lamps: Vec<LitLamp>, halo: bool) -> Picture {
+    let live = live(app, app.session.frame(), None);
     let (device, queue, format, size) = (self.device.clone(), self.queue.clone(), self.format, self.size);
     let r = self.painter.get_or_insert_with(|| {
       let mut r = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::PREDICTABLE);
@@ -190,7 +246,7 @@ impl Offscreen {
       res.frame_passes(&device, &mut enc, size);
     }
     if halo {
-      ghl_ui::compose::gpu::chrome_halo(r, &device, &queue, &mut enc, &prims, &sd, self.halo_clock);
+      ghl_ui::compose::gpu::chrome_halo(r, &device, &queue, &mut enc, &mut prims, &sd, self.halo_clock);
     }
     let view = self.target.create_view(&Default::default());
     {
@@ -259,10 +315,14 @@ impl Offscreen {
   }
 }
 
-/// What the frame's thread hands the drawing for `frame` of `app`, at the app's time.
-fn live(app: &mut App, frame: Arc<ghl::live::Frame>) -> Live {
+/// What the frame's thread hands the drawing for `frame` of `app`, at the app's time; `before`, the densest block of the frame drawn before,
+/// for the gain (none: this frame's own).
+fn live(app: &mut App, frame: Arc<ghl::live::Frame>, before: Option<Option<f64>>) -> Live {
   let st = app.session.status();
-  let gain = app.update_gain(&frame);
+  let gain = match before {
+    Some(d) => app.set_densest(d),
+    None => app.update_gain(&frame),
+  };
   let light = app.lighting(gain);
   let placed = app.placed();
   let icons = app.icons_for(placed.cell_px).map(Arc::new);

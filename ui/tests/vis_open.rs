@@ -2,7 +2,7 @@
 //! by their lamps in the console, a board of them under a digit (F 1 to 9), and every one closed
 //! (F 0), by the keys and the pointer a person uses.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

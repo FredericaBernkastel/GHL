@@ -224,17 +224,17 @@ fn left(plan: &[(u32, Who)], done: &[Timing], phase: Phase, current: Option<f64>
 /// A timing running, or over: its job, and what it shares with the app.
 pub struct Lengths {
   board: Arc<Mutex<Board>>,
-  job: Job<()>,
+  pub(super) job: Job<()>,
 }
 
 impl Lengths {
   /// Begin a timing of `lengths` on a copy of the universe `session` holds, `name` the pattern's:
   /// the copy saved by its thread, then each timing on a universe of its own, with the GPU's
   /// device where `gpu` gives one; over at `limit` at the latest.
-  pub fn start(session: Arc<ghl::live::Session>, name: String, gpu: Option<ghl::GpuContext>, limit: Duration, lengths: &[u32]) -> Lengths {
+  pub fn start(wake: &crate::work::Wake, session: Arc<ghl::live::Session>, name: String, gpu: Option<ghl::GpuContext>, limit: Duration, lengths: &[u32]) -> Lengths {
     let board = Arc::new(Mutex::new(Board::new(lengths, limit)));
     let b = board.clone();
-    let job = Job::spawn("timing by run length", move |p| run(&b, p, &session, name, gpu));
+    let job = Job::spawn(wake, "timing by run length", move |p| run(&b, p, &session, name, gpu));
     Lengths { board, job }
   }
 
@@ -450,7 +450,7 @@ impl super::App {
     }
     let gpu = self.hooks.gpu.as_ref().and_then(|h| h());
     let limit = Duration::from_secs(60 * u64::from(self.settings.vis.lengths_minutes));
-    self.visuals.lengths = Some(Lengths::start(self.session.clone(), self.doc.name.clone(), gpu, limit, &LENGTHS));
+    self.visuals.lengths = Some(Lengths::start(&self.visuals.wake, self.session.clone(), self.doc.name.clone(), gpu, limit, &LENGTHS));
     self.visuals.lengths_view = None;
     if !self.lengths_shown() {
       self.open_panel(crate::board::PanelId::Vis(crate::vis::VisId::RunLengths));

@@ -7,10 +7,15 @@
               SDR picture as it is, and one that reads gain maps on a display with headroom lights it (Chrome, Edge,
               Safari), at paper white times the lit colour's level, in full where the display has the kit's peak.
 
-       node ui/tools/mock_shot.mjs [OUT.png] [--jpeg OUT.jpg] [--sdr SDR.png] [--quality 95] [--probe] [--chrome PATH]
+       node ui/tools/mock_shot.mjs [OUT.png] [--jpeg OUT.jpg] [--sdr SDR.png] [--plain SDR.png] [--quality 95] [--probe] [--chrome PATH]
+       node ui/tools/mock_shot.mjs --parts ui/tests/drawn.json
 
    OUT defaults to research/out/ui/main-window-hdr.png, the JPEG to the same name in .jpg. --sdr also writes what a
-   display without the light shows, as a PNG.
+   display without the light shows, as a PNG; --plain writes that alone, in some seconds.
+
+   --parts writes where every part of the chrome is in the drawing: each line of words, each icon, lamp and mark, its box in
+   pixels and how bright each column and each row of it is. ui/tests/drawn.rs finds each again in the program's own picture and
+   holds it to its pixels. To be written again when the drawing changes (the test says so).
 
    A browser gives no HDR picture of a page, so this takes four SDR ones in Chrome without a head, the page served by
    a server of its own, the drawing over the whole viewport (its link target) and lit as on an HDR display. The lit
@@ -38,7 +43,7 @@ const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); if (i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
 const PROBE = flag("--probe");
-const SDR_OUT = opt("--sdr");
+const SDR_OUT = opt("--sdr"), PLAIN = opt("--plain"), PARTS = opt("--parts");
 const CHROME = opt("--chrome") || [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
@@ -215,6 +220,63 @@ try {
       animations: document.getAnimations().length, scale: getComputedStyle(win).scale };
   })()`;
 
+  // Every part of the chrome with its box, from the page's own layout: the lines of words (text nodes that follow one another on
+  // one baseline are one), the icons, the lamps and the marks. What is not the window's is taken away first: the pointer and its
+  // tip, and the panel of boards, which the program has not.
+  const PARTS_OF = `(async () => {
+    const own = document.createElement("style");
+    own.textContent = '#mock-main .win :is(.tipw,.ptr,[data-item="vis.boards"]){display:none!important}';
+    document.head.append(own);
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const win = document.querySelector("#mock-main .win"), o = win.getBoundingClientRect(), fx = win.querySelector(".fx");
+    const rect = (r) => ({ x0: r.left - o.left, y0: r.top - o.top, x1: r.right - o.left, y1: r.bottom - o.top });
+    const seen = (e) => { for (let p = e; p !== win; p = p.parentElement) { const c = getComputedStyle(p); if (c.display === "none" || c.visibility === "hidden" || c.opacity === "0") return false; } return !e.closest(".cl"); };
+    const of = (e) => e.closest("[data-item]")?.dataset.item ?? "";
+    const ASCENT = { Rajdhani: 0.93, "Share Tech Mono": 0.885, "Cascadia Mono": 1900 / 2048 };
+    const plates = [...fx.querySelectorAll(".k-plate.k-float:not(.top)")].map((e) => rect(e.getBoundingClientRect()));
+    const under = (x, y) => plates.some((p) => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
+    const lines = [], parts = [];
+    const walk = document.createTreeWalker(fx, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) {
+      const e = n.parentElement, words = n.data.replace("\u200b", "");
+      if (!words.trim() || !seen(e)) continue;
+      const cs = getComputedStyle(e), size = parseFloat(cs.fontSize), up = Math.round(ASCENT[cs.fontFamily.split(",")[0].replace(/"/g, "")] * size);
+      const text = e.closest("text"), line = { of: of(e), t: words, size };
+      if (text) {
+        let k = 0;
+        const w = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+        for (let q; (q = w.nextNode()) !== n;) k += q.data.length;
+        const m = text.getScreenCTM(), at = (p) => [m.a * p.x + m.c * p.y + m.e - o.left, m.b * p.x + m.d * p.y + m.f - o.top];
+        const [a, b] = [at(text.getStartPositionOfChar(k)), at(text.getEndPositionOfChar(k + n.data.length - 1))];
+        if (Math.abs(m.b) > 0.5) Object.assign(line, { turned: true, x0: a[0] - 0.76 * size, x1: a[0] + 0.1 * size, y0: b[1], y1: a[1] });
+        else Object.assign(line, { x0: a[0], x1: b[0], base: a[1] });
+        // (a ruler's number under a panel's plate is the plate's)
+        if (text.closest(".k-stage").parentElement === fx && under(a[0], a[1])) continue;
+      } else {
+        const r = document.createRange(); r.selectNodeContents(n);
+        // (a name cut short has a second rectangle, of what is left of it)
+        const q = rect([...r.getClientRects()].at(-1));
+        Object.assign(line, { x0: q.x0, x1: q.x1, base: q.y0 + up });
+        if (e.matches(".k-tree>div>span") && e.scrollWidth > e.clientWidth) { const c = document.createElement("canvas").getContext("2d"); c.font = cs.font; line.x1 += c.measureText("\u2026").width; line.t = line.t.slice(0, Math.round((q.x1 - q.x0) / c.measureText("a").width)) + "\u2026"; }
+      }
+      const last = lines.at(-1), near = (g) => g && !g.turned && !line.turned && line.x0 - g.x1 > -1 && line.x0 - g.x1 < 6 && Math.abs(g.base - line.base) < (g.size === line.size ? 1 : 0.6 * g.size);
+      if (near(last)) { last.t += line.t; last.x1 = line.x1; if (line.size > last.size) { last.size = line.size; last.base = line.base; } }
+      else lines.push(line);
+    }
+    const out = (what, words, b) => parts.push([what, words, [b.x0, b.y0, b.x1, b.y1]]);
+    for (const l of lines) out(l.of, l.t.trim(), l.turned ? l : { x0: l.x0, x1: l.x1, y0: l.base - 0.76 * l.size, y1: l.base + 0.25 * l.size });
+    const small = (b, dx, dy, w, h) => ({ x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x0 + dx + w, y1: b.y0 + dy + h });
+    for (const [q, name] of [["svg.k-icon", "icon"], [".k-lamp", "lamp"], [".k-tool", "tool"], [".k-corner", "corner"], [".k-state>i", "swatch"], [".k-grip", "grip"], [".k-link.is-on", "chain"], [".winbtn", "buttons"], [".o-k1,.o-k2", "key"], [".k-spin", "spinner"]])
+      for (const e of fx.querySelectorAll(q)) if (seen(e)) out(of(e), name + " " + (e.dataset.act ?? e.dataset.item ?? e.parentElement.textContent.trim().slice(0, 24)), rect(e.getBoundingClientRect()));
+    for (const e of fx.querySelectorAll(".k-readout")) {
+      const b = rect(e.getBoundingClientRect()), w = b.x1 - b.x0, h = b.y1 - b.y0;
+      for (const [name, dx, dy] of [["upper left", 0, 0], ["upper right", w - 4, 0], ["lower left", 0, h - 4], ["lower right", w - 4, h - 4]]) out(of(e), name + " of a readout's box", small(b, dx, dy, 4, 4));
+    }
+    for (const e of fx.querySelectorAll(".k-row.k-eng")) out(of(e), "bar of " + e.textContent.slice(0, 9), small(rect(e.getBoundingClientRect()), 0, 2, 6, 24));
+    for (const e of fx.querySelectorAll(".k-scroll")) { const b = rect(e.getBoundingClientRect()); out(of(e), "scroll bar's upper end", small(b, -1, -4, 5, 10)); out(of(e), "its lower end", small(b, -1, b.y1 - b.y0 - 6, 5, 10)); }
+    return { parts, html: win.outerHTML.length };
+  })()`;
+
   const shot = async (pass) => {
     served.set(pass, new Set());
     const loaded = once("Page.loadEventFired", S);
@@ -237,6 +299,27 @@ try {
   if (unknown.length) throw new Error("lit pictures with no light.json entry: " + unknown.join(", "));
   if (A.info.other.length) console.log("other pictures in the drawing (left as they are):", A.info.other.join(" | "));
   if (PROBE) { console.log(JSON.stringify(A.info, null, 1)); process.exitCode = 0; }
+  else if (PLAIN) writePng8(path.resolve(PLAIN), W, H, A.img.px);
+  else if (PARTS) {
+    const { parts } = await evaluate(PARTS_OF);
+    await new Promise((ok) => setTimeout(ok, 200));
+    const [x, y] = A.info.rect, px = readPng(Buffer.from((await cmd("Page.captureScreenshot", { format: "png", clip: { x, y, width: W, height: H, scale: 1 } })).data, "base64")).px;
+    const light = (i, j) => 0.3 * px[3 * (j * W + i)] + 0.5 * px[3 * (j * W + i) + 1] + 0.2 * px[3 * (j * W + i) + 2];
+    const hex = (v) => v.map((q) => Math.round(q).toString(16).padStart(2, "0")).join("");
+    const rows = parts.map(([of, name, [x0, y0, x1, y1]]) => {
+      // (two pixels round it, within the window)
+      const b = [Math.max(0, Math.floor(x0) - 2), Math.max(0, Math.floor(y0) - 2), Math.min(W, Math.ceil(x1) + 2), Math.min(H, Math.ceil(y1) + 2)];
+      const [w, h] = [b[2] - b[0], b[3] - b[1]], across = Array(w).fill(0), down = Array(h).fill(0);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const l = light(b[0] + i, b[1] + j); across[i] += l / h; down[j] += l / w; }
+      return JSON.stringify([of, name, b, hex(across), hex(down)]);
+    });
+    // (what the drawing is of: its markup in the specification, so that a test sees when it is another)
+    const from = SPEC.indexOf('<div class="win k-ground"'), markup = SPEC.slice(from, SPEC.indexOf('<a class="whole-close"', from));
+    let h = 0xcbf29ce484222325n;
+    for (const c of Buffer.from(markup.replace(/\r/g, ""))) h = BigInt.asUintN(64, (h ^ BigInt(c)) * 0x100000001b3n);
+    fs.writeFileSync(path.resolve(PARTS), `{"drawing": "${h.toString(16).padStart(16, "0")}",\n "parts": [\n  ${rows.join(",\n  ")}\n ]}\n`);
+    console.log(`${PARTS}: ${rows.length} parts`);
+  }
   else {
     const B = await shot("black"), C = await shot("white"), I = await shot("index");
     for (const [n, p] of [["black", B], ["white", C], ["index", I]]) {

@@ -1,7 +1,8 @@
 //! Time and place: the transport's actions (ui/spec.html, Transport) and the viewport's (Viewport),
 //! with held arrows, following and the hint of where an empty view's pattern is.
 
-use super::*;
+use super::{empty::Lost, *};
+use crate::nodata::NoData;
 
 /// How long an arrow is held before it moves by time.
 const HOLD: f64 = 0.25;
@@ -10,15 +11,77 @@ const PAN_WIDTHS_PER_S: f64 = 1.0;
 /// A held arrow moves the cell cursor this many cells a second.
 const CURSOR_CELLS_PER_S: f64 = 30.0;
 /// How often the box of the live cells is asked for while the universe plays.
-const BBOX_EVERY: f64 = 0.25;
+pub(super) const BBOX_EVERY: f64 = 0.25;
+/// The longest between two times where the GPU's grid holds the run and the box stays where it is, in
+/// seconds ([`BoxPace`]).
+const BBOX_LONGEST: f64 = 8.0;
 /// The least time between two cells of a moving pointer's, for those who follow it, and between two
 /// reads of the state under it, in seconds.
 const POINT_EVERY: f64 = 0.012;
 const UNDER_EVERY: f64 = 0.05;
+const _: () = assert!(HOLD < super::rest::ATTENTION && UNDER_EVERY < super::rest::ATTENTION && POINT_EVERY < super::rest::ATTENTION);
 /// The highest rung of the ladder: 2^62 generations a second.
 const TOP_RUNG: i32 = 62;
 
+/// The live place nearest to `mid` of those `alive` within `across` and `down`: looked for a row at a time from the
+/// middle out, each from its middle out, and no further than the nearest found.
+fn nearest_live(alive: impl Fn(i64, i64) -> bool, across: std::ops::Range<i64>, down: std::ops::Range<i64>, mid: (i64, i64)) -> Option<(i64, i64)> {
+  let far = |r: &std::ops::Range<i64>, m: i64| (m - r.start).max(r.end - 1 - m);
+  let mut best: Option<(i64, (i64, i64))> = None;
+  let over = |d: i64, best: &Option<(i64, (i64, i64))>| best.is_some_and(|b| d >= b.0);
+  for dy in 0..=far(&down, mid.1) {
+    if over(dy * dy, &best) {
+      break;
+    }
+    for y in [mid.1 - dy, mid.1 + dy].into_iter().filter(|y| down.contains(y)) {
+      for dx in 0..=far(&across, mid.0) {
+        let d = dx * dx + dy * dy;
+        if over(d, &best) {
+          break;
+        }
+        if let Some(x) = [mid.0 - dx, mid.0 + dx].into_iter().find(|x| across.contains(x) && alive(*x, y)) {
+          best = Some((d, (x, y)));
+          break;
+        }
+      }
+    }
+  }
+  best.map(|b| b.1)
+}
+
 impl App {
+  /// The cell cursor placed on live cells, by a control in a panel: the pointer is on the control, and what lies under
+  /// a panel is not seen. On those nearest the middle of what no panel covers, as the frame on the screen has them;
+  /// where that is the GPU's, or shows none there, in the middle of it, within the pattern's box.
+  pub(super) fn cursor_on_live(&mut self) {
+    let ((w, h), corner) = (self.viewport_px(), self.layout.corner.is_some());
+    let (x, y, fw, fh) = if corner { (0.0, 0.0, w, h) } else { self.free_px() };
+    let ((x0, y0), (x1, y1)) = (self.view.cell_at(w, h, x, y), self.view.cell_at(w, h, x + fw, y + fh));
+    let (mx, my) = self.middle_px();
+    let mid = self.view.cell_at(w, h, mx, my);
+    let frame = self.session.frame();
+    let v = frame.view;
+    let alive: Option<Box<dyn Fn(usize) -> bool + '_>> = match &frame.pixels {
+      ghl::live::Pixels::Cells(c) if !c.is_empty() => Some(Box::new(|i| c.get(i).is_some_and(|&s| s != 0))),
+      ghl::live::Pixels::Counts(c) | ghl::live::Pixels::Colours { live: c, .. } if !c.is_empty() => Some(Box::new(|i| c.get(i).is_some_and(|&n| n != 0))),
+      _ => None,
+    };
+    let (l, vw, vh) = (v.level.min(62), v.w as i64, v.h as i64);
+    // (in the frame's own blocks: a cell each, or 2^level a side, whose middle cell stands for them)
+    let block = |c: i64, from: i64| (c >> l).saturating_sub(from);
+    let of = |a: i64, b: i64, from: i64, n: i64| block(a, from).clamp(0, n)..(block(b, from).saturating_add(1)).clamp(0, n);
+    let seen = alive.and_then(|alive| {
+      let at = (block(mid.0, v.x).clamp(0, vw.max(1) - 1), block(mid.1, v.y).clamp(0, vh.max(1) - 1));
+      nearest_live(|i, j| alive((j * vw + i) as usize), of(x0, x1, v.x, vw), of(y0, y1, v.y, vh), at)
+    });
+    let half = (1i64 << l) / 2;
+    let cell = |i: i64, from: i64| (((i as i128 + from as i128) << l) + half as i128).clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+    let within = |c: i64, a: i64, side: u64| c.clamp(a, a.saturating_add(side.min(i64::MAX as u64) as i64 - 1).max(a));
+    let boxed = self.bbox.and_then(|b| b.0).map_or(mid, |b| (within(mid.0, b.x, b.w), within(mid.1, b.y, b.h)));
+    self.cursor = Some(seen.map_or(boxed, |(i, j)| (cell(i, v.x), cell(j, v.y))));
+    self.chrome_dirty = true;
+  }
+
   pub(super) fn run_action(&mut self, a: &str, arg: Arg) -> bool {
     match a {
       "run.play" => {
@@ -299,7 +362,7 @@ impl App {
         self.cursor = match self.cursor {
           Some(_) => None,
           None => {
-            let (px, py) = self.pointer_px().unwrap_or((w / 2.0, h / 2.0));
+            let (px, py) = self.pointer_px().unwrap_or_else(|| self.middle_px());
             Some(self.view.cell_at(w, h, px, py))
           }
         };
@@ -411,20 +474,39 @@ impl App {
   /// The box of the live cells as the newest frame has it: while the view follows them, or their
   /// box is drawn.
   pub(super) fn frame_box(&self) -> Option<ghl::Rect> {
+    self.framed().flatten()
+  }
+
+  /// The same, and whether the frame says it at all: within, none where nothing lives.
+  fn framed(&self) -> Option<Option<ghl::Rect>> {
     let f = self.session.frame();
-    f.layers.iter().find(|l| l.name == "bounding box").and_then(|l| l.marks.first()).map(|m| m.rect)
+    f.layers.iter().find(|l| l.name == "bounding box").map(|l| l.marks.first().map(|m| m.rect))
   }
 
   /// Follow what moves: the view by whole cells, by the box's move since following began, so
-  /// that frames cut between two strides (whose boxes are half a cell apart) add up to nothing.
+  /// that frames cut between two strides (whose boxes are half a cell apart) add up to nothing. What is
+  /// out of the window by the first frame that has its box, as a fast glider is, or was so before it was
+  /// followed at all, the view goes to, and keeps in its middle.
   pub(super) fn follow_step(&mut self) {
-    let Some(b) = self.frame_box() else { return };
-    let Some(mut st) = self.follow else { return };
+    let (Some(framed), Some(mut st)) = (self.framed(), self.follow) else { return };
+    st.at = framed;
+    let Some(b) = framed else {
+      // (it died out)
+      self.follow = Some(st);
+      return;
+    };
     // the box's middle, in half cells
     let mid = (b.x as i128 * 2 + b.w as i128, b.y as i128 * 2 + b.h as i128);
+    let begins = st.start.is_none();
     let start = *st.start.get_or_insert(mid);
     let owed = ((mid.0 - start.0).div_euclid(2) - st.moved.0, (mid.1 - start.1).div_euclid(2) - st.moved.1);
-    if owed != (0, 0) {
+    if begins && self.beyond(b) != (0, 0) {
+      let ((w, h), (px, py)) = (self.viewport_px(), self.middle_px());
+      let (x, y) = self.view.cell_at(w, h, px, py);
+      self.view.pan_cells(mid.0.div_euclid(2) - x as i128, mid.1.div_euclid(2) - y as i128);
+      self.follow = Some(st);
+      self.send_view();
+    } else if owed != (0, 0) {
       self.view.pan_cells(owed.0, owed.1);
       st.moved = (st.moved.0 + owed.0, st.moved.1 + owed.1);
       self.follow = Some(st);
@@ -500,8 +582,10 @@ impl App {
       match j.poll() {
         Some(Ok((b, under))) => {
           if let Some((b, of)) = b {
+            let was = self.bbox.and_then(|(b, _)| b);
             self.bbox = Some((b, now));
             self.bbox_of = Some(of);
+            self.bbox_pace.read(was, b);
           }
           self.under_cursor = under;
           self.bbox_job = None;
@@ -521,8 +605,15 @@ impl App {
     // stepped by hand or edited)
     let st = self.session.status();
     let of = (st.generation, st.population);
+    // (the screensaver leaves a universe whose box and population bring nothing new: it is to see each. And what is said of a
+    // pattern out of view is of now)
+    let often = self.saver.is_some() || self.lost().is_some();
+    if went_back(of.0, self.bbox_of.map(|b| b.0)) {
+      self.bbox_pace.at_once();
+    }
+    let every = self.bbox_pace.every(st.holder, self.asked, often);
     let boxed = self.bbox.is_none_or(|(_, t)| match st.running || st.pending_steps > 0 {
-      true => now - t >= BBOX_EVERY,
+      true => now - t >= every,
       false => self.bbox_of != Some(of) && now - t >= UNDER_EVERY,
     });
     // (the cell cursor's cell is read wherever it goes; the pointer crosses many, and those are read
@@ -536,7 +627,7 @@ impl App {
     if boxed || moved {
       self.under_asked = now;
       let s = self.session.clone();
-      self.bbox_job = Some(Job::spawn("the box of the live cells", move |_| {
+      self.bbox_job = Some(Job::spawn(&self.visuals.wake, "the box of the live cells", move |_| {
         // a read, not an edit: the stride goes on and a slow pace keeps its clock (`run.slow`);
         // and one that waits for a recursion in flight to land: asked every quarter of a second,
         // it would else cost every step longer than that
@@ -553,40 +644,56 @@ impl App {
     }
   }
 
-  /// Where the pattern is, where the view shows none of it: the direction and the distance in
-  /// cells, or that the universe has no live cell.
-  pub fn lost(&self) -> Option<String> {
-    let (b, _) = self.bbox?;
-    let Some(b) = b else { return Some("The universe has no live cell.".into()) };
-    let v = self.placed().view.rect();
-    let (bx1, by1) = (b.x as i128 + b.w as i128, b.y as i128 + b.h as i128);
-    let (vx1, vy1) = (v.x as i128 + v.w as i128, v.y as i128 + v.h as i128);
-    let overlap = (b.x as i128) < vx1 && (v.x as i128) < bx1 && (b.y as i128) < vy1 && (v.y as i128) < by1;
-    if overlap {
-      return None;
-    }
-    let dx = if bx1 <= v.x as i128 {
-      bx1 - v.x as i128
-    } else if b.x as i128 >= vx1 {
-      b.x as i128 - vx1
-    } else {
-      0
+  /// Where the pattern is, where the window shows none of it: the direction and the distance in
+  /// cells, from the window's last column or row to the nearest of the live cells' box; that they lie all round the
+  /// window, where none of the box's that are in it live; or that the universe has no live cell.
+  pub fn lost(&self) -> Option<Lost> {
+    // (while the view follows what moves, the box it went by last: the one read now and then is of where the pattern was)
+    let b = match self.follow.and_then(|f| f.at) {
+      Some(b) => Some(b),
+      None => self.bbox?.0,
     };
-    let dy = if by1 <= v.y as i128 {
-      by1 - v.y as i128
-    } else if b.y as i128 >= vy1 {
-      b.y as i128 - vy1
-    } else {
-      0
+    let Some(b) = b else { return Some(Lost { why: NoData::nothing_alive(), far: None }) };
+    let (dx, dy) = self.beyond(b);
+    if (dx, dy) == (0, 0) {
+      // (a box has room between its cells: whether any is in the window, the renderer sees)
+      let long = self.empty_since.is_some_and(|t| self.now - t >= super::empty::SAYS_EMPTY);
+      return long.then(|| Lost { why: NoData::none_in_view(), far: Some("The pattern lies all round it".into()) });
+    }
+    // (a distance of more than twelve digits by its power: nobody counts them, and they move)
+    let cells = |n: i128| match n.abs() {
+      1 => "1 cell".to_string(),
+      n if n < 1_000_000_000_000 => format!("{} cells", group128(n)),
+      n => format!("about 2^{} cells", n.ilog2()),
     };
     let mut parts = Vec::new();
     if dx != 0 {
-      parts.push(format!("{} cells to the {}", group128(dx.abs()), if dx < 0 { "left" } else { "right" }));
+      parts.push(format!("{} to the {}", cells(dx), if dx < 0 { "left" } else { "right" }));
     }
     if dy != 0 {
-      parts.push(format!("{} cells {}", group128(dy.abs()), if dy < 0 { "up" } else { "down" }));
+      parts.push(format!("{} {}", cells(dy), if dy < 0 { "up" } else { "down" }));
     }
-    Some(format!("No live cell in view: the pattern is {}. 0 fits it.", parts.join(" and ")))
+    Some(Lost { why: NoData::none_in_view(), far: Some(format!("The pattern is {}", parts.join(" and "))) })
+  }
+
+  /// How far the cells in the box `b` lie beyond the window, across and down: from its last cell shown on that side to the nearest of them,
+  /// nothing where the box and the window overlap.
+  fn beyond(&self, b: ghl::Rect) -> (i128, i128) {
+    // the first and the last cell the window shows, across and down (the view asked of the session goes past it)
+    let (w, h) = self.viewport_px();
+    let ((x0, y0), (x1, y1)) = (self.view.cell_at(w, h, 0.0, 0.0), self.view.cell_at(w, h, w - 1.0, h - 1.0));
+    let block = (1i128 << self.view.scale.level().0) - 1;
+    let off = |b0: i64, len: u64, v0: i64, v1: i64| {
+      let (b0, b1, v0, v1) = (b0 as i128, b0 as i128 + len as i128 - 1, v0 as i128, v1 as i128 + block);
+      if b1 < v0 {
+        b1 - v0
+      } else if b0 > v1 {
+        b0 - v1
+      } else {
+        0
+      }
+    };
+    (off(b.x, b.w, x0, x1), off(b.y, b.h, y0, y1))
   }
 
   pub(super) fn pointer_cmd(&mut self, p: PointerCmd) {
@@ -658,6 +765,54 @@ impl App {
   }
 }
 
+/// Whether a run at generation `at` is another than the one whose box was read at `was`: it went back (a rewind, a
+/// leap undone), and that box is none of its.
+fn went_back(at: u64, was: Option<u64>) -> bool {
+  was.is_some_and(|w| at < w)
+}
+
+/// How often the box of the live cells is asked for while the universe plays: every [`BBOX_EVERY`] seconds, and where the GPU's grid holds
+/// the run twice as long after each time the box stayed, [`BBOX_LONGEST`] at the most. Asked for the box, the engine has every epoch of the
+/// second that follows find it, a pass over the whole grid each: asked four times a second a run on the GPU lost 6 % of its generations by
+/// it (2026-12-23).
+///
+/// That a box stayed says something of the run it stayed in alone: with another engine holding it, or at another pace, it begins again.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct BoxPace {
+  /// how long until the next time, in seconds since the one before, and with which engine at which pace
+  wait: f64,
+  of: Option<(ghl::EngineKind, Asked)>,
+}
+
+impl BoxPace {
+  pub(super) const NEW: BoxPace = BoxPace { wait: BBOX_EVERY, of: None };
+
+  /// The box that is known is none of this run's: it is asked for now.
+  fn at_once(&mut self) {
+    self.wait = 0.0;
+  }
+
+  /// How long after the last time it is asked for again, of a run that `holder` holds at the pace `asked`; `often`: as often as at first,
+  /// whatever it was before.
+  fn every(&mut self, holder: ghl::EngineKind, asked: Asked, often: bool) -> f64 {
+    let on_grid = matches!(holder, ghl::EngineKind::GpuSharedTile | ghl::EngineKind::GpuPlain);
+    if self.of.replace((holder, asked)) != Some((holder, asked)) || often || !on_grid {
+      self.wait = self.wait.min(BBOX_EVERY);
+    }
+    self.wait
+  }
+
+  /// It was `was` and is `b`: it stayed where no edge moved by more than a sixteenth of its longer side.
+  fn read(&mut self, was: Option<ghl::Rect>, b: Option<ghl::Rect>) {
+    let ends = |r: ghl::Rect| [r.x as i128, r.y as i128, r.x as i128 + r.w as i128, r.y as i128 + r.h as i128];
+    let stays = was.zip(b).is_some_and(|(p, q)| {
+      let by = (p.w.max(p.h) / 16) as i128;
+      ends(p).iter().zip(ends(q)).all(|(a, b)| (a - b).abs() <= by)
+    });
+    self.wait = if stays && self.wait > 0.0 { (self.wait * 2.0).min(BBOX_LONGEST) } else { BBOX_EVERY };
+  }
+}
+
 const HALF_I64: i64 = 1 << 61;
 
 fn group128(n: i128) -> String {
@@ -665,5 +820,59 @@ fn group128(n: i128) -> String {
     values::group(n as u64)
   } else {
     n.to_string()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// spec: view.lost
+  #[test]
+  fn the_box_of_a_run_on_the_gpu_is_asked_for_less_often_while_it_stays_and_as_often_as_ever_when_it_moves() {
+    use ghl::EngineKind::{GpuPlain, GpuSharedTile, HostCells};
+    let at = |x: i64, w: u64| Some(ghl::Rect::new(x, 0, w, 900));
+    let full = Asked::Max;
+    // the longest it comes to on the GPU, where the box stays
+    let still = |holder, asked| {
+      let mut p = BoxPace::NEW;
+      let waits: Vec<f64> = (0..7)
+        .map(|_| {
+          let w = p.every(holder, asked, false);
+          // (a signal at its edge moves it by a few cells)
+          p.read(at(0, 1600), at(-7, 1610));
+          w
+        })
+        .collect();
+      (p, waits)
+    };
+    let (long, waits) = still(GpuSharedTile, full);
+    assert_eq!(waits, [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 8.0]);
+    let after = |f: &dyn Fn(&mut BoxPace)| {
+      let mut p = long;
+      f(&mut p);
+      p.every(GpuSharedTile, full, false)
+    };
+    assert_eq!(after(&|_| {}), BBOX_LONGEST);
+    assert_eq!(after(&|p| p.read(at(0, 1600), at(0, 1701))), BBOX_EVERY, "it grew by more than a sixteenth");
+    assert_eq!(after(&|p| p.read(at(0, 1600), None)), BBOX_EVERY, "no cell lives");
+    assert_eq!(after(&|p| p.read(None, at(0, 1600))), BBOX_EVERY, "one lives again");
+    // the view shows none of it, from the moment it does, however long the wait already begun
+    assert_eq!((long.clone().every(GpuSharedTile, full, true), after(&|p| {
+      p.every(GpuSharedTile, full, true);
+    })), (BBOX_EVERY, BBOX_EVERY));
+    // another pace, or another engine: what stayed before says nothing of it
+    assert_eq!(long.clone().every(GpuSharedTile, Asked::PerSecond(6), false), BBOX_EVERY);
+    assert_eq!(long.clone().every(GpuPlain, full, false), BBOX_EVERY);
+    let (mut slow, waits) = still(HostCells, Asked::PerSecond(6));
+    assert_eq!(waits, [0.25; 7], "the host's own costs nothing: as often as ever");
+    assert_eq!(slow.every(GpuSharedTile, full, false), BBOX_EVERY, "and the first of the GPU's comes as soon");
+    // a run that went back: at once, and then as often as at first though the box is the same
+    assert!(went_back(0, Some(900)) && !went_back(900, Some(900)) && !went_back(901, Some(900)) && !went_back(0, None));
+    let mut p = long;
+    p.at_once();
+    assert_eq!(p.every(GpuSharedTile, full, false), 0.0);
+    p.read(at(0, 1600), at(0, 1600));
+    assert_eq!(p.every(GpuSharedTile, full, false), BBOX_EVERY);
   }
 }

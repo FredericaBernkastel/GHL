@@ -3,9 +3,7 @@
 //! 2^60 within minutes, and a pattern of a million tiles has counts of eight figures. The data of a small universe
 //! with its counts as a large one has them, and a view of four million cells, keep to the room of every panel.
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::{sync::Arc, time::Duration};
 

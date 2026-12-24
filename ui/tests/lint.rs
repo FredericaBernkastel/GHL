@@ -99,3 +99,17 @@ fn only_the_platform_names_the_window_and_only_files_name_the_disk() {
     }
   }
 }
+
+/// `Cargo.toml` turns cargo's own search for test programs off: a file here runs only where a program's root names it.
+#[test]
+fn every_file_of_tests_is_a_module_of_one_of_the_two_programs() {
+  let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+  let roots = ["all", "alone"].map(|r| std::fs::read_to_string(tests.join(format!("{r}.rs"))).expect("a program's root"));
+  let named: Vec<&str> = roots.iter().flat_map(|r| r.lines()).filter_map(|l| l.strip_prefix("mod ")?.strip_suffix(';')).collect();
+  for e in std::fs::read_dir(&tests).expect("the tests").flatten() {
+    let file = e.file_name().to_string_lossy().into_owned();
+    if let Some(m) = file.strip_suffix(".rs").filter(|m| !["all", "alone"].contains(m)) {
+      assert_eq!(named.iter().filter(|n| **n == m).count(), 1, "tests/{file} is named once, in tests/all.rs or in tests/alone.rs");
+    }
+  }
+}

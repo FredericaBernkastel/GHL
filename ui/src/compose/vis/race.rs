@@ -16,6 +16,7 @@ use crate::app::{
   vis_race::{engine_colour, engine_does, engine_name, Family, Race, SesPoint, SesData},
 };
 use crate::compose::theme::Ink;
+use crate::nodata::NoData;
 use crate::vis_set;
 use super::Got;
 
@@ -346,10 +347,7 @@ fn swatched(pen: &mut Pen, c: Color32, words: &str, x: f32, top: f32, light: f32
 pub fn holder(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(s) = got.data.downcast_ref::<SesData>() else { return };
   let (x, y) = (b.min.x, b.min.y);
-  let Some(now) = s.now_point().copied() else {
-    pen.note("waiting for the session's first status", x, y, b.width());
-    return;
-  };
+  let Some(now) = s.now_point().copied() else { return };
   let who = format!("{} the state", engine_does(now.holder, "hold"));
   let hc = engine_colour(now.holder);
   let rate = count_words(now.rate);
@@ -493,7 +491,7 @@ fn holder_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
   let foot = if pen.on(&vis_set::TERMS) { 18.0 + super::H + 8.0 + pen.wrap(FaceId::VisBody, FaceId::VisBodyNum, crate::app::vis_race::HOLDER_READ, rw).len() as f32 * super::DD_LINE } else { 0.0 };
   let list = race_rows(s, super::table_rows(ry, b.max.y, foot).min(16));
   if list.is_empty() {
-    ry += pen.note("none held yet: the first comes a second after the run begins", rx, ry, rw);
+    ry += pen.note(&NoData::no_race().line(), rx, ry, rw);
   } else {
     let rows: Vec<Vec<Td>> = list
       .iter()
@@ -680,10 +678,7 @@ fn stride_before(s: &SesData, r: &Race) -> Option<u64> {
 pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let Some(s) = got.data.downcast_ref::<SesData>() else { return };
   let (x, y) = (b.min.x, b.min.y);
-  let Some(now) = s.now_point().copied() else {
-    pen.note("waiting for the session's first status", x, y, b.width());
-    return;
-  };
+  let Some(now) = s.now_point().copied() else { return };
   let changed = match now.changed {
     0 => "the state never changed hands".to_string(),
     1 => "the state changed hands once".to_string(),
@@ -702,10 +697,6 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       session_line(pen, s, x, y + CAP_LINE + 8.0, b.width());
       let ty = y + CAP_LINE + 8.0 + 44.0 + 8.0;
       let list = race_rows(s, 5);
-      if list.is_empty() {
-        pen.note("none held yet: the first comes a second after the run begins", x, ty, b.width());
-        return;
-      }
       let rows: Vec<Vec<Td>> = list.iter().map(|r| vec![Td::num(secs(s.second(r.at))), eng_td(r.rec.king), won_td(r)]).collect();
       table_on_taken(pen, s, &["at", "held by", "won by"], &rows, &list, x, ty, b.width());
     }
@@ -714,10 +705,6 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       session_line(pen, s, x, y + CAP_LINE + 10.0, b.width());
       let mut ty = y + CAP_LINE + 10.0 + 44.0 + 10.0;
       let list = race_rows(s, 7);
-      if list.is_empty() {
-        pen.note("none held yet: the first comes a second after the run begins", x, ty, b.width());
-        return;
-      }
       let rows: Vec<Vec<Td>> = list
         .iter()
         .map(|r| {
@@ -785,9 +772,7 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
   let room = ((b.max.y - ty - H_BLOCK) / (super::TD_LINE + 4.0)).floor().max(1.0) as usize;
   let list = race_rows(s, room.min(26));
   let hy = ty + pen.h("The races, the newest first", mx, ty, tw) + 8.0;
-  if list.is_empty() {
-    pen.note("none held yet: the first comes a second after the run begins", mx, hy, tw);
-  } else {
+  if !list.is_empty() {
     let rows: Vec<Vec<Td>> = list
       .iter()
       .map(|r| {

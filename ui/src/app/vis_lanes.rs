@@ -16,10 +16,10 @@ use std::sync::Mutex;
 use ghl::{inspect::GpuEpoch, EngineKind, Pos, Rect, Rule};
 
 use super::{
-  visuals::the_same,
   lively::{Look, On},
-  vis_eng::holder_words,
+  visuals::the_same,
 };
+use crate::nodata::{NoData, Part};
 
 /// What the last generation of a dispatch is held for before the next window is read (seconds).
 pub const LANES_HOLD: f64 = 0.5;
@@ -44,7 +44,7 @@ pub struct LanesData {
   /// the generation the window was read at: the dispatch's first
   pub generation: u64,
   /// why no workgroup is drawn
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   pub holder: Option<EngineKind>,
   /// the tile, in the GPU's grid; its cells across and down; the grid's tiles across and down
   pub tile: (u32, u32),
@@ -192,6 +192,11 @@ fn words_read(rule: &ghl::Rule, g: u64) -> usize {
   Loads::of(&read_positions(rule, g, 2)).count()
 }
 
+/// The most generations a dispatch of the active tiles runs (`Tuning::gpu`'s tile shapes).
+const K_MOST: u32 = 16;
+// (over a universe that stands the window draws it to its end, and its last generation's glow, `App::lanes_plays`)
+const _: () = assert!((K_MOST as f64 + 1.0) / crate::vis_set::SPEED_LEAST as f64 + (super::light::FALL.1 as f64) < super::rest::LONGEST);
+
 /// How long a dispatch of `k` generations plays at `speed` a second, its last held (seconds).
 pub fn plays(k: u32, speed: i32) -> f64 {
   (k as f64 + 1.0) / speed.max(1) as f64 + LANES_HOLD
@@ -255,15 +260,15 @@ impl LanesFetch {
     if !holder.on_gpu() {
       self.geometry = None;
       self.asked = asked((holder, locked, None), 16);
-      d.why = Some(format!("the {} holds the state: only the GPU's tiles have workgroups", holder_words(holder)));
+      d.why = Some(NoData::held_by(holder, Part::Workgroups));
       return Some(LanesJob::Why(d));
     }
     let Some(e) = u.gpu_epoch() else {
       self.geometry = None;
       self.asked = asked((holder, locked, None), 16);
       d.why = Some(match holder {
-        EngineKind::GpuMemo | EngineKind::GpuMemoHost => "the GPU's memo holds the state: it steps nodes of the recursion, not tiles of a grid".to_string(),
-        _ => "the GPU has stepped no tiles of its grid yet".to_string(),
+        EngineKind::GpuMemo | EngineKind::GpuMemoHost => NoData::held_by(holder, Part::Workgroups),
+        _ => NoData::no_epoch(),
       });
       return Some(LanesJob::Why(d));
     };
@@ -280,12 +285,12 @@ impl LanesFetch {
     d.kernel = e.kernel.clone();
     d.tiles = (e.nx, e.ny);
     if e.k == 0 {
-      d.why = Some("the GPU's last epoch ran on its plain kernel, a generation a dispatch: no workgroup keeps a window of its own".to_string());
+      d.why = Some(NoData::epoch_without_tiles(true));
       return Some(LanesJob::Why(d));
     }
     // (a lock is of cells: where the grid does not reach them, no other tile stands in for theirs)
     if locked.is_some() && named.is_none() {
-      d.why = Some("the GPU's grid does not reach the cells it is locked on: nothing lives there".to_string());
+      d.why = Some(NoData::outside_grid());
       return Some(LanesJob::Why(d));
     }
     let (tx, ty) = named.unwrap_or_else(|| busiest(&e, middle));
@@ -505,7 +510,7 @@ fn replay(a: LanesAsk, mut cells: Vec<u8>, leaf: &LeafCache) -> LanesData {
   let (ww, wh, nw, k) = (d.ww(), d.wh(), d.nw, d.k as usize);
   let planes = rule.planes() as usize;
   if cells.len() != ww * wh || nw * LANE_CELLS != ww || wh < 2 * k + 1 {
-    d.why = Some("the window read is not the window asked for".to_string());
+    d.why = Some(NoData::waiting());
     return d;
   }
   // (outside the grid the kernel reads nothing: those cells count as empty)

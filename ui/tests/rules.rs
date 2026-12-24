@@ -1,7 +1,7 @@
 //! The Rules window (ui/spec.html, The Rules window): the library's rules in a list, the one chosen read in full
 //! beside it, over a universe that plays on.
 
-mod common;
+use crate::common;
 
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
@@ -423,6 +423,28 @@ fn what_a_rule_amounts_to_is_its_files_and_the_engines_own_count() {
   assert_eq!(say(&h, "its LUT: "), "its LUT: 198,359,290,368 entries: more than ghl tabulates");
 }
 
+/// A graphics device made anew after a loss has the chrome on it as the last one had: the letters, the icons and the circuit's picture,
+/// each of which egui gives once.
+/// spec: frame.lost
+#[test]
+fn a_device_made_anew_has_the_whole_chrome_on_it_again() {
+  let mut a = window();
+  choose_when_listed(&mut a, "Langtons-Loops");
+  let (mut h, rs) = harness(a);
+  read_in(&mut h);
+  assert!(h.state().app.rules.page.picture.is_some(), "guard: the circuit is drawn");
+  // (what is new since the picture before is drawn, and has its light, by the first of three)
+  let mut drawn = || {
+    prepare(&mut h, &rs);
+    drawn_again(&h, &rs)
+  };
+  let before = [drawn(), drawn(), drawn()];
+  assert!(before[1] == before[2], "guard: it stands");
+  let after = drawn_on_a_new_device(&mut h);
+  let off = after.pixels().zip(before[2].pixels()).filter(|(a, b)| a != b).count();
+  assert!(off == 0, "{off} pixels of {} are others", after.width() * after.height());
+}
+
 /// spec: rules.circuit
 #[test]
 fn the_circuit_is_drawn_in_full_and_a_gate_under_the_pointer_says_what_it_is() {
@@ -546,6 +568,7 @@ fn a_rule_that_is_no_files_of_the_librarys_is_in_the_list_while_it_runs_and_a_fi
   read_all_of_them(&mut a);
   let form =
     |a: &App, n: &str| a.rule_rows().into_iter().find_map(|r| if let RuleRow::Rule { name, form, .. } = r { (name == n).then_some(form) } else { None }).expect("in the list");
+  assert_eq!(form(&a, "one"), Some(Form::Table), "the rule that runs is said by what it is");
   let (mut h, rs) = harness(a);
   for (n, why, text) in [("broken", "broken", 6), ("bytes", "byte 1 is not text", 0), ("empty", "no n_states", 0), ("gone", "", 0)] {
     choose(&mut h.state_mut().app, n);
@@ -667,7 +690,7 @@ fn the_window_draws_what_fits_at_every_size_and_on_a_display_of_two_pixels_a_poi
       let a = &mut h.state_mut().app;
       a.settings.board.panel_mut(RULES).place = Place::centred(vec(w, tall), a.size);
       a.relayout();
-      choose(a, n);
+      choose_when_listed(a, n);
       read_in(&mut h);
       let r = h.state().app.layout.panel(RULES).unwrap().rect;
       let foot = r.max.y - 51.0;
@@ -780,7 +803,7 @@ fn looks() {
     a.relayout();
   }
   for n in names.split(',') {
-    choose(&mut h.state_mut().app, n);
+    choose_when_listed(&mut h.state_mut().app, n);
     read_in(&mut h);
     snapshot_panel(&mut h, &rs, RULES, &format!("rules_{}", n.replace('/', "-")), false);
   }

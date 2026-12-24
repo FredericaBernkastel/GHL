@@ -2,7 +2,7 @@
 //! general: what every visual has): every mark drawn has a reading, its value is the engine's own,
 //! the pointer and the arrows find it, and what is picked is marked wherever it is drawn.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -385,7 +385,7 @@ fn a_reading_is_of_the_data_drawn_moves_on_with_them_and_asks_nothing_while_they
 /// run, and its spinner, left out.
 fn picture(h: &mut H, rs: &egui_wgpu::RenderState, name: &str) {
   use ghl_ui::app::scene::Slot;
-  h.state_mut().app.started = h.state().app.now - 60.0;
+  crate::common::opened_long_ago(&mut h.state_mut().app);
   h.state_mut().pinned = vec![(Slot::Background, String::new()), (Slot::Spin, String::new())];
   pin_fetches(&mut h.state_mut().app);
   snapshot(h, rs, name);
@@ -747,7 +747,7 @@ fn the_cell_under_the_viewports_cursor_is_marked_in_every_visual_that_shows_it()
   assert!(free(&h.state().app, at) || h.state().app.cells_under(at), "guard: the cell is in view at {at:?}");
   h.state_mut().app.apply(Command::Pointer(ghl_ui::app::PointerCmd::Move(Some(at), true)));
   let under = h.state().app.cell_under(at);
-  wait(&mut h.state_mut().app, Duration::from_secs(5), |a, _| a.cursor_cell() == Some(under)).expect("the pointer's cell");
+  wait(&mut h.state_mut().app, Duration::from_secs(30), |a, _| a.cursor_cell() == Some(under)).expect("the pointer's cell");
   assert_eq!(drawn(&h.state().app, VisId::Word).unwrap().over.cursor, Some(under));
 }
 
@@ -1041,7 +1041,7 @@ fn the_probe_shows_the_reading_and_ctrl_c_copies_it() {
 }
 
 /// How long a visual takes to answer a question, a pass of its drawing with nothing drawn: printed,
-/// for a person to read (`cargo test --offline --test vis_marks how_long -- --ignored --nocapture`).
+/// for a person to read (`cargo test --offline --test all -- how_long --ignored --nocapture`).
 #[test]
 #[ignore = "a measurement, printed"]
 fn how_long_an_answer_takes() {

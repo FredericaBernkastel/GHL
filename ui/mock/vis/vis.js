@@ -741,6 +741,7 @@ function panel(conf, n, w, h) {
     { style: `width:${w}px;height:${h}px`, 'data-step': n });
   return { p, body, gen, cost };
 }
+V.panel = panel;
 /* What a visual keeps of the run (a history, a sum since it began) is noted with every frame of the run, drawn or not.
    A panel off screen is not drawn: what a panel kept for itself had holes in it when the panel came back. */
 V.noted = (env, fn) => { const next = env.next; env.next = () => { next(); fn(env); }; return env; };

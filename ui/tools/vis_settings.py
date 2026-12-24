@@ -35,15 +35,17 @@ def declared():
     """The settings by the visual's item in the registry, each visual's in the order of its section."""
     s = open(os.path.join(SRC, "vis_set.rs"), encoding="utf-8").read()
     s = s[:s.index("#[cfg(test)]")]
+    # (a bound with a name of its own)
+    named = {m[1]: int(m[2]) for m in re.finditer(r"const (\w+): i32 = (\d+);", s)}
     lists = {m[1]: _strings(m[2]) for m in re.finditer(r"const (\w+): \[&str; \d+\] = \[(.*?)\];", s, flags=re.S)}
     d = {}
-    for m in re.finditer(r'switch!\(\s*(?:///[^\n]*\n\s*)*(\w+), "([^"]*)", (\w+), "([^"]*)",\s*"([^"]*)", (\d)\s*\);', s):
+    for m in re.finditer(r'switch!\(\s*(?:///[^\n]*\n\s*)*(\w+),\s*"([^"]*)",\s*(\w+),\s*"([^"]*)",\s*"([^"]*)",\s*(\d),?\s*\);', s):
         d[m[1]] = Decl(m[1], m[2], m[3], m[4], m[5], "switch", None, int(m[6]))
-    for m in re.finditer(r'choice!\(\s*(?:///[^\n]*\n\s*)*(\w+), "([^"]*)", (\w+), "([^"]*)",\s*"([^"]*)",\s*(\[.*?\]|\w+), (\d+)\s*\);', s, flags=re.S):
+    for m in re.finditer(r'choice!\(\s*(?:///[^\n]*\n\s*)*(\w+),\s*"([^"]*)",\s*(\w+),\s*"([^"]*)",\s*"([^"]*)",\s*(\[.*?\]|\w+),\s*(\d+),?\s*\);', s, flags=re.S):
         d[m[1]] = Decl(m[1], m[2], m[3], m[4], m[5], "choice", _strings(m[6]) if m[6].startswith("[") else lists[m[6]], int(m[7]))
     for m in re.finditer(r'pub static (\w+): Decl = Decl \{\s*key: "([^"]*)",\s*group: Group::(\w+),\s*name: "([^"]*)",\s*about: "([^"]*)",\s*'
-                         r'kind: Kind::Number \{ min: (\d+), max: (\d+), unit: "([^"]*)" \},\s*shipped: (\d+),\s*\};', s):
-        d[m[1]] = Decl(m[1], m[2], m[3], m[4], m[5], "number", (int(m[6]), int(m[7]), m[8]), int(m[9]))
+                         r'kind: Kind::Number \{ min: (\w+), max: (\w+), unit: "([^"]*)" \},\s*shipped: (\d+),\s*\};', s):
+        d[m[1]] = Decl(m[1], m[2], m[3], m[4], m[5], "number", (*(int(b) if b.isdigit() else named[b] for b in (m[6], m[7])), m[8]), int(m[9]))
     want = len(re.findall(r"^(?:switch|choice)!\(", s, flags=re.M)) + len(re.findall(r"^pub static \w+: Decl", s, flags=re.M))
     assert len(d) == want, f"vis_set.rs declares {want} settings and {len(d)} were read"
     v = open(os.path.join(SRC, "vis.rs"), encoding="utf-8").read()

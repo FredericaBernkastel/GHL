@@ -2,7 +2,7 @@
 //! Life. That a value each draws is the engine's own is held visual by visual, in the suites of the rule's, the memo's,
 //! the engines' and the results' visuals.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -110,7 +110,11 @@ fn every_visual_of_the_catalogue_opens_on_the_counter_and_on_a_soup_of_life() {
         });
         let numbers = marks.iter().filter(|m| m.reading.value.chars().any(|c| c.is_ascii_digit())).count();
         text = format!("{numbers} of {} marks read a number", marks.len());
-        assert!(numbers > 0 || v == VisId::RunLengths, "{what}: {} draws nothing that reads a number", v.name());
+        // (nothing was timed yet; and Life has no table of transitions: each says so in its marks' place)
+        let empty = h.state().app.empty_of(v).map(|e| e.why.head().to_string());
+        let says_why = v == VisId::RunLengths || (v == VisId::Transitions && what == "a soup of Life");
+        assert_eq!(empty.is_some(), says_why, "{what}: {} says {empty:?}", v.name());
+        assert!(numbers > 0 || says_why, "{what}: {} draws nothing that reads a number", v.name());
         h.state_mut().app.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(v), "close")));
       }
       seen.push(format!("{}: {text}", v.name()));

@@ -24,6 +24,7 @@ use super::{
 use crate::{
   board::Lock,
   layout::{PanelId, Shown},
+  nodata::NoData,
   vis::{LutData, NetInfo, RowsData, RowsTaken, ViewData, VisId, WordData},
 };
 
@@ -197,7 +198,8 @@ pub struct Params {
   /// whether the universe runs: the fetches are held to `FETCH_EVERY` only while it does
   pub running: bool,
   /// the box of the live cells as the app last had it (`App::bbox`, asked off this thread a few
-  /// times a second): the visuals frame the same cells as the rest of the window, and the session's
+  /// times a second, and up to eight seconds apart where the GPU holds a run whose box stays):
+  /// the visuals frame the same cells as the rest of the window, and the session's
   /// thread asks nothing of the universe at every frame for it (a dense grid on the GPU answers the
   /// box from its last epoch while it is wanted, but its first ask after a while is a census)
   pub bbox: Option<ghl::Rect>,
@@ -212,8 +214,10 @@ pub struct Params {
   pub sel_follow: bool,
   /// the cell cursor's cell, where one is placed: the tile the engine's visuals ring
   pub cursor: Option<(i64, i64)>,
-  /// Selection is open: the universe about the live cells is read for its locator
+  /// Selection is open; and it is of a size that draws where its rectangle lies, with that switched on: the universe about the live
+  /// cells is read for its locator
   pub sel_open: bool,
+  pub sel_map: bool,
   /// the pixels across and down of the largest picture an open Events draws of the cells in view
   /// (none: no picture)
   pub events_room: (usize, usize),
@@ -224,6 +228,17 @@ pub struct Params {
   /// the level the memo's visuals look at (`vismemo.level`), and the node picked by its ID, where one is
   pub level: u32,
   pub node: Option<(u32, u32)>,
+}
+
+impl Params {
+  /// Why there are no cells in view to read ([`view_rect`]).
+  fn none_to_read(&self) -> NoData {
+    if self.around.is_some() {
+      NoData::none_in_view()
+    } else {
+      NoData::nothing_alive()
+    }
+  }
 }
 
 /// One visual's data as they came with a frame.
@@ -287,12 +302,67 @@ impl Rhythm {
 /// of a second of the wall's time.
 pub const KEEPS_UP: f64 = 0.1;
 
+/// How long a step lasts (seconds) before its cuts are taken for a run's: one a key brings has its data with its own frame.
+const LASTS: f64 = 0.1;
+
+/// Each fetch's newest data. Whatever changes them is news, for which a frame is drawn whether or not anything else asks for
+/// one ([`App::stirs`]): over a universe that stands nothing else does. To read, it is a map; only what fetching the same data
+/// again took ([`Shelf::took`]) changes without being news.
+#[derive(Default)]
+pub struct Shelf {
+  got: HashMap<Fetch, Got>,
+  news: u64,
+}
+
+impl std::ops::Deref for Shelf {
+  type Target = HashMap<Fetch, Got>;
+  fn deref(&self) -> &Self::Target {
+    &self.got
+  }
+}
+
+impl Shelf {
+  /// How often the data changed so far.
+  pub fn news(&self) -> u64 {
+    self.news
+  }
+  /// What fetching the data of `f` took, the same as they were.
+  pub fn took(&mut self, f: Fetch, secs: f64) {
+    if let Some(g) = self.got.get_mut(&f) {
+      g.took = secs;
+    }
+  }
+  fn changed(&mut self) -> &mut HashMap<Fetch, Got> {
+    self.news += 1;
+    &mut self.got
+  }
+  pub fn insert(&mut self, f: Fetch, g: Got) -> Option<Got> {
+    self.changed().insert(f, g)
+  }
+  pub fn remove(&mut self, f: &Fetch) -> Option<Got> {
+    self.changed().remove(f)
+  }
+  pub fn get_mut(&mut self, f: &Fetch) -> Option<&mut Got> {
+    self.changed().get_mut(f)
+  }
+  pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Got> {
+    self.changed().values_mut()
+  }
+  pub fn retain(&mut self, keep: impl FnMut(&Fetch, &mut Got) -> bool) {
+    self.changed().retain(keep);
+  }
+  pub fn clear(&mut self) {
+    self.changed().clear();
+  }
+}
+
 /// The visuals as the app keeps them.
 #[derive(Default)]
 pub struct Visuals {
   pub params: Arc<Mutex<Params>>,
-  /// each fetch's newest data
-  pub got: HashMap<Fetch, Got>,
+  /// each fetch's newest data, and how often they had changed when they were drawn last
+  pub got: Shelf,
+  pub news_drawn: u64,
   /// the frame whose layers were read last
   pub seen: u64,
   /// the generation of the frame the viewport shows, when it first showed each of late (seconds, the
@@ -324,6 +394,10 @@ pub struct Visuals {
   pub draw_costs: HashMap<VisId, Sum>,
   /// what each fetch cost over the run
   pub fetch_costs: HashMap<Fetch, FetchCost>,
+  /// the visuals on screen with nothing to show, as the chrome last had them; and those that wait for their
+  /// first data, since when (`vis.nodata`)
+  pub empties: Vec<(VisId, super::empty::Empty)>,
+  pub waits: Vec<(VisId, f64)>,
   /// the visuals as the paper printed them, those made so far (`vis.paper`)
   pub prints: super::vis_paper::Prints,
   /// the network's bands as they moved, generation by generation (`visrule.word`'s light), and
@@ -363,6 +437,8 @@ pub struct Visuals {
   /// the word and the tile followed where no cell cursor names one, picked on the session's thread
   pub lively: Arc<Mutex<Lively>>,
   pub tile_follow: Arc<Mutex<TileFollow>>,
+  /// the plain cells' data as they came, of the universe that is open
+  pub cells: Arc<Mutex<super::vis_eng::CellsShelf>>,
   /// the run, a point a frame, kept whatever is open (`vis:run`), and as last handed to the
   /// visuals that draw it
   pub run: super::vis_eng::RunLog,
@@ -453,6 +529,8 @@ pub struct VisDraw {
   pub lit: Option<crate::compose::vis::marks::Thing>,
   pub picks: crate::compose::vis::marks::Picks,
   pub terms: bool,
+  /// the universe has the focus: the cursor's marks are in the focus colour, here as in the universe
+  pub focus: bool,
   /// what lies over its marks
   pub over: crate::compose::vis::marks::Over,
   /// what was changed of its settings (`vis.settings`)
@@ -461,6 +539,8 @@ pub struct VisDraw {
   pub taken: Option<Arc<RowsTaken>>,
   /// drawn as the paper printed it (`vis.paper`): where, of what, and since when
   pub print: Option<super::vis_paper::PrintDraw>,
+  /// with nothing to show: why, and what it stands as meanwhile (`vis.nodata`)
+  pub empty: Option<super::empty::Empty>,
 }
 
 /// The generation of the run a visual's data are of, as its corner says it: Film's, of the newest
@@ -714,7 +794,7 @@ fn word_of(rule: &ghl::Rule, generation: u64, x0: i64, y: i64, up: usize, cells:
     nbhd: ghl::Pos::ALL.iter().copied().filter(|p| *p != ghl::Pos::C && rule.neighbourhood().fields().contains(p)).collect(),
   };
   let Some(net) = rule.network() else {
-    d.why = Some(format!("{} is computed without a gate network: its next generation is not drawn here", rule.name()));
+    d.why = Some(NoData::no_network(rule));
     return d;
   };
   let planes = rule.planes() as usize;
@@ -858,12 +938,19 @@ struct Turn {
 impl Turn {
   /// Whether a fetch is due, from what the last was: (the generation moved, what it is about moved,
   /// when). The first is due; one of a new generation, or about something else, at once while the
-  /// universe stands, and while it runs as often as the fetch is made and the budget has room.
+  /// universe stands, and while it runs as often as the fetch is made and the budget has room; or, passed over
+  /// for as long again, whether it has or not: in a slow run every cut has the same fetches due, and there is
+  /// none between two of them for one that costs more than the others leave.
   fn due(&self, last: Option<(bool, bool, crate::work::Stamp)>) -> bool {
     match last {
       None => true,
-      Some((generation, about, at)) => (generation || about) && (!self.running || self.may && at.elapsed() >= self.every),
+      Some((generation, about, at)) => (generation || about) && (!self.running || self.in_turn(at.elapsed())),
     }
+  }
+
+  /// The same of a fetch in a run, made last so long ago.
+  fn in_turn(&self, since: std::time::Duration) -> bool {
+    since >= self.every && (self.may || since >= 2 * self.every)
   }
 }
 
@@ -891,17 +978,17 @@ fn paced(pace: Arc<Mutex<Pace>>, params: Arc<Mutex<Params>>, f: Fetch, turn: imp
 
 /// What the visuals of the cells in view ask: the copy, the cursor's word and the gate picked.
 pub struct ViewJob {
-  /// none where nothing lives in view
-  pub cells: Option<Arc<ViewCells>>,
+  /// or why there are none
+  pub cells: Result<Arc<ViewCells>, NoData>,
   pub generation: u64,
   pub word: (i64, i64),
   pub gate: Option<usize>,
 }
 
 /// What the table's entries in view ask, and the rows of the rule's table the cells in view take: the
-/// copy, none where nothing lives in view.
+/// copy, or why there is none.
 pub struct CellsJob {
-  pub cells: Option<Arc<ViewCells>>,
+  pub cells: Result<Arc<ViewCells>, NoData>,
   pub generation: u64,
 }
 
@@ -911,13 +998,14 @@ pub struct CellsJob {
 /// an empty neighbourhood, apart).
 pub fn eval_lut(job: &CellsJob) -> LutData {
   let t0 = crate::work::Stamp::now();
-  let Some(v) = job.cells.as_deref() else {
-    return LutData { generation: job.generation, why: Some("nothing lives in view".into()), ..Default::default() };
+  let v = match &job.cells {
+    Ok(v) => v.as_ref(),
+    Err(why) => return LutData { generation: job.generation, why: Some(why.clone()), ..Default::default() },
   };
   let r = v.rect;
   let rule = v.rule.for_generation(v.generation);
   let Some(mut f) = Footprint::new(rule, v.generation) else {
-    return LutData { x: r.x, y: r.y, w: r.w as usize, h: r.h as usize, generation: v.generation, why: Some(format!("a table of {} would be too large to address", rule.name())), ..Default::default() };
+    return LutData { x: r.x, y: r.y, w: r.w as usize, h: r.h as usize, generation: v.generation, why: Some(NoData::table_too_large(rule)), ..Default::default() };
   };
   (f.d.x, f.d.y, f.d.w, f.d.h) = (r.x, r.y, r.w as usize, r.h as usize);
   let (w, h) = (r.w as i64, r.h as i64);
@@ -999,8 +1087,9 @@ struct Part {
 /// shared among `threads`: how many cells each signal is one for, and the words of the gate picked.
 pub fn eval_view(job: &ViewJob, threads: usize, nets: &Nets) -> ViewData {
   let t0 = crate::work::Stamp::now();
-  let Some(v) = job.cells.as_deref() else {
-    return ViewData { generation: job.generation, why: Some("nothing lives in view".into()), ..Default::default() };
+  let v = match &job.cells {
+    Ok(v) => v.as_ref(),
+    Err(why) => return ViewData { generation: job.generation, why: Some(why.clone()), ..Default::default() },
   };
   let rule = v.rule.for_generation(v.generation);
   let word = (job.word.0.div_euclid(32) * 32, job.word.1);
@@ -1010,8 +1099,7 @@ pub fn eval_view(job: &ViewJob, threads: usize, nets: &Nets) -> ViewData {
   let rw = v.row_w();
   d.cells = (0..h).flat_map(|y| v.cells[(y + 1) * rw + 32..(y + 1) * rw + 32 + w].iter().copied()).collect();
   let Some(net) = rule.network() else {
-    // (the cells in view drawn under why, as the visuals draw them for such a rule)
-    d.why = Some(format!("{} is computed without a gate network: there is no gate to show", rule.name()));
+    d.why = Some(NoData::no_network(rule));
     return d;
   };
   let info = nets.of(rule, net);
@@ -1370,7 +1458,7 @@ impl App {
             if let Some(rd) = pending.take() {
               if rd.ready() || !p.running {
                 let c = rd.finish();
-                give(CellsJob { generation: c.generation, cells: Some(c) });
+                give(CellsJob { generation: c.generation, cells: Ok(c) });
                 did = Did::Fetched;
               } else {
                 *pending = Some(rd);
@@ -1379,7 +1467,7 @@ impl App {
             if pending.is_none() && t.due(asked.as_ref().map(|(ag, ar, at)| (*ag != g, *ar != r, *at))) {
               let done = match r {
                 None => {
-                  give(CellsJob { cells: None, generation: g });
+                  give(CellsJob { cells: Err(p.none_to_read()), generation: g });
                   true
                 }
                 Some(rect) => {
@@ -1389,7 +1477,7 @@ impl App {
                     false
                   } else {
                     let c = rd.finish();
-                    give(CellsJob { generation: c.generation, cells: Some(c) });
+                    give(CellsJob { generation: c.generation, cells: Ok(c) });
                     true
                   }
                 }
@@ -1402,54 +1490,22 @@ impl App {
         }
         Fetch::Cells => {
           // plain cells' tiles are the host's, read at the cut; the selection's cells come when
-          // whatever holds the state has them, at a later cut
-          type Key = (Option<(ghl::Rect, bool)>, Option<ghl::Rect>, bool, Option<(i64, i64)>, Option<(i64, i64)>, bool);
-          type Kept = Option<(Arc<super::vis_eng::Locator>, crate::work::Stamp)>;
-          let follow = self.visuals.tile_follow.clone();
-          let state = Mutex::new((None::<super::vis_eng::CellsRead>, None::<(u64, Key, crate::work::Stamp)>, None::<Arc<dyn Any + Send + Sync>>, None as Kept));
+          // whatever holds the state has them, and their data are made beside the run: they are
+          // picked up by the app as they are ready (`App::take_visuals`)
+          type Key = (Option<(ghl::Rect, bool)>, Option<ghl::Rect>, bool, Option<(i64, i64)>, Option<(i64, i64)>, (bool, bool));
+          let fetch = super::vis_eng::CellsFetch::new(self.visuals.tile_follow.clone(), self.visuals.cells.clone(), self.visuals.wake.clone());
+          let state = Mutex::new((fetch, None::<(u64, Key, crate::work::Stamp)>));
           v.push(paced(pace, params, *f, move |u, view, p, t| {
-            let mut did = Did::Nothing;
-            let (g, here): (u64, Key) = (u.generation(), (p.sel, p.bbox, p.sel_follow, p.cursor, p.on.cell(), p.sel_open));
+            let (g, here): (u64, Key) = (u.generation(), (p.sel, p.bbox, p.sel_follow, p.cursor, p.on.cell(), (p.sel_open, p.sel_map)));
             let mut st = state.lock().expect("lock poisoned");
-            let (pending, asked, last, kept) = &mut *st;
-            let mut follow = follow.lock().expect("lock poisoned");
-            // (the locator read last is kept with the data: read again where it is due)
-            let mut fin = |r: super::vis_eng::CellsRead, kept: &mut Kept, follow: &mut TileFollow| {
-              let d = r.finish(kept.as_ref().map(|k| &*k.0));
-              if let Some(s) = d.sel.as_ref().filter(|s| p.sel_follow && s.tile && s.k == 1) {
-                follow.saw(s.rect, &s.cells);
-              }
-              if let Some(l) = &d.locator {
-                if kept.as_ref().is_none_or(|k| !Arc::ptr_eq(&k.0, l)) {
-                  *kept = Some((l.clone(), crate::work::Stamp::now()));
-                }
-              }
-              *last = Some(Arc::new(d) as Arc<dyn Any + Send + Sync>);
-            };
-            if let Some(r) = pending.take() {
-              if r.ready() || !p.running {
-                fin(r, kept, &mut follow);
-                did = Did::Fetched;
-              } else {
-                *pending = Some(r);
-              }
-            }
-            if pending.is_none() && t.due(asked.as_ref().map(|(ag, ak, at)| (*ag != g, *ak != here, *at))) {
-              let locate = p.sel_open.then(|| {
-                let due = kept.as_ref().is_none_or(|(l, at)| l.generation != g && (!p.running || at.elapsed() >= super::vis_eng::LOCATOR_EVERY));
-                (kept.as_ref().map(|k| k.0.clone()), due)
-              });
-              let r = super::vis_eng::CellsRead::ask(u, p, &mut follow, locate, view.rect());
-              if p.running && !r.ready() {
-                *pending = Some(r);
-                did = if did == Did::Nothing { Did::Part } else { did };
-              } else {
-                fin(r, kept, &mut follow);
-                did = Did::Fetched;
-              }
+            let (fetch, asked) = &mut *st;
+            let mut did = fetch.turn(p.running);
+            if !fetch.waits() && t.due(asked.as_ref().map(|(ag, ak, at)| (*ag != g, *ak != here, *at))) {
+              let next = fetch.ask(u, p, view.rect());
+              did = if did == Did::Fetched { did } else { next };
               *asked = Some((g, here, crate::work::Stamp::now()));
             }
-            (last.clone(), did)
+            (None, did)
           }))
         }
         Fetch::Events => {
@@ -1500,15 +1556,15 @@ impl App {
             let here: Key = (p.area.or_else(|| view_rect(p.around, view)), word, p.gate);
             let mut st = state.lock().expect("lock poisoned");
             let (pending, asked) = &mut *st;
-            let give = |c: Option<Arc<ViewCells>>, g: u64, k: Key| {
-              if let Some(cells) = c.as_ref().filter(|_| p.follow).and_then(|c| c.word(k.1)) {
+            let give = |c: Result<Arc<ViewCells>, NoData>, g: u64, k: Key| {
+              if let Some(cells) = c.as_ref().ok().filter(|_| p.follow).and_then(|c| c.word(k.1)) {
                 lively.lock().expect("lock poisoned").saw(k.1, cells);
               }
               aside.give(ViewJob { generation: c.as_ref().map_or(g, |c| c.generation), cells: c, word: k.1, gate: k.2 })
             };
             if let Some((rd, k)) = pending.take() {
               if rd.ready() || !p.running {
-                give(Some(rd.finish()), g, k);
+                give(Ok(rd.finish()), g, k);
                 did = Did::Fetched;
               } else {
                 *pending = Some((rd, k));
@@ -1518,7 +1574,7 @@ impl App {
             if pending.is_none() && !over && t.due(asked.as_ref().map(|(ag, ak, at)| (*ag != g, *ak != here, *at))) {
               let done = match here.0 {
                 None => {
-                  give(None, g, here);
+                  give(Err(p.none_to_read()), g, here);
                   true
                 }
                 Some(rect) => {
@@ -1527,7 +1583,7 @@ impl App {
                     *pending = Some((rd, here));
                     false
                   } else {
-                    give(Some(rd.finish()), g, here);
+                    give(Ok(rd.finish()), g, here);
                     true
                   }
                 }
@@ -1543,12 +1599,15 @@ impl App {
     v
   }
 
-  /// Whether a visual plays what it was handed while the universe may stand (Lanes' dispatch, a
-  /// generation at a time, and its last generation's glow): the window is drawn again meanwhile.
-  pub(super) fn visuals_playing(&self) -> bool {
-    let plays = |g: &Got| g.data.downcast_ref::<super::vis_lanes::LanesData>().is_some_and(|d| d.why.is_none() && self.now - g.at < (d.k as f64 + 1.0) / self.lanes_speed() as f64 + self.levels().fall as f64);
-    let live = self.visuals.fetching.contains(&Fetch::Lanes) && self.visuals.still.is_none() && self.visuals.got.get(&Fetch::Lanes).is_some_and(plays);
-    live || self.print_of(VisId::Lanes).is_some_and(|p| plays(&p.got))
+  /// What a visual plays of what it was handed, whether or not the universe goes on (Lanes' dispatch, a generation at a time,
+  /// and its last generation's glow): since when, and for how many seconds. It plays once, and holds its last generation.
+  pub(super) fn lanes_plays(&self) -> Option<(f64, f64)> {
+    let plays = |g: &Got| {
+      let d = g.data.downcast_ref::<super::vis_lanes::LanesData>().filter(|d| d.why.is_none())?;
+      Some((g.at, (d.k as f64 + 1.0) / self.lanes_speed() as f64 + self.levels().fall as f64))
+    };
+    let live = self.visuals.got.get(&Fetch::Lanes).filter(|_| self.visuals.fetching.contains(&Fetch::Lanes) && self.visuals.still.is_none());
+    live.and_then(plays).into_iter().chain(self.print_of(VisId::Lanes).and_then(|p| plays(&p.got))).reduce(|a, b| if a.0 > b.0 { a } else { b })
   }
 
   /// The least time between two fetches of `f` the settings of the visuals that read it leave: that of
@@ -1594,7 +1653,10 @@ impl App {
     // the pointer moved, by the same fetches, so that those it does not concern read nothing again
     // (what the last step computed, over the cells, is worked out at the cut where it stands)
     let reads = !self.visuals.fetching.is_empty() || self.overlays.on(super::overlays::Ov::Outcomes) && moved == Moved::More;
-    if moved != Moved::No && !begun && reads && !self.session.status().running {
+    // (a step that lasts is a run here as well: its own cuts fetch, and to begin the fetches anew at each move of the view would lose
+    // what they wait for)
+    let runs = self.visuals.params.lock().expect("lock poisoned").running;
+    if moved != Moved::No && !begun && reads && !runs {
       match moved {
         Moved::Pointer => self.session.set_overlays(self.visuals.asked.clone()),
         _ => self.ask_overlays(),
@@ -1662,6 +1724,10 @@ impl App {
       // (what was kept of the word followed goes on when a visual of it is opened again; a lock's
       // ends with the lock)
       self.visuals.kept.retain(|f, _| *f == Fetch::Word || self.visuals.fetching.contains(f));
+      if !self.visuals.fetching.contains(&Fetch::Cells) {
+        // (nor are data of before their visuals were closed any for when one is opened again)
+        self.visuals.cells = Default::default();
+      }
       self.overlays_changed();
     }
     begun
@@ -1695,7 +1761,9 @@ impl App {
     }
     let area = self.visuals.params.lock().expect("lock poisoned").area;
     let gate = self.marks.picks.gate;
-    let running = self.session.status().running;
+    // (a step that lasts is a run while it does: what its cuts read is held to a run's budget, and made beside it)
+    let st = self.session.status();
+    let running = st.running || st.pending_steps > 0 && self.steps_since.is_some_and(|t| self.now - t >= LASTS);
     let bbox = self.bbox.and_then(|(b, _)| b);
     let around = self.frame_box().filter(|_| self.follow.is_some()).or(bbox);
     // with no cell cursor (placed by a click, or by keys), what is under the pointer is followed, or
@@ -1710,7 +1778,10 @@ impl App {
     };
     // Selection's rectangle, where it is open: the one it is locked on, else the one selected
     // (`edit.select`), else the cell cursor's tile, else the one followed
-    let sel_open = self.layout.there().iter().any(|p| p.id == PanelId::Vis(VisId::Selection) && p.seen());
+    let selection = |p: &&crate::layout::PanelBox| p.id == PanelId::Vis(VisId::Selection) && p.seen();
+    let sel_open = self.layout.there().iter().any(|p| selection(&p));
+    // (as the main window's drawing has it, it does not say where its rectangle lies)
+    let sel_map = self.layout.there().iter().filter(selection).any(|p| p.vis_step() != crate::vis::DRAWN) && self.settings.vis.get(VisId::Selection, &crate::vis_set::SEL_WHERE) != 0;
     let sel = if sel_open {
       let locked = self.lock_of(VisId::Selection).map(|l| (l.rect(), l == Lock::tile(l.x, l.y)));
       locked.or_else(|| self.selected.filter(|r| r.w > 0 && r.h > 0).map(|r| (r, r == Lock::tile(r.x, r.y).rect()))).or_else(|| cursor.map(|(x, y)| (Lock::tile(x, y).rect(), true)))
@@ -1738,7 +1809,7 @@ impl App {
       self.marks.picks.node = None;
     }
     let (level, node) = (self.settings.overlays.nodes_level, self.marks.picks.node);
-    let want = Params { word, follow, on, up, held, lanes, gate, area, running, bbox, around, sel, sel_follow, cursor, sel_open, events_room, speed: self.lanes_speed(), gpu, level, node };
+    let want = Params { word, follow, on, up, held, lanes, gate, area, running, bbox, around, sel, sel_follow, cursor, sel_open, sel_map, events_room, speed: self.lanes_speed(), gpu, level, node };
     let mut g = self.visuals.params.lock().expect("lock poisoned");
     let moved = match *g == want {
       true => Moved::No,
@@ -1792,7 +1863,10 @@ impl App {
       }
       return;
     }
-    self.visuals.session.note(&st, now);
+    // (a universe that stands: its status is what it was, and time alone moves no picture of it)
+    if !self.stood() || self.visuals.session.points.back().is_none_or(|p| p.at < self.stands.unwrap_or(0.0)) {
+      self.visuals.session.note(&st, now);
+    }
     // the Engines panel's rows: the chrome drawn again where one of them says something new
     if matches!(self.settings.board.panel(crate::board::PanelId::Engines).shown, crate::board::Shown::Open | crate::board::Shown::Max | crate::board::Shown::Undocked) {
       let rows = super::vis_race::engine_rows(&self.visuals.session, &self.dial_circuit(&st), &st.gpu);
@@ -1805,7 +1879,12 @@ impl App {
       return;
     }
     let every = self.asked_every(Fetch::Session).as_secs_f64();
-    let due = self.visuals.got.get(&Fetch::Session).is_none_or(|_| now - self.visuals.session_at >= every - 1e-9 || now < self.visuals.session_at);
+    // (once more when it has come to stand, whatever pace is set, and then not again till something goes on)
+    let last = self.stands.map(|t| t + super::rest::STOOD);
+    let due = self.visuals.got.get(&Fetch::Session).is_none_or(|_| match last {
+      Some(t) if now >= t => self.visuals.session_at < t,
+      _ => now - self.visuals.session_at >= every - 1e-9 || now < self.visuals.session_at,
+    });
     if !due {
       return;
     }
@@ -1870,6 +1949,7 @@ impl App {
       (Fetch::Rows, self.visuals.rows_aside.as_ref().and_then(|a| a.latest()).map(|d| d as Arc<dyn Any + Send + Sync>)),
       (Fetch::Lanes, self.visuals.lanes_aside.as_ref().and_then(|a| a.latest()).map(|d| d as Arc<dyn Any + Send + Sync>)),
       (Fetch::Step, self.visuals.step_aside.as_ref().and_then(|a| a.latest()).map(|d| d as Arc<dyn Any + Send + Sync>)),
+      (Fetch::Cells, self.visuals.cells.lock().expect("lock poisoned").data().map(|d| d as Arc<dyn Any + Send + Sync>)),
     ]
     .into_iter()
     .filter(|(f, _)| self.visuals.fetching.contains(f))
@@ -1905,7 +1985,8 @@ impl App {
         .or_else(|| data.downcast_ref::<LutData>().map(|d| (d.generation, d.took)))
         .or_else(|| data.downcast_ref::<RowsData>().map(|d| (d.generation, d.took)))
         .or_else(|| data.downcast_ref::<super::vis_memo::StepData>().map(|d| (d.generation, d.took)))
-        .or_else(|| data.downcast_ref::<super::vis_lanes::LanesData>().map(|d| (d.generation, d.took)));
+        .or_else(|| data.downcast_ref::<super::vis_lanes::LanesData>().map(|d| (d.generation, d.took)))
+        .or_else(|| data.downcast_ref::<super::vis_eng::CellsData>().filter(|d| d.took > 0.0).map(|d| (d.generation, d.took)));
       // (a window of Lanes read anew, of the same generation or not, plays from its first)
       let replay = data.downcast_ref::<super::vis_lanes::LanesData>().is_some_and(|d| {
         self.visuals.got.get(&id).and_then(|g| g.data.downcast_ref::<super::vis_lanes::LanesData>()).is_none_or(|o| o.seq != d.seq)
@@ -1921,12 +2002,10 @@ impl App {
         .or_else(|| data.downcast_ref::<super::vis_memo::NodeData>().map(|d| d.generation))
         .unwrap_or(frame_generation);
       let aside_took = aside.map(|a| self.visuals.pin.unwrap_or(a.1));
-      if let Some(g) = self.visuals.got.get_mut(&id) {
-        if Arc::ptr_eq(&g.data, &data) {
-          // the same result again: only what fetching it took on the session's thread is new
-          g.took = took;
-          return;
-        }
+      if self.visuals.got.get(&id).is_some_and(|g| Arc::ptr_eq(&g.data, &data)) {
+        // the same result again: only what fetching it took on the session's thread is new
+        self.visuals.got.took(id, took);
+        return;
       }
       let now = self.now;
       let c = self.visuals.fetch_costs.entry(id).or_default();
@@ -2169,8 +2248,10 @@ impl App {
       lit: self.lit_of(id),
       picks: self.picks_in(id),
       terms: self.reading_visual() == Some(id),
+      focus: self.focus_mark() == Some(super::Focus::Universe),
       over: self.over_of(id),
       own: self.settings.vis.own(id),
+      empty: self.empty_of(id),
       taken: if print.is_some() { printed.and_then(|p| p.taken.clone()) } else { self.visuals.taken.clone().filter(|_| id == VisId::Transitions) },
       print,
     })
@@ -2344,5 +2425,22 @@ mod rhythm_tests {
       r = r.with(0.016, 1.0);
     }
     assert_eq!(r.hertz(), None, "{r:?}");
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// spec: vis.live
+  #[test]
+  fn a_fetch_passed_over_for_want_of_room_has_its_turn_in_a_slow_run() {
+    let ms = std::time::Duration::from_millis;
+    let t = |may| Turn { running: true, every: ms(20), may };
+    // at a fast run's cuts it waits for one with room, for as long again as the time between two of it
+    assert!(t(true).in_turn(ms(20)) && !t(false).in_turn(ms(20)) && !t(false).in_turn(ms(39)));
+    // at the cuts of a slow one, which all have the same fetches due, no longer
+    assert!(t(false).in_turn(ms(250)));
+    assert!(!t(true).in_turn(ms(19)), "nor sooner than it is made at all");
   }
 }

@@ -21,6 +21,7 @@ use super::{
 use crate::{
   board::{PanelId, Shown},
   compose::vis::Icons,
+  nodata::NoData,
   patterns,
   results::{paper_runs, results, First, Kind, StripRun},
   vis::{RowsTaken, ViewData, VisId, WordData},
@@ -100,13 +101,44 @@ pub struct PrintDraw {
   /// its rule's states, where its cells are of another rule than the one running
   pub states: Option<States>,
   /// it is being worked out: how far, in words
-  pub wait: Option<String>,
+  pub wait: bool,
 }
 
 /// Where a printed visual stands.
 enum Print {
-  Making(Job<Result<Made, String>>),
+  Making(Job<Result<Made, NotMade>>),
   Ready(Arc<Printed>),
+  /// not to be made here: the pattern it is of is not in the library
+  Missing(NoData),
+}
+
+impl Prints {
+  /// Whether one of them is being made: its visual says so meanwhile.
+  pub(super) fn stirs(&self) -> Option<super::rest::Stir> {
+    self.0.values().find_map(|p| match p {
+      Print::Making(j) => super::rest::Stir::job(Some(j)),
+      _ => None,
+    })
+  }
+}
+
+/// Why a printed visual was not made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum NotMade {
+  /// the paper's pattern, by its place in the library, is not there
+  Missing(String),
+  For(String),
+}
+
+impl From<String> for NotMade {
+  fn from(why: String) -> NotMade {
+    NotMade::For(why)
+  }
+}
+impl From<&str> for NotMade {
+  fn from(why: &str) -> NotMade {
+    NotMade::For(why.to_string())
+  }
 }
 
 /// The paper's visuals as the app keeps them: each made once.
@@ -188,19 +220,28 @@ impl App {
       Some(Print::Ready(p)) => {
         let other = p.rule.as_ref().zip(p.palette.clone()).filter(|(r, _)| !visuals::the_same(r, &self.doc.rule));
         let icons = |r: &Rule| self.visuals.pics.as_ref().and_then(|(_, p)| p.others.iter().find(|o| o.0 == r.name()).map(|o| o.1)).filter(|i| i.any());
-        PrintDraw { figure, of: p.of.clone(), from: p.from.clone(), states: other.map(|(r, palette)| States { icons: icons(r), palette }), wait: None }
+        PrintDraw { figure, of: p.of.clone(), from: p.from.clone(), states: other.map(|(r, palette)| States { icons: icons(r), palette }), wait: false }
       }
-      p => {
-        let far = match p {
-          Some(Print::Making(j)) => match j.progress.get() {
-            (d, t) if t > 0 => format!(": {:.0} %", 100.0 * d as f64 / t as f64),
-            _ => String::new(),
-          },
-          _ => String::new(),
-        };
-        PrintDraw { figure, of: String::new(), from: String::new(), states: None, wait: Some(format!("{figure} is being worked out from the paper's own universe{far}")) }
+      _ => {
+        PrintDraw { figure, of: String::new(), from: String::new(), states: None, wait: true }
       }
     })
+  }
+
+  /// Why a printed visual shows nothing: it is being made, and how far that is; or what it is made from is
+  /// missing.
+  pub(super) fn no_print(&self, v: VisId) -> Option<NoData> {
+    match self.visuals.prints.0.get(&v) {
+      Some(Print::Ready(_)) => None,
+      Some(Print::Missing(why)) => Some(why.clone()),
+      made => {
+        let far = match made {
+          Some(Print::Making(j)) => j.progress.get(),
+          _ => (0, 0),
+        };
+        Some(NoData::making(figure_of(v)?, (far.1 > 0).then(|| (100 * far.0 / far.1) as u32)))
+      }
+    }
   }
 
   /// The rules the printed visuals on screen are of, but the one running, each once.
@@ -273,6 +314,10 @@ impl App {
     self.settings.board.panel_mut(PanelId::Vis(v)).paper = on;
     self.message =
       Some(Message::Note(if on { format!("{} as printed: the paper's {figure}. F P brings the live one back.", v.name()) } else { format!("{} is live again.", v.name()) }));
+    // (its pattern may have come into the library since)
+    if matches!(self.visuals.prints.0.get(&v), Some(Print::Missing(_))) {
+      self.visuals.prints.0.remove(&v);
+    }
     // (what plays, plays from its beginning)
     if let (true, Some(Print::Ready(p))) = (on, self.visuals.prints.0.get_mut(&v)) {
       let mut again = Printed::clone(p);
@@ -289,11 +334,12 @@ impl App {
   /// The printed visuals on screen: those not made yet begun, those done taken.
   pub(super) fn print_visuals(&mut self) {
     let want: Vec<VisId> = self.open_visuals().into_iter().filter(|&v| self.printed(v)).collect();
+    let wake = self.visuals.wake.clone();
     for v in want {
       let now = self.now;
       let slot = self.visuals.prints.0.entry(v).or_insert_with(|| match at_once(v) {
         Some(m) => Print::Ready(Arc::new(m.printed(v, now))),
-        None => Print::Making(Job::spawn(format!("{} as printed", v.name()), move |p| make(v, p))),
+        None => Print::Making(Job::spawn(&wake, format!("{} as printed", v.name()), move |p| make(v, p))),
       });
       let Print::Making(j) = slot else { continue };
       match j.poll() {
@@ -301,7 +347,8 @@ impl App {
           *slot = Print::Ready(Arc::new(m.printed(v, now)));
           self.chrome_dirty = true;
         }
-        Some(Err(why)) => self.not_printed(v, why),
+        Some(Err(NotMade::Missing(file))) => *slot = Print::Missing(NoData::pattern_missing(&file)),
+        Some(Err(NotMade::For(why))) => self.not_printed(v, why),
         None if j.lost() => self.not_printed(v, "working it out was cut short".into()),
         None => {}
       }
@@ -347,13 +394,13 @@ fn at_once(v: VisId) -> Option<Made> {
     VisId::Universes => Made::new("the suite's universes, as they are loaded", COUNTED, 0, logs_alone("B3/S23")),
     VisId::Compilation => log("JvN29's table on its way to a network", "run", logs_alone(&results().compile.run.rule)),
     VisId::GpuCost => {
-      let e = EpochCost { why: Some(String::new()), rule: "Hutton32".into(), planes: 5, ..Default::default() };
+      let e = EpochCost { why: Some(NoData::no_epoch()), rule: "Hutton32".into(), planes: 5, ..Default::default() };
       Made::new("random soups stepped on the GPU alone", measured("gpu"), 0, e)
     }
     VisId::Cost => {
       let f = &results().forms;
       let r = Rule::named(&f.rule).expect("the rule of the forms' log");
-      let d = crate::vis::LutData { states: r.states(), lut_bytes: f.table, why: Some(String::new()), ..Default::default() };
+      let d = crate::vis::LutData { states: r.states(), lut_bytes: f.table, why: Some(NoData::none_in_view()), ..Default::default() };
       Made::new(format!("{} as a table and as a network", f.rule), measured("forms_gpu"), 0, d)
     }
     VisId::Strips => {
@@ -432,7 +479,7 @@ fn race_session() -> super::vis_race::SesData {
 
 // ---- what is made on a thread: the universes -----------------------------------------------------------
 
-fn make(v: VisId, p: &Progress) -> Result<Made, String> {
+fn make(v: VisId, p: &Progress) -> Result<Made, NotMade> {
   match v {
     VisId::Word | VisId::Paths | VisId::GateRows | VisId::TableLoads => counters_word(v),
     VisId::Network => squares_word(p),
@@ -448,17 +495,17 @@ fn make(v: VisId, p: &Progress) -> Result<Made, String> {
 }
 
 /// A pattern of the library, by its place in it, under its own rule.
-fn pattern(name: &str) -> Result<(Pattern, Rule), String> {
+fn pattern(name: &str) -> Result<(Pattern, Rule), NotMade> {
   let path = patterns::library_path(name);
   let o = patterns::open_under(&path, None, &patterns::known_folders().1, &Progress::default()).map_err(|r| match r {
-    Refusal::Unreadable { .. } => format!("the paper's {name} is not in the library"),
-    r => r.sentence(),
+    Refusal::Unreadable { .. } => NotMade::Missing(name.to_string()),
+    r => NotMade::For(r.sentence()),
   })?;
   Ok((o.pattern, o.rule))
 }
 
 /// The same as a grid with no empty row or column at its sides, and where in the pattern it begins.
-fn trimmed(p: Pattern) -> Result<(ghl::Grid, (i64, i64)), String> {
+fn trimmed(p: Pattern) -> Result<(ghl::Grid, (i64, i64)), NotMade> {
   let Pattern::Cells(g) = p else { return Err("a pattern of the paper's is no grid of cells".into()) };
   let live: Vec<(usize, usize)> = (0..g.h).flat_map(|y| (0..g.w).map(move |x| (x, y))).filter(|&(x, y)| g.cells[y * g.w + x] != 0).collect();
   let span = |f: &dyn Fn(&(usize, usize)) -> usize| live.iter().map(f).min().zip(live.iter().map(f).max());
@@ -467,25 +514,25 @@ fn trimmed(p: Pattern) -> Result<(ghl::Grid, (i64, i64)), String> {
   Ok((ghl::Grid { w, h, cells: (y0..=y1).flat_map(|y| g.cells[y * g.w + x0..=y * g.w + x1].to_vec()).collect() }, (x0 as i64, y0 as i64)))
 }
 
-fn universe(rule: &Rule, p: &Pattern, at: (i64, i64)) -> Result<Universe, String> {
+fn universe(rule: &Rule, p: &Pattern, at: (i64, i64)) -> Result<Universe, NotMade> {
   let mut u = Universe::new(rule.clone(), Config::cpu()).map_err(|e| e.to_string())?;
   u.load(p, at).map_err(|e| e.to_string())?;
   Ok(u)
 }
 
 /// The same stepped by plain cells alone, from its first generation.
-fn plain_cells(rule: &Rule, p: &Pattern) -> Result<Universe, String> {
+fn plain_cells(rule: &Rule, p: &Pattern) -> Result<Universe, NotMade> {
   let mut u = universe(rule, p, (0, 0))?;
   u.hold(Some(EngineKind::HostCells)).map_err(|e| e.to_string())?;
   Ok(u)
 }
 
-fn named(rule: &str) -> Result<Rule, String> {
-  Rule::named(rule).map_err(|e| e.to_string())
+fn named(rule: &str) -> Result<Rule, NotMade> {
+  Rule::named(rule).map_err(|e| e.to_string().into())
 }
 
 /// A run to a generation in strides, how far it is told on the way.
-fn run_to(u: &mut Universe, to: u64, p: &Progress) -> Result<(), String> {
+fn run_to(u: &mut Universe, to: u64, p: &Progress) -> Result<(), NotMade> {
   while u.generation() < to {
     if p.stopped() {
       return Err("it was stopped".into());
@@ -498,7 +545,7 @@ fn run_to(u: &mut Universe, to: u64, p: &Progress) -> Result<(), String> {
 
 /// The word of Fig. 2: of `hutton32b_8bit_counter.rle` with four empty cells round it, the first of the
 /// words of 32 cells with the most states.
-fn counters_word(v: VisId) -> Result<Made, String> {
+fn counters_word(v: VisId) -> Result<Made, NotMade> {
   const FILE: &str = "presets/hutton32b_8bit_counter.rle";
   let (p, rule) = pattern(FILE)?;
   let (g, begins) = trimmed(p)?;
@@ -540,7 +587,7 @@ fn counters_word(v: VisId) -> Result<Made, String> {
 
 /// The 32 cells of Fig. 1 (2): of `squares.rle` at generation 20,480, x 533 to 564 of row 320, those
 /// where most cells change.
-fn squares_word(p: &Progress) -> Result<Made, String> {
+fn squares_word(p: &Progress) -> Result<Made, NotMade> {
   let (pat, rule) = pattern("misc/squares.rle")?;
   // (moved so that they are a word of the universe's own)
   const MOVED: i64 = 544 - 533;
@@ -576,7 +623,7 @@ fn figures_table() -> super::vis_memo::TableData {
 /// Fig. 1 (3): `squares.rle` on the recursion, in steps of eight generations from its start as the paper took it,
 /// and the step from generation 20,480: the windows it computed at the floor, and the node of 32 cells the figure
 /// takes apart, by the IDs it had there (a node's ID is the number it was met at, which is the run's own).
-fn squares_memo(v: VisId, p: &Progress) -> Result<Made, String> {
+fn squares_memo(v: VisId, p: &Progress) -> Result<Made, NotMade> {
   use super::vis_memo::{node, work, NodeAt, StepSeen};
   let m = &results().memo;
   let (of, end) = (format!("squares.rle, the step from generation {}", group(m.generation)), m.generation + m.step);
@@ -613,7 +660,7 @@ fn squares_memo(v: VisId, p: &Progress) -> Result<Made, String> {
 }
 
 /// JvN29's network over every neighbourhood its table has: on how many of them each signal is one.
-fn every_neighbourhood(p: &Progress) -> Result<Made, String> {
+fn every_neighbourhood(p: &Progress) -> Result<Made, NotMade> {
   let rule = named("JvN29")?;
   let net = rule.network().ok_or("JvN29 has no network")?;
   let info = Arc::new(visuals::net_info(&rule, net));
@@ -658,7 +705,7 @@ fn every_neighbourhood(p: &Progress) -> Result<Made, String> {
 }
 
 /// JvN29's table, with no cell that takes a row of it.
-fn jvn29_table() -> Result<Made, String> {
+fn jvn29_table() -> Result<Made, NotMade> {
   let rule = named("JvN29")?;
   let t = rule.transitions().ok_or("JvN29 has no table")?;
   let u = Universe::new(rule.clone(), Config::cpu()).map_err(|e| e.to_string())?;
@@ -672,7 +719,7 @@ fn jvn29_table() -> Result<Made, String> {
 
 /// The tile of Fig. 4 above: of the suite's soup of Life at generation 4,096, the one tile near where it
 /// began that is still stepped.
-fn soups_tile(p: &Progress) -> Result<Made, String> {
+fn soups_tile(p: &Progress) -> Result<Made, NotMade> {
   let rule = named("B3/S23")?;
   let soup = Pattern::Cells(crate::results::harness_soup(256, 1));
   let mut u = plain_cells(&rule, &soup)?;
@@ -684,8 +731,8 @@ fn soups_tile(p: &Progress) -> Result<Made, String> {
   // (which it is, is known at the end: its history is read of each that was busy there before)
   let mut hist: HashMap<(i64, i64), SelHistory> = HashMap::new();
   let data = |u: &Universe, (x, y): (i64, i64), locate: bool| {
-    let q = Params { sel: Some((Rect::new(x, y, 64, 64), true)), bbox: Some(Rect::new(-64, -64, 384, 384)), ..Default::default() };
-    CellsRead::ask(u, &q, &mut Default::default(), locate.then_some((None, true)), view).finish(None)
+    let q = Params { sel: Some((Rect::new(x, y, 64, 64), true)), bbox: Some(Rect::new(-64, -64, 384, 384)), sel_open: locate, ..Default::default() };
+    CellsRead::ask(u, &q, &mut Default::default(), locate.then_some((None, vis_eng::Locate::Now)), view).finish()
   };
   loop {
     for t in busy(&u) {
@@ -705,7 +752,7 @@ fn soups_tile(p: &Progress) -> Result<Made, String> {
 }
 
 /// The turmite of Fig. 4 below, on the events, through its 65,536 generations.
-fn turmite(p: &Progress) -> Result<Made, String> {
+fn turmite(p: &Progress) -> Result<Made, NotMade> {
   const FILE: &str = "Turmites/Highway2074575.rle";
   let (pat, rule) = pattern(FILE)?;
   let mut u = plain_cells(&rule, &pat)?;
@@ -732,7 +779,7 @@ fn turmite(p: &Progress) -> Result<Made, String> {
 
 /// The workgroup of Fig. 1 (4): of 2 × 2 Unit Life Cells, the tile where most cells change in the
 /// seventeenth dispatch from generation 2,560.
-fn workgroup(p: &Progress) -> Result<Made, String> {
+fn workgroup(p: &Progress) -> Result<Made, NotMade> {
   const FILE: &str = "Life/Signal-Circuitry/Unit-Life-Cell-512x512.rle";
   const PITCH: usize = 512;
   const FROM: u64 = 2560 + 16 * 16;
@@ -753,7 +800,7 @@ fn workgroup(p: &Progress) -> Result<Made, String> {
 }
 
 /// The rates measured on the paper's machine, and the floor they put.
-fn floor() -> Result<Made, String> {
+fn floor() -> Result<Made, NotMade> {
   let rule = named("Hutton32")?;
   let u = Universe::new(rule.clone(), Config::cpu()).map_err(|e| e.to_string())?;
   let o = u.observer();
@@ -768,13 +815,42 @@ mod tests {
 
   #[test]
   fn a_pattern_the_library_has_not_is_named_as_the_reason() {
-    assert_eq!(pattern("presets/no such pattern.rle").err().as_deref(), Some("the paper's presets/no such pattern.rle is not in the library"));
+    assert_eq!(pattern("presets/no such pattern.rle").err(), Some(NotMade::Missing("presets/no such pattern.rle".into())));
+  }
+
+  /// A pattern the library has not: the panel stays as printed and says which file is missing, its control brings
+  /// the live visual, and as printed again it is looked for again.
+  #[test]
+  fn a_figure_whose_pattern_is_missing_says_so_in_its_panel() {
+    let mut a = App::new(AppConfig { size: egui::vec2(1280.0, 800.0), engines: Config::cpu(), ..Default::default() });
+    let id = PanelId::Vis(VisId::Word);
+    a.settings.board.panel_mut(id).shown = Shown::Open;
+    a.relayout();
+    a.settings.board.panel_mut(id).paper = true;
+    a.visuals.prints.0.insert(VisId::Word, Print::Making(Job::spawn(&Default::default(), "a figure", |_| Err(NotMade::Missing("Turmites/gone.rle".into())))));
+    let e = a.empty_of(VisId::Word).expect("nothing to show yet");
+    assert_eq!((e.why.kind(), e.why.head()), (crate::nodata::Kind::Coming, "Computing"));
+    for k in 0..400 {
+      a.tick(k as f64 * 0.01);
+      if matches!(a.visuals.prints.0.get(&VisId::Word), Some(Print::Missing(_))) {
+        break;
+      }
+      crate::work::rest(std::time::Duration::from_millis(5));
+    }
+    assert!(a.printed(VisId::Word), "as printed still");
+    let e = a.empty_of(VisId::Word).expect("nothing to show");
+    assert_eq!(e.why, NoData::pattern_missing("Turmites/gone.rle"));
+    assert_eq!(e.key.as_deref(), Some("F P"));
+    a.apply(crate::app::Command::Panel(crate::app::PanelCmd::Fill(id, e.why.fill().expect("a control"))));
+    assert!(!a.printed(VisId::Word), "the live one");
+    a.toggle_paper(VisId::Word);
+    assert!(!matches!(a.visuals.prints.0.get(&VisId::Word), Some(Print::Missing(_))), "looked for again");
   }
 
   /// What cannot be worked out says why, and the live visual is there again; so does what is cut short.
   #[test]
   fn a_figure_that_cannot_be_made_says_why_and_leaves_the_live_visual() {
-    let make: [(fn(&Progress) -> Result<Made, String>, &str); 2] = [
+    let make: [(fn(&Progress) -> Result<Made, NotMade>, &str); 2] = [
       (|_| Err("the paper's counter is not in the library".into()), "the paper's counter is not in the library"),
       (|_| panic!("a job that falls"), "working it out was cut short"),
     ];
@@ -784,9 +860,10 @@ mod tests {
       a.relayout();
       a.settings.board.panel_mut(PanelId::Vis(VisId::Word)).paper = true;
       assert!(a.printed(VisId::Word));
-      a.visuals.prints.0.insert(VisId::Word, Print::Making(Job::spawn("a figure", job)));
-      let wait = a.print_draw(VisId::Word).unwrap().wait;
-      assert!(wait.is_some_and(|w| w.starts_with("Fig. 2, above is being worked out from the paper's own universe")));
+      a.visuals.prints.0.insert(VisId::Word, Print::Making(Job::spawn(&Default::default(), "a figure", job)));
+      assert!(a.print_draw(VisId::Word).unwrap().wait);
+      let e = a.empty_of(VisId::Word).expect("nothing to show yet");
+      assert_eq!(e.why.why().map(|w| w.text()).as_deref(), Some("The paper's own universe is run again for Fig. 2, above."));
       for k in 0..400 {
         a.tick(k as f64 * 0.01);
         if !a.printed(VisId::Word) {

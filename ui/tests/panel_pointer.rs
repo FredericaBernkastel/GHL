@@ -5,7 +5,7 @@
 //! pressed where it is drawn. What a person would see is what is asserted: the cursor egui asks
 //! for, the edges the chrome lights, the size the panel then has.
 
-mod common;
+use crate::common;
 
 use common::{e2e::*, *};
 use egui::{pos2, vec2, CursorIcon, Modifiers, Pos2, Rect, Role, Vec2};
@@ -133,7 +133,7 @@ fn held(h: &mut H, id: PanelId, at: Pos2, by: Vec2) -> Rect {
   r
 }
 
-/// spec: frame.panel-resize
+/// spec: frame.panel-resize, file.drawer-drawn
 #[test]
 fn every_edge_and_corner_of_every_panel_takes_the_pointer_either_side_of_its_line_and_lights() {
   let (mut h, _rs) = harness(app());
@@ -141,12 +141,21 @@ fn every_edge_and_corner_of_every_panel_takes_the_pointer_either_side_of_its_lin
   for id in PanelId::all().filter(|id| id.has_panel()) {
     let r = alone(&mut h, id, None);
     let name = id.name();
+    // (the drawer's tab lies along its edge, outside the panel: there the pointer is the tab's)
+    let tab = h.state().app.layout.tab.map(|t| t.rect).filter(|_| id == PanelId::Drawer);
+    let on_tab = |at: Pos2| tab.is_some_and(|t| t.contains(at));
+    let mut on = 0;
     for (e, words) in Edges::ALL {
       for (p, n) in aims(r, e) {
         // across the line: from just inside the band's inner end to just inside its outer end
         for d in [-(GRAB_IN - 0.5), -1.0, 0.0, 1.0, GRAB_OUT - 0.5] {
           let at = p + n * d;
           let (cursor, lit) = hover(&mut h, at);
+          if on_tab(at) {
+            assert_eq!((cursor, lit), (CursorIcon::Default, None), "{name}: the pointer {d:+} across its {words} at {at:?} is on the tab, and sizes nothing");
+            on += 1;
+            continue;
+          }
           assert_eq!(lit, Some((id, e)), "{name}: the pointer {d:+} across its {words} at {at:?} lights that {words}");
           assert_eq!(cursor, cursor_of(e), "{name}: and the cursor says how it sizes the panel, at {at:?}");
         }
@@ -158,13 +167,14 @@ fn every_edge_and_corner_of_every_panel_takes_the_pointer_either_side_of_its_lin
         }
       }
       // taken at the band's outer end and at its inner end, it sizes the panel by that edge
-      let (p, n) = aims(r, e)[0];
+      let (p, n) = aims(r, e).into_iter().find(|&(p, n)| !on_tab(p + n)).expect("clear of the tab");
       for d in [GRAB_OUT - 0.5, -(GRAB_IN - 0.5)] {
         let got = held(&mut h, id, p + n * d, outward(e) * 24.0);
         assert_eq!(got, sized(r, e, 24.0), "{name}: taken {d:+} across its {words}, it is sized by it as far as the pointer went");
         assert_eq!(pane(&h, id), r, "{name}: Esc put it back");
       }
     }
+    assert!((on > 0) == tab.is_some(), "guard: {name}: {on} places on the tab {tab:?}");
     // a panel on the window's edge is taken inside it, clear of the window's own border
     let right = under(&h).max.x;
     let on_edge = alone(&mut h, id, Some(Rect::from_min_size(pos2(right - r.width(), r.min.y), r.size())));
@@ -291,6 +301,9 @@ fn a_click_on_the_strip_or_a_panel_leaves_the_legend_over_the_lamps_and_the_corn
   h.run_steps(3);
   let s = h.state().app.scene();
   assert!(s.console.legend_on && !s.console.legend.is_empty() && !s.closed.is_empty(), "guard: a legend, and lamps under it: {:?}, {:?}", s.console.legend.len(), s.closed);
+  let row = h.state().app.controls.iter().filter(|c| c.label.starts_with("Open the ")).fold(Rect::NOTHING, |r, c| r.union(c.rect));
+  let laid = h.state().app.layout.lamps().expect("the lamps' row");
+  assert!((row.min - laid.min).length() < 0.6 && (row.max - laid.max).length() < 0.6, "the lamps are where the layout has their row: {row:?}, {laid:?}");
   let console = h.state().app.layout.panel(PanelId::Console).unwrap().rect;
   let (lamps, corner) = (pos2(console.min.x + 20.0, console.min.y - 20.0), pos2(size.x - 3.0, STRIP + 5.0));
   let layers = |h: &H| (h.ctx.layer_id_at(lamps), h.ctx.layer_id_at(corner));

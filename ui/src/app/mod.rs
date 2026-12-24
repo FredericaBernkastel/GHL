@@ -9,6 +9,7 @@
 //! buttons) goes out as [`Request`]s.
 
 pub mod cross;
+pub mod empty;
 pub mod light;
 pub mod lively;
 pub mod locks;
@@ -19,6 +20,7 @@ pub mod pages;
 pub mod palette;
 pub mod probe;
 pub mod refusal;
+pub mod rest;
 pub mod saver;
 pub mod scene;
 pub mod show;
@@ -164,6 +166,8 @@ pub enum Command {
   Key(Press),
   /// a key let go of (a held arrow stops)
   KeyUp(Key),
+  /// the window lost the focus: what is let go of now it is not told, so every key counts as let go of
+  KeysUp,
   /// characters typed, for a text field
   Text(String),
   /// Alt held or let go
@@ -192,6 +196,8 @@ pub enum Command {
   DeviceLost(String),
   /// the display's refresh interval
   Interval(Duration),
+  /// the main window is minimized, or back
+  Minimized(bool),
   /// one of Windows' buttons of the strip, or the strip dragged
   Window(Request),
   /// a menu of the strip named by its hint letters: the palette with its rows first
@@ -288,6 +294,8 @@ pub enum PanelCmd {
   Goto(PanelId),
   /// the paper's mark in the head of a visual drawn as printed clicked: the live one again
   Paper(PanelId),
+  /// the control of a visual with nothing to show clicked: what would fill it (`vis.nodata`)
+  Fill(PanelId, crate::nodata::Fill),
   /// the button at the universe's corner in the visual that has the middle: both put back
   Back(PanelId),
   /// an undocked panel's window has this size, in points
@@ -458,11 +466,12 @@ pub struct Control {
 }
 
 /// Following what moves: the middle of the box of the live cells when following began (in
-/// half cells), and the whole cells the view has moved since.
+/// half cells), the whole cells the view has moved since, and the box it went by last.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Follow {
   pub start: Option<(i128, i128)>,
   pub moved: (i128, i128),
+  pub at: Option<ghl::Rect>,
 }
 
 /// The drawer's list: the folders, which are open, the field that narrows it, the chosen row.
@@ -572,6 +581,10 @@ pub struct App {
   bbox_job: Option<Job<Result<Watch, ghl::live::Stopped>>>,
   /// the generation and the population the box was read at
   bbox_of: Option<(u64, u128)>,
+  /// how often it is asked for
+  bbox_pace: run::BoxPace,
+  /// what the chrome says of a view with no live cell in it, where it is one
+  nothing_said: Option<empty::Nothing>,
   /// the state under the cursor, as last read, and of which cell; when it was last asked for
   pub under_cursor: Option<((i64, i64), u8)>,
   under_asked: f64,
@@ -580,6 +593,8 @@ pub struct App {
   pub selected: Option<ghl::Rect>,
   hooks: Hooks,
   frame_interval: Duration,
+  /// the main window is minimized: nobody sees its frames
+  minimized: bool,
   /// the draws the renderer takes to send one frame (`set_frame_parts`)
   frame_parts: u32,
   engines: Config,
@@ -606,8 +621,13 @@ pub struct App {
   /// in the clean view, the name of the last key's action and when it was pressed
   pub key_shown: Option<(String, f64)>,
   pub flash: light::FlashGuard,
-  /// the renderer's last measure of a frame
+  /// the renderer's last measure of a frame, and since when it has seen no live cell in the window, where it sees none
   pub stats: light::LightStats,
+  pub empty_since: Option<f64>,
+  /// the view the session was given last
+  sent: Option<ghl::live::View>,
+  /// since when the session has had generations to step that were asked for, by whatever asked for them
+  pub steps_since: Option<f64>,
   /// the gain of a zoomed-out view, a power of two
   pub gain: u32,
   pub saver: Option<saver::Saver>,
@@ -621,14 +641,16 @@ pub struct App {
   pub first_rate: Option<f64>,
   /// the last rate had while running
   last_rate: f64,
-  /// what held the state at each of the last seconds since the pattern was opened, the oldest
-  /// first (the dial's inner ring), and when it was last noted
+  /// what held the state at each of the last seconds the universe played since the pattern was opened, the oldest
+  /// first (the dial's inner ring), and how long it had played when it was last noted
   pub holders: std::collections::VecDeque<EngineKind>,
   holders_at: f64,
   /// what of the dial stands, as the chrome last drew it: drawn again when it changes
   dial_seen: Option<scene::DialScene>,
   /// the rule's colours, and the universe they are of ([`App::palette`])
   colours: Option<(u64, Arc<Vec<[u8; 4]>>)>,
+  /// the seconds the universe has played: what turns while it plays, and stands while it stands (the reticle's rings)
+  pub played: f64,
   /// the degrees the dial's ring has turned, at its speed of the rate had (`scene::dial_turn_speed`)
   pub dial_turned: f64,
   /// where the session's GPU stood when the engines were last read: read again when it moves
@@ -653,6 +675,16 @@ pub struct App {
   /// drawn last
   pub marks: marks::Marks,
   marks_drawn: marks::MarksDrawn,
+  /// since when nothing goes on: no run, no work of the engines', no timing (`None` while something does); and how it
+  /// stood at the tick before
+  stands: Option<f64>,
+  stands_as: Option<rest::Standing>,
+  /// the chrome egui built last, or builds: what is on screen of it ([`App::build`])
+  built: Option<Arc<scene::Scene>>,
+  /// the guard against flashing held the light of what changed at the tick before: the readout says so
+  guarded: bool,
+  /// of what kind the readout's words of the GPU were when the state line was built last
+  gpu_said: Option<std::mem::Discriminant<ghl::live::GpuState>>,
   /// what is kept of the window's view while the universe is in a visual's corner (`vis.middle`)
   cornered: Option<middle::Cornered>,
   /// the Rules window: the library's rules, and the one chosen as far as it is read
@@ -845,10 +877,11 @@ impl App {
   pub fn new(mut cfg: AppConfig) -> App {
     let keymap = Keymap::default();
     let mut settings = cfg.settings;
-    // a board not yet laid out for a window (a first start, or one kept from an older board as
-    // shipped) is laid out as shipped for this one; the rest of the settings are kept
+    // a board not yet laid out for a window (a first start, or one kept from before there was a board as
+    // shipped) is laid out as shipped for this one, and one from an older board as shipped gains what
+    // this one has; the rest of the settings are kept
     if settings.board_as_shipped < crate::board::SHIPPED {
-      settings.board = crate::board::Board::shipped_in(cfg.size);
+      settings.board.bring_up(settings.board_as_shipped, cfg.size);
       settings.board_as_shipped = crate::board::SHIPPED;
     }
     // a board kept by an earlier release gains this one's panels
@@ -933,11 +966,14 @@ impl App {
       heading: None,
       bbox_job: None,
       bbox_of: None,
+      bbox_pace: run::BoxPace::NEW,
+      nothing_said: None,
       under_cursor: None,
       under_asked: f64::NEG_INFINITY,
       selected: None,
       hooks: cfg.hooks,
       frame_interval: cfg.frame_interval,
+      minimized: false,
       frame_parts: 1,
       engines: cfg.engines,
       raised_cap,
@@ -953,6 +989,9 @@ impl App {
       key_shown: None,
       flash: light::FlashGuard::default(),
       stats: light::LightStats::default(),
+      empty_since: None,
+      sent: None,
+      steps_since: None,
       gain: 0,
       saver: None,
       epoch: 0,
@@ -960,9 +999,10 @@ impl App {
       first_rate: None,
       last_rate: 0.0,
       holders: std::collections::VecDeque::new(),
-      holders_at: cfg.now,
+      holders_at: 0.0,
       dial_seen: None,
       colours: None,
+      played: 0.0,
       dial_turned: 0.0,
       engines_gpu: None,
       changed_at: (0, cfg.now),
@@ -973,6 +1013,11 @@ impl App {
       visuals: visuals::Visuals::default(),
       marks: marks::Marks::default(),
       marks_drawn: Default::default(),
+      stands: None,
+      stands_as: None,
+      built: None,
+      guarded: false,
+      gpu_said: None,
       cornered: None,
       rules: Default::default(),
       copy: None,
@@ -1029,7 +1074,7 @@ impl App {
       u,
       SessionConfig {
         speed: self.asked.speed(),
-        frame_interval: self.frame_interval * self.frame_parts,
+        frame_interval: self.cut_every(),
         raised_cap: self.raised_cap,
         blocks_on_device: self.blocks_on_device,
         ..Default::default()
@@ -1040,6 +1085,7 @@ impl App {
     // what was still asked of the old one is no answer about the new: its cells' box, the readings
     // under the cursor, or that it had stopped
     (self.bbox_job, self.bbox_of, self.under_cursor) = (None, None, None);
+    self.bbox_pace = run::BoxPace::NEW;
     (self.probe.job, self.probe.asked, self.probe.tile, self.probe.node, self.probe.node_held_by) = (None, None, None, None, None);
     (self.probe.engines_job, self.probe.quadtree_cost) = (None, None);
     // the visuals held still were of the old universe
@@ -1052,6 +1098,9 @@ impl App {
     // the word and the tile followed were of the old pattern: others are picked in the new one
     *self.visuals.lively.lock().expect("lock poisoned") = Default::default();
     *self.visuals.tile_follow.lock().expect("lock poisoned") = Default::default();
+    self.visuals.cells = Default::default();
+    // (what the renderer measured was the old one's)
+    (self.stats, self.empty_since) = (Default::default(), None);
     // the memo and its steps were the old universe's
     self.marks.picks.node = None;
     self.visuals.forget_memo();
@@ -1071,7 +1120,7 @@ impl App {
     // (the engines of another universe: read again; every engine races in it)
     self.probe.engines = None;
     self.engines_gpu = None;
-    self.holders_at = self.now;
+    (self.played, self.holders_at) = (0.0, 0.0);
     self.gain = 0;
     self.session_started();
     self.chrome_dirty = true;
@@ -1099,7 +1148,12 @@ impl App {
 
   /// The view as the session takes it, sent.
   pub fn send_view(&mut self) {
-    self.session.set_view(self.placed().view);
+    let v = self.placed().view;
+    if self.sent.replace(v) != Some(v) {
+      // (what the renderer saw in the window was of the view before)
+      self.empty_since = None;
+    }
+    self.session.set_view(v);
   }
 
   /// Whether an action of the key table is done by this release, and if not what it comes with.
@@ -1150,6 +1204,13 @@ impl App {
           self.held.remove(&d);
         }
       }
+      // (the window lost the keyboard, and with it the hand: a panel in it stays where it is)
+      Command::KeysUp => {
+        self.held.clear();
+        if self.drag.is_some() {
+          self.panel_cmd(PanelCmd::End);
+        }
+      }
       Command::Text(t) => self.text(&t),
       Command::Alt(on) => {
         if self.alt != on {
@@ -1194,7 +1255,13 @@ impl App {
       Command::DeviceLost(why) => self.device_lost(&why),
       Command::Interval(i) => {
         self.frame_interval = i;
-        self.session.set_frame_interval(i * self.frame_parts);
+        self.session.set_frame_interval(self.cut_every());
+      }
+      Command::Minimized(m) => {
+        if self.minimized != m {
+          self.minimized = m;
+          self.session.set_frame_interval(self.cut_every());
+        }
       }
       Command::Menu(name) => {
         let first: Vec<String> = self.keymap.rows.iter().filter(|r| r.menu() == name).map(|r| r.action.clone()).collect();
@@ -1567,24 +1634,45 @@ impl App {
     if let Some(why) = &st.stopped {
       self.session_stopped(why);
     }
+    self.steps_since = (st.pending_steps > 0).then(|| self.steps_since.unwrap_or(now));
     self.near_the_end(&st);
     self.at_the_edge(&st);
-    // the rates for the engines' chart, four times a second
-    if now - self.probe.rates_at >= 0.25 {
+    let times = self.visuals.again.as_ref().is_some_and(|a| !a.over()) || self.visuals.lengths.as_ref().is_some_and(|l| !l.over());
+    self.note_standing(&st, times);
+    // the rates for the engines' chart, four times a second, but not of a universe that stands: its line ends at none, and
+    // goes on from there
+    if now - self.probe.rates_at >= 0.25 && !self.stood() {
       self.probe.rates_at = now;
       let shown = self.probe.log.shown_rate(now);
       self.probe.rates.push_back((st.rate, shown));
       if self.probe.rates.len() > probe::RATES_KEPT {
         self.probe.rates.pop_front();
       }
+      // (their line is the chrome's, at the steps that have it)
+      if self.on_view(PanelId::Engines).is_some_and(|b| b.step > 0) {
+        self.chrome_dirty = true;
+      }
     }
     self.note_background(&st, now);
+    // the guard against flashing lets go by itself, two seconds after the last flash
+    let guarded = self.settings.light.flash_guard && self.flash.engaged(now);
+    if guarded != self.guarded {
+      self.guarded = guarded;
+      self.chrome_dirty = true;
+    }
+    let said = self.gpu_said(&st);
+    if said != self.gpu_said {
+      self.gpu_said = said;
+      self.chrome_dirty = true;
+    }
     // Selection's leads follow the view and the rectangle, with no input to build the chrome anew
     let leads = (self.sel_lead(), self.word_lead());
     if leads != self.leads_shown {
       self.leads_shown = leads;
       self.chrome_dirty = true;
     }
+    self.note_empties();
+    self.note_nothing();
     if st.holder != self.holder.0 {
       self.holder = (st.holder, now);
     }
@@ -1592,8 +1680,11 @@ impl App {
     if st.running && st.rate > 0.0 {
       self.last_rate = st.rate;
     }
-    if now - self.holders_at >= 1.0 {
-      self.holders_at = now;
+    if rest::Stir::runs(&st).is_some() {
+      self.played += dt;
+    }
+    if self.played - self.holders_at >= 1.0 {
+      self.holders_at = self.played;
       self.holders.push_back(st.holder);
       if self.holders.len() > scene::HELD_KEPT {
         self.holders.pop_front();
@@ -1608,7 +1699,7 @@ impl App {
     if (dial || engines) && self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
       self.engines_gpu = Some(st.gpu.clone());
       let s = self.session.clone();
-      self.probe.engines_job = Some(crate::work::Job::spawn("the engines a run can be held on", move |_| s.engines()));
+      self.probe.engines_job = Some(crate::work::Job::spawn(&self.visuals.wake, "the engines a run can be held on", move |_| s.engines()));
     }
     if dial {
       // what of it stands is the chrome's (its engine's name, the room of its figures, the
@@ -1701,7 +1792,18 @@ impl App {
     let n = n.clamp(1, 64);
     if n != self.frame_parts {
       self.frame_parts = n;
-      self.session.set_frame_interval(self.frame_interval * n);
+      self.session.set_frame_interval(self.cut_every());
+    }
+  }
+
+  /// The least time between two frames of the session: the display's own, as many times as a frame has parts to be sent in; with the main
+  /// window minimized no less than a sixtieth of a second, for the panels that have windows of their own.
+  fn cut_every(&self) -> Duration {
+    let own = self.frame_interval * self.frame_parts;
+    if self.minimized {
+      own.max(Duration::from_micros(16_667))
+    } else {
+      own
     }
   }
 
@@ -1709,17 +1811,6 @@ impl App {
   pub fn frame(&self) -> (Arc<Frame>, Status) {
     let f = self.session.frame();
     (f, self.session.status())
-  }
-
-  /// Whether the window has anything new to draw: a frame not shown yet, the chrome changed,
-  /// something moving. A playing universe whose generation stands still is not drawn again: the
-  /// same picture 500 times a second took two thirds of a core beside the engines
-  /// (research/logs/2026-12-12/gap); its readouts are drawn when their text changes.
-  pub fn wants_frame(&self, shown_seq: u64) -> bool {
-    // what changed still glows, its sparks still drift
-    let l = self.levels();
-    let glowing = (l.afterglow || l.sparks) && self.now - self.changed_at.1 < (l.fall as f64).max(if l.sparks { 0.5 } else { 0.0 }) + 0.05;
-    self.session.frame().seq != shown_seq || self.chrome_dirty || self.drag.is_some() || !self.held.is_empty() || self.opening.is_some() || self.rules_waiting() || self.rates_waiting() || glowing || self.saver.is_some() || self.visuals_playing() || self.epoch_playing() || self.pointer_cell() != self.pointed || self.marks_moved()
   }
 
   /// Where `own.shot` saves: the pictures folder, the file named by pattern and generation.

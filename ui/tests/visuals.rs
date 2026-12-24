@@ -3,7 +3,7 @@
 //! at every step of detail at the scene of its drawing (`ui/mock/vis`: squares.rle at generation
 //! 20,480, the word at x 544, y 300).
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -1088,7 +1088,7 @@ fn the_visuals_and_the_readings_follow_the_pointer_over_the_cells_until_a_cursor
     until(&mut h, "over live cells", &|a| on(c)(a) && read(c)(a));
     let a = &h.state().app;
     assert_eq!(a.under_cursor, Some((c, state(a, Rect::new(c.0, c.1, 1, 1))[0])), "its state is the engine's");
-    assert!(a.cursor.is_none() && a.dynamic(&a.session.frame(), &a.session.status()).cursor.is_none(), "no cell cursor is placed by it");
+    assert!(a.cursor.is_none() && a.dynamic(&a.session.frame(), &a.session.status()).marks.cursor.is_none(), "no cell cursor is placed by it");
   }
   // over empty cells: they are read, and the visuals stay on what the pointer was on
   let at = at_cell(&h.state().app, empty);

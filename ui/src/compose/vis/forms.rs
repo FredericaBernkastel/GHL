@@ -623,7 +623,7 @@ const LINES: (&str, &str) = (
 
 /// The word's 32 loads: each lane's states (its own, then its neighbours', north first and
 /// clockwise, as `WordData::nbhd`), its entry, and the state it gives.
-fn loads(d: &WordData) -> Vec<(usize, Vec<u8>, u64, u8)> {
+pub fn loads(d: &WordData) -> Vec<(usize, Vec<u8>, u64, u8)> {
   let Some(w) = &d.lanes else { return Vec::new() };
   let Some(e) = &w.entries else { return Vec::new() };
   let at = |i: usize, p: ghl::Pos| {
@@ -881,8 +881,7 @@ pub fn table(pen: &mut Pen, b: Rect, step: usize, got: &Got, also: Option<&Got>)
   let since = pen.now - got.at;
   let l = loads(d);
   if l.is_empty() {
-    let before = got.before.as_ref().and_then(|b| b.downcast_ref::<WordData>());
-    return super::rule::word_with_reason(pen, b, d, before, since, "a table of this rule would be too large to address: there are no loads to show");
+    return;
   }
   let size = lut.map_or_else(|| table_bytes(d), |l| l.lut_bytes);
   let we = distinct(l.iter().map(|v| v.2));

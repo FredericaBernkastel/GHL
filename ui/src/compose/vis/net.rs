@@ -296,6 +296,8 @@ pub struct Mesh {
   pub verts: Vec<MVert>,
   pub idx: Vec<u32>,
   pub items: usize,
+  /// the stretches of `idx` that are hairlines, one a stroke, in order
+  pub hairs: Vec<std::ops::Range<u32>>,
 }
 
 /// A gate's shape at `(x, y)` scaled by `b` (`GATE` of rule.js): AND a disc of 2.5, NOT one of 1.5,
@@ -327,8 +329,9 @@ pub fn item_gate(s: usize) -> u32 {
 }
 
 /// The network of `geo` tessellated with its top left at `at` points, `ppp` pixels a point, its
-/// wires `sw` points thick at the full stroke; `extra`: more shapes, each an item of its own.
-pub fn mesh(geo: &Geo, net: &NetInfo, at: (f32, f32), ppp: f32, sw: f32, extra: &[egui::epaint::Shape]) -> Mesh {
+/// wires `sw` points thick at the full stroke; `extra`: more shapes, each an item of its own, of which `hairs` are
+/// hairlines ([`super::pen::Brush::hairlines`]).
+pub fn mesh(geo: &Geo, net: &NetInfo, at: (f32, f32), ppp: f32, sw: f32, extra: &[egui::epaint::Shape], hairs: &[usize]) -> Mesh {
   use egui::epaint::{pos2, Color32, CubicBezierShape, Shape, Stroke, TessellationOptions, Tessellator};
   let mut tess = Tessellator::new(ppp, TessellationOptions::default(), [1, 1], Vec::new());
   let ns = net.names.len();
@@ -355,7 +358,11 @@ pub fn mesh(geo: &Geo, net: &NetInfo, at: (f32, f32), ppp: f32, sw: f32, extra: 
     add(gate_shape(op, x + at.0, y + at.1, u), item_gate(s), &mut out);
   }
   for (k, sh) in extra.iter().enumerate() {
+    let from = out.idx.len() as u32;
     add(sh.clone(), (4 * ns + k) as u32, &mut out);
+    if hairs.binary_search(&k).is_ok() {
+      out.hairs.push(from..out.idx.len() as u32);
+    }
   }
   out
 }

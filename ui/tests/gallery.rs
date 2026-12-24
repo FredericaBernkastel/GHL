@@ -3,13 +3,13 @@
 //! visual's marks fall in its body. Nothing here asserts: it is run on demand.
 //!
 //!     GALLERY_OUT=dir [GALLERY_CASES=life,codd] [GALLERY_PANELS=Word,Frames] [GALLERY_SIZES=steps|all] [GALLERY_HISTORY=80] [GALLERY_PLAY=4]
-//!     cargo test --release --offline --test gallery -- --ignored --nocapture
+//!     cargo test --offline --test alone -- gallery:: --ignored --nocapture
 //!
 //! A picture a panel and size, `CASE_PANEL_WxH.png`, cropped to the panel; and `audit.tsv`: for a
 //! visual, its body, the box of its marks, how much of the body's width and height they span, and
 //! how many lie outside the panel.
 
-mod common;
+use crate::common;
 
 use std::{path::PathBuf, time::Duration};
 

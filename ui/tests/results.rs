@@ -1,8 +1,6 @@
 //! The paper's logs as the program ships them (`data/results.json`), held to the logs themselves, read
 //! here by other code than the script that wrote the bundle (ui/spec.html, `data-bundle`).
 
-mod common;
-
 use std::collections::BTreeMap;
 
 use ghl_ui::{
@@ -269,7 +267,7 @@ fn pictured(k: usize) -> (Pictured, Vec<u8>) {
 }
 
 /// Writes `data/universes.png` and `data/universes.json`, to be run where the suite or the way its
-/// pictures are made changes: `cargo test --offline --test results -- --ignored the_universes_are_drawn_again`.
+/// pictures are made changes: `cargo test --offline --test all -- --ignored the_universes_are_drawn_again`.
 #[test]
 #[ignore = "writes the pictures shipped with the program"]
 fn the_universes_are_drawn_again() {
@@ -390,7 +388,7 @@ fn encoded(w: u32, rgba: &[u8]) -> Vec<u8> {
   out
 }
 
-/// Makes the runs shipped with the program: `cargo test --offline --test results -- --ignored
+/// Makes the runs shipped with the program: `cargo test --offline --test all -- --ignored
 /// the_papers_runs_are_made_again`.
 #[test]
 #[ignore = "writes the runs shipped with the program; needs the GPU"]

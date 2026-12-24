@@ -3,15 +3,14 @@
 //! drawing (`ui/mock/vis`: squares.rle about generation 20,480), and as the main window's drawing
 //! has it where the board ships it.
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::time::Duration;
 
 use common::*;
 use ghl::{EngineKind, Rect};
 use ghl_ui::{
+  nodata::{NoData, Part},
   app::{
     vis_eng::{CellsData, EventsData, RunLog},
     vis_epoch::{cone_words, epoch_words, so_far, EpochRecord, EPOCH_LAYER, RECT, START, TILE_ALL, TILE_BITS},
@@ -181,7 +180,7 @@ fn strips_say_why_where_plain_cells_hold_nothing() {
   open(&mut a, VisId::Strips);
   let d = cells_data(&mut a);
   assert!(d.tiles.is_empty(), "no tile held");
-  assert_eq!(d.why.as_deref(), Some("plain cells do not hold the state: the recursion does"));
+  assert_eq!((d.why, d.why_strips), (Some(NoData::held_by(EngineKind::Host, Part::Tiles)), Some(NoData::held_by(EngineKind::Host, Part::Strips))));
   // an empty universe
   // (cleared on the session's side: the app asks the box again, as it does after an edit of its own)
   a.session.clear();
@@ -189,7 +188,7 @@ fn strips_say_why_where_plain_cells_hold_nothing() {
   a.bbox = None;
   wait(&mut a, Duration::from_secs(10), |a, _| a.bbox.is_some_and(|(b, _)| b.is_none())).expect("an empty universe's box");
   let d = cells_data(&mut a);
-  assert_eq!(d.why.as_deref(), Some("nothing lives in the universe"));
+  assert_eq!(d.why, Some(NoData::nothing_alive()));
 }
 
 /// spec: viseng.strips
@@ -200,8 +199,7 @@ fn strips_keep_the_run_plain_cells_had_and_say_who_holds_the_state_since() {
   a.apply(Command::value("run.step-n", "8"));
   wait(&mut a, Duration::from_secs(20), |a, f| a.long.is_none() && f.generation == 2056).expect("on the recursion");
   let d = cells_data(&mut a);
-  let why = "plain cells do not hold the state: the recursion does";
-  assert_eq!((d.tiles.len(), d.why.as_deref()), (0, Some(why)));
+  assert_eq!((d.tiles.len(), d.why), (0, Some(NoData::held_by(EngineKind::Host, Part::Tiles))));
   assert!(!a.visuals.run.plain().is_empty(), "guard: a run they had");
   let (mut h, _rs) = common::e2e::harness(a);
   h.run_steps(2);
@@ -214,7 +212,7 @@ fn strips_keep_the_run_plain_cells_had_and_say_who_holds_the_state_since() {
       // (a sentence goes on over its lines)
       pen.words.take().unwrap().into_iter().map(|w| w.0).collect::<Vec<_>>().join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
     });
-    assert!(words.contains("plain cells do not hold the state") && !words.contains("of 0"), "step {step}: {words}");
+    assert!(words.contains("The recursion holds the state") && !words.contains("of 0"), "step {step}: {words}");
   }
   assert_eq!(faults::at_every_size(&mut h, VisId::Strips, "a run plain cells had"), Vec::<String>::new());
 }
@@ -238,17 +236,123 @@ fn a_rule_the_events_step_has_no_tiles_and_each_visual_of_them_says_so() {
   wait(&mut a, Duration::from_secs(10), |a, _| a.visuals.got.get(&Fetch::Cells).and_then(|g| g.data.downcast_ref::<CellsData>()).is_some_and(|d| d.sel.is_some())).expect("the cursor's tile");
   let d = cells_data(&mut a);
   assert_eq!((d.holder, d.tiles.len(), d.by_events), (Some(ghl::EngineKind::HostCells), 0, true), "guard");
-  assert_eq!(d.why.as_deref(), Some("the rule has no gate network, and the events step its plain cells"));
+  let rule = a.doc.rule.clone();
+  assert_eq!(d.why, Some(NoData::stepped_by_events(&rule, Part::Tiles)));
+  for (v, part) in [(VisId::Strips, Part::Strips), (VisId::Tiles, Part::Tiles)] {
+    assert_eq!(a.empty_of(v).map(|e| e.why), Some(NoData::stepped_by_events(&rule, part)), "{}", v.name());
+  }
   let (mut h, _rs) = common::e2e::harness(a);
   h.run_steps(2);
   // (a sentence goes on over its lines)
   let mut words = |v: VisId| common::vis::written(&mut h, v, |pen, d| ghl_ui::compose::vis::draw_body(pen, d)).replace(" | ", " ");
-  for (v, end) in [(VisId::Strips, "no strip is stepped"), (VisId::Tiles, "no tile to draw")] {
-    let w = words(v);
-    assert!(w.contains("the events step its plain cells") && w.contains(end), "{}: {w}", v.name());
-  }
   let w = words(VisId::Selection);
-  assert!(!w.contains("do not hold the state"), "{w}");
+  assert!(w.to_lowercase().contains("no strips"), "{w}");
+}
+
+/// Selection's own data, as they came last.
+fn sel_now(a: &App) -> Option<&CellsData> {
+  a.visuals.got.get(&Fetch::Cells)?.data.downcast_ref::<CellsData>()
+}
+
+/// spec: vis.live
+/// spec: viseng.selection
+#[test]
+fn in_a_slow_run_the_plain_cells_data_are_of_the_generation_shown() {
+  let mut a = app_with(hutton32("misc/squares.rle"));
+  hold(&mut a, EngineKind::HostCells);
+  a.cursor = Some((545, 300));
+  open(&mut a, VisId::Selection);
+  // from 64 generations a second, six rungs down: one
+  (0..6).for_each(|_| ch(&mut a, '['));
+  press(&mut a, ghl_ui::keys::Key::Space);
+  // made beside the run, they come some milliseconds after their generation's frame, and not with the next one's, a second on
+  let mut seen: Vec<u64> = Vec::new();
+  let came = wait(&mut a, Duration::from_secs(30), |a, f| {
+    if f.generation > 0 && seen.last() != Some(&f.generation) && sel_now(a).is_some_and(|d| d.generation == f.generation) {
+      seen.push(f.generation);
+    }
+    seen.len() == 3
+  });
+  assert!(came.is_some(), "the data came with their own generation at {seen:?} alone");
+}
+
+/// spec: vis.live
+/// spec: viseng.selection
+#[test]
+fn a_step_that_lasts_is_read_as_a_run_and_its_end_as_a_universe_that_stands() {
+  let mut a = app_with(hutton32("misc/squares.rle"));
+  hold(&mut a, EngineKind::HostCells);
+  a.cursor = Some((545, 300));
+  open(&mut a, VisId::Selection);
+  let as_a_run = |a: &App| a.visuals.params.lock().unwrap().running;
+  // (some seconds of plain cells' work)
+  a.apply(Command::value("run.step-n", "1000000"));
+  assert!(!as_a_run(&a));
+  wait(&mut a, Duration::from_secs(20), |a, _| as_a_run(a)).expect("its cuts are read as a run's");
+  assert!(!a.session.status().running, "which it is not");
+  a.apply(Command::act("run.play"));
+  wait(&mut a, Duration::from_secs(20), |a, _| a.long.is_none() && !as_a_run(a)).expect("stopped where it is");
+  let g = a.session.status().generation;
+  assert!((1..1_000_000).contains(&g), "guard: stopped on the way, at {g}");
+  assert_eq!(cells_data(&mut a).generation, g);
+}
+
+/// Whoever asked for the step: a tick of many generations is one that lasts.
+/// spec: run.tick
+/// spec: vis.live
+#[test]
+fn a_tick_that_lasts_is_read_as_a_run() {
+  let mut a = app_with(hutton32("misc/squares.rle"));
+  hold(&mut a, EngineKind::HostCells);
+  open(&mut a, VisId::Selection);
+  a.doc.tick = Some(1_000_000);
+  a.apply(Command::act("run.tick"));
+  wait(&mut a, Duration::from_secs(20), |a, _| a.visuals.params.lock().unwrap().running).expect("its cuts are read as a run's");
+  a.apply(Command::act("run.play"));
+  wait(&mut a, Duration::from_secs(20), |a, _| !a.session.status().running && a.session.status().pending_steps == 0 || a.session.status().running).expect("on, or stopped");
+}
+
+/// A step that lasts while the view follows what it steps: what a visual reads of it comes all the while, though its place is another at
+/// every frame.
+/// spec: vis.live
+/// spec: view.follow
+#[test]
+fn a_visual_keeps_up_with_a_step_that_lasts_while_the_view_follows() {
+  let mut a = app_with(common::scratch("glider-stepped.rle", common::GLIDER.as_bytes()));
+  hold(&mut a, EngineKind::HostCells);
+  open(&mut a, VisId::Network);
+  a.apply(Command::act("view.follow"));
+  a.apply(Command::value("run.step-n", "100000000"));
+  wait(&mut a, Duration::from_secs(20), |a, _| a.visuals.params.lock().unwrap().running).expect("it lasts");
+  let (mut last, mut seen) = (0, 0);
+  let came = wait(&mut a, Duration::from_secs(20), |a, _| {
+    let g = a.visuals.got.get(&Fetch::Word).map_or(0, |g| g.generation);
+    seen += (g != last) as usize;
+    last = g;
+    seen >= 40
+  });
+  assert!(came.is_some(), "its data came {seen} times in twenty seconds");
+  assert!(a.session.status().pending_steps > 0, "guard: the step goes on");
+}
+
+/// spec: viseng.selection
+#[test]
+fn where_the_selection_lies_is_read_only_at_a_size_that_draws_it() {
+  let mut a = squares(egui::vec2(2560.0, 1440.0), 2);
+  open(&mut a, VisId::Selection);
+  // as the main window's drawing has it, its cells alone
+  place(&mut a, VisId::Selection, 620.0, 120.0, egui::vec2(320.0, 260.0));
+  let step = |a: &App| a.layout.panel(PanelId::Vis(VisId::Selection)).unwrap().vis_step();
+  assert_eq!(step(&a), ghl_ui::vis::DRAWN, "guard");
+  let until = |a: &mut App, what: &str, ok: fn(&CellsData) -> bool| {
+    wait(a, Duration::from_secs(20), |a, _| sel_now(a).is_some_and(|d| d.sel.is_some() && ok(d))).unwrap_or_else(|| panic!("{what}"));
+  };
+  until(&mut a, "its cells, and no universe read about them", |d| d.for_selection && d.locator.is_none() && !d.locator_far);
+  place(&mut a, VisId::Selection, 620.0, 120.0, VisId::Selection.info().steps[1]);
+  assert_eq!(step(&a), 1, "guard");
+  until(&mut a, "larger, it says where they lie", |d| d.locator.is_some());
+  a.settings.vis.set(VisId::Selection, &ghl_ui::vis_set::SEL_WHERE, 0);
+  until(&mut a, "and switched off, nothing is read for it", |d| d.locator.is_none());
 }
 
 /// spec: viseng.strips
@@ -344,7 +448,8 @@ fn fits_maximized(v: VisId, data: fn(&mut App)) {
   use common::e2e::*;
   use ghl_ui::compose::vis::{Light, Part, Pen};
   for size in [egui::vec2(1920.0, 1080.0), egui::vec2(2560.0, 1440.0)] {
-    let mut a = squares(size, 64);
+    // (the events keep a list of a rule without a network alone)
+    let mut a = if v == VisId::Events { turmite(size, 256, 0) } else { squares(size, 64) };
     open(&mut a, v);
     a.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(v), "max")));
     a.view.x = ghl_ui::app::view::Pos { c: -4000, f: 0.0 };
@@ -499,13 +604,24 @@ fn maximized_tiles_fit_their_middle_between_their_sides() {
   fits_maximized(VisId::Tiles, |a| drop(cells_data(a)));
 }
 
-/// Plain cells' data once Selection shows the tile under the cursor, its locator read.
+/// Whether Selection has a size that draws where its rectangle lies, and its locator is read.
+fn maps(a: &App) -> bool {
+  a.layout.panel(PanelId::Vis(VisId::Selection)).is_some_and(|p| p.vis_step() != ghl_ui::vis::DRAWN)
+}
+
+/// Selection at its second step, which draws that, out of the way of the cells the tests point at.
+fn with_its_map(a: &mut App) {
+  place(a, VisId::Selection, 1900.0, 900.0, VisId::Selection.info().steps[1]);
+  assert!(maps(a), "guard");
+}
+
+/// Plain cells' data once Selection shows the tile under the cursor, its locator read where it has one.
 fn sel_data(a: &mut App) -> CellsData {
   wait(a, Duration::from_secs(10), |a, _| a.under_cursor.is_some()).expect("the cell under the cursor");
   let t = a.cursor.map(|(x, y)| (x.div_euclid(64) * 64, y.div_euclid(64) * 64)).expect("a cursor");
   for _ in 0..400 {
     let d = cells_data(a);
-    if d.sel.as_ref().is_some_and(|s| (s.rect.x, s.rect.y) == t) && d.locator.is_some() {
+    if d.sel.as_ref().is_some_and(|s| (s.rect.x, s.rect.y) == t) && (d.locator.is_some() || !maps(a)) {
       return d;
     }
     a.tick(a.now + 0.05);
@@ -529,6 +645,7 @@ fn selection_shows_the_cursors_tile_its_strips_and_its_next_generation_as_the_en
   use ghl_ui::app::vis_eng::{pool, sel_stats};
   let mut a = squares(egui::vec2(2560.0, 1440.0), 8);
   open(&mut a, VisId::Selection);
+  with_its_map(&mut a);
   let d = sel_data(&mut a);
   assert_eq!(d.generation, 20480);
   let s = d.sel.clone().expect("the cursor's tile");
@@ -627,6 +744,7 @@ fn selection_follows_the_busiest_tile_without_a_cursor_and_says_why_where_it_sho
   let st = ghl_ui::app::vis_eng::sel_stats(&d);
   assert_eq!((st.held, st.strips, st.stepped), (0, 0, 0), "no strips where plain cells hold none");
   // an empty universe: the cursor's tile, empty, in a locator about it
+  with_its_map(&mut a);
   a.session.clear();
   a.session.settle();
   a.bbox = None;
@@ -634,7 +752,7 @@ fn selection_follows_the_busiest_tile_without_a_cursor_and_says_why_where_it_sho
   let d = sel_data(&mut a);
   let s = d.sel.clone().unwrap();
   assert!(s.cells.iter().all(|&c| c == 0), "an empty tile");
-  assert_eq!(d.why.as_deref(), Some("nothing lives in the universe"));
+  assert_eq!(d.why, Some(NoData::nothing_alive()));
   assert!(d.locator.as_ref().is_some_and(|l| l.frame.contains(s.rect.x, s.rect.y)), "the locator about the tile alone");
 }
 
@@ -651,7 +769,7 @@ fn selected_data(a: &mut App) -> CellsData {
   let r = a.selected.expect("a rectangle selected");
   for _ in 0..400 {
     let d = cells_data(a);
-    if d.sel.as_ref().is_some_and(|s| s.rect == r) && (d.locator.is_some() || d.locator_far) {
+    if d.sel.as_ref().is_some_and(|s| s.rect == r) && (d.locator.is_some() || d.locator_far || !maps(a)) {
       return d;
     }
     a.tick(a.now + 0.05);
@@ -666,6 +784,7 @@ fn a_rectangle_selected_is_drawn_whole_with_the_tiles_it_lies_on_and_their_strip
   use ghl_ui::app::vis_eng::{pool, sel_stats};
   let mut a = squares(egui::vec2(2560.0, 1440.0), 4);
   open(&mut a, VisId::Selection);
+  with_its_map(&mut a);
   a.selected = Some(DRAWN_RECT);
   let d = selected_data(&mut a);
   let s = d.sel.clone().unwrap();
@@ -846,12 +965,12 @@ fn events_data(a: &mut App) -> EventsData {
   wait(a, Duration::from_secs(10), move |a, _| {
     let room = a.visuals.params.lock().unwrap().events_room.max(room);
     a.visuals.got.get(&Fetch::Events).and_then(|got| got.data.downcast_ref::<EventsData>()).is_some_and(|d| {
-      d.generation == g && area.is_none_or(|r| d.area == r) && (room.0 == 0 || d.view.as_ref().is_some_and(|v| v.w <= room.0 && v.h <= room.1 && (v.w * 2 > room.0 || v.h * 2 > room.1 || v.level == 0)) || d.why_view.is_some())
+      d.generation == g && area.is_none_or(|r| d.area == r) && (room.0 == 0 || d.view.as_ref().is_some_and(|v| v.w <= room.0 && v.h <= room.1 && (v.w * 2 > room.0 || v.h * 2 > room.1 || v.level == 0)) || d.why.is_some())
     })
   })
   .unwrap_or_else(|| {
     let d = a.visuals.got.get(&Fetch::Events).and_then(|got| got.data.downcast_ref::<EventsData>());
-    panic!("the events' data of generation {g} in {area:?} with room {room:?}: got {:?}", d.map(|d| (d.generation, d.area, d.view.as_ref().map(|v| (v.level, v.w, v.h)), &d.why_view)))
+    panic!("the events' data of generation {g} in {area:?} with room {room:?}: got {:?}", d.map(|d| (d.generation, d.area, d.view.as_ref().map(|v| (v.level, v.w, v.h)), &d.why)))
   });
   let run = std::sync::Arc::new(a.visuals.run.clone());
   if let Some(got) = a.visuals.got.get_mut(&Fetch::Events) {
@@ -948,7 +1067,7 @@ fn events_say_why_where_they_keep_no_list() {
   place(&mut a, VisId::Events, 620.0, 120.0, VisId::Events.info().steps[1]);
   let d = events_data(&mut a);
   assert!(d.network);
-  assert_eq!(d.why.as_deref(), Some(ghl_ui::app::vis_eng::EVENTS_NETWORK));
+  assert_eq!(d.why, Some(NoData::stepped_in_strips(&a.doc.rule)));
   assert_eq!((d.n, d.grid, d.events.len()), (None, None, 0));
   assert!(d.view.is_some(), "the cells in view drawn all the same");
   // the turmite on the recursion: its events keep no list while it holds the state
@@ -958,7 +1077,7 @@ fn events_say_why_where_they_keep_no_list() {
   wait(&mut a, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 1024).expect("a run of the recursion");
   let d = events_data(&mut a);
   assert_eq!(d.holder, Some(EngineKind::Host));
-  assert_eq!(d.why.as_deref(), Some("the recursion holds the state: the events keep no list now"));
+  assert_eq!(d.why, Some(NoData::held_by(EngineKind::Host, Part::Events)));
   assert_eq!(d.n, None);
 }
 
@@ -1046,10 +1165,33 @@ fn a_universe_the_gpu_holds_is_not_brought_to_the_host_for_the_picture() {
   u.step(64);
   assert!(u.holder().on_gpu(), "{:?}", u.holder());
   let d = ghl_ui::app::vis_eng::events_read(&mut u, "glider", Rect::new(-16, -16, 64, 64), (278, 262), &[[0.0; 3], [1.0; 3]]);
-  assert_eq!(d.why.as_deref(), Some(ghl_ui::app::vis_eng::EVENTS_NETWORK));
-  assert_eq!(d.why_view.as_deref(), Some("the GPU holds the state: the cells in view are not read for this picture"));
+  assert_eq!(d.why, Some(NoData::stepped_in_strips(&u.rule())));
   assert!(d.view.is_none() && d.population.is_none());
   assert!(u.holder().on_gpu(), "still the GPU's: nothing was brought to the host");
+}
+
+/// spec: viseng.selection
+#[test]
+fn a_map_on_the_graphics_cards_queue_is_in_before_it_is_handed_on() {
+  use ghl_ui::app::{vis_eng::{CellsRead, Locate}, visuals::Params};
+  let Ok(mut u) = ghl::Universe::new(ghl::Rule::named("B3/S23").expect("Life"), ghl::Config { engines: ghl::Engines::Gpu, ..ghl::Config::cpu() }) else {
+    eprintln!("no GPU here: nothing on its queue");
+    return;
+  };
+  u.load(&ghl::Pattern::Cells(ghl_ui::results::harness_soup(1024, 1)), (0, 0)).expect("loaded");
+  u.hold(Some(EngineKind::GpuSharedTile)).expect("held on the GPU");
+  u.step(256);
+  // with no tile to show, the map is all there is to wait for: whoever takes it for there waits on the card's whole queue, and
+  // holds up the frames meanwhile
+  let p = Params { bbox: Some(Rect::new(0, 0, 1024, 1024)), running: true, sel_open: true, sel_map: true, ..Default::default() };
+  let waited = (0..20).any(|_| {
+    u.step(256);
+    let r = CellsRead::ask(&u, &p, &mut Default::default(), Some((None, Locate::Now)), Rect::new(0, 0, 1024, 1024));
+    let there = r.ready();
+    assert!(r.finish().locator.is_some());
+    !there
+  });
+  assert!(waited, "a map asked for just now was taken for there each time");
 }
 
 // ---- Lanes ---------------------------------------------------------------------------------
@@ -1230,6 +1372,82 @@ fn lanes_hold_against_the_universe(a: &mut App, d: &LanesData, what: &str) {
   }
 }
 
+/// The fibres of a kind are one stroke, as the kit has a fan (`.k-c-fib`: 0.6 wide, at a third strength): where many of them run
+/// together no pixel is brighter than under one alone, and it is the browser's composite, on the window's target in linear light as
+/// on one of sRGB values.
+/// spec: viseng.work
+#[test]
+fn the_fibres_of_a_fan_are_no_brighter_where_they_run_together_on_either_target() {
+  use common::{
+    e2e::*,
+    vis::{drawn, squares_on_cells},
+  };
+  use ghl_ui::compose::theme::{from_linear, Ink};
+  for hdr in [false, true] {
+    let mut a = squares_on_cells(&[VisId::Tiles]);
+    if hdr {
+      a.apply(Command::Display(ghl_ui::app::light::Display::hdr(1000.0, 200.0)));
+    }
+    a.cursor = None;
+    // (or the cells that changed would glow through the plate in the first picture and not in the second)
+    a.settings.light.afterglow = false;
+    place(&mut a, VisId::Tiles, 900.0, 300.0, egui::vec2(760.0, 520.0));
+    wait(&mut a, Duration::from_secs(20), |a, _| drawn(a, VisId::Tiles).is_some_and(|d| d.got.is_some())).expect("the tiles");
+    let (mut h, rs) = if hdr { harness_hdr(a) } else { harness(a) };
+    h.run_steps(4);
+    // a picture of the window, each pixel as a browser has it, 0 to 255
+    type Pixels = Box<dyn Fn(f32, f32) -> [f32; 3]>;
+    let picture = |h: &mut egui_kittest::Harness<'static, World>| -> Pixels {
+      if hdr {
+        let p = nits(h, &rs);
+        return Box::new(move |x, y| [0, 1, 2].map(|k| 255.0 * from_linear(p.at(x as u32, y as u32)[k] / (200.0 / 80.0))));
+      }
+      prepare(h, &rs);
+      let p = h.render().expect("the window rendered");
+      Box::new(move |x, y| [0, 1, 2].map(|k| p.get_pixel(x as u32, y as u32).0[k] as f32))
+    };
+    let with = picture(&mut h);
+    let d = drawn(&h.state().app, VisId::Tiles).unwrap();
+    h.state_mut().app.settings.vis.set(VisId::Tiles, &ghl_ui::vis_set::FIBRES, 0);
+    h.run_steps(4);
+    let without = picture(&mut h);
+    let palette = ghl_ui::app::palette_of(&h.state().app.doc.rule);
+    let mut pen = ghl_ui::compose::vis::Pen::new(&[], 1.0, [1024.0, 1024.0], None, ghl_ui::compose::vis::Light { lit: 1.0, peak: 1.0, fall: 0.1 }, d.got.as_ref().unwrap().at + 10.0, &palette);
+    ghl_ui::compose::vis::draw(&mut pen, &d);
+    let nr = pen.net().expect("its vector marks");
+    let fans: Vec<Vec<[egui::Pos2; 4]>> = nr
+      .hairs
+      .iter()
+      .map(|&k| match &nr.extra[k] {
+        egui::Shape::Vec(v) => v.iter().map(|s| if let egui::Shape::CubicBezier(b) = s { b.points } else { panic!("a curve: {s:?}") }).collect(),
+        s => panic!("the fibres of a kind at once: {s:?}"),
+      })
+      .collect();
+    let [stepped, asleep] = &fans[..] else { panic!("two kinds: {}", fans.len()) };
+    assert!(stepped.len() > 30, "guard: {} and {}", stepped.len(), asleep.len());
+    // (at some generations none sleeps, or a few whose fibres hardly meet)
+    for (fan, c) in [(stepped, Ink::eng("tiles")), (asleep, Ink::chrome2())].into_iter().filter(|f| f.0.len() > 10) {
+      let root = fan[0][0];
+      let c = [c.r(), c.g(), c.b()].map(f32::from);
+      let mut full = 0;
+      // over the ring about the root, where all of them are within a few pixels
+      for dy in 11..20 {
+        for dx in -9..=9 {
+          let (x, y) = (root.x + dx as f32, root.y - dy as f32);
+          let (got, under) = (with(x, y), without(x, y));
+          let one: [f32; 3] = std::array::from_fn(|k| 0.34 * c[k] + 0.66 * under[k]);
+          for k in 0..3 {
+            let (low, high) = (one[k].min(under[k]) - 4.0, one[k].max(under[k]) + 4.0);
+            assert!((low..=high).contains(&got[k]), "in HDR {hdr}, at {x}, {y}: {got:?} where they run together, {one:?} under one, {under:?} without");
+          }
+          full += ((got[1] - one[1]).abs() < 5.0) as usize;
+        }
+      }
+      assert!(full >= 9, "in HDR {hdr}: a pixel in each row under them whole: {full}");
+    }
+  }
+}
+
 /// spec: viseng.lanes
 #[test]
 fn lanes_are_the_workgroups_own_and_end_on_the_engines_tile() {
@@ -1258,6 +1476,14 @@ fn lanes_are_the_workgroups_own_and_end_on_the_engines_tile() {
   }
 }
 
+/// Whether the app wants a frame once everything it has was drawn: something in it moves by itself.
+fn moves(a: &mut App) -> bool {
+  a.chrome_dirty = false;
+  a.drawn();
+  let (f, st) = a.frame();
+  a.stirs(&st, f.seq, f.seq).draws(false)
+}
+
 /// spec: viseng.lanes
 #[test]
 fn lanes_follow_the_cursor_from_tile_to_tile_and_say_why_where_no_workgroup_holds_the_state() {
@@ -1268,14 +1494,10 @@ fn lanes_follow_the_cursor_from_tile_to_tile_and_say_why_where_no_workgroup_hold
   assert!(d.named && d.why.is_none(), "{:?}", d.why);
   // the universe stands, and the window is drawn again while the dispatch plays, a generation a
   // sixth of a second; then no more
-  // (the chrome drawn, as a window's frame leaves it)
-  a.chrome_dirty = false;
-  a.marks_shown();
-  assert!(a.wants_frame(a.session.frame().seq), "a frame while the dispatch plays");
+  assert!(moves(&mut a), "a frame while the dispatch plays");
   let plays = ghl_ui::app::vis_lanes::plays(d.k, 6) + 1.0;
   wait(&mut a, Duration::from_secs_f64(plays), |_, _| false);
-  a.chrome_dirty = false;
-  assert!(!a.wants_frame(a.session.frame().seq), "no frame once it has played, and the universe stands");
+  assert!(!moves(&mut a), "no frame once it has played, and the universe stands");
   // the cursor a tile to the right: the window read again, of that tile
   a.cursor = Some((545 + d.tile_cells.0 as i64, 300));
   let e = lanes_data(&mut a, d.seq);
@@ -1329,14 +1551,14 @@ fn lanes_follow_the_cursor_from_tile_to_tile_and_say_why_where_no_workgroup_hold
   settle(&mut a);
   let p = lanes_data(&mut a, run.seq);
   assert_eq!(a.session.status().holder, EngineKind::GpuPlain);
-  assert_eq!(p.why.as_deref(), Some("the GPU's last epoch ran on its plain kernel, a generation a dispatch: no workgroup keeps a window of its own"));
+  assert_eq!(p.why, Some(NoData::epoch_without_tiles(true)));
   // the GPU's memo: nodes of the recursion, no grid
   a.session.hold(Some(EngineKind::GpuMemo));
   a.apply(Command::value("run.step-n", "64"));
   settle(&mut a);
   let m = lanes_data(&mut a, p.seq);
   if a.session.status().holder == EngineKind::GpuMemo {
-    assert_eq!(m.why.as_deref(), Some("the GPU's memo holds the state: it steps nodes of the recursion, not tiles of a grid"));
+    assert_eq!(m.why, Some(NoData::held_by(EngineKind::GpuMemo, Part::Workgroups)));
   } else {
     eprintln!("the GPU's memo did not take the state here: {:?}", a.session.status().holder);
   }
@@ -1345,7 +1567,7 @@ fn lanes_follow_the_cursor_from_tile_to_tile_and_say_why_where_no_workgroup_hold
   a.apply(Command::act("run.step"));
   settle(&mut a);
   let h = lanes_data(&mut a, m.seq);
-  assert_eq!(h.why.as_deref(), Some("the recursion holds the state: only the GPU's tiles have workgroups"));
+  assert_eq!(h.why, Some(NoData::held_by(EngineKind::Host, Part::Workgroups)));
   assert!(h.frames.is_empty());
 }
 
@@ -1434,7 +1656,7 @@ fn lanes_say_why_at_their_steps() {
     let d = lanes_data(&mut a, 0);
     assert!(d.why.is_some());
     pin(&mut a);
-    a.started = a.now - 60.0;
+    crate::common::opened_long_ago(&mut a);
     let (mut h, rs) = harness_on(a, rs);
     snapshot(&mut h, &rs, &format!("vis_lanes_why_step{}", n + 1));
   }
@@ -1445,7 +1667,7 @@ fn lanes_at_twelve(a: &mut App) {
   a.visuals.lanes_at = Some(12);
   let d = lanes_data(a, 0);
   assert!(d.why.is_none(), "{:?}", d.why);
-  wait(a, Duration::from_secs(5), |a, _| a.visuals.got[&Fetch::Lanes].data.downcast_ref::<LanesData>().is_some_and(|d| d.frames.len() == 13)).expect("the dispatch held at its twelfth generation");
+  wait(a, Duration::from_secs(30), |a, _| a.visuals.got[&Fetch::Lanes].data.downcast_ref::<LanesData>().is_some_and(|d| d.frames.len() == 13)).expect("the dispatch held at its twelfth generation");
 }
 
 #[test]
@@ -1471,7 +1693,7 @@ fn lanes_at_its_steps_as_its_drawing_has_them() {
     pin(&mut a);
     // (the readout's line of the GPU made ready, in the first ten seconds, says how long it took:
     // never the same twice)
-    a.started = a.now - 60.0;
+    crate::common::opened_long_ago(&mut a);
     let (mut h, rs) = harness_on(a, rs);
     if n == 0 || n == 3 {
       assert_eq!(faults::at_every_size(&mut h, VisId::Lanes, &format!("the data of step {}", n + 1)), Vec::<String>::new());
@@ -1483,6 +1705,19 @@ fn lanes_at_its_steps_as_its_drawing_has_them() {
         (d.window.x, d.window.y) = (-(1 << 35), 1 << 35);
       });
       assert_eq!(faults::at_every_size_of(&mut h, &d, "a tile far away"), Vec::<String>::new());
+    }
+    if n == 3 {
+      // the switches of its legend, its cost and its terms: each takes words away, and brings them back (those of the other
+      // visuals are tried where no GPU is, `vis_settings.rs`)
+      let words = |h: &mut egui_kittest::Harness<'static, World>| common::vis::written(h, VisId::Lanes, ghl_ui::compose::vis::draw);
+      let whole = words(&mut h);
+      for s in [&ghl_ui::vis_set::KEYS, &ghl_ui::vis_set::COST, &ghl_ui::vis_set::TERMS] {
+        h.state_mut().app.settings.vis.set(VisId::Lanes, s, 0);
+        let less = words(&mut h);
+        assert!(less.len() < whole.len(), "\"{}\" off: {less}", s.name);
+        h.state_mut().app.settings.vis.set(VisId::Lanes, s, s.shipped);
+        assert_eq!(words(&mut h), whole, "\"{}\" on again", s.name);
+      }
     }
     snapshot(&mut h, &rs, &format!("vis_lanes_step{}", n + 1));
   }
@@ -1730,9 +1965,9 @@ fn epochs_longer_than_their_record_and_states_no_epoch_holds_say_so() {
   settle(&mut a);
   let p = epoch_record(&mut a, rec.seq);
   assert_eq!(a.session.status().holder, EngineKind::GpuPlain);
-  assert_eq!(p.why.as_deref(), Some("the GPU's last epoch ran on its plain kernel, a generation a dispatch: it has no dispatches of tiles to replay"));
+  assert_eq!(p.why, Some(NoData::epoch_without_tiles(true)));
   let f = a.session.frame();
-  assert_eq!(a.legend(Ov::Epoch, &f)[1], p.why.clone().unwrap(), "the legend says why");
+  assert_eq!(a.legend(Ov::Epoch, &f)[1], p.why.clone().unwrap().line(), "the legend says why");
   assert!(f.layers.iter().find(|l| l.name == EPOCH_LAYER).is_some_and(|l| l.marks.is_empty()), "and marks nothing");
   // the GPU's memo
   a.session.hold(Some(EngineKind::GpuMemo));
@@ -1740,7 +1975,7 @@ fn epochs_longer_than_their_record_and_states_no_epoch_holds_say_so() {
   settle(&mut a);
   let m = epoch_record(&mut a, p.seq);
   if a.session.status().holder == EngineKind::GpuMemo {
-    assert_eq!(m.why.as_deref(), Some("the GPU's memo holds the state: it steps nodes of the recursion, not tiles of a grid"));
+    assert_eq!(m.why, Some(NoData::held_by(EngineKind::GpuMemo, Part::Epochs)));
   } else {
     eprintln!("the GPU's memo did not take the state here: {:?}", a.session.status().holder);
   }
@@ -1749,7 +1984,7 @@ fn epochs_longer_than_their_record_and_states_no_epoch_holds_say_so() {
   a.apply(Command::act("run.step"));
   settle(&mut a);
   let h = epoch_record(&mut a, m.seq);
-  assert_eq!(h.why.as_deref(), Some("the recursion holds the state: only the GPU's tiles are stepped in epochs of dispatches"));
+  assert_eq!(h.why, Some(NoData::held_by(EngineKind::Host, Part::Epochs)));
   // a step by hand where the universe stands: a record of it at once
   let g = generation(&mut a);
   a.apply(Command::act("run.step"));
@@ -1759,7 +1994,7 @@ fn epochs_longer_than_their_record_and_states_no_epoch_holds_say_so() {
   a.overlay_off(Ov::Epoch);
   assert!(!a.overlays.on(Ov::Epoch));
   a.apply(Command::act("run.step"));
-  let f = wait(&mut a, Duration::from_secs(5), |_, f| f.generation == g + 2).expect("a frame");
+  let f = wait(&mut a, Duration::from_secs(30), |_, f| f.generation == g + 2).expect("a frame");
   assert!(f.layers.iter().all(|l| l.name != EPOCH_LAYER), "no layer once closed");
 }
 
@@ -1817,7 +2052,7 @@ fn epoch_and_cone_over_the_cells_as_their_drawings_have_them() {
     let line = a.legend(ov, &f)[1].clone();
     assert!(line.starts_with(&format!("dispatch {} of 32: ", d + 1)), "{line}");
     pin(&mut a);
-    a.started = a.now - 60.0;
+    crate::common::opened_long_ago(&mut a);
     let (mut h, rs) = harness_on(a, rs);
     snapshot(&mut h, &rs, &format!("vis_{name}_over_cells"));
   }
@@ -1840,11 +2075,7 @@ fn lanes_play_at_the_pace_set_and_say_it_and_their_tint_is_put_away() {
     let row = a.page(s).iter().position(|r| r.name == d.name).expect("in its section");
     a.apply(Command::Setting(ghl_ui::app::SettingCmd::Set(s, row, v)));
   };
-  let playing = |a: &mut App| {
-    a.chrome_dirty = false;
-    a.marks_shown();
-    a.wants_frame(a.session.frame().seq)
-  };
+  let playing = moves;
   // thirty a second: a dispatch of 16 is over in little more than half a second, where six a second
   // take nearly three
   give(&mut a, &vis_set::SPEED, Value::Num(30.0));

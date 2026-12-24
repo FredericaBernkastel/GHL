@@ -2,9 +2,7 @@
 //! paper's own logs and universes, marked with the figure, their day and their machine, and live again by
 //! the same key.
 
-mod common;
-#[path = "common/faults.rs"]
-mod faults;
+use crate::common::{self, faults};
 
 use std::time::Duration;
 
@@ -81,7 +79,7 @@ fn print(a: &mut App, v: VisId) {
 
 /// Until what `v` is drawn from as printed is there.
 fn printed(a: &mut App, v: VisId) {
-  wait(a, Duration::from_secs(120), |a, _| drawn(a, v).is_some_and(|d| d.got.is_some() && d.print.as_ref().is_some_and(|p| p.wait.is_none())))
+  wait(a, Duration::from_secs(120), |a, _| drawn(a, v).is_some_and(|d| d.got.is_some() && d.print.as_ref().is_some_and(|p| p.wait == false)))
     .unwrap_or_else(|| panic!("{}: what the paper drew it from: {}", v.name(), said(a)));
 }
 

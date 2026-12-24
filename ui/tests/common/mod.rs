@@ -3,13 +3,19 @@
 #![allow(dead_code, reason = "each test file uses a part of these helpers")]
 
 mod fell;
+pub mod drawing;
 pub mod e2e;
+pub mod faults;
 pub mod gpu;
+pub mod session;
 pub mod vis;
 
 use std::{
   path::PathBuf,
-  sync::Arc,
+  sync::{
+    atomic::{AtomicU32, Ordering},
+    Arc,
+  },
   time::{Duration, Instant},
 };
 
@@ -78,12 +84,18 @@ pub fn settings() -> Settings {
 
 /// The Vulkan layers other programs put into every process (RivaTuner's overlay, OBS's capture) left
 /// out of this one: they fall over devices made and let go on several threads at once, as a test
-/// program makes them and the program does not. Before the first device.
+/// program makes them and the program does not. Before the first device, whoever makes it: the driver
+/// stays loaded from here on ([`gpu::instance`]).
 pub fn no_layers() {
   static ONCE: std::sync::Once = std::sync::Once::new();
   ONCE.call_once(|| {
     std::env::set_var("VK_LOADER_LAYERS_DISABLE", "~implicit~");
+    // (and the kernels the tests compile kept apart from the program's: many devices of one process write that file)
+    if std::env::var_os("GHL_KERNEL_CACHE").is_none() {
+      std::env::set_var("GHL_KERNEL_CACHE", concat!(env!("CARGO_TARGET_TMPDIR"), "/kernels"));
+    }
     fell::say();
+    gpu::instance();
   });
 }
 
@@ -117,7 +129,8 @@ pub fn type_text(app: &mut App, t: &str) {
   }
 }
 
-/// Wait until `pred` holds of the newest frame, ticking the app as a window would.
+/// Wait until `pred` holds of the newest frame, ticking the app as a window would. `timeout` only bounds a test that
+/// fails: ten seconds or more, for three others run beside it.
 pub fn wait(app: &mut App, timeout: Duration, mut pred: impl FnMut(&App, &Frame) -> bool) -> Option<Arc<Frame>> {
   let t0 = Instant::now();
   let base = app.now;
@@ -169,9 +182,11 @@ pub fn golly(rel: &str) -> PathBuf {
   ghl_ui::files::repo().join("research").join("golly").join("Patterns").join(rel)
 }
 
-/// A file in a folder of the test's own.
+/// A file in a folder of the test's own (each has a thread of its own: two that write a glider do not write the same one).
 pub fn scratch(name: &str, bytes: &[u8]) -> PathBuf {
-  let dir = std::env::temp_dir().join(format!("ghl-ui-tests-{}", std::process::id()));
+  static TESTS: AtomicU32 = AtomicU32::new(0);
+  thread_local!(static TEST: u32 = TESTS.fetch_add(1, Ordering::Relaxed));
+  let dir = std::env::temp_dir().join(format!("ghl-ui-tests-{}", std::process::id())).join(TEST.with(u32::to_string));
   std::fs::create_dir_all(&dir).expect("a scratch folder");
   let p = dir.join(name);
   std::fs::write(&p, bytes).expect("a scratch file");
@@ -185,6 +200,13 @@ pub const GLIDER: &str = "#N Glider\nx = 3, y = 3, rule = B3/S23\nbob$2bo$3o!\n"
 pub fn generation(app: &mut App) -> u64 {
   app.session.settle();
   app.session.status().generation
+}
+
+/// A minute after the pattern was opened, all of it played: the readout no longer says that the GPU is ready, which on another
+/// machine took another time.
+pub fn opened_long_ago(app: &mut App) {
+  app.started = app.now - 60.0;
+  app.played = 60.0;
 }
 
 /// Ticks of the app's clock, as frames would give them, for `secs`.
@@ -219,34 +241,35 @@ pub fn hold(a: &mut App, k: ghl::EngineKind) {
 pub fn squares_log() -> Vec<ghl_ui::app::vis_eng::RunPoint> {
   use std::sync::OnceLock;
   static LOG: OnceLock<Vec<ghl_ui::app::vis_eng::RunPoint>> = OnceLock::new();
-  LOG
-    .get_or_init(|| {
-      let loaded = ghl::Pattern::load(&hutton32("misc/squares.rle")).expect("squares.rle");
-      let rule = ghl::Rule::named(&loaded.rule).expect("its rule");
-      let mut u = ghl::Universe::new(rule, ghl::Config::cpu()).expect("a universe");
-      u.load(&loaded.pattern, (0, 0)).expect("loaded");
-      u.hold(Some(ghl::EngineKind::Host)).expect("held on the recursion");
-      u.step(20480 - SQUARES_LOG);
-      u.hold(Some(ghl::EngineKind::HostCells)).expect("held on plain cells");
-      let base = u.work();
-      let mut v = Vec::new();
-      for k in 0..=SQUARES_LOG {
-        if k > 0 {
-          u.step(1);
-        }
-        v.push(ghl_ui::app::vis_eng::RunPoint {
-          generation: 20480 - SQUARES_LOG + k,
-          work: u.work().since(&base),
-          holder: ghl::EngineKind::HostCells,
-          plain: (k > 0).then(|| ghl::EngineTime { generations: k, cell_updates: k as f64 * 650.0 * 423.0, wall: Duration::from_micros(25 * k) }),
-          grid: None,
-          ran: 25e-6 * k as f64,
-          at: k as f64 / 60.0,
-        });
-      }
-      v
-    })
-    .clone()
+  LOG.get_or_init(|| squares_run(SQUARES_LOG)).clone()
+}
+
+/// [`squares_log`] over the last `n` generations.
+pub fn squares_run(n: u64) -> Vec<ghl_ui::app::vis_eng::RunPoint> {
+  let loaded = ghl::Pattern::load(&hutton32("misc/squares.rle")).expect("squares.rle");
+  let rule = ghl::Rule::named(&loaded.rule).expect("its rule");
+  let mut u = ghl::Universe::new(rule, ghl::Config::cpu()).expect("a universe");
+  u.load(&loaded.pattern, (0, 0)).expect("loaded");
+  u.hold(Some(ghl::EngineKind::Host)).expect("held on the recursion");
+  u.step(20480 - n);
+  u.hold(Some(ghl::EngineKind::HostCells)).expect("held on plain cells");
+  let base = u.work();
+  let mut v = Vec::new();
+  for k in 0..=n {
+    if k > 0 {
+      u.step(1);
+    }
+    v.push(ghl_ui::app::vis_eng::RunPoint {
+      generation: 20480 - n + k,
+      work: u.work().since(&base),
+      holder: ghl::EngineKind::HostCells,
+      plain: (k > 0).then(|| ghl::EngineTime { generations: k, cell_updates: k as f64 * 650.0 * 423.0, wall: Duration::from_micros(25 * k) }),
+      grid: None,
+      ran: 25e-6 * k as f64,
+      at: k as f64 / 60.0,
+    });
+  }
+  v
 }
 
 /// The generations of [`squares_log`].
@@ -285,9 +308,15 @@ pub fn pin_fetches(a: &mut App) {
 /// ([`pin_fetches`]): for a picture that charts the squares' run.
 #[allow(dead_code)]
 pub fn pin_squares_run(a: &mut App) {
+  pin_run(a, squares_log());
+}
+
+/// [`pin_squares_run`] with a log of another length ([`squares_run`]).
+#[allow(dead_code)]
+pub fn pin_run(a: &mut App, points: Vec<ghl_ui::app::vis_eng::RunPoint>) {
   pin_fetches(a);
   let begun = a.visuals.run.begun;
-  a.visuals.run = ghl_ui::app::vis_eng::RunLog { points: squares_log(), begun };
+  a.visuals.run = ghl_ui::app::vis_eng::RunLog { points, begun };
   a.visuals.run_shared = None;
   // what a visual keeps beside its data was made with the session's log
   let run = std::sync::Arc::new(a.visuals.run.clone());
@@ -309,6 +338,8 @@ pub fn pin_squares_run(a: &mut App) {
 /// leave a glider as settled, or a visual as having nothing to show.
 pub fn run_clock(app: &mut App, secs: f64, step: f64) {
   let t0 = app.now;
+  // (a hair over: rounded to less than a quarter of a second, one would ask for no box, and wait its three seconds for it)
+  let step = step + 1e-9;
   let mut t = t0;
   while t < t0 + secs {
     t += step;

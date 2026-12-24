@@ -660,9 +660,15 @@ impl App {
       self.refuse(Refusal::Value { asked: format!("nodes of {} cells a side", side_text(to)), why: format!("the level is that of the nodes of {}: {why}", side_text(level)) });
       return false;
     }
-    self.set_nodes_level(to);
-    self.message = Some(Message::Note(format!("The memo's visuals, and the overlay of the nodes: those of {} cells a side.", side_text(to))));
+    self.level_to(to);
     true
+  }
+
+  /// The memo's visuals, and the overlay of the nodes, of the nodes of a level: said with their side.
+  pub(super) fn level_to(&mut self, level: u32) {
+    self.set_nodes_level(level);
+    self.message = Some(Message::Note(format!("The memo's visuals, and the overlay of the nodes: those of {} cells a side.", super::vis_memo::side_text(self.settings.overlays.nodes_level))));
+    self.chrome_dirty = true;
   }
 
   /// The overlays changed: the session asked for the engine's, the chrome made again.
@@ -695,7 +701,7 @@ impl App {
       let rect = self.placed().view.rect();
       let level = self.settings.overlays.nodes_level;
       let s = self.session.clone();
-      let job = crate::work::Job::spawn("what an overlay of the quadtree costs a frame", move |_| {
+      let job = crate::work::Job::spawn(&self.visuals.wake, "what an overlay of the quadtree costs a frame", move |_| {
         s.try_with(move |u| {
           let ms = if ov == Ov::Nodes { crate::work::timed(|| u.node_ids(rect, level).len()).1 } else { crate::work::timed(|| u.outcome_tiles(rect).1.len()).1 };
           (ms * 1e3, u.holder())

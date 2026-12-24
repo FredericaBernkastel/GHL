@@ -104,7 +104,7 @@ impl StripsNow {
       let from = spans.last().map_or(d.generation.saturating_sub(1), |s| s.generation);
       spans.push(PlainSpan { from: from.max(d.generation.saturating_sub(1)), generation: d.generation, ran: 1, strips: strips as f64, changed: changed as f64, tiles: tiles as f64, events: 0.0 });
     }
-    let why = (held == 0).then(|| d.why.clone().unwrap_or_else(|| "plain cells hold no tile".into()));
+    let why = (held == 0).then(|| d.why_strips.as_ref().map_or("no tile is held".into(), |w| w.line()));
     StripsNow { held, tiles, strips, changed, spans, generation: d.generation, why }
   }
   /// Every strip of the tiles held: the most a generation can step.
@@ -326,13 +326,6 @@ pub fn strips(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
   let log = got.derived.as_ref().and_then(|l| l.downcast_ref::<CellsKept>()).map(|k| &*k.run);
   let s = StripsNow::of(d, log);
   let (x, y) = (b.min.x, b.min.y);
-  // plain cells hold nothing, and have stepped nothing, or step no strips under this rule: the
-  // reason alone
-  if d.by_events || s.held == 0 && s.spans.is_empty() {
-    let why = d.why.clone().unwrap_or_else(|| "plain cells hold no tile".into());
-    pen.note(&format!("{why}: no strip is stepped"), x, y, b.width());
-    return;
-  }
   match step {
     0 => {
       let h = (b.height() - 4.0).max(34.0);
@@ -407,10 +400,9 @@ fn drawn(pen: &mut Pen, b: Rect, s: &StripsNow) {
     r
   };
   pen.mark(Rect::from_min_size(pos2(x, y), egui::vec2(nw, 50.0)), read, |ink| ink.num(face, &num, x, y, 50.0, rgba(Ink::ink()), 1.0));
-  let lh = 12.5;
-  let top = y + 50.0 - lines.len() as f32 * lh;
+  let top = y + 50.0 - lines.len() as f32 * CAP_LINE;
   for (k, l) in lines.iter().enumerate() {
-    pen.line(FaceId::VisCap, FaceId::VisCapNum, l, x + nw + 12.0, top + k as f32 * lh, lh, rgba(Ink::ink2()), 1.0);
+    pen.cap(l, x + nw + 12.0, top + k as f32 * CAP_LINE, Ink::ink2());
   }
   // the bars (`kit.meter`: 64 of them between 50 and 86 in from the stage's sides, 12 and 8 in from
   // its top and foot), on a stage eight under the number (`.k-stage`), as wide as the body and as
@@ -456,7 +448,7 @@ fn drawn(pen: &mut Pen, b: Rect, s: &StripsNow) {
   if let Some(&v) = vals.last() {
     // the newest value at the right of the bars, at its bar's height, in the glow's colour
     let base = y1 - ((y1 - y0) as f64 * v / top_v) as f32 + 4.0;
-    pen.text_at(FaceId::VisCap12, FaceId::VisCap12, &super::race::brief(v.round() as u64), x1 + 10.0, base, false, Ink::glow());
+    pen.text_at(FaceId::VisCap12, FaceId::VisBodyNum, &super::race::brief(v.round() as u64), x1 + 10.0, base, false, Ink::glow());
   }
   // (what they are, from which generation to which where that fits)
   let wide = pen.line_width(FaceId::VisCap, FaceId::VisCapNum, &what) > b.width();
@@ -642,7 +634,7 @@ fn tile_words(at: (i64, i64)) -> String {
 
 /// The scatter of Tiles (eng.js `scatter`, the main window's `work`): a point a tile by its live
 /// cells across and its strips stepped up, each joined by a fibre to the root of the tiles stepped
-/// or of those asleep; the ring tile's fibre in the warm colour, a ring at its point and a spark.
+/// or of those asleep, all of a kind stroked at once; the ring tile's fibre in the warm colour, a ring at its point and a spark.
 struct Scatter {
   /// live cells at the right end, and the ticks across
   full: f64,
@@ -704,7 +696,12 @@ impl Scatter {
       let mut c = rgba(colour);
       c[3] *= 0.34;
       let n = if fibres { mine.len().min(FIBRES_MOST) } else { 0 };
-      pen.wires(n, &|k| points(rx, at[k].x, at[k].y), &tile, &|k| Some(tile_reading(mine[k])), |ink| ink.shape(Shape::Vec(at[..n].iter().map(|p| fibre(rx, p.x, p.y)).collect()), c, light));
+      pen.wires(n, &|k| points(rx, at[k].x, at[k].y), &tile, &|k| Some(tile_reading(mine[k])), |ink| {
+        // (those of the same point are one line: a stroke lies on itself no thicker)
+        let mut seen = std::collections::HashSet::new();
+        let each = at[..n].iter().filter(|p| seen.insert(((p.x * 10.0).round() as i32, (p.y * 10.0).round() as i32)));
+        ink.hairlines(Shape::Vec(each.map(|p| fibre(rx, p.x, p.y)).collect()), c);
+      });
       pen.points(&at, self.r, &tile, &|k| tile_reading(mine[k]), |ink| ink.discs(&at, self.r, rgba(colour), light));
       // the root, its kind: a ring of 9 in the second chrome at .75, a dot of 2.4 in the kind's colour
       let mut ring = rgba(Ink::chrome2());
@@ -787,8 +784,6 @@ pub fn work(pen: &mut Pen, b: Rect, step: usize, got: &Got, still: bool) {
   let log = got.derived.as_ref().and_then(|l| l.downcast_ref::<CellsKept>()).map(|k| &*k.run);
   let (x, y) = (b.min.x, b.min.y);
   if d.tiles.is_empty() {
-    let why = d.why.clone().unwrap_or_else(|| "plain cells hold no tile".into());
-    pen.note(&format!("{why}: no tile to draw"), x, y, b.width());
     return;
   }
   let pts = points(d);
@@ -826,13 +821,13 @@ pub fn work(pen: &mut Pen, b: Rect, step: usize, got: &Got, still: bool) {
         (None, false) => "no cursor: no tile is ringed".to_string(),
         (r, true) => r.into_iter().chain([format!("held at {}", group(d.generation))]).collect::<Vec<_>>().join(" · "),
       };
-      pen.cap(&words, x, y - 2.0 + 12.5, Ink::hot());
+      pen.cap(&words, x, y - 2.0 + CAP_LINE, Ink::hot());
       let most = pts.iter().map(|p| p.live).max().unwrap_or(0);
       let full = if most <= 3200 { 3200.0 } else { 4096.0 };
       let sc = Scatter { full, xt: (0..((full as usize).div_ceil(1000))).map(|k| k as f64 * 1000.0).collect(), yt: vec![0.0, 8.0, 16.0], names: false, r: 1.3 };
-      // (no foot: the stage reaches 13 from the panel's foot, as drawn)
-      let sy = y - 2.0 + 25.0 + 8.0;
-      let sh = (b.max.y + CAP_LINE + 8.0 + 14.0 - 13.0 - sy).max(120.0);
+      // (no foot: the stage reaches the plate's padding, 14 from the panel's foot, as drawn)
+      let sy = y - 2.0 + 2.0 * CAP_LINE + 8.0;
+      let sh = (b.max.y + CAP_LINE + 8.0 - sy).max(120.0);
       sc.draw(pen, d, &pts, x, sy, b.width(), sh);
     }
     1 => {

@@ -1,7 +1,7 @@
 //! The screensaver's visuals (ui/spec.html, Fullscreen and screensaver: `vis.show`): those an entry
 //! of the playlist names come and go beside the universe, one or two at a time.
 
-mod common;
+use crate::common;
 
 use std::{
   sync::{

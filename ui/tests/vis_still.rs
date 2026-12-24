@@ -2,7 +2,7 @@
 //! generation; vis.freeze): what they are drawn from stays while the run goes on, their corners
 //! say so, and let go they are of the current generation in the next frame.
 
-mod common;
+use crate::common;
 
 use std::{sync::Arc, time::Duration};
 
@@ -104,11 +104,16 @@ fn f_h_holds_every_visual_as_it_is_while_the_universe_goes_on_and_again_they_are
 /// spec: vis.freeze
 #[test]
 fn a_held_visual_says_so_in_its_corner_and_how_far_the_universe_has_gone_on() {
-  let mut a = squares(&[VisId::Word]);
+  // (on plain cells, whose strips are then there to be held)
+  let mut a = squares_on_cells(&[VisId::Word]);
   open(&mut a, VisId::Strips);
   open(&mut a, VisId::Lanes);
   open(&mut a, VisId::RunLengths);
   wait(&mut a, Duration::from_secs(20), |a, _| a.visual_draws().iter().all(|d| d.got.is_some())).expect("their data");
+  // (Run lengths has something to hold once a length is timed)
+  a.apply(Command::act("vis.time"));
+  wait(&mut a, Duration::from_secs(20), |a, _| a.empty_of(VisId::RunLengths).is_none()).expect("a timing taken");
+  a.apply(Command::act("vis.time"));
   let (mut h, _rs) = harness(a);
   h.run_steps(3);
   assert!(foot(&mut h, VisId::Word).starts_with("generation 2,048 | "), "{}", foot(&mut h, VisId::Word));
@@ -124,8 +129,9 @@ fn a_held_visual_says_so_in_its_corner_and_how_far_the_universe_has_gone_on() {
   assert_eq!(foot(&mut h, VisId::Word), "generation 2,048 · held still | 1 generation behind");
   step(&mut h, 2);
   assert_eq!(foot(&mut h, VisId::Word), "generation 2,048 · held still | 3 generations behind");
-  // (no GPU here: Lanes says why it draws none, and of which generation)
-  assert_eq!(foot(&mut h, VisId::Lanes), "generation 2,048 · held still | 3 generations behind");
+  // (no GPU here: Lanes has no data to be of a generation, and says why in their place, held or not)
+  assert_eq!(foot(&mut h, VisId::Lanes), "");
+  assert!(h.state().app.empty_of(VisId::Lanes).is_some());
   // Run lengths is of a copy's timings, not of a generation of the run
   assert!(foot(&mut h, VisId::RunLengths).ends_with("timings taken · held still"), "{}", foot(&mut h, VisId::RunLengths));
   let a = &mut h.state_mut().app;
@@ -309,8 +315,9 @@ fn a_visual_opened_while_they_are_held_is_of_their_moment_or_of_the_first_that_c
   tick(&mut a);
   let x = drawn(&a, VisId::BitPlanes).and_then(|d| d.got).expect("at once");
   assert_eq!((x.generation, shows(&a, VisId::BitPlanes)), (g0, Some(WORD)));
-  // of others: the first that come, whole, and then held as well
+  // of others: the first that come, whole, and then held as well (at a size that draws where the rectangle lies)
   open(&mut a, VisId::Selection);
+  place(&mut a, VisId::Selection, 1200.0, 500.0, VisId::Selection.info().steps[1]);
   let sel = |a: &App| drawn(a, VisId::Selection).and_then(|d| d.got).and_then(|g| g.data.downcast_ref::<CellsData>().cloned());
   wait(&mut a, Duration::from_secs(20), |a, _| sel(a).is_some_and(|d| d.sel.is_some() && d.locator.is_some())).expect("its cells and the universe about them");
   let first = held(&a);
@@ -349,12 +356,12 @@ fn a_visual_opened_while_they_are_held_is_of_their_moment_or_of_the_first_that_c
 /// spec: vis.freeze
 #[test]
 fn a_held_panel_made_larger_draws_what_it_has_and_let_go_what_its_size_wants() {
-  let mut a = squares(&[VisId::Word, VisId::Events, VisId::Tiles]);
+  let mut a = squares_on_cells(&[VisId::Word, VisId::Strips, VisId::Tiles]);
   keys(&mut a, "fh");
   let up = word_rows(1);
   assert_ne!(word_rows(3), up, "guard: a larger step has more rows");
   let (mut h, rs) = harness(a);
-  for v in [VisId::Word, VisId::Events, VisId::Tiles] {
+  for v in [VisId::Word, VisId::Strips, VisId::Tiles] {
     h.state_mut().app.apply(Command::Panel(PanelCmd::Button(vis(v), "max")));
     steps(&mut h.state_mut().app, 1);
     h.run_steps(2);
@@ -467,7 +474,7 @@ fn held_visuals_as_drawn() {
   wait(&mut a, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 2042).expect("stepped");
   hold(&mut a, ghl::EngineKind::HostCells);
   a.cursor = Some((545, 300));
-  a.started = a.now - 60.0;
+  crate::common::opened_long_ago(&mut a);
   a.view = ViewState::centred(560, 300, Scale::Px(4));
   a.send_view();
   a.apply(Command::Panel(PanelCmd::Button(PanelId::Drawer, "close")));

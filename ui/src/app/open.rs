@@ -82,7 +82,7 @@ impl App {
     }
     let dirs = self.settings.rule_folders.clone();
     let p = path.clone();
-    let job = Job::spawn("opening", move |progress| patterns::open_under(&p, under.as_deref(), &dirs, progress));
+    let job = Job::spawn(&self.visuals.wake, "opening", move |progress| patterns::open_under(&p, under.as_deref(), &dirs, progress));
     self.message = Some(Message::Work { what: format!("Reading {}", patterns::file_name(&path)), done: 0, total: 0 });
     self.opening = Some(Opening { job, keep_view, note });
   }
@@ -258,7 +258,7 @@ impl App {
   /// Read the library's folders, and then their files' headers, off the frame.
   pub(super) fn scan_library(&mut self) {
     let folders = self.settings.drawer.folders.clone();
-    self.scanning = Some(Job::spawn("the library", move |_| folders.iter().map(|d| patterns::folder(d, LIBRARY_DEPTH)).collect()));
+    self.scanning = Some(Job::spawn(&self.visuals.wake, "the library", move |_| folders.iter().map(|d| patterns::folder(d, LIBRARY_DEPTH)).collect()));
   }
 
   pub(super) fn poll_library(&mut self) {
@@ -277,7 +277,7 @@ impl App {
         }
         self.library.roots = roots;
         self.reveal_open();
-        self.heading = Some(Job::spawn("the library's headers", move |progress| {
+        self.heading = Some(Job::spawn(&self.visuals.wake, "the library's headers", move |progress| {
           let n = paths.len() as u64;
           paths
             .into_iter()

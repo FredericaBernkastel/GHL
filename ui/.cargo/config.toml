@@ -3,3 +3,12 @@
 # as written (ui/spec.html, Lessons). Set WGPU_BACKEND yourself to test another.
 [env]
 WGPU_BACKEND = { value = "vulkan", force = false }
+
+# The linker that comes with the toolchain: half the time of the system's on every program built.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
+
+# `cargo quick NAME`: the tests with NAME in theirs, as `cargo test --offline --test all -- NAME` runs them, but the
+# interface's own crate not optimised: built in half the time, run in up to twice. For a short test while editing.
+[alias]
+quick = ["test", "--offline", "--config", "profile.dev.package.ghl-ui.opt-level=0", "--test", "all", "--"]

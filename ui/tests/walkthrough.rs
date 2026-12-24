@@ -1,7 +1,7 @@
 //! A whole job, from nothing (ui/spec.html, A whole job): its first six steps as one scenario, by
 //! keyboard alone. No pointer event is in it: every command is a key or a character typed.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 
@@ -25,7 +25,7 @@ fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
   // 2 · Space: play at the starting speed, 64 generations a second
   press(&mut app, Key::Space);
   assert_eq!(app.asked, Asked::PerSecond(6));
-  let f0 = wait(&mut app, Duration::from_secs(5), |_, f| f.generation > 0).expect("it plays");
+  let f0 = wait(&mut app, Duration::from_secs(30), |_, f| f.generation > 0).expect("it plays");
   let t0 = Instant::now();
   std::thread::sleep(Duration::from_millis(1000));
   let g1 = app.session.frame().generation;
@@ -60,7 +60,7 @@ fn steps_one_to_six_of_the_whole_job_with_no_pointer() {
   assert_eq!(app.view.scale, s0.zoom_in().zoom_in(), "the scale, twice doubled");
   let after = app.view.pixel_of(w, h, c.0, c.1);
   assert!((before.0 - after.0).abs() <= 2.0 && (before.1 - after.1).abs() <= 2.0, "about the cursor");
-  wait(&mut app, Duration::from_secs(5), |a, _| a.under_cursor.is_some_and(|u| u.0 == c)).expect("the reading under the cursor");
+  wait(&mut app, Duration::from_secs(30), |a, _| a.under_cursor.is_some_and(|u| u.0 == c)).expect("the reading under the cursor");
   let state = app.session.with(move |u| {
     let mut out = [0u8; 1];
     u.read_region(ghl::Rect::new(c.0, c.1, 1, 1), &mut out);

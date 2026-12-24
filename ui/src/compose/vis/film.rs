@@ -157,7 +157,7 @@ fn strip(pen: &mut Pen, s: &SesData, b: Rect, tw: f32, per: usize, lines: usize,
   let to_come = pen.on(&vis_set::TO_COME);
   let all: Vec<u32> = slots(film).into_iter().filter(|k| to_come || film.frames.iter().any(|f| f.k == *k)).collect();
   if all.is_empty() {
-    return pen.note(&format!("none kept yet: the first is as the run passes {} generations", pow2(FILM_FROM)), b.min.x, b.min.y, b.width());
+    return 0.0;
   }
   let rows = all.len().div_ceil(per);
   let skip = rows.saturating_sub(rows_fit) * per;
@@ -358,9 +358,7 @@ fn film_max(pen: &mut Pen, b: Rect, s: &SesData) {
   let sh = strip(pen, s, room, tw, 5, 2, &|pen, f, x, y| caption_wide(pen, f, x, y, tw_shown));
   let ty = y + sh + 22.0;
   let hy = ty + pen.h("The rasters kept so far", mx, ty, mw) + 8.0;
-  if film.frames.is_empty() {
-    pen.note(&format!("none yet: the first is kept as the run passes {}", pow2(FILM_FROM)), mx, hy, mw);
-  } else {
+  if !film.frames.is_empty() {
     let kept = film.frames.len();
     let most = super::table_rows(hy, b.max.y, 0.0);
     let most = if kept > most { super::table_rows(hy, b.max.y, 6.0 + CAP_LINE) } else { kept };

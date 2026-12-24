@@ -14,6 +14,9 @@ const LOG: usize = 36_000;
 /// How often the probe's reads are asked of the session at the most, in seconds: the tile and the
 /// node under the cursor, the engines' memory.
 pub const PROBE_EVERY: f64 = 0.25;
+/// The least height, in points, of a panel of the probe's that has the picture of the tile under its rows.
+pub const TILE_FROM: f32 = 280.0;
+const _: () = assert!(PROBE_EVERY < super::rest::ATTENTION);
 
 /// The probe's and the instruments' settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -429,6 +432,10 @@ impl App {
     if let Some(j) = &mut self.probe.job {
       match j.poll() {
         Some(Ok((tile, node, mem))) => {
+          // (the tile's picture is the chrome's, which was built before this was read)
+          if self.probe.tile != tile && self.on_view(PanelId::Probe).is_some_and(|b| b.rect.height() >= TILE_FROM) {
+            self.chrome_dirty = true;
+          }
           self.probe.tile = tile;
           (self.probe.node, self.probe.node_held_by) = match node {
             Ok(n) => (n, None),
@@ -464,7 +471,7 @@ impl App {
     self.probe.asked = Some((now, cursor, generation));
     let s = self.session.clone();
     let level = self.settings.overlays.nodes_level;
-    self.probe.job = Some(crate::work::Job::spawn("the probe's readings", move |_| {
+    self.probe.job = Some(crate::work::Job::spawn(&self.visuals.wake, "the probe's readings", move |_| {
       s.try_read_when_home(move |u| {
         let g = u.generation();
         let gauges = u.gauges();
@@ -655,7 +662,7 @@ impl App {
         // the engines read on a thread of their own (the session answers between two strides):
         // the palette lists them once they are in
         let s = self.session.clone();
-        self.probe.engines_job = Some(crate::work::Job::spawn("the engines a run can be held on", move |_| s.engines()));
+        self.probe.engines_job = Some(crate::work::Job::spawn(&self.visuals.wake, "the engines a run can be held on", move |_| s.engines()));
         self.ask("probe.engine", palette::Ask::Engine);
         true
       }
@@ -667,7 +674,7 @@ impl App {
       "probe.race" => {
         // asked of the session on a thread of its own: the window waits for no stride
         let s = self.session.clone();
-        let _ = crate::work::Job::spawn("a race asked for", move |_| s.try_with(|u| u.race_again()));
+        let _ = crate::work::Job::spawn(&self.visuals.wake, "a race asked for", move |_| s.try_with(|u| u.race_again()));
         self.message = Some(Message::Note("The next stride of 64 generations or more is a race of the engines, whatever it takes.".into()));
         true
       }

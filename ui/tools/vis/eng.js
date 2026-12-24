@@ -322,11 +322,11 @@ const sw8 = (c, lit) => lit ? sv('svg', { width: 8, height: 8, viewBox: '0 0 8 8
     yt.forEach(k => svg.append(tx(x0 - 10, by(k) + 3.5, String(k), 'end')));
     xt.forEach(p => svg.append(tx(bx(p), y0 - 9, N(p), p === FULL ? 'end' : 'middle')));
     if (o.names) svg.append(tx(0, 10, 'strips stepped, of 16', 'start', C.ink3, 'k-tag'), tx(x1, 10, 'live cells in the tile, of 4,096', 'end', C.ink3, 'k-tag'));
-    /* the tiles stepped, their fibres and points, are lit and their root at the peak; the tiles asleep are not. The tile
-       under the cursor is ringed, lit, a spark at its point */
+    /* the points of the tiles stepped are lit and their root at the peak; the tiles asleep are not, nor any fibre but that of the
+       tile under the cursor, which is ringed, lit, a spark at its point */
     const r = o.r || 1.3, G = [[C.tiles, 'stepped', .3], ['var(--k-chrome2)', 'asleep', .76]].map(([colour, name, at]) => {
       const lit = name === 'stepped' ? 'lit' : null;
-      const rx = x0 + (x1 - x0) * at, fib = sv('path', { class: 'k-c-fib', 'data-lit': lit }), pts = sv('path', { class: 'k-c-pt', 'data-lit': lit }), n = sv('tspan', { style: 'font-size:10px;fill:var(--c-ink3)' });
+      const rx = x0 + (x1 - x0) * at, fib = sv('path', { class: 'k-c-fib' }), pts = sv('path', { class: 'k-c-pt', 'data-lit': lit }), n = sv('tspan', { style: 'font-size:10px;fill:var(--c-ink3)' });
       svg.append(sv('g', { style: `--e:${colour}` }, [fib, pts, sv('circle', { class: 'k-g-ring', cx: rx, cy: rootY, r: 9 }), sv('circle', { class: 'k-c-dot', cx: rx, cy: rootY, r: 2.4, 'data-lit': lit && 'peak' })]),
         sv('text', { x: rx - 16, y: rootY + 4, 'text-anchor': 'end', style: `font:600 12px var(--c-font);fill:${name === 'stepped' ? colour : 'var(--c-ink2)'}` }, [name + ' ', n]));
       return { rx, fib, pts, n };

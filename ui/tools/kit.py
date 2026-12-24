@@ -459,6 +459,40 @@ __LAMP_CSS__
 .k-lead{fill:none;stroke:var(--c-hot);stroke-width:1} .k-lead.is-dash{stroke-dasharray:3 3}
 svg text.k-tag{fill:var(--c-ink3)} svg text.k-cap{fill:var(--c-ink2)} svg text.k-num{fill:var(--c-ink)} svg text.k-big{fill:var(--c-ink)} svg text.k-warm{fill:var(--c-hot)}
 
+/* ---- no data: an instrument that has nothing to show ------------------------------------------------------------------------
+   What a visual's room holds when its data are not there, whatever the reason (ui/tools/vis/nodata.js lays it out; the
+   program does by the same rules). Three things, one behind the other:
+     the instrument  the visual's own drawing without its data, .k-unlit: its frames, axes, rows and slots at the kit's low
+                     strengths, its idle wires (.k-c-link) and grids (.k-c-grid). What it still knows is in it, .is-known.
+                     No legend, no list of numbers, no dash in the place of one, and no foot: there are no data to be of a
+                     generation or to have cost anything
+     the open line   .k-open: a hairline from what comes into the picture to what goes out of it, open in the middle between
+                     two contacts, and the contacts say of what kind the reason is:
+                       .is-never   two rings: not with this rule
+                       .is-later   a switch that stands open: not right now
+                       .is-absent  warm, its leads dashed: not available, on this machine or in this library
+                       .is-coming  the spinner in the place of the first ring: in progress
+     the words       between the contacts, on the line: the kind (.k-tag), the reason in a few words (b), the reason as a
+                     sentence (p), and the one control that would fill the picture (.k-btn, with its key)
+   Where the room is short the words are set smaller first (.is-small, .is-least), then the instrument gives way, then the
+   sentence, whole (the tip reads it), then the control; the few words and the line stay to the last. A name longer than its
+   line loses its middle, and nothing else is cut.
+   It is at chrome and paper white: nothing in it is lit, and nothing moves but the spinner of what is in progress. */
+.k-nodata{position:relative}
+.k-nodata>svg{position:absolute;left:0;top:0;overflow:visible}
+.k-unlit{fill:none;stroke:var(--k-chrome);stroke-width:1;stroke-opacity:var(--k-s5)}
+.k-unlit:is(.is-fill,.is-faint,.is-known){stroke:none;fill:var(--k-chrome);fill-opacity:var(--k-s4)} .k-unlit.is-faint{fill-opacity:var(--k-s3)} .k-unlit.is-known{fill:var(--k-chrome2);fill-opacity:var(--k-s6)}
+svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-t-cap)/1 var(--c-font)}
+.k-open{--o:var(--k-chrome2);fill:none;stroke:var(--o);stroke-width:1}
+.k-nodata.is-absent .k-open{--o:color-mix(in srgb,var(--c-hot) var(--k-s6),transparent)} .k-nodata.is-absent path.k-open{stroke-dasharray:3 3}
+.k-nodata>.k-spin{position:absolute;margin:0;translate:-50% -50%;border-color:color-mix(in srgb,var(--k-chrome2) var(--k-s5),transparent);border-top-color:var(--c-hot)}
+.k-say{position:absolute;display:grid;justify-items:center;text-align:center;width:max-content}
+.k-say>.k-tag{margin-bottom:5px} .k-say>b{font:500 var(--k-t-num)/1.15 var(--c-font);color:var(--c-ink)}
+.k-say>p{margin:6px 0 0;font:500 var(--k-t-body)/1.35 var(--c-font);color:var(--c-ink2);text-wrap:balance;overflow-wrap:anywhere}
+.k-say>.k-btn{margin-top:12px} .k-say>.k-btn>.k-key{margin-left:2px} .k-say>.k-btn.k-small>.k-key{font-size:var(--k-t-cap)}
+.k-say.is-small>b{font-size:var(--k-t-label);line-height:17px} .k-say.is-small>p{margin-top:4px} .k-say.is-small>.k-btn{margin-top:9px} .k-say.is-small>.k-tag{margin-bottom:3px} .k-say>b+.k-tag{margin:3px 0 0}
+.k-say.is-least>b{font-size:var(--k-t-body);line-height:1.2;font-weight:600}
+
 /* ---- light -----------------------------------------------------------------------------------------------------------------------
    The specification's levels, as multiples of paper white (--k-l-chrome, --k-l-lit, --k-l-peak):
      chrome       line work and plates: the hologram's two colours at that level, --k-chrome and --k-chrome2
@@ -748,6 +782,44 @@ def hutton32():
     d = json.load(open(os.path.join(ROOT, "research", "out", "figparts", "figparts.json"), encoding="utf-8"))["tiles"]["squares"]
     assert d["rule"] == "Hutton32" and len(d["palette"]) == 32
     return ["#%02x%02x%02x" % tuple(c) for c in d["palette"]]
+
+
+def nodata(keys):
+    """The part a visual shows when it has nothing to show, for the kit's page: once in its instrument, a memo table's slots, and
+    the four kinds of reason as a small panel has them. (ui/tools/vis/nodata.js lays it out in a visual's room; here the rooms
+    are of one size and the contacts stand where the words leave them.)"""
+    def btn(act, label, small=" k-small"):
+        key = keys[act].get("key")
+        return f'<span class="k-btn{small}" title="{keys[act]["label"]}">{ic(keys[act]["icon"])}{label}{f"""<i class="k-key">{key}</i>""" if key else ""}</span>'
+
+    def room(kind, w, h, y, half, r, inner, words, cls):
+        """`y`: the line's height; `half`: from the middle to either contact; `r`: a contact's ring."""
+        xl, xr, turn = w / 2 - half, w / 2 + half, 8 if r > 3.5 else 4.5
+        first = "" if kind == "coming" else f'<circle class="k-open" cx="{xl}" cy="{y}" r="{r}"/>'
+        arm = 15 if r > 3.5 else 10
+        if kind == "later":
+            c, s_ = math.cos(.7), math.sin(.7)
+            first += f'<path class="k-open" d="M{xl + r * c:.1f},{y - r * s_:.1f}L{xl + (r + arm) * c:.1f},{y - (r + arm) * s_:.1f}"/>'
+        spin = f'<i class="k-spin{" k-large" if r > 3.5 else ""}" style="left:{xl}px;top:{y}px"></i>' if kind == "coming" else ""
+        return (f'<div class="k-nodata is-{kind}" style="width:{w}px;height:{h}px"><svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">{inner}'
+                f'<path class="k-open" d="M0,{y}H{xl - (turn if kind == "coming" else r)}M{xr + r},{y}H{w}"/>{first}<circle class="k-open" cx="{xr}" cy="{y}" r="{r}"/></svg>{spin}'
+                f'<div class="k-say{cls}" style="left:50%;top:0;translate:-50% 0;width:{2 * half - 2 * r - 20}px{words[0]}">{words[1]}</div></div>')
+    # the slots of a table, those under the words and the line left out
+    w, h, y, half = 392, 200, 74.5, 146
+    slots = "".join(f"M{x},{v}h4v4h-4z" for v in range(0, h - 3, 6) for x in range(0, w - 3, 6)
+                    if not (abs(v + 2 - y) < 4 or (w / 2 - half - 14 < x + 4 and x < w / 2 + half + 14 and 34 < v + 4 and v < 164)))
+    large = room("later", w, h, y, half, 4, f'<path class="k-unlit is-faint" d="{slots}"/>',
+                 (";margin-top:46px", '<span class="k-tag">not right now</span><b>The GPU holds the state</b><p>Only the recursion keeps a memo.</p>'
+                  + btn("probe.engine", "Switch to the recursion", "")), "")
+    kinds = (("never", "not with this rule", "No gate network", "", btn("file.library", "Open another pattern")),
+             ("later", "not right now", "Nothing selected", "", btn("view.cursor", "Cell cursor")),
+             ("absent", "not available", "No GPU to run on", "Only a software adapter: Microsoft Basic Render Driver.", ""),
+             ("coming", "in progress", "Computing: 37 %", "Fig. 1 (3) is made again from the paper’s own universe.", ""))
+    small = "".join('<div class="k-plate k-s2 k-cut-tl k-cut-br k-bar-r" style="padding:12px 18px 14px 14px">'
+                    + room(k, 268, 72, 23.5, 98, 3.5, "", ("", f'<span class="k-tag">{tag}</span><b>{few}</b>' + (f"<p>{why}</p>" if why else "") + b), " is-small") + "</div>"
+                    for k, tag, few, why, b in kinds)
+    return (f'<div class="k-plate k-float k-s2 k-cut-tl k-cut-br k-bar-r" style="padding:16px 20px">{large}</div>'
+            f'<div style="display:grid;grid-template-columns:auto auto;gap:14px">{small}</div>')
 
 
 def controls_page(comp):
@@ -1213,6 +1285,13 @@ themselves from their far end in the same second. Rings turn slowly, five degree
          ("Out of view", "<code>.k-away</code> thirty in from the edge of what is seen: a pointer of 14 × 8 turned to the thing by <code>--to</code>, warm for what is picked, in the focus colour for the cursor, and its cell in the numbers' face beside it, on the side away from the edge", "ours"),
          ("Term", "<code>.k-term</code>: dotted in the third ink, the first time a visual writes it, while the visual is read; its tip is its definition, in the paper's words", "ours"),
          ("Light", "a pick's frame lit, as what a panel follows is; the rest at paper white", "ours")), third="From") + comp(
+        "nodata", "No data", "What stands in a visual's room when its data are not there, whatever the visual and whatever the reason: the instrument unlit, a line through it that is open in the middle, and between its two contacts the reason and the one control that would fill the picture. The contacts say of what kind the reason is: two rings, not under this rule; a switch that stands open, not now; warm and dashed, not here; the spinner, on its way.",
+        nodata(keys),
+        (("Instrument", "<code>.k-unlit</code>: the visual's own drawing without its data, its frames at 50 % and its rows and slots at 30 or 15 % (<code>.is-fill</code>, <code>.is-faint</code>), its idle wires and its grids as they always are; what it still knows, <code>.is-known</code>, at 75 % of the light hologram colour", "ours"),
+         ("Line", "<code>.k-open</code>: one pixel, from where the data would come in to where they would go out; it ends in rings of 8 (7 and 6 where the words are small), <code>.is-later</code> with an arm of 15 up from the first, <code>.is-absent</code> warm at 75 % and dashed 3 and 3, <code>.is-coming</code> with a <code>.k-spin.k-large</code> in place of the first", "ours: a schematic's open circuit and open switch"),
+         ("Words", "<code>.k-say</code>, centred, 22 from either contact: the kind in a tag, the reason in a few words in Medium 20, as a sentence of at most 400 across in Medium 12, a <code>.k-btn</code> with its key. <code>.is-small</code>: 15 and 14 from the contacts; <code>.is-least</code>: 12", "ours"),
+         ("Room", "less room takes, one after another: the size of the words, the instrument, the sentence, the control. A name longer than its line loses its middle; nothing else is cut", "ours"),
+         ("Light", "all of it at chrome and paper white: nothing is lit, and nothing moves but the spinner", "ours")), third="From") + comp(
         "keyboard", "Keyboard and keycap", "The keys drawn on the keyboard they are pressed on: the keys panel, which Alt brings to the middle of the window, and the cheat sheet of the specification's Keys. A key is where it is on the desk; what it does is written on it.",
         '<div class="k-kb" style="--u:60px;width:476px;height:116px">'
         + "".join(f'<div class="k-kc{" " + c if c else ""}" style="--x:{x};--y:{y}{";--w:" + str(w) if w != 1 else ""}"><b>{leg}</b>{inner}</div>' for x, y, w, leg, c, inner in (
@@ -1357,6 +1436,7 @@ to the measures in the table.</p>
 <tr><td>Rows</td><td><code>.k-row</code></td><td>The library, the recent patterns, the palette's matches, the engines</td><td>42 high at 10 %, 8 apart, a number in Share Tech Mono 20</td></tr>
 <tr><td>Progress</td><td><code>.k-prog</code></td><td>Work in flight</td><td>A tick of 1.4 every 5.8, 6 high, a cap at each end</td></tr>
 <tr><td>Spinner</td><td><code>.k-spin</code></td><td>Work in flight whose end is not known: what the engines do in the background, in the readout</td><td>Ours: a warm hairline quarter of a circle of 9 (16 large) on a track at 15 %, a quarter turn an eighth of a second</td></tr>
+<tr><td>No data</td><td><code>.k-nodata</code>, <code>.k-unlit</code>, <code>.k-open</code>, <code>.k-say</code></td><td>What stands in a visual's room when its data are not there: the instrument unlit, a line through it that is open in the middle, and between its contacts the reason and what would fill the picture (<a href="#vis-nodata">a visual with nothing to show</a>)</td><td>Ours: a line of 1 between rings of 8; the reason in Medium 20 over a sentence in 12; frames at 50 %, slots at 15 or 30 %</td></tr>
 <tr><td>Gauge, dial, reticle</td><td><code>.k-g-*</code></td><td>A share of a whole; the speed asked and had; the cursor</td><td>Discs of 121 and 62 at 15 %, a ring of 110, arcs of 5</td></tr>
 <tr><td>Graphs</td><td><code>.k-c-*</code></td><td>Fans from a root to its points, links between two lists, bars with stems, lines with dots</td><td>Hairlines at a third strength; grids dashed 2 and 4</td></tr>
 <tr><td>Leader, callout</td><td><code>.k-lead</code></td><td>What joins an instrument to the thing it reads</td><td>One elbow, warm; a ring of 12.6 with a point of 3 where it lands</td></tr>

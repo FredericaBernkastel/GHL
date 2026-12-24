@@ -11,7 +11,9 @@ use egui::{pos2, vec2, Align, Align2, Color32, Id, Layout as ELayout, Order, Pos
 
 use super::{
   gpu::{CellsCallback, CornerCallback, SlotCallback},
-  icons::{Icons, SIDE},
+  icons::{Icon, Icons, SIDE},
+  kit::Bar,
+  line::{self, Metrics},
   theme::{self, Ink},
 };
 use crate::{
@@ -20,10 +22,10 @@ use crate::{
     scene::{DrawerLine, Scene, Slot},
     Command, Control, DrawerCmd, Focus, PanelCmd, PointerCmd, Request, SettingCmd, Snapping,
   },
-  keys::Arg,
   layout::{Edges, PanelBox, PanelId, Shown, HEAD, RIGHT_W, SEP_W, STRIP, TOOL_GAP, TOOL_W, WINDOW_BUTTONS_W},
 };
 
+mod nodata;
 mod rules;
 
 /// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
@@ -151,14 +153,16 @@ pub enum FaceId {
   /// a caption's raised digits, an exponent (the drawings' `up()`: 64 % of the caption's 10, a
   /// number's face at 0.92 of that)
   CapUp = 21,
-  /// the dial's figure's words, its times sign (Rajdhani at 30)
+  /// the dial's figure's words, its times sign (Rajdhani 300 at 30)
   DialWords = 22,
   /// the figure's power of ten, raised (64 % of its 30, a number's face at 0.92 of that)
   DialUp = 23,
+  /// what a ruler's number has beside its digits, its sign first (Rajdhani 600 at 9)
+  RulerWords = 24,
 }
 
 /// Every face, in the order of [`FaceId`].
-const FACES: [FaceId; 24] = [
+const FACES: [FaceId; 25] = [
   FaceId::Big,
   FaceId::Num,
   FaceId::Read,
@@ -183,6 +187,7 @@ const FACES: [FaceId; 24] = [
   FaceId::CapUp,
   FaceId::DialWords,
   FaceId::DialUp,
+  FaceId::RulerWords,
 ];
 
 fn faces(ui: &Ui) -> Vec<Face> {
@@ -220,6 +225,9 @@ pub struct Out {
   pub lit_edges: Option<(PanelId, Edges)>,
   /// the lamps that are on, for the renderer to light (`gpu::LampCallback`)
   pub lamps: Vec<crate::compose::gpu::LitLamp>,
+  /// where the words of the visuals with nothing to show stand, for the renderer to draw their instruments round
+  /// (`compose::vis::empty`)
+  pub gaps: Vec<(crate::vis::VisId, crate::compose::vis::empty::Gap)>,
   /// the term whose definition is in a tip, and where the tip is (`vis.terms`)
   pub term: Option<(&'static str, Rect)>,
 }
@@ -228,7 +236,8 @@ pub struct Out {
 #[derive(Default)]
 pub struct Chrome {
   icons: Icons,
-  installed: bool,
+  /// the window it draws, by egui's context: its fonts and its icons are in there
+  of: Option<egui::Context>,
   mono: Option<Vec<u8>>,
   last_pointer: (Option<Pos2>, bool),
   /// the visual's panel the pointer was over and where, in the main window; and in each undocked
@@ -247,16 +256,22 @@ const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRS
 const DISPLAY_CHARSET: &str = " ,0123456789∞…?";
 /// The dial's figure's characters: a rate's digits.
 const DIAL_CHARSET: &str = " .,-0123456789";
+/// And what it has beside them.
+const DIAL_WORDS_CHARSET: &str = " ×?";
 
 fn face(ui: &Ui, font: egui::FontId) -> Face {
-  let vis = matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font);
+  // (the rulers' words are the visuals' letters, set without kerning)
+  let ruler = font == font_of(FaceId::RulerWords);
+  let vis = !ruler && (matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font));
   let display = font == font_of(FaceId::Display);
   let dial = font == font_of(FaceId::DialFigure);
   let charset = if display {
     DISPLAY_CHARSET
   } else if dial {
     DIAL_CHARSET
-  } else if vis {
+  } else if font == font_of(FaceId::DialWords) {
+    DIAL_WORDS_CHARSET
+  } else if vis || ruler {
     VIS_CHARSET
   } else {
     CHARSET
@@ -350,8 +365,9 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::DialFigure => egui::FontId::new(30.0 * theme::NUM_SCALE, theme::numbers()),
     FaceId::DialFps => egui::FontId::new(20.0 * theme::NUM_SCALE, theme::numbers()),
     FaceId::CapUp => egui::FontId::new(theme::size("--k-t-cap") * 0.64 * theme::NUM_SCALE, theme::numbers()),
-    FaceId::DialWords => egui::FontId::new(30.0, egui::FontFamily::Proportional),
+    FaceId::DialWords => egui::FontId::new(30.0, theme::light_face()),
     FaceId::DialUp => egui::FontId::new(30.0 * 0.64 * theme::NUM_SCALE, theme::numbers()),
+    FaceId::RulerWords => egui::FontId::new(9.0, theme::semibold()),
   }
 }
 
@@ -363,9 +379,11 @@ impl Chrome {
 
   /// Fonts and style on the context: once, before the first build.
   pub fn install(&mut self, ctx: &egui::Context) {
-    if !self.installed {
-      theme::install(ctx, self.mono.take());
-      self.installed = true;
+    // (a panel undocked again has another window, and that an egui of its own: nothing it kept is of this one)
+    if self.of.as_ref() != Some(ctx) {
+      let mono = self.mono.take();
+      theme::install(ctx, mono.clone());
+      *self = Chrome { of: Some(ctx.clone()), mono, ..Default::default() };
     }
   }
 
@@ -374,7 +392,7 @@ impl Chrome {
   pub fn panel_window(&mut self, ui: &mut Ui, scene: &Scene, id: PanelId) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None };
+    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false };
     b.out.faces = faces(ui);
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0.0, Ink::plate());
@@ -412,7 +430,7 @@ impl Chrome {
   pub fn ui(&mut self, ui: &mut Ui, scene: &Scene) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None };
+    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false };
     b.out.faces = faces(ui);
     b.universe(ui);
     b.card();
@@ -438,7 +456,16 @@ impl Chrome {
       b.panel(p);
       layers.push(egui::LayerId::new(Order::Middle, panel_area(p.id)));
     }
-    // (the lamps of the closed ones under them all: a panel put there covers them)
+    // (a chain over its two panels and under what is in front of them, the drawer's tab over the drawer; and the
+    // lamps of the closed ones, and its tab while it is away, under them all: a panel put there covers them)
+    for (x, y) in b.chains() {
+      let on = layers.iter().rposition(|l| [x, y].iter().any(|&id| *l == egui::LayerId::new(Order::Middle, panel_area(id))));
+      layers.insert(on.map_or(layers.len(), |i| i + 1), egui::LayerId::new(Order::Middle, chain_area(x, y)));
+    }
+    if !covered && b.tab() {
+      let on = layers.iter().rposition(|l| *l == egui::LayerId::new(Order::Middle, panel_area(PanelId::Drawer)));
+      layers.insert(on.map_or(0, |i| i + 1), egui::LayerId::new(Order::Middle, Id::unique("drawer tab")));
+    }
     if !covered && b.lamps() {
       layers.insert(0, egui::LayerId::new(Order::Middle, Id::unique("lamps")));
     }
@@ -455,7 +482,6 @@ impl Chrome {
         b.out.intents.push(Command::Panel(PanelCmd::AimOff));
       }
     }
-    b.chains();
     b.strip();
     // (over the panels in their places the overlays' legend, and it under a panel maximized or a window opened over
     // the board; the strip under them all: egui raises what is clicked, and its corner marks then stood over them)
@@ -503,6 +529,11 @@ fn panel_area(id: PanelId) -> Id {
   Id::unique(("panel", id))
 }
 
+/// The area of the chain on the seam of two panels.
+fn chain_area(a: PanelId, b: PanelId) -> Id {
+  Id::unique(("chain", a, b))
+}
+
 /// The panels' layers put in the board's order, `want` from back to front. egui raises the layers
 /// asked for over the others at the end of a pass, keeping the order they had among themselves,
 /// so the fewest from the top of `want` are raised that make the order right; where none can in
@@ -532,22 +563,21 @@ fn stack(ctx: &egui::Context, want: &[egui::LayerId]) {
   }
 }
 
-/// Where a galley's top goes for its line to be centred on `mid` as CSS centres a line of height
-/// `line`: the font's ascent and descent about the middle of the line.
+/// Where a galley's top goes for its line to stand on a line box `line` high about `mid` as the browser sets it that the drawings are
+/// drawn in ([`super::line`]). (The line is its largest face's: a number among words does not move them.)
 fn css_top(g: &egui::Galley, mid: f32, line: f32) -> f32 {
-  let Some(gl) = g.rows.first().and_then(|r| r.row.glyphs.first()) else { return mid - g.size().y / 2.0 };
-  let (asc, desc) = (gl.font_ascent, gl.font_height - gl.font_ascent);
-  // the baseline of a line box of height `line`: half its leading above, then the ascent
-  let baseline = mid - line / 2.0 + (line - (asc + desc)) / 2.0 + asc;
-  baseline - gl.pos.y
+  let Some(gl) = g.rows.first().and_then(|r| r.row.glyphs.iter().max_by(|a, b| a.font_height.total_cmp(&b.font_height))) else { return mid - g.size().y / 2.0 };
+  let m = Metrics { ascent: gl.font_ascent, height: gl.font_height };
+  line::on_pixel(mid - line / 2.0 + m.baseline(line, g.pixels_per_point), g.pixels_per_point) - gl.pos.y
 }
 
-/// [`css_top`] with the baseline on the nearest whole pixel, as Chrome sets a line's text.
-fn css_top_round(g: &egui::Galley, mid: f32, line: f32, ppp: f32) -> f32 {
-  let Some(gl) = g.rows.first().and_then(|r| r.row.glyphs.first()) else { return mid - g.size().y / 2.0 };
-  let (asc, desc) = (gl.font_ascent, gl.font_height - gl.font_ascent);
-  let baseline = mid - line / 2.0 + (line - (asc + desc)) / 2.0 + asc;
-  (baseline * ppp).round() / ppp - gl.pos.y
+/// `job` painted on a line box `line` high about `mid`, as the browser sets it: from `x`, about it or up to it. Where its words lie
+/// across, over the line's height.
+fn set_line(p: &egui::Painter, x: f32, align: Align, (mid, line): (f32, f32), job: egui::text::LayoutJob) -> Rect {
+  let ppp = p.ctx().pixels_per_point();
+  let base = line::on_pixel(mid - line / 2.0 + line::of(&job).baseline(line, ppp), ppp);
+  let r = line::put(p, x, align, base, job);
+  Rect::from_min_max(pos2(r.min.x, mid - line / 2.0), pos2(r.max.x, mid + line / 2.0))
 }
 
 /// A key in its brackets, as the kit's `.k-key` sets it: 600 at `size`, the brackets and their
@@ -614,23 +644,20 @@ fn svg_text(p: &egui::Painter, x: f32, y: f32, text: &str, font: egui::FontId, c
       egui::FontId::new(size, font.family.clone())
     }
   };
-  let galleys: Vec<_> = runs.iter().map(|(t, up, number)| p.layout_no_wrap(t.clone(), font_of(*up, *number), color)).collect();
-  let width: f32 = galleys.iter().map(|g| g.size().x).sum();
+  let set: Vec<_> = runs.iter().map(|(t, up, number)| (*up, egui::text::LayoutJob::simple_singleline(t.clone(), font_of(*up, *number), color))).collect();
+  let width: f32 = set.iter().map(|(_, j)| line::width(p, j)).sum();
   let mut at = match anchor {
     Align::Min => x,
     Align::Center => x - width / 2.0,
     Align::Max => x - width,
   };
   let ppp = p.ctx().pixels_per_point();
-  let base = (y * ppp).round() / ppp;
   let mut bounds = Rect::NOTHING;
-  for ((_, up, _), g) in runs.iter().zip(galleys) {
-    let b = if *up { base - font.size * 0.288 } else { base };
-    let gy = g.rows.first().map_or(g.size().y * 0.8, |r| r.pos.y + r.row.glyphs.first().map_or(0.0, |gl| gl.pos.y));
-    let pos = pos2(at, b - gy);
-    bounds = bounds.union(Rect::from_min_size(pos, g.size()));
-    at += g.size().x;
-    p.galley(pos, g, color);
+  for (up, job) in set {
+    let base = line::on_pixel(if up { y - font.size * 0.288 } else { y }, ppp);
+    let r = line::put(p, at, Align::Min, base, job);
+    bounds = bounds.union(r);
+    at = r.max.x;
   }
   bounds
 }
@@ -675,7 +702,15 @@ struct Build<'a> {
   icons: &'a mut Icons,
   /// the palette's field as the strip drew it: its list drops from it
   field: Option<Rect>,
+  /// the panel being drawn has a plate, and its bar is on it ([`Build::plate`])
+  plated: bool,
 }
+
+/// Under the cursor as the main window's drawing has it: the panel's width, and in it the state's box's; and the least
+/// that box needs, 14 before its swatch of 13, 7 between, two digits of 24 and as much after them as to clear the edge.
+const PROBE_W: f32 = 219.0;
+const STATE_W: f32 = 77.0;
+const STATE_LEAST: f32 = 64.0;
 
 impl Build<'_> {
   fn area(&self, id: impl std::hash::Hash + std::fmt::Debug, at: Pos2, order: Order) -> egui::Area {
@@ -691,12 +726,12 @@ impl Build<'_> {
     }
   }
 
-  fn icon(&mut self, name: &str) -> Option<egui::TextureId> {
+  fn icon(&mut self, name: &str) -> Option<Icon> {
     self.icons.get(&self.ctx, name)
   }
 
   /// [`Build::icon`] drawn `side` points a side.
-  fn icon_at(&mut self, name: &str, side: f32) -> Option<egui::TextureId> {
+  fn icon_at(&mut self, name: &str, side: f32) -> Option<Icon> {
     self.icons.get_at(&self.ctx, name, side)
   }
 
@@ -704,7 +739,7 @@ impl Build<'_> {
   fn icon_button(&mut self, ui: &mut Ui, b: Btn<'_>) -> egui::Response {
     let Btn { icon, label, key, on, enabled, command } = b;
     let tint = if on { Ink::accent() } else { Ink::ink() };
-    let img = self.icon(icon).map(|t| egui::Image::new(egui::load::SizedTexture::new(t, vec2(SIDE, SIDE))).tint(tint));
+    let img = self.icon(icon).map(|t| t.image(SIDE).tint(tint));
     let btn = match img {
       Some(i) => egui::Button::image(i),
       None => egui::Button::new(label.chars().next().map(String::from).unwrap_or_default()),
@@ -746,15 +781,8 @@ impl Build<'_> {
       if scene.layout.corner.is_some() {
         return resp;
       }
-      // the focus's frame; not in the clean view, which is the universe and nothing else: there all
-      // the keys are its own, and a line at the window's edge would stand on the same pixels for as
-      // long as the screensaver plays
-      if scene.focus == Focus::Universe && !scene.clean {
-        // under the strip only: the strip has no plate of its own to hide the frame's top behind
-        let under = Rect::from_min_max(pos2(rect.min.x, STRIP), rect.max);
-        ui.painter().with_clip_rect(under).rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(1.0, Ink::accent().gamma_multiply(0.5)), StrokeKind::Inside);
-      }
       resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
+      self.nothing(ui);
       resp
     });
     if scene.layout.corner.is_none() {
@@ -763,17 +791,14 @@ impl Build<'_> {
   }
 
   /// The universe in the corner of the visual that has the middle (`vis.middle`): its cells, worked
-  /// by the pointer as the window's are; the focus's frame round them while it has it; and at the
-  /// right of its heading (the renderer's) a small button that puts both back.
+  /// by the pointer as the window's are; and at the right of its heading (the renderer's) a small
+  /// button that puts both back.
   fn corner(&mut self, ui: &mut Ui, p: &PanelBox) {
     let s = self.scene;
     let Some(c) = s.layout.corner.filter(|c| c.id == p.id) else { return };
     let r = ui.interact(c.cells, Id::unique("corner"), Sense::click_and_drag());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
     ui.painter().with_clip_rect(c.cells).add(egui_wgpu::Callback::new_paint_callback(c.cells, CornerCallback));
-    if s.focus == Focus::Universe {
-      ui.painter().rect_stroke(c.cells, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Outside);
-    }
     self.universe_input(&r);
     let b = crate::compose::vis::corner_button(c.head);
     let label = format!("Put {} and the universe back", p.id.name());
@@ -781,7 +806,7 @@ impl Build<'_> {
     let over = resp.hovered();
     ui.painter().rect_filled(b, 0.0, Ink::chrome().gamma_multiply(theme::strength(if over { "--k-s4" } else { "--k-s2" })));
     if let Some(t) = self.icon_at("focus", 12.0) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+      t.image(12.0).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
     }
     self.control(&resp, &label, Command::Panel(PanelCmd::Back(p.id)));
   }
@@ -912,7 +937,12 @@ impl Build<'_> {
       self.window_buttons(ui, rect);
       let mut right = rect.max.x - RIGHT_W;
       if s.layout.strip.file_name {
-        right = self.file_name(ui, right, mid) - 20.0;
+        // (as much of it as leaves the field, and the line before it, clear of the tools)
+        use crate::layout::{tools_width, BACKGROUND_W, FIELD_W, STRIP_GAP};
+        let strip = &s.layout.strip;
+        let end = if strip.tool_kinds > 0 { strip.tools_x + tools_width(strip.tool_kinds) } else { x };
+        let line = if strip.background { 20.0 + BACKGROUND_W } else { 0.0 };
+        right = self.file_name(ui, right, mid, right - 20.0 - FIELD_W - line - STRIP_GAP - end) - 20.0;
       }
       let field = self.palette_field(ui, right, mid);
       self.field = Some(field);
@@ -935,9 +965,7 @@ impl Build<'_> {
     for ch in "GHL".chars() {
       job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: font.clone(), color: Ink::ink(), extra_letter_spacing: spacing, ..Default::default() });
     }
-    let g = ui.painter().layout_job(job);
-    let top = css_top(&g, at.y, size * 1.2);
-    ui.painter().galley(pos2(at.x, top), g, Ink::ink());
+    set_line(ui.painter(), at.x, Align::Min, (at.y, size * 1.2), job);
     plain + 3.0 * spacing
   }
 
@@ -947,9 +975,9 @@ impl Build<'_> {
   /// with `rows` in it. Where it ends.
   fn menu_title(&mut self, ui: &mut Ui, x: f32, name: &str, rows: impl FnOnce(&mut Self, &mut Ui)) -> f32 {
     let font = theme::kit_font("--k-t-label");
-    let g = ui.painter().layout_no_wrap(name.to_string(), font.clone(), Color32::PLACEHOLDER);
+    let job = |c: Color32| egui::text::LayoutJob::simple_singleline(name.to_string(), font.clone(), c);
     let mid = STRIP / 2.0;
-    let r = Rect::from_min_size(pos2(x, mid - 14.0), vec2(g.size().x + 20.0, 28.0));
+    let r = Rect::from_min_size(pos2(x, mid - 14.0), vec2(line::width(ui.painter(), &job(Ink::ink())) + 20.0, 28.0));
     let resp = ui.interact(r, Id::unique(("menu", name)), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let menu = egui::Popup::menu(&resp);
@@ -957,8 +985,7 @@ impl Build<'_> {
     if open {
       ui.painter().rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
     }
-    let top = css_top(&g, mid, font.size);
-    ui.painter().galley(pos2(r.min.x + 10.0, top), g, if open { Ink::glow() } else { Ink::ink() });
+    set_line(ui.painter(), r.min.x + 10.0, Align::Min, (mid, font.size), job(if open { Ink::glow() } else { Ink::ink() }));
     menu.show(|ui| rows(self, ui));
     // a menu's title is a control: its hint letters show its rows in the palette
     self.out.controls.push(Control { label: name.to_string(), rect: r, command: Command::Menu(name.to_string()) });
@@ -1122,10 +1149,8 @@ impl Build<'_> {
     p.rect_filled(r, 0.0, Ink::bg());
     p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 1.0)), 0.0, Ink::glow());
-    // the name's baseline as its line box centres it, set as the scale's names are
-    let probe = p.layout_no_wrap(label.replace('^', ""), name_font.clone(), Ink::ink());
-    let top = css_top(&probe, r.min.y + 9.0 + h1 / 2.0, h1);
-    let base = top + probe.rows.first().and_then(|rw| rw.row.glyphs.first()).map_or(label_size * 0.8, |g| g.pos.y);
+    // the name on its line's baseline, set as the scale's names are
+    let base = line::base(&name_font, r.min.y + 9.0, h1, ppp);
     svg_text(&p, r.min.x + 12.0, base, label, name_font, Ink::ink(), Align::Min);
     if let Some(l) = line {
       let t2 = css_top(&l, r.min.y + 9.0 + h1 + 5.0 + body_size * 1.25 / 2.0, body_size * 1.25);
@@ -1161,14 +1186,17 @@ impl Build<'_> {
   }
 
   /// The file's name (`.k-file`: Cascadia Mono at 11.5 points in the second holo blue, on a line of
-  /// 1.2), ending at `right` on the strip's middle. Where it begins.
-  fn file_name(&mut self, ui: &mut Ui, right: f32, mid: f32) -> f32 {
+  /// 1.2), ending at `right` on the strip's middle; one longer than `room` is cut short, the whole of it
+  /// in its tip. Where it begins.
+  fn file_name(&mut self, ui: &mut Ui, right: f32, mid: f32, room: f32) -> f32 {
     let font = egui::FontId::new(11.5, egui::FontFamily::Monospace);
-    let g = ui.painter().layout_no_wrap(self.scene.title.clone(), font, Ink::holo2());
-    let x = right - g.size().x;
-    let top = css_top(&g, mid, 11.5 * 1.2);
-    ui.painter().galley(pos2(x, top), g, Ink::holo2());
-    x
+    let job = one_line(ui.painter(), &self.scene.title, &font, Ink::holo2(), room);
+    let cut = job.text != self.scene.title;
+    let r = set_line(ui.painter(), right, Align::Max, (mid, font.size * 1.2), job);
+    if cut {
+      ui.interact(r, Id::unique("file name"), Sense::hover()).on_hover_text(&self.scene.title);
+    }
+    r.min.x
   }
 
   /// The palette's field (`.k-field.is-strong.pal`), ending at `right`: 23 high on the strip's
@@ -1248,7 +1276,7 @@ impl Build<'_> {
     let (dx, dy) = (at.x * ppp, at.y * ppp);
     if let Some((t, px)) = self.icons.get_at_offset(&self.ctx, name, side, dx - dx.floor(), dy - dy.floor()) {
       let r = Rect::from_min_size(pos2(dx.floor() / ppp, dy.floor() / ppp), vec2(px as f32 / ppp, px as f32 / ppp));
-      ui.painter().image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
+      t.paint(ui.painter(), r, tint);
     }
   }
 
@@ -1261,7 +1289,7 @@ impl Build<'_> {
         (Ok(()), Some(true)) => format!("{}   (on)", r.label),
         _ => r.label.clone(),
       };
-      let img = self.icon(&r.icon).map(|t| egui::Image::new(egui::load::SizedTexture::new(t, vec2(SIDE, SIDE))).tint(Ink::ink()));
+      let img = self.icon(&r.icon).map(|t| t.image(SIDE).tint(Ink::ink()));
       let text = theme::job(&label, theme::body(), Ink::ink());
       let mut btn = match img {
         Some(i) => egui::Button::image_and_text(i, text),
@@ -1287,19 +1315,14 @@ impl Build<'_> {
     let s = self.scene;
     let rect = p.rect;
     let ctx = self.ctx.clone();
-    let focused = s.focus == Focus::Panel(p.id);
     let name = p.id.name();
-    egui::Area::new(panel_area(p.id)).fixed_pos(rect.min).order(Order::Middle).constrain(false).interactable(true).show(&ctx, |ui| {
+    egui::Area::new(panel_area(p.id)).fixed_pos(rect.min).order(Order::Middle).constrain(false).interactable(true).show(&ctx, |ui| super::gpu::apart(ui, p.id.is_window(), |ui| {
       ui.set_min_size(rect.size());
       ui.set_max_size(rect.size());
       let painter = ui.painter().clone();
       if p.id.is_window() && p.shown != Shown::Max {
         // (`drop-shadow(0 18px 40px #000)`: it stands over the board, not in it)
         painter.add(egui::epaint::Shadow { offset: [0, 18], blur: 80, spread: 0, color: Color32::BLACK }.as_shape(rect, 0.0));
-      }
-      // (under the content, as the drawings have it: a panel's own plate covers it)
-      if focused {
-        painter.rect_stroke(rect, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Inside);
       }
       if s.moving == Some(p.id) {
         painter.rect_stroke(rect.expand(2.0), 0.0, Stroke::new(1.0, Ink::hot()), StrokeKind::Outside);
@@ -1330,8 +1353,10 @@ impl Build<'_> {
         }
       }
       self.read_node(ui, p);
-      if !(p.shown == Shown::Min && p.id.has_head()) {
-        self.content(ui, p);
+      self.plated = false;
+      self.content(ui, p);
+      if self.has_focus(p.id) && !self.plated {
+        self.bar_beside(ui, rect);
       }
       self.corner(ui, p);
       // over the content: the edges it is sized by (while it is open), then its buttons
@@ -1344,7 +1369,7 @@ impl Build<'_> {
       self.still(ui, p);
       self.padlock(ui, p);
       self.printed(ui, p);
-    });
+    }));
     // pressed anywhere where it is in front, a panel comes in front for good (egui raises its
     // layer for the pass; the board keeps it so)
     let layer = egui::LayerId::new(Order::Middle, panel_area(p.id));
@@ -1352,6 +1377,46 @@ impl Build<'_> {
     if pressed.is_some_and(|at| rect.contains(at) && ctx.layer_id_at(at) == Some(layer)) && !s.layout.is_front(p.id) {
       self.out.intents.push(Command::Panel(PanelCmd::Raise(p.id)));
     }
+  }
+
+  /// Whether a panel wears the focus mark ([`crate::app::App::focus_mark`]).
+  fn has_focus(&self, id: PanelId) -> bool {
+    self.scene.focus_mark == Some(Focus::Panel(id))
+  }
+
+  /// A panel's float plate, cut at two corners, with its bar: `bar`, or while the panel has the focus
+  /// the warm one at its left, as the drawing's instrument in use has it (`.k-bar-l.k-bar-hot`). One
+  /// plate has a warm bar at a time: `bar` is a warm one's own only while no panel has the focus. A window
+  /// without a bar (the Rules window) shows its focus as the palette does, by the caret in its field; as its
+  /// head alone it has none, and wears the bar.
+  fn plate(&mut self, ui: &Ui, id: PanelId, r: Rect, bar: Bar) {
+    let bar = match (self.scene.focus_mark, bar) {
+      (_, Bar::None) if r.height() > HEAD => Bar::None,
+      (Some(Focus::Panel(p)), _) if p == id => Bar::LeftHot,
+      (Some(Focus::Panel(_)), Bar::LeftHot) => Bar::Left,
+      _ => bar,
+    };
+    if id.is_window() {
+      crate::compose::kit::window_plate(ui.painter(), r, bar);
+    } else {
+      crate::compose::kit::plate(ui.painter(), r, true, true, bar);
+    }
+    if bar == Bar::LeftHot {
+      // (its upper end is the corner's slope, which stands unlit)
+      let lit = Rect::from_min_max(pos2(r.min.x, r.min.y + crate::compose::kit::CUT), pos2(r.min.x + crate::compose::kit::BAR, r.max.y));
+      self.slot_at(ui, lit, Slot::Bar, FaceId::Cap, Ink::hot(), Align::Min);
+    }
+    self.plated = true;
+  }
+
+  /// The warm bar of a panel on no plate, while it has the focus: as tall as the panel, four from its
+  /// left edge; of one at the window's left edge, inside it.
+  fn bar_beside(&mut self, ui: &Ui, r: Rect) {
+    let w = crate::compose::kit::BAR;
+    let x = if r.min.x >= 2.0 * w { r.min.x - 2.0 * w } else { r.min.x };
+    let bar = Rect::from_min_max(pos2(x, r.min.y), pos2(x + w, r.max.y));
+    ui.painter().rect_filled(bar, 0.0, Ink::hot());
+    self.slot_at(ui, bar, Slot::Bar, FaceId::Cap, Ink::hot(), Align::Min);
   }
 
   /// What a panel shows: each draws its own plate and head, as the main window's drawing has
@@ -1377,34 +1442,25 @@ impl Build<'_> {
     }
   }
 
-  /// A line of words and numbers on one baseline, its top left at `at`: the words the chrome's in
-  /// `font` and `color`, the numbers the renderer's in the caption's face. Its width and height.
-  fn on_baseline(&mut self, ui: &Ui, at: Pos2, parts: &[ReadoutBit], font: egui::FontId, color: Color32) -> Vec2 {
+  /// A line of words and numbers on one baseline, on a line box of `font`, `high` high, its top left at
+  /// `at`: the words the chrome's in `color`, the numbers the renderer's in the caption's face.
+  fn on_baseline(&mut self, ui: &Ui, at: Pos2, high: f32, parts: &[ReadoutBit], font: &egui::FontId, color: Color32) {
     let p = ui.painter();
-    // where the words' baseline lies under their top, as egui lays them out
-    let probe = p.layout_job(theme::job("Ag", font.clone(), color));
-    let base = probe.rows.first().and_then(|r| r.row.glyphs.first()).map_or(font.size * 0.8, |g| g.pos.y);
-    let h = probe.size().y;
+    let base = line::base(font, at.y, high, ui.ctx().pixels_per_point());
     let face = self.out.faces[FaceId::Cap as usize].clone();
     let mut x = at.x;
     for b in parts {
       match b {
-        ReadoutBit::Text(t) => {
-          let g = p.layout_job(theme::job(t, font.clone(), color));
-          let w = g.size().x;
-          p.galley(pos2(x, at.y), g, color);
-          x += w;
-        }
+        ReadoutBit::Text(t) => x = line::put(p, x, Align::Min, base, theme::job(t, font.clone(), color)).max.x,
         ReadoutBit::Num(slot, chars) => {
           let w = face.digits(*chars);
-          let r = Rect::from_min_size(pos2(x, at.y + base - face.baseline), vec2(w, face.height));
+          let r = Rect::from_min_size(pos2(x, base - face.baseline), vec2(w, face.height));
           // its last digit in place as it grows and shrinks, against the words after it
           self.slot_at(ui, r, *slot, FaceId::Cap, color, Align::Max);
           x += w;
         }
       }
     }
-    vec2(x - at.x, h)
   }
 
   /// A slot in a face, `chars` digits wide, written from `align`.
@@ -1434,9 +1490,8 @@ impl Build<'_> {
   #[allow(clippy::too_many_arguments)]
   fn slot_on_line(&mut self, ui: &Ui, slot: Slot, face: FaceId, nums: Option<FaceId>, (x0, x1): (f32, f32), top: f32, line: f32, color: Color32, align: Align) -> Rect {
     let f = &self.out.faces[face as usize];
-    // (the baseline on the nearest whole pixel, as Chrome sets it: `css_top_round`)
     let ppp = ui.ctx().pixels_per_point();
-    let base = ((top + (line - f.font_height) / 2.0 + f.ascent) * ppp).round() / ppp;
+    let base = line::on_pixel(top + Metrics { ascent: f.ascent, height: f.font_height }.baseline(line, ppp), ppp);
     let rect = Rect::from_min_size(pos2(x0, base - f.baseline), vec2((x1 - x0).max(1.0), f.height));
     self.slot_nums(ui, rect, slot, face, nums, color, align);
     rect
@@ -1460,11 +1515,9 @@ impl Build<'_> {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), line), Sense::hover());
     let mid = row.center().y;
     if let Some(t) = self.icon_at(icon, 24.0) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(24.0, 24.0))).tint(Ink::holo2()).paint_at(ui, Rect::from_center_size(pos2(row.min.x + 12.0, mid), vec2(24.0, 24.0)));
+      t.image(24.0).tint(Ink::holo2()).paint_at(ui, Rect::from_center_size(pos2(row.min.x + 12.0, mid), vec2(24.0, 24.0)));
     }
-    let g = ui.painter().layout_job(theme::job(name, font, Ink::glow()));
-    let top = css_top(&g, mid, line);
-    ui.painter().galley(pos2(row.min.x + 34.0, top), g, Ink::glow());
+    set_line(ui.painter(), row.min.x + 34.0, Align::Min, (mid, line), theme::job(name, font.clone(), Ink::glow()));
   }
 
   /// A tag head (`.k-tag.th`): its small icon and its name in capitals, eight apart, on a row of
@@ -1472,11 +1525,10 @@ impl Build<'_> {
   fn tag_head(&mut self, ui: &mut Ui, icon: &str, name: &str) {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
     if let Some(t) = self.icon(icon) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::ink3()).paint_at(ui, Rect::from_min_size(row.min, vec2(16.0, 16.0)));
+      t.image(16.0).tint(Ink::ink3()).paint_at(ui, Rect::from_min_size(row.min, vec2(16.0, 16.0)));
     }
-    let g = ui.painter().layout_job(theme::tag_job(name));
-    let top = css_top(&g, row.center().y, theme::size("--k-t-cap") * 1.2);
-    ui.painter().galley(pos2(row.min.x + 24.0, top), g, Ink::ink3());
+    let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
+    set_line(ui.painter(), row.min.x + 24.0, Align::Min, (row.center().y, cap.size * 1.2), theme::tag_job(name));
   }
 
   /// A button that hands the reading on screen to the clipboard (`probe.copy`).
@@ -1494,16 +1546,17 @@ impl Build<'_> {
   /// the frame's interval and twice it; at its smallest the line alone; maximized, the median, the
   /// late frames and their causes as well.
   fn frames_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    self.plate(ui, PanelId::Frames, rect, Bar::Right);
     let inner = Self::inside(rect);
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
     cui.spacing_mut().item_spacing.y = 0.0;
     self.kit_head(&mut cui, "activity", "Frames");
     cui.add_space(8.0);
-    let at = cui.cursor().min;
-    let size = self.on_baseline(
+    let (row, _) = cui.allocate_exact_size(vec2(cui.available_width(), theme::kit_cap().size * 1.2), Sense::hover());
+    self.on_baseline(
       &cui,
-      at,
+      row.min,
+      row.height(),
       &[
         ReadoutBit::Text("99 % within ".into()),
         ReadoutBit::Num(Slot::FrameStat(6), 4),
@@ -1511,10 +1564,9 @@ impl Build<'_> {
         ReadoutBit::Num(Slot::FrameStat(7), 4),
         ReadoutBit::Text(" ms".into()),
       ],
-      theme::kit_font("--k-t-cap"),
+      &theme::kit_cap(),
       Ink::ink2(),
     );
-    cui.allocate_exact_size(size, Sense::hover());
     // (the chart wherever the height holds it, the first step too)
     if cui.available_height() < 8.0 + 48.0 {
       return;
@@ -1552,8 +1604,7 @@ impl Build<'_> {
       }
       let ms = k * interval;
       let label = if (ms - ms.round()).abs() < 0.05 { format!("{ms:.0} ms") } else { format!("{ms:.1} ms") };
-      let g = p.layout_job(theme::job(&label, theme::kit_font("--k-t-cap"), Ink::ink3()));
-      p.galley(pos2(x0 - 6.0 - g.size().x, y - g.size().y / 2.0), g, Ink::ink3());
+      svg_text(p, x0 - 6.0, y1 - ms * per_ms + 3.5, &label, theme::kit_cap(), Ink::ink3(), Align::Max);
     }
     // the bars stand on the base line, as tall as twice the interval at the upper line
     let bars = Rect::from_min_max(pos2(x0, y1 - 2.0 * interval * per_ms), pos2(chart.max.x, y1));
@@ -1570,7 +1621,7 @@ impl Build<'_> {
       self.engine_rows(ui, rect);
       return;
     }
-    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    self.plate(ui, PanelId::Engines, rect, Bar::Right);
     let inner = Self::inside(rect);
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
     self.tag_head(&mut cui, "cpu", "Engines");
@@ -1642,14 +1693,13 @@ impl Build<'_> {
       let c = Ink::eng(r.family.colour());
       p.rect_filled(Rect::from_min_size(pos2(rect.min.x, y + 4.0), vec2(3.0, 20.0)), 0.0, c);
       let mid = y + 14.0;
-      let g = p.layout_job(egui::text::LayoutJob::simple_singleline(r.family.name().to_string(), name_font.clone(), c));
-      let nx = rect.min.x + 14.0;
-      let wx = nx + g.size().x + 12.0;
-      p.galley(pos2(nx, css_top(&g, mid, theme::size("--k-t-label"))), g, c);
-      let mut j = theme::job(&r.words, body.clone(), Ink::ink2());
-      j.wrap = egui::text::TextWrapping { max_width: (rect.max.x - 14.0 - wx).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-      let gw = p.layout_job(j);
-      p.galley(pos2(wx, css_top(&gw, mid, theme::size("--k-t-body") * 1.2)), gw, Ink::ink2());
+      let name = egui::text::LayoutJob::simple_singleline(r.family.name().to_string(), name_font.clone(), c);
+      let wx = set_line(&p, rect.min.x + 14.0, Align::Min, (mid, name_font.size), name).max.x + 12.0;
+      let mut words = theme::job(&r.words, body.clone(), Ink::ink2());
+      // (the panel stands on whole pixels, its width cut to them: words that reach less than one into
+      // its padding are whole, as the drawing has them)
+      line::cut(&p, &mut words, rect.max.x - 14.0 - wx + 1.0);
+      set_line(&p, wx, Align::Min, (mid, body.size * 1.2), words);
       y += 30.0;
     }
   }
@@ -1660,8 +1710,6 @@ impl Build<'_> {
   fn rates_chart(&mut self, ui: &Ui, r: Rect) {
     let rates = &self.scene.rates;
     let p = ui.painter();
-    let cap = theme::kit_font("--k-t-cap");
-    let lh = theme::size("--k-t-cap") * 1.3;
     let top_g = rates.iter().map(|x| x.0).fold(0.0f32, f32::max);
     let top_f = rates.iter().map(|x| x.1).fold(0.0f32, f32::max);
     let now = rates.last().copied().unwrap_or((0.0, 0.0));
@@ -1672,7 +1720,7 @@ impl Build<'_> {
       now.1,
       top_f
     );
-    let g = p.layout_job(theme::job_wrapped(&words, cap, Ink::ink2(), r.width()));
+    let g = p.layout_job(theme::job_wrapped(&words, theme::kit_cap(), Ink::ink2(), r.width()));
     let wh = g.size().y;
     p.galley(r.min, g, Ink::ink2());
     let c = Rect::from_min_max(pos2(r.min.x, r.min.y + wh + 6.0), r.max);
@@ -1695,7 +1743,6 @@ impl Build<'_> {
       let pts: Vec<Pos2> = rates.iter().enumerate().map(|(i, &(_, f))| pos2(x0 + (i as f32 + 0.5) * bw, c.max.y - 1.0 - f / top_f * (c.height() - 4.0))).collect();
       p.add(egui::Shape::line(pts, Stroke::new(1.0, Ink::hot())));
     }
-    let _ = lh;
   }
 
   /// A readout (`.k-readout.k-small`) at the top left of `at`, `w` wide: its box with its corner
@@ -1704,35 +1751,31 @@ impl Build<'_> {
   fn readout_at(&mut self, ui: &Ui, at: Pos2, w: f32, r: Readout<'_>) -> f32 {
     let Readout { value, swatch, name, small } = r;
     // the lines as CSS sets them: the number's 24 (line-height 1), the name's 1.1 of 12, the small
-    // line's 1.3 of 10, two apart
+    // line's 1.3 of 10, two apart. The state's swatch stands on its number's baseline by its foot,
+    // which puts that line half a pixel lower; a box beside the state's is as tall as it
     let num = 24.0;
-    let label = theme::kit_font("--k-t-body");
+    let label = egui::FontId::new(theme::size("--k-t-body"), theme::semibold());
     let lh = label.size * 1.1;
-    let sh = theme::size("--k-t-cap") * 1.3;
-    let h = 12.0 + num + 2.0 + lh + if small.is_empty() { 0.0 } else { 2.0 + sh } + 12.0;
+    let line = theme::kit_font("--k-t-cap");
+    let sh = line.size * 1.3;
+    let beside = if small.is_empty() { 0.5 } else { 0.0 };
+    let h = 12.0 + num + beside + 2.0 + lh + if small.is_empty() { 0.0 } else { 2.0 + sh } + 12.0;
     let r = Rect::from_min_size(at, vec2(w, h));
     crate::compose::kit::readout_box(ui.painter(), r);
     let mut x = r.min.x + 14.0;
-    let y = r.min.y + 12.0;
+    let y = r.min.y + 12.0 + if swatch { 0.5 } else { 0.0 };
     if swatch {
       // the state's swatch, 13 points with a border of the third ink, drawn by the renderer
       let s = Rect::from_min_size(pos2(x, y + (num - 13.0) / 2.0), vec2(13.0, 13.0));
       self.slot_at(ui, s, Slot::Swatch, FaceId::Read, Ink::ink3(), Align::Min);
       x += 13.0 + 7.0;
     }
-    // the number on its line as CSS places it: the face's own line is taller than the 24 of the
-    // kit's, by as much above as below (the number may run into the box's padding, as the
-    // drawing's does: not past its edge)
-    let face = &self.out.faces[FaceId::Read as usize];
-    let lift = (face.height - num) / 2.0;
-    self.slot_at(ui, Rect::from_min_max(pos2(x, y - lift), pos2(r.max.x - 2.0, y - lift + face.height)), value, FaceId::Read, Ink::ink(), Align::Min);
-    let p = ui.painter();
-    let g = p.layout_job(theme::job(&format!("{name} ="), label.clone(), Ink::hot()));
-    let top = css_top(&g, y + num + 2.0 + lh / 2.0, lh);
-    p.galley(pos2(r.min.x + 14.0, top), g, Ink::hot());
+    // (the number may run into the box's padding, as the drawing's does: not past its edge)
+    self.slot_on_line(ui, value, FaceId::Read, None, (x, r.max.x - 2.0), y, num, Ink::ink(), Align::Min);
+    let y = y + num + 2.0;
+    set_line(ui.painter(), r.min.x + 14.0, Align::Min, (y + lh / 2.0, lh), theme::job(&format!("{name} ="), label.clone(), Ink::hot()));
     if !small.is_empty() {
-      let sy = y + num + 2.0 + lh + 2.0;
-      self.on_baseline(ui, pos2(r.min.x + 14.0, sy), small, theme::kit_font("--k-t-cap"), Ink::ink3());
+      self.on_baseline(ui, pos2(r.min.x + 14.0, y + lh + 2.0), sh, small, &line, Ink::ink3());
     }
     h
   }
@@ -1750,17 +1793,17 @@ impl Build<'_> {
     }
     let w = rect.width();
     let top = rect.min.y + 26.0;
-    // the cursor and the state, side by side, eight apart
-    // (the cursor's box takes what the state's leaves: the state's, its swatch and two digits)
-    // (narrow, the state's box no wider than its swatch and two digits, so the cursor's fits)
-    let state_w = if w < 240.0 { 64.0 } else { 82.0f32.min(w * 0.4) };
+    // the cursor and the state, side by side, eight apart: the state's box as wide as the drawing
+    // has it for its swatch and two digits, the cursor's what that leaves; in a panel narrower than
+    // the drawing's the state's gives up what lies after its digits, so that the cursor's keeps its room
+    let state_w = (STATE_W - (PROBE_W - w).max(0.0)).max(STATE_LEAST);
     let cw = w - state_w - 8.0;
     let h1 = self.readout_at(&cui, pos2(rect.min.x, top), cw, Readout { value: Slot::Probe(0), swatch: false, name: "cursor", small: &[] });
     self.readout_at(&cui, pos2(rect.min.x + cw + 8.0, top), state_w, Readout { value: Slot::Probe(1), swatch: true, name: "state", small: &[] });
     // the rows below as the height holds them, whatever the step (a box with its small line is
     // 78 points tall), and the tile's picture in what is left
     const BOX: f32 = 78.0;
-    let t2 = rect.min.y + 100.0f32.max(26.0 + h1 + 11.0);
+    let t2 = rect.min.y + 100.0f32.max(26.0 + h1 + 10.0);
     if rect.max.y - t2 < BOX {
       return;
     }
@@ -1797,10 +1840,10 @@ impl Build<'_> {
   /// generation and warm where they came out changed; its words under it.
   fn tile_picture(&mut self, ui: &Ui, r: Rect) {
     let Some(t) = self.scene.tile.clone() else { return };
+    debug_assert!(ui.max_rect().height() >= crate::app::probe::TILE_FROM, "another tile would not be drawn");
     let p = ui.painter();
-    let cap = theme::kit_font("--k-t-cap");
     let words = format!("the tile at {}, {}: 64 × 64 cells · its 16 strips at its left: lit, stepped; warm, changed", t.x, t.y);
-    let g = p.layout_job(theme::job_wrapped(&words, cap, Ink::ink3(), r.width()));
+    let g = p.layout_job(theme::job_wrapped(&words, theme::kit_cap(), Ink::ink3(), r.width()));
     let wh = g.size().y + 6.0;
     // whole points a cell where a point or more fits, else the cells averaged into less
     let fit = (r.width() - 10.0).min(r.height() - wh) / 64.0;
@@ -1869,12 +1912,10 @@ impl Build<'_> {
     crate::compose::kit::hive_outline(cui.painter(), at, hive, k);
     for t in &hive.tags {
       // (centred in its cells as CSS centres a line: `.k-hive>.k-tag`, a grid's place-items)
-      let g = cui.painter().layout_job(theme::tag_job_at(&t.word, k));
       let r = Rect::from_min_size(pos2(at.x + t.x * k, at.y + t.y * k), vec2(t.w * k, 20.0 * k));
-      let top = css_top(&g, r.center().y, 20.0 * k);
-      // (CSS centres the word with the letter-spacing after its last letter)
-      let trail = theme::size("--k-t-cap") * k * 0.06;
-      cui.painter().galley(pos2(r.center().x - (g.size().x + trail) / 2.0, top), g, Ink::ink3());
+      let font = egui::FontId::new(theme::size("--k-t-cap") * k, theme::semibold());
+      // (CSS centres the word with the letter-spacing after its last letter, on a line of 1.2 that the cell centres)
+      set_line(cui.painter(), r.center().x - font.size * 0.06 / 2.0, Align::Center, (r.center().y, font.size * 1.2), theme::tag_job_at(&t.word, k));
     }
     for h in &hive.lamps {
       let cell = Rect::from_min_size(pos2(at.x + h.x * k, at.y + h.y * k), vec2(20.0, 20.0) * k);
@@ -1895,9 +1936,8 @@ impl Build<'_> {
     // overlays of one's own: a row of their own under the hive
     if !own.is_empty() {
       let below = at.y + hive.h * k + 6.0;
-      let g = cui.painter().layout_job(theme::tag_job("Own"));
-      let top = css_top(&g, below + 10.0, 20.0);
-      cui.painter().galley(pos2(at.x + 1.0, top), g, Ink::ink3());
+      let cap = theme::kit_cap();
+      set_line(cui.painter(), at.x + 1.0, Align::Min, (below + 10.0, cap.size * 1.2), theme::tag_job("Own"));
       let step = if timed { 40.0 } else { 22.0 };
       for (i, l) in own.iter().enumerate() {
         let cell = Rect::from_min_size(pos2(at.x + 45.0 + i as f32 * step, below), vec2(20.0 * sc, 20.0 * sc + if timed { th } else { 0.0 }));
@@ -2080,7 +2120,7 @@ impl Build<'_> {
         None => self.icon(l.icon),
       };
       if let Some(t) = tex {
-        egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col).paint_at(ui, icon);
+        t.image(side).tint(col).paint_at(ui, icon);
       }
     }
     if let Some(why) = &l.disabled {
@@ -2130,7 +2170,7 @@ impl Build<'_> {
       let mask = self.icons.mask_svg(&self.ctx, &h.key, &h.svg, side);
       self.lit_lamp(ui, icon, Some(bar), base, mask);
     } else if let Some(t) = self.icons.get_svg(&self.ctx, &h.key, &h.svg, side) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col).paint_at(ui, icon);
+      t.image(side).tint(col).paint_at(ui, icon);
     }
     // (an overlay's lamp can have the name of a visual's: the events' have both)
     let name = l.vis.map_or(h.title.clone(), |v| format!("{} visual", v.name()));
@@ -2162,16 +2202,20 @@ impl Build<'_> {
         let left = self.scene.sel_lead.map_or_else(|| crate::compose::vis::sel::drawn_target(rect, 64, 64, self.scene.scale).min.x, |l| l.picture.min.x);
         if let Some(t) = self.icon_at(dr.icon, 16.0) {
           let at = pos2(left, rect.min.y - crate::vis::HEAD_ABOVE + 1.0);
-          egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::ink2()).paint_at(ui, Rect::from_min_size(at, vec2(16.0, 16.0)));
+          t.image(16.0).tint(Ink::ink2()).paint_at(ui, Rect::from_min_size(at, vec2(16.0, 16.0)));
         }
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::VisCallback { vis: v }));
-        return;
+        return self.empty_visual(ui, v, rect, step);
       }
     }
-    // (the circuit's plate has the bar of the instrument in use: it computes the word under the cursor)
+    // (the circuit's plate has the bar of the instrument in use, while it computes the word under the cursor)
     let circuit = step == crate::vis::DRAWN && v == crate::vis::VisId::Network;
-    let bar = if circuit { crate::compose::kit::Bar::LeftHot } else { crate::compose::kit::Bar::Right };
-    crate::compose::kit::plate(ui.painter(), rect, true, true, bar);
+    let bar = match (circuit, self.scene.empties.iter().any(|e| e.0 == v)) {
+      (true, false) => Bar::LeftHot,
+      (true, true) => Bar::Left,
+      _ => Bar::Right,
+    };
+    self.plate(ui, PanelId::Vis(v), rect, bar);
     let pad = crate::compose::vis::padding(step);
     let at = if circuit { rect.min + crate::compose::vis::rule::CIRCUIT_HEAD } else { pos2(rect.min.x + pad[3], rect.min.y + pad[0]) };
     let info = v.info();
@@ -2183,38 +2227,48 @@ impl Build<'_> {
     // drawn as the main window's drawing has it: the kit's head, its icon in the second holo blue
     if let (crate::vis::DRAWN, Some(dr)) = (step, v.drawn()) {
       if let Some(t) = self.icon_at(dr.icon, 24.0) {
-        egui::Image::new(egui::load::SizedTexture::new(t, vec2(24.0, 24.0))).tint(Ink::holo2()).paint_at(ui, Rect::from_center_size(pos2(at.x + 12.0, mid), vec2(24.0, 24.0)));
+        t.image(24.0).tint(Ink::holo2()).paint_at(ui, Rect::from_center_size(pos2(at.x + 12.0, mid), vec2(24.0, 24.0)));
       }
       let font = theme::kit_font("--k-t-head");
-      let g = ui.painter().layout_job(theme::job(dr.name, font, Ink::glow()));
-      let top = css_top(&g, mid, line);
-      ui.painter().galley(pos2(at.x + 34.0, top), g, Ink::glow());
+      set_line(ui.painter(), at.x + 34.0, Align::Min, (mid, line), theme::job(dr.name, font.clone(), Ink::glow()));
       ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::VisCallback { vis: v }));
-      return;
+      return self.empty_visual(ui, v, rect, step);
     }
-    // (its lamp, on while its panel is open: lit by the renderer)
+    // (its lamp, on while its panel is open: lit by the renderer; out where the visual has nothing to show)
     if let Some(svg) = svg.as_deref() {
       let r = Rect::from_min_size(pos2(at.x, mid - side / 2.0), vec2(side, side));
-      let mask = self.icons.mask_svg(&self.ctx, info.item, svg, side - 4.0);
-      self.lit_lamp(ui, r.shrink(2.0), Some(Rect::from_min_max(pos2(r.min.x, r.max.y - 2.0), r.max)), base, mask);
+      if self.scene.empties.iter().any(|e| e.0 == v) {
+        if let Some(t) = self.icons.get_svg(&self.ctx, info.item, svg, side - 4.0) {
+          t.image(side - 4.0).tint(crate::compose::kit::off(base)).paint_at(ui, r.shrink(2.0));
+        }
+      } else {
+        let mask = self.icons.mask_svg(&self.ctx, info.item, svg, side - 4.0);
+        self.lit_lamp(ui, r.shrink(2.0), Some(Rect::from_min_max(pos2(r.min.x, r.max.y - 2.0), r.max)), base, mask);
+      }
     }
     if step == 0 {
-      let g = ui.painter().layout_job(theme::tag_job(info.name));
-      let top = css_top(&g, mid, theme::size("--k-t-cap") * 1.2);
-      ui.painter().galley(pos2(at.x + side + 8.0, top), g, Ink::ink3());
+      let cap = theme::kit_cap();
+      set_line(ui.painter(), at.x + side + 8.0, Align::Min, (mid, cap.size * 1.2), theme::tag_job(info.name));
     } else {
       let font = theme::kit_font("--k-t-head");
-      let g = ui.painter().layout_job(theme::job(info.name, font, Ink::glow()));
-      let top = css_top(&g, mid, line);
-      ui.painter().galley(pos2(at.x + side + 10.0, top), g, Ink::glow());
+      set_line(ui.painter(), at.x + side + 10.0, Align::Min, (mid, line), theme::job(info.name, font.clone(), Ink::glow()));
     }
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::VisCallback { vis: v }));
+    self.empty_visual(ui, v, rect, step);
+  }
+
+  /// Why a visual shows nothing, over its unlit instrument, where it has nothing to show (`vis.nodata`).
+  fn empty_visual(&mut self, ui: &mut Ui, v: crate::vis::VisId, rect: Rect, step: usize) {
+    let scene = self.scene;
+    if let Some((_, e)) = scene.empties.iter().find(|e| e.0 == v) {
+      self.no_data(ui, v, rect, step, e);
+    }
   }
 
   /// What the engines did (`probe.log`): on a float plate, the tag head, a switch a kind; a line a
   /// record, the newest at the bottom.
   fn log_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    self.plate(ui, PanelId::Log, rect, Bar::Right);
     let inner = Self::inside(rect);
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
     self.tag_head(&mut cui, "logs", "What the engines did");
@@ -2343,7 +2397,7 @@ impl Build<'_> {
       let over = resp.hovered();
       ui.painter().rect_filled(b, 0.0, if over { bg_on } else { bg });
       if let Some(t) = self.icon_at(icon, 12.0) {
-        egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+        t.image(12.0).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
       }
       self.control(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
     }
@@ -2382,7 +2436,7 @@ impl Build<'_> {
     };
     ui.painter().rect_filled(b, 0.0, fill);
     if let Some(t) = self.icon_at(if l.place.is_some() { "lock" } else { "lock-open" }, 12.0) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(ink).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+      t.image(12.0).tint(ink).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
     }
     self.control(&resp, &label, Command::Panel(PanelCmd::Lock(p.id)));
     // the place, up to six before the padlock (and before the snowflake of a panel held still, left
@@ -2447,7 +2501,7 @@ impl Build<'_> {
     ui.painter().rect_filled(b, 0.0, Ink::hot());
     // (thirteen points: of an odd size, its level arm is one row of pixels and not two half ones)
     if let Some(t) = self.icon_at("snowflake", 13.0) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(13.0, 13.0))).tint(Ink::bg()).paint_at(ui, Rect::from_min_size(b.min + vec2(2.0, 3.0), vec2(13.0, 13.0)));
+      t.image(13.0).tint(Ink::bg()).paint_at(ui, Rect::from_min_size(b.min + vec2(2.0, 3.0), vec2(13.0, 13.0)));
     }
     self.control(&resp, &label, Command::act("vis.hold"));
   }
@@ -2462,7 +2516,7 @@ impl Build<'_> {
     let resp = ui.interact(b, Id::unique(("printed", p.id)), Sense::click()).on_hover_text(format!("{label}  F P"));
     ui.painter().rect_filled(b, 0.0, Ink::hot());
     if let Some(t) = self.icon_at("file-chart-column", 12.0) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(Ink::bg()).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
+      t.image(12.0).tint(Ink::bg()).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
     }
     self.control(&resp, &label, Command::Panel(PanelCmd::Paper(p.id)));
     let g = ui.painter().layout_no_wrap(m.figure.to_string(), egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()), Ink::hot());
@@ -2514,17 +2568,34 @@ impl Build<'_> {
     Rect::from_min_size(pos2(right - w, top), vec2(w, CTL))
   }
 
-  fn chains(&mut self) {
+  /// The chain on the seam of two panels that touch (`.k-link`): a square of a panel button's size on the
+  /// middle of the stretch they share, warm and there at all times where the two are linked, else there while
+  /// the pointer is over either. A click links them, or unlinks them. The two panels of each drawn.
+  fn chains(&mut self) -> Vec<(PanelId, PanelId)> {
+    use crate::layout::CTL;
     let s = self.scene;
+    let mut drawn = Vec::new();
     for &(a, b, at, linked) in &s.chains {
       if !(linked || s.buttons.contains(&a) || s.buttons.contains(&b)) {
         continue;
       }
+      drawn.push((a, b));
       let ctx = self.ctx.clone();
-      let r = Rect::from_center_size(at, vec2(crate::layout::BUTTON, crate::layout::BUTTON));
-      self.area(("chain", a, b), r.min, Order::Foreground).show(&ctx, |ui| {
+      let min = at - vec2(CTL, CTL) / 2.0;
+      egui::Area::new(chain_area(a, b)).fixed_pos(min).order(Order::Middle).constrain(false).interactable(true).show(&ctx, |ui| {
+        let (r, resp) = ui.allocate_exact_size(vec2(CTL, CTL), Sense::click());
         let label = format!("Link {} and {}", a.name(), b.name());
-        self.icon_button(ui, Btn { icon: "link", label: &label, key: Some("P L"), on: linked, enabled: Ok(()), command: Command::Panel(PanelCmd::Chain(a, b)) });
+        let resp = resp.on_hover_text(format!("{label}  P L"));
+        let (fill, ink) = match (linked, resp.hovered()) {
+          (true, false) => (Ink::hot(), Ink::bg()),
+          (true, true) => (Ink::ink(), Ink::bg()),
+          (false, over) => (theme::at(Ink::chrome(), theme::strength(if over { "--k-s5" } else { "--k-s4" })), if over { Ink::ink() } else { Ink::ink3() }),
+        };
+        ui.painter().rect_filled(r, 0.0, fill);
+        if let Some(t) = self.icon_at("link", 12.0) {
+          t.image(12.0).tint(ink).paint_at(ui, Rect::from_center_size(r.center(), vec2(12.0, 12.0)));
+        }
+        self.control(&resp, &label, Command::Panel(PanelCmd::Chain(a, b)));
       });
     }
     let seams = s.seams.clone();
@@ -2534,6 +2605,7 @@ impl Build<'_> {
         painter.line_segment([seam.a, seam.b], Stroke::new(1.0, Ink::accent()));
       }
     }
+    drawn
   }
 
   /// The dial (`probe.dial`), as the main window's drawing has it (its callout 5), on no plate:
@@ -2918,7 +2990,7 @@ impl Build<'_> {
       let mask = self.icons.mask_svg(&self.ctx, &key, svg, side);
       self.lit_lamp(ui, r, None, col, mask);
     } else if let Some(t) = self.icons.get_svg(&self.ctx, &key, svg, side) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(side, side))).tint(col.gamma_multiply(op)).paint_at(ui, r);
+      t.image(side).tint(col.gamma_multiply(op)).paint_at(ui, r);
     }
   }
 
@@ -2945,13 +3017,9 @@ impl Build<'_> {
     let label = state - 2.0 - label_h;
     let p = ui.painter().clone();
     let ppp = ui.ctx().pixels_per_point();
-    let top_of = |g: &egui::Galley, mid: f32, line: f32| css_top_round(g, mid, line, ppp);
     let lf = egui::FontId::new(theme::size("--k-t-label"), theme::semibold());
-    let g = p.layout_job(theme::job("generation =", lf, Ink::hot()));
-    let gtop = top_of(&g, label + label_h / 2.0, label_h);
-    let gbase = gtop + g.rows.first().and_then(|r| r.row.glyphs.first()).map_or(label_h * 0.8, |gl| gl.pos.y);
-    let gw = g.size().x;
-    said(ui, &p, pos2(x0, gtop), g, Ink::hot());
+    let gw = said(ui, &p, x0, (label + label_h / 2.0, label_h), theme::job("generation =", lf.clone(), Ink::hot()));
+    let gbase = line::base(&lf, label, label_h, ppp);
     if w.ticks {
       // the pattern's clock beside the name, on its baseline, at the plate's right
       let f = &self.out.faces[FaceId::VisCap as usize];
@@ -2968,12 +3036,11 @@ impl Build<'_> {
     for e in &w.extras {
       append_job(&mut job, theme::job(&format!(" · {e}"), cap.clone(), Ink::ink3()));
     }
-    job.wrap = egui::text::TextWrapping { max_width: (x1 - x0).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
-    let g = p.layout_job(job);
-    said(ui, &p, pos2(x0, top_of(&g, state + 6.5, 13.0)), g, Ink::ink3());
+    line::cut(&p, &mut job, x1 - x0);
+    said(ui, &p, x0, (state + 6.5, 13.0), job);
     // the work: the spinner (9, its foot a pixel under the baseline) and the words after it
     let f = &self.out.faces[FaceId::Cap as usize];
-    let base = work + (13.0 - f.font_height) / 2.0 + f.ascent;
+    let base = work + Metrics { ascent: f.ascent, height: f.font_height }.baseline(13.0, ppp);
     let space = f.glyph(' ').map_or(4.6, |g| g.advance);
     let spin = Rect::from_min_size(pos2(x0, base + 1.0 - 9.0), vec2(9.0, 9.0));
     self.slot_at(ui, spin, Slot::Spin, FaceId::Cap, Ink::hot(), Align::Min);
@@ -2988,16 +3055,13 @@ impl Build<'_> {
     let (ax0, ax1) = (plate.min.x + 4.0, rect.max.x - 4.0);
     let top = plate.max.y + ABOUT_GAP;
     let mono = egui::FontId::new(11.5, egui::FontFamily::Monospace);
-    let g = p.layout_job(one_line(&w.file, mono, Ink::holo2(), ax1 - ax0));
-    // (a file's name of Cascadia lands a pixel lower in egui's rounding than in the browser's, as
-    // in the drawer: measured against the drawing)
-    said(ui, &p, pos2(ax0, css_top(&g, top + 6.9 - 0.5, 13.8)), g, Ink::holo2());
-    let body = egui::FontId::new(theme::size("--k-t-body"), egui::FontFamily::Proportional);
-    let mut job = theme::job(&w.about, body, Ink::ink2());
-    job.wrap = egui::text::TextWrapping { max_width: (ax1 - ax0).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
-    let g = p.layout_job(job);
+    let job = one_line(&p, &w.file, &mono, Ink::holo2(), ax1 - ax0);
+    said(ui, &p, ax0, (top + 6.9, 13.8), job);
+    let body = theme::kit_font("--k-t-body");
+    let mut job = theme::job(&w.about, body.clone(), Ink::ink2());
+    line::cut(&p, &mut job, ax1 - ax0);
     let y = top + 13.8 + 3.0;
-    said(ui, &p, pos2(ax0, top_of(&g, y + 7.2, 14.4)), g, Ink::ink2());
+    said(ui, &p, ax0, (y + 7.2, 14.4), job);
     let y = y + 14.4 + 3.0;
     self.slot_on_line(ui, Slot::Population, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, ax1), y, 12.0, Ink::ink3(), Align::Min);
     if step < 2 {
@@ -3007,12 +3071,11 @@ impl Build<'_> {
     // the frames a second, the time since the start and the engine of the last stride, how the
     // platforms compute the rule
     let mut y = top + ABOUT_H + RUN_GAP;
-    let capf = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
+    let capf = theme::kit_cap();
     let text = |ui: &Ui, p: &egui::Painter, y: f32, t: &str| {
       let mut job = theme::job(t, capf.clone(), Ink::ink3());
-      job.wrap = egui::text::TextWrapping { max_width: (ax1 - ax0).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
-      let g = p.layout_job(job);
-      said(ui, p, pos2(ax0, top_of(&g, y + 6.0, 12.0)), g, Ink::ink3());
+      line::cut(p, &mut job, ax1 - ax0);
+      said(ui, p, ax0, (y + 6.0, 12.0), job);
     };
     for l in &w.run {
       text(ui, &p, y, l);
@@ -3035,12 +3098,15 @@ impl Build<'_> {
   /// at its largest each file's rule, size and date in columns under heads that sort by them.
   fn drawer(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
     let s = self.scene;
-    crate::compose::kit::float_plate(ui.painter(), rect, true, true, true);
+    self.plate(ui, PanelId::Drawer, rect, Bar::Right);
     // (`.drawer`: 14 4 14 0; its head and its field 20 in from the left and 12 from the right)
     let inner = Rect::from_min_max(pos2(rect.min.x, rect.min.y + 14.0), pos2(rect.max.x - 4.0, rect.max.y - 14.0));
     let (left, right) = (inner.min.x + 20.0, inner.max.x - 12.0);
     let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(left, inner.min.y), pos2(right, inner.min.y + 30.0))).layout(ELayout::top_down(Align::Min)));
     self.kit_head(&mut hui, "library", "Patterns");
+    if rect.height() <= HEAD {
+      return; // minimized: its head on its plate, all there is of it
+    }
     let mut y = inner.min.y + 30.0 + 8.0;
     if step >= 1 || s.drawer_typing || !s.drawer_filter.is_empty() {
       let h = theme::size("--k-field");
@@ -3115,14 +3181,14 @@ impl Build<'_> {
     p.add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), strength), Stroke::NONE));
     let mid = r.center().y;
     if let Some(t) = self.icon("list-filter") {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::ink()).paint_at(ui, Rect::from_min_size(pos2(r.min.x + 12.0, mid - 8.0), vec2(16.0, 16.0)));
+      t.image(16.0).tint(Ink::ink()).paint_at(ui, Rect::from_min_size(pos2(r.min.x + 12.0, mid - 8.0), vec2(16.0, 16.0)));
     }
     let (text, color) = if s.drawer_filter.is_empty() { ("type to narrow", Ink::ink3()) } else { (s.drawer_filter.as_str(), Ink::ink()) };
     let x = r.min.x + 36.0;
-    let g = ui.painter().layout_job(one_line(text, theme::kit_font("--k-t-body"), color, r.max.x - 12.0 - x));
-    let top = css_top(&g, mid, theme::size("--k-t-body"));
-    let w = if s.drawer_filter.is_empty() { 0.0 } else { g.size().x };
-    ui.painter().galley(pos2(x, top), g, color);
+    let body = theme::kit_font("--k-t-body");
+    let job = one_line(ui.painter(), text, &body, color, r.max.x - 12.0 - x);
+    let wide = set_line(ui.painter(), x, Align::Min, (mid, body.size), job).width();
+    let w = if s.drawer_filter.is_empty() { 0.0 } else { wide };
     if s.drawer_typing {
       ui.painter().rect_filled(Rect::from_min_size(pos2(x + w + 1.0, mid - 6.0), vec2(1.0, 12.0)), 0.0, Ink::accent());
     }
@@ -3141,15 +3207,13 @@ impl Build<'_> {
       for sec in &mut job.sections {
         sec.format.color = color;
       }
-      let g = ui.painter().layout_job(job);
-      let w = g.size().x;
-      let x0 = if align == Align::Max { x - w } else { x };
-      let top = css_top(&g, r.center().y, theme::size("--k-t-cap") * 1.2);
-      ui.painter().galley(pos2(x0, top), g, color);
+      let cap = theme::kit_cap();
+      let at = set_line(ui.painter(), x, align, (r.center().y, cap.size * 1.2), job);
+      let (x0, w) = (at.min.x, at.width());
       if on {
         if let Some(t) = self.icon_at("chevron-down", 12.0) {
           let cx = if align == Align::Max { x0 - 8.0 } else { x0 + w + 8.0 };
-          egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(color).paint_at(ui, Rect::from_center_size(pos2(cx, r.center().y), vec2(12.0, 12.0)));
+          t.image(12.0).tint(color).paint_at(ui, Rect::from_center_size(pos2(cx, r.center().y), vec2(12.0, 12.0)));
         }
       }
       let hit = Rect::from_min_max(pos2(x0 - 4.0, r.min.y), pos2(x0 + w + 16.0, r.max.y));
@@ -3179,36 +3243,33 @@ impl Build<'_> {
     let x0 = row.min.x + 8.0 + l.row.depth as f32 * 14.0;
     if l.row.folder {
       if let Some(t) = self.icon_at(if l.row.open { "chevron-down" } else { "chevron-right" }, 12.0) {
-        egui::Image::new(egui::load::SizedTexture::new(t, vec2(12.0, 12.0))).tint(Ink::ink3()).paint_at(ui, Rect::from_min_size(pos2(x0, mid - 6.0), vec2(12.0, 12.0)));
+        t.image(12.0).tint(Ink::ink3()).paint_at(ui, Rect::from_min_size(pos2(x0, mid - 6.0), vec2(12.0, 12.0)));
       }
     }
     if let Some(t) = self.icon(if l.row.folder { "folder" } else { "file" }) {
-      egui::Image::new(egui::load::SizedTexture::new(t, vec2(16.0, 16.0))).tint(Ink::holo2()).paint_at(ui, Rect::from_min_size(pos2(x0 + 18.0, mid - 8.0), vec2(16.0, 16.0)));
+      t.image(16.0).tint(Ink::holo2()).paint_at(ui, Rect::from_min_size(pos2(x0 + 18.0, mid - 8.0), vec2(16.0, 16.0)));
     }
     let right = row.max.x - 10.0;
-    let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
     let p = ui.painter();
-    // what stands at its right, from the right: a folder's count, a file's rule or its columns
+    // what stands at its right, from the right: a folder's count, a file's rule or its columns, on a line of
+    // the caption's as high as its size
     let mut name_end = right;
-    let put = |text: &str, font: egui::FontId, x: f32, align: Align| -> f32 {
-      let g = p.layout_job(one_line(text, font.clone(), Ink::ink3(), 200.0));
-      let w = g.size().x;
-      let x0 = if align == Align::Max { x - w } else { x };
-      p.galley(pos2(x0, css_top(&g, mid, font.size)), g, Ink::ink3());
-      x0
-    };
+    let cap = theme::kit_cap();
+    let put = |job: egui::text::LayoutJob, x: f32, align: Align| -> f32 { set_line(p, x, align, (mid, cap.size), job).min.x };
+    let named = |rule: &str| one_line(p, rule, &cap, Ink::ink3(), 200.0);
+    let figures = |t: String| egui::text::LayoutJob::simple_singleline(t, egui::FontId::new(cap.size, theme::numbers()), Ink::ink3());
     if l.row.folder {
-      name_end = put(&l.row.count.to_string(), egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()), right, Align::Max);
+      name_end = put(theme::job(&crate::app::values::group(l.row.count as u64), cap.clone(), Ink::ink3()), right, Align::Max);
     } else if let Some(c) = cols {
-      put(&date(l.row.modified), egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()), c.date, Align::Min);
-      put(&format!("{} KB", crate::app::values::group(l.row.size.div_ceil(1024))), egui::FontId::new(theme::size("--k-t-cap"), theme::numbers()), c.size, Align::Max);
+      put(figures(date(l.row.modified)), c.date, Align::Min);
+      put(figures(format!("{} KB", crate::app::values::group(l.row.size.div_ceil(1024)))), c.size, Align::Max);
       if let Some(rule) = &l.rule {
-        put(rule, cap, c.rule, Align::Min);
+        put(named(rule), c.rule, Align::Min);
       }
       name_end = c.rule;
     } else if step >= 1 && self.scene.drawer_rules {
       if let Some(rule) = &l.rule {
-        name_end = put(rule, cap, right, Align::Max);
+        name_end = put(named(rule), right, Align::Max);
       }
     }
     let (font, color) = if l.row.folder {
@@ -3217,31 +3278,44 @@ impl Build<'_> {
       (egui::FontId::new(11.5, egui::FontFamily::Monospace), if l.current { Ink::ink() } else { Ink::holo2() })
     };
     let x = x0 + 40.0;
-    let g = p.layout_job(one_line(&l.row.name, font.clone(), color, name_end - 6.0 - x));
-    // (a name's line of 12 centred on the row's middle at a whole pixel lands a pixel lower in
-    // egui's rounding than in the browser's: measured against the drawing)
-    p.galley(pos2(x, css_top(&g, mid - 0.5, font.size)), g, color);
+    set_line(p, x, Align::Min, (mid, font.size), one_line(p, &l.row.name, &font, color, name_end - 6.0 - x));
+  }
+
+  /// The drawer's tab (`.k-grip`): the chrome at 30 % on the drawer's edge, its outer corners cut by 8, the
+  /// drawer's icon of 12 in its middle in the second ink. A click puts the drawer away; the tab then stands at
+  /// the window's edge, and a click brings the drawer back. Whether there is one.
+  fn tab(&mut self) -> bool {
+    let Some(t) = self.scene.layout.tab else { return false };
+    let away = self.scene.layout.panel(PanelId::Drawer).is_none_or(|p| p.shown == Shown::Closed);
+    let ctx = self.ctx.clone();
+    self.area("drawer tab", t.rect.min, Order::Middle).show(&ctx, |ui| {
+      // (a drag on it is its own too, and moves nothing: the edge under it is sized beside the tab, not through it)
+      let (r, resp) = ui.allocate_exact_size(t.rect.size(), Sense::click_and_drag());
+      let resp = resp.on_hover_text(if away { "Bring the drawer of patterns back  Ctrl+1" } else { "Put the drawer of patterns away  Ctrl+1" });
+      let over = resp.hovered();
+      let (near, far) = if t.mirrored { (r.max.x, r.min.x) } else { (r.min.x, r.max.x) };
+      let poly = vec![pos2(near, r.min.y), pos2(far, r.min.y + 8.0), pos2(far, r.max.y - 8.0), pos2(near, r.max.y)];
+      ui.painter().add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength(if over { "--k-s5" } else { "--k-s4" })), Stroke::NONE));
+      if let Some(i) = self.icon_at("panel-left", 12.0) {
+        i.image(12.0).tint(if over { Ink::ink() } else { Ink::ink2() }).paint_at(ui, Rect::from_center_size(r.center(), vec2(12.0, 12.0)));
+      }
+      self.control(&resp, "Grip: the drawer of patterns", Command::act("frame.left"));
+    });
+    true
   }
 
   /// The lamps of closed panels, in the lower left corner: a click opens the panel where it was.
   /// Whether there are any.
   fn lamps(&mut self) -> bool {
     let s = self.scene;
-    if s.closed.is_empty() {
-      return false;
-    }
+    let Some(row) = s.layout.lamps() else { return false };
     let ctx = self.ctx.clone();
-    let at = match s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open | Shown::Min) && p.rect.min.x < 40.0 && p.rect.max.y > s.size.y - 60.0) {
-      // (on the console's upper edge: the shipped board leaves 25 between it and the panel over it)
-      Some(c) => pos2(c.rect.min.x, c.rect.min.y - 26.0),
-      None => pos2(12.0, s.size.y - 40.0),
-    };
-    self.area("lamps", at, Order::Middle).show(&ctx, |ui| {
+    self.area("lamps", row.min, Order::Middle).show(&ctx, |ui| {
       ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = crate::layout::LAMP_GAP;
         for id in s.closed.clone() {
-          let label = if id == PanelId::Drawer { "Grip: the drawer of patterns".to_string() } else { format!("Open the {}", id.name().to_lowercase()) };
-          let cmd = if id == PanelId::Drawer { Command::Act("frame.left".into(), Arg::None) } else { Command::Panel(PanelCmd::Open(id)) };
-          self.icon_button(ui, Btn { icon: id.icon(), label: &label, key: None, on: false, enabled: Ok(()), command: cmd });
+          let label = format!("Open the {}", id.name().to_lowercase());
+          self.icon_button(ui, Btn { icon: id.icon(), label: &label, key: None, on: false, enabled: Ok(()), command: Command::Panel(PanelCmd::Open(id)) });
         }
       });
     });
@@ -3299,7 +3373,7 @@ impl Build<'_> {
             None => (!row.icon.is_empty()).then(|| self.icon(&row.icon)).flatten(),
           };
           if let Some(t) = icon {
-            ui.painter().image(t, Rect::from_min_size(pos2(x, rect.center().y - SIDE / 2.0), vec2(SIDE, SIDE)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), color);
+            t.paint(ui.painter(), Rect::from_min_size(pos2(x, rect.center().y - SIDE / 2.0), vec2(SIDE, SIDE)), color);
             x += SIDE + 6.0;
           }
           let label = match &row.enabled {
@@ -3358,7 +3432,7 @@ impl Build<'_> {
     // (a list longer than its room has all of that room at once: by itself egui gives it what the
     // window had a frame before, and the window grew a little every frame)
     let scroll = || egui::ScrollArea::vertical().max_height(h - 120.0).min_scrolled_height(h - 120.0).auto_shrink([false, true]);
-    self.area("settings", at, Order::Foreground).show(&ctx, |ui| {
+    self.area("settings", at, Order::Foreground).show(&ctx, |ui| super::gpu::apart(ui, true, |ui| {
       egui::Frame::new().fill(Ink::plate()).stroke(Stroke::new(1.0, Ink::accent())).inner_margin(10.0).show(ui, |ui| {
         ui.set_width(w - 20.0);
         ui.label(theme::job("Settings", theme::head(), Ink::ink()));
@@ -3535,7 +3609,7 @@ impl Build<'_> {
           ui.label(theme::job("Up and Down: a setting · Left and Right: its value · Space: its switch · Delete: as shipped · Page Up and Page Down: a section", theme::cap(), Ink::ink3()));
         });
       });
-    });
+    }));
   }
 
   /// Selection's leads, as the main window's drawing has them (callout 9: `.k-lead`, over the
@@ -3708,12 +3782,13 @@ fn readout_plate(r: Rect, step: usize) -> Rect {
   Rect::from_min_max(r.min, pos2(r.max.x, (r.max.y - below).max(r.min.y + 1.0)))
 }
 
-/// A line of the readout painted at `at`, and named for a screen reader as what it says.
-fn said(ui: &Ui, p: &egui::Painter, at: Pos2, g: std::sync::Arc<egui::Galley>, color: Color32) {
-  let rect = Rect::from_min_size(at, g.size());
-  let text = g.text().to_string();
-  p.galley(at, g, color);
+/// A line of the readout painted from `x` on its line box ([`set_line`]), and named for a screen reader as what it says. How
+/// wide it is.
+fn said(ui: &Ui, p: &egui::Painter, x: f32, on: (f32, f32), job: egui::text::LayoutJob) -> f32 {
+  let text = job.text.clone();
+  let rect = set_line(p, x, Align::Min, on, job);
   ui.interact(rect, Id::unique(("readout line", &text)), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+  rect.width()
 }
 
 /// `b`'s sections after `a`'s, as one job.
@@ -3726,11 +3801,11 @@ fn append_job(a: &mut egui::text::LayoutJob, b: egui::text::LayoutJob) {
   }
 }
 
-/// `text` on one line of at most `width`, cut with an ellipsis where it is longer (CSS's
-/// `text-overflow: ellipsis`), in one face: a file's name keeps its digits in its own.
-fn one_line(text: &str, font: egui::FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
-  let mut j = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat { font_id: font, color, ..Default::default() });
-  j.wrap = egui::text::TextWrapping { max_width: width.max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+/// `text` on one line of at most `width`, cut with an ellipsis where it is longer ([`line::cut`]), in
+/// one face: a file's name keeps its digits in its own.
+fn one_line(p: &egui::Painter, text: &str, font: &egui::FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
+  let mut j = egui::text::LayoutJob::simple_singleline(text.to_string(), font.clone(), color);
+  line::cut(p, &mut j, width);
   j
 }
 

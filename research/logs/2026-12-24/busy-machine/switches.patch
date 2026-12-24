@@ -1,0 +1,126 @@
+--- a/ghl/src/prio.rs
++++ b/ghl/src/prio.rs
+@@ -28,6 +28,7 @@
+ pub(crate) struct Level(i32);
+ 
+ pub(crate) const BELOW_NORMAL: Level = Level(-1);
++pub(crate) const NORMAL: Level = Level(0);
+ pub(crate) const ABOVE_NORMAL: Level = Level(1);
+ pub(crate) const TIME_CRITICAL: Level = Level(15);
+ 
+--- a/ghl/src/race.rs
++++ b/ghl/src/race.rs
+@@ -706,6 +706,17 @@
+   let t0 = Instant::now();
+   let mut guard = slot.lock().unwrap();
+   let eng = guard.as_mut().expect("the challenger's engine");
++  // (PACE_LANES=above: the card's challenger above normal priority; it holds the graphics interface's locks, which the frames wait for)
++  #[allow(unreachable_patterns)]
++  let on_card = match eng {
++    #[cfg(target_arch = "x86_64")]
++    Eng::Tiles(_) => false,
++    Eng::Sparse(_) => false,
++    _ => true,
++  };
++  if on_card && std::env::var("PACE_LANES").is_ok_and(|v| v == "above") {
++    crate::prio::set_current(crate::prio::ABOVE_NORMAL);
++  }
+   let rows = src.rows();
+   let loaded: std::result::Result<(), String> = match eng {
+     #[cfg(target_arch = "x86_64")]
+@@ -1427,6 +1438,15 @@
+     }
+     let p = h.p;
+     let t = p.trials;
++    // (PACE_FLIGHT=normal: a king's flight at normal priority, a challenger's below it)
++    {
++      thread_local!(static AT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
++      static NORMAL_KING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++      let want = *NORMAL_KING.get_or_init(|| std::env::var("PACE_FLIGHT").is_ok_and(|v| v == "normal")) && sh.king.load(SeqCst);
++      if AT.with(|x| x.replace(want)) != want {
++        crate::prio::set_current(if want { crate::prio::NORMAL } else { crate::prio::BELOW_NORMAL });
++      }
++    }
+     // a challenger takes the copy first
+     if let Some((src, f)) = h.load.take() {
+       let t0 = Instant::now();
+--- a/ui/src/platform.rs
++++ b/ui/src/platform.rs
+@@ -1875,6 +1875,9 @@
+   // what is on screen, and how long it stays awake with nothing new to draw
+   let mut looks = Looks::default();
+   looks.woken(sh.now());
++  let pace_all = std::env::var("PACE_FRAMES").is_ok_and(|v| v == "all");
++  let pace_cap = std::env::var("PACE_CAP").ok().and_then(|c| c.parse::<f64>().ok());
++  let mut pace_last = Instant::now();
+   // what this thread measured, for the app at the next frame: each frame presented
+   // (`probe.frames`), what each overlay took to draw (`overlay.cost`), the kernels' cache
+   let mut reports: Vec<Command> = Vec::new();
+@@ -1986,11 +1989,18 @@
+       let t_lock = Instant::now();
+       let mut a = sh.app.lock().expect("lock poisoned");
+       prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
++      let t_x = Instant::now();
+       a.tick(sh.now());
++      let x_tick = t_x.elapsed().as_secs_f32() * 1e3;
+       if let Some(s) = stats {
+         a.apply(Command::Stats(s));
+       }
++      let t_x = Instant::now();
+       let (frame, st) = a.frame();
++      let x_frame = t_x.elapsed().as_secs_f32() * 1e3;
++      if x_tick > 200.0 || x_frame > 200.0 || prof[7] > 200.0 {
++        eprintln!("ghl-ui: slow\tat {:.3}\tthe app's lock {:.0} ms\ttick {x_tick:.0} ms\tframe {x_frame:.0} ms", sh.now(), prof[7]);
++      }
+       let palette = a.palette();
+       let (w, h) = (gpu.config.width as f64, gpu.config.height as f64);
+       let gain = a.set_densest(densest);
+@@ -2073,6 +2083,19 @@
+     hold_timer(running);
+     // nothing new to draw: asleep until something wakes this thread (a frame published does, `Session::on_frame`), and before
+     // that only where something is due
++    let next = if pace_all && running { Next::Draw } else { next };
++    if let (Some(cap), Next::Draw, false) = (pace_cap, &next, timed) {
++      let wait = (pace_last + Duration::from_secs_f64(1.0 / cap)).saturating_duration_since(Instant::now());
++      if wait > Duration::from_micros(200) {
++        let t = Instant::now();
++        std::thread::sleep(wait);
++        let now = Instant::now();
++        idle += now - t;
++        woke = Some(now);
++        continue;
++      }
++      pace_last = Instant::now();
++    }
+     let sleep = match next {
+       Next::Draw => None,
+       Next::Look => Some(Some(Duration::from_secs_f64(LOOK))),
+@@ -2217,6 +2240,9 @@
+     let t = Instant::now();
+     let _ = gpu.device.poll(wgpu::PollType::Poll);
+     prof[6] = t.elapsed().as_secs_f32() * 1e3;
++    if t_work.elapsed().as_secs_f32() > 0.2 {
++      eprintln!("ghl-ui: slow\tat {:.3}\tlock {:.0}\tup to the choice {:.0}\tuploads and marks {:.0}\tpasses {:.0}\tthe surface's texture {:.0}\tdraw {:.0}\tsubmit {:.0}\tafter it {:.0}\tpresent {:.0}\tpoll {:.0} (ms)", sh.now(), prof[7], prof[0], prof[1], prof[2], prof[8], prof[3], prof[4], prof[5], presenting.as_secs_f64() * 1e3, prof[6]);
++    }
+     if let Some((path, hdr)) = shot {
+       let said = match gpu.shot(&post, &path, hdr) {
+         Ok(()) => format!("Saved as {}{}.", path.display(), if hdr { ", with the display's range beside it as a Radiance HDR file" } else { "" }),
+@@ -2832,6 +2858,7 @@
+     let size = window.inner_size();
+     let scale = window.scale_factor() as f32;
+     let interval = window.current_monitor().and_then(|m| m.refresh_rate_millihertz()).map_or(Duration::from_millis(2), |mhz| Duration::from_secs_f64(1000.0 / mhz as f64));
++    let interval = std::env::var("PACE_CAP").ok().and_then(|c| c.parse::<f64>().ok()).map_or(interval, |c| Duration::from_secs_f64(1.0 / c));
+ 
+     if self.args.measure.is_some() {
+       wake_display();
+@@ -2887,6 +2914,10 @@
+         if self.args.recursion {
+           c.regime = Some(ghl::Regime::HostRecursion);
+         }
++        if let Ok(ms) = std::env::var("PACE_ASIDE_MS") {
++          c.tuning.trials.aside = if ms == "never" { Duration::MAX } else { Duration::from_millis(ms.parse().expect("PACE_ASIDE_MS")) };
++        }
++        eprintln!("ghl-ui: pace\taside {:?}\tframes {:?}\tcap {:?}\tflight {:?}", c.tuning.trials.aside, std::env::var("PACE_FRAMES"), std::env::var("PACE_CAP"), std::env::var("PACE_FLIGHT"));
+         c
+       },
+     });

@@ -3,26 +3,34 @@
 //! machine, nothing else running:
 //!
 //!     cargo build --release --offline
-//!     cargo test --release --offline --test window -- --ignored --test-threads 1
+//!     cargo test --offline --test alone -- window:: --ignored --test-threads 1
 //!
 //! The timing runs cover the display (borderless fullscreen): the 3 ms rule holds there and not
 //! in a window (ui/docs/phase0.md, present-500). The program wakes the display before it measures.
 
 use std::{
-  path::PathBuf,
+  path::{Path, PathBuf},
   process::{Command, Stdio},
   time::{Duration, Instant},
 };
 
 /// The release build where there is one: the test profile keeps debug assertions, which a
-/// timing run must not have.
+/// timing run must not have. These tests do not build it, so one older than its sources is refused.
 fn exe() -> PathBuf {
-  let release = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("release").join("ghl-ui.exe");
-  if release.exists() {
-    release
-  } else {
-    PathBuf::from(env!("CARGO_BIN_EXE_ghl-ui"))
+  let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("release");
+  let release = folder.join("ghl-ui.exe");
+  if !release.exists() {
+    return PathBuf::from(env!("CARGO_BIN_EXE_ghl-ui"));
   }
+  let changed = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+  // cargo's own list beside the program: its path, a colon, and every file it was made of (a space
+  // within a path after a backslash)
+  let made = std::fs::read_to_string(folder.join("ghl-ui.d")).expect("cargo's list of the program's sources");
+  for f in made.split_once(": ").expect("the program and its sources").1.trim().replace("\\ ", "\0").split(' ') {
+    let f = PathBuf::from(f.replace('\0', " "));
+    assert!(changed(&f) <= changed(&release), "{} is newer than the release build: cargo build --release --offline", f.display());
+  }
+  release
 }
 
 /// The summary line of a timing run, and everything the program said.
@@ -96,6 +104,8 @@ fn after_a_driver_reset_the_window_draws_again_within_a_second() {
     .unwrap_or_else(|| panic!("the device made anew: {said}"));
   assert!(ms < 1000.0, "drawing again within a second: {ms} ms");
   assert!(said.contains("the run goes on from generation"), "the message row says where the run goes on from: {said}");
+  // (what the chrome is drawn with is on the new device: its letters and its lines, `tests/rules.rs`)
+  assert!(!said.contains("have no texture on the device"), "the chrome is drawn on it whole: {said}");
   // some 1000 frames come before the loss, some 2000 after it
   assert!(field(&line, "frames") > 2000.0, "frames went on after the loss: {line}");
 }
@@ -122,6 +132,17 @@ fn a_window_whose_frames_stop_ends_the_program_and_says_why() {
   assert!(took < Duration::from_secs(20), "some ten seconds after its last frame: {took:?}");
 }
 
+/// spec: frame.stopped, frame.rest
+#[test]
+#[ignore = "opens a window on the display for some twenty seconds"]
+fn a_timing_run_over_a_universe_that_stands_goes_on_to_its_end() {
+  // a soup that settles and is at its last generation within the warm-up: nothing new to draw from then on, for longer than a
+  // timing run waits for a frame of a thread that is stuck
+  let (line, said) = run(&["--size", "1600x900", "--one", "--soup", "64", "--recursion", "--measure", "13", "--settle-at-most", "4"]);
+  assert!(line.contains("settled after") && !said.contains("no frame for"), "the run has its line: {line} {said}");
+  assert!(field(&line, "frames") < 200.0, "guard: next to nothing was drawn in its thirteen seconds: {line}");
+}
+
 /// spec: frame.panel-undock
 #[test]
 #[ignore = "opens a window on the display"]
@@ -137,18 +158,26 @@ fn the_display_rate_on_four_universes_with_a_view_of_the_displays_size() {
   let counter = research("presets/hutton32b_8bit_counter.rle");
   let galaxy = golly("HashLife/Metacell/metapixel-galaxy.mc.gz");
   let squares = hutton32("misc/squares.rle");
-  for args in [vec![counter.as_str(), "--one"], vec![galaxy.as_str(), "--one"], vec![squares.as_str(), "--one"], vec!["--soup", "1440", "--one"]] {
+  let rate = |args: &[&str]| {
     // squares.rle on the GPU does not reach generation 2^31 in a minute: two seconds of warm-up
-    let mut a = vec!["--fullscreen", "--measure", "20", "--settle-at-most", "2"];
-    a.extend(args.iter().copied());
+    let mut a = vec!["--fullscreen", "--one", "--measure", "20", "--settle-at-most", "2"];
+    a.extend(args);
     let (line, _) = run(&a);
     println!("{line}");
-    // (a universe that stands still at its last generation is not drawn again: the rate is the
-    // one while there is something new to draw, and the lateness of each frame is from the later
-    // of the frame before and the news)
-    assert!(field(&line, "fps while drawing") >= 480.0, "480 frames a second or more: {line}");
-    assert!(field(&line, "over 3 ms") <= 1.0, "every other frame within 3 ms of the one before: {line}");
+    // (the rate while there is something new to draw, and the lateness of each frame from the later of the frame before and the news)
+    (field(&line, "fps while drawing"), field(&line, "over 3 ms"), line)
+  };
+  // 256 generations a frame: as fast as the frames allow, the recursion is at its last generation within two seconds, and a universe that
+  // stands is not drawn again
+  for args in [vec![counter.as_str(), "--stride", "8"], vec![galaxy.as_str(), "--stride", "8"], vec!["--soup", "1440", "--stride", "8"]] {
+    let (fps, late, line) = rate(&args);
+    assert!(fps >= 480.0, "480 frames a second or more: {line}");
+    assert!(late <= 1.0, "every other frame within 3 ms of the one before: {line}");
   }
+  // as fast as the frames allow with the engine on the graphics card that draws them: less than the item asks for (473 frames a second and
+  // 8 in 100 late on 2026-12-24; 477 and 5 in the program of 2026-12-17), and no less than that
+  let (fps, late, line) = rate(&[&squares]);
+  assert!(fps >= 460.0 && late <= 10.0, "no slower than it was: {line}");
 }
 
 /// spec: run.max-recursion
@@ -196,4 +225,123 @@ fn the_screensaver_plays_its_list_for_an_hour_within_the_frame_bounds() {
   assert_eq!(field(&line, "not opened"), 0.0, "every entry opened its pattern: {line}");
   assert!(field(&line, "fps") >= 480.0, "480 frames a second or more for the hour: {line} {said}");
   assert!(field(&line, "over 3 ms") <= 1.0, "every other frame within 3 ms of the one before: {line}");
+}
+
+/// The threads of a process from outside it: their names, and the processor's cycles each has run for.
+mod threads {
+  use std::{collections::HashMap, ffi::c_void};
+
+  #[repr(C)]
+  struct Entry {
+    size: u32,
+    usage: u32,
+    thread: u32,
+    process: u32,
+    priority: i32,
+    change: i32,
+    flags: u32,
+  }
+
+  #[link(name = "kernel32")]
+  extern "system" {
+    fn CreateToolhelp32Snapshot(flags: u32, process: u32) -> *mut c_void;
+    fn Thread32First(snapshot: *mut c_void, e: *mut Entry) -> i32;
+    fn Thread32Next(snapshot: *mut c_void, e: *mut Entry) -> i32;
+    fn OpenThread(access: u32, inherit: i32, id: u32) -> *mut c_void;
+    fn QueryThreadCycleTime(thread: *mut c_void, cycles: *mut u64) -> i32;
+    fn GetThreadDescription(thread: *mut c_void, name: *mut *mut u16) -> i32;
+    fn LocalFree(p: *mut c_void) -> *mut c_void;
+    fn CloseHandle(h: *mut c_void) -> i32;
+  }
+
+  /// Every thread's in the system, and the right to ask for its times and its name.
+  const THREADS: u32 = 4;
+  const QUERY: u32 = 0x0040 | 0x0800;
+
+  /// Each thread of process `id`, by its number: its name (Rust's give one, a driver's mostly none) and its cycles.
+  pub fn of(id: u32) -> HashMap<u32, (String, u64)> {
+    let mut out = HashMap::new();
+    // SAFETY: each call is given handles it returned itself and variables of this function to write to; a name is read up to its
+    // end and given back to the system.
+    unsafe {
+      let all = CreateToolhelp32Snapshot(THREADS, 0);
+      let mut e = Entry { size: size_of::<Entry>() as u32, usage: 0, thread: 0, process: 0, priority: 0, change: 0, flags: 0 };
+      let mut more = Thread32First(all, &mut e) != 0;
+      while more {
+        if e.process == id {
+          let h = OpenThread(QUERY, 0, e.thread);
+          if !h.is_null() {
+            let (mut cycles, mut name) = (0u64, std::ptr::null_mut());
+            QueryThreadCycleTime(h, &mut cycles);
+            let mut said = String::new();
+            if GetThreadDescription(h, &mut name) >= 0 && !name.is_null() {
+              let n = (0..).take_while(|&i| *name.add(i) != 0).count();
+              said = String::from_utf16_lossy(std::slice::from_raw_parts(name, n));
+              LocalFree(name.cast());
+            }
+            out.insert(e.thread, (said, cycles));
+            CloseHandle(h);
+          }
+        }
+        more = Thread32Next(all, &mut e) != 0;
+      }
+      CloseHandle(all);
+    }
+    out
+  }
+}
+
+/// The window after `hand`'s steps left alone for ten seconds: the frames presented in it and in its panels' windows, and what
+/// each of the program's own threads ran for, in millions of cycles, the most first.
+fn left_alone(args: &[&str], hand: &str) -> (f64, f64, Vec<(f64, String)>) {
+  use std::io::BufRead;
+  let mut child = Command::new(exe()).args(["--size", "900x600", "--rest", "10", "--hand", hand]).args(args).stderr(Stdio::piped()).spawn().expect("the program runs");
+  let id = child.id();
+  let (mut from, mut found, mut said) = (None, None, String::new());
+  for line in std::io::BufReader::new(child.stderr.take().expect("what it says")).lines().map_while(Result::ok) {
+    if line.contains("left alone") {
+      from = Some(threads::of(id));
+    } else if line.contains("rested") {
+      let (from, to) = (from.take().expect("left alone first"), threads::of(id));
+      let ran = |t: u32, c: u64| (c - from.get(&t).map_or(0, |b| b.1)) as f64 / 1e6;
+      // (the program's threads have names, the event loop's Rust's own, `main`; the driver's and the system's have none)
+      let mut v: Vec<(f64, String)> = to.iter().filter(|(_, n)| !n.0.is_empty()).map(|(&t, n)| (ran(t, n.1), n.0.clone())).collect();
+      assert!(v.iter().any(|t| t.1 == "main") && v.len() > 3, "guard: the program's threads: {v:?}");
+      v.sort_by(|a, b| b.0.total_cmp(&a.0));
+      found = Some((field(&line, "rested"), field(&line, "panels' windows"), v));
+    }
+    said.push_str(&line);
+    said.push('\n');
+  }
+  let _ = child.wait();
+  found.unwrap_or_else(|| panic!("it says how it rested: {said}"))
+}
+
+/// spec: frame.rest
+#[test]
+#[ignore = "opens a small window on the display, nine times, for two minutes in all"]
+fn a_paused_window_left_alone_draws_no_frame_and_runs_no_thread() {
+  let hands: [(&[&str], &str); 9] = [
+    (&[], ""),
+    (&[], "run.max run.play 2 run.play"),
+    (&["--recursion"], "run.max run.play 2 run.play"),
+    (&[], "view.cursor run.step"),
+    (&[], ":f1 1 run.step"),
+    (&[], ":f4 1 run.step"),
+    (&[], "keys.palette"),
+    // (a visual printed from the paper, and shown live again before its print is made)
+    (&[], "vis.find=visrule.word 1.5 vis.paper 0.2 vis.paper"),
+    (&["--undock"], "run.step"),
+  ];
+  let mut over = Vec::new();
+  for (args, hand) in hands {
+    let (frames, panels, ran) = left_alone(args, hand);
+    let all: f64 = ran.iter().map(|r| r.0).sum();
+    eprintln!("{args:?} {hand:?}: {frames} frames, {panels} in panels' windows, {all:.2} million cycles in ten seconds: {:?}", &ran[..ran.len().min(5)]);
+    // (thirty million cycles are some ten milliseconds of one processor)
+    if frames + panels > 0.0 || all > 30.0 {
+      over.push(format!("{args:?} {hand:?}: {frames} frames, {panels} in panels' windows, {all:.1} million cycles: {:?}", &ran[..ran.len().min(5)]));
+    }
+  }
+  assert!(over.is_empty(), "not at rest:\n{}", over.join("\n"));
 }

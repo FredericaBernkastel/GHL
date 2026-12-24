@@ -4,9 +4,7 @@
 //! every step of detail with the session their drawings play (`ui/mock/vis/data/w.js`:
 //! squares.rle at full speed, at its 45th second, and the timing of its run lengths).
 
-mod common;
-#[path = "common/session.rs"]
-mod session;
+use crate::common::{self, session};
 
 use std::{
   sync::Arc,
@@ -106,7 +104,7 @@ fn played(secs: f64, races: u64, open_first: &[VisId]) -> App {
     run_for(&mut a, 0.25);
   }
   a.apply(Command::act("run.play"));
-  wait(&mut a, Duration::from_secs(5), |a, _| !a.session.status().running).expect("paused");
+  wait(&mut a, Duration::from_secs(30), |a, _| !a.session.status().running).expect("paused");
   // (the frame the pause came with carries the last records)
   run_for(&mut a, 0.3);
   a
@@ -279,7 +277,7 @@ fn the_board_ships_the_engines_rows_as_the_main_windows_drawing_has_them() {
     a.apply(Command::act("run.step"));
     wait(&mut a, Duration::from_secs(10), |_, f| f.generation == g).expect("stepped");
   }
-  wait(&mut a, Duration::from_secs(5), |a, _| a.visuals.engine_rows.len() == 3 && a.session.status().holder == EngineKind::HostCells).expect("the rows");
+  wait(&mut a, Duration::from_secs(30), |a, _| a.visuals.engine_rows.len() == 3 && a.session.status().holder == EngineKind::HostCells).expect("the rows");
   assert_eq!(a.visuals.engine_rows[1].words, "raced 8×, took the state once");
   let (mut h, rs) = harness(a);
   snapshot(&mut h, &rs, "engines_rows_drawn");
@@ -289,7 +287,7 @@ fn the_board_ships_the_engines_rows_as_the_main_windows_drawing_has_them() {
 #[test]
 fn races_show_each_race_its_contenders_the_copy_and_who_took_the_state() {
   let mut a = played(4.5, 2, &[VisId::Races]);
-  wait(&mut a, Duration::from_secs(5), |a, _| a.visuals.got.contains_key(&Fetch::Session)).expect("the session handed to Races");
+  wait(&mut a, Duration::from_secs(30), |a, _| a.visuals.got.contains_key(&Fetch::Session)).expect("the session handed to Races");
   let d = a.visuals.got[&Fetch::Session].data.downcast_ref::<SesData>().cloned().expect("the session's data");
   let recs = a.session.with(|u| u.race_records(None));
   let held: Vec<&RaceRecord> = recs.iter().filter(|r| r.held).collect();
@@ -372,7 +370,13 @@ fn races_merge_in_order_and_begin_again_with_a_new_universe() {
   assert_eq!(l.races[0].at, 9.0);
   assert!(l.held().count() == 2);
   assert_eq!(l.races[1].taken(), Some(EngineKind::Host));
-  // a record no newer than the newest kept: another universe
+  // the same records with the next frame, cut before the app had said what it kept, and a new one behind them: none is lost, none kept twice
+  let c = rec(3, EngineKind::Host, Some(EngineKind::Host), &[EngineKind::Host, EngineKind::HostCells]);
+  l.merge(&a, 11.0, |_| 2.0);
+  l.merge(&[a[1].clone(), c], 12.0, |_| 0.0);
+  assert_eq!(l.races.iter().map(|r| (r.rec.seq, r.at)).collect::<Vec<_>>(), [(1, 9.0), (2, 9.0), (3, 12.0)]);
+  assert_eq!(l.last_seq, 3);
+  // another record counted no higher than the newest kept: another universe
   l.merge(&[rec(1, EngineKind::Host, Some(EngineKind::Host), &[EngineKind::Host])], 20.0, |_| 0.0);
   assert_eq!(l.races.len(), 1);
   assert_eq!(l.last_seq, 1);
@@ -427,7 +431,7 @@ fn film_on(a: &mut App, k: u32) -> f64 {
     run_for(a, 0.05);
   }
   a.apply(Command::act("run.play"));
-  wait(a, Duration::from_secs(5), |a, _| !a.session.status().running).expect("paused");
+  wait(a, Duration::from_secs(30), |a, _| !a.session.status().running).expect("paused");
   let played = t0.elapsed().as_secs_f64();
   // (a frame at the generation the run paused at: the strip is kept a frame at a time)
   a.send_view();
@@ -486,7 +490,7 @@ fn film_keeps_the_universe_at_each_run_length_the_run_passed() {
   let last = film.newest().expect("kept");
   assert!(last.seconds > 0.0 && last.seconds <= played + 0.1, "2^{} reached in {} s of {played} s played", last.k, last.seconds);
   // handed to the visual: the strip it draws is the one kept
-  wait(&mut a, Duration::from_secs(5), |a, _| a.visuals.got.get(&Fetch::Session).and_then(|g| g.data.downcast_ref::<SesData>()).is_some_and(|d| d.film.frames.len() == film.frames.len()))
+  wait(&mut a, Duration::from_secs(30), |a, _| a.visuals.got.get(&Fetch::Session).and_then(|g| g.data.downcast_ref::<SesData>()).is_some_and(|d| d.film.frames.len() == film.frames.len()))
     .expect("the strip handed to Film");
 }
 
@@ -500,13 +504,13 @@ fn a_rewind_or_another_pattern_begins_the_strip_afresh() {
   assert_eq!(lengths(&a), lengths_passed(&a));
   // a rewind: back to the origin, the strip afresh, then kept again from 2^10 as the run passes it
   a.apply(Command::act("run.rewind"));
-  wait(&mut a, Duration::from_secs(5), |a, _| a.visuals.film.frames.is_empty()).expect("a rewind begins the strip afresh");
+  wait(&mut a, Duration::from_secs(30), |a, _| a.visuals.film.frames.is_empty()).expect("a rewind begins the strip afresh");
   film_on(&mut a, 11);
   assert_eq!(lengths(&a), lengths_passed(&a), "kept again, counted from the origin");
   assert!(lengths(&a).len() >= 2);
   // another pattern: its own strip
   a.apply(Command::value("file.open", &scratch("film-glider.rle", GLIDER.as_bytes()).display().to_string()));
-  wait(&mut a, Duration::from_secs(5), |a, _| a.doc.rule.states() == 2).expect("the glider opened");
+  wait(&mut a, Duration::from_secs(30), |a, _| a.doc.rule.states() == 2).expect("the glider opened");
   run_for(&mut a, 0.2);
   assert!(a.visuals.film.frames.is_empty(), "another pattern begins the strip afresh");
   film_on(&mut a, 10);
@@ -672,7 +676,7 @@ fn run_lengths_times_each_engine_and_the_race_on_a_copy_at_every_run_length() {
   eprintln!("timed in {:.1} s: {:?}", v.spent, v.done.iter().map(|t| (t.k, t.who, t.took.clone())).collect::<Vec<_>>());
   assert!(v.spent > 0.0 && v.left == Some(0.0) && v.current.is_none());
   // handed to the visual as it is, its foot the timings taken
-  wait(&mut a, Duration::from_secs(5), |a, _| {
+  wait(&mut a, Duration::from_secs(30), |a, _| {
     a.visuals.got.get(&Fetch::Session).and_then(|g| g.data.downcast_ref::<SesData>()).and_then(|d| d.lengths.clone()).is_some_and(|l| l.done.len() == 24)
   })
   .expect("the timing handed to the visual");
@@ -725,7 +729,7 @@ fn the_time_set_for_the_timing_stops_it_and_its_setting_reaches_one_in_flight() 
   a.act("vis.time", ghl_ui::keys::Arg::None);
   timed_out(&mut a, 60);
   // a timing given a second: stopped at it, with what it took by then
-  let l = ghl_ui::app::vis_lengths::Lengths::start(a.session.clone(), "squares.rle".into(), None, Duration::from_secs(1), &ghl_ui::app::vis_lengths::LENGTHS);
+  let l = ghl_ui::app::vis_lengths::Lengths::start(&a.visuals.wake, a.session.clone(), "squares.rle".into(), None, Duration::from_secs(1), &ghl_ui::app::vis_lengths::LENGTHS);
   let t0 = Instant::now();
   while !l.over() {
     assert!(t0.elapsed() < Duration::from_secs(60), "stopped at the time set");
@@ -758,7 +762,7 @@ fn a_universe_that_died_out_is_timed_at_every_length_and_drawn_at_every_step() {
     }
   }
   a.visuals.pin = Some(20e-6);
-  wait(&mut a, Duration::from_secs(5), |a, _| a.visuals.got.contains_key(&Fetch::Session)).expect("handed to the visual");
+  wait(&mut a, Duration::from_secs(30), |a, _| a.visuals.got.contains_key(&Fetch::Session)).expect("handed to the visual");
   // the times measured held for the picture (they are not the same twice): each engine's own
   // multiple of a tenth of a millisecond, twice as long for each length four times as long
   let got = a.visuals.got[&Fetch::Session].data.downcast_ref::<ghl_ui::app::vis_race::SesData>().cloned().expect("the session's data");

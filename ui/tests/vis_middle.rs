@@ -2,7 +2,7 @@
 //! it is laid out in the viewport's place, the universe runs on in its corner, worked by the
 //! pointer there as in the window, and the same key puts both back.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -232,7 +232,7 @@ fn a_view_that_follows_the_live_cells_follows_them_in_the_corner_too() {
   assert!(r.is_some(), "the glider in the corner still: at {:?}", there(&a));
   keys(&mut a, "fm");
   let window = Rect::from_min_max(pos2(0.0, STRIP), pos2(1920.0, 1080.0));
-  let r = wait(&mut a, Duration::from_secs(5), |a, _| window.contains(there(a)));
+  let r = wait(&mut a, Duration::from_secs(30), |a, _| window.contains(there(a)));
   assert!(r.is_some(), "and in the window: at {:?}", there(&a));
 }
 
@@ -832,7 +832,7 @@ fn the_cells_in_the_corner_are_the_universes_pixel_by_pixel_and_none_is_drawn_be
   // no glow round the chrome, and the ground black: a cell's light alone
   a.settings.light.halo = false;
   a.settings.light.ground = false;
-  a.started = a.now - 60.0;
+  crate::common::opened_long_ago(&mut a);
   look(&mut a, ViewState::centred(545, 300, Scale::Px(16)));
   let (mut h, rs) = harness(a);
   h.run_steps(2);
@@ -876,10 +876,10 @@ fn the_cells_in_the_corner_are_the_universes_pixel_by_pixel_and_none_is_drawn_be
   }
   assert!(lit > 100 && dark > 100, "guard: cells of both kinds: {lit}, {dark}");
   assert!(off.len() * 50 < lit + dark, "{} of {} cells are not of their colour: {:?}", off.len(), lit + dark, &off[..off.len().min(8)]);
-  // beside the corner is the visual's plate alone
+  // beside the corner is the visual's plate alone (past the bar at its left that marks the focus)
   let c = corner(a);
   let p = a.layout.panel(vis(VisId::Word)).unwrap().rect;
-  let gap = Rect::from_min_max(pos2(p.min.x + 2.0, c.cells.min.y), pos2(c.cells.min.x - 3.0, c.cells.max.y));
+  let gap = Rect::from_min_max(pos2(p.min.x + 8.0, c.cells.min.y), pos2(c.cells.min.x - 3.0, c.cells.max.y));
   let plate = img.get_pixel(gap.center().x as u32, gap.center().y as u32).0;
   for y in (gap.min.y as u32..gap.max.y as u32).step_by(3) {
     for x in (gap.min.x as u32..gap.max.x as u32).step_by(3) {
@@ -905,7 +905,7 @@ fn picture(v: VisId, size: Vec2, name: &str) {
   let mut a = squares_on_cells(&[v]);
   a.resize(size, 1.0);
   look(&mut a, ViewState::centred(545, 300, Scale::Px(8)));
-  a.started = a.now - 60.0;
+  crate::common::opened_long_ago(&mut a);
   middle(&mut a, v);
   the_universe_is_shown(&mut a);
   wait(&mut a, Duration::from_secs(20), |a, _| drawn(a, v).is_some_and(|d| d.got.is_some())).expect("its data");

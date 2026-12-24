@@ -1,7 +1,7 @@
 //! Light (ui/spec.html, Light): every level a frame is drawn at, read back from the frame as the
 //! swapchain would have it, in scRGB half floats (1.0 = 80 nits) or in 8-bit sRGB.
 
-mod common;
+use crate::common;
 
 use common::{gpu::*, *};
 use ghl_ui::{
@@ -344,9 +344,9 @@ fn a_large_area_lit_and_let_fall_more_than_three_times_a_second_is_held_down() {
   let mut t = 10.0;
   for _ in 0..6 {
     app.tick(t);
-    app.apply(Command::Stats(LightStats { changed: 0.33, mean: 50.0, scale: 1.0 }));
+    app.apply(Command::Stats(LightStats { changed: 0.33, mean: 50.0, scale: 1.0, empty: false }));
     app.tick(t + 0.1);
-    app.apply(Command::Stats(LightStats { changed: 0.0, mean: 50.0, scale: 1.0 }));
+    app.apply(Command::Stats(LightStats { changed: 0.0, mean: 50.0, scale: 1.0, empty: false }));
     t += 0.2;
   }
   assert!(!app.levels().afterglow, "the light of what changed is held down");
@@ -464,7 +464,7 @@ fn f12_saves_a_png_named_by_pattern_and_generation_with_the_displays_range_besid
   let mut app = hdr_app(&scratch("shot-glider.rle", GLIDER.as_bytes()), 320.0, 180.0);
   app.apply(Command::value("run.step-n", "7"));
   settle(&mut app);
-  wait(&mut app, std::time::Duration::from_secs(5), |a, f| a.long.is_none() && f.generation == 7).expect("generation 7");
+  wait(&mut app, std::time::Duration::from_secs(30), |a, f| a.long.is_none() && f.generation == 7).expect("generation 7");
   press(&mut app, Key::F(12));
   let shot = app.requests.iter().find_map(|r| if let ghl_ui::app::Request::Shot(p) = r { Some(p.clone()) } else { None }).expect("the picture is asked for");
   let name = shot.file_name().unwrap().to_string_lossy().to_string();
@@ -483,8 +483,7 @@ fn f12_saves_a_png_named_by_pattern_and_generation_with_the_displays_range_besid
 /// Write an image of scRGB values into a texture of the post pass's scene, run the pass, and
 /// read the result back.
 fn post_run(scene: &[[f32; 4]], size: [u32; 2], p: &PostParams) -> Vec<[f32; 4]> {
-  no_layers();
-  let rs = egui_kittest::wgpu::create_render_state(egui_kittest::wgpu::default_wgpu_setup(), egui_wgpu::RendererOptions::PREDICTABLE);
+  let rs = render_state(egui_kittest::wgpu::default_wgpu_setup());
   let (device, queue) = (&rs.device, &rs.queue);
   let mut post = Post::new(device, size);
   let half = |v: f32| -> u16 {
@@ -626,9 +625,10 @@ fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_fir
     layout::{PanelId, Shown},
   };
   // the ground's own pixels: from four pixels a cell the lattice lies on the cells' first pixels
-  // (`scale.grid`)
+  // (`scale.grid`), and while the universe has the focus its reticle over them
   let mut a = app();
   a.settings.scale.grid = false;
+  a.focus = ghl_ui::app::Focus::Panel(PanelId::Readout);
   let (mut h, rs) = harness(a);
   h.run_steps(4);
   let shot = |h: &mut egui_kittest::Harness<'static, World>| {
@@ -764,13 +764,17 @@ fn the_halo_is_made_again_with_each_build_of_egui_and_between_builds_at_most_a_f
     let pic = off.paint_chrome(app, Vec::new());
     (off.painted().and_then(|r| r.halo.made).map(|m| m.at), pic.px)
   };
+  let owed = |t: f64, off: &mut Offscreen| off.painted().is_some_and(|r| r.halo.owed(t));
   let (first, pic) = made(1.0, &mut app, &mut off);
   assert_eq!(first, Some(1.0), "made at the first frame");
+  assert!(!owed(3600.0, &mut off), "nothing was drawn since: none is owed, however long the window rests");
   let (kept, again) = made(1.0 + EVERY / 2.0, &mut app, &mut off);
   assert_eq!(kept, Some(1.0), "drawn again as made within a frame of 120 Hz");
   assert!(pic == again, "and the frame drawn with it is the frame drawn as it was made");
   let t = 1.0 + EVERY + 0.001;
+  assert_eq!([1.0 + EVERY / 2.0, t].map(|t| owed(t, &mut off)), [false, true], "what that frame showed anew it may not lie round: a frame is owed for it, once it may be made again");
   assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made again a frame of 120 Hz later");
+  assert!(!owed(3600.0, &mut off), "and none is owed then");
   // egui's next build: made at once
   off.painted().expect("the drawing").builds += 1;
   let t = t + EVERY / 4.0;
@@ -782,6 +786,24 @@ fn the_halo_is_made_again_with_each_build_of_egui_and_between_builds_at_most_a_f
   app.settings.light.halo = true;
   let t = t + EVERY / 4.0;
   assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made at once when on again");
+  // and round the chrome of that build, wherever that of the one before stood: a square at the left, then one at the right
+  let square = |x: f32| {
+    let mut m = egui::epaint::Mesh::default();
+    m.add_colored_rect(egui::Rect::from_min_size(egui::pos2(x, 60.0), egui::vec2(40.0, 40.0)), ghl_ui::compose::theme::Ink::ink());
+    let whole = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 180.0));
+    vec![egui::ClippedPrimitive { clip_rect: whole, primitive: egui::epaint::Primitive::Mesh(m) }]
+  };
+  let at = [20.0, 240.0];
+  let lit = at.map(|x| {
+    off.painted().expect("the drawing").builds += 1;
+    off.paint_chrome(&mut app, square(x))
+  });
+  app.settings.light.halo = false;
+  let bare = at.map(|x| off.paint_chrome(&mut app, square(x)));
+  for (k, x) in at.into_iter().enumerate() {
+    let beside = (62..98).filter(|&y| lit[k].at(x as u32 - 4, y) != bare[k].at(x as u32 - 4, y) && lit[k].at(x as u32 + 44, y) != bare[k].at(x as u32 + 44, y)).count();
+    assert_eq!(beside, 36, "the halo at both sides of the square at {x}");
+  }
 }
 
 /// spec: light.halo
@@ -812,7 +834,7 @@ fn through_the_chrome_the_halo_in_linear_light_is_as_the_drawing_composites_it_o
     let poly = vec![plate.left_top(), plate.right_top(), plate.right_bottom(), plate.left_bottom()];
     vec![
       mesh(disc, theme::at(Ink::bg(), 0.8)),
-      ClippedPrimitive { clip_rect: plate, primitive: Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly, alpha: 1.0 })) },
+      ClippedPrimitive { clip_rect: plate, primitive: Primitive::Callback(egui_wgpu::Callback::new_paint_callback(plate, BackdropCallback { poly, alpha: 1.0, apart: false })) },
       mesh(plate, ghl_ui::compose::kit::plate_fill()),
     ]
   };
@@ -849,6 +871,200 @@ fn through_the_chrome_the_halo_in_linear_light_is_as_the_drawing_composites_it_o
     let g = if ground { ground_at(61, 60, 320.0, 180.0)[2] } else { 0.0 };
     let want = p.b() as f32 + 0.2 * (0.7 * 0.8 * h.b() as f32 + (1.0 - 0.7 * 0.8) * g);
     assert!((deep[2] - want).abs() <= 2.0, "blue under the square {} against {want:.1} on the ground {ground}", deep[2]);
+  }
+}
+
+/// The settings and the Rules window are opened over the main window's chrome and are not of it: neither's drawing has a halo.
+/// spec: light.halo-settings
+#[test]
+fn a_window_opened_over_the_chrome_has_no_halo_and_the_chrome_it_covers_keeps_its_own() {
+  use common::e2e::*;
+  use ghl_ui::{app::PanelCmd, board::Edges, gesture::Snapping, layout::PanelId};
+  type Open = (&'static str, fn(&mut App));
+  let windows: [Open; 2] = [("the settings", |a| a.settings_at(Section::Light)), ("the Rules window", |a| a.apply(Command::act("rules.open")))];
+  for (what, open) in windows {
+    // the drawer dragged to where either window's left edge comes over it
+    let mut a = app_sized(1920.0, 1080.0);
+    let r = a.layout.panel(PanelId::Drawer).expect("the drawer").rect;
+    let at = r.min + egui::vec2(60.0, 12.0);
+    let to = at + egui::vec2(if what == "the settings" { 420.0 } else { 180.0 }, 150.0);
+    for c in [PanelCmd::Begin(PanelId::Drawer, Edges::MOVE, at), PanelCmd::To(to, Snapping::Off), PanelCmd::End] {
+      a.apply(Command::Panel(c));
+    }
+    // (the focus's frame off the drawer: a window takes the focus as it opens)
+    a.focus = ghl_ui::app::Focus::Universe;
+    let (mut h, rs) = harness(a);
+    h.run_steps(4);
+    let shots = |h: &mut egui_kittest::Harness<'static, World>| {
+      [true, false].map(|halo| {
+        h.state_mut().app.settings.light.halo = halo;
+        prepare(h, &rs);
+        drawn_again(h, &rs)
+      })
+    };
+    let (shut, dark) = shots(&mut h).into();
+    open(&mut h.state_mut().app);
+    h.run_steps(20);
+    let (over, bare) = shots(&mut h).into();
+    let rules = h.state().app.layout.panel(PanelId::Rules).filter(|p| p.shown.on_screen()).map(|p| p.rect);
+    let r = rules.or(h.ctx.memory(|m| m.area_rect(egui::Id::unique("settings")))).expect("the window's rectangle");
+    // (the Rules window's plate has its upper left and its lower right corner cut)
+    let cut = if rules.is_some() { ghl_ui::compose::kit::CUT + 1.0 } else { 0.0 };
+    let is_within = |q: egui::Pos2| r.contains(q) && (q - r.min).x + (q - r.min).y >= cut && (r.max - q).x + (r.max - q).y >= cut;
+    assert!(r.width() > 700.0 && r.height() > 500.0, "guard: {what}: {r:?}");
+    let (mut beside, mut within) = (0, 0);
+    for (x, y, p) in over.enumerate_pixels() {
+      let q = [&bare, &shut, &dark].map(|i| i.get_pixel(x, y).0.map(i32::from));
+      let ([b, s, d], p) = (q, p.0.map(i32::from));
+      if is_within(egui::pos2(x as f32 + 0.5, y as f32 + 0.5)) {
+        assert_eq!(p, b, "{what}: at {x}, {y}, within it: the halo changes nothing");
+        within += 1;
+        continue;
+      }
+      if what == "the settings" {
+        assert_eq!(p, s, "{what}: at {x}, {y}, beside it: as with the window shut");
+      }
+      // as far from it as a halo reaches there is the chrome's own alone, as it is without the window: no more of it than the
+      // shadow the Rules window casts leaves
+      if r.expand(12.0).contains(egui::pos2(x as f32, y as f32)) {
+        for k in 0..3 {
+          assert!(p[k] - b[k] <= s[k] - d[k] + 1, "{what}: at {x}, {y}, beside it: {p:?}, without the halo {b:?}; with the window shut {s:?} and {d:?}");
+        }
+        beside += u32::from(s != d);
+      }
+    }
+    assert!(within > 300_000 && beside > 100, "guard: {what}: {within} pixels within it, {beside} beside it that the drawer's halo reaches");
+  }
+}
+
+/// The plate of a window that stands apart, in linear light as on a target of sRGB values: the universe blurred shows through its
+/// fill as the drawing composites the two, and no halo with it or around it.
+/// spec: light.halo-settings
+#[test]
+fn the_plate_of_a_window_that_stands_apart_is_as_drawn_in_linear_light_too() {
+  use ghl_ui::compose::{gpu::apart, kit};
+  // live cells under the plate's middle, its ends over the ground alone
+  let mut app = hdr_app(&filled(12, 12), 320.0, 180.0);
+  app.settings.light.ground = true;
+  app.settings.scale.grid = false;
+  at(&mut app, 8, 6, 6);
+  let plate = egui::Rect::from_min_max(egui::pos2(16.0, 50.0), egui::pos2(304.0, 130.0));
+  // the shapes as egui makes them of the plate, and of one that is the main window's chrome
+  let shapes = |is_apart: bool| {
+    let ctx = egui::Context::default();
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 180.0))), ..Default::default() };
+    let out = ctx.run_ui(input, |ui| apart(ui, is_apart, |ui| if is_apart { kit::window_plate(ui.painter(), plate, kit::Bar::None) } else { kit::float_plate(ui.painter(), plate, true, true, false) }));
+    let mut out = out;
+    out.textures_delta.clear();
+    ctx.tessellate(out.shapes, 1.0)
+  };
+  let mut srgb = Offscreen::new(&app, wgpu::TextureFormat::Rgba8Unorm);
+  let bare = srgb.paint_chrome(&mut app, Vec::new());
+  let drawn = srgb.paint_chrome(&mut app, shapes(true));
+  let chrome = srgb.paint_chrome(&mut app, shapes(false));
+  let lit = Offscreen::new(&app, F16).paint_chrome(&mut app, shapes(true));
+  let paper = app.paper() / 80.0;
+  let enc = |l: f32| 255.0 * ghl_ui::compose::theme::from_linear((l / paper).max(0.0));
+  let fill = kit::plate_fill();
+  let inside = plate.shrink(14.0);
+  let (mut cells, mut halo) = (0, 0);
+  for y in 0..drawn.h {
+    for x in 0..drawn.w {
+      let q = egui::pos2(x as f32 + 0.5, y as f32 + 0.5);
+      let (d, b, c) = (drawn.at(x, y), bare.at(x, y), chrome.at(x, y));
+      if !plate.expand(1.0).contains(q) {
+        assert_eq!(d, b, "at {x}, {y}, beside the plate: the universe as it is");
+        halo += usize::from(c != b);
+      } else if inside.contains(q) {
+        // (the fill lets less than a fifth of the haze through, and nothing is added to it)
+        let least = [fill.r(), fill.g(), fill.b()].map(f32::from);
+        let l = lit.at(x, y);
+        // (over the ground alone; the haze of the cells is lighter there, where they are averaged as light is)
+        let ground = !(70..250).contains(&x);
+        for k in 0..3 {
+          assert!(d[k] >= least[k] - 1.0 && d[k] <= least[k] + 255.0 * (1.0 - fill.a() as f32 / 255.0) + 1.0, "at {x}, {y}: {d:?} over {least:?}");
+          let off = enc(l[k]) - d[k];
+          assert!(off >= -1.5 && (off <= 1.5 || !ground), "at {x}, {y}: {:.1} in linear light, {} as drawn", enc(l[k]), d[k]);
+        }
+        cells += usize::from(d[1] > least[1] + 20.0);
+        assert!(c[2] >= d[2], "guard: at {x}, {y}: the chrome's plate has its halo behind it: {c:?}, this one none: {d:?}");
+      }
+    }
+  }
+  assert!(cells > 500 && halo > 1000, "guard: {cells} pixels over the cells' haze, {halo} of the chrome's halo beside its plate");
+}
+
+/// Whether a cell in the window lives, which the box of the live cells does not say: it has room between them, and the frame goes past the
+/// window's edges.
+/// spec: view.lost
+#[test]
+fn the_renderer_sees_whether_any_cell_in_the_window_lives() {
+  use ghl_ui::app::{Scale, ViewState};
+  // two blocks of Life, 600 cells apart
+  let mut a = hdr_app(&scratch("two-blocks.rle", b"x = 602, y = 2, rule = B3/S23\n2o598b2o$2o598b2o!\n"), 320.0, 180.0);
+  let mut off = Offscreen::new(&a, F16);
+  let mut empty = |a: &mut App, s: Scale, x: i64| {
+    a.view = ViewState::centred(x, 0, s);
+    a.send_view();
+    settle(a);
+    for _ in 0..12 {
+      off.render(a);
+      if !off.res.counting(true) {
+        return off.res.stats().expect("summed").empty;
+      }
+    }
+    panic!("nothing came back in twelve draws");
+  };
+  for (s, x, want) in [(Scale::Px(1), 300, true), (Scale::Px(1), 0, false), (Scale::Px(8), 300, true), (Scale::Px(8), 601, false), (Scale::Cells(2), 300, false), (Scale::Cells(1), 700, false), (Scale::Cells(1), 1000, true)] {
+    assert_eq!(empty(&mut a, s, x), want, "{s:?} about {x}");
+  }
+  // five cells across: the first live one just past the window's right edge, and just in it
+  let edge = (-20..20).find(|x| !empty(&mut a, Scale::Px(64), *x)).expect("a view that has it");
+  let (w, h) = a.viewport_px();
+  a.view = ViewState::centred(edge, 0, Scale::Px(64));
+  assert_eq!(a.view.cell_at(w, h, w - 1.0, 0.0).0, 0, "the block's first column is the window's last");
+  let v = { a.view = ViewState::centred(edge - 1, 0, Scale::Px(64)); a.placed().view };
+  assert!(v.rect().contains(0, 0), "guard: the frame before has it, and the window did not");
+}
+
+/// What a plate covers is hidden by its backdrop: with the halo on, it is not seen through the plate either, on a target in linear
+/// light, where the halo is written for what lies over it, as little as on one of sRGB values.
+/// spec: light.halo
+#[test]
+fn what_a_plate_covers_is_not_seen_through_it_on_either_target() {
+  use ghl_ui::compose::kit;
+  let mut app = hdr_app(&filled(12, 12), 320.0, 180.0);
+  app.settings.light.ground = true;
+  app.settings.scale.grid = false;
+  at(&mut app, 8, 6, 6);
+  let plate = egui::Rect::from_min_max(egui::pos2(16.0, 40.0), egui::pos2(304.0, 140.0));
+  let shapes = |covers: bool| {
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(320.0, 180.0))), ..Default::default() };
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(input, |ui| {
+      if covers {
+        // a panel of its own, and something bright on it
+        let under = plate.shrink(20.0);
+        kit::float_plate(ui.painter(), under, true, true, true);
+        ui.painter().rect_filled(under.shrink(16.0), 0.0, egui::Color32::WHITE);
+      }
+      kit::float_plate(ui.painter(), plate, true, true, true);
+    });
+    out.textures_delta.clear();
+    ctx.tessellate(out.shapes, 1.0)
+  };
+  let paper = app.paper() / 80.0;
+  for format in [wgpu::TextureFormat::Rgba8Unorm, F16] {
+    let shown = |p: [f32; 4]| if format == F16 { p.map(|l| 255.0 * ghl_ui::compose::theme::from_linear((l / paper).max(0.0))) } else { p };
+    let mut off = Offscreen::new(&app, format);
+    let alone = off.paint_chrome(&mut app, shapes(false));
+    let over = off.paint_chrome(&mut app, shapes(true));
+    for y in 0..over.h {
+      for x in 0..over.w {
+        let (o, a) = (shown(over.at(x, y)), shown(alone.at(x, y)));
+        assert!((0..3).all(|k| (o[k] - a[k]).abs() <= 1.0), "{format:?}, at {x}, {y}: {o:?} over a panel, {a:?} over none");
+      }
+    }
   }
 }
 

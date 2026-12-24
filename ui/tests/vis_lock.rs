@@ -3,7 +3,7 @@
 //! cells, all of them at once, and the way to the cells a panel holds; what it shows is held
 //! against the engine's own cells there as the run goes on.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use egui::pos2;
 use ghl_ui::{
   app::{
     locks::place_words,
-    scene::{Dynamic, HeldMark},
+    scene::{HeldMark, Marked},
     view::{Scale, ViewState},
     vis_eng::CellsData,
     vis_lanes::LanesData,
@@ -61,7 +61,7 @@ fn a_click_on_the_padlock_keeps_a_panel_on_its_word_whatever_the_cursor_does_whi
   // the place framed in the viewport, just its cells, with the padlock at its corner
   let marks = |h: &H| {
     let a = &h.state().app;
-    a.dynamic(&a.session.frame(), &a.session.status()).held
+    a.dynamic(&a.session.frame(), &a.session.status()).marks.held
   };
   let m = marks(&h);
   assert_eq!(m.len(), 1);
@@ -474,7 +474,7 @@ fn the_place_a_panel_holds_is_gone_to_by_its_name_or_p_g_at_the_scale_or_where_i
     (x0 - c / 2.0 + l.w as f64 * c / 2.0 - w / 2.0, y0 - c / 2.0 + l.h as f64 * c / 2.0 - hh / 2.0)
   };
   far(&mut h);
-  assert!(h.state().app.dynamic(&h.state().app.session.frame(), &h.state().app.session.status()).held.is_empty(), "guard: the places are out of sight");
+  assert!(h.state().app.dynamic(&h.state().app.session.frame(), &h.state().app.session.status()).marks.held.is_empty(), "guard: the places are out of sight");
   click(&mut h, "Go to x 544, y 300 (Word)");
   let a = &h.state().app;
   assert_eq!(a.view.scale, Scale::Px(6), "at the scale it had");
@@ -564,7 +564,7 @@ fn lanes_locked_keeps_its_tile_of_the_gpus_grid() {
   a.view = v;
   a.send_view();
   let why = |a: &App| drawn(a, VisId::Lanes).and_then(|d| d.got).and_then(|g| g.data.downcast_ref::<LanesData>().and_then(|d| d.why.clone()));
-  wait(&mut a, Duration::from_secs(20), |a, _| why(a).is_some_and(|w| w.contains("does not reach the cells it is locked on"))).unwrap_or_else(|| panic!("said: {:?}", why(&a)));
+  wait(&mut a, Duration::from_secs(20), |a, _| why(a) == Some(ghl_ui::nodata::NoData::outside_grid())).unwrap_or_else(|| panic!("said: {:?}", why(&a)));
   // and opened, the cursor's tile again
   a.apply(Command::Panel(PanelCmd::Lock(vis(VisId::Lanes))));
   wait(&mut a, Duration::from_secs(20), |a, _| holds(a, (800, 420))).expect("the tile under the cursor");
@@ -576,7 +576,7 @@ fn lanes_locked_keeps_its_tile_of_the_gpus_grid() {
 /// The frame of a held place, as it is drawn: `[x0, y0, x1, y1]` of what is within its lines, the
 /// lines' width, and the padlock's square.
 fn frame_of(m: HeldMark, size: [u32; 2], ppp: f32) -> ([f32; 4], f32, Option<[f32; 3]>) {
-  let d = Dynamic { held: vec![m], ..Default::default() };
+  let d = Marked { held: vec![m], ..Default::default() };
   let out = reticle::marks(&d, size, ppp);
   let (lines, lock) = out.held.split_at(4);
   let (top, bottom, left, right) = (&lines[0], &lines[1], &lines[2], &lines[3]);
@@ -627,7 +627,7 @@ fn a_held_places_frame_is_just_outside_its_cells_and_its_padlock_stays_in_the_wi
 fn the_frame_is_on_the_cells_at_every_scale_and_gone_where_none_of_them_is_in_the_window() {
   let mut a = squares(&[VisId::Word]);
   a.apply(Command::Panel(PanelCmd::Lock(vis(VisId::Word))));
-  let mark = |a: &App| a.dynamic(&a.session.frame(), &a.session.status()).held.first().copied();
+  let mark = |a: &App| a.dynamic(&a.session.frame(), &a.session.status()).marks.held.first().copied();
   let (w, h) = a.viewport_px();
   for scale in [Scale::Px(1), Scale::Px(2), Scale::Px(5), Scale::Px(32), Scale::Cells(2), Scale::Cells(8), Scale::Cells(64)] {
     a.view = ViewState::centred(560, 300, scale);
@@ -678,7 +678,7 @@ fn drawn_scene() -> App {
     wait(&mut a, Duration::from_secs(10), |_, f| f.generation == g).expect("stepped");
   }
   a.cursor = Some((545, 300));
-  a.started = a.now - 60.0;
+  crate::common::opened_long_ago(&mut a);
   a.view = ViewState::centred(560, 300, Scale::Px(4));
   a.send_view();
   // (closed: the drawer would stand on the cells at the left)
@@ -742,7 +742,7 @@ fn maximized_its_marks_stand_in_its_head_before_the_five_buttons() {
   a.apply(Command::act("vis.hold"));
   a.apply(Command::act("run.step"));
   wait(&mut a, Duration::from_secs(10), |_, f| f.generation == 2049).expect("stepped");
-  a.started = a.now - 60.0;
+  crate::common::opened_long_ago(&mut a);
   let (mut h, rs) = harness(a);
   // the pointer in its head: the five buttons are there too
   let p = h.state().app.layout.panel(vis(VisId::Word)).unwrap().rect;

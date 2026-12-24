@@ -21,7 +21,7 @@ use ghl::{
   EngineKind, Rect,
 };
 
-use super::vis_eng::holder_words;
+use crate::nodata::{NoData, Part};
 
 /// Dispatches a second the replay plays, as the drawings do.
 pub const EPOCH_RATE: f64 = 3.0;
@@ -30,6 +30,10 @@ pub const EPOCH_RATE: f64 = 3.0;
 pub const EPOCH_HOLD: f64 = 2.0;
 /// The layer the two overlays draw from.
 pub const EPOCH_LAYER: &str = "gpu epoch";
+/// How long the last dispatch of a replay is shown before the whole epoch is (seconds).
+const EPOCH_LAST: f64 = 0.5;
+// (over a universe that stands the window draws it to its end)
+const _: () = assert!(EPOCH_DISPATCHES as f64 / EPOCH_RATE + EPOCH_LAST < super::rest::LONGEST);
 
 /// A tile stepped in the epoch: `value` the recorded dispatches that stepped it, bit `d` dispatch
 /// `d`.
@@ -51,7 +55,7 @@ pub struct EpochRecord {
   /// a new record, a new number: the replay begins when the interface first sees it
   pub seq: u64,
   /// why there is no epoch to replay: who holds the state, the plain kernel, no epoch yet
-  pub why: Option<String>,
+  pub why: Option<NoData>,
   pub holder: Option<EngineKind>,
   /// the universe's generation when the record was taken
   pub generation: u64,
@@ -177,24 +181,24 @@ impl EpochFetch {
 pub fn take(u: &ghl::Universe, g: u64, holder: EngineKind, seq: u64) -> EpochRecord {
   let mut r = EpochRecord { seq, generation: g, holder: Some(holder), ..Default::default() };
   if !holder.on_gpu() {
-    r.why = Some(format!("the {} holds the state: only the GPU's tiles are stepped in epochs of dispatches", holder_words(holder)));
+    r.why = Some(NoData::held_by(holder, Part::Epochs));
     return r;
   }
   let Some(e) = u.gpu_epoch() else {
     r.why = Some(match holder {
-      EngineKind::GpuMemo | EngineKind::GpuMemoHost => "the GPU's memo holds the state: it steps nodes of the recursion, not tiles of a grid".to_string(),
-      _ => "the GPU has run no epoch on its grid yet".to_string(),
+      EngineKind::GpuMemo | EngineKind::GpuMemoHost => NoData::held_by(holder, Part::Epochs),
+      _ => NoData::no_epoch(),
     });
     return r;
   };
   (r.x, r.y, r.tile, r.nx, r.ny, r.k, r.start) = (e.x, e.y, e.tile, e.nx, e.ny, e.k, e.start);
   (r.generations, r.end, r.took, r.kernel) = (e.generations, e.generation, e.took.as_secs_f64(), e.kernel.clone());
   if e.k == 0 {
-    r.why = Some("the GPU's last epoch ran on its plain kernel, a generation a dispatch: it has no dispatches of tiles to replay".to_string());
+    r.why = Some(NoData::epoch_without_tiles(true));
     return r;
   }
   if e.dispatches.is_empty() {
-    r.why = Some("the GPU's last epoch was shorter than a dispatch: its generations went to the plain kernel".to_string());
+    r.why = Some(NoData::epoch_without_tiles(false));
     return r;
   }
   r.dispatches = e.dispatches;
@@ -271,7 +275,7 @@ pub fn epoch_layer(rec: &Arc<EpochRecord>, view: &View) -> Layer {
 pub fn epoch_words(rec: &EpochRecord, d: Option<usize>) -> String {
   use crate::app::values::group;
   if let Some(why) = &rec.why {
-    return why.clone();
+    return why.line();
   }
   let n = rec.dispatches.len();
   match d {
@@ -304,7 +308,7 @@ pub fn epoch_words(rec: &EpochRecord, d: Option<usize>) -> String {
 pub fn cone_words(rec: &EpochRecord, d: Option<usize>) -> String {
   use crate::app::values::group;
   if let Some(why) = &rec.why {
-    return why.clone();
+    return why.line();
   }
   let n = rec.dispatches.len();
   let size = |r: (u32, u32, u32, u32)| format!("{} × {}", r.2.saturating_sub(r.0), r.3.saturating_sub(r.1));
@@ -361,20 +365,17 @@ impl super::App {
     }
   }
 
-  /// Whether an epoch's replay is playing: frames are wanted for it while the universe stands.
-  pub(super) fn epoch_playing(&self) -> bool {
+  /// An epoch's replay over the cells, whether or not the universe goes on: since when, and for how many seconds (a moment past
+  /// its last dispatch: the whole epoch drawn). It plays once.
+  pub(super) fn epoch_plays(&self) -> Option<(f64, f64)> {
     use super::overlays::Ov;
     if !(self.overlays.on(Ov::Epoch) || self.overlays.on(Ov::Cone)) || self.visuals.epoch_at.is_some() {
-      return false;
+      return None;
     }
     let frame = self.session.frame();
-    let Some(rec) = frame.layers.iter().find(|l| l.name == EPOCH_LAYER).and_then(|l| l.data::<EpochRecord>()) else { return false };
-    let at = match self.visuals.epoch_seen {
-      Some((seq, at)) if seq == rec.seq => at,
-      _ => return true,
-    };
-    // (and a frame after the last dispatch: the whole epoch drawn)
-    rec.why.is_none() && self.now - at < rec.recorded() as f64 / EPOCH_RATE + 0.5
+    let rec = frame.layers.iter().find(|l| l.name == EPOCH_LAYER).and_then(|l| l.data::<EpochRecord>()).filter(|r| r.why.is_none())?;
+    let at = self.visuals.epoch_seen.filter(|s| s.0 == rec.seq).map_or(self.now, |s| s.1);
+    Some((at, rec.recorded() as f64 / EPOCH_RATE + EPOCH_LAST))
   }
 }
 
@@ -444,7 +445,7 @@ mod tests {
     let r = record();
     assert_eq!((r.shown(0.0), r.shown(0.34), r.shown(1.0), r.shown(1.34)), (Some(0), Some(1), Some(3), None));
     assert_eq!(r.plays(), 4.0 / 3.0 + EPOCH_HOLD);
-    let why = EpochRecord { why: Some("no".into()), ..r.clone() };
+    let why = EpochRecord { why: Some(NoData::no_epoch()), ..r.clone() };
     assert_eq!(why.shown(0.0), None, "nothing replayed where there is no epoch");
     assert_eq!((so_far(0b0110, 0), so_far(0b0110, 1), so_far(0b0110, 3), so_far(u64::MAX, 63)), (0, 1, 2, 64));
     assert_eq!(r.generations_of(0), (1000, 1016));
@@ -473,7 +474,7 @@ mod tests {
     let far = epoch_layer(&r, &View { level: 62, ..View::cells(-2, -2, 4, 4) });
     assert_eq!(far.marks.iter().filter(|m| m.kind == TILE_ALL).count(), 3, "a view far out holds the whole grid");
     // no epoch: no marks, and the record says why
-    let why = Arc::new(EpochRecord { why: Some("the recursion holds the state".into()), ..Default::default() });
+    let why = Arc::new(EpochRecord { why: Some(NoData::held_by(EngineKind::Host, Part::Epochs)), ..Default::default() });
     assert!(epoch_layer(&why, &View::cells(0, 0, 10, 10)).marks.is_empty());
   }
 
@@ -484,8 +485,8 @@ mod tests {
     assert_eq!(epoch_words(&r, None), "the whole epoch: 4 dispatches, 64 generations in 2.1 ms; 7 tile-dispatches, 4 the most on a tile");
     assert_eq!(cone_words(&r, Some(2)), "dispatch 3 of 4: 3 × 2 tiles, 48 cells past the box a side; 2 stepped, 33.3 %");
     assert_eq!(cone_words(&r, None), "the whole epoch: 4 rectangles, 1 × 1 to 4 × 3 tiles; the box at its start 40 × 30 cells");
-    let why = EpochRecord { why: Some("the recursion holds the state: …".into()), ..Default::default() };
-    assert_eq!(epoch_words(&why, None), "the recursion holds the state: …");
+    let why = EpochRecord { why: Some(NoData::held_by(EngineKind::Host, Part::Epochs)), ..Default::default() };
+    assert_eq!(epoch_words(&why, None), "The recursion holds the state. Only the GPU's grid is stepped in epochs");
     // an epoch longer than its record: the replay's share named
     let mut long = record();
     long.dispatches = (0..100).map(|i| GpuDispatch { rect: (0, 0, 4, 3), listed: true, changed: (i < 64).then_some(1), live: (i < 64).then_some(1) }).collect();

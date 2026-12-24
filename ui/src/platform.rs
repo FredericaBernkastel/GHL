@@ -15,7 +15,7 @@ use std::{
   path::PathBuf,
   sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
-    mpsc, Arc, Condvar, Mutex, OnceLock, Weak,
+    mpsc, Arc, Mutex, OnceLock, Weak,
   },
   time::{Duration, Instant},
 };
@@ -27,12 +27,15 @@ use ghl_ui::{
     self,
     light::{self, Display},
     pages::Section,
+    rest::{Looks, Next, Renders, Wakes, Watched, LOOK},
     App, AppConfig, Command, Hooks, PanelCmd, Request,
   },
   compose::{
     chrome::{Chrome, Face, SlotPlace},
     gpu::{self, Live, Resources},
+    join,
     post::{self, Post, PostParams},
+    textures,
   },
   files,
   keys::{Key, Mods, Press},
@@ -88,6 +91,11 @@ pub struct Args {
   pub frames_fault: Option<(FramesFault, f64)>,
   /// the drawer undocked into a window of its own from the start
   pub undock: bool,
+  /// `--rest SECONDS`: the window left alone, and how many frames it presents in that time (`frame.rest`), after what
+  /// `--hand STEPS` does in it first: actions by their names, with a value after `=`, keys typed after a colon, and numbers,
+  /// the seconds to wait between them (`--hand "run.play 2 run.play :f1"`). With the settings as shipped, and a person's left as they are
+  pub rest: Option<f64>,
+  pub hand: Vec<Step>,
   /// `--overlays LETTERS`: a timing run with these overlays on, by their second keys (b t e n g h
   /// d), so that a run measures what they cost
   pub overlays: String,
@@ -188,6 +196,14 @@ impl Args {
           a.log = v.get(i).map(PathBuf::from);
         }
         "--undock" => a.undock = true,
+        "--rest" => {
+          i += 1;
+          a.rest = v.get(i).and_then(|s| s.parse().ok());
+        }
+        "--hand" => {
+          i += 1;
+          a.hand = v.get(i).map(|s| s.split_whitespace().map(Step::of).collect()).unwrap_or_default();
+        }
         "--overlays" => {
           i += 1;
           a.overlays = v.get(i).cloned().unwrap_or_default();
@@ -306,11 +322,14 @@ struct Built {
 /// A build of egui for the frame's thread.
 struct Meshes {
   prims: Vec<egui::ClippedPrimitive>,
+  /// every texture is among them, and not only what is new of each: for a device made anew
+  whole: bool,
   textures: egui::TexturesDelta,
   ppp: f32,
   slots: Vec<SlotPlace>,
   faces: Vec<Face>,
   lamps: Vec<ghl_ui::compose::gpu::LitLamp>,
+  gaps: Vec<(ghl_ui::vis::VisId, ghl_ui::compose::vis::empty::Gap)>,
 }
 
 impl Drop for Meshes {
@@ -329,8 +348,8 @@ enum Target {
 struct Job {
   target: Target,
   raw: egui::RawInput,
-  scene: Box<app::scene::Scene>,
-  /// the device was made anew: the fonts and the icons go to it again
+  scene: Arc<app::scene::Scene>,
+  /// the device was made anew: egui's textures go to it again, whole
   reset: bool,
 }
 
@@ -347,22 +366,25 @@ struct Undocked {
   away: Arc<AtomicBool>,
   thread: Option<std::thread::JoinHandle<()>>,
   dirty: bool,
+  /// when its egui asked to be built again
+  next_build: Option<Instant>,
 }
 
 impl Undocked {
   /// The window away, or back where it was: hidden and shown as Windows does it without giving it
-  /// the keyboard, which the main window has.
-  fn put_away(&mut self, away: bool) {
+  /// the keyboard, which the main window has. Whether it was not so before.
+  fn put_away(&mut self, away: bool) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNA};
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     if self.away.swap(away, Ordering::SeqCst) == away {
-      return;
+      return false;
     }
     if let Ok(RawWindowHandle::Win32(h)) = self.window.window_handle().map(|h| h.as_raw()) {
       // SAFETY: a plain Win32 call on a window of this thread's, alive while `self.window` is
       unsafe { ShowWindow(h.hwnd.get() as _, if away { SW_HIDE } else { SW_SHOWNA }) };
     }
     self.dirty = true;
+    true
   }
 }
 
@@ -380,9 +402,8 @@ struct Shared {
   app: Mutex<App>,
   /// egui's newest build, not yet taken by the frame's thread
   meshes: Mutex<Option<Meshes>>,
-  /// wakes the frame's thread
-  wake: Condvar,
-  wake_lock: Mutex<bool>,
+  /// wakes the frame's thread, and the threads of the undocked panels' windows
+  wakes: Wakes,
   /// the window's size changed: (pixels, pixels a point)
   resized: Mutex<Option<(PhysicalSize<u32>, f32)>>,
   quit: AtomicBool,
@@ -412,6 +433,8 @@ struct Shared {
   epoch: AtomicU64,
   /// frames presented in undocked panels' windows
   panel_frames: AtomicU64,
+  /// the window is left alone (`--rest`): what wakes it, and what it draws a frame for, is said on standard error
+  alone: AtomicBool,
   started: Instant,
   frames: AtomicU64,
   /// the window moved: the display it is on may be another
@@ -446,9 +469,13 @@ struct Shared {
 }
 
 impl Shared {
-  fn kick(&self) {
-    *self.wake_lock.lock().expect("lock poisoned") = true;
-    self.wake.notify_one();
+  /// `what` came from outside: the frame's thread looks at the app, now and for a while after ([`ghl_ui::app::rest`]).
+  fn kick(&self, what: &'static str) {
+    self.wakes.kick(what);
+  }
+  /// A command for the app, which may not have been looked at for a while: with the time it came at.
+  fn hand(&self, c: Command) {
+    self.app.lock().expect("lock poisoned").hand(self.now(), c);
   }
   fn now(&self) -> f64 {
     self.started.elapsed().as_secs_f64()
@@ -464,7 +491,7 @@ pub fn run(args: Args) {
   // engines' threads it could be put off while it holds it, and the frame with it
   above_normal();
   // a timing run starts from the board as shipped and leaves a person's settings alone
-  let settings = if args.measure.is_some() {
+  let settings = if args.measure.is_some() || args.rest.is_some() {
     let mut s = Settings::default();
     s.light.hdr = !args.no_hdr;
     if args.no_glow {
@@ -503,6 +530,7 @@ pub fn run(args: Args) {
     undocked: HashMap::new(),
     reset: false,
     saver_pointer: None,
+    place: None,
   };
   event_loop.run_app(&mut p).expect("the event loop");
 }
@@ -527,10 +555,12 @@ struct Platform {
   next_build: Option<Instant>,
   frame_thread: Option<std::thread::JoinHandle<()>>,
   undocked: HashMap<PanelId, Undocked>,
-  /// the next build gives egui's fonts and icons to a device made anew
+  /// the next build gives egui's textures to a device made anew
   reset: bool,
   /// where the pointer first was, in a screensaver Windows started
   saver_pointer: Option<PhysicalPosition<f64>>,
+  /// the window's place, its size and whether it was maximized, as last seen while it was not minimized ([`Platform::note_place`])
+  place: Option<(i32, i32, u32, u32, bool)>,
 }
 
 /// A device of `adapter` with what the engines need: all of its limits, and the pipeline cache
@@ -570,6 +600,12 @@ fn device(window: Arc<Window>) -> (wgpu::Instance, wgpu::Surface<'static>, wgpu:
   panic!("no GPU device on Vulkan or DX12");
 }
 
+/// The window's device for the engines to run on: none where a processor draws the window, on which they would be
+/// slower than on the processor itself. (Given none, they look for a card of their own, and say that there is none.)
+fn engines_device(device: &wgpu::Device, queue: &wgpu::Queue, info: wgpu::AdapterInfo) -> Option<GpuContext> {
+  (info.device_type != wgpu::DeviceType::Cpu).then(|| GpuContext::from_device(device.clone(), queue.clone(), info))
+}
+
 /// The frame thread's sections, a frame at a time, in a timing run's measured stretch (ms): the
 /// app's lock (the wait for it and the work under it), upload, the compute pass recorded, egui and
 /// the last pass recorded, submit, after submit, poll; then the wait for the app's lock alone, and
@@ -583,8 +619,8 @@ fn frames_clock() -> f64 {
 }
 
 /// The passes' times on the GPU in a timing run, ms: the gather, the light, egui's pass, the last,
-/// the chrome's halo (where it was made).
-static GPU_TIMES: Mutex<Vec<[f32; 5]>> = Mutex::new(Vec::new());
+/// the chrome's halo and the plates' backdrop (where they were made), and the frame whole.
+static GPU_TIMES: Mutex<Vec<[f32; 7]>> = Mutex::new(Vec::new());
 
 /// egui's builds in a timing run's measured stretch, ms each: the chrome made (`run_ui`) and
 /// tessellated, on egui's thread
@@ -601,15 +637,15 @@ fn prof_line() -> String {
   let g = GPU_TIMES.lock().expect("lock poisoned").clone();
   let mut gpu = String::new();
   if !g.is_empty() {
-    gpu.push_str("; on the GPU (median/p99 ms):");
-    for (k, name) in ["gather", "light", "egui", "last", "halo"].iter().enumerate() {
-      // (the halo's where it was made in the frame sampled)
+    gpu.push_str("; on the GPU (median/p99/mean ms):");
+    for (k, name) in ["gather", "light", "egui", "last", "halo", "backdrop", "frame"].iter().enumerate() {
+      // (what was not made in the frame sampled left out)
       let mut c: Vec<f32> = g.iter().map(|x| x[k]).filter(|t| !t.is_nan()).collect();
       if c.is_empty() {
         continue;
       }
       c.sort_by(f32::total_cmp);
-      gpu.push_str(&format!(" {name} {:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100]));
+      gpu.push_str(&format!(" {name} {:.3}/{:.3}/{:.3}", c[c.len() / 2], c[(c.len() - 1) * 99 / 100], c.iter().sum::<f32>() / c.len() as f32));
     }
   }
   let names = ["lock", "upload", "compute", "draw", "submit", "after", "poll", "lock's wait", "texture's wait"];
@@ -636,6 +672,12 @@ fn prof_line() -> String {
 }
 
 /// The display a window is on, and every display, by name.
+/// Whether enough of a window kept at `(x, y)` with this size lies on a display at `at` for a person to take hold of it.
+fn on_display((x, y, w, h): (i32, i32, u32, u32), at: PhysicalPosition<i32>, size: PhysicalSize<u32>) -> bool {
+  let over = |a: i32, len: u32, b: i32, of: u32| (a as i64 + len as i64).min(b as i64 + of as i64) - (a as i64).max(b as i64);
+  over(x, w, at.x, size.width) >= 64 && over(y, h, at.y, size.height) >= 32
+}
+
 fn monitors_of(w: &Window) -> (String, Vec<String>) {
   let name = w.current_monitor().and_then(|m| m.name()).unwrap_or_default();
   let all = w.available_monitors().filter_map(|m| m.name()).collect();
@@ -826,12 +868,9 @@ impl Platform {
 
   /// Apply a command to the app; the frame's thread draws what it changed.
   fn apply(&mut self, c: Command) {
-    let sh = self.shared().clone();
-    {
-      let mut a = sh.app.lock().expect("lock poisoned");
-      a.apply(c);
-    }
-    sh.kick();
+    let sh = self.shared();
+    sh.hand(c);
+    sh.kick("a command");
   }
 
   /// What the app asked of the platform.
@@ -861,7 +900,7 @@ impl Platform {
         Request::Pointer(shown) => w.set_cursor_visible(shown),
         Request::Shot(path) => {
           *sh.shot.lock().expect("lock poisoned") = Some(path);
-          sh.kick();
+          sh.kick("a picture asked for");
         }
         Request::Minimize => w.set_minimized(true),
         Request::MaximizeToggle => w.set_maximized(!w.is_maximized()),
@@ -881,12 +920,13 @@ impl Platform {
       w.set_visible(false);
     }
     sh.quit.store(true, Ordering::SeqCst);
-    sh.kick();
+    sh.kick("the end");
     if let Some(t) = self.frame_thread.take() {
       let _ = t.join();
     }
     for (_, mut u) in self.undocked.drain() {
       u.quit.store(true, Ordering::SeqCst);
+      sh.wakes.ring();
       if let Some(t) = u.thread.take() {
         let _ = t.join();
       }
@@ -895,18 +935,24 @@ impl Platform {
       let _ = g.save_kernels();
     }
     let mut s = sh.app.lock().expect("lock poisoned").settings.clone();
-    if let Some(w) = &self.window {
-      let p = w.outer_position().unwrap_or_default();
-      let sz = w.inner_size();
-      s.window = Some((p.x, p.y, sz.width, sz.height, w.is_maximized()));
-    }
+    self.note_place();
+    s.window = self.place.or(s.window);
     // a timing run and a screensaver Windows started leave a person's settings as they were
-    if self.args.measure.is_none() && !self.args.os_saver && self.args.preview.is_none() {
+    if self.args.measure.is_none() && self.args.rest.is_none() && !self.args.os_saver && self.args.preview.is_none() {
       let _ = files::write(&files::settings_path(), s.to_json().as_bytes());
     }
     keep_display(false);
     hold_timer(false);
     el.exit();
+  }
+
+  /// Where the window is now, for the next start. A minimized one is off every display, a few pixels large and not said to be maximized: it
+  /// keeps the place it had.
+  fn note_place(&mut self) {
+    if let Some(w) = self.window.as_ref().filter(|w| w.is_minimized() != Some(true)) {
+      let (p, s) = (w.outer_position().unwrap_or_default(), w.inner_size());
+      self.place = Some((p.x, p.y, s.width, s.height, w.is_maximized()));
+    }
   }
 
   /// egui builds when input came, the scene changed, or egui asked to by now.
@@ -915,7 +961,7 @@ impl Platform {
     if sh.egui_busy.load(Ordering::Acquire) {
       return;
     }
-    let due = self.next_build.is_some_and(|t| Instant::now() >= t);
+    let due = self.next_ask().is_some_and(|t| Instant::now() >= t);
     let scene_dirty = sh.app.lock().expect("lock poisoned").chrome_dirty;
     if !(self.dirty || due || scene_dirty) {
       return;
@@ -923,11 +969,7 @@ impl Platform {
     let (Some(w), Some(state)) = (self.window.clone(), self.state.as_mut()) else { return };
     let mut raw = state.take_egui_input(&w);
     raw.time = Some(sh.now());
-    let scene = {
-      let mut a = sh.app.lock().expect("lock poisoned");
-      a.chrome_dirty = false;
-      Box::new(a.scene())
-    };
+    let scene = sh.app.lock().expect("lock poisoned").build();
     self.dirty = false;
     self.next_build = None;
     sh.egui_busy.store(true, Ordering::Release);
@@ -940,6 +982,7 @@ impl Platform {
       if u.busy.load(Ordering::Acquire) {
         continue;
       }
+      u.next_build = None;
       let mut raw = u.state.take_egui_input(&u.window);
       raw.time = Some(sh.now());
       u.dirty = false;
@@ -948,6 +991,11 @@ impl Platform {
         let _ = j.send(Job { target: Target::Panel { id: *id, ctx: u.ctx.clone(), meshes: u.meshes.clone(), busy: u.busy.clone() }, raw, scene: scene.clone(), reset });
       }
     }
+  }
+
+  /// The sooner of egui's asks to be built again, over the main window's and the undocked panels'.
+  fn next_ask(&self) -> Option<Instant> {
+    self.undocked.values().map(|u| u.next_build).chain([self.next_build]).flatten().min()
   }
 
   /// A window for every undocked panel, and none for a panel docked again; while the screensaver
@@ -964,13 +1012,16 @@ impl Platform {
     for id in gone {
       if let Some(mut u) = self.undocked.remove(&id) {
         u.quit.store(true, Ordering::SeqCst);
+        sh.wakes.ring();
         if let Some(t) = u.thread.take() {
           let _ = t.join();
         }
       }
     }
     for u in self.undocked.values_mut() {
-      u.put_away(away);
+      if u.put_away(away) {
+        sh.wakes.ring();
+      }
     }
     if away {
       return;
@@ -1011,7 +1062,7 @@ impl Platform {
       // (the size it was given: what its panel shows is fetched for that)
       let size = window.inner_size().to_logical::<f32>(window.scale_factor());
       self.apply(Command::Panel(PanelCmd::Window(id, vec2(size.width, size.height))));
-      self.undocked.insert(id, Undocked { window, ctx, state, meshes, busy: Arc::new(AtomicBool::new(false)), quit, resized, away, thread, dirty: true });
+      self.undocked.insert(id, Undocked { window, ctx, state, meshes, busy: Arc::new(AtomicBool::new(false)), quit, resized, away, thread, dirty: true, next_build: None });
       self.dirty = true;
     }
   }
@@ -1059,10 +1110,9 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
   // panels it builds should keep up with the frames
   above_normal();
   let mut chromes: HashMap<Option<PanelId>, Chrome> = HashMap::new();
+  // (of the main window's: an undocked panel's window comes back to the board when the device is lost)
+  let mut sent = textures::Sent::default();
   for job in rx {
-    if job.reset {
-      chromes.clear();
-    }
     let (key, c) = match &job.target {
       Target::Main => (None, ctx.clone()),
       Target::Panel { id, ctx, .. } => (Some(*id), ctx.clone()),
@@ -1077,7 +1127,7 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
       });
     });
     let out = outcome.unwrap_or_default();
-    let prims = c.tessellate(full.shapes, full.pixels_per_point);
+    let prims = join::joined(c.tessellate(full.shapes, full.pixels_per_point), full.pixels_per_point);
     if MEASURING.load(Ordering::Relaxed) {
       EGUI_BUILDS.lock().expect("lock poisoned").push(t_build.elapsed().as_secs_f32() * 1e3);
     }
@@ -1089,6 +1139,16 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
         a.take_faces(&out.faces);
       }
     }
+    let (mut textures, mut whole) = (full.textures_delta, job.reset);
+    if key.is_none() {
+      sent.note(&textures);
+      if job.reset {
+        let free = std::mem::take(&mut textures.free);
+        textures.clear();
+        textures = sent.whole();
+        textures.free = free;
+      }
+    }
     let (slot, busy) = match &job.target {
       Target::Main => (None, None),
       Target::Panel { meshes, busy, .. } => (Some(meshes.clone()), Some(busy.clone())),
@@ -1098,20 +1158,25 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
         None => sh.meshes.lock().expect("lock poisoned"),
         Some(m) => m.lock().expect("lock poisoned"),
       };
-      let mut textures = full.textures_delta;
       // a build the frame's thread has not taken: its textures go on with this one
       if let Some(mut old) = g.take() {
+        whole |= old.whole;
         let mut t = std::mem::take(&mut old.textures);
         t.append(textures);
         textures = t;
       }
-      *g = Some(Meshes { prims, textures, ppp: full.pixels_per_point, slots: out.slots, faces: out.faces, lamps: out.lamps });
+      *g = Some(Meshes { prims, textures, whole, ppp: full.pixels_per_point, slots: out.slots, faces: out.faces, lamps: out.lamps, gaps: out.gaps });
     }
     match busy {
-      None => sh.egui_busy.store(false, Ordering::Release),
-      Some(b) => b.store(false, Ordering::Release),
+      None => {
+        sh.egui_busy.store(false, Ordering::Release);
+        sh.wakes.built();
+      }
+      Some(b) => {
+        b.store(false, Ordering::Release);
+        sh.wakes.ring();
+      }
     }
-    sh.kick();
     let controls = if key.is_none() { out.controls } else { Vec::new() };
     let _ = proxy.send_event(Wake::Built(Box::new(Built { target: key, platform: full.platform_output, intents: out.intents, controls, repaint })));
   }
@@ -1143,6 +1208,10 @@ struct Gpu {
   to_free: Vec<egui::TextureId>,
   /// the surface took `config`: no frame is asked of it until it has ([`Gpu::apply`])
   configured: bool,
+  /// the window has a pixel to draw into: minimized it has none
+  sized: bool,
+  /// it was made anew after a loss, and waits for the build that has every texture of egui's
+  bare: bool,
 }
 
 /// How often a refused configuration of the surface is tried again in one go, a millisecond
@@ -1203,6 +1272,8 @@ impl Gpu {
       ppp: 1.0,
       to_free: Vec::new(),
       configured: false,
+      sized: size.width > 0 && size.height > 0,
+      bare: false,
     };
     g.configure(false);
     g
@@ -1227,8 +1298,13 @@ impl Gpu {
 
   /// The surface's new size, configured at the frame's next turn ([`configure_alone`]).
   fn resize(&mut self, size: PhysicalSize<u32>) {
-    self.config.width = size.width.max(1);
-    self.config.height = size.height.max(1);
+    // (one with no pixel is left as it was: its surface is not configured, and no frame is asked of it, until it has a size again)
+    self.sized = size.width > 0 && size.height > 0;
+    if !self.sized {
+      return;
+    }
+    self.config.width = size.width;
+    self.config.height = size.height;
     self.configured = false;
     self.post.resize(&self.device, [self.config.width, self.config.height]);
   }
@@ -1267,8 +1343,26 @@ impl Gpu {
     false
   }
 
+  /// The window's next texture to draw into, the surface configured first where it is to be. None: it was out of date, and is configured
+  /// anew at the next asking; or what failed, where that says that the device may be gone.
+  fn texture(&mut self) -> Result<wgpu::SurfaceTexture, Option<String>> {
+    if !self.configured && !configure_alone(self) {
+      return Err(Some("the surface refused its configuration".to_string()));
+    }
+    match self.surface.get_current_texture() {
+      wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Ok(f),
+      wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+        self.resize(PhysicalSize::new(self.config.width, self.config.height));
+        Err(None)
+      }
+      other => Err(Some(format!("the surface failed: {other:?}"))),
+    }
+  }
+
   /// egui's new build: its textures, its meshes uploaded once.
-  fn take(&mut self, m: Meshes, enc: &mut wgpu::CommandEncoder) -> Vec<wgpu::CommandBuffer> {
+  fn take(&mut self, m: Meshes, enc: &mut wgpu::CommandEncoder, paper: f32) -> Vec<wgpu::CommandBuffer> {
+    // (egui's colours are written as so many times paper white with its buffers)
+    self.renderer.set_paper_white(paper);
     let mut m = m;
     let (prims, mut textures, ppp, slots, faces, lamps) =
       (std::mem::take(&mut m.prims), std::mem::take(&mut m.textures), m.ppp, std::mem::take(&mut m.slots), std::mem::take(&mut m.faces), std::mem::take(&mut m.lamps));
@@ -1281,6 +1375,11 @@ impl Gpu {
         self.renderer.update_texture(&self.device, &self.queue, *id, d);
       }
     }
+    // (egui's renderer passes over a mesh whose texture it has not, and tells a log nobody reads)
+    let bare = prims.iter().filter(|p| matches!(&p.primitive, egui::epaint::Primitive::Mesh(m) if self.renderer.texture(&m.texture_id).is_none())).count();
+    if bare > 0 {
+      eprintln!("ghl-ui: {bare} of the chrome's draws have no texture on the device, and are not drawn");
+    }
     let atlas_new = textures.set.iter().any(|(id, _)| *id == egui::TextureId::default());
     let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [self.config.width, self.config.height], pixels_per_point: ppp };
     let cmds = self.renderer.update_buffers(&self.device, &self.queue, enc, &prims, &sd);
@@ -1292,6 +1391,7 @@ impl Gpu {
     res.faces = faces;
     res.builds += 1;
     res.lamps = lamps;
+    res.gaps = std::mem::take(&mut m.gaps);
     self.renderer.callback_resources.insert(res);
     self.prims = prims;
     self.ppp = ppp;
@@ -1304,7 +1404,7 @@ impl Gpu {
   /// egui's meshes and the universe into `view`, the chrome's halo made first.
   fn render(&mut self, enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
     let sd = egui_wgpu::ScreenDescriptor { size_in_pixels: [self.config.width, self.config.height], pixels_per_point: self.ppp };
-    gpu::chrome_halo(&mut self.renderer, &self.device, &self.queue, enc, &self.prims, &sd, Some(frames_clock()));
+    gpu::chrome_halo(&mut self.renderer, &self.device, &self.queue, enc, &mut self.prims, &sd, Some(frames_clock()));
     let set = self.renderer.callback_resources.get::<Resources>().and_then(|r| r.timing.as_ref()).map(|t| t.set.clone());
     let mut pass = enc
       .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1481,7 +1581,7 @@ pub enum FramesFault {
 
 /// The exit code of a program whose frame's thread ended while it was not leaving.
 const EXIT_FRAMES_GONE: i32 = 3;
-/// The exit code of a timing run in which no frame came for [`NO_FRAME_FOR`].
+/// The exit code of a timing run in which no frame came for [`NO_FRAME_FOR`], with one to draw.
 const EXIT_NO_FRAMES: i32 = 4;
 /// A timing run's warm-up ends once it has played a second and shows generation 2^31 or more
 /// (two of the recursion's strides of 2^30), as the library's bench has it
@@ -1489,8 +1589,8 @@ const EXIT_NO_FRAMES: i32 = 4;
 /// `--settle-at-most` says otherwise).
 const SETTLE_AT_MOST: f64 = 60.0;
 
-/// A timing run with no frame presented for this long ends ([`watch_frames`]).
-const NO_FRAME_FOR: Duration = Duration::from_secs(10);
+/// A timing run in which no frame was presented for this long, and which has not come to its end, is ended ([`watch_frames`]), in seconds.
+const NO_FRAME_FOR: f64 = 10.0;
 
 /// On the frame's thread, dropped however it ends: if the program is not leaving, the event
 /// loop is told, and ends the program with [`EXIT_FRAMES_GONE`].
@@ -1508,20 +1608,78 @@ impl Drop for FramesGone {
   }
 }
 
+/// What a person's hand does in the window (`--hand`).
+#[derive(Clone, Debug)]
+pub enum Step {
+  Wait(f64),
+  Do(String, Option<String>),
+  Keys(String),
+}
+
+impl Step {
+  fn of(s: &str) -> Step {
+    if let Some(k) = s.strip_prefix(':') {
+      return Step::Keys(k.into());
+    }
+    match (s.parse(), s.split_once('=')) {
+      (Ok(t), _) => Step::Wait(t),
+      (_, Some((a, v))) => Step::Do(a.into(), Some(v.into())),
+      _ => Step::Do(s.into(), None),
+    }
+  }
+}
+
+/// How long after the last step of the hand the window is taken to be at rest, in seconds. (A step that begins a replay is
+/// given a longer wait after it.)
+const LEFT_ALONE_AFTER: f64 = 4.0;
+
+/// `--rest`: the steps done, the window left alone, and the frames it presents in `secs`, its own and its panels', between two
+/// lines on standard error; then the program ends.
+fn left_alone(sh: &Shared, proxy: &EventLoopProxy<Wake>, steps: &[Step], secs: f64) {
+  let wait = |s: f64| std::thread::sleep(Duration::from_secs_f64(s));
+  wait(1.0);
+  for s in steps {
+    let cs = match s {
+      Step::Wait(t) => {
+        wait(*t);
+        continue;
+      }
+      Step::Do(a, None) => vec![Command::act(a)],
+      Step::Do(a, Some(v)) => vec![Command::value(a, v)],
+      Step::Keys(k) => k.chars().map(|c| Command::Key(Press::ch(c))).collect(),
+    };
+    for c in cs {
+      sh.hand(c);
+    }
+    sh.kick("the hand");
+  }
+  wait(LEFT_ALONE_AFTER);
+  let frames = || (sh.frames.load(Ordering::Relaxed), sh.panel_frames.load(Ordering::Relaxed));
+  let from = frames();
+  eprintln!("ghl-ui: left alone\tafter {} frames", from.0);
+  sh.alone.store(true, Ordering::Relaxed);
+  wait(secs);
+  sh.alone.store(false, Ordering::Relaxed);
+  let to = frames();
+  eprintln!("ghl-ui: rested\t{}\tframes, its panels' windows\t{}\tin {secs} s", to.0 - from.0, to.1 - from.1);
+  // (whoever watches its threads from outside reads them before they end)
+  wait(0.5);
+  let _ = proxy.send_event(Wake::Done);
+}
+
 /// A timing run ends the program with [`EXIT_NO_FRAMES`] if no frame is presented for
 /// [`NO_FRAME_FOR`], in its warm-up as in its measured stretch: from a thread of its own, since
 /// the frame's thread may be the one that is stuck, and the event loop would wait for it to leave.
+/// Over a run that can go no further (its last generation, the universe's edge) there is none to present, and it goes on to its time.
 fn watch_frames(sh: Arc<Shared>) {
   let _ = std::thread::Builder::new().name("frames' watch".into()).spawn(move || {
-    let mut seen = (sh.frames.load(Ordering::Relaxed), Instant::now());
+    let mut seen = Watched::from(sh.now(), sh.frames.load(Ordering::Relaxed));
     // until the program leaves: the warm-up's length is not known beforehand
     while !sh.quit.load(Ordering::SeqCst) {
       std::thread::sleep(Duration::from_millis(250));
       let n = sh.frames.load(Ordering::Relaxed);
-      if n != seen.0 {
-        seen = (n, Instant::now());
-      } else if seen.1.elapsed() >= NO_FRAME_FOR && !sh.quit.load(Ordering::SeqCst) {
-        eprintln!("ghl-ui: no frame for {} s in the timing run, after {n} frames; leaving", NO_FRAME_FOR.as_secs());
+      if seen.stuck(sh.now(), n, &sh.wakes) >= NO_FRAME_FOR && !sh.quit.load(Ordering::SeqCst) {
+        eprintln!("ghl-ui: no frame for {NO_FRAME_FOR} s in the timing run, after {n} frames; leaving");
         std::process::exit(EXIT_NO_FRAMES);
       }
     }
@@ -1679,9 +1837,10 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   } else {
     None
   };
-  let mut shown_seq = u64::MAX;
   let mut lose_after = faults.lose_after;
   let mut failures = 0u32;
+  // the frames given up in a row, the window having given nothing to draw them into
+  let mut given_up = 0u32;
   let mut icons: (Option<String>, Option<Arc<app::light::IconUpload>>) = (None, None);
   let mut display = false;
   let mut measure_from: Option<Instant> = None;
@@ -1705,9 +1864,6 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut last_present: Option<Instant> = None;
   let mut worst_gap = 0f32;
   let mut display_check = true;
-  // what the readouts said in the frame drawn last: a playing universe whose generation stands
-  // still is drawn again when they change, and not otherwise
-  let mut said: Option<ghl_ui::app::scene::Dynamic> = None;
   // the frame presented last, when the thread last woke from a wait with nothing new to draw
   // since, and the time waited so (`Shared::late`, `Shared::idle_us`)
   let mut prev_present: Option<Instant> = None;
@@ -1716,6 +1872,9 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   // the waits for the app's lock since the frame presented last, outside a frame's work: part of
   // the next frame's lateness where that runs from the frame before (`probe.cause`)
   let mut held = Duration::ZERO;
+  // what is on screen, and how long it stays awake with nothing new to draw
+  let mut looks = Looks::default();
+  looks.woken(sh.now());
   // what this thread measured, for the app at the next frame: each frame presented
   // (`probe.frames`), what each overlay took to draw (`overlay.cost`), the kernels' cache
   let mut reports: Vec<Command> = Vec::new();
@@ -1729,14 +1888,16 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     }
     if let Some((size, _)) = sh.resized.lock().expect("lock poisoned").take() {
       gpu.resize(size);
-      shown_seq = u64::MAX;
+      looks.forget();
     }
+    // (an undecorated window that is minimized still has some pixels)
+    let minimized = window.is_minimized() == Some(true);
     // the display: what it can show, at the start and after the window moved
     if display_check || sh.display_moved.swap(false, Ordering::AcqRel) {
       display_check = false;
       let names = sh.monitors.lock().expect("lock poisoned").clone();
       let d = display_of(&gpu.surface, &sh.device.lock().expect("lock poisoned").as_ref().expect("a device").adapter, &names);
-      sh.app.lock().expect("lock poisoned").apply(Command::Display(d));
+      sh.hand(Command::Display(d));
     }
     // the frame's thread failing, as the test of `frame.stopped` makes it
     if let Some((kind, at)) = faults.frames {
@@ -1786,18 +1947,19 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         continue;
       };
       watch_loss(&sh, &device);
-      *sh.gpu.lock().expect("lock poisoned") = Some(GpuContext::from_device(device.clone(), queue.clone(), old.adapter.get_info()));
+      *sh.gpu.lock().expect("lock poisoned") = engines_device(&device, &queue, old.adapter.get_info());
       *sh.device.lock().expect("lock poisoned") = Some(Device { instance: old.instance, adapter: old.adapter.clone(), device: device.clone(), queue: queue.clone() });
       // the old surface goes first: its drop unconfigures it with the device that configured it,
       // which a lost device still allows, and leaves the window no swapchain for the new one's to
       // replace
       drop(gpu);
       gpu = Gpu::new(surface, &old.adapter, device, queue, size);
-      shown_seq = u64::MAX;
+      gpu.bare = true;
+      looks.forget();
       {
         // the engines and the frames onto the new device, before a frame is drawn from it
         let mut a = sh.app.lock().expect("lock poisoned");
-        a.apply(Command::DeviceLost(why.clone()));
+        a.hand(sh.now(), Command::DeviceLost(why.clone()));
         let _ = a.session.try_settle();
         if let Some(m) = &a.message {
           eprintln!("ghl-ui: {}", m.text());
@@ -1809,17 +1971,18 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     let mut prof = [0f32; 9];
     let have_meshes = sh.meshes.lock().expect("lock poisoned").is_some();
     // what the renderer measured of the frame before, for the guard against flashing
-    let (stats, densest, parts, sending) = {
+    let (stats, densest, parts, sending, falling, halo) = {
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
       let s = res.take_stats();
       let d = res.densest;
       let n = res.parts;
-      let sending = res.sending();
+      let (sending, falling) = ((res.sending(), res.counting(false), res.counting(true)), res.falling());
+      let halo = res.halo.owed(frames_clock());
       gpu.renderer.callback_resources.insert(res);
-      (s, d, n, sending)
+      (s, d, n, sending, falling, halo)
     };
     // what this frame draws, taken from the app under its lock
-    let (live, wants, dirty, running, moving, post, shot, holder, scale, halted) = {
+    let (live, (next, lasts), why, asks, running, post, shot, holder, scale, halted) = {
       let t_lock = Instant::now();
       let mut a = sh.app.lock().expect("lock poisoned");
       prof[7] = t_lock.elapsed().as_secs_f32() * 1e3;
@@ -1827,8 +1990,6 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       if let Some(s) = stats {
         a.apply(Command::Stats(s));
       }
-      // (a zoomed-out frame too large for one draw takes several to be shown)
-      let wants = a.wants_frame(shown_seq) || have_meshes || sending;
       let (frame, st) = a.frame();
       let palette = a.palette();
       let (w, h) = (gpu.config.width as f64, gpu.config.height as f64);
@@ -1869,14 +2030,17 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         reads: a.reads(None),
         gate: a.gate_mask(),
       };
-      if wants {
-        a.marks_shown();
-      }
       let shot = sh.shot.lock().expect("lock poisoned").take();
+      // (more draws are owed while a frame is sent in parts, and while the card counts what is in it)
+      let sending = sending.0 || if st.running || st.pending_steps > 0 { sending.1 } else { sending.2 };
+      // whether there is anything new to draw
+      let look = looks.look(&mut a, &st, frame.seq, &live.dynamic, Renders { meshes: have_meshes, sending, falling, shot: shot.is_some(), halo });
+      // (the window left alone says why it draws all the same)
+      let why = if look.next == Next::Draw && sh.alone.load(Ordering::Relaxed) { look.why() } else { String::new() };
       // (the run stopped where it can go no further, and at which generation: the end of the count,
       // or the universe's edge)
       let halted = if st.end { Some(("generations", ghl::END)) } else { st.edge.map(|g| ("edge", g)) };
-      (live, wants || shot.is_some(), a.chrome_dirty, st.running, st.running || st.pending_steps > 0, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale, halted)
+      (live, (look.next, look.lasts()), why, a.chrome_dirty || !a.requests.is_empty(), st.running, post, shot.map(|p| (p, hdr_on)), st.holder, a.view.scale, halted)
     };
     prof[0] = t_work.elapsed().as_secs_f32() * 1e3;
     // the timing run's next moment, whatever is shown: the end of its warm-up or of its
@@ -1890,16 +2054,14 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       },
       _ => None,
     };
-    // drawn as well: a playing universe's readouts that changed, the moment the timing run has
-    // come to, and every frame of `--bench`'s lead (its play begins at one of them)
-    let wants = wants
-      || (moving && said.as_ref().is_none_or(|s| s.differs(&live.dynamic)))
-      || said.as_ref().is_some_and(|s| s.cursor != live.dynamic.cursor || s.rulers != live.dynamic.rulers || s.held != live.dynamic.held || s.cells != live.dynamic.cells || s.away != live.dynamic.away)
-      || deadline.is_some_and(|d| Instant::now() >= d)
+    // drawn as well: the moment the timing run has come to, and every frame of `--bench`'s lead
+    // (its play begins at one of them)
+    let timed = deadline.is_some_and(|d| Instant::now() >= d)
       || (measure.is_some() && sh.bench_due.load(Ordering::SeqCst))
       // `--bench`: the frame that ends a run halted at the edge or the end of the count
       || (halted.is_some() && !measure_done && sh.bench.lock().expect("lock poisoned").is_some());
-    if dirty {
+    // what the event loop's thread has to do for the app: it sleeps until it is told
+    if asks {
       let _ = proxy.send_event(Wake::Scene);
     }
     // the display stays awake while a universe plays fullscreen; the timer is held while one plays
@@ -1909,22 +2071,49 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       keep_display(display);
     }
     hold_timer(running);
-    if !wants {
-      // nothing new to draw: sleep until something changes (a frame published wakes this thread,
-      // `Session::on_frame`), the readouts are looked at again or the timing run's moment comes
-      let mut wait = LOOK_AGAIN;
-      if let Some(d) = deadline {
-        wait = wait.min(d.saturating_duration_since(Instant::now()));
-      }
+    // nothing new to draw: asleep until something wakes this thread (a frame published does, `Session::on_frame`), and before
+    // that only where something is due
+    let sleep = match next {
+      Next::Draw => None,
+      Next::Look => Some(Some(Duration::from_secs_f64(LOOK))),
+      Next::Sleep => Some(None),
+    };
+    if let Some(most) = sleep.filter(|_| !timed) {
+      // (the timing run's next moment, and those of the faults a test asked for)
+      let fault = faults.frames.map(|f| f.1).into_iter().chain(lose_after).map(|t| Duration::from_secs_f64((t - sh.now()).max(0.0)));
+      let most = most.into_iter().chain(deadline.map(|d| d.saturating_duration_since(Instant::now()))).chain(fault).min();
       let t = Instant::now();
-      let g = sh.wake_lock.lock().expect("lock poisoned");
-      let (mut g, _) = sh.wake.wait_timeout_while(g, wait, |k| !*k).expect("lock poisoned");
-      *g = false;
-      drop(g);
+      if let Some(what) = sh.wakes.rest(most, halted.is_some()).outside {
+        looks.woken(sh.now());
+        if sh.alone.load(Ordering::Relaxed) {
+          eprintln!("ghl-ui: {:.3} s: woken by {what}", sh.now());
+        }
+      }
       let now = Instant::now();
       idle += now - t;
       woke = Some(now);
       continue;
+    }
+    // (the undocked panels' windows show the same app)
+    sh.wakes.ring();
+    // a minimized window: nobody sees what is drawn into it, and what it would show is owed. The app goes on, for those
+    // windows, looked at now and then for as long as something stirs it, and else when something wakes this thread
+    if minimized || !gpu.sized {
+      if let Some((path, _)) = shot {
+        sh.shot.lock().expect("lock poisoned").get_or_insert(path);
+      }
+      let t = Instant::now();
+      std::thread::sleep(MINIMIZED);
+      if !lasts && sh.wakes.sleep(deadline.map(|d| d.saturating_duration_since(Instant::now()))).outside.is_some() {
+        looks.woken(sh.now());
+      }
+      let now = Instant::now();
+      idle += now - t;
+      woke = Some(now);
+      continue;
+    }
+    if sh.alone.load(Ordering::Relaxed) {
+      eprintln!("ghl-ui: {:.3} s: a frame for {why}", sh.now());
     }
     // the swapchain follows HDR output: HDR10 (or scRGB) on, sRGB off
     if post.hdr != gpu.hdr {
@@ -1933,11 +2122,12 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         eprintln!("ghl-ui: the swapchain is {:?} in {:?}", gpu.config.format, gpu.config.color_space);
       }
     }
-    gpu.renderer.set_paper_white(post.paper);
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     let mut cmds = Vec::new();
-    if let Some(m) = sh.meshes.lock().expect("lock poisoned").take() {
-      cmds.extend(gpu.take(m, &mut enc));
+    // (after a loss, a build that was begun before it has the changes alone of textures this device never had)
+    if let Some(m) = sh.meshes.lock().expect("lock poisoned").take().filter(|m| m.whole || !gpu.bare) {
+      gpu.bare = false;
+      cmds.extend(gpu.take(m, &mut enc, post.paper));
     }
     {
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
@@ -1961,41 +2151,35 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       gpu.renderer.callback_resources.insert(res);
     }
     let work_before = t_work.elapsed();
-    if !gpu.configured && !configure_alone(&mut gpu) {
-      // a surface that cannot be configured is a device that is gone
-      failures += 1;
-      if failures >= 3 {
-        failures = 0;
-        let mut l = sh.lost.lock().expect("lock poisoned");
-        if l.is_none() {
-          *l = Some("the surface refused its configuration".to_string());
-        }
-      }
-      continue;
-    }
     let t_wait = Instant::now();
-    let frame = match gpu.surface.get_current_texture() {
-      wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-      wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-        let size = PhysicalSize::new(gpu.config.width, gpu.config.height);
-        gpu.resize(size);
-        continue;
-      }
-      other => {
+    let frame = match gpu.texture() {
+      Ok(f) => f,
+      Err(gone) => {
         // a surface that keeps failing is a device that is gone
-        failures += 1;
-        if failures >= 3 {
+        failures += gone.is_some() as u32;
+        if let (Some(why), true) = (gone, failures >= 3) {
           failures = 0;
-          let mut l = sh.lost.lock().expect("lock poisoned");
-          if l.is_none() {
-            *l = Some(format!("the surface failed: {other:?}"));
-          }
+          sh.lost.lock().expect("lock poisoned").get_or_insert(why);
         }
-        std::thread::sleep(Duration::from_millis(5));
+        // nothing of this frame is on screen: it is owed (`Looks::look`), and so is the picture asked for of it
+        if let Some((path, _)) = shot {
+          sh.shot.lock().expect("lock poisoned").get_or_insert(path);
+        }
+        given_up += 1;
+        if given_up > SURFACE_TRIES {
+          let t = Instant::now();
+          sh.wakes.sleep(deadline.map(|d| d.saturating_duration_since(t)));
+          looks.woken(sh.now());
+          let now = Instant::now();
+          idle += now - t;
+          woke = Some(now);
+        } else if given_up > 1 {
+          std::thread::sleep(Duration::from_millis(5));
+        }
         continue;
       }
     };
-    failures = 0;
+    (failures, given_up) = (0, 0);
     let waited = t_wait.elapsed();
     prof[8] = waited.as_secs_f32() * 1e3;
     let t_draw = Instant::now();
@@ -2045,7 +2229,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     for id in gpu.to_free.drain(..) {
       gpu.renderer.free_texture(&id);
     }
-    shown_seq = live.frame.seq;
+    let shown_seq = live.frame.seq;
     let shown_generation = live.frame.generation;
     ghl_ui::compose::gpu::let_go(live.frame, Some(frames_let_go()));
     sh.frames.fetch_add(1, Ordering::Relaxed);
@@ -2257,7 +2441,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
           }
           // the run ends at its time, at the end of the count, or where the universe stopped and
           // nothing more will run: at its edge (its readout alone shows nothing new then, so no
-          // frame would come, and the frames' watch would end the program before the run's end)
+          // frame would come, and the run would idle to its time)
           let why = if into > secs {
             Some("time")
           } else if ran >= 1u64 << 62 {
@@ -2278,7 +2462,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         }
       }
     }
-    said = Some(live.dynamic);
+    looks.presented(shown_seq, live.dynamic);
   }
 }
 
@@ -2370,11 +2554,6 @@ fn overlay_word(c: char) -> &'static str {
   }
 }
 
-/// With nothing new to draw, the frames' thread looks at the readouts again this often (a wake
-/// comes at once for anything else). While a universe plays, the readouts' text changes some ten
-/// times a second.
-const LOOK_AGAIN: Duration = Duration::from_millis(20);
-
 /// `secs` after `t`, where that is a time.
 fn after(t: Instant, secs: f64) -> Option<Instant> {
   Duration::try_from_secs_f64(secs).ok().and_then(|d| t.checked_add(d))
@@ -2465,9 +2644,17 @@ fn watch_loss(sh: &Arc<Shared>, device: &wgpu::Device) {
       c.set_lost();
     }
     *sh.lost.lock().expect("lock poisoned") = Some(format!("{reason:?}: {msg}"));
-    sh.kick();
+    sh.kick("a lost device");
   });
 }
+
+/// The least time between two looks at the app of a window that is minimized while something stirs it: a run's frames would wake its
+/// thread hundreds of times a second for nobody.
+const MINIMIZED: Duration = Duration::from_millis(16);
+
+/// How often a surface that gives no texture to draw into is asked again, a few milliseconds apart, before its window waits for something
+/// that wakes it: a window minimized may give none till it is back, which does.
+const SURFACE_TRIES: u32 = 5;
 
 /// The frame's thread of an undocked panel's window: its own surface on the shared device, at its
 /// own display's rate, the panel's numbers written as in the main window.
@@ -2485,25 +2672,33 @@ fn panel_thread(
 ) {
   let mut gpu = Gpu::new(surface, &dev.adapter, dev.device, dev.queue, window.inner_size());
   let t0 = Instant::now();
+  // a frame each time there is something new to draw (`Shared::ring`), and none otherwise; a surface that gives no frame is asked
+  // again a few times, and then at the next ring (one minimized gives none till it is back, which rings)
+  let (mut heard, mut tries, mut falling) = (0, 0, false);
   loop {
+    if tries > 0 && tries <= SURFACE_TRIES {
+      std::thread::sleep(Duration::from_millis(5));
+    } else if !falling || tries > 0 {
+      (heard, tries) = (sh.wakes.listen(heard), 0);
+    }
     if quit.load(Ordering::SeqCst) || sh.quit.load(Ordering::SeqCst) {
       if let Some(mut m) = meshes.lock().expect("lock poisoned").take() {
         m.textures.clear();
       }
       return;
     }
-    if away.load(Ordering::SeqCst) {
-      std::thread::sleep(Duration::from_millis(50));
-      continue;
-    }
     if let Some(size) = resized.lock().expect("lock poisoned").take() {
       gpu.resize(size);
+    }
+    if away.load(Ordering::SeqCst) || !gpu.sized || window.is_minimized() == Some(true) {
+      (tries, falling) = (0, false);
+      continue;
     }
     let (live, post) = {
       let mut a = sh.app.lock().expect("lock poisoned");
       let (frame, st) = a.frame();
-      let light = a.lighting(1.0);
-      let paper = light.levels.sdr_value;
+      let light = a.panel_lighting();
+      let paper = light.levels.paper_value();
       // a visual: its data as they are now, its rule's colours and icons
       let visuals: Vec<_> = a.window_draw(id).into_iter().collect();
       let pics = if visuals.is_empty() { None } else { a.vis_pics() };
@@ -2515,9 +2710,9 @@ fn panel_thread(
           placed: a.view.placed(1.0, 1.0),
           corner: None,
           palette,
+          dynamic: a.dynamic_in(&frame, &st, &light.levels),
           light,
           icons: None,
-          dynamic: a.dynamic(&frame, &st),
           overlays: Vec::new(),
           visuals,
           pics,
@@ -2531,31 +2726,27 @@ fn panel_thread(
     let mut enc = gpu.device.create_command_encoder(&Default::default());
     let mut cmds = Vec::new();
     if let Some(m) = meshes.lock().expect("lock poisoned").take() {
-      cmds.extend(gpu.take(m, &mut enc));
+      cmds.extend(gpu.take(m, &mut enc, post.paper));
     }
+    // (egui's first build is not there yet)
     if gpu.prims.is_empty() {
-      std::thread::sleep(Duration::from_millis(5));
+      tries = 0;
       continue;
     }
     {
       let mut res = gpu.renderer.callback_resources.remove::<Resources>().expect("the program's resources");
-      res.upload(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp);
+      res.upload_panel(&gpu.device, &gpu.queue, &live, [gpu.config.width, gpu.config.height], gpu.ppp);
       res.visuals(&gpu.device, &gpu.queue, &live, gpu.ppp, sh.now(), &|| t0.elapsed().as_secs_f64());
+      // (its marks fall back from their flash whether or not the main window has a reason to draw)
+      falling = res.falling();
       gpu.renderer.callback_resources.insert(res);
     }
-    if !gpu.configured && !configure_alone(&mut gpu) {
-      std::thread::sleep(Duration::from_millis(5));
+    let Ok(frame) = gpu.texture() else {
+      gpu.resize(window.inner_size());
+      tries += 1;
       continue;
-    }
-    let frame = match gpu.surface.get_current_texture() {
-      wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-      _ => {
-        let size = window.inner_size();
-        gpu.resize(size);
-        std::thread::sleep(Duration::from_millis(5));
-        continue;
-      }
     };
+    tries = 0;
     let view = frame.texture.create_view(&Default::default());
     gpu.draw(&mut enc, &view, &post);
     cmds.push(enc.finish());
@@ -2602,7 +2793,8 @@ impl ApplicationHandler<Wake> for Platform {
           attrs = attrs.with_position(PhysicalPosition::new(x, y));
         }
       }
-      (None, Some((x, y, w, h, max))) if self.args.display.is_none() => {
+      // (one kept for a display that is gone is none)
+      (None, Some((x, y, w, h, max))) if self.args.display.is_none() && el.available_monitors().any(|m| on_display((x, y, w, h), m.position(), m.size())) => {
         attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y)).with_inner_size(PhysicalSize::new(w, h)).with_maximized(max)
       }
       (None, _) => {
@@ -2649,8 +2841,7 @@ impl ApplicationHandler<Wake> for Platform {
       eprintln!("ghl-ui: placed\t{on}\t{}", if whole { "whole" } else { "across" });
     }
     // the engines share the window's device: frames of the GPU's state are copies made on it
-    let ctx = GpuContext::from_device(device.clone(), queue.clone(), info);
-    let gpu_slot: Arc<Mutex<Option<GpuContext>>> = Arc::new(Mutex::new(Some(ctx)));
+    let gpu_slot: Arc<Mutex<Option<GpuContext>>> = Arc::new(Mutex::new(engines_device(&device, &queue, info)));
     let hook_slot = gpu_slot.clone();
     let timing_slot = gpu_slot.clone();
     // every frame a session publishes wakes the frames' thread, which sleeps with nothing new to
@@ -2667,7 +2858,7 @@ impl ApplicationHandler<Wake> for Platform {
         // (on the session's thread, as it publishes: a flag set and a thread woken, no more)
         s.on_frame(Arc::new(move || {
           if let Some(sh) = to.get().and_then(Weak::upgrade) {
-            sh.kick();
+            sh.kick("a frame of the session's");
           }
         }));
       })),
@@ -2708,8 +2899,7 @@ impl ApplicationHandler<Wake> for Platform {
     let shared = Arc::new(Shared {
       app: Mutex::new(app),
       meshes: Mutex::new(None),
-      wake: Condvar::new(),
-      wake_lock: Mutex::new(false),
+      wakes: Wakes::default(),
       resized: Mutex::new(None),
       quit: AtomicBool::new(false),
       presents: Mutex::new(Vec::new()),
@@ -2724,6 +2914,7 @@ impl ApplicationHandler<Wake> for Platform {
       spare: Mutex::new(spare),
       epoch: AtomicU64::new(0),
       panel_frames: AtomicU64::new(0),
+      alone: AtomicBool::new(false),
       started,
       frames: AtomicU64::new(0),
       display_moved: AtomicBool::new(false),
@@ -2750,7 +2941,7 @@ impl ApplicationHandler<Wake> for Platform {
       let wake = shared.app.lock().expect("lock poisoned").visuals.wake.clone();
       let _ = wake.set(Arc::new(move || {
         if let Some(sh) = to.upgrade() {
-          sh.kick();
+          sh.kick("work that is over");
         }
       }));
     }
@@ -2841,6 +3032,10 @@ impl ApplicationHandler<Wake> for Platform {
       let l = Faults { lose_after: self.args.lose_after, frames: self.args.frames_fault };
       self.frame_thread = Some(std::thread::Builder::new().name("frames".into()).spawn(move || frame_thread(sh, gpu, w, p, m, l, g)).expect("the frame's thread"));
     }
+    if let Some(secs) = self.args.rest {
+      let (sh, p, steps) = (shared.clone(), self.proxy.clone(), self.args.hand.clone());
+      std::thread::Builder::new().name("the hand".into()).spawn(move || left_alone(&sh, &p, &steps, secs)).expect("a thread");
+    }
     window.set_visible(true);
     self.window = Some(window);
     self.shared = Some(shared);
@@ -2874,6 +3069,7 @@ impl ApplicationHandler<Wake> for Platform {
           }
         }
         let sh = self.shared().clone();
+        let did = !intents.is_empty();
         // (a padlock dragged out of an undocked panel's window: where it is in the main one)
         let place = |at| target.and_then(|id| self.in_main(id, at));
         {
@@ -2881,6 +3077,7 @@ impl ApplicationHandler<Wake> for Platform {
           if target.is_none() {
             a.controls = controls;
           }
+          let now = sh.now();
           for c in intents {
             let c = match c {
               Command::Panel(PanelCmd::AimBegin(id, at)) => Command::Panel(PanelCmd::AimBegin(id, place(at).map_or(at, |p| p.0))),
@@ -2890,12 +3087,22 @@ impl ApplicationHandler<Wake> for Platform {
               },
               c => c,
             };
-            a.apply(c);
+            a.hand(now, c);
           }
         }
-        sh.kick();
-        if target.is_none() {
-          self.next_build = (repaint < Duration::from_secs(3600)).then(|| Instant::now() + repaint);
+        // (a build that found nothing done wakes nobody: what it draws is on its way already, `Shared::built`)
+        if did {
+          sh.kick("what was done in the chrome");
+        }
+        // when egui asks for its next build of this window, if it does: a tip that comes up under a pointer that rests
+        let next = (repaint < Duration::from_secs(3600)).then(|| Instant::now() + repaint);
+        match target {
+          None => self.next_build = next,
+          Some(id) => {
+            if let Some(u) = self.undocked.get_mut(&id) {
+              u.next_build = next;
+            }
+          }
         }
       }
       Wake::Scene => {}
@@ -2971,9 +3178,15 @@ impl ApplicationHandler<Wake> for Platform {
     match event {
       WindowEvent::CloseRequested | WindowEvent::Destroyed => self.quit(el),
       WindowEvent::Resized(size) => {
-        let scale = w.scale_factor() as f32;
-        *self.shared().resized.lock().expect("lock poisoned") = Some((size, scale));
-        self.apply(Command::Resize(vec2(size.width as f32 / scale, size.height as f32 / scale), scale));
+        // (minimized, it is some pixels large, or none: that is no size of the board's, and what is drawn goes on being of the size before)
+        let minimized = w.is_minimized() == Some(true);
+        self.apply(Command::Minimized(minimized));
+        if !minimized {
+          let scale = w.scale_factor() as f32;
+          *self.shared().resized.lock().expect("lock poisoned") = Some((size, scale));
+          self.apply(Command::Resize(vec2(size.width as f32 / scale, size.height as f32 / scale), scale));
+          self.note_place();
+        }
         self.dirty = true;
       }
       WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -3005,7 +3218,15 @@ impl ApplicationHandler<Wake> for Platform {
       }
       WindowEvent::DroppedFile(p) => self.apply(Command::Drop(p)),
       WindowEvent::Occluded(o) if self.args.measure.is_some() => eprintln!("ghl-ui: the window is {}", if o { "covered" } else { "uncovered" }),
-      WindowEvent::Focused(f) if self.args.measure.is_some() => eprintln!("ghl-ui: the window {} the focus", if f { "has" } else { "lost" }),
+      WindowEvent::Focused(f) => {
+        if self.args.measure.is_some() {
+          eprintln!("ghl-ui: the window {} the focus", if f { "has" } else { "lost" });
+        }
+        // (a key let go of from now on is not told to it)
+        if !f {
+          self.apply(Command::KeysUp);
+        }
+      }
       WindowEvent::CursorMoved { position, .. } => {
         self.cursor = Some(position);
         let edge = self.edge(&w);
@@ -3025,7 +3246,8 @@ impl ApplicationHandler<Wake> for Platform {
         }
         *self.shared().monitors.lock().expect("lock poisoned") = monitors_of(&w);
         self.shared().display_moved.store(true, Ordering::Release);
-        self.shared().kick();
+        self.note_place();
+        self.shared().kick("the window moved");
       }
       _ => {}
     }
@@ -3040,10 +3262,11 @@ impl ApplicationHandler<Wake> for Platform {
     self.sync_undocked(el);
     self.requests(el);
     self.maybe_build();
-    match self.next_build {
-      Some(t) => el.set_control_flow(ControlFlow::WaitUntil(t.max(Instant::now() + Duration::from_millis(1)))),
-      None => el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(50))),
-    }
+    // (until an event: input, or what the other threads have for this one to do, `Wake`; or until a build egui asked for)
+    el.set_control_flow(match self.next_ask() {
+      Some(t) => ControlFlow::WaitUntil(t.max(Instant::now() + Duration::from_millis(1))),
+      None => ControlFlow::Wait,
+    });
   }
 }
 
@@ -3064,6 +3287,7 @@ impl Platform {
       }
       WindowEvent::Resized(size) => {
         *u.resized.lock().expect("lock poisoned") = Some(size);
+        self.shared().wakes.ring();
         let s = size.to_logical::<f32>(w.scale_factor());
         self.apply(Command::Panel(PanelCmd::Window(panel, vec2(s.width, s.height))));
         self.dirty = true;
@@ -3072,9 +3296,11 @@ impl Platform {
       WindowEvent::CursorLeft { .. } => self.apply(Command::Panel(PanelCmd::Over(panel, false))),
       // the keys typed in it are for its panel (`panel.lock`, `panel.undock`, ...)
       WindowEvent::Focused(true) => self.apply(Command::Panel(PanelCmd::Focus(panel))),
-      WindowEvent::KeyboardInput { event: k, .. } if k.state == ElementState::Pressed => {
+      // (as in the main window: a key let go of is told, and one let go of after the window lost the keyboard is not)
+      WindowEvent::Focused(false) => self.apply(Command::KeysUp),
+      WindowEvent::KeyboardInput { event: k, .. } => {
         if let Some(p) = press_of(&k, self.mods) {
-          self.apply(Command::Key(p));
+          self.apply(if k.state == ElementState::Pressed { Command::Key(p) } else { Command::KeyUp(p.key) });
         }
       }
       WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
@@ -3120,7 +3346,11 @@ impl Platform {
     let over_20 = d.iter().filter(|&&x| x > 20.0).count();
     // the stills: from the first frame that shows a generation to the first that shows another,
     // the frames between held
-    let (still, stills_over_20) = stills(&p, &sh.shown.lock().expect("lock poisoned"));
+    let shown = sh.shown.lock().expect("lock poisoned").clone();
+    let (still, stills_over_20) = stills(&p, &shown);
+    // the generations a second over the whole stretch: the session's own figure is of its last half
+    // second, in which a pattern may be busier or quieter than it mostly is
+    let over_the_run = shown.last().zip(shown.first()).map_or(0.0, |(b, a)| b.saturating_sub(*a) as f64) / secs;
     // the warm-up, apart: its frames count for the bound on gaps too
     let warm = {
       let at = sh.warm_presents.lock().expect("lock poisoned").clone();
@@ -3169,7 +3399,7 @@ impl Platform {
     };
     let wk = |q: f64| work.get(((work.len().max(1) - 1) as f64 * q).round() as usize).copied().unwrap_or(0.0);
     let line = format!(
-      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\tzoomed-out frames {blocks}\t{warm}\tidle {idle:.1} %\tfps while drawing {drawing:.1}\n",
+      "{a}\tframes {}\tfps {fps:.1}\tmedian {:.3} ms\tp99 {:.3} ms\tworst {:.3} ms\tover 3 ms {over:.2} %\tgenerations/s {:.3e}\tholder {}\tframe thread's work median {:.3} ms, p99 {:.3} ms\tover 20 ms {over_20}\tlongest still {still:.3} ms\tstills over 20 ms {stills_over_20}\treclaims {reclaims}\tholder switches {}\tsession thread {:?}\tframes thread {}\traised cap {cap}\tzoomed-out frames {blocks}\t{warm}\tidle {idle:.1} %\tfps while drawing {drawing:.1}\tgenerations/s over the run {over_the_run:.4e}\n",
       d.len(),
       at(0.5),
       at(0.99),
