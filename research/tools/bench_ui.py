@@ -61,7 +61,13 @@ otherwise, as v8-8g's 8192), and the figure is the generations reached in that t
                `check` lists them), which a batch keeps by name from its making. A window
                the system placed could lie across two displays and present to the timing of
                either; ghl-ui says where it lay (`placed`), and a run that was not wholly on the
-               batch's display is not counted (its status says where it was).
+               batch's display is not counted (its status says where it was). Its window is in front of
+               all others with the foreground, as a person has it: Windows leaves the window of a
+               program that a script starts behind the ones there are, where past the display's rate
+               it draws more frames than in front. ghl-ui sees to that since 2026-12-25 and says at
+               the end how long it was so (`in front`); a run that lay behind another window for any
+               part of its time is made again, and not counted if that does not help. (The batches
+               before do not say: their records have no `in_front`.)
   Golly        `bgolly -b -q -2 -M 8192`: Golly 5.1's command-line program with each algorithm that
                runs the rule (HashLife and QuickLife for a Life-like rule, JvN for the von Neumann
                family built into Golly, RuleLoader for a rule file), its steps doubling as in
@@ -140,8 +146,9 @@ Golly's runs are kept per budget in research/out/bench-ui/golly/M<MB>-T<S>/ as K
 default on this machine of four processors (each is one thread); `--jobs 1` for one at a time.
 
 The display is kept on and watched for the whole batch (awake.py); a case during which it was off or
-dimmed, a screensaver ran or the session was locked is made again. No builds or tests while a batch
-runs.
+dimmed, a screensaver ran or the session was locked is made again, as is one whose window lay
+behind another for a part of it (work on the machine during a batch does that). No builds or tests
+while a batch runs.
 """
 import argparse
 import contextlib
@@ -610,7 +617,7 @@ def ui_run(case, a, out_dir, card, keeper):
     if p.returncode not in (0, None) and status == "ok":
         status = f"exit code {p.returncode}"
     text = open(err_path, encoding="utf-8", errors="replace").read()
-    start = end = placed = None
+    start = end = placed = in_front = None
     seconds, gauges, miles, notes = [], [], {}, []
     for line in text.splitlines():
         if not line.startswith("ghl-ui: "):
@@ -632,6 +639,8 @@ def ui_run(case, a, out_dir, card, keeper):
             end = {"t": float(f[1]), "generation": int(f[2]), "why": f[3]}
         elif f[0] == "placed" and len(f) > 2:
             placed = (f[1], f[2])
+        elif f[0] == "in front" and len(f) > 1:
+            in_front = f[1]
         elif f[0] == "refused" and len(f) > 1:
             notes.append(f"refused: {f[1]}")
         elif "the window" in f[0] or "device was lost" in f[0] or "refus" in f[0].lower():
@@ -645,6 +654,11 @@ def ui_run(case, a, out_dir, card, keeper):
     if status == "ok" and placed and (placed[1] != "whole" or want and placed[0] != want):
         # a window across two displays, or on another than the batch's, runs to another timing
         status = f"the window lay {'on' if placed[1] == 'whole' else 'across'} {placed[0]}, not wholly on {want or 'one display'}"
+    # behind other windows it is drawn by way of the compositor and has the shorter turns on the
+    # processors: a run of another case than a person's
+    behind = in_front is not None and not in_front.startswith("all ")
+    if status == "ok" and behind:
+        status = f"the window lay behind others: in front for {in_front.partition(':')[0]}"
     # a row a second: the frames' line, the gauges' line nearest in time, the sampler's
     table, prev_g, prev_eng = [], start["g0"] if start else 0, {}
     for i, s in enumerate(seconds):
@@ -704,7 +718,7 @@ def ui_run(case, a, out_dir, card, keeper):
         "gpu_load": mean("gpu_load"), "gpu_proc_load": mean("gpu_proc_load"), "gpu_w": mean("gpu_w"),
         "peak_gpu_proc_mem": max((r.get("gpu_proc_mem", 0) for r in rows if r.get("gpu_proc_mem", 0) == r.get("gpu_proc_mem", 0)), default=0),
         "gpu_kernels": ready, "seconds_compiling": compiling, "load_s": round(start["unix"] - t_spawn, 2) if start else "",
-        "milestones": miles, "display": bad, "placed": " ".join(placed) if placed else "", "notes": notes[-6:],
+        "milestones": miles, "display": bad, "placed": " ".join(placed) if placed else "", "in_front": in_front or "", "behind": behind, "notes": notes[-6:],
         "started": machine._iso(start["unix"]) if start else machine._iso(t_spawn), "key": case["key"], **getattr(a, "run", {}),
     }
     dump_atomic(os.path.join(out_dir, "cases", cid + ".json"), res)
@@ -792,14 +806,14 @@ def cmd_ui(a):
 
 def ui_case(c, a, out, card, keeper):
     """A case in the window, made again (up to three times) while the display was not usable for
-    the whole of a run."""
+    the whole of a run, or its window lay behind another for a part of it."""
     for attempt in range(3):
         if not keeper.wait_usable():
             sys.exit("bench-ui: no usable display for an hour; the batch ends here")
         r = ui_run(c, a, out, card, keeper)
-        if not r["display"]:
+        if not r["display"] and not r["behind"]:
             break
-        print(f"  {c['id']} is made again: {r['display']}", flush=True)
+        print(f"  {c['id']} {'is made again' if attempt < 2 else 'is left so'}: {r['display'] or r['status']}", flush=True)
     return r
 
 
@@ -1183,9 +1197,10 @@ def case_state(a, c, out, opens="ok"):
     runs = {algo: golly_result(a, c, algo) for algo in golly_algos(c)}
     j = load_json(os.path.join(out, "cases", c["id"] + ".json"))
     # a window's run counts as done where it ended well; any other (the program's exit code, no
-    # bench lines, the harness's kill, the window not wholly on the display) is made again at the
-    # batch's next start, once a session: a run cut short by a bug is measured again once it is
-    # fixed (the frames' watch ended runs at the universe's edge: research/logs/2026-12-16)
+    # bench lines, the harness's kill, the window not wholly on the display or behind others) is
+    # made again at the batch's next start, once a session: a run cut short by a bug is measured
+    # again once it is fixed (the frames' watch ended runs at the universe's edge:
+    # research/logs/2026-12-16)
     ok = j is not None and j["status"] == "ok"
     point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j) if ok else None
     return {"id": c["id"], "family": c["family"], "rule": c["rule"], "name": c["name"], "key": c["key"],
