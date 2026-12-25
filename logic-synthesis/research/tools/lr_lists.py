@@ -38,23 +38,13 @@ Z = []
 Z.append("""# Queries for zbMATH Open
 
 zbMATH Open did not answer this session's scripts (connection reset on `api.zbmath.org`, a bot
-check on `zbmath.org`). The queries below were then run by hand, on 2026-12-25: ten lists of
-results were exported (249 records, 225 new to the review) and twelve pages of single works
-saved. What they gave is in `literature.md`. The other databases got the plain queries of the
+check on `zbmath.org`). The queries below were then run by hand, on 2026-12-25: fifteen lists of
+results were exported, in two rounds (495 records, 402 new to the review), and twelve pages of
+single works saved. What they gave is in `literature.md`. The other databases got the plain queries of the
 last section.
 
-Still open after that run:
-
-- `Oll02.pdf` is the page of the whole conference volume. The page of Ollinger's own article,
-  *The quest for small universal cellular automata*, is the one wanted.
-- Smith 1972, Burks 1970 and Thatcher 1970 have a scan of the review on the web version only;
-  the saved PDF has no text. A screenshot of the scan, or its text, would do.
-- Not yet saved: the pages of Terrier 2012, Delorme and Mazoyer 2002, Codd 1968, Banks 1970,
-  Durand and Róka 1999, Lee and others 2004, Ishizaka and others 2022, Reggia and others 1998,
-  Takada and others 2004, Rossier and others 2004, Mukhopadhyay 1968.
-- New, and first in order: the page of Podkolzin 1987 (Zbl 0649.94025), and a search for the
-  literature around it: `any:"homogeneous structure*" & (Boolean | realiz* | complexity)`,
-  `au:Podkolzin`, `au:Kudryavtsev & (homogeneous | cellular)`, `cc:94C10 & cc:68Q80 & py:1960-1995`.
+Still open after that run: the works listed under "Works whose zbMATH review would replace a
+missing abstract" below.
 
 ## How to use it
 
@@ -149,20 +139,24 @@ Z.append("""## Works whose zbMATH review would replace a missing abstract
 
 These are in the review by their record alone, or by an abstract that says little. A review of
 a few lines is enough to cite them properly. Search by title or author; the key in front is the
-file name to use.
+file name to use. The first seven are from the Soviet literature on homogeneous structures, of
+which the review has titles only; for works of the 1970s zbMATH usually holds a real review.
+The monograph comes first: its review may say what the field proved on circuits and on time.
+Then three chapters of the volume of Burks 1970 whose reviews exist as scans only.
 """)
-REVIEWS = ["Smi72", "MR92", "Ter96", "MT99", "Ter12", 90, "Cod68", 836, 963, 59, "BM05", "Pel06", "Oll02", "NW06", "BR21", "IKI22", 576, "RCL98", 934, 943, "Muk68"]
+REVIEWS = ["KPB90", "Pod78", "Pod75", "Mel71", "BC71", "Abr67", "Fet73", "Tha70b", "Bur70", "Hol70", "Ter12", 90, "Cod68", 836, 963, 59, "IKI22", "RCL98", 934, 943, "Muk68"]
+DONE = "Smith 1972, Mazoyer and Reimen 1992, Terrier 1996, Mazoyer and Terrier 1999, Buckley and Mukherjee 2005, Pell 2006, Ollinger 2002, Neary and Woods 2006, Briceño and Rapaport 2021, Kutrib and Malcher 2011, Thatcher 1970 (universality), Podkolzin 1987, Kudryavtsev and Podkolzin 1991, Chistov 1971, Bityutskij, Kovalin and Chistov 1973, Ignatushchenko 1971"
 for k in REVIEWS:
     c, link = cite(k)
-    Z.append("- **`%s`** %s" % (k if isinstance(k, str) else "p%d" % k, c))
+    zbl = (refs[k].get("zbl") or refs[k].get("url", "").split("an:")[-1]) if isinstance(k, str) and (refs[k].get("zbl") or "an:" in refs[k].get("url", "")) else ""
+    Z.append("- **`%s`** %s%s" % (k if isinstance(k, str) else "p%d" % k, c, (" Zbl " + zbl + ".") if zbl else ""))
+import textwrap
+Z.append("\n" + textwrap.fill("Done, and no longer listed: " + DONE + ". The entry of the volume of Burks 1970 holds no review.", 96))
 Z.append("""
-Three more that the search did not find at all, named by sources it did find:
+One more that the search did not find at all, named by a source it did find:
 
 - R. Nobili, U. Pesavento. *Generalised von Neumann's automata.* 1996 (the extended rule that
   [Pesavento 1995] uses).
-- J. W. Thatcher. *Universality in the von Neumann cellular model.* In A. W. Burks (ed.),
-  Essays on Cellular Automata, 1970.
-- A. W. Burks (ed.). *Essays on Cellular Automata.* University of Illinois Press, 1970.
 """)
 Z.append("## The plain queries that the other databases got\n")
 Z.append("O = OpenAlex, ar = arXiv, Cr = Crossref, Se = Semantic Scholar, HA = HAL; `!` = the database refused that query.\n")
@@ -198,7 +192,10 @@ the sites refuse scripts, not readers. That is from memory, not checked.
 """)
 PART1 = [
     ("First: these decide what the project may claim", [
-        ("Pod87", "By its title, the time needed to realise Boolean mappings in two-dimensional homogeneous automata, which is the README's question on the speed of logic, or one near it. Five pages. Whether the rule is given or chosen, what is bounded (generations, between which places), and what it cites: the Soviet literature on homogeneous structures was not searched. Springer's site was out of service when I tried; the zbMATH page of Zbl 0649.94025 would do for a start."),
+        ("Pod87", "By its review: the time of realising Boolean functions in two-dimensional homogeneous structures, reduced to storing information for the least read-out time, with an asymptotically optimal solution. Five pages. Still to learn from the text: whether the structure is given or built for the purpose, asymptotic in what, the bound itself, and what it cites."),
+        ("KP91", "A survey in English of the theory of homogeneous structures by two of its main authors, with a section on synthesis and one on the complexity of computations. Its results and its list of unsolved problems would say how much of the project's questions was asked there."),
+        ("Chi71", "By its summary, an algorithm that embeds combinational circuits of elements with at most four inputs in planar homogeneous structures. The algorithm, the two ways of realising a structure that it considers, and whether delays enter."),
+        ("BKC73", "By its review, any network embedded in a planar strip of NOR elements of width n + 2. Three pages: the construction, and how crossings are avoided."),
         ("CCTP08", "The abstract says the method, model checking that returns every arrangement on a grid that behaves as a given gate, was also applied to asynchronous cellular automata. Which automata, what was found (single gates or circuits), with what bounds and run times. It is the nearest prior work to finding a cell library by exact search."),
         ("Muk68", "The earliest general construction found: every regular event in von Neumann's automaton. How the finite automaton is given, how delays are made to agree (the abstract names McNaughton's \"slow but well-timed elements\"), the size of the result. It bears on Proposition 2 of the README."),
         ("Pel06", "The only work found that proves layouts of hardware in a proof assistant. What exactly is proved of a layout (no overlap, containment, connectivity), and whether any placement is automatic."),
@@ -220,7 +217,7 @@ PART1 = [
         (963, "Universality of Life with respect to Boolean circuits, Turing machines and cellular automata (by a machine summary of the record; unverified). The definitions: what a rule has to offer to simulate circuits."),
         ("IKI22", "A five-state automaton on the von Neumann neighbourhood said to simulate any combinational circuit (so a machine summary of the record says; unverified). How its circuits are laid out and timed."),
         ("BR21", "Necessary conditions for intrinsic universality from communication complexity, as a survey. The earlier paper of this line is for one dimension and gives no test on a rule table; whether the survey goes further."),
-        ("Oll02", "A small universal one-dimensional automaton (6 states, by a machine summary of the record; unverified); the method of construction."),
+        ("Oll02", "A universal one-dimensional automaton with 6 states, by its zbMATH summary; the method of construction."),
     ]),
     ("Third: circuits built in cellular automata", [
         ("Hut10", "How the pattern of Codd's machine was produced (scripts or by hand), and how its four errors were found. The nearest account of building a large machine in a transmission-state automaton."),
@@ -247,6 +244,13 @@ PART1 = [
         (680, "The algorithm behind it."),
         (676, "Registers on wires decided during architectural synthesis."),
         ("LPF99", "Retiming and clock skew together as a mixed-integer program; the README treats potentials as skews."),
+    ]),
+    ("Methods taken over from field-coupled nanocomputing (not tried by this session; open copies may exist)", [
+        ("HWW25b", "Post-layout optimisation in its scalable form: how gates are moved and rerouted, how cuts are found, and what keeps a layout valid. The README takes both passes over as compaction that keeps the timing."),
+        ("HWW24c", "The removal of cuts of excess wire, two pages: the obstructions that protect gates, and the search for a cut."),
+        ("WW22", "Routing of several signals by colouring the conflict graph of candidate paths: the encoding in SAT and its symmetry breaking, for the exact routing of a window."),
+        ("HWW24a", "The search over partial layouts: its expansion, its cost and its pruning, for the placement in topological order."),
+        ("WWS19b", "The construction by orthogonal graph drawing, the one that always ends: its rules of placement, for the first version of placement and routing."),
     ]),
 ]
 PART2 = [

@@ -29,6 +29,8 @@ Seven rules hold from the first step on.
 1. **Period 1.** Circuits are built on a light-cone basis: a bit a generation on every wire, and a
    cell a generation along it. A loop with too few flip-flops is closed by a shorter layout, by
    unrolling, by interleaving, by look-ahead or by Shannon decomposition, never by a longer period.
+   This holds for Hutton32b and for every rule with a light-cone basis. In other rules the period is
+   a cost, and relaxed synchronisation trades it against padding (step 7).
 2. **No cell sits idle.** Every contract records the framing of its words and their duty. Every
    layout is reported with its fill and its padding (Section 3.3).
 3. **Proved, or said to be tested.** A result of this crate is a statement with a certificate that a
@@ -150,6 +152,10 @@ Hutton32b: a verified light-cone basis.
   a confluent cell as AND and as fan-out, the crossing, the XNOR arrangement and with it NOT,
   the source of period 1, a stub with one pulse as one-shot. Each has a small memory, and is
   checked by evaluation as in Section 4.1.
+- *Unit wires.* The three statements on which Section 6.5 of the README rests for Hutton32b: a bend
+  takes no more than a straight cell of wire, a crossing passes each signal on in one generation,
+  and a confluent cell in a wire adds one. With every tile its excess, for each input and each way
+  of turning it toward a front.
 - *Joins.* Conditions (a) to (c) of Corollary 1, decided on the cells of two placed tiles. From
   them follows a table of which tiles may lie beside which: the design rules of placement and
   routing (step 4d).
@@ -207,12 +213,13 @@ with depth and gates reported before and after.
 #### 4b. Mapping (Section 6.3)
 
 - *The library.* For each proved tile its frame, the cells of its ports, its latency, for each input
-  where the inputs do not share a phase, and its state at the start, in one format with the
-  contracts of step 2.
+  where the inputs do not share a phase, its excess for each input and each orientation (Section
+  6.5), and its state at the start, in one format with the contracts of step 2.
 - *Covering by cuts.* The function of a cut is matched against the library, with every inversion
   counted at its cost.
 - *The cost.* The time of arrival first, then the padding: the differences between the times at
-  which the inputs of a gate arrive.
+  which the inputs of a gate arrive. For a monotone layout the two are the lag of the outputs and
+  the number of delay elements, and both are known when the cover is.
 - *The database* of exact results from step 5, for functions of few inputs.
 
 **Done when** the netlist of the serial adder is covered once with the tiles of the sheet alone and
@@ -221,6 +228,8 @@ once with those of step 5, and the two covers are compared.
 #### 4c. Timing and loops (Section 6.4)
 
 - Times of arrival, and the iteration bound of every loop.
+- *Lags.* For the netlist without the edges that close its loops: the lag of every node and the
+  delay elements of every edge, by Proposition 7, before anything is placed.
 - *Loops.* The caller chooses unrolling, interleaving, look-ahead or Shannon decomposition, alone or
   together. Without a choice the flow stops and names the loop and its bound. It does not lengthen
   the period.
@@ -228,19 +237,28 @@ once with those of step 5, and the two covers are compared.
   where slots are idle.
 - *The start.* Wires filled from a past of the initial state; sources and one-shots placed.
 - *Potentials* from the difference constraints, with the parity of every wire; then the linear
-  program for the least padding (Section 3.3).
+  program for the least padding (Section 3.3). This is the timing of the wires that run back and of
+  layouts that are not monotone.
 
 **Done when** every loop of every benchmark is reported with its bound and with the way in which it
 was closed.
 
 #### 4d. Placement and routing (Section 6.5)
 
-- *First version.* A construction in rows and channels that always ends for a netlist without a
-  cycle: existence before quality.
-- *Second version.* Placement by annealing over latency, padding and frame. Routing by negotiation,
-  with routes of prescribed length and parity, and detours where the plane is free. Trees of
-  fan-out. Components with a contract placed as wholes.
-- *Small cases exactly*, as in (S1) of Section 4.3, and compaction by windows (step 5).
+- *First version.* A monotone layout (Section 6.5), built in topological order by a construction
+  that always ends for a netlist without a cycle: existence before quality. Its timing is that of
+  step 4c, and none of it is left to the router. The edges that close loops are routed back
+  afterwards.
+- *Second version.* The search over partial layouts, the cheapest first, with the front of the
+  outputs as the cost. Compaction after it: gates moved against the flow and routed anew, cuts of
+  excess wire removed, neither with a change to the timing. For layouts that are not monotone,
+  placement by annealing over latency, padding and frame, and routing by negotiation, with routes of
+  prescribed length and parity and detours where the plane is free. The two kinds of layout are
+  compared on the benchmarks. Trees of fan-out. Components with a contract placed as wholes.
+- *Small cases exactly*, as in (S1) of Section 4.3, and compaction by windows (step 5). The routing
+  of a window exactly, by the conflicts between candidate paths, with a refutation where there is
+  none. For the benchmarks small enough, the least latency among monotone layouts beside the least
+  among all: the price of the discipline.
 - *The design rules* of step 3 decide what may lie beside what.
 - *The certificate of a layout:* tiles, joins, timing, start.
 
@@ -285,7 +303,9 @@ and proofs that none better exists within stated bounds.
   with step 3, add the counterexample.
 - *Reductions.* The symmetries of the rule. `ruletable2netlist` finds, from the function of a rule
   alone, the permutation of states that goes with a turn of the grid; the same for a reflection is
-  to be added. The states of the census first, all 32 after.
+  to be added. The states of the census first, all 32 after. Conditions that exclude a region or a
+  latency before the solver is called: the bound of Proposition 5 (a), and the steps against the
+  front that an arrangement of ports forces.
 - *Test.* The known tiles, found again from their contracts alone: bend, crossing, AND, XNOR.
 - *Targets.* Gates with less latency or a smaller frame than those of the sheet
   ([Section 5](#5-marks-and-measures)), then windows of the serial adder.
@@ -296,7 +316,10 @@ and proofs that none better exists within stated bounds.
 - *The speed of logic.* For each gate of the basis, whether a pattern exists at the bound of
   Proposition 5 (a). The first question is AND with no generation beyond a wire. The second is the
   inverter between two ports in line: the NOT of the sheet takes three generations beyond a wire,
-  and its XNOR, of which the NOT is built, takes one.
+  and its XNOR, of which the NOT is built, takes one. The third is an XNOR whose two inputs enter
+  with the front: that of the sheet takes them from opposite sides, which gives it the excess 1 for
+  one input and at least 3 for the other (Section 6.5). The answers are a table of the least excess
+  of each function for each arrangement of its ports.
 - *The smallest carry loop:* the pattern of least latency around its loop that computes
   $`c'=g\lor(p\land c)`$. It sets the number of copies that an interleaved adder needs.
 
@@ -329,7 +352,8 @@ or the stage at which the search stops is named with its cost.
 
 ### Step 7. Other rules
 
-**Purpose.** Conjecture 3 beyond one rule.
+**Purpose.** Conjecture 3 beyond one rule, and the flow for rules in which a crossing or a delay
+costs.
 
 **Work.**
 
@@ -337,11 +361,19 @@ or the stage at which the search stops is named with its cost.
 - Other rules with a table that Golly reads, compiled by `ruletable2netlist`.
 - A second scheme, for rules whose signals travel through empty space: stage 1 is then a search
   for patterns that move.
+- *Crossings that cost.* For a rule whose crossing takes time or has to be built (Section 6.5): the
+  crossing of three XOR gates as a component with a contract; the planar flow, with nodes duplicated
+  or crossings of gates put in, level by level; crossings as nodes of the netlist, with their number
+  as a cost of placement.
+- *Relaxed synchronisation.* Proposition 8 as a mode of the flow (Section 6.4): a convention whose
+  outputs are right in a window, and its contract; the factor by which the inputs are held, beside
+  the delay elements that it saves; a register that a source opens, for machines with state.
 - What a search without a result says, and what it does not: within its bounds there is no
   certificate, and beyond them nothing is known (Section 5.1).
 
-**Done when** one rule other than Hutton32b has a certificate, and one failure is written down
-with its bounds.
+**Done when** one rule other than Hutton32b has a certificate, and one failure is written down with
+its bounds. For a rule in which a crossing or a delay costs: one circuit laid out balanced and once
+more by the planar flow or with held inputs, with cells, latency and throughput of each.
 
 ### Step 8. Benchmarks and results
 
@@ -352,7 +384,10 @@ with its bounds.
 - *The benchmarks.* The documented components of the sheet, each against its own contract. The
   arithmetic circuits of step 4e. Circuits from outside, such as the arithmetic part of [the EPFL
   combinational benchmark suite](https://doi.org/10.5281/zenodo.2572933), on as many wires as they
-  have inputs.
+  have inputs. The small functions on which the methods of field-coupled nanocomputing are reported,
+  as [MNT Bench](https://www.cda.cit.tum.de/mntbench/) collects them with layouts made by the
+  methods of that field: a yardstick from the nearest technology, which counts tiles where this
+  project counts cells.
 - For every benchmark and every configuration of the flow: the measures of [Section
   5](#5-marks-and-measures), the time of the run, and the certificate.
 - One command that rebuilds every table and every figure from a clean checkout, with the machine,
@@ -408,9 +443,10 @@ reference gives them; the last column is the difference of the first two.
 
 The reference tests the serial adder with a word of 8 bits every 12 generations.
 
-The table gives the circuits of the sheet, not the least that the rule allows. The NOT, for
-one, is the XNOR with an input that is never driven, and the rest of what it costs is the way
-round the cell of that input.
+The table gives the circuits of the sheet, not the least that the rule allows. The NOT, for one, is
+the XNOR with an input that is never driven, and the rest of what it costs is the way round the cell
+of that input. In the terms of Section 6.5 of the README the fourth column is the excess of a
+circuit whose ports lie in line.
 
 Every pattern that the crate makes is reported with the same measures:
 
@@ -418,6 +454,7 @@ Every pattern that the crate makes is reported with the same measures:
 - *frame*, and the number of its cells that are off the ground: the *fill*;
 - *duty* of every port: the bits of words that it carries, divided by the generations;
 - *padding*: for every wire its delay less the distance between its ends, and the sum;
+- *lag*, for a monotone layout: the lag of its outputs, and the number of its delay elements;
 - *proof*: certified, tested, or open.
 
 Fill, duty and padding of the circuits of the reference are not known yet. Step 2 measures them.
@@ -434,6 +471,11 @@ Fill, duty and padding of the circuits of the reference are not known yet. Step 
    both depend on it.
 5. **The interface to GHL-UI.** Which values the crate hands over: patterns with their
    contracts and ports. Not before step 4.
+6. **A baseline from outside.** Whether to describe the basis as a library of uniform tiles for the
+   framework [`fiction`](https://github.com/cda-tum/fiction) and to run its flow on the benchmarks.
+   It would set the tools of the nearest technology beside this crate. It costs a build in C++
+   outside the workspace, and a tile grid of one delay, which is what this project sets out to do
+   without.
 
 ## 7. Decisions taken
 
@@ -489,10 +531,15 @@ answer is a result whichever way it falls. What the literature holds on each is 
    proved for bounded regions. A statement that holds for every rule of a class, if one shows.
 4. **Are mapping, placement and timing one tractable problem?** Exact optima on small netlists
    beside the results of the stages run one after another, and a bound on the gap between them.
+   Beside them the monotone layouts, in which the timing is settled before placement (Proposition
+   7): what that separation costs in latency.
 5. **How full can a pipeline be?** Duty, the share of full loops, and padding for every benchmark.
-   Circuits that reach duty 1 without padding, or a proof of what prevents it.
+   Circuits that reach duty 1 without padding, or a proof of what prevents it. For rules in which
+   padding is dear, the other end of the trade: what relaxed synchronisation saves in cells for what
+   it loses in throughput.
 6. **Which rules have a certified basis?** For each rule of a collection a certificate, or the
-   bounds that were searched.
+   bounds that were searched; and for each basis whether its crossing was found or built of gates,
+   and what it costs.
 7. **Can synthesis include construction?** A contract for patterns that change their own region, and
    a first component that writes another, synthesised and proved. No step of this roadmap reaches
    it. It is kept here as a direction.

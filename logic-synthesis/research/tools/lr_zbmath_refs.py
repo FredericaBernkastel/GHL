@@ -27,7 +27,11 @@ K = {"Pod87": (131, "R"), "GG07": (88, "R"), "MW24": (49, "A"), "FLH21": (54, "A
      "Col69": (30, "R"), "BKK00": (14, "R"), "Nak08": (33, "R"), "HKB18": (64, "R"), "GMP18": (67, "R"), "ACM95": (100, "R"),
      "Yoe70": (179, "R"), "Mak70": (178, "R"), "Hua71": (176, "R"), "Rev78": (167, "R"), "Mon78": (170, "R"), "Wro83": (152, "R"),
      "WGT81": (156, "R"), "QG86": (137, "R"), "ND88": (126, "R"), "LK88": (122, "R"), "JA78": (169, "R"), "BTA00": (214, "R"),
-     "EK95": (208, "R"), "BF96": (207, "R"), "TTB00": (216, "R"), "GLC93": (225, "R"), "BC79": (161, "R")}
+     "EK95": (208, "R"), "BF96": (207, "R"), "TTB00": (216, "R"), "GLC93": (225, "R"), "BC79": (161, "R"),
+     # the second round in zbMATH: the Soviet literature on homogeneous structures, by its records
+     "Chi71": (359, "R"), "BKC73": (356, "R"), "BC71": (358, "R"), "Ign71": (361, "R"), "Mel71": (360, "R"), "Abr67": (363, "R"),
+     "Pet73": (354, "R"), "Fet73": (355, "R"), "KPB90": (329, "R"), "KP91": (330, "R"), "Ala74": (350, "R"), "Pod75": (400, "R"),
+     "Pod78": (397, "R"), "AO75": (348, "R"), "Kuz72": (357, "R"), "Ste03": (312, "R"), "Dou01": (318, "R"), "VG23": (255, "R")}
 
 
 def fetch(url):
@@ -54,7 +58,7 @@ def initials(given):
 
 def clean(s):
     s = s or ""
-    for a, b in [("\\'{\\i}", "í"), ("\\'e", "é"), ("\\'o", "ó"), ("\\'a", "á"), ("\\\"o", "ö"), ("\\\"u", "ü"), ("\\`e", "è"), ("\\v{c}", "č"), ("\\v c", "č")]:
+    for a, b in [('\\"U', "Ü"), ("\\`E", "È"), ("\\u{\\i}", "ĭ"), ("\\'{\\i}", "í"), ("\\'e", "é"), ("\\'o", "ó"), ("\\'a", "á"), ("\\\"o", "ö"), ("\\\"u", "ü"), ("\\`e", "è"), ("\\v{c}", "č"), ("\\v c", "č")]:
         s = s.replace(a, b)
     return re.sub(r"\s+", " ", re.sub(r"[{}\\$]", "", s)).strip()
 
@@ -146,12 +150,26 @@ FIX = {
     "GG07": dict(container="Randomness and Complexity, From Leibniz to Chaitin, World Scientific"),
     "QG86": dict(container="Computers and Computing, proceedings of a conference dedicated to N. Gastinel, Grenoble 1985"),
     "Mak70": dict(volume=None, container="Automation and Remote Control 1970"),
+    "KP91": dict(title="The main trends in the theory of homogeneous structures", year=1991, container="Discrete Mathematics and Applications", volume="1", issue="3", pages="229-250",
+                 doi="10.1515/dma.1991.1.3.229", authors=["V. B. Kudryavtsev", "A. S. Podkolzin"]),
+    "KPB90": dict(container="Nauka, Moscow", authors=["V. B. Kudryavtsev", "A. S. Podkolzin", "A. A. Bolotov"]),
+    "Chi71": dict(volume=None, container="Automation and Remote Control 1971"),
+    "Mel71": dict(volume=None, container="Automation and Remote Control 1971"),
+    "Ign71": dict(volume=None, container="Automation and Remote Control 1971"),
+    "BC71": dict(volume=None, container="Izvestiya Akademii Nauk SSSR, Tekhnicheskaya Kibernetika 1971", issue="6"),
+    "Abr67": dict(container="Vychislitel'nye Sistemy, proceedings of a symposium, Novosibirsk 1966"),
+    "Kuz72": dict(container="Proceedings of the fourth All-Union conference on automatic control (Tbilisi 1968)"),
+    "Pod75": dict(authors=["A. S. Podkolzin"]),
+    "Ala74": dict(authors=["V. Aladyev"]),
+    "Fet73": dict(authors=["Ja. I. Fet"], container="Vychislitel'nye Sistemy 54, Novosibirsk"),
 }
 for k, v in FIX.items():
     refs[k].update(v)
 json.dump(refs, io.open(os.path.join(D, "refs-final.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-for k in ("BM05", "BR21", "MR92", "MT99", "NW06", "Pel06", "Ter96", "KM11"):
+for k in ("BM05", "BR21", "MR92", "MT99", "NW06", "Oll02", "Pel06", "Smi72", "Ter96", "KM11", "KP91", "Chi71", "BKC73", "Ign71"):
     up[k] = "summary on its zbMATH page"
+for k in ("Pod87", "BKC73", "Ign71"):  # a reviewer's text, not the authors' summary
+    up[k] = "review on its zbMATH page"
 json.dump(up, io.open(os.path.join(D, "read-upgrades.json"), "w", encoding="utf-8"), indent=1)
 for key in list(K) + ["Tha70", "KM11"]:
     r = refs[key]

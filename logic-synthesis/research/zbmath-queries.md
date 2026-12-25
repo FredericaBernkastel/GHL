@@ -1,23 +1,13 @@
 # Queries for zbMATH Open
 
 zbMATH Open did not answer this session's scripts (connection reset on `api.zbmath.org`, a bot
-check on `zbmath.org`). The queries below were then run by hand, on 2026-12-25: ten lists of
-results were exported (249 records, 225 new to the review) and twelve pages of single works
-saved. What they gave is in `literature.md`. The other databases got the plain queries of the
+check on `zbmath.org`). The queries below were then run by hand, on 2026-12-25: fifteen lists of
+results were exported, in two rounds (495 records, 402 new to the review), and twelve pages of
+single works saved. What they gave is in `literature.md`. The other databases got the plain queries of the
 last section.
 
-Still open after that run:
-
-- `Oll02.pdf` is the page of the whole conference volume. The page of Ollinger's own article,
-  *The quest for small universal cellular automata*, is the one wanted.
-- Smith 1972, Burks 1970 and Thatcher 1970 have a scan of the review on the web version only;
-  the saved PDF has no text. A screenshot of the scan, or its text, would do.
-- Not yet saved: the pages of Terrier 2012, Delorme and Mazoyer 2002, Codd 1968, Banks 1970,
-  Durand and Róka 1999, Lee and others 2004, Ishizaka and others 2022, Reggia and others 1998,
-  Takada and others 2004, Rossier and others 2004, Mukhopadhyay 1968.
-- New, and first in order: the page of Podkolzin 1987 (Zbl 0649.94025), and a search for the
-  literature around it: `any:"homogeneous structure*" & (Boolean | realiz* | complexity)`,
-  `au:Podkolzin`, `au:Kudryavtsev & (homogeneous | cellular)`, `cc:94C10 & cc:68Q80 & py:1960-1995`.
+Still open after that run: the works listed under "Works whose zbMATH review would replace a
+missing abstract" below.
 
 ## How to use it
 
@@ -127,37 +117,43 @@ retiming & (placement | interconnect | wire* | "initial state*")
 
 These are in the review by their record alone, or by an abstract that says little. A review of
 a few lines is enough to cite them properly. Search by title or author; the key in front is the
-file name to use.
+file name to use. The first seven are from the Soviet literature on homogeneous structures, of
+which the review has titles only; for works of the 1970s zbMATH usually holds a real review.
+The monograph comes first: its review may say what the field proved on circuits and on time.
+Then three chapters of the volume of Burks 1970 whose reviews exist as scans only.
 
-- **`Smi72`** Smith. *Real-time language recognition by one-dimensional cellular automata.* Journal of Computer and System Sciences, 1972.
-- **`MR92`** Mazoyer, Reimen. *A linear speed-up theorem for cellular automata.* Theoretical Computer Science, 1992.
-- **`Ter96`** Terrier. *Language not recognizable in real time by one-way cellular automata.* Theoretical Computer Science, 1996.
-- **`MT99`** Mazoyer, Terrier. *Signals in one-dimensional cellular automata.* Theoretical Computer Science, 1999.
+- **`KPB90`** Kudryavtsev, Podkolzin, Bolotov. *Osnovy teorii odnorodnykh struktur.* Nauka, Moscow, 1990. Zbl 0717.68074.
+- **`Pod78`** Podkolzin. *On universal homogeneous structures.* Problemy Kibernetiki, 1978. Zbl 0417.68038.
+- **`Pod75`** Podkolzin. *The existence time of configurations in homogeneous structures.* USSR Computational Mathematics and Mathematical Physics, 1975. Zbl 0331.68069.
+- **`Mel71`** Meliya. *Analysis of automata embedded in isotropic logical homogeneous structures.* Automation and Remote Control 1971, 1971. Zbl 0229.94028.
+- **`BC71`** Bityutskij, Chistov. *Einfachste Bandstrukturen.* Izvestiya Akademii Nauk SSSR, Tekhnicheskaya Kibernetika 1971, 1971. Zbl 0244.94026.
+- **`Abr67`** Abramova. *On the analysis of logical functions being realized in homogeneous structures.* Vychislitel'nye Sistemy, proceedings of a symposium, Novosibirsk 1966, 1967. Zbl 0189.29202.
+- **`Fet73`** Fet. *Rechenmedien mit einfachen Zellen. I.* Vychislitel'nye Sistemy 54, Novosibirsk, 1973. Zbl 0296.68071.
+- **`Tha70b`** Thatcher. *Self-describing Turing machines and self-reproducing cellular automata.* A. W. Burks (ed.), Essays on Cellular Automata, University of Illinois Press, 1970. Zbl 0235.02034.
+- **`Bur70`** Burks. *Von Neumann's self-reproducing automata.* A. W. Burks (ed.), Essays on Cellular Automata, University of Illinois Press, 1970. Zbl 0235.94041.
+- **`Hol70`** Holland. *Iterative circuit computers.* A. W. Burks (ed.), Essays on Cellular Automata, University of Illinois Press, 1970. Zbl 0229.68022.
 - **`Ter12`** Terrier. *Language Recognition by Cellular Automata.* Handbook of Natural Computing, 2012.
 - **`p90`** Delorme, Mazoyer. *Signals on Cellular Automata.* Collision-Based Computing, 2002.
 - **`Cod68`** Codd. *A Self-Reproducing Universal Computer-Constructor.* Cellular Automata, Academic Press, 1968.
 - **`p836`** Banks. *Universality in cellular automata.* 11th Annual Symposium on Switching and Automata Theory (swat 1970), 1970.
 - **`p963`** Durand, Róka. *The Game of Life: Universality Revisited.* Cellular Automata, 1999.
 - **`p59`** Lee, Adachi, Peper and others. *Delay-insensitive computation in asynchronous cellular automata.* Journal of Computer and System Sciences, 2004.
-- **`BM05`** Buckley, Mukherjee. *Constructibility of Signal-Crossing Solutions in von Neumann 29-State Cellular Automata.* Lecture Notes in Computer Science, 2005.
-- **`Pel06`** Pell. *Verification of FPGA Layout Generators in Higher-Order Logic.* Journal of Automated Reasoning, 2006.
-- **`Oll02`** Ollinger. *The Quest for Small Universal Cellular Automata.* Lecture Notes in Computer Science, 2002.
-- **`NW06`** Neary, Woods. *P-completeness of Cellular Automaton Rule 110.* Lecture Notes in Computer Science, 2006.
-- **`BR21`** Briceño, Rapaport. *Communication complexity meets cellular automata: Necessary conditions for intrinsic universality.* Natural Computing, 2021.
 - **`IKI22`** Ishizaka, Kong, Imai. *The Weak Universality of Two-Dimensional Five-State von Neumann Neighborhood Number-Conserving Cellular Automaton.* New Generation Computing, 2022.
-- **`p576`** Kutrib, Malcher. *Cellular automata with limited inter-cell bandwidth.* Theoretical Computer Science, 2011.
 - **`RCL98`** Reggia, Chou, Lohn. *Cellular Automata Models of Self-replicating Systems.* Advances in Computers, 1998.
 - **`p934`** Takada, Isokawa, Peper and others. *Universal Construction on Self-Timed Cellular Automata.* Lecture Notes in Computer Science, 2004.
 - **`p943`** Rossier, Petraglio, Stauffer and others. *Tom Thumb Algorithm and von Neumann Universal Constructor.* Lecture Notes in Computer Science, 2004.
 - **`Muk68`** Mukhopadhyay. *Representation of Events in the von Neumann Cellular Model.* Journal of the ACM, 1968.
 
-Three more that the search did not find at all, named by sources it did find:
+Done, and no longer listed: Smith 1972, Mazoyer and Reimen 1992, Terrier 1996, Mazoyer and
+Terrier 1999, Buckley and Mukherjee 2005, Pell 2006, Ollinger 2002, Neary and Woods 2006,
+Briceño and Rapaport 2021, Kutrib and Malcher 2011, Thatcher 1970 (universality), Podkolzin
+1987, Kudryavtsev and Podkolzin 1991, Chistov 1971, Bityutskij, Kovalin and Chistov 1973,
+Ignatushchenko 1971. The entry of the volume of Burks 1970 holds no review.
+
+One more that the search did not find at all, named by a source it did find:
 
 - R. Nobili, U. Pesavento. *Generalised von Neumann's automata.* 1996 (the extended rule that
   [Pesavento 1995] uses).
-- J. W. Thatcher. *Universality in the von Neumann cellular model.* In A. W. Burks (ed.),
-  Essays on Cellular Automata, 1970.
-- A. W. Burks (ed.). *Essays on Cellular Automata.* University of Illinois Press, 1970.
 
 ## The plain queries that the other databases got
 
