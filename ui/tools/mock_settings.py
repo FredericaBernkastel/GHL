@@ -9,32 +9,18 @@ of the group chosen. Three states are drawn, one a figure:
   1. at rest, on The program > Light, two settings changed: the light's page, each changed setting with its shipped
      value beside it and a way back;
   2. while a search runs: "glow" typed, the tree narrowed to the groups that hold a match, each with its count, and
-     the last of its matches on its page, four levels down (Visuals > The rule as a circuit > Network > Colours);
-  3. on The program > View > Frame rate, 240 frames a second chosen: what each rate costs the universe under the window,
-     as the program measured it on that universe, on the page and in the words the program had then.
+     the first match of a visual on its page, four levels down;
+  3. on The program > View > Frame rate, 240 frames a second chosen: what each rate costs the universe under the window.
 
-The settings are declared here as data, as the program declares them (a name, what it changes, a kind, a range, the
-shipped value, the item of the registry it belongs to); the tree, its counts and what a search finds are computed from
-the declarations, not typed. What the drawing is made from:
+Nothing of the window is declared here. What the drawing is made from:
 
+    ui/data/settings.json           the window's scenes as the program has them in these states: the tree's rows, the
+                                    page, each setting with its words, its value, its shipped one and the control it is
+                                    set with (ui/tests/settings.rs, the_drawing_is_made_from_the_programs_own_scenes,
+                                    which writes it with UPDATE_DATA=1 and fails while it is not what the program has)
     research/out/figparts/figparts.json, squares_20480.bin
                                     the universe under the window: squares.rle at generation 20,480, as in the
                                     drawing of the main window, and Hutton32's 32 colours for the states that glow
-    research/logs/2026-12-05/spike/probe.txt
-                                    the display the window is on, as wgpu read it from Windows: its peak, its full
-                                    frame, its SDR white, its gamut and its bits
-    ui/spike/egui-board/src/look.rs the sparks a frame at most, as the look's cost was measured with them
-    research/logs/2026-12-25/frame-rate/page.txt
-                                    the page of the frame rates as the program had it (`ghl-ui squares.rle --frames 240
-                                    --measure 1 --rates`): its words, its rows, what each rate cost the universe
-    ui/tools/pictos.py, ui/tools/mock_vis.py
-                                    the visuals and overlays, a group each, by the names their panels have
-    ui/src/vis_set.rs               the visuals' settings, as the program declares them (vis_settings.py)
-    the light's controls table and the registry of ui/spec.html
-                                    the light's ranges, its shipped values and the words for what each changes
-
-Where the specification does not give a value (the glow's shipped strength) the drawing shows a control and no shipped
-value.
 """
 import html
 import json
@@ -45,12 +31,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 SPEC = os.path.join(ROOT, "ui", "spec.html")
+SCENES = os.path.join(ROOT, "ui", "data", "settings.json")
 sys.path.insert(0, HERE)
 import controls  # noqa: E402
+import controls_rest  # noqa: E402
 import icons  # noqa: E402
 import kit  # noqa: E402
-import pictos  # noqa: E402
-import vis_settings  # noqa: E402
+import wires  # noqa: E402
 from kit import ic  # noqa: E402
 from mock_main import png_indexed, uri  # noqa: E402
 
@@ -61,6 +48,7 @@ PX = 3                        # the universe's pixels a cell, as in the main win
 CROP = (40, 12)               # the universe's cell at the figure's upper left
 BEGIN, END = "<!-- mock_settings: begin -->", "<!-- mock_settings: end -->"
 RATE_WIDE = 800               # the scale of the frames a second across, under its name
+LIGHT_PAGE = (68, 815, 936)   # the light's page: where its settings begin under its head, how much of them there is room for, how long they are (px)
 
 
 # ---- what the drawing is made from -----------------------------------------------------------------------------------
@@ -72,154 +60,18 @@ def figparts():
     return d, snap, cells
 
 
-def display():
-    """The display, as the spike's probe read it through wgpu: peak, full frame, SDR white, gamut, bits."""
-    t = open(os.path.join(ROOT, "research", "logs", "2026-12-05", "spike", "probe.txt"), encoding="utf-8").read()
-    g = lambda pat: re.search(pat, t).group(1)  # noqa: E731
-    return {"peak": float(g(r"max_nits: Some\(([\d.]+)\)")), "full": float(g(r"max_full_frame_nits: Some\(([\d.]+)\)")),
-            "white": float(g(r"sdr_white_nits: Some\(([\d.]+)\)")), "gamut": g(r"gamut: Some\((\w+)\)"), "bits": int(g(r"bits_per_color: Some\((\d+)\)")),
-            "hdr": g(r"high_dynamic_range: Some\((\w+)\)") == "true"}
-
-
-PAGE = os.path.join(ROOT, "research", "logs", "2026-12-25", "frame-rate", "page.txt")
-
-
-def frame_rates():
-    """The page of the frame rates as the program wrote it down after it measured them: the setting (its name, its words, its
-    shipped value), what the rate in force costs, and the button; and the scale: the rate chosen, the stops that hold the post,
-    the speed left at the rates measured."""
-    lines = [ln[len("ghl-ui: "):].split("\t") for ln in open(PAGE, encoding="utf-8").read().splitlines() if ln.startswith("ghl-ui: rates-")]
-    of = lambda kind: [x[1:] for x in lines if x[0] == "rates-" + kind]  # noqa: E731
-    page, (one,), stops, speed = of("page"), of("scale"), of("stop"), of("speed")
-    assert len(page) == 3 and len(stops) >= 8 and len(speed) >= 5, "the page has three parts, and its scale what each rate costs"
-    fps, name, beside, cost, own, least, most = one
-    scale = {"fps": int(fps), "name": name, "beside": beside, "cost": cost, "own": int(own), "least": int(least), "most": int(most),
-             "stops": [(int(n), t, loss) for n, t, loss in stops], "speed": [(int(n), float(v)) for n, v in speed]}
-    return {"name": page[0][0], "about": page[0][1], "shipped": page[0][2], "words": page[1][0], "button": page[2][0], "button_about": page[2][1], "scale": scale}
-
-
-def sparks_a_frame():
-    s = open(os.path.join(ROOT, "ui", "spike", "egui-board", "src", "look.rs"), encoding="utf-8").read()
-    return int(re.search(r"pub const SPARK_BUDGET: u32 = (\d+);", s).group(1))
-
-
 def registry():
     s = open(SPEC, encoding="utf-8").read()
     reg = json.loads(re.search(r'<script type="application/json" id="spec-registry">(.*?)</script>', s, flags=re.S).group(1))
-    return {o["id"]: o for o in reg["items"]}, {k["action"]: k for k in reg["keys"]}
+    return {o["id"]: o for o in reg["items"]}
 
 
-# the visuals and overlays a group each, by the names their panels have (mock_vis.py) and short ones for the rest
-VIS_NAMES = {
-    "visrule.network": "Rule network", "visrule.word": "Network", "visrule.cells": "Word", "visrule.paths": "Paths", "visrule.table": "Table loads",
-    "visrule.rows": "Gate rows", "visrule.cost": "Table or network", "visrule.transitions": "Transitions", "visrule.compile": "Compilation",
-    "visrule.share": "Wire share", "visrule.planes": "Bit-planes", "visrule.gate": "Gate",
-    "vismemo.tree": "Quadtree", "vismemo.computed": "Computed", "vismemo.node": "Memo entry", "vismemo.table": "Memo table", "vismemo.floor": "Floor",
-    "vismemo.learning": "Learning", "vismemo.waves": "Waves",
-    "viseng.cone": "Light cone", "viseng.epoch": "Epoch", "viseng.lanes": "Lanes", "viseng.machine": "Machine", "viseng.cost": "GPU cost",
-    "viseng.selection": "Selection", "viseng.strips": "Strips", "viseng.work": "Tiles", "viseng.events": "Events", "viseng.film": "Film",
-    "viseng.lengths": "Run lengths", "viseng.holder": "Holder", "viseng.race": "Races",
-    "visres.universes": "Universes", "visres.floor": "Why the floor", "visres.suite": "Suite", "visres.xl-ratio": "bench-xl ratio",
-    "visres.xl-rate": "bench-xl rate", "visres.here": "This run", "visres.again": "As the benchmark",
-}
-OVL_NAMES = {"overlay.bbox": "Box of the live cells", "overlay.tiles": "Tiles of plain cells", "overlay.events": "Events", "overlay.nodes": "Nodes by ID",
-             "overlay.gpu": "The GPU's grid", "overlay.outcomes": "What was computed", "overlay.changed": "Changed cells"}
-AREAS = (("visrule", "The rule as a circuit"), ("vismemo", "The recursion's memo"), ("viseng", "The engines at work"), ("visres", "The floor and the results"))
-PANELS = ("Readout", "Dial", "Frames", "Engines", "Probe", "Boards", "Drawer", "Console")
-PROGRAM = ("Run", "View", "Light", "Scale", "Fullscreen and screensaver", "Keys", "The look", "Colours", "Files and folders")
-
-
-# ---- the declarations -------------------------------------------------------------------------------------------------
-class S:
-    """A setting, as the program declares it: its name, what it changes, its kind and its range, the shipped value, its
-    value now, the item it belongs to, its icon. Only the drawn ones carry their kind; the others are named so that a
-    search can find them."""
-
-    def __init__(self, name, what="", kind="", item="", icon=None, **k):
-        self.name, self.what, self.kind, self.item, self.icon, self.k = name, what, kind, item, icon, k
-
-    @property
-    def changed(self):
-        return "now" in self.k and "shipped" in self.k and self.k["now"] != self.k["shipped"]
-
-
-class G:
-    def __init__(self, name, icon=None, kids=(), sets=(), item=None):
-        self.name, self.icon, self.kids, self.sets, self.item = name, icon, list(kids), list(sets), item
-
-    def all_sets(self):
-        return self.sets + [s for g in self.kids for s in g.all_sets()]
-
-    def find(self, path):
-        g = self
-        for name in path:
-            g = next(k for k in g.kids if k.name == name)
-        return g
-
-
-def tree(disp, pal, budget, titles, rates):
-    white = disp["white"]
-    light = G("Light", "sun", item="light.hdr", kids=[
-        G("The display", sets=[
-            S("HDR output", "Which swapchain the window has; nothing at or under paper white changes appearance", "switch", "light.hdr", "sun",
-              now=True, shipped=True, shipped_words="on where the display is in HDR"),
-            S("Paper white", "Everything that is not lit, together", "slider", "light.paper", "sunrise",
-              lo=80, hi=400, now=240, shipped=white, unit="nits", shipped_words=f"{white:.0f} nits, Windows' SDR white here"),
-            S("Peak", "The ceiling of every lit thing", "slider", "light.peak", "arrow-up-to-line",
-              lo="paper", hi=1000, now=min(1000, disp["peak"]), shipped=min(1000, disp["peak"]), unit="nits"),
-            S("Mean limit", "The scale applied to a frame that is bright all over", "slider", "light.limit", "thermometer-sun",
-              lo=100, hi=1000, now=250, shipped=250, unit="nits")]),
-        G("What changed", sets=[
-            S("Light what changed", "A cell glows five times as bright in the frame it changed", "switch", "light.activity", "lightbulb", now=True, shipped=True),
-            S("Fall", "How long a cell that changed takes to fall back to paper white", "slider", "light.activity", None,
-              lo=0.05, hi=1, now=0.1, shipped=0.1, unit="s"),
-            S("Which states glow", "Whether a cell that changes into a state glows", "chips", "light.states", "list-checks",
-              now=frozenset(range(32)) - {13, 14, 15, 16}, shipped=frozenset(range(32)), pal=pal, shipped_words="every state, as shipped")]),
-        G("The instruments", sets=[
-            S("Glow", "Line work, plates and numbers spread light onto what is around them; the cells never", "slider", "light.glow", "sun-dim",
-              lo=0, hi=3.4, now=3.4, unit="×", lo_words="none", hi_words="the reference's"),
-            S("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", "switch", "light.halo", None,
-              now=True, shipped=True),
-            S("Ground", "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black", "switch", "light.ground", None,
-              now=True, shipped=True),
-            S("Sparks", "A cell that changed gives off a spark that drifts off and fades in half a second", "switch-number", "light.sparks", "star-north",
-              now=True, shipped=True, number=budget, unit="a frame at most"),
-            S("Be kept from a flashing screen", "Where more than a quarter of the view would flash more than three times a second, changed cells keep their own light",
-              "switch", "light.flash", "zap-off", now=True, shipped=True)]),
-        G("The test card", sets=[
-            S("Test card", "Steps from 100 to 1000 nits, each with its number, and where the display clips", "button", "light.card", "monitor-check",
-              label="Show the test card")]),
-    ])
-    scale = rates["scale"]
-    frames = G("Frame rate", item="view.cap", sets=[
-        S(rates["name"], rates["about"], "rate", "view.cap", "activity", now=scale["fps"], shipped=scale["own"], scale=scale, shipped_words=rates["shipped"])])
-    view = G("View", kids=[frames])
-    program = G("The program", "sliders-horizontal", item="own.window", kids=[{"Light": light, "View": view}.get(n) or G(n) for n in PROGRAM])
-    panels = G("Panels", "gauge", item="frame.panel-settings", kids=[G(n) for n in PANELS])
-    # a visual's settings as the program declares them, a group for each of its kinds it has any of
-    own = vis_settings.declared()
-
-    def groups(v):
-        out = []
-        for x in own.get(v, []):
-            if not out or out[-1].name != x.group:
-                out.append(G(x.group))
-            k = {"now": x.shipped, "shipped": x.shipped}
-            if x.kind == "switch":
-                k = {"now": bool(x.shipped), "shipped": bool(x.shipped)}
-            elif x.kind == "choice":
-                k = {"now": x.words(x.shipped), "shipped": x.words(x.shipped), "options": x.options}
-            else:
-                k |= {"lo": x.options[0], "hi": x.options[1], "unit": x.options[2]}
-            kind = {"switch": "switch", "number": "slider", "choice": "seg" if x.kind == "choice" and len(x.options) == 2 else "select"}[x.kind]
-            out[-1].sets.append(S(x.name, x.about, kind, "vis.settings", None, **k))
-        return out
-
-    visuals = G("Visuals", "chart-network", item="vis.settings", kids=[
-        G(area, kids=[G(VIS_NAMES[v], kids=groups(v), item=v) for v, _, _ in pictos.VISUALS if v.startswith(pre + ".")])
-        for pre, area in AREAS])
-    overlays = G("Overlays", "layers", item="overlay.settings", kids=[G(OVL_NAMES[o]) for o, _ in pictos.OVERLAYS])
-    return [program, panels, visuals, overlays]
+# the item of the registry each setting drawn belongs to: by its page and its name
+ITEMS = {"Light": {"HDR output": "light.hdr", "Paper white": "light.paper", "Peak": "light.peak", "Mean limit": "light.limit", "Light what changed": "light.activity",
+                   "Fall": "light.activity", "Which states glow": "light.states", "Glow": "light.glow", "Halo": "light.halo", "Ground": "light.ground", "Sparks": "light.sparks",
+                   "Keep large areas from flashing": "light.flash", "Test card": "light.card"},
+         "Frame rate": {None: "view.cap"}}
+VISUALS = "vis.settings"
 
 
 # ---- drawing -------------------------------------------------------------------------------------------------------
@@ -227,109 +79,77 @@ def esc(t):
     return html.escape(str(t), quote=False)
 
 
-def lit(name, q):
-    """A name with what a search found in it marked."""
-    if not q:
-        return esc(name)
-    i = name.lower().find(q.lower())
-    if i < 0:
-        return esc(name)
-    return esc(name[:i]) + f'<span class="k-hl">{esc(name[i:i + len(q)])}</span>' + esc(name[i + len(q):])
+def lit(name, at):
+    """A name with what a search found in it marked: `at`, its stretches of bytes."""
+    raw, out, k = name.encode(), "", 0
+    for a, b in at:
+        out += esc(raw[k:a].decode()) + f'<span class="k-hl">{esc(raw[a:b].decode())}</span>'
+        k = b
+    return out + esc(raw[k:].decode())
 
 
-def hits(g, q):
-    return [s for s in g.all_sets() if q.lower() in s.name.lower()]
+def fmt(v):
+    """A figure as the program writes it: two places at the most, and none it does not need."""
+    return f"{v:.2f}".rstrip("0").rstrip(".")
 
 
-def fmt(v, unit=""):
-    if isinstance(v, float) and v != int(v):
-        t = f"{v:.2f}".rstrip("0").rstrip(".") if v < 1 else f"{v:g}"
-    else:
-        t = f"{v:g}" if isinstance(v, (int, float)) else str(v)
-    return t
-
-
-def tree_rows(nodes, open_path, chosen, q="", depth=0, prefix=()):
-    """The tree's rows: a group a row, its kids under it where it is open. At rest a group with a changed setting in it
-    has the warm mark, and a closed group its count of groups; while a search runs only the groups that hold a match
-    are there, each with its count of matches, and all of them open."""
+def tree_rows(rows):
+    """The tree's rows as the program has them: a group a row, its kids under it where it is open. At rest a group with a changed setting in it has
+    the warm mark, and a closed one its count of groups; while a search runs each has its count of matches."""
     out = []
-    for g in nodes:
-        path = prefix + (g.name,)
-        n_hit = len(hits(g, q)) if q else 0
-        if q and not n_hit:
-            continue
-        is_open = bool(g.kids) and (q or path == tuple(open_path[:len(path)]))
-        chev = ic("chevron-down" if is_open else "chevron-right") if g.kids else "<i></i>"
-        icon = ic(g.icon) if g.icon else "<i></i>"
-        if q:
-            right = f'<span class="k-badge is-cool">{n_hit}</span>'
-        elif any(s.changed for s in g.all_sets()):
-            right = '<span class="k-mod"></span>'
-        elif g.kids and not is_open:
-            right = f"<small>{len(g.kids)}</small>"
-        else:
-            right = ""
-        on = ' class="is-on"' if path == tuple(chosen) else ""
-        out.append(f'<div style="--d:{depth}"{on}>{chev}{icon}<span>{lit(g.name, q)}</span>{right}</div>')
-        if is_open:
-            out += tree_rows(g.kids, open_path, chosen, q, depth + 1, path)
-    return out
+    for r in rows:
+        chev = ic("chevron-down" if r["open"] else "chevron-right") if r["can"] else "<i></i>"
+        icon = ic(r["icon"]) if r["icon"] else "<i></i>"
+        end = r["end"]
+        right = ("" if end is None else '<span class="k-mod"></span>' if end == "changed" else f'<span class="k-badge is-cool">{end["found"]}</span>' if "found" in end
+                 else f'<small>{end["holds"]}</small>')
+        on = ' class="is-on"' if r["on"] else ""
+        out.append(f'<div style="--d:{r["depth"]}"{on}>{chev}{icon}<span>{lit(r["name"], r["lit"])}</span>{right}</div>')
+    return controls.tree(out)
 
 
-def control(s, items, q=""):
-    """A setting's control, bound to its item."""
-    k, b = s.k, f' data-item="{s.item}"' if s.item else ""
-    if s.kind == "switch":
-        return f'<span class="k-switch{" is-on" if k["now"] else ""}"{b}></span><span class="k-body">{"on" if k["now"] else "off"}</span>'
-    if s.kind == "switch-number":
-        return (f'<span class="k-switch{" is-on" if k["now"] else ""}"{b}></span>'
-                f'<span class="k-number"{b}><b>{k["number"]}</b><small>{esc(k["unit"])}</small><i></i></span>')
-    if s.kind == "slider":
-        lo, hi = k["lo"], k["hi"]
-        if lo == "paper":
-            lo = None
-        lo_v = lo if lo is not None else k.get("paper", 240)
-        v = 100 * (k["now"] - lo_v) / (hi - lo_v)
-        mark = f';--s:{100 * (k["shipped"] - lo_v) / (hi - lo_v):.1f}%' if "shipped" in k else ""
-        u = "<u></u>" if "shipped" in k else ""
-        mod = " is-mod" if s.changed else ""
-        lo_t = k.get("lo_words") or ("paper white" if lo is None else fmt(lo))
-        hi_t = k.get("hi_words") or fmt(hi)
-        num = f'<span class="k-number{mod}"{b}><b>{fmt(k["now"])}</b><small>{esc(k["unit"])}</small><i></i></span>'
-        return (f'<span class="s-rng"><span class="k-slider{mod}" style="--v:{v:.1f}%{mark}"{b}><i></i><b></b>{u}</span>'
-                f'<span class="s-ends"><small>{esc(lo_t)}</small><small>{esc(hi_t)}</small></span></span>{num}')
-    if s.kind == "chips":
-        return '<span class="k-chips"' + b + ">" + "".join(
-            f'<span class="k-chip{" is-on" if i in k["now"] else ""}{" is-off" if i == 0 else ""}" style="--st:{k["pal"][i]}"><i></i>{i}</span>'
-            for i in range(32)) + "</span>"
-    if s.kind == "select":
-        return f'<span class="k-select"{b}><span>{esc(k["now"])}</span>{ic("chevron-down")}</span>'
-    if s.kind == "seg":
-        return f'<span class="k-seg"{b}>' + "".join(f'<span{" class=is-on" if o == k["now"] else ""}>{esc(o)}</span>' for o in k["options"]) + "</span>"
-    if s.kind == "button":
-        return f'<span class="k-btn is-line"{b}>{esc(k["label"])}</span>'
-    if s.kind == "rate":
-        return controls.rate(k["scale"], RATE_WIDE, b)
-    raise ValueError(s.kind)
+def control(s, item, pal):
+    """A setting's control, the one the program sets it with, bound to its item."""
+    v, b, kind = s["is"], f' data-item="{item}"' if item else "", s["control"]
+    mod, off = " is-mod" if s["shipped"] else "", " is-off" if s["why"] else ""
+    if kind == "switch":
+        return f'<span class="k-switch{" is-on" if v["on"] else ""}{off}"{b}></span><span class="k-body{off}">{"on" if v["on"] else "off"}</span>'
+    if kind == "number":
+        at = lambda x: 100 * (x - v["min"]) / (v["max"] - v["min"])  # noqa: E731
+        was = f';--s:{at(s["was"]["value"]):.1f}%' if s["was"] else ""
+        lo, hi = s["ends"] or ("", "")
+        num = f'<span class="k-number{mod}{off}"{b}><b>{fmt(v["value"])}</b><small>{esc(v["unit"])}</small><i></i></span>'
+        return (f'<span class="s-rng"><span class="k-slider{mod}{off}" style="--v:{at(v["value"]):.1f}%{was}"{b}><i></i><b></b>{"<u></u>" if was else ""}</span>'
+                f'<span class="s-ends"><small>{esc(lo or fmt(v["min"]))}</small><small>{esc(hi or fmt(v["max"]))}</small></span></span>{num}')
+    if kind == "states":
+        return controls.comb(pal, frozenset(i for i, on in enumerate(v["states"]) if on), (0,), b)
+    if kind == "seg":
+        return f'<span class="k-seg"{b}>' + "".join(f'<span{" class=is-on" if i == v["index"] else ""}>{esc(o)}</span>' for i, o in enumerate(v["options"])) + "</span>"
+    if kind == "selector":
+        return f'<span class="s-ctl"{b}>{controls_rest.selector(v["options"], v["index"])}</span>'
+    if kind == "taps":
+        of = [re.fullmatch(r"([\d.,]+)(.*)", o).groups() for o in v["options"]]
+        return f'<span class="s-ctl"{b}>{controls_rest.selector_row([f for f, _ in of], v["index"], wide=48)}</span><span class="k-body s-unit">{esc(of[0][1].strip())}</span>'
+    if kind == "list":
+        return f'<span class="k-select"{b}><span>{esc(v["options"][v["index"]])}</span><small>{v["index"] + 1}/{len(v["options"])}</small>{ic("chevron-down")}</span>'
+    if kind == "text":
+        return f'<span class="k-input"{b}><span>{esc(v["text"])}</span></span>'
+    if kind == "press":
+        return f'<span class="k-btn is-line{off}"{b}>{esc(s["press"])}</span>'
+    if kind == "rate":
+        return controls.rate(v, RATE_WIDE, b)
+    raise ValueError(kind)
 
 
-def setting(s, items, q="", searching=False, n=None):
-    cls = ["k-set"]
-    if s.changed:
-        cls.append("is-mod")
-    if searching:
-        cls.append("is-hit" if q.lower() in s.name.lower() else "is-dim")
-    if s.kind in ("chips", "rate"):
-        cls.append("is-wide")
-    back = ""
-    if s.changed:
-        words = s.k.get("shipped_words") or f'{fmt(s.k["shipped"])} {s.k.get("unit", "")}'.strip()
-        back = f'<span class="k-reset">{esc(words)} <span class="k-btn k-small" data-item="own.reset">Put back</span></span>'
+def setting(s, item, pal, n=None):
+    cls = ["k-set"] + ["is-mod"] * bool(s["shipped"]) + {"this": ["is-hit"], "not": ["is-dim"]}.get(s["found"], []) + ["is-wide"] * (s["control"] in ("states", "rate"))
+    back = f'<span class="k-reset"><span>{esc(s["shipped"])}</span><span class="k-btn k-small" data-item="own.reset">Put back</span></span>' if s["shipped"] else ""
     cl = f'<span class="cl">{n}</span>' if n else ""
-    icon = ic(s.icon) if s.icon else '<span class="s-noi"></span>'
-    return (f'<div class="{" ".join(cls)}">{cl}<div>{icon}<b>{lit(s.name, q)}</b><span>{esc(s.what)}</span></div>'
-            f'<div>{control(s, items, q)}</div><div>{back}</div></div>')
+    icon = ic(s["icon"]) if s["icon"] else '<span class="s-noi"></span>'
+    about = f'{s["about"]} ({s["why"]})' if s["why"] else s["about"]
+    hangs = f' data-needs="{esc(s["needs"])}"' if s["needs"] else ""
+    return (f'<div class="{" ".join(cls)}" data-name="{html.escape(s["name"])}"{hangs}>{cl}<div>{icon}<b>{lit(s["name"], s["lit"])}</b><span>{esc(about)}</span></div>'
+            f'<div>{control(s, item, pal)}</div><div>{back}</div></div>')
 
 
 def head():
@@ -347,64 +167,46 @@ def search(q, found=None, at=None, n=None, changed=0):
         field = (f'<div class="k-input k-large" data-item="own.find">{ic("list-filter")}<span data-hint="Find a setting by its name"></span>'
                  f'<i class="k-key"><b class="ky" data-act="own.find"></b></i></div>')
     seg = f'<span class="k-seg" data-item="own.changed"><span class="is-on">All</span><span><span class="k-mod"></span>Changed {changed}</span></span>'
-    return f'<div class="s-find">{cl}{field}<div class="s-only">{seg}</div></div>'
+    every = '<span class="s-grow"></span><span class="k-btn is-quiet s-low" data-item="own.reset">Put all back</span>' if changed else ""
+    return f'<div class="s-find">{cl}{field}<div class="s-only">{seg}{every}</div></div>'
 
 
-def page_light(g, items, disp, n0):
-    sets = g.all_sets()
-    ch = sum(1 for s in sets if s.changed)
-    note = (f'<div class="k-note">{ic("sun")}<span><b>This display:</b> in HDR, a peak of {disp["peak"]:g} nits ({disp["full"]:.1f} over the whole frame), '
-            f'SDR white {disp["white"]:.0f} nits; {disp["gamut"].replace("DisplayP3", "Display P3")}, {disp["bits"]} bits a colour</span><span class="cl">{n0 + 1}</span></div>')
-    body = []
-    k = 0
-    for sub in g.kids:
-        # the last group, of one button, is folded: a group folds as a person leaves it
-        shut = sub.name == "The test card"
-        body.append(f'<div class="k-fold">{ic("chevron-right" if shut else "chevron-down")}{esc(sub.name)} <small>{len(sub.sets)}</small></div>')
-        if shut:
-            continue
-        for s in sub.sets:
-            k += 1
-            mark = n0 + 2 if s.name == "Paper white" else None
-            body.append(setting(s, items, n=mark))
-    top = (f'<div class="s-head"><div class="k-crumbs"><span>The program</span>{ic("chevron-right")}<span>Light</span></div>'
-           f'<div class="s-title"><p class="k-head">{ic("sun")}Light</p><span class="k-badge">{len(sets)} settings</span>'
-           f'<span class="k-badge is-hot">{ch} changed</span><span class="s-grow"></span>'
-           f'<span class="k-btn is-quiet k-small" data-item="own.reset">Put the section back</span></div></div>')
-    return top + note + "".join(body), len(sets), ch
-
-
-def page_rates(g, items, rates, n0):
-    """The page of the frame rates: their scale with what each costs, what the one in force costs the universe under the window,
-    and the button that measures them again."""
-    ch = sum(1 for s in g.sets if s.changed)
-    top = (f'<div class="s-head"><div class="k-crumbs"><span>The program</span>{ic("chevron-right")}<span>View</span>{ic("chevron-right")}<span>Frame rate</span></div>'
-           f'<div class="s-title"><p class="k-head">{ic("activity")}Frame rate</p>'
-           f'<span class="k-badge is-hot">{ch} changed</span><span class="s-grow"></span>'
-           f'<span class="k-btn is-quiet k-small" data-item="own.reset">Put the section back</span></div></div>')
-    said = f'<div class="k-note is-said" data-item="view.cap-cost">{ic("activity")}<span>{esc(rates["words"])}</span><span class="cl">{n0 + 1}</span></div>'
-    again = (f'<div class="s-again"><span class="k-btn" data-item="view.cap-cost">{esc(rates["button"])}</span>'
-             f'<span class="k-body">{esc(rates["button_about"])}</span><span class="cl">{n0 + 2}</span></div>')
-    return top + setting(g.sets[0], items, n=n0) + said + again
-
-
-def page_found(g, path, items, q, owner_title, n0):
-    sets = g.sets
-    found = sum(1 for s in sets if q in s.name.lower())
-    crumbs = f'{ic("chevron-right")}'.join(f"<span>{esc(p)}</span>" for p in path)
-    top = (f'<div class="s-head"><div class="k-crumbs">{crumbs}</div>'
-           f'<div class="s-title"><p class="k-head">{ic("chart-network")}Colours</p><span class="k-badge">{len(sets)} settings</span>'
-           f'<span class="k-badge is-cool">{found} found</span><span class="s-grow"></span></div>'
-           f'<p class="k-body s-sub">of the visual <b>Network</b>: {esc(owner_title[0].lower() + owner_title[1:])}</p></div>')
-    rows = [setting(s, items, q, searching=True, n=(n0 if q in s.name.lower() else None)) for s in sets]
-    return top + "".join(rows)
+def page(scene, pal, calls=None):
+    """The page of the group chosen, as the program has it: where it lies, its name with how much of it is changed or found, and its settings under
+    the heads of their groups. `calls`: the numbers of the drawing's key, by a setting's name, or by `note`, `said` and `press`."""
+    p, calls = scene["page"], calls or {}
+    n, changed, found = p["counts"]
+    crumbs = ic("chevron-right").join(f"<span>{esc(t)}</span>" for t in p["path"])
+    badges = [(n > 1, "", f"{n} settings"), (changed > 0, " is-hot", f"{changed} changed"), (scene["found"] and found, " is-cool", f"{found} found")]
+    back = f'<span class="k-btn is-quiet k-small" data-item="own.reset">Put the {"group" if len(p["path"]) > 3 else "section"} back</span>' if changed else ""
+    of = f'<p class="k-body s-sub">of the visual <b>{esc(p["of"][0])}</b>: {esc(p["of"][1])}</p>' if p["of"] else ""
+    out = [f'<div class="s-head"><div class="k-crumbs">{crumbs}</div><div class="s-title"><p class="k-head">{ic(p["icon"])}{esc(p["path"][-1])}</p>'
+           + "".join(f'<span class="k-badge{c}">{t}</span>' for on, c, t in badges if on) + f'<span class="s-grow"></span>{back}</div>{of}</div>']
+    items = ITEMS.get(p["path"][-1], {})
+    cl = lambda k: f'<span class="cl">{calls[k]}</span>' if k in calls else ""  # noqa: E731
+    for g in p["groups"]:
+        if g["name"]:
+            out.append(f'<div class="k-fold">{ic("chevron-down" if g["open"] else "chevron-right")}{esc(g["name"])} <small>{g["count"]}</small></div>')
+        for s in g["rows"]:
+            item = items.get(s["name"], items.get(None, VISUALS if p["of"] else ""))
+            if s["is"] is None and s["press"]:                          # a button beside its name
+                out.append(setting(s, item, pal, calls.get(s["name"])))
+            elif s["is"] is None and s["control"] == "press":           # a button by its own name
+                out.append(f'<div class="s-again"><span class="k-btn" data-item="view.cap-cost">{esc(s["name"])}</span><span class="k-body">{esc(s["about"])}</span>{cl("press")}</div>')
+            elif s["is"] is None:                                       # a line of words
+                words = f'<b>{esc(s["name"])}:</b> {esc(s["about"])}' if s["about"] else esc(s["name"])
+                bound = ' data-item="view.cap-cost"' if s["said"] else ""
+                out.append(f'<div class="k-note{" is-said" if s["said"] else ""}"{bound}>{ic(s["icon"] or p["icon"])}<span>{words}</span>{cl("said" if s["said"] else "note")}</div>')
+            else:
+                out.append(setting(s, item, pal, calls.get(s["name"]) or (calls.get("this") if s["found"] == "this" else None)))
+    return "".join(out)
 
 
 def foot(made, n=None):
     """The window's foot: every change is in force at once, so OK only closes it; Cancel puts back what was changed since
     it opened, then closes it."""
     cl = f'<span class="cl">{n}</span>' if n else ""
-    return (f'<div class="s-foot">{cl}<span class="k-body">Every change is in force at once: {made} made since the window opened.</span>'
+    return (f'<div class="s-foot">{cl}<span class="k-body">Every change is in force at once: {made or "none"} made since the window opened.</span>'
             f'<span class="s-grow"></span><span class="k-btn is-main" data-act="own.ok">OK</span><span class="k-btn" data-act="own.cancel">Cancel</span></div>')
 
 
@@ -414,7 +216,7 @@ def window(left, right, scroll=None, n_tree=None, bottom=""):
     sc = f'<i class="k-scroll" style="top:{scroll[0]}px;height:{scroll[1]}px"></i>' if scroll else ""
     return (f'<div class="s-win k-plate k-float k-s2 k-cut-tl k-cut-br k-pane is-over" data-item="own.window" style="left:{x}px;top:{y}px;width:{w}px;height:{h}px">'
             f'{head()}<div class="s-body"><div class="s-left">{left[0]}{th}<div class="k-tree s-tree" data-item="own.tree">{left[1]}</div></div>'
-            f'<div class="s-right"><div class="s-page">{right}</div>{sc}</div></div>{bottom}</div>')
+            f'<div class="s-right"><div class="s-page" data-wires>{right}</div>{sc}</div></div>{bottom}</div>')
 
 
 def universe(d, snap, cells):
@@ -451,7 +253,8 @@ figure.mock.whole:target .setfig{width:min(100vw,135.8vh)}
 .setfig .s-body{flex:1;min-height:0;display:grid;grid-template-columns:''' + str(LEFT) + '''px minmax(0,1fr);margin-top:12px}
 .setfig .s-left{position:relative;display:flex;flex-direction:column;gap:10px;padding:0 0 12px 12px;min-height:0;border-right:1px solid color-mix(in srgb,var(--k-chrome2) 25%,transparent)}
 .setfig .s-find{position:relative;display:grid;gap:8px;padding:0 12px 0 10px}
-.setfig .s-only{display:flex;justify-content:flex-start}
+.setfig .s-only{display:flex;align-items:center} .setfig .s-only>.s-grow{flex:1} .setfig .s-only>.s-low{height:20px;padding:0 8px;font:600 var(--k-t-cap)/1 var(--c-font)}
+.setfig .s-ctl{display:inline-flex} .setfig .k-set>div:nth-of-type(2)>.s-unit{align-self:flex-end;padding-bottom:1px;color:var(--c-ink3)}
 .setfig .s-only .k-seg>span{height:20px;padding:0 9px;font-size:var(--k-t-cap);gap:6px}
 .setfig .s-tree{position:relative;overflow:hidden;padding-right:4px}
 .setfig .s-tree>div>.k-badge{height:15px}
@@ -472,7 +275,6 @@ figure.mock.whole:target .setfig{width:min(100vw,135.8vh)}
 .setfig .s-rng>.s-ends{display:flex;justify-content:space-between}
 .setfig .s-rng>.s-ends>small{font:500 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
 .setfig .k-set>div:nth-of-type(2)>.k-number{margin-left:4px}
-.setfig .k-chips{gap:4px 4px}
 .setfig .k-set.is-wide>div:nth-of-type(2){padding:8px 0 0 24px}
 .setfig .k-note.is-said{margin-top:12px;--bar:var(--c-hot);color:var(--c-ink)}
 .setfig .s-again{position:relative;display:flex;align-items:center;gap:14px;padding:8px 0 0 14px} .setfig .s-again>.k-body{color:var(--c-ink3)}
@@ -493,81 +295,68 @@ def figure(fid, inner, caption, keys):
 
 
 def main():
-    items, keys = registry()
+    items = registry()
     d, snap, cells = figparts()
     pal = ["#%02x%02x%02x" % tuple(c) for c in d["palette"]]
-    disp = display()
-    assert disp["hdr"], "the probe's display is in HDR"
-    budget = sparks_a_frame()
-    rates = frame_rates()
-    # (what the frames' rate is, is the third drawing's: in the others it is as shipped)
-    at_rest = {**rates, "scale": {**rates["scale"], "fps": rates["scale"]["own"]}}
-    roots = tree(disp, pal, budget, items, at_rest)
+    scenes = json.load(open(SCENES, encoding="utf-8"))
+    for of in ITEMS.values():
+        assert all(i in items for i in of.values()), "every item there is"
     under = universe(d, snap, cells)
-    changed_all = sum(1 for g in roots for s in g.all_sets() if s.changed)
 
     # 1. at rest, on The program > Light
-    light = roots[0].find(["Light"])
-    rows = tree_rows(roots, ["The program", "Light"], ["The program", "Light"])
-    page, n_light, n_changed = page_light(light, items, disp, 2)
-    left = (search("", n=1, changed=changed_all), "".join(rows))
-    one = figure("mock-settings", under + window(left, page, n_tree=2, bottom=foot(changed_all, n=5)),
+    rest = scenes["rest"]
+    rows = tree_rows(rest["tree"])
+    n_light, n_changed, _ = rest["page"]["counts"]
+    groups = [g for g in rest["page"]["groups"] if g["name"]]
+    left = (search("", n=1, changed=rest["changed"]), "".join(rows))
+    top, view, whole = LIGHT_PAGE
+    one = figure("mock-settings", under + window(left, page(rest, pal, {"note": 3, "Paper white": 4}), (top, round(view * view / whole)), n_tree=2, bottom=foot(rest["made"], n=5)),
                  f"<b>The settings window, at rest.</b> <span data-badge=\"own.window\"></span> Over the universe, which plays on beneath it: "
-                 f"the program's group <i>Light</i> chosen, {n_light} settings in four groups, {n_changed} of them changed. "
-                 f"The light's ranges, shipped values and words are the light's own table's; the display is the evaluation machine's, as wgpu read it; "
-                 f"the sparks a frame are the number the look's cost was measured with.",
+                 f"the program's group <i>Light</i> chosen, {n_light} settings in {len(groups)} groups, {n_changed} of them changed. "
+                 f"The tree, the settings, their words, values and controls are the program's own, as it has them in this state on the evaluation machine's display.",
                  ["The field that finds settings by name, and the way to show only the changed ones (<span data-badge=\"own.find\"></span>, <span data-badge=\"own.changed\"></span>)",
                   "The tree of every group, as deep as the settings go: a closed group says how many it holds, one with a changed setting in it has the warm mark (<span data-badge=\"own.tree\"></span>)",
                   "What the window is on: the display's own range, read from Windows",
                   "A changed setting: the warm bar at its left, the mark of the shipped value over its track, the shipped value beside it and the way back (<span data-badge=\"own.reset\"></span>)",
                   "OK closes the window and keeps every change, each in force since it was made (<span data-badge=\"own.ok\"></span>); Cancel puts back what was changed since the window opened, then closes it (<span data-badge=\"own.cancel\"></span>)"])
 
-    # 2. while a search runs: "glow"
-    q = "glow"
-    all_hits = [(g, s) for g in roots for s in hits(g, q)]
-    path = ["Visuals", "The rule as a circuit", "Network", "Colours"]
-    order = [s.name for _, s in all_hits]
-    at = order.index("The wires that glow") + 1
-    rows2 = tree_rows(roots, path, path, q)
-    owner = items["visrule.word"]["title"]
-    page2 = page_found(roots[2].find(path[1:]), path, items, q, owner, 3)
-    left2 = (search(q, found=len(all_hits), at=at, n=1, changed=changed_all), "".join(rows2))
-    groups_hit = sum(1 for _ in re.finditer(r"k-badge is-cool", "".join(rows2)))
-    two = figure("mock-settings-find", under + window(left2, page2, n_tree=2, bottom=foot(changed_all)),
-                 f"<b>The settings window, while it finds.</b> <span data-badge=\"own.find\"></span> “{q}” typed: {len(all_hits)} settings hold it, "
-                 f"the tree keeps the {groups_hit} groups on their ways down, and the {('first', 'second', 'third', 'fourth', 'fifth', 'sixth')[at - 1]} match is shown on its page, four groups down. "
-                 f"The page's settings are the program's own (<span data-badge=\"vis.settings\"></span>).",
+    # 2. while a search runs
+    find = scenes["find"]
+    q, (at, n_hits) = find["find"], find["found"]
+    rows2 = tree_rows(find["tree"])
+    left2 = (search(q, found=n_hits, at=at, n=1, changed=find["changed"]), "".join(rows2))
+    ordinal = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")[at - 1]
+    deep = ("no", "one", "two", "three", "four", "five")[len(find["page"]["path"])]
+    two = figure("mock-settings-find", under + window(left2, page(find, pal, {"this": 3}), n_tree=2, bottom=foot(find["made"])),
+                 f"<b>The settings window, while it finds.</b> <span data-badge=\"own.find\"></span> “{q}” typed: {n_hits} settings hold it, "
+                 f"the tree keeps the {len(find['tree'])} groups on their ways down, and the {ordinal} match is shown on its page, {deep} groups down. "
+                 f"The page's settings are a visual's (<span data-badge=\"vis.settings\"></span>).",
                  ["The words typed; which match is shown, of how many, and the steps to the one before and after",
                   "Only the groups that hold a match are left, all open, each with its count of matches; the words lit in teal wherever they stand",
                   "The match on its page: a teal ground and bar; the page's other settings stay, dimmed, so the match is seen among its neighbours"])
 
     # 3. the frame rate, 240 a second chosen
-    roots3 = tree(disp, pal, budget, items, rates)
-    changed3 = sum(1 for g in roots3 for s in g.all_sets() if s.changed)
-    path3 = ["The program", "View", "Frame rate"]
-    left3 = (search("", changed=changed3), "".join(tree_rows(roots3, path3, path3)))
-    scale = rates["scale"]
-    three = figure("mock-settings-frames", under + window(left3, page_rates(roots3[0].find(path3[1:]), items, rates, 1), bottom=foot(changed3)),
-                   f"<b>The settings window, at the frame rate.</b> <span data-badge=\"view.cap\"></span> {scale['name']} frames a second chosen on a display of {scale['own']} Hz. "
-                   f"Every word and figure on the page is the program's own, as it had them after it measured the rates on the universe under the window "
+    frames = scenes["frames"]
+    scale = next(s["is"] for g in frames["page"]["groups"] for s in g["rows"] if s["control"] == "rate")
+    name = next(s["name"] for g in frames["page"]["groups"] for s in g["rows"] if s["control"] == "rate")
+    left3 = (search("", changed=frames["changed"]), "".join(tree_rows(frames["tree"])))
+    three = figure("mock-settings-frames", under + window(left3, page(frames, pal, {name: 1, "said": 2, "press": 3}), bottom=foot(frames["made"])),
+                   f"<b>The settings window, at the frame rate.</b> <span data-badge=\"view.cap\"></span> {scale['name']} frames a second chosen on a display of {scale['own']} Hz, "
+                   f"with what each rate cost the universe under the window when the program measured it "
                    f"(<code>research/logs/2026-12-25/frame-rate/page.txt</code>).",
                    ["The frames a second on a slider: twice as many is as far everywhere, from 30 to no cap. The common rates and the display's own hold the post as it comes by (the marks under the ticks), and between them it takes any number. "
                     "Each tick is as high as the speed a run at full speed has left with so many frames; under each common rate stands how much slower that is, and over the post the same of the one chosen",
                     "What the rate in force costs the universe that is open, in a sentence: measured by itself while the page is open over a run at full speed (<span data-badge=\"view.cap-cost\"></span>)",
                     "All of them measured again, or for the first time: a universe that stands is played for it and put back"])
 
-    block = BEGIN + "\n" + STYLE + "\n" + one + "\n" + two + "\n" + three + "\n" + END
+    block = BEGIN + "\n" + STYLE + "\n" + one + "\n" + two + "\n" + three + "\n" + wires.script() + "\n" + END
     s = open(SPEC, encoding="utf-8", newline="").read()
     crlf = "\r\n" in s
     if crlf:
         s = s.replace("\r\n", "\n")
-    if BEGIN in s:
-        s = s[:s.index(BEGIN)] + block + s[s.index(END) + len(END):]
-    else:
-        at_ = s.index('<h3>What is kept, and where</h3>', s.index('<section id="s-own"'))
-        s = s[:at_] + block + "\n\n" + s[at_:]
+    s = s[:s.index(BEGIN)] + block + s[s.index(END) + len(END):]
     open(SPEC, "w", encoding="utf-8", newline="").write(s.replace("\n", "\r\n") if crlf else s)
-    print(f"spec.html: the settings window, {len(block):,} bytes; {len(all_hits)} matches for '{q}', {n_light} light settings, {changed_all} changed")
+    print(f"spec.html: the settings window, {len(block):,} bytes; {n_hits} matches for '{q}', {n_light} light settings, {rest['changed']} changed")
 
 
 if __name__ == "__main__":

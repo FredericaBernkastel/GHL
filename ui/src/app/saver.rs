@@ -88,16 +88,112 @@ impl Saver {
 
 /// An entry's name, as the screensaver shows it for five seconds.
 pub fn entry_name(e: &Entry) -> String {
-  if e.pattern.trim().is_empty() {
-    patterns::file_name(&patterns::counter())
-  } else if e.pattern.trim().to_lowercase().starts_with("soup") {
-    e.pattern.trim().to_string()
-  } else {
-    patterns::file_name(std::path::Path::new(e.pattern.trim()))
+  match Plays::of(&e.pattern) {
+    Plays::Counter => patterns::file_name(&patterns::counter()),
+    Plays::Soup(_) => e.pattern.trim().to_string(),
+    Plays::File(p) => patterns::file_name(std::path::Path::new(p)),
   }
 }
 
+/// The speed of so many generations a second, down to the ladder's slowest rung, as the brackets go (`run.slow`).
+fn per_second(g: f64) -> Asked {
+  let slowest = super::SLOWEST as f64;
+  Asked::PerSecond(g.max(slowest.exp2()).log2().round().clamp(slowest, 30.0) as i32)
+}
+
+/// The speed an entry's text asks for: none where it is empty; and why it is no speed, where it is none.
+fn speed_typed(text: &str, tick: Option<u64>) -> Result<Option<Asked>, String> {
+  let t = text.trim().to_lowercase();
+  if t.is_empty() {
+    return Ok(None);
+  }
+  if t == "max" {
+    return Ok(Some(Asked::Max));
+  }
+  if let Some(k) = t.strip_suffix("a frame") {
+    return values::power_of_two(k.trim()).map(|k| Some(Asked::Stride(k)));
+  }
+  if let Some(g) = values::fraction(&t) {
+    return Ok(Some(per_second(g)));
+  }
+  values::count(&t, tick).map(|n| Some(per_second(n as f64)))
+}
+
+/// Why an entry's speed is none, where it is none. (Which pattern its ticks are of is known once that is open.)
+pub(super) fn speed_wrong(text: &str) -> Option<String> {
+  speed_typed(text, Some(1)).err()
+}
+
+/// What an entry's pattern is, by its words.
+enum Plays<'a> {
+  /// none named: the counter
+  Counter,
+  /// a soup of these words
+  Soup(&'a str),
+  File(&'a str),
+}
+
+impl Plays<'_> {
+  fn of(text: &str) -> Plays<'_> {
+    let p = text.trim();
+    match p.split_at_checked(4) {
+      _ if p.is_empty() => Plays::Counter,
+      // (and not a file in a folder of soups)
+      Some((s, of)) if s.eq_ignore_ascii_case("soup") && !of.starts_with(|c: char| c.is_alphabetic() || matches!(c, '/' | '\\' | '.' | '-' | '_')) => Plays::Soup(of.trim()),
+      _ => Plays::File(p),
+    }
+  }
+}
+
+/// Which of the files the playlist names there are, each looked for once while the page of the playlist is shown, on a thread of its own: a folder may
+/// be on another machine, and that one away.
+#[derive(Default)]
+pub(super) struct Files {
+  there: HashMap<String, bool>,
+  looking: Option<Job<Vec<(String, bool)>>>,
+}
+
 impl App {
+  /// Why an entry's pattern cannot be played: a soup that is none, a file that was looked for and is not there.
+  pub(super) fn pattern_wrong(&self, text: &str) -> Option<String> {
+    match Plays::of(text) {
+      Plays::Counter => None,
+      Plays::Soup(of) => values::soup(of).err(),
+      Plays::File(p) => (self.playlist_files.there.get(p) == Some(&false)).then(|| "no such file in the library's folders".to_string()),
+    }
+  }
+
+  /// The files the playlist names that were not looked for yet, that being typed among them.
+  fn playlist_unread(&self) -> Vec<String> {
+    let Some(w) = self.settings_window.as_ref().filter(|w| w.at.section() == Some(pages::Section::Screen)) else { return Vec::new() };
+    let typed = w.typing.as_ref().filter(|_| pages::names_a_pattern(w.focused)).map(|t| t.text().to_string());
+    let entries = self.settings.screen.entries().into_iter().map(|e| e.pattern).chain(typed);
+    entries.filter_map(|t| if let Plays::File(p) = Plays::of(&t) { Some(p.to_string()) } else { None }).filter(|p| !self.playlist_files.there.contains_key(p)).collect()
+  }
+
+  /// Each tick: they are looked for, and those looked for are known.
+  pub(super) fn poll_playlist(&mut self) {
+    if let Some(found) = self.playlist_files.looking.as_mut().and_then(Job::poll) {
+      self.playlist_files.looking = None;
+      self.playlist_files.there.extend(found);
+      self.chrome_dirty = true;
+    }
+    if self.settings_window.is_none() {
+      // (looked for anew when the window is opened again)
+      self.playlist_files.there.clear();
+    } else if self.playlist_files.looking.is_none() {
+      let new = self.playlist_unread();
+      if !new.is_empty() {
+        self.playlist_files.looking = Some(Job::spawn(&self.visuals.wake, "the playlist's files", move |_| new.into_iter().map(|p| (patterns::in_library(&p), p)).map(|(is, p)| (p, is)).collect()));
+      }
+    }
+  }
+
+  /// Whether every file the playlist's page names was looked for (for the tests, which wait for it).
+  pub fn playlist_ready(&self) -> bool {
+    self.playlist_files.looking.is_none() && self.playlist_unread().is_empty()
+  }
+
   /// The clean view on or off: nothing but the universe, and no pointer.
   pub fn set_clean(&mut self, on: bool) {
     if self.clean == on {
@@ -124,12 +220,9 @@ impl App {
         order.swap(i, j);
       }
     }
-    // what was open over the window is put away, the settings with what was changed in them
-    if self.settings_window.is_some() {
-      self.setting(SettingCmd::Close(true));
-    }
+    // what was asked or said over the window goes; the panels, the settings among them, are away for as long as it plays, and then as they were
     (self.palette, self.hints, self.group, self.message) = (None, None, None, None);
-    self.linking = false;
+    (self.linking, self.help) = (false, false);
     let before = Before {
       path: self.doc.path.clone(),
       soup: self.doc.soup.map(|(s, seed)| (s, seed, self.doc.rule.name().to_string())),
@@ -237,18 +330,15 @@ impl App {
     s.last_new = self.now;
     s.last_sample = 0.0;
     let e = s.entry().clone();
-    let p = e.pattern.trim();
-    if p.is_empty() {
-      self.open_path(patterns::counter());
-    } else if p.to_lowercase().starts_with("soup") {
-      match values::soup(p[4..].trim()) {
+    match Plays::of(&e.pattern) {
+      Plays::Counter => self.open_path(patterns::counter()),
+      Plays::Soup(of) => match values::soup(of) {
         Ok((size, rule, seed)) => {
           self.make_soup(size, rule.as_deref(), seed);
         }
         Err(_) => self.open_path(patterns::counter()),
-      }
-    } else {
-      self.open_path(patterns::library_path(p));
+      },
+      Plays::File(p) => self.open_path(patterns::library_path(p)),
     }
     self.chrome_dirty = true;
   }
@@ -256,40 +346,21 @@ impl App {
   /// Whether what is open is the entry's pattern: a file that could not be read leaves the
   /// universe before it on screen.
   fn entry_opened(&self, e: &Entry) -> bool {
-    let p = e.pattern.trim();
-    if p.is_empty() {
-      self.doc.soup.is_none() && self.doc.path.as_deref() == Some(patterns::counter().as_path())
-    } else if p.to_lowercase().starts_with("soup") {
-      self.doc.soup.is_some()
-    } else {
-      self.doc.soup.is_none() && self.doc.path.as_deref() == Some(patterns::library_path(p).as_path())
+    let opened = |p: PathBuf| self.doc.soup.is_none() && self.doc.path.as_deref() == Some(p.as_path());
+    match Plays::of(&e.pattern) {
+      Plays::Counter => opened(patterns::counter()),
+      Plays::Soup(_) => self.doc.soup.is_some(),
+      Plays::File(p) => opened(patterns::library_path(p)),
     }
   }
 
   /// The entry's speed: as it says, else the pattern's tick sixteen times a second, else 64
   /// generations a second.
   fn entry_speed(&self, e: &Entry) -> Asked {
-    let t = e.speed.trim().to_lowercase();
-    if t == "max" {
-      return Asked::Max;
-    }
-    if let Some(k) = t.strip_suffix("a frame").map(str::trim) {
-      if let Ok(k) = values::power_of_two(k) {
-        return Asked::Stride(k);
-      }
-    }
-    // down to the ladder's slowest rung, as the brackets go (`run.slow`)
-    let slowest = super::SLOWEST as f64;
-    let per_second = |g: f64| Asked::PerSecond(g.max(slowest.exp2()).log2().round().clamp(slowest, 30.0) as i32);
-    if let Some(g) = values::fraction(&t) {
-      return per_second(g);
-    }
-    match values::count(&t, self.doc.tick) {
-      Ok(n) if !t.is_empty() => per_second(n as f64),
-      _ => match self.doc.tick {
-        Some(tick) => per_second(tick as f64 * 16.0),
-        None => START,
-      },
+    match (speed_typed(&e.speed, self.doc.tick), self.doc.tick) {
+      (Ok(Some(asked)), _) => asked,
+      (_, Some(tick)) => per_second(tick as f64 * 16.0),
+      _ => START,
     }
   }
 
@@ -403,5 +474,32 @@ impl App {
       return None;
     }
     Some((entry_name(s.entry()), ((NAME_SHOWN - t) as f32).clamp(0.0, 1.0)))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::Plays;
+
+  #[test]
+  fn an_entrys_words_are_the_counter_a_soup_or_a_file() {
+    let of = |t: &str| match Plays::of(t) {
+      Plays::Counter => "the counter".to_string(),
+      Plays::Soup(s) => format!("a soup of {s:?}"),
+      Plays::File(f) => format!("the file {f}"),
+    };
+    for (text, plays) in [
+      ("", "the counter"),
+      ("  ", "the counter"),
+      ("soup", "a soup of \"\""),
+      (" Soup 512 B3/S23 7 ", "a soup of \"512 B3/S23 7\""),
+      ("soup 5x", "a soup of \"5x\""),
+      ("soups/glider.rle", "the file soups/glider.rle"),
+      ("soup.rle", "the file soup.rle"),
+      ("ミク.rle", "the file ミク.rle"),
+      ("a", "the file a"),
+    ] {
+      assert_eq!(of(text), plays, "{text:?}");
+    }
   }
 }

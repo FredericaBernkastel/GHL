@@ -9,6 +9,8 @@
 
 mod common;
 
+mod controls;
+
 mod dial;
 mod drawn;
 mod e2e;
@@ -30,7 +32,9 @@ mod reticle;
 mod rules;
 mod scale;
 mod screen;
+mod settings;
 mod spec;
+mod start;
 mod terms;
 mod transport;
 mod viewport;

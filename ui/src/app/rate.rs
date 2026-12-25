@@ -846,12 +846,6 @@ pub struct RateScale {
 }
 
 impl RateScale {
-  /// Where the post is for a pointer `at` of the scale: at the stop nearest to it, where one is within `near`, else there.
-  pub fn held(&self, at: f32, near: f32) -> f32 {
-    let at = at.clamp(0.0, self.scale.at(self.most));
-    let stops = self.stops.iter().filter(|s| !s.off).map(|s| self.scale.at(s.fps));
-    stops.min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs())).filter(|s| (s - at).abs() <= near).unwrap_or(at)
-  }
   /// The next stop from the one chosen, to more frames (`up`) or to fewer.
   pub fn next(&self, up: bool) -> Option<f32> {
     let mut on = self.stops.iter().filter(|s| !s.off && if up { s.fps > self.fps } else { s.fps < self.fps });
@@ -962,12 +956,12 @@ impl App {
     let own = own_fps(self.frame_interval);
     let mut v = vec![
       Setting::new(FRAMES, FRAMES_ABOUT, Field::Rate(self.rate_scale())).changed_from((self.settings.frames != FrameCap::Display).then(|| format!("the display's own, {own}"))),
-      Setting::new(self.costs_words(), "", Field::Note),
+      Setting::new(self.costs_words(), "", Field::Note).icon("activity").said(),
       self.measure_button(),
     ];
-    v.extend(self.speed_asked_words().map(|w| Setting::new(w, "", Field::Note)));
+    v.extend(self.speed_asked_words().map(|w| Setting::new(w, "", Field::Note).icon("gauge")));
     if !self.display.past {
-      v.push(Setting::new(format!("This display's driver shows no more frames than there are refreshes: {} a second", values::group(own)), "", Field::Note));
+      v.push(Setting::new(format!("This display's driver shows no more frames than there are refreshes: {} a second", values::group(own)), "", Field::Note).icon("monitor-check"));
     }
     v
   }
@@ -1133,7 +1127,7 @@ impl App {
       .map(|r| {
         let name = if r.fps >= Fps::MOST.get() { "No cap".to_string() } else { format!("{} a second", values::group(r.fps)) };
         let whose = if r.cap == FrameCap::Display { ", the display's" } else { "" };
-        let cost = costs.and_then(|c| c.left(r.fps)).map(|l| format!("  ·  {}", left_words(Some(l)))).unwrap_or_default();
+        let cost = costs.and_then(|c| c.left(r.fps)).map(|l| left_words(Some(l)));
         let enabled = match (self.rate_out_of_reach(r), *r == force) {
           (true, _) => Err("its driver shows no more than the display has".to_string()),
           (_, true) => Err("so it is now".to_string()),
@@ -1144,7 +1138,7 @@ impl App {
           FrameCap::At(Fps::MOST) => "no cap".to_string(),
           FrameCap::At(n) => n.get().to_string(),
         };
-        PaletteRow { label: format!("{name}{whose}{cost}"), key: None, icon: "activity".into(), svg: None, action: None, value: Some(value), enabled }
+        PaletteRow::new(format!("{name}{whose}")).icon("activity").note(cost).gives(value).if_so(enabled)
       })
       .collect()
   }
@@ -1174,7 +1168,7 @@ impl App {
     };
     let drawn = here.and_then(|c| c.at(force.fps)?.fewer()).map(|n| format!(" ({n} are drawn)")).unwrap_or_default();
     let most = if force.fps >= Fps::MOST.get() { "As many frames as there can be".to_string() } else { format!("At most {} frames a second", values::group(force.fps)) };
-    self.message = Some(Message::Note(format!("{most}{drawn} while a universe plays; {cost}.")));
+    self.message = Some(Message::Note(About::Frames, format!("{most}{drawn} while a universe plays; {cost}.")));
     Ok(())
   }
 
@@ -1468,7 +1462,7 @@ impl App {
     // (while the graphics card's kernels are being compiled the run is not at what it comes to)
     let full = self.at_full_speed() && self.session.status().gpu != ghl::live::GpuState::Compiling;
     self.full_since = if full { self.full_since.or(Some(now)) } else { None };
-    let shown = self.settings_window.as_ref().is_some_and(|w| w.section == pages::Section::Frames) && !self.minimized;
+    let shown = self.settings_section() == Some(pages::Section::Frames) && !self.minimized;
     if !shown {
       self.rates_shown = None;
       self.stop_measuring();
@@ -1765,7 +1759,8 @@ mod tests {
   #[test]
   fn the_post_is_held_by_the_common_rates_and_the_displays_own_and_free_between_them() {
     let near = 6.0 / 500.0;
-    let to = |s: &RateScale, n: u32, off: f32| s.scale.fps(s.held(s.scale.at(n) + off, near));
+    let held = |s: &RateScale, at: f32| controls::held(s.stops.iter().filter(|t| !t.off).map(|t| s.scale.at(t.fps)), s.scale.at(s.most), at, near);
+    let to = |s: &RateScale, n: u32, off: f32| s.scale.fps(held(s, s.scale.at(n) + off));
     for (display, own, common) in
       [(HZ500, 500, vec![30, 60, 75, 90, 120, 144, 165, 240, 360, 750, 1000, 2000]), (hz(170.0), 170, vec![120, 144, 240]), (hz(59.94), 60, vec![75, 90, 120])]
     {
@@ -1878,14 +1873,14 @@ mod tests {
   fn a_turn_lasts_until_it_has_two_frames_where_they_are_sent_in_many_parts() {
     // a display of 60 Hz, a frame in fifteen parts: one every quarter of a second, whatever is asked
     let mut t = Turns::new(rates(hz(60.0), FrameCap::Display).into_iter().filter(|r| r.fps <= 60).collect(), true, None, (false, false), 0.0, 0.0);
-    let (mut now, mut seq) = (0.0, 0);
-    let done = loop {
+    let mut now = 0.0;
+    let (done, seq) = loop {
       now += 0.004;
-      seq = (now / 0.25) as u64;
+      let seq = (now / 0.25) as u64;
       let at = seq as f64 * 0.25;
       let cut = Cut { at, generation: (at * 1e5) as u64, seq, seen: now, draws: (now * 60.0) as u64, parts: 15 };
       if t.look(now, now - at, cut).is_none() {
-        break now;
+        break (now, seq);
       }
     };
     let (costs, uneven) = t.costs(2);

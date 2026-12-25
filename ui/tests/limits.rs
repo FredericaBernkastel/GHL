@@ -132,7 +132,7 @@ fn at_the_end_of_the_count_the_readout_draws_infinity_and_no_question_mark() {
   assert_eq!(text, "∞");
   for c in text.chars() {
     assert!(CHARSET.contains(c), "{c:?} is in the slots' characters");
-    for id in [FaceId::Big, FaceId::Num, FaceId::Read] {
+    for id in [FaceId::Display, FaceId::Big, FaceId::Read] {
       let g = w.faces.get(id as usize).and_then(|face| face.glyph(c)).unwrap_or_else(|| panic!("{id:?} has no glyph for {c:?}: drawn as ?"));
       assert!(g.uv_max[0] > g.uv_min[0] && g.uv_max[1] > g.uv_min[1], "{id:?}: the glyph of {c:?} has ink");
     }

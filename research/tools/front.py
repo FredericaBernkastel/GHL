@@ -68,7 +68,11 @@ def _bring(h):
 
 def run(cmd, timeout=None, settle=3.0, **k):
     """`subprocess.run` with the command's window in front from when it opens; the result has `front` and `behind` as well (what
-    happens in the first `settle` seconds, while the window and the one before it settle which is in front, is not counted)."""
+    happens in the first `settle` seconds, while the window and the one before it settle which is in front, is not counted). Its words go
+    where this program's do, unless a stream is named."""
+    if not {"stdin", "stdout", "stderr"} & k.keys():
+        # (handed over by name: a windowed program, as ghl-ui is since 2026-12-25, gets its parent's streams from Windows only so)
+        k.update(stdout=sys.stdout, stderr=sys.stderr)
     if sys.platform != "win32":
         done = subprocess.run(cmd, timeout=timeout, **k)
         done.front, done.behind = None, 0.0

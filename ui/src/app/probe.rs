@@ -15,8 +15,6 @@ const STRIP_MOST: f32 = 60.0;
 /// How often the probe's reads are asked of the session at the most, in seconds: the tile and the
 /// node under the cursor, the engines' memory.
 pub const PROBE_EVERY: f64 = 0.25;
-/// The least height, in points, of a panel of the probe's that has the picture of the tile under its rows.
-pub const TILE_FROM: f32 = 280.0;
 const _: () = assert!(PROBE_EVERY < super::rest::ATTENTION);
 
 /// The probe's and the instruments' settings.
@@ -56,6 +54,17 @@ pub const KINDS: [ghl::TraceKind; 9] = [
   ghl::TraceKind::LateFrame,
   ghl::TraceKind::Warning,
 ];
+
+/// When a record was made, in nine signs at the most, which is what its column has room for: a run of hours has fewer decimals.
+fn since(s: f64) -> String {
+  let decimals = match s {
+    s if s < 999.9995 => 3,
+    s if s < 9_999.995 => 2,
+    s if s < 99_999.95 => 1,
+    _ => 0,
+  };
+  format!("{s:.decimals$} s")
+}
 
 pub fn kind_name(k: ghl::TraceKind) -> &'static str {
   match k {
@@ -185,6 +194,20 @@ impl FrameLog {
     }
     self.frames.push_back(p);
   }
+  /// How many frames were late since the log began, and what they waited for.
+  pub fn late_words(&self) -> String {
+    if self.late_total == 0 {
+      return "none late".into();
+    }
+    let causes: Vec<String> = self.causes.iter().map(|(c, n)| format!("{} {}", values::group(*n), c.words())).collect();
+    format!("{} late{}", values::group(self.late_total), if causes.is_empty() { String::new() } else { format!(": {}", causes.join(", ")) })
+  }
+  /// The room those words have, in letters: little while no frame was late; then some, and more by twenty, so that what stands about them seldom
+  /// moves.
+  pub fn late_room(&self) -> usize {
+    let long = self.late_words().chars().count();
+    if self.late_total == 0 { long } else { long.next_multiple_of(20).max(100) }
+  }
   /// The frames of the last `secs` before `now`, and their numbers; `late` beyond `late_ms`.
   pub fn stats(&self, now: f64, secs: f64, late_ms: f32) -> FrameStats {
     let mut v: Vec<f32> = self.frames.iter().rev().take_while(|p| now - p.at <= secs).map(|p| p.late_ms).collect();
@@ -239,14 +262,7 @@ pub struct TileReading {
   /// whether the tiles hold the state
   pub held: bool,
   pub generation: u64,
-  /// its cells, row by row (64 × 64), and its strips as masks, a bit a strip of four rows: those
-  /// stepped in the last generation and those that came out changed
-  pub cells: Vec<u8>,
-  pub strips: Option<(u16, u16)>,
 }
-
-/// The rates sampled for the engines' chart: four a second, a minute of them.
-pub const RATES_KEPT: usize = 240;
 
 /// The quadtree's node under the cursor.
 #[derive(Clone, Debug, PartialEq)]
@@ -313,10 +329,9 @@ pub struct Probe {
   /// the engines a run can be held on, as last read, and the read in flight (`probe.engine`)
   pub engines: Option<Engines>,
   pub engines_job: Option<crate::work::Job<Engines>>,
-  /// the generations and frames a second, sampled four times a second, the oldest first
-  /// ([`RATES_KEPT`] at most), and when last sampled
-  pub rates: VecDeque<(f64, f64)>,
-  pub rates_at: f64,
+  /// the last minute, a sample every quarter of a second, the oldest first, and when it was last sampled ([`super::readings`])
+  pub minute: VecDeque<super::readings::Sample>,
+  pub sampled_at: f64,
   /// the frame strip's numbers as the panels show them, and when they were worked out
   pub stats: Option<(f64, FrameStats)>,
 }
@@ -370,6 +385,7 @@ impl App {
     self.presents += 1;
     let late = self.late_ms();
     if p.late_ms > late {
+      let room = self.probe.log.late_room();
       if p.cause.is_none() {
         p.cause = Some(Self::frames_own_cause(&p, (self.frame_interval.as_secs_f64() * 1e3) as f32));
       }
@@ -380,6 +396,7 @@ impl App {
           None => self.probe.log.causes.push((c, 1)),
         }
       }
+      self.chrome_dirty |= self.probe.log.late_room() != room;
     }
     self.probe.log.push(p);
   }
@@ -439,10 +456,6 @@ impl App {
     if let Some(j) = &mut self.probe.job {
       match j.poll() {
         Some(Ok((tile, node, mem))) => {
-          // (the tile's picture is the chrome's, which was built before this was read)
-          if self.probe.tile != tile && self.on_view(PanelId::Probe).is_some_and(|b| b.rect.height() >= TILE_FROM) {
-            self.chrome_dirty = true;
-          }
           self.probe.tile = tile;
           (self.probe.node, self.probe.node_held_by) = match node {
             Ok(n) => (n, None),
@@ -459,7 +472,7 @@ impl App {
       }
       return;
     }
-    let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    let shown = |id: PanelId| self.settings.board.panel(id).shown.shows(id);
     // (a session whose thread stopped answers nothing: the readings stay as they last were)
     if !(shown(PanelId::Probe) || shown(PanelId::Engines)) || self.stopped.is_some() {
       return;
@@ -502,67 +515,6 @@ impl App {
         (tile, node, mem)
       })
     }));
-  }
-
-  /// The run's instruments as lines: each a reading's name and its value with its unit, from the
-  /// session's status at the frame's generation (`probe.hud`).
-  pub fn instruments(&self) -> Vec<(String, String)> {
-    self.instruments_of(&self.session.status(), self.session.frame().generation, &self.frame_stats())
-  }
-
-  /// The instruments as [`App::instruments`] has them, from a status, a generation and the frame
-  /// strip's numbers the caller has already: the renderer's slots at every frame drawn.
-  pub fn instruments_of(&self, st: &Status, generation: u64, fs: &FrameStats) -> Vec<(String, String)> {
-    let cells = self.bbox.and_then(|b| b.0).map_or(0.0, |b| b.w as f64 * b.h as f64);
-    let mut v = vec![
-      ("Generations a second".to_string(), values::rate(st.rate)),
-      ("Cell-updates a second".to_string(), values::rate(st.rate * cells)),
-      ("The last stride".to_string(), format!("{} generations in {:.2} ms", values::group(st.stride.0), st.stride.1.as_secs_f64() * 1e3)),
-      (
-        "Frames a second".to_string(),
-        if (st.frame_rate - fs.shown_rate).abs() < 1.5 { format!("{:.0}", fs.shown_rate) } else { format!("{:.0} published, {:.0} shown", st.frame_rate, fs.shown_rate) },
-      ),
-      (
-        "Engine and holder".to_string(),
-        match st.engine {
-          Some(e) if e != st.holder => format!("{} for the last stride, {} holds the state", e.name(), st.holder.name()),
-          _ => st.holder.name().to_string(),
-        },
-      ),
-      (
-        "Races".to_string(),
-        format!(
-          "{} held, {} won by another, {} from the GPU, {} not held for the pause{}",
-          st.races.held,
-          st.races.changed,
-          st.races.from_gpu,
-          st.races.not_held,
-          self.settings.probe.race_pause_ms.map_or(String::new(), |ms| format!(" of {ms:.0} ms"))
-        ),
-      ),
-      ("Strides cut short".to_string(), values::group(st.interrupts)),
-      (
-        "The GPU's engines".to_string(),
-        match &st.gpu {
-          ghl::live::GpuState::None => "not used".into(),
-          ghl::live::GpuState::Compiling => "their kernels being compiled".into(),
-          ghl::live::GpuState::Ready { seconds } => format!("ready; their kernels took {seconds:.2} s"),
-          ghl::live::GpuState::Failed(why) => format!("not used: {why}"),
-        },
-      ),
-    ];
-    if let Some(m) = &self.probe.memory {
-      v.push(("The recursion's memo".into(), format!("{} of {}, {} nodes, {} tiles", bytes(m.host), bytes(m.host_limit), values::group(m.nodes), values::group(m.tiles))));
-      v.push(("Plain cells".into(), bytes(m.cells)));
-      v.push(("The GPU's grids and tables".into(), format!("{} grids, {} tables, {} tile store, {} atlas", bytes(m.grids), bytes(m.tables), bytes(m.tile_store), bytes(m.atlas))));
-      v.push(("Reclaims".into(), values::group(m.reclaims)));
-    }
-    if let Some(k) = &self.probe.kernels {
-      let from = if k.loaded > 0 { format!("loaded from the cache ({})", bytes(k.loaded)) } else { "compiled".to_string() };
-      v.push(("The GPU's kernels".into(), format!("{from}; {} pipelines in {:.2} s; {}", k.pipelines, k.seconds, k.path)));
-    }
-    v.push(("At generation".into(), values::group(generation)));
-    v
   }
 
   /// The probe's readings as lines, each with its unit; the generation it is of first.
@@ -641,7 +593,7 @@ impl App {
       return format!("{}: {}{of}", r.vis.name(), r.mark.reading.text());
     }
     let g = self.session.frame().generation;
-    let lines = if self.under_cursor.is_some() { self.probe_lines() } else { self.instruments() };
+    let lines = if self.under_cursor.is_some() { self.probe_lines() } else { self.readings(super::readings::Whose::Engines).into_iter().map(|r| (r.name.to_string(), r.value)).collect() };
     let mut t: Vec<String> = lines.into_iter().map(|(k, v)| format!("{k}: {v}")).collect();
     t.push(format!("at generation {}", values::group(g)));
     t.join("\n")
@@ -682,7 +634,7 @@ impl App {
         // asked of the session on a thread of its own: the window waits for no stride
         let s = self.session.clone();
         let _ = crate::work::Job::spawn(&self.visuals.wake, "a race asked for", move |_| s.try_with(|u| u.race_again()));
-        self.message = Some(Message::Note("The next stride of 64 generations or more is a race of the engines, whatever it takes.".into()));
+        self.message = Some(Message::Note(About::Race, "The next stride of 64 generations or more is a race of the engines, whatever it takes.".into()));
         true
       }
       _ => false,
@@ -690,9 +642,9 @@ impl App {
   }
 
   /// The instruments' sections of the settings window.
-  pub fn instrument_page(&self, p: PanelId) -> Vec<pages::Setting> {
+  pub(super) fn instrument_page(&self, p: PanelId, st: &crate::settings::Settings) -> Vec<pages::Setting> {
     use pages::{Field, Setting};
-    let ps = &self.settings.probe;
+    let ps = &st.probe;
     match p {
       PanelId::Frames => vec![
         Setting::new(
@@ -703,13 +655,14 @@ impl App {
         // (with a cap in force a frame's time is counted from when it was due)
         Setting::new(
           format!("A frame is late more than {:.1} ms after {}", self.late_ms(), if self.frame_time() > self.frame_interval { "it was due" } else { "the one before" }),
-          "Two of the display's intervals",
+          "two of the display's intervals",
           Field::Note,
-        ),
-        Setting::new("Frame rate…", "How many frames a second a run is drawn with, and what they cost it", Field::Button),
+        )
+        .icon("activity"),
+        Setting::new("Frame rate…", "How many frames a second a run is drawn with, and what they cost it", Field::Button).press("Its page"),
       ],
       PanelId::Engines => vec![
-        Setting::new("What it shows", "The session's numbers at the frame's generation, the engines' memory a few times a second", Field::Note),
+        Setting::new("What it shows", "the session's numbers at the frame's generation, the engines' memory a few times a second", Field::Note).icon("cpu"),
         Setting::new(
           "How long a race may hold a frame",
           "No race the session starts by itself holds a stride up for longer; one asked for (X) is held whatever it takes. The instruments count the races not held for it",
@@ -721,14 +674,14 @@ impl App {
       ],
       PanelId::Log => KINDS.iter().map(|&k| Setting::new(format!("Show {}", kind_name(k)), "", Field::Switch(!ps.log_hidden.iter().any(|h| h == kind_name(k))))).collect(),
       PanelId::Probe => {
-        vec![Setting::new("What it reads", "The cell, the tile and the node under the cursor, a few times a second as the cursor or the generation moves", Field::Note)]
+        vec![Setting::new("What it reads", "the cell, the tile and the node under the cursor, a few times a second as the cursor or the generation moves", Field::Note).icon("crosshair-2-dot")]
       }
-      PanelId::Console => vec![Setting::new("Each overlay's settings", "Under Overlays, each by its name", Field::Note)],
-      PanelId::Vis(v) => self.vis_page(v),
+      PanelId::Console => vec![Setting::new("Each overlay's settings", "under Overlays, each by its name", Field::Note).icon("layers")],
+      PanelId::Vis(v) => self.vis_page(v, st),
       PanelId::Dial => vec![Setting::new(
         "The needle glows",
         "Lit past paper white where the display is in HDR, the glow spreading from it; off, it is as white as paper",
-        Field::Switch(self.settings.dial.needle_glows),
+        Field::Switch(st.dial.needle_glows),
       )],
       _ => Vec::new(),
     }
@@ -759,7 +712,7 @@ impl App {
   /// The engines' records taken from the session, four times a second while the log is shown; the
   /// keeping of them stopped while it is not (`probe.log`).
   pub(super) fn poll_log(&mut self, now: f64) {
-    let shown = matches!(self.settings.board.panel(PanelId::Log).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    let shown = self.settings.board.panel(PanelId::Log).shown.shows(PanelId::Log);
     if !shown {
       if self.probe.recording {
         ghl::stop_records();
@@ -791,6 +744,19 @@ impl App {
     let v: Vec<&ghl::TraceRecord> = self.probe.log_records.iter().filter(|r| !hidden.iter().any(|h| h == kind_name(r.kind))).collect();
     v[v.len().saturating_sub(n)..].iter().map(|r| (r.kind, log_line(r))).collect()
   }
+
+  /// The same as they are drawn.
+  pub(super) fn log_scene(&self, n: usize) -> Vec<super::scene::RecordScene> {
+    let hidden = &self.settings.probe.log_hidden;
+    let v: Vec<&ghl::TraceRecord> = self.probe.log_records.iter().filter(|r| !hidden.iter().any(|h| h == kind_name(r.kind))).collect();
+    let of = |r: &&ghl::TraceRecord| super::scene::RecordScene {
+      kind: r.kind,
+      when: since(r.at.as_secs_f64()),
+      words: r.text.to_string(),
+      took: r.took.map(|t| t.as_secs_f32() * 1e3),
+    };
+    v[v.len().saturating_sub(n)..].iter().map(of).collect()
+  }
 }
 
 /// The 64 × 64 tile of plain cells at `(x, y)`.
@@ -806,8 +772,7 @@ fn read_tile(u: &ghl::Universe, x: i64, y: i64, g: u64) -> TileReading {
   // (the engine's strips are masks: a bit a strip)
   let stepped = t.and_then(|t| t.stepped.map(|s| (s.0 & 0xffff).count_ones()));
   let changed = t.and_then(|t| t.stepped.map(|s| s.1.count_ones()));
-  let strips = t.and_then(|t| t.stepped.map(|s| ((s.0 & 0xffff) as u16, s.1)));
-  TileReading { x: tx, y: ty, live, stepped, changed, next: t.is_some_and(|t| t.active), held, generation: g, cells, strips }
+  TileReading { x: tx, y: ty, live, stepped, changed, next: t.is_some_and(|t| t.active), held, generation: g }
 }
 
 /// The node of side `2^level` at `(x, y)`, from the quadtree; or, where another engine holds the
@@ -865,26 +830,10 @@ impl App {
     let st = self.session.status();
     let mut v = Vec::new();
     if let Some(h) = st.held {
-      v.push(super::PaletteRow {
-        label: format!("Release the run from {}: the engines race again", h.name()),
-        key: None,
-        icon: "pin".into(),
-        svg: None,
-        action: None,
-        value: Some("release".into()),
-        enabled: Ok(()),
-      });
+      v.push(super::PaletteRow::new(format!("Release the run from {}: the engines race again", h.name())).icon("flag").gives("release"));
     }
     let Some(engines) = self.probe.engines.clone() else {
-      v.push(super::PaletteRow {
-        label: "Reading the engines…".into(),
-        key: None,
-        icon: "pin".into(),
-        svg: None,
-        action: None,
-        value: None,
-        enabled: Err("the session answers between two strides".into()),
-      });
+      v.push(super::PaletteRow::new("Reading the engines…").icon("pin").if_so(Err("the session answers between two strides".into())));
       return v;
     };
     for (k, ok) in engines {
@@ -897,7 +846,7 @@ impl App {
         (Ok(()), _) => Ok(()),
         (Err(why), _) => Err(why.clone()),
       };
-      v.push(super::PaletteRow { label, key: None, icon: "pin".into(), svg: None, action: None, value: Some(k.name().to_string()), enabled });
+      v.push(super::PaletteRow::new(label).icon("pin").gives(k.name()).if_so(enabled));
     }
     v
   }
@@ -942,7 +891,7 @@ impl App {
     let t = text.trim();
     if t.eq_ignore_ascii_case("release") || t.is_empty() {
       self.session.hold(None);
-      self.message = Some(Message::Note("The run is released: the engines race again.".into()));
+      self.message = Some(Message::Note(About::Race, "The run is released: the engines race again.".into()));
       return Ok(());
     }
     let Some(k) = HOLDABLE.iter().find(|k| k.name().eq_ignore_ascii_case(t)).copied() else {
@@ -954,51 +903,53 @@ impl App {
       return Err(why.clone());
     }
     self.session.hold(Some(k));
-    self.message = Some(Message::Note(format!("The run is held on {}: every stride goes to it until it is released, from the same command of the palette.", k.name())));
+    self.message = Some(Message::Note(About::Held, format!("The run is held on {}: every stride goes to it until it is released, from the same command of the palette.", k.name())));
     Ok(())
   }
 }
 
 impl App {
-  /// The probe's numbers as the panel "Under the cursor" shows them, each in a slot of its own
-  /// (`Slot::Probe`): 0 the cursor, 1 the state, 2 the state's name, 3 the tile (in tiles), 4 its
-  /// strips stepped, 5 those changed, 6 the node's ID, 7 what else of the node; and the state's
-  /// colour for its swatch.
+  /// What the panel "Under the cursor" has large (`Slot::Probe`): 0 the cursor, 1 the state, 2 the tile, in tiles, 3 its strips in words; a dash where
+  /// there is none; and the state's colour for its swatch.
   pub fn probe_slots(&self) -> (Vec<(super::scene::Slot, String)>, Option<[u8; 3]>) {
     use super::scene::Slot::Probe;
-    let mut v = Vec::new();
-    let mut swatch = None;
-    if let Some(((x, y), st)) = self.under_cursor {
-      let c = |n: i64| values::near_power(n as i128, '-').unwrap_or_else(|| values::group_signed(n));
-      v.push((Probe(0), format!("{}, {}", c(x), c(y))));
-      v.push((Probe(1), st.to_string()));
-      v.push((Probe(2), self.state_name(st).unwrap_or_default()));
-      let c = super::palette_of(&self.doc.rule)[st as usize];
-      swatch = Some([c[0], c[1], c[2]]);
+    let dash = || "–".to_string();
+    let c = |n: i64| values::near_power(n as i128, '-').unwrap_or_else(|| values::group_signed(n));
+    let (at, state, swatch) = self.under_cursor.map_or((dash(), dash(), None), |((x, y), st)| {
+      let p = super::palette_of(&self.doc.rule)[st as usize];
+      (format!("{}, {}", c(x), c(y)), st.to_string(), Some([p[0], p[1], p[2]]))
+    });
+    let (tile, strips) = self.probe.tile.as_ref().map_or((dash(), String::new()), |t| {
+      let strips = match (t.held, t.stepped) {
+        (true, Some(n)) => format!("{n} of 16 strips stepped · {} changed", t.changed.unwrap_or(0)),
+        (true, None) => "asleep: none of 16 strips stepped".to_string(),
+        (false, _) => format!("{} live cells", values::group(t.live)),
+      };
+      (format!("{}, {}", t.x.div_euclid(64), t.y.div_euclid(64)), strips)
+    });
+    (vec![(Probe(0), at), (Probe(1), state), (Probe(2), tile), (Probe(3), strips)], swatch)
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::since;
+
+  #[test]
+  fn a_records_time_is_of_nine_signs_at_the_most() {
+    let of = [
+      (0.0, "0.000 s"),
+      (65.5664, "65.566 s"),
+      (999.9994, "999.999 s"),
+      (999.9996, "1000.00 s"),
+      (9_999.994, "9999.99 s"),
+      (9_999.996, "10000.0 s"),
+      (99_999.94, "99999.9 s"),
+      (123_456.7, "123457 s"),
+    ];
+    for (s, said) in of {
+      assert_eq!(since(s), said);
+      assert!(since(s).len() <= 9);
     }
-    if let Some(t) = &self.probe.tile {
-      v.push((Probe(3), format!("{}, {}", t.x.div_euclid(64), t.y.div_euclid(64))));
-      v.push((Probe(4), t.stepped.unwrap_or(0).to_string()));
-      v.push((Probe(5), t.changed.unwrap_or(0).to_string()));
-    }
-    if let Some(n) = &self.probe.node {
-      v.push((Probe(6), n.id.to_string()));
-      v.push((
-        Probe(7),
-        format!(
-          "2^{} · {} live · {}",
-          n.level,
-          values::group(n.population),
-          match n.memoized {
-            Some(true) => "memoized",
-            Some(false) => "not memoized",
-            None => "",
-          }
-        ),
-      ));
-    } else if let Some(e) = self.probe.node_held_by {
-      v.push((Probe(7), format!("{} holds the state", e.name())));
-    }
-    (v, swatch)
   }
 }

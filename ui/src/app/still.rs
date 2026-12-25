@@ -60,7 +60,7 @@ impl App {
   pub(super) fn hold_visuals(&mut self) -> bool {
     self.chrome_dirty = true;
     if self.visuals.still.take().is_some() {
-      self.message = Some(Message::Note("The visuals go on with the run.".into()));
+      self.message = Some(Message::Note(super::About::Visuals, "The visuals go on with the run.".into()));
       return true;
     }
     if self.open_visuals().is_empty() {
@@ -75,7 +75,7 @@ impl App {
     let got = self.visuals.got.iter().map(|(f, g)| (*f, at_rest(g, self.now, speed))).collect();
     self.visuals.still = Some(Still { got, shown: HashMap::new() });
     self.still_filled();
-    self.message = Some(Message::Note("The visuals are held still; the universe goes on. F H lets them go on too.".into()));
+    self.message = Some(Message::Note(super::About::Still, "The visuals are held still; the universe goes on. F H lets them go on too.".into()));
     true
   }
 

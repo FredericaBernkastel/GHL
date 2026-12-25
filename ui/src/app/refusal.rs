@@ -45,6 +45,25 @@ pub enum Refusal {
 }
 
 impl Refusal {
+  /// What it did not do, in a word or two: its tag in the message row.
+  pub fn tag(&self) -> &'static str {
+    match self {
+      Refusal::NoTick => "Not stepped",
+      Refusal::Value { .. } | Refusal::BeforeOrigin { .. } => "Not run",
+      Refusal::Unreadable { .. } | Refusal::AtLine { .. } | Refusal::NotAPattern { .. } | Refusal::UnknownRule { file: Some(_), .. } | Refusal::Gone { .. } => "Not opened",
+      Refusal::UnknownRule { file: None, .. } | Refusal::States { .. } => "Rule not changed",
+      Refusal::Later { .. } => "Not yet",
+      Refusal::Empty { .. } => "Nothing there",
+      Refusal::NoPanel { .. } => "No panel",
+      Refusal::NoNeighbour { .. } => "Not linked",
+      Refusal::NoView { .. } => "No view",
+      Refusal::Unavailable { .. } => "Not now",
+      Refusal::Stopped { .. } => "Stopped",
+      Refusal::End { .. } => "The end",
+      Refusal::Edge { .. } => "The edge",
+    }
+  }
+
   /// What was asked.
   pub fn asked(&self) -> String {
     match self {
@@ -75,8 +94,9 @@ impl Refusal {
       Refusal::Value { why, .. } => why.clone(),
       Refusal::Unreadable { why, .. } => why.clone(),
       Refusal::AtLine { line, what, .. } => format!("line {line}: {what}"),
-      Refusal::UnknownRule { file: Some(_), rule, looked } => format!("it names the rule {rule}; no file of that name beside it{}", folders(looked)),
-      Refusal::UnknownRule { file: None, rule, looked } => format!("no rule is named {rule}, and no file of that name{}", folders(looked)),
+      Refusal::UnknownRule { file: Some(_), rule, looked } => format!("it names the rule {rule}; no file of that name beside it{}", folders(looked, " or")),
+      Refusal::UnknownRule { file: None, rule, looked } if looked.is_empty() => format!("no rule is named {rule}{}", folders(looked, "")),
+      Refusal::UnknownRule { file: None, rule, looked } => format!("no rule is named {rule}, and no file of that name{}", folders(looked, "")),
       Refusal::NotAPattern { .. } => "it is neither a pattern (RLE, macrocell, gzipped or not) nor a rule (.rule, .table, .tree)".into(),
       Refusal::States { rule, has, needs } => format!("the cells use {needs} states, and {rule} has {has}"),
       Refusal::Later { waits, .. } => format!("this program does not do it yet: it comes with {waits}"),
@@ -159,10 +179,26 @@ impl Refusal {
   }
 }
 
-fn folders(looked: &[String]) -> String {
+/// Where else a rule's file was looked for, after what was said before it (`or`).
+fn folders(looked: &[String], or: &str) -> String {
   if looked.is_empty() {
-    " and no folder of rules is set".into()
+    ", and no folder of rules is set".into()
   } else {
-    format!(" or in {}", looked.join(", "))
+    format!("{or} in {}", looked.join(", "))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn what_a_rule_was_looked_for_in_reads_as_a_sentence() {
+    let s = |t: &str| t.to_string();
+    let of = |file: Option<&str>, looked: &[&str]| Refusal::UnknownRule { file: file.map(s), rule: s("Loops"), looked: looked.iter().map(|d| s(d)).collect() }.stopped();
+    assert_eq!(of(None, &[]), "no rule is named Loops, and no folder of rules is set");
+    assert_eq!(of(None, &["A", "B"]), "no rule is named Loops, and no file of that name in A, B");
+    assert_eq!(of(Some("x.rle"), &[]), "it names the rule Loops; no file of that name beside it, and no folder of rules is set");
+    assert_eq!(of(Some("x.rle"), &["A"]), "it names the rule Loops; no file of that name beside it or in A");
   }
 }

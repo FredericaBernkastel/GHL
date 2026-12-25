@@ -341,8 +341,8 @@ fn the_crosses_of_the_main_windows_drawing_are_the_programs() {
   let corners: Vec<(i64, i64)> = (-1..9).flat_map(|j| (-2..13).map(move |i| (320 + 192 * i, 100 + 192 * j))).collect();
   let seen = seen(&on, &without, &corners, 6);
   let missing: Vec<_> = drawn.iter().filter(|m| !seen.contains(m)).collect();
-  // two that the tip of the tool under the drawing's pointer lies over, and one its boards do, a panel the program has not yet
-  let more: Vec<_> = seen.iter().filter(|m| !drawn.contains(m) && ![(1088, 100), (1280, 100), (2432, 292)].contains(m)).collect();
+  // two that the tip of the tool under the drawing's pointer lies over
+  let more: Vec<_> = seen.iter().filter(|m| !drawn.contains(m) && ![(1088, 100), (1280, 100)].contains(m)).collect();
   assert!(missing.is_empty() && more.is_empty(), "drawn and not in the window: {missing:?}; in the window and not drawn: {more:?}");
 }
 
@@ -407,7 +407,9 @@ fn the_crosses_move_with_the_view_and_never_by_themselves() {
   settle(&mut app);
   let b = off.render(&mut app);
   let mut lit = 0;
-  for y in 80..a.h - 40 {
+  // (and over the closed panels' lamps, which the crosses keep clear of)
+  let foot = app.layout.lamps().expect("every panel closed").min.y as u32 - 24;
+  for y in 80..foot {
     for x in 40..a.w - 40 {
       assert_eq!(b.at(x, y), a.at(x + 1, y + 3), "pixel {x}, {y}");
       lit += usize::from(b.at(x, y)[2] > 100.0);

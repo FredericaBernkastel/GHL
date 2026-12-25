@@ -38,10 +38,10 @@ fn the_readouts_numbers_are_monospace_and_keep_their_places() {
   let (mut h, _rs) = harness(app_shipped(1920.0, 1080.0));
   h.run_steps(3);
   let w = h.state();
-  // the faces numbers are set in: the readouts' four, and the visuals' faces of numbers (the
+  // the faces numbers are set in: the readouts' three, and the visuals' faces of numbers (the
   // visuals' faces of words, Rajdhani, have digits of their own widths)
   use ghl_ui::compose::chrome::FaceId as F;
-  let numbers = [F::Big, F::Num, F::Read, F::Cap, F::VisCapNum, F::VisBodyNum, F::VisRead, F::VisLabelNum, F::VisKeyNum, F::VisMono, F::VisTdNum, F::VisLabel500Num];
+  let numbers = [F::Big, F::Read, F::Cap, F::VisCapNum, F::VisBodyNum, F::VisRead, F::VisLabelNum, F::VisKeyNum, F::VisMono, F::VisTdNum, F::VisLabel500Num];
   for (i, f) in w.faces.iter().enumerate().filter(|(i, _)| numbers.iter().any(|&n| n as usize == *i)) {
     let adv: Vec<f32> = ('0'..='9').map(|c| f.glyph(c).expect("every digit in the atlas").advance).collect();
     assert!(adv.iter().all(|a| (a - adv[0]).abs() < 0.01), "face {i}: every digit as wide as the others: {adv:?}");
@@ -68,7 +68,7 @@ fn the_readouts_numbers_are_monospace_and_keep_their_places() {
     assert_eq!(s.align, want, "{:?}: a number that grows and shrinks keeps its last digit in place", s.slot);
   }
   // the words around them are Rajdhani, the numbers in them Share Tech Mono
-  let job = ghl_ui::compose::theme::job("191 × 197 cells, population 24,449", ghl_ui::compose::theme::body(), egui::Color32::WHITE);
+  let job = ghl_ui::compose::theme::job("191 × 197 cells, population 24,449", ghl_ui::compose::theme::kit_font("--k-t-body"), egui::Color32::WHITE);
   let mono: Vec<&str> =
     job.sections.iter().filter(|s| s.format.font_id.family == ghl_ui::compose::theme::numbers()).map(|s| &job.text[s.byte_range.start.0..s.byte_range.end.0]).collect();
   assert_eq!(mono, vec!["191", "197", "24,449"]);

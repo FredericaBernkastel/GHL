@@ -126,7 +126,7 @@ fn opened(h: &mut H, v: VisId) -> VisDraw {
   }
   open(a, v);
   a.apply(Command::Panel(PanelCmd::Button(vis(v), "max")));
-  wait(a, Duration::from_secs(30), |a, _| drawn(a, v).is_some_and(|d| d.got.is_some())).unwrap_or_else(|| panic!("{}'s data", v.name()));
+  wait(a, Duration::from_secs(30), |a, _| drawn(a, v).is_some_and(|d| whole(&d))).unwrap_or_else(|| panic!("{}'s data", v.name()));
   for _ in 0..12 {
     let g = a.session.status().generation;
     a.apply(Command::value("run.step-n", by));

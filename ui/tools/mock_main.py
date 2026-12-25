@@ -24,7 +24,7 @@ overlay of tiles, the rule's network. What it is drawn from:
                                         one its own header names
     research/logs/2026-12-02/uibench-cpu.tsv
                                         the session's own numbers on this pattern: rates, frames, races
-    ui/tools/pictos.py                  the lamps: a pictogram for every visual and overlay of the registry
+    ui/tools/pictos.py                  the lamps: a pictogram for every visual and overlay of the registry, and every panel
 
 The script checks what it draws: two steps of the network from the cells of generation 20,478 give the cells
 of generation 20,480, the strips drawn as stepped and as changed are as many as the engine reported, the lamps
@@ -52,10 +52,12 @@ SPEC = os.path.join(ROOT, "ui", "spec.html")
 DATA = os.path.join(ROOT, "research", "out", "figparts")
 sys.path.insert(0, os.path.join(ROOT, "research", "tools"))
 from ddgraph import layered  # noqa: E402
+import controls  # noqa: E402
 import icons  # noqa: E402
 import keyboard  # noqa: E402
 import kit  # noqa: E402
 import pictos  # noqa: E402
+import wires  # noqa: E402
 from kit import arc, ic, polar, stage  # noqa: E402
 
 W, H = 2560, 1440            # the window: a display of 2560 x 1440, one unit of the drawing a device pixel
@@ -77,6 +79,9 @@ TY = 315                     # the top of the left column: 16 under the readout'
 GAP = 16                     # the least room between two panels that are not snapped (more than the snap's 10)
 # the lamps that are lit: the visuals and overlays the window shows (checked against what it draws)
 LIT = {"overlay.tiles", "visrule.word", "visrule.cells", "visrule.planes", "viseng.selection", "viseng.strips", "viseng.work", "viseng.holder"}
+# and the panels', each by what this drawing binds it to
+PANELS_AT = {"frame.status": "frame.status", "probe.dial": "run.speed", "vis.boards": "vis.boards", "frame.left": "file.library", "probe.frames": "probe.frames",
+             "probe.hud": "viseng.holder", "probe.cell": "probe.cell", "probe.log": "probe.log"}
 PANEL = kit.PANEL_BUTTONS
 KU = 64                      # the keys panel's keyboard, while Alt is held: the pixels of a unit (ui/tools/keyboard.py)
 # how a cell glows in the frame it changed, before it falls back to once over the frames after: five times its colour's
@@ -415,8 +420,9 @@ def dial(rate, rate_first, fps, ask=math.inf, held=False, ghost=None):
 
 # the circuit's engines, in `Session::engines`' order
 ENGINES = ("host", "host-cells", "gpu-plain", "gpu-shared-tile", "gpu-memo")
-FLOW = 12.0                  # a spark and its gap of the current that moves along a live wire
-PULSE = 1.0                  # seconds from one pulse into the inner ring to the next: a mark of the ring a second
+# the light that runs through it (ui/src/compose/dial.rs, `circuit`): one leaves the source a second, a mark of the inner ring's; how fast it goes, and
+# how long it is
+EVERY, SPEED, LONG = 1.0, 60.0, 14.4
 
 
 def corners(x0, y0, x1, y1, n=3.0):
@@ -425,16 +431,15 @@ def corners(x0, y0, x1, y1, n=3.0):
             f"M{x1},{y1 - n}V{y1}H{x1 - n}M{x0 + n},{y1}H{x0}V{y1 - n}")
 
 
-def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251, hover=None, flow=True):
-    """The dial's circuit, after a station's electrical page, under the figure and with no word in it, drawn in the
-    dial's own hairlines: the race's bus above the engines and the hold's below, a source at the left of each (the
-    race's lambda; the pin) lit while it feeds. An engine is wired up to the race's bus through a breaker (closed while
-    a stride may go to it, open while it is left out) and down to the hold's through a switch (closed on the engine the
-    run is held on); one the rule or the machine leaves out has dashed wires and no switch. The engines stand on the
-    output's rail: from the one that holds the state it is lit in that engine's colour, turns up and in, and ends on
-    the newest mark of the inner ring, the minute's record of who held it; a pulse runs along it into the ring once a
-    second, as the ring takes a mark. Current moves along what is live. (svg, html): the drawing, and the light of what
-    moves, which a stage's still masks cannot carry."""
+def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251.5, hover=None, flow=True):
+    """The dial's circuit, after a station's electrical page, under the figure and with no word in it. The disc is its board, as a page is its
+    switches' (tools/wires.py), its holes three fifths of a page's: the race's bus runs under it above the engines and the hold's below, from a source at
+    the left of each (the race's lambda; the pin), lit while it feeds. An engine's breaker to the race's bus is a blade in two holes over it (closed while
+    a stride may go to it, lifted while it is left out), its switch to the hold's one under it (closed on the engine the run is held on); one the rule or
+    the machine leaves out has no holes, and its wires are faint. The engines stand on the output's rail: from the one that holds the state it runs on in
+    that engine's colour, up and in, and ends on the newest mark of the inner ring, the minute's record of who held it. A light leaves the source once a
+    second and takes every way that carries, dash by dash: down each closed breaker, and out of the engine that holds the state into the ring, as that
+    takes a mark. (svg, html): the drawing, and the light of what moves, which a stage's still masks cannot carry."""
     chrome, holo, ink3, bg = "var(--k-chrome)", "var(--c-holo)", "var(--c-ink3)", "var(--c-bg)"
     tok = dict(pictos.FAMILIES)
     fam = {n: f for n, f, _, _ in pictos.CORE}
@@ -447,17 +452,6 @@ def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251
 
     def lit_of(n):
         return {"memo": "eng-recursion", "tiles": "eng-tiles", "gpu": "eng-gpu", "race": "holo"}[fam[n]]
-
-    def L(d, stroke, op=1.0, more="", lit=None):
-        a = f' data-lit="{lit}"' if lit else ""
-        return f'<path{a} d="{d}" style="fill:none;stroke:{stroke};stroke-width:1;stroke-opacity:{op}{more}"/>'
-
-    def junction(x, y, fill, op=1.0, lit=None):
-        a = f' data-lit="{lit}"' if lit else ""
-        return f'<circle{a} cx="{x:.1f}" cy="{y:.1f}" r="1.5" style="fill:{fill};opacity:{op}"/>'
-
-    def contact(x, y, col, op):
-        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="1.6" style="fill:{bg};stroke:{col};stroke-width:1;stroke-opacity:{op}"/>'
 
     def pg(n, x, y, size, state, lit=None):
         """A pictogram at one pixel's stroke whatever its size; `lit`: each of its shapes lit, for the stage's light."""
@@ -478,100 +472,90 @@ def dial_circuit(members, holds=None, off=(), holder="host-cells", c=160, cy=251
         body = re.sub(r"<(path|circle|rect|line)\b([^>]*?)/>", shape, body)
         return f'<g style="color:{c_};opacity:{op}" fill="none" stroke-linecap="round" stroke-linejoin="round">{body}</g>'
 
-    def switch(x, y0, y1, closed, col, live, up=True):
-        """Contacts at y0 and y1 and a blade: closed, between them; open, lifted off the far one."""
-        op = 1 if live else (.75 if closed else .5)
-        o = contact(x, y0, col, op) + contact(x, y1, col, op)
-        if closed:
-            return L(f"M{x},{y0 + 1.6}V{y1 - 1.6}", col, op) + o
-        if up:      # the blade turns on its lower contact
-            return L(f"M{x + .6},{y1 - 1.5}L{x + 5.5},{y0 + .5}", col, op) + o
-        return L(f"M{x + .6},{y0 + 1.5}L{x + 5.5},{y1 - .5}", col, op) + o
-
     def source(x, y, n, on, item):
         a = ' data-lit="holo"' if on else ""
         lamp = f' class="m-lamp" style="--e:{holo}"' if on else ""
-        return (f'<g data-item="{item}"{lamp}><rect{a} x="{x - 7.5}" y="{y - 7.5}" width="15" height="15" style="fill:{bg};stroke:{holo if on else chrome};'
+        return (f'<g data-item="{item}"{lamp}><rect{a} x="{x - 8}" y="{y - 8}" width="16" height="16" style="fill:{bg};stroke:{holo if on else chrome};'
                 f'stroke-width:1;stroke-opacity:{1 if on else .4}"/>' + pg(n, x, y, 11, "on" if on else "half", "holo" if on else None) + "</g>")
 
-    xs = [c - 24 + 18 * i for i in range(5)]
-    yr, yh, sx = cy - 22, cy + 22, c - 46
-    end = xs[-1] + 4
-    live = []                                    # the wires current moves along, each in the direction it flows
-    o = [source(sx, yr, "race", not holds, "probe.hold-switch"), source(sx, yh, "pin", bool(holds), "probe.hold-switch")]
-    race_on = not holds
-    o.append(L(f"M{sx + 7.5},{yr}H{end}M{end},{yr - 3.5}V{yr + 3.5}", holo if race_on else chrome, .95 if race_on else .4))
-    if holds:
-        x = xs[ENGINES.index(holds)]
-        o.append(L(f"M{sx + 7.5},{yh}H{x}", holo, .95) + L(f"M{x},{yh}H{end}", chrome, .4))
-        live.append((sx + 7.5, yh, x, yh))
-    else:
-        o.append(L(f"M{sx + 7.5},{yh}H{end}", chrome, .4))
-        live.append((sx + 7.5, yr, end, yr))
-    o.append(L(f"M{end},{yh - 3.5}V{yh + 3.5}", chrome, .4))
-    # the output: a rail under the engines' plates; from the holder it is lit, turns up with a round corner and in at
-    # 45° (the ring's end stands at 44.5°), and ends flush on the middle of the ring's newest mark
-    ring_r, a_mark = 78, 135 + 270 * 59.5 / 60
-    px, py = polar(c, c, ring_r, a_mark)
-    X, f = xs[-1] + 18, 4.0
-    yc = py + (X - px)                           # where the 45° line through the mark meets the rise
-    hx = xs[ENGINES.index(holder)]
-    hc, hl = colour(holder), lit_of(holder)
-    out = (f"M{hx + 6.5},{cy}H{X - f}Q{X},{cy} {X},{cy - f}V{yc + f:.2f}"
-           f"Q{X},{yc:.2f} {X - f * .7071:.2f},{yc - f * .7071:.2f}L{px:.2f},{py:.2f}")
-    o.append('<g data-item="probe.circuit">' + L(f"M{xs[0]},{cy}H{hx}", chrome, .35) + L(f"M{hx},{cy}H{hx + 6.5}", hc, .95) + L(out, hc, .95) + "</g>")
-    # the pulse: a dash of light along the output, once a second
-    n_out = (X - f - hx - 6.5) + (math.pi / 2 * f) + (cy - f - yc - f) + (math.pi / 4 * f) + math.hypot(X - f * .7071 - px, yc - f * .7071 - py)
-    for n, x in zip(ENGINES, xs):
-        o.append(f'<rect x="{x - 6.5}" y="{cy - 6.5}" width="13" height="13" style="fill:{bg}"/>')
+    def faint(col, k):
+        return f"color-mix(in srgb,{col} {100 * k:.0f}%,transparent)"
+    # (every wire on the middle of a pixel, every box on whole ones)
+    board = wires.Board(.6)
+    xs = [c - 23.5 + 18 * i for i in range(5)]
+    sx, up, down = c - 45.5, cy - 23, cy + 23              # the sources' middle, the race's bus and the hold's
+    near, far_ = 10, 18                                    # from an engine's middle to the holes at it, and to those at the bus
+    here = [i for i, n in enumerate(ENGINES) if n not in off]
+    hi = ENGINES.index(holder)
+    o, light = [], {"glow": "", lit_of(holder): ""}
+
+    def wire(path, begins, of, ink, lit=None):
+        """The dashes of a wire, `of(d)` how strong each is `d` from its beginning, or none; `begins`: how far from the source that is, where light runs."""
+        t = ""
+        for x0, y0, x1, y1, d, at in wires.laid(path):
+            k = of(d)
+            line = f'd="M{wires.f(x0)},{wires.f(y0)}L{wires.f(x1)},{wires.f(y1)}"'
+            t += f'<path {line} style="fill:none;stroke:{ink};stroke-width:1;stroke-opacity:{k:.2f}"/>'
+            if lit and begins is not None and flow:
+                a = f'{line} style="--at:{(begins + at) / SPEED:.3f}s;--k:{.25 + .75 * min(k / .75, 1):.2f}'
+                t += f'<path class="m-charge" {a};stroke:color-mix(in srgb,{ink},#fff 50%)"/>'
+                light[lit] += f'<path class="q" {a}"/>'
+        return t
+    # each source with its bus: live as far as the last engine it feeds, from there to the last there is without, and faint past that
+    for y, name, on, feeds in ((up, "race", not holds, [i for i in here if ENGINES[i] in members and not holds]),
+                               (down, "pin", bool(holds), [ENGINES.index(holds)] if holds else [])):
+        left, reach, last = sx + 8.5, max((xs[i] for i in feeds), default=0), max(xs[i] for i in here)
+        live = lambda d: .45 + .3 * max(1 - d / 14.4, 0)                                     # noqa: E731
+        dead = lambda d: .2 + .14 * max(1 - d / 14.4, 0)                                     # noqa: E731
+        o.append(source(sx, y, name, on, "probe.hold-switch"))
+        for x0, y0, x1, y1, d, at in wires.laid([(left, y), (xs[-1], y)]):
+            x = left + d
+            here_live, faint_ = x < reach, x > last
+            k = live(d) if here_live else .16 if faint_ else dead(d)
+            ink = holo if here_live else ink3 if faint_ else chrome
+            line = f'd="M{wires.f(x0)},{wires.f(y0)}L{wires.f(min(x1, reach) if here_live else x1)},{wires.f(y1)}"'
+            o.append(f'<path {line} style="fill:none;stroke:{ink};stroke-width:1;stroke-opacity:{k:.2f}"/>')
+            if here_live and flow:
+                a = f'{line} style="--at:{at / SPEED:.3f}s;--k:{.25 + .75 * min(k / .75, 1):.2f}'
+                o.append(f'<path class="m-charge" {a};stroke:color-mix(in srgb,{ink},#fff 50%)"/>')
+                light["glow"] += f'<path class="q" {a}"/>'
+    # the output's rail under the engines' plates: from the one that holds the state in its colour, up, and in at 45° (the ring's end stands at 43°)
+    px, py = polar(c, c, 78, 135 + 270 * 59.5 / 60)
+    x_up = xs[-1] + 18
+    hc, hx = colour(holder), xs[hi]
+    way = [(hx + 7.5, cy), (x_up - 4, cy), (x_up, cy - 4), (x_up, py + (x_up - px)), (px, py)]
+    o.append('<g data-item="probe.circuit">' + wire([(xs[0] + 7.5, cy), (hx - 7.5, cy)] if hi else [], None, lambda d: .2, chrome)
+             + wire(way, (hx + 7.5 - sx - 8.5) + (cy - up), lambda d: .8, hc, lit_of(holder)) + "</g>")
+    for i, (n, x) in enumerate(zip(ENGINES, xs)):
+        o.append(f'<rect x="{x - 7.5}" y="{cy - 7.5}" width="15" height="15" style="fill:{bg}"/>')
         if n in off:
-            o.append(L(f"M{x},{yr}V{cy - 8}M{x},{cy + 8}V{yh}", ink3, .35, ";stroke-dasharray:2 2") + pg(n, x, cy, 14, "off"))
+            o.append(wire([(x, up), (x, cy - 7.5)], None, lambda d: .16, ink3) + wire([(x, down), (x, cy + 7.5)], None, lambda d: .16, ink3) + pg(n, x, cy, 15, "off"))
             continue
         member, pinned = n in members, n == holds
-        fed = member and race_on
-        # (under the pointer, an engine's pictogram and the breaker it works are drawn in the accent, its corners round it)
-        lit_b = "var(--c-accent)" if n == hover else colour(n)
-        o.append(f'<g data-item="probe.race-among">' + junction(x, yr, holo if fed else chrome, 1 if fed else .5, "holo" if fed else None)
-                 + L(f"M{x},{yr}V{yr + 3}", holo if fed else chrome, .95 if fed else .4)
-                 + switch(x, yr + 4.6, yr + 11.4, member, lit_b, fed or n == hover) + "</g>")
+        fed = member and not holds
+        far = x - sx - 8.5
+        # the breaker to the race's bus, over the engine; under the pointer it and the engine's pictogram's corners are in the accent, its blade half down
+        col = "var(--c-accent)" if n == hover else colour(n) if fed else faint(colour(n), .7 if member else .5)
+        o.append('<g data-item="probe.race-among">' + wire([(x, up), (x, up + 2.7)], far, lambda d: .72 if fed else .3, holo if fed else chrome, "glow" if fed else None)
+                 + board.breaker(x, cy - near, x, cy - far_, None if member else -20 if n == hover else -36, col) + "</g>")
         if n == hover:
             o.append(f'<path data-item="probe.dial-hover" d="{corners(x - 9.5, cy - 9.5, x + 9.5, cy + 9.5)}" style="fill:none;stroke:var(--c-accent);stroke-width:1"/>')
-        o.append(L(f"M{x},{yr + 13}V{cy - 8}", colour(n), .95 if fed else (.6 if member else .35)))
         if fed or pinned:
-            o.append(f'<g class="m-lamp" style="--e:{colour(n)}">' + pg(n, x, cy, 14, "on", lit_of(n)) + "</g>")
+            o.append(f'<g class="m-lamp" style="--e:{colour(n)}">' + pg(n, x, cy, 15, "on", lit_of(n)) + "</g>")
         else:
-            o.append(pg(n, x, cy, 14, "half"))
-        if fed:
-            live.append((x, yr, x, cy - 8))
-        hw = (holo, .95) if pinned else (chrome, .4)
-        o.append(f'<g data-item="probe.hold-switch">' + L(f"M{x},{cy + 8}V{yh - 13}", *hw)
-                 + switch(x, yh - 11.4, yh - 4.6, pinned, holo if pinned else chrome, pinned, up=False)
-                 + L(f"M{x},{yh - 3}V{yh}", *hw) + junction(x, yh, holo if pinned else chrome, 1 if pinned else .5, "holo" if pinned else None) + "</g>")
-        if pinned:
-            live.append((x, yh, x, cy + 8))
-    # current, and the pulse: drawn here, and lit again by layers of their own (a stage's masks are still pictures)
-    clips, dashes, k = [], [], 0
-    for x0, y0, x1, y1 in live + [(hx + 6.5, cy, X - f, cy), (X, cy - f, X, yc + f)]:
-        nn = math.hypot(x1 - x0, y1 - y0)
-        ux, uy = (x1 - x0) / nn, (y1 - y0) / nn
-        nx, ny = -uy * 2, ux * 2
-        pts = f"{x0 + nx:.1f},{y0 + ny:.1f} {x1 + nx:.1f},{y1 + ny:.1f} {x1 - nx:.1f},{y1 - ny:.1f} {x0 - nx:.1f},{y0 - ny:.1f}"
-        clips.append(f'<clipPath id="m-flow{k}"><polygon points="{pts}"/></clipPath>')
-        dashes.append(f'<g clip-path="url(#m-flow{k})"><path class="m-flow" style="fill:none;--fx:{ux * FLOW:.2f}px;--fy:{uy * FLOW:.2f}px" '
-                      f'd="M{x0 - ux * FLOW:.1f},{y0 - uy * FLOW:.1f}L{x1:.1f},{y1:.1f}"/></g>')
-        k += 1
-    pulse = f'<path class="m-pulse" style="fill:none;--len:{n_out:.1f}px" d="{out}"/>'
-    o += (clips + dashes + [pulse.replace('style="--len:', f'style="stroke:{hc};--len:')]) if flow else []
-    css = ("<style>.m-flow{fill:none;stroke:#fff;stroke-width:1;stroke-linecap:round;stroke-dasharray:1.5 10.5;animation:f .9s linear infinite}"
-           "@keyframes f{to{transform:translate(var(--fx),var(--fy))}}"
-           f".m-pulse{{fill:none;stroke:#fff;stroke-width:1;stroke-linecap:round;stroke-dasharray:7 var(--len);stroke-dashoffset:7;animation:p {PULSE}s linear infinite}}"
-           "@keyframes p{70%,100%{stroke-dashoffset:calc(-1 * var(--len))}}</style>")
+            o.append(pg(n, x, cy, 15, "half"))
+        # the switch to the hold's, under it
+        o.append('<g data-item="probe.hold-switch">' + wire([(x, down), (x, down - 2.7)], far, lambda d: .72 if pinned else .3, holo if pinned else chrome, "glow" if pinned else None)
+                 + board.breaker(x, cy + near, x, cy + far_, None if pinned else 36, holo if pinned else faint(chrome, .8)) + "</g>")
+    # the light that runs along them: drawn here, and lit again by layers of their own (a stage's masks are still pictures)
+    share = lambda v: f"{100 * v * LONG / SPEED / EVERY:.2f}%"  # noqa: E731
+    css = (f"<style>.q{{fill:none;stroke:#fff;stroke-width:1;opacity:0;animation:q {EVERY}s linear infinite both;animation-delay:var(--at)}}"
+           f"@keyframes q{{0%,{share(1)},100%{{opacity:0}}{share(.25)},{share(.75)}{{opacity:calc(.5*var(--k))}}{share(.5)}{{opacity:var(--k)}}}}</style>")
 
     def layer(lit, inner):
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" fill="none">{css}{inner}</svg>'
         return f"""<i class="k-light is-moving" style="--lit:var(--k-lit-{lit});--k-m:url('data:image/svg+xml,{urllib.parse.quote(svg, safe=" =/:,.-")}')"></i>"""
-    lights = layer("glow", "".join(clips + dashes)) + layer(hl, pulse)
-    return "".join(o), lights
+    return "".join(o), "".join(layer(k, v) for k, v in light.items() if v)
 
 
 def dial_stage(rate, rate_first, fps):
@@ -898,14 +882,15 @@ def main():
     tools = '<i class="k-sep"></i>'.join("".join(tool(*t) for t in kind) for kind in TOOLS)
     flat = [(t[0], k) for k, kind in enumerate(TOOLS) for t in kind]
     bar_w = len(flat) * 32 + (len(flat) - 1) * 4 + (len(TOOLS) - 1) * 19     # a tool 32, 4 apart; a hairline with its room 19
-    btn = "".join(f'<path d="M{20 + 44 * i + .5},{(22 if i == 0 else 14) + .5}{d}"/>' for i, d in enumerate(("h11", "h10v10h-10z", "l10,10m0,-10l-10,10")))
+    # Windows' buttons, 46 wide each, as the kit's own window head has them
+    btn = f'<path d="M18,{RY // 2 + .5}h10M64.5,{RY // 2 - 4.5}h10v10h-10zM110.5,{RY // 2 - 4.5}l10,10M120.5,{RY // 2 - 4.5}l-10,10"/>'
     fxl.append(at(0, 0, W, RY, cls="top k-plate k-float", inner=(
         '<span class="k-label brand">GHL</span>'
         '<span class="menuw" data-item="frame.menu"><span class="cl">14</span><span class="k-menu">' + "".join(f"<span>{m}</span>" for m in MENUS) + "</span></span>"
         f'<span class="barw" data-item="frame.toolbar" style="width:{bar_w}px"><span class="cl">15</span><span class="k-tools">{tools}</span></span>'
-        f'<span class="right"><span class="k-field is-strong pal" data-act="keys.palette">{ic("search", "k-small")}{named("keys.palette")}</span>'
+        f'<span class="right"><span class="k-input pal" data-act="keys.palette">{ic("search")}{named("keys.palette")}</span>'
         '<span class="k-file">squares.rle</span></span>'
-        f'<svg class="winbtn" viewBox="0 0 140 {RY}" width="140" height="{RY}">{btn}</svg>')))
+        f'<svg class="winbtn" viewBox="0 0 138 {RY}" width="138" height="{RY}">{btn}</svg>')))
     # the corners of the screen; the lower left one is the console's, which has no plate to stand on a mark
     for cls, x, y in (("tr", W - 12, RY + 2), ("br", W - 12, H - 12)):
         fxl.append(f'<i class="k-corner {cls}" style="left:{x}px;top:{y}px"></i>')
@@ -933,7 +918,7 @@ def main():
     # the drawer is as tall as the left column leaves it: under it the tiles at work and the console. A library longer
     # than that scrolls, as the program's drawer does, so that the open pattern is in view, with the thumb on its edge.
     all_lamps, areas = pictos.lamps()
-    hive, hive_w, hive_h = pictos.hive(LIT, disabled=pictos.NO_NETWORK_OFF)
+    hive, hive_w, hive_h = pictos.hive(LIT | pictos.PANELS_OPEN, disabled=pictos.NO_NETWORK_OFF)
     ch = 10 + 30 + 12 + hive_h + 12
     wh = 98 + WORK_H
     fixed = 14 + 30 + 8 + 23 + 8 + 14
@@ -942,21 +927,22 @@ def main():
     first = 0 if len(tree) <= fit else min(max(0, chosen - fit + 3), len(tree) - fit)
     in_view = tree[first:first + fit]
     assert in_view[chosen - first][4], "the open pattern is in view"
-    tree_rows = ""
-    for kind, depth, name, detail, on in in_view:
+    drawer = []
+    for kind, depth, name, detail, on in tree:
         if kind == "dir":
-            tree_rows += (f'<div style="--d:{depth}">{ic("chevron-down" if on else "chevron-right")}{ic("folder")}'
+            drawer.append(f'<div style="--d:{depth}">{ic("chevron-down" if on else "chevron-right")}{ic("folder")}'
                           f'<span>{html.escape(name)}</span><small>{detail:,}</small></div>')
         else:
-            tree_rows += (f'<div style="--d:{depth}"' + (' class="is-on"' if on else "") + f'><i></i>{ic("file")}'
+            drawer.append(f'<div style="--d:{depth}"' + (' class="is-on"' if on else "") + f'><i></i>{ic("file")}'
                           f'<span class="k-file">{html.escape(name)}</span><small>{html.escape(detail)}</small></div>')
+    tree_rows = "".join(controls.tree(drawer)[first:first + fit])
     if len(in_view) < len(tree):
         tree_rows += f'<i class="k-scroll" style="top:{100 * first / len(tree):.1f}%;height:{100 * len(in_view) / len(tree):.1f}%"></i>'
     dy, dh = TY, fixed + 24 * len(in_view)
     wy = dy + dh                                        # the tiles at work, on the drawer's lower edge: snapped
     fxl.append(at(0, dy, 288, dh, item="file.library", n=16, cls="cl-r", inner=(
         '<div class="k-plate k-float k-s2 k-cut-tl k-cut-br k-bar-r fill drawer">' + head("library", "Patterns")
-        + f'<div class="k-field filter">{ic("list-filter", "k-small")}<span class="k-dim">type to narrow</span></div>'
+        + f'<div class="k-input filter">{ic("list-filter")}<span data-hint="type to narrow"></span></div>'
         f'<div class="k-tree" style="position:relative">{tree_rows}</div></div>')))
     fxl.append(at(288, dy + 46, 14, 56, inner=f'<span class="k-grip" data-act="frame.left">{ic("panel-left")}</span>'))
     fxl.append(at(0, wy, 288, wh, item="viseng.work", n=7, cls="cl-r", inner=(
@@ -982,8 +968,8 @@ def main():
         '<div class="k-plate k-s2 k-cut-tl k-cut-br k-bar-r k-panel keysp">'
         f'<div class="hd"><div class="k-head">{ic("keyboard")}Keys</div><span class="k-cap keys-w">for where the focus is: the viewport</span></div>'
         + keyboard.panel(KU)
-        + '<div class="keys-f"><span class="k-cap">a warm bar: a key that opens a group, whose second keys then take the board’s place</span>'
-        f'<span class="keys-p">{named("keys.palette")}</span></div></div>')))
+        + '<div class="keys-f"><span class="k-cap">a warm bar: a key that opens a group, whose second keys then take the board’s place · with Shift or Ctrl held too, their keys</span>'
+        f'<span class="k-btn is-quiet" data-act="keys.palette">{ic("search")}Every action by its name<i class="k-key">Ctrl+K</i></span></div></div>')))
 
     # ---- right: every frame's time, the boards, who holds the state, the probe's readings, the tile under the cursor
     fxl.append(at(W - 256, 68, 256, 190, item="probe.frames", n=8, inner=(
@@ -996,7 +982,7 @@ def main():
     gap = (uy - 258 - BH - EH) // 3
     assert gap >= GAP, ("the right column has no room", gap)
     by_, ey_ = 258 + gap, 258 + 2 * gap + BH
-    BW, EW, UW = 167, 243, 219
+    BW, EW, UW = 168, 243, 219
     fxl.append(at(0, by_, item="vis.boards", n=12, cls="cl-out", box=(BW, BH), right=0, inner=(
         head("layout-dashboard", "Boards", tag=True) + '<div class="boards">' + "".join(
             f'<span class="k-tile k-small{" is-on" if i == 2 else " is-off" if i >= 6 else ""}">{i + 1}</span>' for i in range(9)) + "</div>")))
@@ -1068,10 +1054,13 @@ def main():
     fxl.append(zone("overlay.tiles", (px(64), py(128), px(192), py(192)), 2))
     fxl.append(zone("view.cursor", (b0 - 8, ry - 16, b1 + 8, ry + 16), 3))
     fxl.append(zone("light.activity", (px(busy[0] * TILE), py(busy[1] * TILE), px(busy[0] * TILE + TILE), py(busy[1] * TILE + TILE)), 13))
-    # the console, checked: a lamp is lit when the window shows its visual or its overlay, and only then
-    lamp_ids = {o[1] for o in all_lamps}
-    shown = set(re.findall(r'data-(?:item|act)="([a-z]+\.[a-z0-9-]+)"', "".join(fxl))) & lamp_ids
+    # the console, checked: a lamp is lit when the window shows its visual, its overlay or its panel, and only then
+    lamp_ids = {o[1] for o in all_lamps if o[0] != "panel"}
+    bound = set(re.findall(r'data-(?:item|act)="([a-z]+\.[a-z0-9-]+)"', "".join(fxl)))
+    shown = bound & lamp_ids
     assert shown == LIT, ("the lamps lit are not what the window shows", sorted(shown ^ LIT))
+    there = {key for _, key in pictos.PANELS if PANELS_AT[key] in bound}
+    assert there == pictos.PANELS_OPEN, ("the panels' lamps lit are not the panels the window shows", sorted(there ^ pictos.PANELS_OPEN))
     fxl.append(console)
 
     # the lattice: a cross at every corner of a tile, across the whole window, but not under an instrument
@@ -1112,19 +1101,19 @@ where the focus is on its key.</figcaption>
 <li><span class="cl">2</span><span>The overlay of the CPU's tiles: {snap["held"]} tiles held, {snap["stepped"]} stepped in the last generation, {snap["strips"]} strips of them, a mark at the left of each of the {snap["changed"]} that changed.</span></li>
 <li><span class="cl">3</span><span>The cursor: a cell and the word of 32 cells it lies in, in the focus colour, with a mark on each ruler. This is the one focus mark on screen.</span></li>
 <li><span class="cl">4</span><span>The generation, the largest thing on screen; under it the pattern.</span></li>
-<li><span class="cl">5</span><span>The dial: the scale is logarithmic from a generation every 16&nbsp;s to 2<sup>40</sup> a second, then cut, and past the cut <em>max</em>, as fast as the frames allow; the figure is the speed had with its power of ten, on one line at one size, in generations a second (<em>gens/s</em>), and under the scale the frames a second (<em>FPS</em>); the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute of play. The outer ring turns at the speed of the rate, on its logarithm (here once in 27 seconds; still while paused, once in twelve at 2<sup>40</sup>). Under the figure, the circuit, after a station's electrical page: the race's bus above the engines feeds those whose breakers are closed, the hold's below feeds the one engine whose switch is closed (here none: the engines race, and the GPU's three are dashed, as the run is on the CPU alone); the engine that holds the state lights the output's rail, which turns up and in at 45° and ends on the newest mark of the inner ring, a pulse running in once a second as the ring takes its mark; the sources that feed and the engines that run are lamps, lit past white on a display in HDR; current moves along what is live, in sparks.</span></li>
+<li><span class="cl">5</span><span>The dial: the scale is logarithmic from a generation every 16&nbsp;s to 2<sup>40</sup> a second, then cut, and past the cut <em>max</em>, as fast as the frames allow; the figure is the speed had with its power of ten, on one line at one size, in generations a second (<em>gens/s</em>), and under the scale the frames a second (<em>FPS</em>); the band is the speed had, in the colour of the engine that gives it, with a needle at its end and a notch where the first run stood; the inner ring is who held the state over the last minute of play. The outer ring turns at the speed of the rate, on its logarithm (here once in 27 seconds; still while paused, once in twelve at 2<sup>40</sup>). Under the figure, the circuit, after a station's electrical page, the disc its board: the race's bus runs under it above the engines and feeds those whose breakers are closed, the hold's below feeds the one engine whose switch is closed (here none: the engines race, and the GPU's three have no holes, as the run is on the CPU alone); from the engine that holds the state the output's rail runs on in its colour, up and in at 45°, and ends on the newest mark of the inner ring. Once a second a light leaves the source and takes every way that carries, dash by dash, and comes into the ring as that takes its mark; the sources that feed and the engines that run are lamps, lit past white on a display in HDR.</span></li>
 <li><span class="cl">6</span><span>The strips stepped in every {m_every}th generation up to this one, the engine's own count, the newest lit.</span></li>
 <li><span class="cl">7</span><span>The tiles at work, a visual that moves with every generation: each of the {snap["held"]} tiles the CPU holds is a point, its live cells across and the strips of it stepped in the last generation up, on a fibre from the root of the {snap["stepped"]} stepped or of the {snap["held"] - snap["stepped"]} asleep ({empty} of those hold no live cell and share one point). The tile under the cursor is in the warm colour.</span></li>
 <li><span class="cl">8</span><span>A bar a frame, the newest lit.</span></li>
 <li><span class="cl">9</span><span>The selection's miniature. Nothing is selected, so it shows the tile under the cursor, at {TZ} pixels a cell, joined to its place in the universe by two dashed lines, with its strips at its left edge; above it the probe's readings.</span></li>
 <li><span class="cl">10</span><span>The rule's network in full, every wire and gate lit by how many of the 32 cells of the word give a one there; at the left the word's bit-planes and its neighbours', at the right the next generation's. Above them the word itself, three times enlarged and joined to the universe, and the word it becomes.</span></li>
-<li><span class="cl">11</span><span>The keys panel. Not in the window until <kbd>Alt</kbd> is held down, and gone when it is let go: then it stands in the middle of the window, over everything, and is the keyboard on the desk with every key that means something where the focus is, here the viewport, its action's icon and name on it, all from the key table. A key with a warm bar opens a group; pressing it puts the group's second keys on the board. It is the board of <a href="#fig-keys">Keys</a>, on its first layer.</span></li>
+<li><span class="cl">11</span><span>The keys panel. Not in the window until <kbd>Alt</kbd> is held down, and gone when it is let go: then it stands in the middle of the window, over everything, and is the keyboard on the desk with every key that means something where the focus is, here the viewport, its action's icon and name on it, all from the key table. A key with a warm bar opens a group; pressing it puts the group's second keys on the board, and <kbd>Shift</kbd> or <kbd>Ctrl</kbd> held with <kbd>Alt</kbd> the keys that go with that one. It is the board of <a href="#fig-keys">Keys</a>, on its first layer.</span></li>
 <li><span class="cl">12</span><span>The boards, by their digits: the third is the one shown.</span></li>
 <li><span class="cl">13</span><span>Light what changed: the {changed:,} cells that are not what they were two generations ago changed in this frame, and glow as a cell does in the frame it changed. Hutton32 has {len(pal)} states, so each glows in its state's own colour, {GLOW:g} times as bright as that colour is at paper white, which for a colour with a full primary is the peak; a rule of two states would glow white. Over the next tenth of a second they fall back to their own light. The {changed - len(chg)} that died have the ground's colour and nothing to glow in. A few give off sparks. On a display without the light they are drawn as they are.</span></li>
 <li><span class="cl">14</span><span>The main menu: a menu for each group of the key table, and every action of the group a row in it.</span></li>
 <li><span class="cl">15</span><span>The tools, for a person with a pointer: the run, editing, the view, and a few switches, {len(flat)} in all. A switch that is on is warm, a tool that cannot run now is faint: nothing is selected and nothing has been drawn, so there is nothing to copy, paste, undo or redo. The pointer rests on one, and its tip gives the action's name, its key and where it stands; rest the pointer on any control of this drawing and the page does the same.</span></li>
 <li><span class="cl">16</span><span>The drawer of patterns: the library's folders as they are on disk, the project's ({counts["patterns"]} patterns), Hutton32-Computer's ({counts["hutton32-computer"]}), open at the open pattern's folder with the pattern marked and each file's rule at the right, from its header, and Golly's collection ({counts["golly"]:,}); a list longer than the drawer scrolls, the open pattern in view, and typing narrows it. The grip at its edge puts the drawer away and brings it back, as its key does.</span></li>
-<li><span class="cl">17</span><span>The console: a lamp for every visual and every overlay, {len(all_lamps)} of them under the head Overlays, packed as a honeycomb with no cell empty: an area is a region of touching cells with its name, one word, in cells of its own, and each region is an island with a hairline round it, {pictos.GAP} pixels from the next. Each lamp is a pictogram in the colour of what it reads, on no plate and no ground of its own: the window's ground is behind them. The {len(LIT)} that are on are lit at the top of the display's range, with a bar under each; the others keep half their colour. A click on a lamp turns its thing on or off.</span></li>
+<li><span class="cl">17</span><span>The console: a lamp for every visual, every overlay and every panel but itself, {len(all_lamps)} of them under the head Overlays, packed as a honeycomb with no cell empty: an area is a region of touching cells with its name, one word, in cells of its own, and each region is an island with a hairline round it, {pictos.GAP} pixels from the next. Each lamp is a pictogram in the colour of what it reads, a panel's the icon of its head in the chrome's own blue, on no plate and no ground of its own: the window's ground is behind them. The {len(LIT | pictos.PANELS_OPEN)} that are on are lit at the top of the display's range, with a bar under each; the others keep half their colour. A click on a lamp turns its thing on or off: a panel closed is one lamp gone dark, and the same click has it back where it was.</span></li>
 <li><span class="cl">18</span><span>Where a panel's five small buttons come while the pointer is over the panel, and only then: its settings (the gear, which opens the settings window at the panel's section), into a window of its own, down to its head, as large as the window, and away. In this drawing the pointer rests on a tool, so no panel shows them; rest the pointer on any panel here and they come. A panel with a head has them at the head's right; the generation and the dial, which have none, in their corner. The two panels that follow the cursor, the circuit and the selection, have a padlock before the five, which comes with them: shut, it stays, and the panel keeps the cells it showed.</span></li>
 <li><span class="cl">19</span><span>The drawer of patterns and the tiles at work under it are snapped, edge on edge, and linked: the chain on their seam is lit, and dragging either moves both. Between snapped panels that are not linked the chain is not lit, and is there only while the pointer is over one of them.</span></li>
 </ul>
@@ -1156,16 +1145,14 @@ STYLE = '''<style>
 .win .o-line{fill:none;stroke:var(--c-eng-tiles)} .win .o-fill{fill:var(--c-eng-tiles)}
 .win .sp{width:3px;height:3px;animation:m-spark 2.4s linear infinite}
 @keyframes m-spark{from{translate:0 0;opacity:.95}to{translate:5px -44px;opacity:0}}
-/* the dial's circuit: current along its live wires, moved by a transform; a pulse into the inner ring once a second;
-   the lamps lit in their own colours where the display has the light */
-.win .m-flow{fill:none;stroke:var(--c-glow);stroke-width:1;stroke-linecap:round;stroke-dasharray:1.5 10.5;animation:m-flow .9s linear infinite}
+/* the dial's circuit: a light a second from the source through all that carries, dash by dash; the lamps lit in their own colours where the display
+   has the light */
 .win .m-lamp{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--e) 80%,transparent))}
-@keyframes m-flow{to{transform:translate(var(--fx),var(--fy))}}
-.win .m-pulse{fill:none;stroke-width:1;stroke-linecap:round;stroke-dasharray:7 var(--len);stroke-dashoffset:7;filter:brightness(1.6);animation:m-pulse 1s linear infinite}
-@keyframes m-pulse{70%,100%{stroke-dashoffset:calc(-1 * var(--len))}}
+.win .m-charge{fill:none;stroke-width:1;opacity:0;animation:m-charge __EVERY__s linear infinite both;animation-delay:var(--at)}
+@keyframes m-charge{__CHARGE__}
 .win{--k-lit-holo:url("kit/light/lamp-holo.jpg");--k-lit-eng-tiles:url("kit/light/lamp-eng-tiles.jpg");--k-lit-eng-recursion:url("kit/light/lamp-eng-recursion.jpg");--k-lit-eng-gpu:url("kit/light/lamp-eng-gpu.jpg")}
 .win:not(.is-seen) .k-light.is-moving{display:none!important}
-@media (prefers-reduced-motion:reduce){.win .dust g,.win .sp,.win .m-flow,.win .m-pulse{animation:none}.win .k-light.is-moving{display:none!important}}
+@media (prefers-reduced-motion:reduce){.win .dust g,.win .sp,.win .m-charge{animation:none}.win .k-light.is-moving{display:none!important}}
 /* the drawing moves only while it is on screen: its script says when that is */
 .win:not(.is-seen) *,.win:not(.is-seen) *::before,.win:not(.is-seen) *::after{animation-play-state:paused!important}
 /* the top strip: the menus at the left, the tools in the middle, the way to every command and the file at the right */
@@ -1175,6 +1162,8 @@ STYLE = '''<style>
 .win .top .barw{position:absolute;left:50%;top:6px;translate:-50% 0;display:flex}
 .win .top .right{position:absolute;right:158px;top:0;height:100%;display:flex;align-items:center;gap:20px}
 .win .top .pal{gap:10px}
+/* (its name is the command's, from the key table: no hint, and not cut) */
+.win .top .pal>.nm{flex:none;overflow:visible} .win .top .pal>.nm:empty::before{content:attr(data-tip);color:var(--c-ink)}
 .win .top .winbtn{position:absolute;right:0;top:0;fill:none;stroke:var(--k-chrome2)}
 .win .k-corner.tr{rotate:90deg} .win .k-corner.br{rotate:180deg}
 .win .ptr{position:absolute;width:16px;height:22px;overflow:visible;fill:var(--c-ink);stroke:var(--c-bg);stroke-width:1;stroke-linejoin:round;pointer-events:none}
@@ -1197,15 +1186,14 @@ STYLE = '''<style>
 .win .about{display:grid;gap:3px}
 .win .k-plate>.k-stage{margin-top:8px}
 .win .drawer{padding:14px 4px 14px 0} .win .drawer>.hd{padding:0 12px 0 20px}
-.win .drawer .filter{display:flex;gap:8px;margin:8px 12px 8px 20px}
+.win .drawer .filter{margin:8px 12px 8px 20px}
 .win .lamps{padding:10px 6px} .win .lamps>.k-hive{margin:12px 0 0 4px}
 .win .keysp{position:absolute;inset:0;padding:20px 26px 0;background:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent) 0 0),var(--c-bg)}
 .win .keysw{filter:drop-shadow(0 0 48px #000)}
 .win .keysp>.hd{align-items:baseline;justify-content:flex-start;gap:18px} .win .keysp .k-kb{margin-top:16px}
-.win .keys-f{display:flex;align-items:center;justify-content:space-between;margin-top:16px}
-.win .keys-p{display:inline-flex;align-items:center;gap:10px;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink2)}
+.win .keys-f{display:flex;align-items:center;justify-content:space-between;margin:12px -16px 0 0}
 .win .tile-h{display:flex;align-items:center;gap:8px}
-.win .boards{display:grid;grid-template-columns:repeat(3,44px);justify-content:space-between;gap:8px;margin-top:10px}
+.win .boards{display:grid;width:168px;grid-template-columns:repeat(3,44px);justify-content:space-between;gap:8px;margin-top:10px}
 .win .engs{gap:2px;margin-top:8px}
 .win .probe{display:flex;gap:8px} .win .at.fullw{right:0} .win .fullw .k-readout{flex:1 1 auto} .win .fullw>.k-readout{display:grid}
 .win .tile{background:linear-gradient(var(--c-sunk),var(--c-sunk)) 10px 0/256px 256px no-repeat}
@@ -1304,7 +1292,7 @@ chrome: the cells, the overlay of tiles in the colour of the engine whose tiles 
 <tr><td>The menus, the tools, the tip under the pointer</td><td>The menu, the tools with their hairlines between kinds, and the tip: for the pointer</td></tr>
 <tr><td>The five buttons of a panel, there while the pointer is over it; the chain on the seam of the tiles and the drawer, lit since the two are linked</td><td>Panel buttons, at the right of a head or in a corner; the chain, a panel button on a seam, warm</td></tr>
 <tr><td>The drawer of patterns</td><td>A tree, a row a folder or a file, the open file with a warm bar; a field to narrow it; a grip at its edge</td></tr>
-<tr><td>The console</td><td>Overlays: a lamp for each visual and overlay, a pictogram in its family's colour, lit when its thing is on; the lamps are a honeycomb (<code>.k-hive</code>) on no plate, under a plate's head, an island of it an area under a name of one word</td></tr>
+<tr><td>The console</td><td>Overlays: a lamp for each visual, overlay and panel, a pictogram in its family's colour, lit when its thing is on; the lamps are a honeycomb (<code>.k-hive</code>) on no plate, under a plate's head, an island of it an area under a name of one word</td></tr>
 <tr><td>Who holds the state; the keys, while Alt is held</td><td>Rows: an engine a row with a bar in its colour; a command a row with its icon, its name and its key in brackets</td></tr>
 <tr><td>The way to every command; the boards</td><td>A field with a key; numbered tiles, the one in use warm, the empty ones faint</td></tr>
 <tr><td>The dial, the reticle</td><td>The dial and the reticle as the kit draws them, the dial half as large again</td></tr>
@@ -1363,7 +1351,7 @@ reference library of <a href="#look">the look</a>, which the kit was then cut fr
 <tr><td>Rows of small charts in one ink, with hardly a word</td><td>Strips and frames: two meters, labels of a few words</td></tr>
 <tr><td>Line art in one colour on black; a wall of small lit parts</td><td>The rule's network: every gate, lit by the cells</td></tr>
 <tr><td>A numbered strip to choose from; a row of named keys</td><td>The boards by digit; while Alt is held, the keyboard itself in the middle of the window, every key that means something there named on it</td></tr>
-<tr><td>A console of small lit signs, one for each system of the ship, the working ones bright</td><td>The lamps: every visual and overlay a pictogram, the ones that are on lit</td></tr>
+<tr><td>A console of small lit signs, one for each system of the ship, the working ones bright</td><td>The lamps: every visual, overlay and panel a pictogram, the ones that are on lit</td></tr>
 </table></div>
 <p>The cross at every corner of a tile, the bands across the tiles and the rulers look like dressing and are each a
 reading; the dust is dressing and nothing else.</p>
@@ -1422,7 +1410,9 @@ def splice(figure, st):
         s = s.replace("\r\n", "\n")
     digits, e = sci(st["rate"])
     d1, e1 = sci(st["rate_first"])
-    sec = (SECTION.replace("__STYLE__", STYLE).replace("__FIGURE__", figure).replace("__SCRIPT__", SCRIPT)
+    share = lambda v: f"{100 * v * LONG / SPEED / EVERY:.2f}%"  # noqa: E731
+    charge = f"0%,{share(1)},100%{{opacity:0}}{share(.25)},{share(.75)}{{opacity:calc(.5*var(--k))}}{share(.5)}{{opacity:var(--k)}}"
+    sec = (SECTION.replace("__STYLE__", STYLE.replace("__EVERY__", f"{EVERY:g}").replace("__CHARGE__", charge)).replace("__FIGURE__", figure).replace("__SCRIPT__", SCRIPT)
            .replace("__GEN__", f"{st['gen']:,}").replace("__G2__", f"{st['gen'] - 2:,}").replace("__CHG__", f"{st['changed_cells']:,}")
            .replace("__RATE__", f"{digits} × 10<sup>{e}</sup>").replace("__RATE1__", f"{d1} × 10<sup>{e1}</sup>").replace("__FPS__", f"{st['fps']:.0f}"))
     m = re.search(r'<section id="main"[^>]*>.*?</section>\n', s, flags=re.S)

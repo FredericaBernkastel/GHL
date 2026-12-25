@@ -444,7 +444,7 @@ impl super::App {
     if let Some(l) = &self.visuals.lengths {
       if !l.over() {
         l.stop();
-        self.message = Some(super::Message::Note("The timing by run length is stopped; what it took is kept.".into()));
+        self.message = Some(super::Message::Note(super::About::Stopped, "The timing by run length is stopped; what it took is kept.".into()));
         return true;
       }
     }

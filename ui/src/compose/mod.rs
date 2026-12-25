@@ -9,14 +9,15 @@ pub mod dial;
 pub mod gate;
 pub mod gpu;
 pub mod halo;
-pub mod icons;
 pub mod join;
 pub mod kit;
 pub mod lattice;
-pub mod line;
 pub mod overlay;
 pub mod post;
 pub mod reticle;
 pub mod textures;
-pub mod theme;
 pub mod vis;
+
+/// The kit's tokens and faces, its lines of words, its icons: the controls' crate has them (`ui/controls`), and what is drawn beside the
+/// controls here takes them from it.
+pub use controls::{icons, line, theme};

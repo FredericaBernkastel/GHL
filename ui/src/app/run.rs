@@ -279,7 +279,7 @@ impl App {
     self.long = None;
     let g = self.settled_generation();
     self.playing = false;
-    self.message = Some(Message::Note(format!("Stopped at generation {}.", values::group(g))));
+    self.message = Some(Message::Note(About::Stopped, format!("Stopped at generation {}.", values::group(g))));
     self.chrome_dirty = true;
   }
 
@@ -297,7 +297,15 @@ impl App {
       return;
     }
     let what = format!("Running to generation {}", values::group(l.to));
-    self.message = Some(Message::Work { what, done: st.generation.saturating_sub(l.from), total: l.to - l.from });
+    let m = Message::Work { what, done: st.generation.saturating_sub(l.from), total: l.to - l.from };
+    // (the row is drawn anew as another hundredth of it is done, ten times a second at the most and twice at the least)
+    let (shown, at) = self.work_said;
+    let since = self.now - at;
+    if since >= 0.5 || since < 0.0 || shown != m.percent() && since >= 0.1 {
+      self.work_said = (m.percent(), self.now);
+      self.chrome_dirty = true;
+    }
+    self.message = Some(m);
   }
 
   // ---- the viewport -------------------------------------------------------------------------
@@ -453,7 +461,7 @@ impl App {
     let v = self.window_view();
     let kept = crate::settings::Kept { cx: v.x.c, cy: v.y.c, fx: v.x.f, fy: v.y.f, scale: v.scale.code(), cursor: self.cursor };
     self.settings.notes_mut(&k).kept.insert(d, kept);
-    self.message = Some(Message::Note(format!("View kept as {d}; ' {d} comes back to it.")));
+    self.message = Some(Message::Note(About::Kept, format!("View kept as {d}; ' {d} comes back to it.")));
   }
 
   pub(super) fn recall_view(&mut self, d: u8) -> bool {
@@ -623,7 +631,7 @@ impl App {
     });
     // (the cell cursor's cell is read wherever it goes; the pointer crosses many, and those are read
     // while the panel that shows them is there, a few a second)
-    let probe = matches!(self.settings.board.panel(crate::layout::PanelId::Probe).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    let probe = self.settings.board.panel(PanelId::Probe).shown.shows(PanelId::Probe);
     let cursor = if self.cursor.is_some() || probe { self.cursor_cell() } else { None };
     if cursor.is_none() {
       self.under_cursor = None;

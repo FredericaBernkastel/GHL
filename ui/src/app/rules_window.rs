@@ -9,7 +9,7 @@ use std::{
   sync::Mutex,
 };
 
-use super::*;
+use super::{typing::Keyed, *};
 use crate::{
   compose::circuit::{self, Laid, Picture},
   keys::Mods,
@@ -142,7 +142,7 @@ pub struct RulesScene {
   pub rows: Vec<RuleRow>,
   /// the rules left of them all, and the words typed
   pub left: usize,
-  pub filter: String,
+  pub filter: Edit,
   /// every rule, in how many places; how many have been read, and have a circuit
   pub total: (usize, usize),
   pub read: (usize, usize),
@@ -237,7 +237,7 @@ pub struct RulesWindow {
   listing: Option<Job<Vec<rules::Folder>>>,
   forms: HashMap<RuleAt, Form>,
   forming: Option<Forming>,
-  pub filter: String,
+  pub filter: Edit,
   /// the folders shut
   shut: HashSet<String>,
   pub page: Page,
@@ -260,12 +260,14 @@ impl App {
 
   /// Whether letters go to its field: it has the focus, and nothing is over it that takes them.
   pub(super) fn rules_typing(&self) -> bool {
-    self.focus == Focus::Panel(PanelId::Rules) && !self.clean && self.settings_window.is_none() && self.rules_shown()
+    let id = PanelId::Rules;
+    self.focus == Focus::Panel(id) && self.on_view(id).is_some() && !self.hidden(id)
   }
 
   /// File, then Rules…: the window over the universe, with the rule that runs chosen. Open already, it comes in
   /// front as it is.
   pub(super) fn open_rules(&mut self) -> bool {
+    self.bring_back(PanelId::Rules);
     let was = self.rules_shown();
     // (where it has not been put by hand, it stands in the middle of this window, as its drawing has it)
     let p = self.settings.board.panel_mut(PanelId::Rules);
@@ -274,7 +276,7 @@ impl App {
       p.place = crate::board::Place::centred(vec2(shipped.w, shipped.h), self.size);
     }
     self.open_panel(PanelId::Rules);
-    self.focus = Focus::Panel(PanelId::Rules);
+    self.focus_on(PanelId::Rules);
     if !was {
       self.rules.filter.clear();
       self.choose_rule(self.doc.rule_at.clone());
@@ -572,7 +574,7 @@ impl App {
   }
 
   pub(super) fn rules_text(&mut self, t: &str) {
-    self.rules.filter.push_str(t);
+    self.rules.filter.insert(t);
     self.narrow_rules();
   }
 
@@ -585,7 +587,17 @@ impl App {
       self.rules_cmd(RulesCmd::Soup);
       return true;
     }
-    if p.mods.ctrl || p.mods.alt || matches!(p.key, Key::F(_)) {
+    // (with words in the field, Left and Right are its caret's: every folder is open then)
+    let field = p.mods != Mods::NONE || matches!(p.key, Key::Backspace | Key::Delete) || !self.rules.filter.is_empty() && matches!(p.key, Key::Left | Key::Right);
+    if field && !matches!(p.key, Key::Tab) {
+      match self.edit(p) {
+        Keyed::Changed => self.narrow_rules(),
+        Keyed::Moved => {}
+        Keyed::Not => return !self.leaves_a_field(p),
+      }
+      return true;
+    }
+    if self.leaves_a_field(p) {
       return false;
     }
     let page = self.rules.room.saturating_sub(2).max(1);
@@ -599,26 +611,25 @@ impl App {
       Key::PageUp => self.rule_line(self.rules.line.saturating_sub(page)),
       Key::PageDown => self.rule_line(self.rules.line + page),
       Key::Tab => self.cycle_focus(p.mods == Mods::NONE),
-      Key::Backspace => {
-        self.rules.filter.pop();
-        self.narrow_rules();
-      }
       _ => {}
     }
     true
   }
 
-  /// Esc in the window: the words typed go; with none, the window. Whether it had the focus.
+  /// Esc in the window: the words typed go. Whether there were any; with none, and nothing else that shows that key, the window goes
+  /// ([`App::escape`]).
   pub(super) fn rules_escape(&mut self) -> bool {
-    if !self.rules_typing() {
-      return false;
-    }
-    if self.rules.filter.is_empty() {
-      self.close_panel(PanelId::Rules);
-    } else {
+    let typed = self.rules_typing() && !self.rules.filter.is_empty();
+    if typed {
       self.rules.filter.clear();
     }
-    true
+    typed
+  }
+
+  /// While the window is open: whether its list has been read, and the page of the rule chosen.
+  pub(super) fn rules_read(&self) -> Option<(bool, &Page)> {
+    self.rules.readers.as_ref()?;
+    Some((self.rules.listing.is_none(), &self.rules.page))
   }
 
   /// The window as it is drawn, while it is on the board.

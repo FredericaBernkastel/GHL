@@ -9,7 +9,7 @@ use std::time::Duration;
 use common::{e2e::*, *};
 use egui_kittest::kittest::Queryable;
 use ghl_ui::{
-  app::{overlays::Ov, vis_open::catalogue, App, Command, Message, PanelCmd},
+  app::{overlays::Ov, scene::LampDoes, vis_open::catalogue, App, Command, Message, PanelCmd},
   board::VIS_BOARDS,
   keys::Key,
   layout::{PanelId, Shown},
@@ -19,7 +19,7 @@ use ghl_ui::{
 /// The message the state line has, a note's or a refusal's words.
 fn said(a: &App) -> String {
   match &a.message {
-    Some(Message::Note(t)) => t.clone(),
+    Some(Message::Note(_, t)) => t.clone(),
     Some(Message::Refusal(r)) => format!("{} {}", r.asked(), r.stopped()),
     other => format!("{other:?}"),
   }
@@ -67,7 +67,7 @@ fn the_finder_lists_every_visual_by_what_it_shows_and_enter_opens_or_closes_it()
   f(&mut a, 'f');
   type_text(&mut a, "strips");
   let rows = a.palette_rows();
-  assert_eq!(rows[0].key.as_deref(), Some("open"), "the list says it is open");
+  assert_eq!(rows[0].tag.as_deref(), Some("open"), "the list says it is open");
   press(&mut a, Key::Enter);
   assert!(open(&a).is_empty(), "closed");
   // Esc leaves everything as it was
@@ -96,7 +96,7 @@ fn a_visual_that_cannot_be_shown_is_named_with_why_and_never_opened() {
   // the console says so at its lamp, and clicking it does nothing
   let (mut h, _rs) = harness(a);
   h.run_steps(3);
-  let lamp = |h: &egui_kittest::Harness<'static, World>, item: &str| h.state().app.console_scene().visuals.iter().find(|l| l.item == item).cloned().expect("a lamp");
+  let lamp = |h: &egui_kittest::Harness<'static, World>, item: &str| h.state().app.console_scene().opens.iter().find(|l| l.item == item).cloned().expect("a lamp");
   assert!(lamp(&h, "viseng.events").disabled.is_some_and(|w| w.contains("gate network")));
   assert!(has(&h, "Events visual: disabled"), "said at the lamp");
   assert!(!has(&h, "Events visual: off"), "no switch to press");
@@ -115,7 +115,7 @@ fn a_visual_that_cannot_be_shown_is_named_with_why_and_never_opened() {
 fn a_visuals_lamp_opens_it_and_closes_it_and_is_lit_while_it_is_open() {
   let (mut h, _rs) = harness(app());
   h.run_steps(3);
-  let on = |h: &egui_kittest::Harness<'static, World>, v: VisId| h.state().app.console_scene().visuals.iter().filter(|l| l.vis == Some(v)).all(|l| l.on);
+  let on = |h: &egui_kittest::Harness<'static, World>, v: VisId| h.state().app.console_scene().opens.iter().filter(|l| l.does == Some(LampDoes::Opens(PanelId::Vis(v)))).all(|l| l.on);
   assert!(!on(&h, VisId::Strips));
   click_button(&mut h, "Strips visual: off");
   assert_eq!(open(&h.state().app), vec![VisId::Strips]);
@@ -298,4 +298,110 @@ fn a_shipped_board_as_it_is_laid_out() {
     let (mut h, rs) = harness(a);
     snapshot(&mut h, &rs, &format!("vis_board_3_{name}"));
   }
+}
+
+/// The panel of boards: a tile a digit, the board shown warm, one that keeps nothing faint; a press on a tile is F and its digit. Larger, each has its
+/// name and its visuals beside it, and the small button that keeps the visuals that are open now under it.
+/// spec: vis.boards
+#[test]
+fn the_boards_have_a_tile_each_and_a_press_brings_one_back() {
+  let size = egui::vec2(2560.0, 1440.0);
+  let mut a = app_shipped(size.x, size.y);
+  settle(&mut a);
+  assert_eq!(a.layout.panel(PanelId::Boards).map(|p| p.shown), Some(Shown::Open), "on the board as shipped, as the drawing has it");
+  // at the start what is open is the board of plain cells, with the network beside it
+  assert_eq!(a.board_shown(), Some(3));
+  let (mut h, _rs) = harness(a);
+  h.run_steps(3);
+  let at = |h: &egui_kittest::Harness<'static, World>, n: usize| h.state().app.controls.iter().find(|c| c.label == format!("Board {n}")).map(|c| c.rect).expect("its tile");
+  let panel = h.state().app.layout.panel(PanelId::Boards).unwrap().rect;
+  let tiles: Vec<egui::Rect> = (1..=9).map(|n| at(&h, n)).collect();
+  assert!(tiles.iter().all(|t| panel.expand(0.5).contains_rect(*t) && t.size() == egui::vec2(44.0, 30.0)), "nine small ones in {panel:?}: {tiles:?}");
+  for (i, a) in tiles.iter().enumerate() {
+    assert!(tiles[i + 1..].iter().all(|b| !a.intersects(*b)));
+  }
+  let tile = |h: &egui_kittest::Harness<'static, World>, n: usize| -> (bool, bool) {
+    let t = &h.state().app.scene().boards[n - 1];
+    (t.on, t.of.is_empty())
+  };
+  click(&mut h, "Board 1");
+  assert_eq!(open(&h.state().app), vec![VisId::Network, VisId::GateRows, VisId::Word], "{}", said(&h.state().app));
+  assert_eq!([1, 3, 7].map(|n| tile(&h, n)), [(true, false), (false, false), (false, true)]);
+  // a visual more is still that board; one less is none
+  apply(&mut h, Command::Panel(PanelCmd::Open(PanelId::Vis(VisId::Film))));
+  assert_eq!(h.state().app.board_shown(), Some(1));
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Vis(VisId::Word), "close")));
+  assert_eq!(h.state().app.board_shown(), None);
+  // an empty one keeps what is open, and is the one shown: the board of the most visuals that are there
+  // (a visual opened by its name lies over the panel; its board is brought back where it was)
+  apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Vis(VisId::Film), "close")));
+  click(&mut h, "Board 7");
+  assert!(said(&h.state().app).starts_with("Kept as board 7"), "{}", said(&h.state().app));
+  assert_eq!((h.state().app.board_shown(), tile(&h, 7)), (Some(7), (true, false)));
+  // of two of the same visuals, the one asked for last
+  apply(&mut h, Command::Setting(ghl_ui::app::SettingCmd::Give(ghl_ui::app::pages::Section::Visuals, 7, ghl_ui::app::pages::Value::Press)));
+  assert_eq!(h.state().app.board_shown(), Some(8));
+  click(&mut h, "Board 7");
+  assert_eq!(h.state().app.board_shown(), Some(7));
+}
+
+/// The boards made larger as their drawing has them (`mock-instruments`): a row each on a plate, and between that and the main window's size large
+/// tiles alone.
+/// spec: vis.boards, frame.panel-detail
+#[test]
+fn the_boards_made_larger_as_their_drawing_has_them() {
+  let window = egui::vec2(1440.0, 900.0);
+  let (small, large) = (egui::vec2(44.0, 30.0), egui::vec2(87.0, 56.0));
+  for (name, w, hh, tile) in [("boards_larger", 460.0, 388.0, small), ("boards_tiles", 285.0, 212.0, large), ("boards_threes", 596.0, 388.0, small), ("boards_wide", 1200.0, 700.0, large)] {
+    let mut a = app_sized(window.x, window.y);
+    settle(&mut a);
+    for v in [VisId::Selection, VisId::Tiles, VisId::Strips] {
+      a.apply(Command::Panel(PanelCmd::Open(PanelId::Vis(v))));
+    }
+    for id in PanelId::ALL {
+      a.settings.board.panel_mut(id).shown = Shown::Closed;
+    }
+    let p = a.settings.board.panel_mut(PanelId::Boards);
+    (p.shown, p.place) = (Shown::Open, ghl_ui::board::Place::of(egui::Rect::from_min_size(egui::pos2(24.0, 60.0), egui::vec2(w, hh)), window));
+    a.apply(Command::Panel(PanelCmd::Raise(PanelId::Boards)));
+    a.focus = ghl_ui::app::Focus::Universe;
+    let (mut h, rs) = harness(a);
+    h.run_steps(3);
+    let c = &h.state().app.controls;
+    let of = |n: usize| c.iter().find(|c| c.label == format!("Board {n}")).expect("its tile").rect.size();
+    assert!((1..=9).all(|n| of(n) == tile), "{name}: {:?}", of(1));
+    let keeps = c.iter().filter(|c| c.label.starts_with("Keep the visuals that are open as board")).count();
+    assert_eq!(keeps, if name == "boards_tiles" { 0 } else { 9 }, "{name}: the buttons that keep");
+    if keeps > 0 {
+      assert!(h.query_by_label("Plain cells: Selection, Tiles, Strips and Events").is_some(), "a row says what it is, for a reader of the screen too");
+    }
+    snapshot_panel(&mut h, &rs, PanelId::Boards, name, true);
+  }
+}
+
+/// A board laid out before there was a panel of boards gains it where it is shipped, if nothing is there; closed to its lamp otherwise.
+/// spec: vis.boards, frame.start
+#[test]
+fn a_board_kept_from_before_gains_the_panel_of_boards_where_it_has_room() {
+  use ghl_ui::{board::Board, settings::Settings};
+  let size = egui::vec2(2560.0, 1440.0);
+  let started = |crowded: bool| {
+    let mut s = settings();
+    s.board = Board::shipped_in(size);
+    s.board_as_shipped = 2;
+    if crowded {
+      // (another panel where it would stand)
+      let place = s.board.panel(PanelId::Boards).place;
+      let p = s.board.panel_mut(PanelId::Log);
+      (p.shown, p.place) = (Shown::Open, place);
+    }
+    s.board.panels.retain(|p| p.id != PanelId::Boards);
+    let settings = Settings::from_json(&s.to_json());
+    App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: ghl::Config::cpu(), settings, ..Default::default() })
+  };
+  let a = started(false);
+  let p = a.settings.board.panel(PanelId::Boards);
+  assert_eq!((p.shown, p.place.rect(size)), (Shown::Open, PanelId::Boards.drawn().expect("drawn")));
+  assert_eq!(a.settings.board_as_shipped, ghl_ui::board::SHIPPED);
+  assert_eq!(started(true).settings.board.panel(PanelId::Boards).shown, Shown::Closed);
 }

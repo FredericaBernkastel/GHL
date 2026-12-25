@@ -26,6 +26,8 @@ import sys
 import urllib.parse
 
 import controls
+import controls_rest
+import wires
 import icons
 import pictos
 
@@ -242,6 +244,7 @@ __ICON_CSS__
 .k-menu{display:inline-flex;align-items:center}
 .k-menu>span{display:inline-flex;align-items:center;height:28px;padding:0 10px;font:500 var(--k-t-label)/1 var(--c-font);color:var(--c-ink);white-space:nowrap}
 .k-menu>span.is-on{background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);color:var(--c-glow)}
+.k-menu>span:is(:hover,.is-over):not(.is-on){background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);color:var(--c-glow)}
 .k-tools{display:inline-flex;align-items:center;gap:4px}
 .k-sep{flex:none;width:1px;height:20px;margin:0 7px;background:var(--k-chrome2);opacity:.7}
 .k-tip{position:relative;display:inline-grid;gap:5px;padding:9px 14px 10px 12px;background:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent) 0 0),var(--c-bg)}
@@ -302,7 +305,7 @@ __ICON_CSS__
 .k-kc>b{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3);white-space:nowrap}
 .k-kc>.lv{display:none;flex-direction:column;gap:3px;min-height:0;margin-top:-13px} .k-kc>.lv.is-shown{display:flex}   /* a layer a key: one shown */
 .k-kc>.lv>.k-icon{width:16px;height:16px;align-self:flex-end;color:var(--c-holo2);flex:none}
-.k-kc>.lv>span{font:500 var(--k-t-cap)/1.15 var(--c-font);color:var(--c-ink2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.k-kc>.lv>span{margin-right:-4px;font:500 var(--k-t-cap)/1.15 var(--c-font);color:var(--c-ink2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .k-kc>.lv.is-wide>span{-webkit-line-clamp:1}
 .k-kc.is-bound{background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent)}
 .k-kc.is-bound::before{border-color:color-mix(in srgb,var(--c-holo2) 55%,transparent)}
@@ -356,6 +359,10 @@ __ICON_CSS__
 /* disabled: what the lamp stands for cannot be shown for this universe at all; grey, muted, and nothing to press */
 .k-lamp.is-disabled::before{filter:grayscale(1) brightness(.55);opacity:.45}
 .k-lamp.is-disabled{cursor:not-allowed}
+/* under the pointer: a hairline round its cell, and its pictogram has its whole colour */
+.k-lamp:is(:hover,.is-over):not(.is-disabled)::before{filter:none}
+.k-lamp:is(:hover,.is-over):not(.is-disabled)::after{content:"";position:absolute;inset:-3px 0;height:auto;background:__LAMP_CELL__ 0 0/20px 26px no-repeat}
+.k-lamp.is-on:is(:hover,.is-over):not(.is-disabled)::after{background:linear-gradient(var(--e,var(--c-glow)) 0 0) 50% 20px/10px 2px no-repeat,__LAMP_CELL__ 0 0/20px 26px no-repeat}
 __LAMP_CSS__
 
 /* ---- the plate: a fill at one of six strengths, with cut corners and a bar at an edge; the warm bar is lit --- */
@@ -562,7 +569,11 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 '''
 
 # the controls (ui/tools/controls.py), before the motion
-CSS = CSS.replace("\n/* ---- motion ---", "\n" + controls.CSS.strip("\n") + "\n\n/* ---- motion ---", 1)
+CSS = CSS.replace("\n/* ---- motion ---", "\n" + controls.CSS.strip("\n") + "\n" + controls_rest.CSS.rstrip("\n") + "\n\n/* ---- motion ---", 1)
+# (a lamp's cell, half a pixel inside the one it has in the honeycomb: `pictos.HEX_A` above and below its middle, `HEX_B` at its sides)
+CSS = CSS.replace("__LAMP_CELL__", "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='26'%3E%3Cpath d='"
+                  + f"M10,{13 - pictos.HEX_A + .8:.1f}L19.5,{13 - pictos.HEX_B + .3:.1f}V{13 + pictos.HEX_B - .3:.1f}L10,{13 + pictos.HEX_A - .8:.1f}L.5,{13 + pictos.HEX_B - .3:.1f}V{13 - pictos.HEX_B + .3:.1f}z"
+                  + "' fill='none' stroke='%23" + json.load(open(os.path.join(ROOT, "ui", "data", "tokens.json"), encoding="utf-8"))[".app"]["--c-glow"].lstrip("#") + "'/%3E%3C/svg%3E\")")
 CSS = CSS.replace("__LAMP_CSS__", " ".join(
     f'.k-lamp.is-{fam}{{--e:var({tok});--lamp:url("light/lamp-{tok[4:]}.jpg")}}' for fam, tok in pictos.FAMILIES))
 # in the specification the icons' rules stand in their own block, and the pictures of light lie one directory down
@@ -828,22 +839,22 @@ def controls_page(comp):
     c = controls.counts()
     m, o = controls.map_rows()
     rows = (
-        ("Input", "<code>.k-input</code>: 23 high at 15 %, one corner cut 6; an icon of 14, the words in Medium 12, a hint in the third ink; <code>.k-large</code>, 32 high in Medium 15, for the field that is a place's way in, as the settings' search is; a caret of one pixel in the focus colour; its own small buttons of 18", "ours, from the field"),
-        ("Switch, check", "<code>.k-switch</code>: 34 × 16 at 30 %, a slab of 12 × 10; on, warm with the slab dark at its end. <code>.k-check</code>: 14 square with a hairline; on, warm with a dark tick; some of a group, a warm bar. The radio is the kit's ring (<code>.k-radio</code>)", "ours: on is warm, as a tool that is on"),
-        ("Slider, figure", "<code>.k-slider</code>: the progress bar's ticks, 1.4 every 5.8 and 6 high, pale up to the value; the value a post of 3 × 18 in the glow colour, warm when changed; the shipped value a small mark over the track (<code>--s</code>). <code>.k-number</code>: the figure in Semibold 12, its unit in the third ink, two steps of 14", "ours, from the progress bar"),
-        ("Select, list", "<code>.k-select</code>: a field with its arrow; <code>.k-list</code>: rows of 24 on the tip's ground with its pale line on top, the chosen one with a warm tick, the one the keys are on at 30 %", "ours, from the tip"),
-        ("Choices, buttons", "<code>.k-seg</code>: 23 high at 10 %, the chosen one warm. <code>.k-btn</code>: 28 high at 30 %, one corner cut 7; the one action a place asks for warm (<code>.is-main</code>), quiet, outlined, a warning", "ours, from the tool"),
+        ("Input", "<code>.k-input</code>: 23 high at 15 %, one corner cut 6, on a hairline whose first 16 are bright, all of it under the pointer; an icon of 14, the words in Medium 12, a hint in the third ink; <code>.k-large</code>, 32 high in Medium 15, for the field that is a place's way in, as the settings' search is; its own small buttons of 18", "ours, from the field"),
+        ("Switch, check", "<code>.k-switch</code>: a breaker, 67 × 20, the page its board: two holes of 7 through it, 24 apart, the blade on it between them; from each hole the wire runs under the page, dashed 3 and 3, 72 % strong at the hole and fainter with every dash until it is out of sight. On, closed, warm; off, the blade lifted 28°. Hairlines of a pixel, nothing blurred. <code>.k-check</code>: a cell of the honeycomb, 14 × 16, its core full where it is on, half where some of a group are", "the dial's circuit; the console's cells"),
+        ("Slider, figure", "<code>.k-slider</code>: the dial's scale unrolled: a hairline with a tick every 6, longer every 30; under it the band in marks of 4, pale up to the value; the value a needle of 2 × 20 in the glow colour, warm when changed; the shipped value a small mark over the scale (<code>--s</code>). <code>.k-number</code>: the figure in the numbers' face at 14 with its unit, a point at each corner as a readout has, two chevrons that step it", "the dial; the readout"),
+        ("Select, list", "<code>.k-select</code>: a field, how many there are of how many, and a chevron in a cell of its own; <code>.k-list</code>: rows of 24 hung on a bus, a tap to each: the chosen one's contact closed and warm, the one in hand between brackets with its tap lit, one that cannot be taken on a dashed wire; a pale line on top with the ruler's ticks, a hairline round the plate", "the circuit's buses and breakers"),
+        ("Choices, buttons", "<code>.k-seg</code>: 23 high at 18 %, its ends aslant by 7, the chosen one warm. <code>.k-btn</code>: 28 high at 30 %, two opposite corners cut 7, its edge marked at every corner, longer under the pointer; the one action a place asks for warm (<code>.is-main</code>), quiet, outlined, a warning", "ours: a target's marks"),
         ("The frames a second", "<code>.k-rate</code>, 102 high: the slider's ticks on a scale of equal ratios from 30 to no cap, each up to 36 high, as high as the speed left at its rate (6 where nothing was measured); the post of 3, warm when changed, with the rate and its loss over it; the display's own under the shipped value's mark. Under the ticks a mark for each rate that holds the post, the common ones with their name in the numbers' face and their loss in the caption's", "ours, from the slider"),
-        ("Badge, changed, the way back", "<code>.k-badge</code>: 16 high, Semibold 10; teal for what a search found, warm for what is changed. <code>.k-mod</code>: a warm diamond of 7. <code>.k-reset</code>: the shipped value and a small button that puts it back", "ours"),
-        ("A state", "<code>.k-chip</code>: 46 × 22, the state's colour in a square of 13 and its number; on, a warm line under it; off, its colour at a third", "ours, from the state"),
+        ("Badge, changed, the way back", "<code>.k-badge</code>: 16 high, its ends aslant by 5, Semibold 10; teal for what a search found, warm for what is changed. <code>.k-mod</code>: a warm diamond of 7. <code>.k-reset</code>: the shipped value and a small button that puts it back", "ours"),
+        ("A state", "<code>.k-chip</code>: a cell of 30 × 34 in the state's colour with its number: on, full; off, its outline alone. <code>.k-comb</code>: all of a rule's, sixteen in a row, every other row half a cell in", "the console's honeycomb"),
         ("Setting", "<code>.k-set</code>: a row: an icon, the name in Semibold 15, what it changes in Medium 12; the control; the shipped value where it is changed. Changed, a warm bar at its left; found by a search, a teal ground and a teal bar at its right; not found while a search is on, dimmed", "ours, after IntelliJ IDEA's settings and Zed's"),
-        ("Crumbs, fold, tabs", "<code>.k-crumbs</code>: a page's groups from the top, chevrons of 10 between; <code>.k-fold</code>: a group's head in Semibold 15 in the glow colour, a hairline to the edge; <code>.k-tabs</code>: names in Semibold 15, the one shown with a warm line of 2", "ours"),
+        ("Crumbs, fold, tabs", "<code>.k-crumbs</code>: a page's groups from the top, chevrons of 10 between; <code>.k-fold</code>: a group's head in Semibold 15 in the glow colour, a wire to the edge with its end mark; <code>.k-tabs</code>: names in Semibold 15, the one shown with a warm line of 2", "ours"),
         ("Found, note, nothing", "<code>.k-hl</code>: what a search found, teal on a teal ground with a teal hairline under it; <code>.k-note</code>: a line about the place on 5 % with a bar; <code>.k-empty</code>: what was looked for, and the way out", "ours: teal is the look's accent for small marks"),
         ("Light", "chrome and paper white. A control is a fill, and no fill is lit: only the caret and the focus's hairline are, at the lit level", "ours: the specification's levels"),
     )
-    what = ("The pieces a person sets a value with, which the kit had none of until the settings window was drawn. They are cut from the field and keep its rules: "
+    what = ("The pieces a person sets a value with, which the kit had none of until the settings window was drawn. They speak the language of the main window's instruments, the circuit's breakers and buses, the dial's scale and needle, the cells of the console, and keep the kit's rules: "
             "what is on or chosen is a warm fill, the keyboard's focus is its hairline and nothing else is in that colour, and what a search found is teal. "
-            "The program builds them from egui_component (MIT; its release 0.4.0, for egui 0.37), restyled to these measures, and carries them to the set shadcn/ui has.")
+            "The program has them as a crate of its own, ui/controls, started from egui_component (MIT; its release 0.4.0, for egui 0.37), and carried to the set shadcn/ui has.")
     return comp("controls", "Controls", what, controls.specimens(ic, hutton32()), rows, third="From") + f'''<section class="kc" id="controls-map"><h3>From egui_component, to shadcn/ui's set</h3>
 <p>For each of shadcn/ui's {len(controls.MAP)} components: the module of egui_component it starts from, the kit's piece, and where it stands: {c.get("drawn", 0)} drawn with the controls,
 {c.get("kit", 0)} pieces of the kit already, {c.get("to draw", 0)} to draw, {c.get("no", 0)} not needed here. Then what the kit has that shadcn/ui has no component for.</p>
@@ -1218,11 +1229,12 @@ themselves from their far end in the same second. Rings turn slowly, five degree
                 f'<p class="k-cap" style="margin:8px 0 0">{line}</p></div>')
     all_lamps, areas = pictos.lamps()
     titles = {i["id"]: i["title"] for i in pictos.registry()["items"]}
-    lit = {"overlay.tiles", "visrule.word", "visrule.cells", "visrule.planes", "viseng.selection", "viseng.strips", "viseng.work", "viseng.holder"}
+    titles.update({k["action"]: k["label"] for k in pictos.registry()["keys"] if k["action"] not in titles})
+    lit = {"overlay.tiles", "visrule.word", "visrule.cells", "visrule.planes", "viseng.selection", "viseng.strips", "viseng.work", "viseng.holder"} | pictos.PANELS_OPEN
     lamp_rows, hive_w, hive_h = pictos.hive(lit, lambda item: f' title="{titles[item]}"', pictos.NO_NETWORK_OFF)
     hive_names = ", ".join(name for _, _, name, _ in pictos.GROUPS)
     lamp_nits = ", ".join(f"{name} {top_nits(tok):.0f}" for name, tok in (("the rule's cyan", "--c-cool"), ("the recursion's pink", "--c-eng-recursion"), ("the tiles' orange", "--c-eng-tiles"),
-                                                                         ("the events' blue", "--c-eng-events"), ("the GPU's vermilion", "--c-eng-gpu"), ("the race's violet", "--c-holo"), ("the results' pale", "--c-glow")))
+                                                                         ("the events' blue", "--c-eng-events"), ("the GPU's vermilion", "--c-eng-gpu"), ("the race's violet", "--c-holo"), ("the results' pale", "--c-glow"), ("the panels' blue", "--c-holo2")))
     html += comp(
         "pointer", "Menu, tools, tip and panel buttons", "What a person with a pointer uses. A menu a group of the key table; a tool an action, drawn on while its switch is on; a tip that names the tool under the pointer, with its key and where it stands; and at the head of a panel, while the pointer is over the panel, five small buttons: its settings (the gear), into a window of its own, down to its head, as large as the window, and away.",
         '''<div style="display:grid;gap:14px;justify-items:start"><div class="k-menu">''' + "".join(f'<span{" class=is-on" if i == 3 else ""}>{g}</span>' for i, g in enumerate(menus[:7])) + '''</div>
@@ -1311,28 +1323,30 @@ themselves from their far end in the same second. Rings turn slowly, five degree
          ("Pressed", "<code>.is-down</code>: a bar of 3 of the focus colour along its foot, lit; <code>.is-hit</code>: the bar white at the peak, falling back over 0.6 s", "ours"),
          ("Light", "the focus bar lit, the white bar at the peak; the plates at chrome", "ours")), third="From") + comp(
         "tree", "Tree and grip", "Folders and what is in them: the drawer of patterns. A row a thing, its depth by its indent; the thing that is open has a warm bar. The grip at a drawer's edge puts it away.",
-        '''<div style="display:flex;align-items:flex-start"><div class="k-plate k-s2 k-bar-r" style="width:300px;padding:8px 4px 8px 0"><div class="k-tree">
-<div style="--d:0">''' + ic("chevron-down") + ic("folder") + '''<span>misc</span><small>19</small></div>
-<div style="--d:1"><i></i>''' + ic("file") + '''<span class="k-file">golly-ticker.rle</span><small>B3/S23</small></div>
-<div style="--d:1" class="is-on"><i></i>''' + ic("file") + '''<span class="k-file">squares.rle</span><small>Hutton32</small></div>
-<div style="--d:1"><i></i>''' + ic("file") + '''<span class="k-file">hutton32b_8bit_counter_with_a_long_name.rle</span><small>Hutton32b</small></div>
-<div style="--d:0">''' + ic("chevron-right") + ic("folder") + '''<span>presets</span><small>7</small></div>
-</div></div><span class="k-grip" style="margin-top:30px">''' + ic("panel-left") + '''</span></div>''',
+        '''<div style="display:flex;align-items:flex-start"><div class="k-plate k-s2 k-bar-r" style="width:300px;padding:8px 4px 8px 0"><div class="k-tree">''' + "".join(controls.tree([
+            f'<div style="--d:0">{ic("chevron-down")}{ic("folder")}<span>misc</span><small>19</small></div>',
+            f'<div style="--d:1"><i></i>{ic("file")}<span class="k-file">golly-ticker.rle</span><small>B3/S23</small></div>',
+            f'<div style="--d:1" class="is-on"><i></i>{ic("file")}<span class="k-file">squares.rle</span><small>Hutton32</small></div>',
+            f'<div style="--d:1"><i></i>{ic("file")}<span class="k-file">hutton32b_8bit_counter_with_a_long_name.rle</span><small>Hutton32b</small></div>',
+            f'<div style="--d:0">{ic("chevron-right")}{ic("folder")}<span>presets</span><small>7</small></div>'])) + '''</div></div><span class="k-grip" style="margin-top:30px">''' + ic("panel-left") + '''</span></div>''',
         (("Row", "<code>.k-tree</code>: rows of 24; a folder's name in Medium 12, a file's in the mono face, a count or a rule at the right in Semibold 10", "ours, after the reference's rows"),
-         ("Depth", "<code>--d</code>: 14 in for each level; a chevron of 12 before a folder", "ours"),
-         ("Open", "<code>.is-on</code>: the row at 30 % with a warm bar of 3 at its left", "one bar of three in the warm colour"),
+         ("Depth", "<code>--d</code>: 14 in for each level; a chevron of 12 before a folder, and from an open one a wire down to its last, a tap to each", "ours: the circuit's wires"),
+         ("Open", "<code>.is-on</code>: the row lit from its left, 45 % to 14, a warm bar of 3 before it and a bracket at its end", "one bar of three in the warm colour"),
          ("Grip", "<code>.k-grip</code>: 14 × 56 at 30 %, its two outer corners cut 8", "ours"),
          ("Light", "chrome and paper white; the warm bar is a fill and is not lit", "ours")), third="From") + comp(
-        "lamp", "Lamp", f"A pictogram that says whether its thing is on, as on a console: here one for each of the {sum(1 for o in all_lamps if o[0] != 'overlay')} visuals and the {sum(1 for o in all_lamps if o[0] == 'overlay')} overlays, in the colour of what each reads. A click turns its thing on or off; its name is its tip.",
-        f'''<div style="width:290px">{lamp_rows}</div>''',
-        (("Lamp", "<code>.k-lamp</code> 20 square, 2 apart, with a pictogram of 16 and no ground of its own: what lies under the console shows between the strokes; its family gives its colour (<code>.is-rule</code>, <code>.is-memo</code>, <code>.is-tiles</code>, <code>.is-events</code>, <code>.is-gpu</code>, <code>.is-race</code>, <code>.is-results</code>)", "ours"),
+        "lamp", "Lamp", f"A pictogram that says whether its thing is on, as on a console: here one for each of the {sum(1 for o in all_lamps if o[0] not in ('overlay', 'panel'))} visuals, the {sum(1 for o in all_lamps if o[0] == 'overlay')} overlays and the {sum(1 for o in all_lamps if o[0] == 'panel')} panels, in the colour of what each reads. A click turns its thing on or off; its name is its tip.",
+        f'''<div style="width:{hive_w}px">{lamp_rows}</div>''',
+        (("Lamp", "<code>.k-lamp</code> 20 square, 2 apart, with a pictogram of 16 and no ground of its own: what lies under the console shows between the strokes; its family gives its colour (<code>.is-rule</code>, <code>.is-memo</code>, <code>.is-tiles</code>, <code>.is-events</code>, <code>.is-gpu</code>, <code>.is-race</code>, <code>.is-results</code>, <code>.is-panel</code>)", "ours"),
          ("Hive", f"<code>.k-hive</code>: the lamps as a honeycomb, {hive_w} × {hive_h}: a cell {pictos.DX} across and {pictos.DY} down round a lamp of {pictos.LAMP}, every other row half a cell in. A group is a region of touching cells with its name, one word, in cells of its own ({hive_names}), and an island: its own hairline round it, {pictos.OUT} outside its cells so that every pictogram stands {pictos.CLEAR} or more off it, and the island moved off its neighbours until the hairlines stand {pictos.GAP} apart. A lit lamp's bar is 10 long here, to stay inside its cell", "ours: a console's lamps, packed"),
-         ("Pictogram", "an overlay's is its action's icon; a visual's is drawn by <code>ui/tools/pictos.py</code> in the icons' manner, a small picture of what the visual draws", "ours: the two sets have no icon for a memo table or a light cone"),
+         ("Pictogram", "an overlay's is its action's icon and a panel's the icon of its head; a visual's is drawn by <code>ui/tools/pictos.py</code> in the icons' manner, a small picture of what the visual draws", "ours: the two sets have no icon for a memo table or a light cone"),
          ("Off", "half its colour and eight tenths of its light", "ours"),
          ("On", "<code>.is-on</code>: all its colour, and a bar of 2 under it", "ours"),
+         ("Under the pointer", "<code>.is-over</code>: a hairline round its cell in the glow's colour, and all its colour, on or off", "ours"),
          ("Disabled", "<code>.is-disabled</code>: what it stands for cannot be shown for this universe at all (here, Hutton32 has a gate network, so the events, which step only rules without one, have nothing to show): grey, at under half its light, no bar; its tip says why, and it cannot be pressed", "ours"),
          ("Light", f"on, the pictogram and its bar stand at the top of the display's range: the colour as bright as a peak of {NITS['peak']:.0f} nits lets that colour be, which is {lamp_nits} nits. Only white comes to the peak itself", "ours: the specification's peak")), third="From")
     html += controls_page(comp)
+    html += controls_rest.page(ic, hutton32(), controls_rest.keys_of(SPEC), numbers) + wires.script()
+    html = html.replace("</style></head>", controls_rest.PAGE_CSS + "</style></head>", 1)
     html += '''
 <h2>What is not in the kit</h2>
 <p>The reference's own icons, which are few and its author's: the kit's are Lucide's. Its particle renders, maps and
@@ -1431,8 +1445,8 @@ to the measures in the table.</p>
 <tr><td>Padlock, held place, snowflake</td><td><code>.k-lock</code>, <code>.k-held</code></td><td>In the head of a panel that follows the cursor: shut, the panel keeps the cells it showed; the frame of those cells in the viewport; and the mark of a panel held still while the universe runs on</td><td>Ours: a panel button before the five, warm when shut; a warm hairline; the snowflake a warm button beside it</td></tr>
 <tr><td>Keyboard, keycap</td><td><code>.k-kb</code>, <code>.k-kc</code></td><td>The keys panel while Alt is held, and the specification's cheat sheet: every key on its place, what it does written on it</td><td>Ours: the keyboard on the desk, a plate a key, two corners cut</td></tr>
 <tr><td>Chain, snap line</td><td><code>.k-link</code>, <code>.k-snap</code></td><td>On the seam of two snapped panels, the chain that links them; while a panel is dragged, the line its edge will meet</td><td>Ours: the chain a panel button; the line one pixel, lit</td></tr>
-<tr><td>Tree, grip</td><td><code>.k-tree</code>, <code>.k-grip</code></td><td>The drawer of patterns: folders and files, a row a thing; the grip at its edge puts the drawer away</td><td>Ours: rows of 24, 14 in a level</td></tr>
-<tr><td>Lamp</td><td><code>.k-lamp</code></td><td>The console: a pictogram for every visual and every overlay, in the colour of what it reads, which says whether its thing is on</td><td>Ours: 20 square with a pictogram of 16, on no ground, packed as a honeycomb of islands, a group an island (<code>.k-hive</code>); off, half its colour</td></tr>
+<tr><td>Tree, grip</td><td><code>.k-tree</code>, <code>.k-grip</code></td><td>The drawer of patterns: folders and files, a row a thing; the grip at its edge puts the drawer away</td><td>Ours: rows of 24, 14 in a level, hung on wires</td></tr>
+<tr><td>Lamp</td><td><code>.k-lamp</code></td><td>The console: a pictogram for every visual, every overlay and every panel, in the colour of what it reads, which says whether its thing is on</td><td>Ours: 20 square with a pictogram of 16, on no ground, packed as a honeycomb of islands, a group an island (<code>.k-hive</code>); off, half its colour</td></tr>
 <tr><td>Readout</td><td><code>.k-readout</code></td><td>The generation, the cursor, a rate: one number with its name under it in the warm colour; under the generation's, what runs in the background (<code>.k-work</code>)</td><td>Share Tech Mono 50 over Semibold 15, on 5 %, a dot at each corner</td></tr>
 <tr><td>Rows</td><td><code>.k-row</code></td><td>The library, the recent patterns, the palette's matches, the engines</td><td>42 high at 10 %, 8 apart, a number in Share Tech Mono 20</td></tr>
 <tr><td>Progress</td><td><code>.k-prog</code></td><td>Work in flight</td><td>A tick of 1.4 every 5.8, 6 high, a cap at each end</td></tr>
@@ -1443,17 +1457,17 @@ to the measures in the table.</p>
 <tr><td>Leader, callout</td><td><code>.k-lead</code></td><td>What joins an instrument to the thing it reads</td><td>One elbow, warm; a ring of 12.6 with a point of 3 where it lands</td></tr>
 <tr><td>Marks</td><td><code>.k-cross</code>, <code>.k-corner</code>, <code>.k-dots</code>, <code>.k-rule</code>, <code>.k-frame</code></td><td>The lattice, corners, bullets, rulers</td><td>Crosses with arms of 6, squares of 2</td></tr>
 <tr><td>Motion</td><td><code>.k-in</code>, <code>.k-in-draw</code>, <code>.k-turn</code></td><td>Arriving, drawing on, turning</td><td>One second at 84 % and 84 %; rows 0.2 s apart; fades of 0.4 s</td></tr>
-<tr><td>Input, figure, select, list</td><td><code>.k-input</code>, <code>.k-number</code>, <code>.k-select</code>, <code>.k-list</code></td><td>A name, a path, a search; an amount with its unit; one of many, and the list it opens</td><td>The field's 23 at 15 %, one corner cut; 32 for a place's way in; rows of 24 on the tip's ground</td></tr>
-<tr><td>Switch, check, slider, choices, rates, state</td><td><code>.k-switch</code>, <code>.k-check</code>, <code>.k-radio</code>, <code>.k-slider</code>, <code>.k-seg</code>, <code>.k-rate</code>, <code>.k-chip</code></td><td>On or off; one of several; an amount in a range with the shipped value marked on its track; a few choices side by side; a rate of the frames with what it costs a run; a state of the rule to switch</td><td>On is warm; the slider is the progress bar's ticks with a post of 3 × 18</td></tr>
+<tr><td>Input, figure, select, list</td><td><code>.k-input</code>, <code>.k-number</code>, <code>.k-select</code>, <code>.k-list</code></td><td>A name, a path, a search; an amount with its unit; one of many, and the list it opens</td><td>The field's 23 at 15 %, one corner cut; 32 for a place's way in; rows of 24 tapped from a bus</td></tr>
+<tr><td>Switch, check, selector, slider, choices, rates, state</td><td><code>.k-switch</code>, <code>.k-check</code>, <code>.k-selector</code>, <code>.k-slider</code>, <code>.k-seg</code>, <code>.k-rate</code>, <code>.k-chip</code></td><td>On or off; one of several; an amount in a range with the shipped value marked on its track; a few choices side by side; a rate of the frames with what it costs a run; a state of the rule to switch</td><td>On is a blade in both its holes, warm, its wires dashed under the page; one of several is one wire in one of as many pairs of holes; a check a cell of the honeycomb; the slider the dial's scale unrolled, its needle 2 × 20</td></tr>
 <tr><td>Button, badge, changed</td><td><code>.k-btn</code>, <code>.k-badge</code>, <code>.k-mod</code>, <code>.k-reset</code></td><td>An action, the one a place asks for warm; a count or a kind; a value that is not the shipped one, and the way back to it</td><td>28 high at 30 %; 16 high; a warm diamond of 7</td></tr>
+<tr><td>Menu, palette, table, readings, records, question, message, colour, key, hint</td><td><code>.k-list.is-menu</code>, <code>.k-table</code>, <code>.k-facts</code>, <code>.k-log</code>, <code>.k-ask</code>, <code>.k-toast</code>, <code>.k-colours</code>, <code>.k-bind</code>, <code>.k-hint</code>, …</td><td>What the program's surfaces are made of beside the settings: twenty-five pieces, each in its states, on <a href="kit/index.html#controls-rest">the kit's page</a></td><td>Buses and taps, rulers, the honeycomb's cells, a target's marks</td></tr>
 <tr><td>Setting, crumbs, fold, tabs, found, note, nothing</td><td><code>.k-set</code>, <code>.k-crumbs</code>, <code>.k-fold</code>, <code>.k-tabs</code>, <code>.k-hl</code>, <code>.k-note</code>, <code>.k-empty</code></td><td>The settings window's rows and their groups; where a page stands; what a search found, in teal</td><td>Ours, after IntelliJ IDEA's settings and Zed's</td></tr>
 </table></div>
 <h3>Controls, and where they come from</h3>
 <p>The kit had no controls for ordinary input until <a href="#s-own">the settings window</a> was drawn; they are the rows above from
-<i>Input</i> on, cut from the field. The program builds them from <a href="https://github.com/March-mitsuki/egui_component">egui_component</a>
-(MIT; headless components with every visual attribute a style, its release 0.4.0 for egui 0.37, so it is carried to the
-egui 0.38 of our fork), restyled from the kit's tokens and measures, and widened to the set
-<a href="https://ui.shadcn.com/docs/components">shadcn/ui</a> has (work <code>kit-controls</code>). For each of shadcn/ui's
+<i>Input</i> on, cut from the field. The program has them as a crate of its own, <code>ui/controls</code>, started from <a href="https://github.com/March-mitsuki/egui_component">egui_component</a>
+(MIT, its release 0.4.0, for egui 0.37): what its components do is kept, how they are drawn is the kit's, and there are as many
+as <a href="https://ui.shadcn.com/docs/components">shadcn/ui</a> has (work <code>kit-controls</code>). For each of shadcn/ui's
 __NMAP__ components the table says the module it starts from, the kit's piece and where it stands: __NDRAWN__ drawn,
 __NKIT__ pieces of the kit already, __NTODRAW__ to draw, __NNO__ not needed here (chat, dates, sign-in and paging have no
 place in this program).</p>

@@ -365,9 +365,9 @@ fn left_alone(args: &[&str], hand: &str) -> (f64, f64, Vec<(f64, String)>) {
 
 /// spec: frame.rest
 #[test]
-#[ignore = "opens a small window on the display, nine times, for two minutes in all"]
+#[ignore = "opens a window on the display, eleven times, for three minutes in all"]
 fn a_paused_window_left_alone_draws_no_frame_and_runs_no_thread() {
-  let hands: [(&[&str], &str); 9] = [
+  let hands: [(&[&str], &str); 11] = [
     (&[], ""),
     (&[], "run.max run.play 2 run.play"),
     (&["--recursion"], "run.max run.play 2 run.play"),
@@ -378,6 +378,9 @@ fn a_paused_window_left_alone_draws_no_frame_and_runs_no_thread() {
     // (a visual printed from the paper, and shown live again before its print is made)
     (&[], "vis.find=visrule.word 1.5 vis.paper 0.2 vis.paper"),
     (&["--undock"], "run.step"),
+    // (the settings at Light, on the board and in a window of their own: on a display in HDR light runs along that page's wires for twelve seconds)
+    (&["--size", "1700x1060"], "own.window 10"),
+    (&["--size", "1700x1060"], "own.window 1 panel.undock 10"),
   ];
   let mut over = Vec::new();
   for (args, hand) in hands {

@@ -4,7 +4,7 @@
 
 The drawing (ui/spec.html, The main window, drawn: the console, `vis.lamps`) is made by
 ui/tools/mock_main.py from ui/tools/pictos.py. This reads it back from the specification: the
-islands' words and their places, every lamp's place, family, action or item and pictogram, the
+islands' words and their places, every lamp's place, family, action or item, what it is of and its pictogram, the
 outline round each island; the program draws the console from it, so that it is the drawing's
 (ui/tests/instruments.rs holds the file equal to the specification's).
 
@@ -28,7 +28,7 @@ def hive(spec_text):
     j = spec_text.find('class="k-hive"', i)
     end = spec_text.find("</div>", j)
     seg = spec_text[j:end]
-    # what each lamp is called: an overlay by its action's label, a visual by its item's title
+    # what each lamp is called: an overlay by its action's label, a visual by its item's title, a panel by either
     reg = json.loads(re.search(r'<script[^>]*id="spec-registry"[^>]*>(.*?)</script>', spec_text, re.S).group(1))
     titles = {k["action"]: k["label"] for k in reg["keys"]}
     titles.update({it["id"]: it["title"] for it in reg["items"] if it["id"] not in titles})
@@ -40,10 +40,12 @@ def hive(spec_text):
         fam = [c for c in cls.split() if c.startswith("is-") and c not in ("is-on", "is-disabled")][0][3:]
         act = re.search(r'data-act="([^"]+)"', attrs)
         item = re.search(r'data-item="([^"]+)"', attrs)
+        panel = re.search(r'data-panel="([^"]+)"', attrs)
         head, data = url.split(",", 1)
         svg = urllib.parse.unquote(data)
         key = (act or item).group(1)
-        lamps.append({"key": key, "title": titles.get(key, key), "action": bool(act), "family": fam, "x": float(x), "y": float(y), "svg": svg})
+        of = {"panel": panel.group(1)} if panel else "overlay" if act else "visual"
+        lamps.append({"key": key, "title": titles.get(key, key), "of": of, "family": fam, "x": float(x), "y": float(y), "svg": svg})
     # the outline: each island a closed path of points
     islands = []
     for sub in re.findall(r"M([^MZ]+)Z", path):

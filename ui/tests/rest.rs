@@ -12,8 +12,9 @@ use egui_kittest::kittest::Queryable;
 use ghl::EngineKind;
 use ghl_ui::{
   app::{
-    light::LightStats,
+    light::{Display, LightStats},
     overlays::{BuiltOverlay, Ov},
+    probe::Presented,
     rest::{Looks, Next, Renders, Wakes, Watched, ATTENTION, LONGEST, LOOK},
     scene::{Dynamic, Scene, Slot},
     visuals::Fetch,
@@ -80,6 +81,11 @@ impl Loop {
         Next::Draw => {
           (self.frames, slept) = (self.frames + 1, None);
           self.looks.presented(f.seq, says);
+          // (each frame is told the app, with what its drawing took and what it measured: none of that is a reason for the next)
+          a.apply(Command::Presented(Presented { at: now, late_ms: 2.0, work_ms: 0.5, held_ms: 0.0, display_ms: 1.0, generation: f.generation, cause: None }));
+          a.apply(Command::Stats(LightStats::default()));
+          a.apply(Command::OverlayDrawn(Vec::new()));
+          a.apply(Command::VisDrawn(Vec::new()));
           std::thread::sleep(Duration::from_millis(2));
           continue;
         }
@@ -155,6 +161,14 @@ fn later(a: &mut App, l: &Loop) -> Result<(), String> {
   let said: Dynamic = l.looks.said().cloned().expect("a frame was drawn");
   let before: Scene = (**l.built.as_ref().expect("the chrome was built")).clone();
   let t = a.now;
+  // (how many frames were shown in the last second is told with each of them, and the last says that there are none)
+  if said.counts_frames() {
+    return Err(format!("it goes on saying how many frames there were: {:?}", said.slots.iter().filter(|(s, _)| s.counts()).collect::<Vec<_>>()));
+  }
+  a.probe.log.frames.clear();
+  let dirty = a.chrome_dirty;
+  a.tick(t);
+  a.chrome_dirty = dirty || a.scene() != before;
   for later in [0.0, 1.0, 60.0, 3600.0] {
     if later > 0.0 {
       a.tick(t + later);
@@ -165,7 +179,7 @@ fn later(a: &mut App, l: &Loop) -> Result<(), String> {
       let of = first_difference(&format!("{before:#?}"), &format!("{:#?}", a.scene()));
       return Err(format!("{later} s later a frame is wanted: {s:?}; in the chrome: {of}"));
     }
-    let words = |d: &Dynamic| d.slots.iter().filter(|(s, _)| !s.of_frames() && *s != Slot::RunTime).cloned().collect::<Vec<_>>();
+    let words = |d: &Dynamic| d.slots.iter().filter(|(s, _)| !s.of_frames()).cloned().collect::<Vec<_>>();
     if words(&said) != words(&d) {
       return Err(format!("the readouts {later} s later: {}", first_difference(&format!("{:#?}", words(&said)), &format!("{:#?}", words(&d)))));
     }
@@ -379,9 +393,42 @@ fn the_window_rests_under_an_open_menu_the_palette_the_settings_and_the_rules() 
   press(&mut a, Key::Escape);
   a.settings_at(ghl_ui::app::pages::Section::Light);
   rests(&mut a, 20.0, "the settings");
+  // on a display in HDR light runs along the wires of that page: for a while after a person's hand, and then no more
+  a.apply(Command::Display(Display::hdr(1000.0, 280.0)));
+  a.page_wired(None, true);
+  press(&mut a, Key::Down);
+  let mut l = Loop::over(&a);
+  let t = l.asleep(&mut a, 20.0, 0.3).expect("the settings with light in their wires");
+  assert!((11.0..14.0).contains(&t) && l.frames > 500, "twelve seconds of it: {t} s, {} frames", l.frames);
+  a.page_wired(None, false);
+  press(&mut a, Key::Up);
+  assert!(Loop::over(&a).asleep(&mut a, 20.0, 0.3).expect("no wire of the page drawn") < 3.0);
   press(&mut a, Key::Escape);
   a.apply(Command::act("rules.open"));
   rests(&mut a, 60.0, "the Rules window");
+}
+
+/// The Rules window with its list alone, with a rule's page and no room for the circuit's picture, and with the picture. What it does not show it
+/// does not wait for.
+/// spec: frame.rest, rules.open
+#[test]
+fn the_rules_window_rests_at_every_size_whatever_it_has_no_room_for() {
+  let window = egui::vec2(2560.0, 1440.0);
+  let [list, page, whole] = *PanelId::Rules.steps() else { panic!("guard: its three steps") };
+  for (step, size, net) in [(0, list, (0, 0)), (1, page, (0, 0)), (2, whole, (0, 0)), (2, whole, (640, 240))] {
+    // (it opens at the pattern's rule, which has a circuit)
+    let mut a = app_shipped(window.x, window.y);
+    a.settings.board.panel_mut(PanelId::Rules).place = ghl_ui::board::Place::of(egui::Rect::from_min_size(egui::pos2(200.0, 200.0), size), window);
+    a.apply(Command::act("rules.open"));
+    // (as the window drawn tells it)
+    a.apply(Command::Rules(ghl_ui::app::rules_window::RulesCmd::Room(40, net)));
+    wait(&mut a, Duration::from_secs(120), |a, _| a.rules_ready(false)).expect("read");
+    rests(&mut a, 15.0, &format!("the Rules window of {size:?}, its circuit on {net:?}"));
+    let there = a.layout.there();
+    let b = there.iter().find(|b| b.id == PanelId::Rules).expect("open");
+    assert_eq!(b.step, step, "guard: the window's step at {size:?}");
+    assert_eq!(a.rules.page.picture.is_some(), net.0 > 0, "guard: its circuit is drawn where it has room");
+  }
 }
 
 /// spec: frame.rest
@@ -438,8 +485,11 @@ fn a_replay_plays_once_and_to_its_end() {
   a.overlay_on(Ov::Epoch);
   a.apply(Command::value("run.step-n", "20000"));
   wait(&mut a, Duration::from_secs(60), |a, _| a.long.is_none() && a.session.status().pending_steps == 0).expect("stepped");
-  let t = Loop::over(&a).asleep(&mut a, LONGEST + 20.0, 0.3).unwrap_or_else(|w| panic!("Lanes and Epoch: {w}"));
-  assert!(t < LONGEST + 3.0 * ATTENTION, "{t} s");
+  let base = a.now;
+  let slept = base + Loop::over(&a).asleep(&mut a, LONGEST + 60.0, 0.3).unwrap_or_else(|w| panic!("Lanes and Epoch: {w}"));
+  // (from when what is replayed came: the graphics card may have other work before that)
+  let came = a.visuals.got[&Fetch::Lanes].at.max(base);
+  assert!(slept - came < LONGEST + 1.5 * ATTENTION, "it came {:.2} s in, and played for {:.2} s", came - base, slept - came);
   let f = a.session.frame();
   let rec = f.layers.iter().find_map(|l| l.data::<ghl_ui::app::vis_epoch::EpochRecord>()).expect("the epoch over the cells");
   assert!(rec.recorded() >= 32, "guard: a long replay: {} dispatches", rec.recorded());
@@ -516,6 +566,35 @@ fn egui_asks_for_no_build_once_everything_stands() {
   }
   h.state_mut().app.settings_at(ghl_ui::app::pages::Section::Light);
   quiet(&mut h, "the settings");
+}
+
+/// The chrome has nothing in it that follows from how many frames there were: built for that, it would be a frame more, and that one another.
+/// spec: frame.rest
+#[test]
+fn no_number_of_frames_has_the_chrome_built_again() {
+  let mut a = app_shipped(2560.0, 1440.0);
+  for id in PanelId::ALL.into_iter().filter(|p| !matches!(p, PanelId::Rules | PanelId::Settings)) {
+    a.apply(Command::Panel(PanelCmd::Open(id)));
+  }
+  rests(&mut a, 30.0, "every panel open");
+  let open = |a: &App, id: PanelId| a.layout.panels.iter().any(|b| b.id == id && b.seen());
+  assert!([PanelId::Dial, PanelId::Frames, PanelId::Engines, PanelId::Readout].iter().all(|p| open(&a, *p)), "guard: those that tell of frames");
+  a.chrome_dirty = false;
+  let (before, t) = (a.scene(), a.now);
+  let mut told = std::collections::BTreeSet::new();
+  let mut at = 0.0;
+  // one a second, ten, two at once, and as many as the fastest display takes
+  for (n, apart) in [(3, 1.0), (20, 0.1), (2, 0.002), (2, 0.0001), (600, 0.002), (1500, 0.001)] {
+    for _ in 0..n {
+      at += apart;
+      a.apply(Command::Presented(Presented { at: t + at, late_ms: 0.1, work_ms: 0.3, held_ms: 0.0, display_ms: 1.0, generation: 0, cause: None }));
+      a.tick(t + at);
+      told.insert(a.frame_stats().shown_rate.round() as u64);
+      assert!(!a.chrome_dirty, "{n} frames {apart} s apart: {}", first_difference(&format!("{before:#?}"), &format!("{:#?}", a.scene())));
+    }
+    at += 1.5;
+  }
+  assert!(told.contains(&1) && told.iter().any(|f| *f >= 1000), "guard: of one digit up to four: {told:?}");
 }
 
 /// Every reason there is a frame for, one at a time: with everything drawn there is none, the thing is done, and there is.
@@ -772,11 +851,8 @@ fn a_key_after_a_minute_at_rest_is_a_key_of_now() {
   l.asleep(&mut a, 20.0, 0.3).expect("asleep");
   l.pass(600.0);
   l.hand(&mut a, Command::value("file.soup", "64 B3/S23 1"));
-  let since = |a: &App| {
-    let (f, st) = a.frame();
-    a.dynamic(&f, &st).get(Slot::RunTime).unwrap_or_default().to_string()
-  };
-  assert!(since(&a).starts_with("0.0 s"), "{:?}", since(&a));
+  let played = a.readings(ghl_ui::app::readings::Whose::Run).into_iter().find(|r| r.name == "Played").expect("a reading").value;
+  assert_eq!(played, "0.0 s", "of the universe that is there now");
   l.asleep(&mut a, 20.0, 0.3).expect("asleep");
   l.pass(600.0);
   l.hand(&mut a, Command::act("run.play"));
@@ -862,34 +938,49 @@ fn a_session_that_stopped_leaves_the_window_at_rest() {
   }
 }
 
-/// What the probe reads and what the Engines panel samples come after the chrome was built: it is built again for them.
+/// What the instruments read as rows, at their largest, comes after the chrome was built, and their figures after the frame that stands: at rest the rows
+/// laid out are those there are, and the figures drawn are of now, step after step; and after a run its charts end at none.
 /// spec: frame.rest
 #[test]
-fn the_probes_tile_and_the_engines_chart_at_rest_are_of_now() {
+fn the_instruments_rows_and_their_charts_at_rest_are_of_now() {
+  use ghl_ui::{
+    app::readings::Whose,
+    board::{Place, Shown},
+  };
   let mut a = squares_on_cells(&[]);
-  for id in [PanelId::Engines, PanelId::Probe] {
-    a.apply(Command::Panel(PanelCmd::Open(id)));
+  let window = a.size;
+  for (id, x, w, h) in [(PanelId::Readout, 20.0, 460.0, 430.0), (PanelId::Engines, 500.0, 520.0, 560.0), (PanelId::Probe, 1040.0, 364.0, 530.0)] {
+    let p = a.settings.board.panel_mut(id);
+    (p.shown, p.place) = (Shown::Open, Place::of(egui::Rect::from_min_size(egui::pos2(x, 60.0), egui::vec2(w, h)), window));
+    a.apply(Command::Panel(PanelCmd::Raise(id)));
   }
-  let mut l = rests(&mut a, 30.0, "the probe and the engines");
-  let cells = |s: &Scene| s.tile.as_ref().map(|t| t.cells.clone()).unwrap_or_default();
-  assert!(!cells(&a.scene()).is_empty(), "guard: the probe shows a tile");
+  let mut l = rests(&mut a, 30.0, "the instruments at their largest");
+  let shows = a.scene().rows.iter().map(|r| (r.whose, r.rows.len() > 6)).collect::<Vec<_>>();
+  assert_eq!(shows, [(Whose::Engines, true), (Whose::Cursor, true), (Whose::Run, true)], "guard: each has its rows");
+  let tile = |a: &App| a.readings(Whose::Cursor).into_iter().map(|r| r.value).collect::<Vec<_>>();
   let mut others = 0;
   for k in 0..8 {
-    let before = cells(&a.scene());
+    let before = tile(&a);
     l.hand(&mut a, Command::act("run.step"));
     l.goes_on(&mut a, 30.0, 0.3).expect("asleep");
-    others += (cells(&a.scene()) != before) as u32;
-    assert_eq!(cells(l.built.as_ref().expect("built")), cells(&a.scene()), "step {k}: the tile on screen is the tile there is");
+    others += (tile(&a) != before) as u32;
+    assert_eq!(l.built.as_ref().expect("built").rows, a.scene().rows, "step {k}: the rows on screen are those there are");
+    for r in a.readings(Whose::Cursor) {
+      let drawn = l.looks.said().expect("a frame").get(Slot::Reading(Whose::Cursor, r.rank));
+      assert_eq!(drawn, Some(r.value.as_str()), "step {k}: {}", r.name);
+    }
   }
-  assert!(others > 0, "guard: the tile changed");
+  assert_eq!(others, 8, "guard: they were read again after each step");
   a.apply(Command::act("run.max"));
   l.hand(&mut a, Command::act("run.play"));
   let _ = l.goes_on(&mut a, 1.4, 0.3);
   l.hand(&mut a, Command::act("run.play"));
   l.goes_on(&mut a, 30.0, 0.3).expect("asleep");
-  let built = l.built.clone().expect("built");
-  assert_eq!(built.rates, a.scene().rates, "the chart on screen");
-  assert_eq!(built.rates.last().map(|r| r.0), Some(0.0), "ends at none");
+  let last = l.looks.said().cloned().expect("a frame");
+  let now = a.dynamic(&a.session.frame(), &a.session.status());
+  assert!(last.minutes.len() == 3 && last.minutes == now.minutes, "the charts on screen");
+  assert!(last.minutes[0].marks.last().is_some_and(|m| m.0 == 0.0) && last.minutes[0].marks.iter().any(|m| m.0 > 0.0), "end at none");
+  later(&mut a, &l).expect("and it stands");
 }
 
 /// The guard against flashing lets go two seconds after the last flash, and the readout says so no longer.

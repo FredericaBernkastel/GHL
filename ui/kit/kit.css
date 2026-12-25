@@ -73,6 +73,7 @@ symbol[id^="i-"] *{vector-effect:var(--i-fx,non-scaling-stroke)}
 .k-menu{display:inline-flex;align-items:center}
 .k-menu>span{display:inline-flex;align-items:center;height:28px;padding:0 10px;font:500 var(--k-t-label)/1 var(--c-font);color:var(--c-ink);white-space:nowrap}
 .k-menu>span.is-on{background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);color:var(--c-glow)}
+.k-menu>span:is(:hover,.is-over):not(.is-on){background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);color:var(--c-glow)}
 .k-tools{display:inline-flex;align-items:center;gap:4px}
 .k-sep{flex:none;width:1px;height:20px;margin:0 7px;background:var(--k-chrome2);opacity:.7}
 .k-tip{position:relative;display:inline-grid;gap:5px;padding:9px 14px 10px 12px;background:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent) 0 0),var(--c-bg)}
@@ -133,7 +134,7 @@ symbol[id^="i-"] *{vector-effect:var(--i-fx,non-scaling-stroke)}
 .k-kc>b{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3);white-space:nowrap}
 .k-kc>.lv{display:none;flex-direction:column;gap:3px;min-height:0;margin-top:-13px} .k-kc>.lv.is-shown{display:flex}   /* a layer a key: one shown */
 .k-kc>.lv>.k-icon{width:16px;height:16px;align-self:flex-end;color:var(--c-holo2);flex:none}
-.k-kc>.lv>span{font:500 var(--k-t-cap)/1.15 var(--c-font);color:var(--c-ink2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.k-kc>.lv>span{margin-right:-4px;font:500 var(--k-t-cap)/1.15 var(--c-font);color:var(--c-ink2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .k-kc>.lv.is-wide>span{-webkit-line-clamp:1}
 .k-kc.is-bound{background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent)}
 .k-kc.is-bound::before{border-color:color-mix(in srgb,var(--c-holo2) 55%,transparent)}
@@ -187,7 +188,11 @@ symbol[id^="i-"] *{vector-effect:var(--i-fx,non-scaling-stroke)}
 /* disabled: what the lamp stands for cannot be shown for this universe at all; grey, muted, and nothing to press */
 .k-lamp.is-disabled::before{filter:grayscale(1) brightness(.55);opacity:.45}
 .k-lamp.is-disabled{cursor:not-allowed}
-.k-lamp.is-rule{--e:var(--c-cool);--lamp:url("light/lamp-cool.jpg")} .k-lamp.is-memo{--e:var(--c-eng-recursion);--lamp:url("light/lamp-eng-recursion.jpg")} .k-lamp.is-tiles{--e:var(--c-eng-tiles);--lamp:url("light/lamp-eng-tiles.jpg")} .k-lamp.is-events{--e:var(--c-eng-events);--lamp:url("light/lamp-eng-events.jpg")} .k-lamp.is-gpu{--e:var(--c-eng-gpu);--lamp:url("light/lamp-eng-gpu.jpg")} .k-lamp.is-race{--e:var(--c-holo);--lamp:url("light/lamp-holo.jpg")} .k-lamp.is-results{--e:var(--c-glow);--lamp:url("light/lamp-glow.jpg")}
+/* under the pointer: a hairline round its cell, and its pictogram has its whole colour */
+.k-lamp:is(:hover,.is-over):not(.is-disabled)::before{filter:none}
+.k-lamp:is(:hover,.is-over):not(.is-disabled)::after{content:"";position:absolute;inset:-3px 0;height:auto;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='26'%3E%3Cpath d='M10,0.5L19.5,6.6V19.4L10,25.5L.5,19.4V6.6z' fill='none' stroke='%23C6DBE0'/%3E%3C/svg%3E") 0 0/20px 26px no-repeat}
+.k-lamp.is-on:is(:hover,.is-over):not(.is-disabled)::after{background:linear-gradient(var(--e,var(--c-glow)) 0 0) 50% 20px/10px 2px no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='26'%3E%3Cpath d='M10,0.5L19.5,6.6V19.4L10,25.5L.5,19.4V6.6z' fill='none' stroke='%23C6DBE0'/%3E%3C/svg%3E") 0 0/20px 26px no-repeat}
+.k-lamp.is-rule{--e:var(--c-cool);--lamp:url("light/lamp-cool.jpg")} .k-lamp.is-memo{--e:var(--c-eng-recursion);--lamp:url("light/lamp-eng-recursion.jpg")} .k-lamp.is-tiles{--e:var(--c-eng-tiles);--lamp:url("light/lamp-eng-tiles.jpg")} .k-lamp.is-events{--e:var(--c-eng-events);--lamp:url("light/lamp-eng-events.jpg")} .k-lamp.is-gpu{--e:var(--c-eng-gpu);--lamp:url("light/lamp-eng-gpu.jpg")} .k-lamp.is-race{--e:var(--c-holo);--lamp:url("light/lamp-holo.jpg")} .k-lamp.is-results{--e:var(--c-glow);--lamp:url("light/lamp-glow.jpg")} .k-lamp.is-panel{--e:var(--c-holo2);--lamp:url("light/lamp-holo2.jpg")}
 
 /* ---- the plate: a fill at one of six strengths, with cut corners and a bar at an edge; the warm bar is lit --- */
 .k-plate{position:relative;background:color-mix(in srgb,var(--k-chrome) var(--s,var(--k-s2)),transparent);
@@ -371,12 +376,13 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 /* a person's own limit, on any element and all it holds: nothing past white; or the browser's softer share of the headroom */
 .k-light-off{dynamic-range-limit:standard} .k-light-soft{dynamic-range-limit:constrained}
 
-/* ---- controls: what a person sets a value with. Cut from the field: 23 high, a fill at 15 %, one corner cut. On, or
-   chosen, is a warm fill; the keyboard's focus is its hairline (.k-focus) and nothing else wears that colour; what a
+/* ---- controls: what a person sets a value with, in the language of the console's own instruments: the breakers and the buses of the dial's
+   circuit, its scale and its needle, the cells of the honeycomb, the marked corners of a readout. A field is 23 high, a fill at 15 % on a hairline whose
+   first stretch is bright, one corner cut. On, or chosen, is warm; the keyboard's focus is its hairline (.k-focus) and nothing else wears that colour; what a
    search found is teal (.k-hl), the cool accent the look gives small marks. A value changed from the one the program
    ships has a warm mark (.k-mod) and its shipped value beside it (.k-reset) ------------------------------------------------ */
-.k-input{position:relative;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-width:0;height:var(--k-field);padding:0 10px;--ctr:6px;
-  background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);
+.k-input{position:relative;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-width:0;height:var(--k-field);padding:0 10px;--ctr:6px;--f:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);--n:16px;
+  background:linear-gradient(var(--k-chrome2),var(--k-chrome2)) 0 100%/var(--n) 1px no-repeat,linear-gradient(color-mix(in srgb,var(--k-chrome2) 40%,transparent) 0 0) 0 100%/100% 1px no-repeat,var(--f);clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);
   font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink)}
 .k-input>.k-icon{width:14px;height:14px;flex:none;color:var(--c-ink3)}
 .k-input>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -387,33 +393,44 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 .k-input.k-large{height:32px;padding:0 12px;--ctr:8px;font-size:var(--k-t-label)} .k-input.k-large>.k-icon{width:16px;height:16px}
 .k-input.is-mono>span{font:400 11.5px/1 var(--c-mono);color:var(--c-holo2)}
 .k-input.is-wrong{box-shadow:inset 3px 0 0 var(--c-warn)}
-.k-input.is-off{background:color-mix(in srgb,var(--k-chrome) var(--k-s1),transparent);color:var(--c-ink3)}
+.k-input.is-off{--f:color-mix(in srgb,var(--k-chrome) var(--k-s1),transparent);--n:0px;color:var(--c-ink3)}
 /* a small square button inside a field: clear it, step through what it found */
 .k-input>i:not(.k-key){display:grid;place-items:center;flex:none;width:18px;height:18px;margin-right:-4px;color:var(--c-ink2);background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
 .k-input>i:not(.k-key)>.k-icon{width:12px;height:12px}
 .k-input>i.is-up::before,.k-input>i.is-down::before{content:"";border:4px solid transparent}
 .k-input>i.is-up::before{border-bottom-color:currentColor;translate:0 -2px} .k-input>i.is-down::before{border-top-color:currentColor;translate:0 2px}
 
-/* a switch: on is a warm track with the dark slab at its end */
-.k-switch{position:relative;display:inline-block;flex:none;width:34px;height:16px;--ctr:5px;vertical-align:middle;
-  background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%)}
-.k-switch::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:10px;background:var(--c-ink3);transition:left var(--k-step) var(--k-ease)}
-.k-switch.is-on{background:var(--c-hot)} .k-switch.is-on::after{left:19px;background:var(--c-bg)}
-.k-switch.is-off{opacity:.4}
-/* a check: a square of 14; on, a warm square with a dark tick; some of a group on, a warm bar */
-.k-check{position:relative;display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:14px;height:14px;vertical-align:middle;
-  border:1px solid var(--k-chrome2);background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
-.k-check.is-on{border-color:var(--c-hot);background:var(--c-hot)}
-.k-check.is-on::after{content:"";width:7px;height:3.5px;border:solid var(--c-bg);border-width:0 0 1.5px 1.5px;rotate:-45deg;translate:0 -1px}
-.k-check.is-some::after{content:"";width:8px;height:2px;background:var(--c-hot)}
-/* a slider: the progress bar's ticks, the stretch to the value pale, the value a glowing post; a small mark over the
-   track where the program ships it (--s), a figure with its unit beside it */
-.k-slider{position:relative;display:block;flex:1;min-width:120px;height:18px;--v:50%}
-.k-slider::before,.k-slider>i{content:"";position:absolute;left:0;top:6px;height:6px;background:repeating-linear-gradient(90deg,var(--t,color-mix(in srgb,var(--k-chrome2) 45%,transparent)) 0 1.4px,transparent 1.4px 5.8px)}
-.k-slider::before{right:0} .k-slider>i{width:var(--v);--t:var(--c-holo2)}
-.k-slider>b{position:absolute;left:var(--v);top:0;width:3px;height:18px;translate:-1.5px 0;background:var(--c-glow)}
+/* a switch is a breaker through two holes of the page: the page is its board. The blade lies on it, solid, and goes down at each hole; from there its
+   wires run under the page, dashed, as a draughtsman draws what is hidden, and fainter with every dash until they are out of sight. On, it is closed and
+   carries: warm; off, the blade is lifted out of its second hole. Hairlines of a pixel, no shadow and nothing blurred */
+.k-switch{position:relative;display:inline-block;flex:none;box-sizing:border-box;width:67px;height:20px;vertical-align:middle;--w:color-mix(in srgb,var(--k-chrome2) 90%,transparent);background:radial-gradient(circle at 21.5px 10.5px,var(--c-bg) 2.6px,transparent 3.1px),radial-gradient(circle at 45.5px 10.5px,var(--c-bg) 2.6px,transparent 3.1px);
+  --off:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -6 67 26' fill='none'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='0' y='-6' width='67' height='26'%3E%3Crect x='0' y='-6' width='67' height='26' fill='%23fff'/%3E%3Cpath d='M23.27,9.56L24.77,8.76' stroke='%23000' stroke-width='3'/%3E%3C/mask%3E%3Cpath d='M18,10.5L15,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M12,10.5L9,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M6,10.5L3,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cpath d='M49,10.5L52,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M55,10.5L58,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M61,10.5L64,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='21.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3Ccircle cx='45.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3C/g%3E%3Cpath d='M21.5,10.5L41.81,-0.3' stroke='%23fff'/%3E%3Ccircle cx='21.5' cy='10.5' r='1.5' fill='%23fff'/%3E%3Ccircle cx='41.81' cy='-0.3' r='1.5' fill='%23fff'/%3E%3C/svg%3E");--over:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -6 67 26' fill='none'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='0' y='-6' width='67' height='26'%3E%3Crect x='0' y='-6' width='67' height='26' fill='%23fff'/%3E%3Cpath d='M23.42,9.95L25.06,9.48' stroke='%23000' stroke-width='3'/%3E%3C/mask%3E%3Cpath d='M18,10.5L15,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M12,10.5L9,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M6,10.5L3,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cpath d='M49,10.5L52,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M55,10.5L58,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M61,10.5L64,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='21.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3Ccircle cx='45.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3C/g%3E%3Cpath d='M21.5,10.5L43.61,4.16' stroke='%23fff'/%3E%3Ccircle cx='21.5' cy='10.5' r='1.5' fill='%23fff'/%3E%3Ccircle cx='43.61' cy='4.16' r='1.5' fill='%23fff'/%3E%3C/svg%3E");--down:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -6 67 26' fill='none'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='0' y='-6' width='67' height='26'%3E%3Crect x='0' y='-6' width='67' height='26' fill='%23fff'/%3E%3Cpath d='M23.49,10.29L25.18,10.11' stroke='%23000' stroke-width='3'/%3E%3C/mask%3E%3Cpath d='M18,10.5L15,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M12,10.5L9,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M6,10.5L3,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cpath d='M49,10.5L52,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M55,10.5L58,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M61,10.5L64,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='21.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3Ccircle cx='45.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3C/g%3E%3Cpath d='M21.5,10.5L44.37,8.1' stroke='%23fff'/%3E%3Ccircle cx='21.5' cy='10.5' r='1.5' fill='%23fff'/%3E%3Ccircle cx='44.37' cy='8.1' r='1.5' fill='%23fff'/%3E%3C/svg%3E");--on:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -6 67 26' fill='none'%3E%3Cmask id='m' maskUnits='userSpaceOnUse' x='0' y='-6' width='67' height='26'%3E%3Crect x='0' y='-6' width='67' height='26' fill='%23fff'/%3E%3Cpath d='M23.5,10.5L25.2,10.5' stroke='%23000' stroke-width='3'/%3E%3Cpath d='M43.5,10.5L41.8,10.5' stroke='%23000' stroke-width='3'/%3E%3C/mask%3E%3Cpath d='M18,10.5L15,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M12,10.5L9,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M6,10.5L3,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cpath d='M49,10.5L52,10.5' stroke='%23fff' stroke-opacity='0.72'/%3E%3Cpath d='M55,10.5L58,10.5' stroke='%23fff' stroke-opacity='0.46'/%3E%3Cpath d='M61,10.5L64,10.5' stroke='%23fff' stroke-opacity='0.19'/%3E%3Cg mask='url(%23m)'%3E%3Ccircle cx='21.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3Ccircle cx='45.5' cy='10.5' r='3' fill='none' stroke='%23fff'/%3E%3C/g%3E%3Cpath d='M21.5,10.5L45.5,10.5' stroke='%23fff'/%3E%3Ccircle cx='21.5' cy='10.5' r='1.5' fill='%23fff'/%3E%3Ccircle cx='45.5' cy='10.5' r='1.5' fill='%23fff'/%3E%3C/svg%3E");--is:var(--off)}
+.k-switch::after,.k-switch.k-focus::after{content:"";position:absolute;inset:-6px 0 0;padding:0;background:var(--w);-webkit-mask:var(--is) 0 0/100% 100% no-repeat;mask:var(--is) 0 0/100% 100% no-repeat}
+.k-switch.is-on{--w:var(--c-hot);--is:var(--on)} .k-switch.is-off{opacity:.4}
+/* one that another setting's wire comes up at, or whose own goes on to others, has not that end of its own: whoever draws the wire draws it */
+.k-switch.is-fed::after{clip-path:inset(0 0 0 18px)} .k-switch.is-feeding::after{clip-path:inset(0 18px 0 0)}
+/* the wires under a page of settings, over its rows as they are drawn: they end at the holes, and none is over anything of a row's */
+[data-wires]{position:relative} .k-wires{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+/* light that runs along one, dash by dash (tools/wires.js): out of the hole it begins at, as far as it has come by now */
+.k-charge{stroke:color-mix(in srgb,var(--c-hot),#fff 50%);opacity:0;animation:k-charge 4s linear infinite both;animation-delay:var(--at)}
+@keyframes k-charge{0%,6.00%,100%{opacity:0}1.50%,4.50%{opacity:calc(.5*var(--k))}3.00%{opacity:var(--k)}}
+@media (prefers-reduced-motion:reduce){.k-charge{animation:none}}
+/* a check is a lamp of the console's honeycomb: a cell of it, 14 across; on, its core is warm and lit; some of a group on, half a core */
+.k-check{position:relative;display:inline-block;flex:none;width:14px;height:16px;vertical-align:middle}
+.k-check::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--k-chrome2) 90%,transparent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpolygon points='7.00,0.69 13.40,4.35 13.40,11.65 7.00,15.31 0.60,11.65 0.60,4.35' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpolygon points='7.00,0.69 13.40,4.35 13.40,11.65 7.00,15.31 0.60,11.65 0.60,4.35' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.k-check::after{content:"";position:absolute;inset:3px;background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.k-check.is-on::before,.k-check.is-some::before{background:var(--c-hot)} .k-check.is-on::after{background:var(--c-hot)} .k-check.is-some::after{background:linear-gradient(var(--c-hot),var(--c-hot)) 0 50%/100% 3px no-repeat}
+.k-check.is-on{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--c-hot) 60%,transparent))}
+/* a slider is the dial's scale unrolled: a hairline with its ticks, longer every fifth; under it the band up to the value, in marks as the
+   dial's inner ring is; the value a needle across both; over the scale a small mark where the program ships it (--s) */
+.k-slider{position:relative;display:block;flex:1;min-width:120px;height:20px;--v:50%;--t:color-mix(in srgb,var(--k-chrome2) 55%,transparent);--b:var(--c-holo2)}
+.k-slider::before{content:"";position:absolute;left:0;right:0;top:1px;height:16px;background:linear-gradient(var(--t),var(--t)) 0 8px/100% 1px no-repeat,
+  repeating-linear-gradient(90deg,var(--t) 0 1px,transparent 1px 6px) 0 5px/100% 3px no-repeat,repeating-linear-gradient(90deg,var(--t) 0 1px,transparent 1px 30px) 0 1px/100% 7px no-repeat,
+  repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent) 0 4px,transparent 4px 6px) 0 11px/100% 4px no-repeat}
+.k-slider>i{content:"";position:absolute;left:0;top:12px;height:4px;width:var(--v);background:repeating-linear-gradient(90deg,var(--b) 0 4px,transparent 4px 6px)}
+.k-slider>b{position:absolute;left:var(--v);top:0;width:2px;height:20px;translate:-1px 0;background:var(--n,var(--c-glow));filter:drop-shadow(0 0 3px color-mix(in srgb,var(--n,var(--c-glow)) 80%,transparent))}
 .k-slider>u{position:absolute;left:var(--s);top:-5px;width:7px;height:5px;translate:-3.5px 0;background:var(--c-ink3);clip-path:polygon(0 0,100% 0,50% 100%)}
-.k-slider.is-mod>b{background:var(--c-hot)}
+.k-slider.is-mod{--n:var(--c-hot);--b:color-mix(in srgb,var(--c-hot) 75%,transparent)}
 .k-slider.is-off{opacity:.4}
 /* the frames a second of a run (rate()): a scale of equal ratios in the slider's ticks, each as high as the speed left at its rate; the
    value a post, the shipped one marked; under it the common rates, and how much slower the run is at each */
@@ -424,71 +441,91 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 .k-rate>.is-body{font:500 var(--k-t-body)/1 var(--c-font);fill:var(--c-ink2)} .k-rate>.is-num,.k-rate>text>.is-num{font:400 var(--k-t-body)/1 var(--c-num)}
 .k-rate>text>.is-beside{fill:var(--c-ink3)}
 .k-rate>.is-now{fill:var(--c-ink)} .k-rate.is-mod>.is-now,.k-rate.is-mod>path.is-post{fill:var(--c-hot)}
-/* a figure: the number, its unit, two small steps at its end */
-.k-number{display:inline-flex;align-items:stretch;flex:none;height:var(--k-field);--ctr:6px;background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);
-  clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);font:600 var(--k-t-body)/1 var(--c-font);color:var(--c-ink)}
-.k-number>b{display:flex;align-items:center;justify-content:flex-end;min-width:4ch;padding:0 4px 0 10px;font-family:var(--c-num);font-weight:400}
-.k-number>small{display:flex;align-items:center;padding:0 8px 0 0;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink3)}
-.k-number>i{display:grid;grid-template-rows:1fr 1fr;width:14px;border-left:1px solid color-mix(in srgb,var(--k-chrome2) 35%,transparent)}
-.k-number>i::before,.k-number>i::after{content:"";justify-self:center;align-self:center;border:3.5px solid transparent}
-.k-number>i::before{border-bottom-color:var(--c-ink3);translate:0 -1px} .k-number>i::after{border-top-color:var(--c-ink3);translate:0 1px}
-.k-number.is-mod>b{color:var(--c-hot)}
-/* a choice of one among many: closed, a field with its arrow; open, the list under it */
-.k-select{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;min-width:150px;height:var(--k-field);padding:0 8px 0 10px;--ctr:6px;
-  background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);
+.k-rate:is(:hover,.is-over)>path.is-post{fill:#fff}
+/* a figure is a small readout: its four corners marked, the number in its own face, its unit, and two chevrons that step it */
+.k-number{position:relative;display:inline-flex;align-items:stretch;flex:none;height:var(--k-field);--d:var(--k-chrome2);
+  background:linear-gradient(var(--d),var(--d)) 0 0/2px 2px no-repeat,linear-gradient(var(--d),var(--d)) 100% 0/2px 2px no-repeat,linear-gradient(var(--d),var(--d)) 0 100%/2px 2px no-repeat,linear-gradient(var(--d),var(--d)) 100% 100%/2px 2px no-repeat,
+    color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent);font:600 var(--k-t-body)/1 var(--c-font);color:var(--c-ink)}
+.k-number>b{display:flex;align-items:center;justify-content:flex-end;min-width:4ch;padding:0 4px 0 10px;font-family:var(--c-num);font-weight:400;font-size:14px}
+.k-number>small{display:flex;align-items:center;padding:0 9px 0 0;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink3)}
+.k-number>i{position:relative;width:16px;border-left:1px solid color-mix(in srgb,var(--k-chrome2) 30%,transparent)}
+.k-number>i::before,.k-number>i::after{content:"";position:absolute;left:5px;width:4px;height:4px;border:solid var(--c-ink3);border-width:1px 0 0 1px;rotate:45deg} .k-number>i::before{top:7px} .k-number>i::after{bottom:6px;rotate:225deg}
+.k-number.is-mod>b{color:var(--c-hot)} .k-number.is-mod{--d:var(--c-hot)}
+/* a choice of one among many: closed, a field with how many there are and a chevron in a cell of its own; open, the list under it */
+.k-select{display:inline-flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;min-width:150px;height:var(--k-field);padding:0 7px 0 10px;--ctr:6px;
+  background:linear-gradient(color-mix(in srgb,var(--k-chrome2) 30%,transparent) 0 0) calc(100% - 25px) 5px/1px 13px no-repeat,color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);
   font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink);white-space:nowrap}
+.k-select>span:first-child{flex:1} .k-select>small{margin-right:10px;font:400 10px/1 var(--c-num);color:var(--c-ink3)}
 .k-select>.k-icon{width:12px;height:12px;color:var(--c-ink3)}
-.k-select.is-mod>span{color:var(--c-hot)}
-/* a list that comes up: a select's, a menu's, a combobox's matches, a context menu. The tip's ground, a pale line on top */
-.k-list{position:relative;display:grid;min-width:180px;padding:4px 0;background:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent) 0 0),var(--c-bg);
-  filter:drop-shadow(0 10px 22px #000)}
-.k-list::before{content:"";position:absolute;left:0;top:0;right:0;height:1px;background:var(--c-glow)}
-.k-list>div{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center;height:24px;padding:0 12px 0 8px;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink);white-space:nowrap}
-.k-list>div.is-on{background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent)}
-.k-list>div.is-chosen::before{content:"";justify-self:center;width:7px;height:3.5px;border:solid var(--c-hot);border-width:0 0 1.5px 1.5px;rotate:-45deg;translate:0 -1px}
-.k-list>div:not(.is-chosen)::before{content:""}
+.k-select.is-mod>span:first-child{color:var(--c-hot)}
+/* the plate of what comes up over the rest (a list, a tip, a question, the message row): the ground with the chrome at 15 %, opaque, a hairline round it */
+:is(.k-list,.k-tip,.k-ask,.k-toast,.k-colours){--k-pop:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent) 0 0),var(--c-bg)}
+/* a list that comes up: a select's, a menu's, a combobox's matches. It hangs on a bus: a pale line on top with the ruler's ticks, and down its
+   left a wire that every row is tapped from (--tail: from the last tap to the plate's foot). The row the keys or the pointer are on is bracketed and
+   its tap lit; the one chosen, or a switch that is on, has its contact closed, warm; a row that cannot be taken now hangs by a dashed wire, as an
+   engine the rule leaves out does */
+.k-list{position:relative;display:grid;min-width:180px;padding:9px 0 9px;--w:color-mix(in srgb,var(--k-chrome2) 65%,transparent);--h:color-mix(in srgb,var(--k-chrome2) 38%,transparent);--cut:9px;--tail:21px;
+  isolation:isolate;filter:drop-shadow(0 10px 22px #000)}
+.k-list::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%);
+  background:linear-gradient(var(--c-glow),var(--c-glow)) 0 0/100% 1px no-repeat,linear-gradient(var(--w),var(--w)) 11px 0/1px calc(100% - var(--tail)) no-repeat,repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 8px) 11px 1px/calc(100% - 12px) 3px no-repeat,
+    linear-gradient(-45deg,transparent calc(.7071*var(--cut)),var(--h) 0 calc(.7071*var(--cut) + 1px),transparent 0),linear-gradient(var(--h),var(--h)) 0 0/1px 100% no-repeat,linear-gradient(var(--h),var(--h)) 100% 0/1px 100% no-repeat,linear-gradient(var(--h),var(--h)) 0 100%/100% 1px no-repeat,var(--k-pop)}
+.k-list>div{position:relative;display:grid;grid-template-columns:31px minmax(0,1fr) auto;gap:8px;align-items:center;height:24px;padding:0 14px 0 0;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink);white-space:nowrap}
+/* the tap: from the wire to the row, with a junction on the wire; a contact in it where the row can be on */
+.k-list>div::before{content:"";height:14px;background:var(--w);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H28'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E") 0 50%/31px 14px no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H28'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E") 0 50%/31px 14px no-repeat}
+.k-list>div.is-switch::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H15.5M28,7H31M19.3,5.9L26,1.2'/%3E%3Ccircle cx='17.5' cy='7' r='2'/%3E%3Ccircle cx='26' cy='7' r='2'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H15.5M28,7H31M19.3,5.9L26,1.2'/%3E%3Ccircle cx='17.5' cy='7' r='2'/%3E%3Ccircle cx='26' cy='7' r='2'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E")} .k-list>div:is(.is-chosen,.is-closed)::before{background:var(--c-hot);-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H15.5M19.5,7H24M28,7H31'/%3E%3Ccircle cx='17.5' cy='7' r='2'/%3E%3Ccircle cx='26' cy='7' r='2'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H15.5M19.5,7H24M28,7H31'/%3E%3Ccircle cx='17.5' cy='7' r='2'/%3E%3Ccircle cx='26' cy='7' r='2'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E")}
+.k-list>div.is-off{color:var(--c-ink3)} .k-list>div.is-off::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H28' stroke-dasharray='2 2.2'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 31 14'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M11.5,7H28' stroke-dasharray='2 2.2'/%3E%3C/g%3E%3Ccircle cx='11.5' cy='7' r='2' fill='%23fff'/%3E%3C/svg%3E")}
+.k-list>div:is(.is-on,:hover,.is-over):not(.is-off,.is-chosen,.is-closed)::before{background:var(--c-glow)}
+/* the row in hand: brackets at its ends, its light falling off to the right */
+.k-list>div.is-on::after,.k-list>div:is(:hover,.is-over):not(.is-off)::after{content:"";position:absolute;inset:1px 5px 1px 31px;pointer-events:none;--e:var(--c-glow);
+  background:linear-gradient(var(--e),var(--e)) 0 0/4px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px 100% no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/4px 1px no-repeat,
+    linear-gradient(var(--e),var(--e)) 100% 0/4px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/1px 100% no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/4px 1px no-repeat,
+    linear-gradient(90deg,color-mix(in srgb,var(--k-chrome) 45%,transparent),color-mix(in srgb,var(--k-chrome) 12%,transparent))}
+.k-list>div>*{position:relative;z-index:1}
 .k-list>div>small{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
-.k-list>div.is-off{color:var(--c-ink3)}
-.k-list>p{margin:6px 12px 3px 30px;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.06em;text-transform:uppercase;color:var(--c-ink3)}
-.k-list>hr{height:1px;margin:4px 0;border:0;background:color-mix(in srgb,var(--k-chrome2) 35%,transparent)}
-/* a few choices side by side: the chosen one warm */
-.k-seg{display:inline-flex;flex:none;gap:2px}
-.k-seg>span{display:inline-flex;align-items:center;gap:6px;height:var(--k-field);padding:0 11px;background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent);
-  font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink2);white-space:nowrap}
-.k-seg>span:last-child{clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,0 100%)}
+.k-list>p{margin:6px 12px 3px 39px;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.06em;text-transform:uppercase;color:var(--c-ink3)}
+.k-list>hr{height:1px;margin:4px 0 4px 11px;border:0;background:color-mix(in srgb,var(--k-chrome2) 35%,transparent)}
+/* a few choices side by side, their ends aslant as a row of keys of the console: the chosen one warm */
+.k-seg{display:inline-flex;flex:none;gap:0;--sl:7px}
+.k-seg>span{display:inline-flex;align-items:center;gap:6px;height:var(--k-field);margin-left:calc(3px - var(--sl));padding:0 calc(8px + var(--sl));background:color-mix(in srgb,var(--k-chrome) 18%,transparent);
+  clip-path:polygon(var(--sl) 0,100% 0,calc(100% - var(--sl)) 100%,0 100%);font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink2);white-space:nowrap}
+.k-seg>span:first-child{margin-left:0;padding-left:11px;clip-path:polygon(0 0,100% 0,calc(100% - var(--sl)) 100%,0 100%)}
+.k-seg>span:last-child{padding-right:12px;clip-path:polygon(var(--sl) 0,calc(100% - 6px) 0,100% 6px,100% 100%,0 100%)}
 .k-seg>span.is-on{background:var(--c-hot);color:var(--c-bg);font-weight:600}
 .k-seg>span>.k-icon{width:14px;height:14px}
-/* buttons: a plate at 30 %; the one action a place asks for is warm (.is-main); quiet, outlined, a warning */
-.k-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;box-sizing:border-box;height:28px;padding:0 14px;--ctr:7px;white-space:nowrap;
-  background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);
+/* buttons: a plate at 30 % with two opposite corners cut and its edge marked at every corner (--e), as a target is: faint at rest, pale and
+   longer under the pointer. The one action a place asks for is warm (.is-main); quiet, outlined, a warning */
+.k-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;box-sizing:border-box;height:28px;padding:0 16px;--ctr:7px;--e:color-mix(in srgb,var(--k-chrome2) 75%,transparent);--m:7px;--f:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);white-space:nowrap;
+  background:linear-gradient(225deg,transparent calc(.7071*var(--ctr)),var(--e) 0 calc(.7071*var(--ctr) + 1px),transparent 0),linear-gradient(45deg,transparent calc(.7071*var(--ctr)),var(--e) 0 calc(.7071*var(--ctr) + 1px),transparent 0),
+    linear-gradient(var(--e),var(--e)) 0 0/var(--m) 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px var(--m) no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/var(--m) 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/1px var(--m) no-repeat,var(--f);
+  clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,var(--ctr) 100%,0 calc(100% - var(--ctr)));transition:--m var(--k-step);
   font:600 var(--k-t-body)/1 var(--c-font);color:var(--c-ink)}
 .k-btn>.k-icon{width:14px;height:14px}
-.k-btn.is-main{background:var(--c-hot);color:var(--c-bg)}
-.k-btn.is-quiet{background:none;color:var(--c-ink2)}
-.k-btn.is-line{background:none;box-shadow:inset 0 0 0 1px var(--k-chrome2)}
-.k-btn.is-warn{background:color-mix(in srgb,var(--c-warn) 22%,transparent);color:var(--c-warn)}
+.k-btn.is-main{--f:var(--c-hot);--e:transparent;color:var(--c-bg)}
+.k-btn.is-quiet{--f:transparent;--e:transparent;color:var(--c-ink2)}
+.k-btn.is-line{--f:transparent;--m:200px}
+.k-btn.is-warn{--f:color-mix(in srgb,var(--c-warn) 20%,transparent);--e:var(--c-warn);color:var(--c-warn)}
 .k-btn.is-off{opacity:.4}
-.k-btn.k-small{height:var(--k-field);padding:0 10px;--ctr:6px;font-size:var(--k-t-cap)}
-/* a small word on a fill: a count, a kind, a state */
-.k-badge{display:inline-flex;align-items:center;gap:4px;flex:none;height:16px;padding:0 6px;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.03em;white-space:nowrap;
-  color:var(--c-ink2);background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent)}
-.k-badge.is-hot{color:var(--c-hot);background:color-mix(in srgb,var(--c-hot) 20%,transparent)}
-.k-badge.is-cool{color:var(--c-cool2);background:color-mix(in srgb,var(--c-cool) 18%,transparent)}
-.k-badge.is-warn{color:var(--c-warn);background:color-mix(in srgb,var(--c-warn) 18%,transparent)}
+.k-btn.k-small{height:var(--k-field);padding:0 11px;--ctr:6px;--m:5px;font-size:var(--k-t-cap)}
+/* a small word on a fill, its ends aslant: a count, a kind, a state */
+.k-badge{display:inline-flex;align-items:center;gap:4px;flex:none;height:16px;padding:0 9px;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.03em;white-space:nowrap;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
+  color:var(--c-ink2);background:color-mix(in srgb,var(--k-chrome) 24%,transparent)}
+.k-badge.is-hot{color:var(--c-hot);background:color-mix(in srgb,var(--c-hot) 22%,transparent)}
+.k-badge.is-cool{color:var(--c-cool2);background:color-mix(in srgb,var(--c-cool) 20%,transparent)}
+.k-badge.is-warn{color:var(--c-warn);background:color-mix(in srgb,var(--c-warn) 20%,transparent)}
 /* changed from what the program ships: a warm diamond; the shipped value and the way back to it */
 .k-mod{display:inline-block;flex:none;width:7px;height:7px;background:var(--c-hot);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 .k-reset{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;flex:none;max-width:100%;font:500 var(--k-t-cap)/1.25 var(--c-font);color:var(--c-ink3);text-align:right}
 .k-reset>.k-btn{flex:none}
 .k-reset>b{font-weight:600;color:var(--c-ink2)}
 .k-reset>.k-btn{height:20px;padding:0 8px;font-size:var(--k-t-cap)}
-/* a state of the rule to switch: its colour, its number; chosen, a warm line under it */
-.k-chips{display:flex;flex-wrap:wrap;gap:4px}
-.k-chip{position:relative;display:inline-flex;align-items:center;gap:5px;flex:none;box-sizing:border-box;width:46px;height:22px;padding:0 6px 0 4px;
-  font:400 var(--k-t-cap)/1 var(--c-num);color:var(--c-ink2);background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
-.k-chip>i{flex:none;width:13px;height:13px;background:var(--st,#000);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c-ink) 22%,transparent)}
-.k-chip.is-on{color:var(--c-ink);background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent)}
-.k-chip.is-on::after{content:"";position:absolute;left:4px;right:4px;bottom:0;height:2px;background:var(--c-hot)}
-.k-chip:not(.is-on)>i{opacity:.3}
+/* the states of the rule, a cell of a honeycomb each, in its own colour with its number: on, the cell is full; off, its outline alone. (.k-comb: rows of
+   sixteen, every other one half a cell in) */
+.k-comb{position:relative;display:block;flex:none} .k-comb>.k-chip{position:absolute}
+.k-chip{position:relative;display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:30px;height:34px;font:400 11px/1 var(--c-num);color:var(--c-ink3)}
+.k-chip::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--st,#000) 55%,var(--k-chrome2));opacity:.55;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 34'%3E%3Cpolygon points='15.00,0.58 29.50,8.79 29.50,25.21 15.00,33.42 0.50,25.21 0.50,8.79' fill='none' stroke='%23fff' stroke-width='1'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 34'%3E%3Cpolygon points='15.00,0.58 29.50,8.79 29.50,25.21 15.00,33.42 0.50,25.21 0.50,8.79' fill='none' stroke='%23fff' stroke-width='1'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.k-chip>i{display:none} .k-chip>*{position:relative}
+.k-chip.is-on{color:var(--ink,#fff)} .k-chip.is-on::before{opacity:1;background:color-mix(in srgb,var(--st,#000) 80%,#fff)}
+.k-chip.is-on::after{content:"";position:absolute;inset:3px;z-index:0;background:var(--st,#000);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)} .k-chip>b{z-index:1;font-weight:400}
 .k-chip.is-off{opacity:.35}
 /* where a page is: its groups from the top, the last one where it stands */
 .k-crumbs{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink3)}
@@ -498,7 +535,7 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 .k-fold{display:flex;align-items:center;gap:8px;height:30px;font:600 var(--k-t-label)/1 var(--c-font);color:var(--c-glow);white-space:nowrap}
 .k-fold>.k-icon{width:12px;height:12px;color:var(--c-ink3)}
 .k-fold>small{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
-.k-fold::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--k-chrome2) 30%,transparent)}
+.k-fold::after{content:"";flex:1;height:7px;--l:color-mix(in srgb,var(--k-chrome2) 42%,transparent);background:linear-gradient(var(--l),var(--l)) 0 3px/100% 1px no-repeat,linear-gradient(var(--l),var(--l)) 100% 0/1px 7px no-repeat}
 /* a setting: its name and what it changes at the left, its control, then its shipped value where it is changed */
 .k-set{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--ctl-w,340px)) var(--back-w,150px);gap:4px 22px;align-items:center;padding:9px 12px 9px 16px}
 .k-set+.k-set{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 16%,transparent)}
@@ -513,7 +550,7 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 .k-set.is-mod::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:2px;background:var(--c-hot)}
 .k-set.is-hit{background:color-mix(in srgb,var(--c-cool) 7%,transparent)}
 .k-set.is-hit::after{content:"";position:absolute;right:0;top:9px;bottom:9px;width:2px;background:var(--c-cool)}
-.k-set.is-dim{opacity:.4}
+.k-set.is-dim,.k-set .k-body.is-off{opacity:.4}
 .k-set.is-wide{grid-template-columns:minmax(0,1fr) var(--back-w,150px)} .k-set.is-wide>div:nth-of-type(2){grid-column:1/-1;grid-row:2} .k-set.is-wide>div:nth-of-type(3){grid-column:2;grid-row:1}
 /* what a search found, in a name: teal, on a teal ground */
 .k-hl{color:var(--c-cool2);background:color-mix(in srgb,var(--c-cool) 18%,transparent);box-shadow:inset 0 -1px 0 var(--c-cool)}
@@ -529,6 +566,8 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 .k-empty>.k-icon{width:40px;height:40px;color:var(--k-chrome2)}
 .k-empty>b{font:600 var(--k-t-label)/1.2 var(--c-font);color:var(--c-ink)}
 .k-empty>span{font:500 var(--k-t-body)/1.3 var(--c-font);color:var(--c-ink3)}
+/* and what is on its way, where it will stand: the same with a spinner; in a line of words a small one before them */
+.k-empty.is-work>.k-spin{justify-self:center} .k-doing{display:flex;align-items:center;gap:6px;font:500 var(--k-t-body)/1.2 var(--c-font);color:var(--c-ink3)}
 /* pages of one place: the one shown has a warm line under its name */
 .k-tabs{display:flex;gap:20px;box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--k-chrome2) 30%,transparent)}
 .k-tabs>span{display:inline-flex;align-items:center;gap:6px;height:30px;font:600 var(--k-t-label)/1 var(--c-font);color:var(--c-ink3);white-space:nowrap}
@@ -537,9 +576,228 @@ svg text.k-unlit{stroke:none;fill:var(--c-ink3);fill-opacity:1;font:600 var(--k-
 /* where a long thing scrolls: a pale thumb at its right edge, its top and height given */
 .k-scroll{position:absolute;right:2px;width:3px;background:color-mix(in srgb,var(--k-chrome2) 55%,transparent);pointer-events:none}
 /* the tree, as the settings window has it: a group's count of what a search found, its mark of what is changed */
+/* a tree hangs on wires as a list does: one down from the group that is open, a tap to each of its own; what has nothing in it ends in a point (--wires,
+   from `tree` in ui/tools/controls.py). The one chosen is bracketed, a warm bar before it */
+.k-tree>div::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--wires,none)}
+.k-tree>div.is-on{--e:color-mix(in srgb,var(--c-glow) 80%,transparent);--f0:45%;--f1:14%;background:linear-gradient(var(--e),var(--e)) 100% 0/4px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/1px 100% no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/4px 1px no-repeat,
+  linear-gradient(90deg,color-mix(in srgb,var(--k-chrome) var(--f0),transparent),color-mix(in srgb,var(--k-chrome) var(--f1),transparent))}
 .k-tree>div>.k-mod{justify-self:end} .k-tree>div>.k-badge{justify-self:end}
 .k-tree>div.is-dim>span{color:var(--c-ink3)}
-.k-tree>div>i:empty{width:16px}
+.k-tree>div>i:empty{width:12px}
+/* a row without an icon has no room for one: its name follows its chevron, or the point its wire ends in */
+.k-tree>div.is-bare{grid-template-columns:12px minmax(0,1fr) auto}
+
+/* ---- controls, the rest -------------------------------------------------------------------------------------------------
+   A control has five states besides its value, the same in all of them. Under the pointer (.is-over) its fill goes up the
+   ladder of strengths and its edges are marked as a target's are; a warm fill goes paler. Pressed (.is-down) it is a label
+   bar for as long as the button is down: three quarters strong, its words the ground's; a warm fill goes deeper. With the
+   keyboard's focus it has the focus's hairline (.k-focus). Changed from what the program ships, its value is warm (.is-mod).
+   Where it cannot be used now (.is-off) it is at four tenths, and its tip says why -------------------------------------------- */
+:is(.k-input,.k-area,.k-bind):is(:hover,.is-over):not(.is-off){--f:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);--n:100%}
+:is(.k-select,.k-number,.k-colour):is(:hover,.is-over):not(.is-off){background-color:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent)}
+.k-select:is(:hover,.is-over)>.k-icon,.k-number:is(:hover,.is-over)>small{color:var(--c-ink2)} .k-number:is(:hover,.is-over):not(.is-off){--d:var(--c-glow)}
+.k-btn:is(:hover,.is-over){--f:color-mix(in srgb,var(--k-chrome) var(--k-s5),transparent);--e:var(--c-glow);--m:12px}
+.k-btn:is(:active,.is-down){--f:color-mix(in srgb,var(--k-chrome) var(--k-s6),transparent);--e:var(--c-glow);--m:200px;color:var(--c-bg)}
+.k-btn.is-quiet:is(:hover,.is-over){--f:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);color:var(--c-ink)}
+.k-btn.is-line:is(:hover,.is-over){--f:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);--m:200px}
+.k-btn.is-warn:is(:hover,.is-over){--f:color-mix(in srgb,var(--c-warn) 34%,transparent);--e:var(--c-warn)} .k-btn.is-warn:is(:active,.is-down){--f:var(--c-warn);color:var(--c-bg)}
+.k-btn.is-main:is(:hover,.is-over){--f:color-mix(in srgb,var(--c-hot),#fff 18%);--e:#fff;color:var(--c-bg)} .k-btn.is-main:is(:active,.is-down){--f:color-mix(in srgb,var(--c-hot),#000 18%)}
+.k-seg>span.is-on:is(:hover,.is-over){background:color-mix(in srgb,var(--c-hot),#fff 18%)} :is(.k-tool.is-on,.k-seg>span.is-on):is(:active,.is-down){background:color-mix(in srgb,var(--c-hot),#000 18%)}
+.k-btn.is-off:is(:hover,:active){--f:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);--m:7px;color:var(--c-ink)}
+.k-btn>.k-key{margin-left:2px} .k-btn:is(:active,.is-down)>.k-key,.k-btn.is-main>.k-key{color:inherit} .k-btn:is(:active,.is-down)>.k-key:is(::before,::after),.k-btn.is-main>.k-key:is(::before,::after){color:inherit;opacity:.6}
+.k-btn.k-small>.k-key{font-size:var(--k-t-cap)}
+.k-tool:is(:hover,.is-over):not(.is-off){--e:var(--c-glow);--f:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);color:var(--c-ink);background:linear-gradient(225deg,transparent calc(.7071*var(--ctr)),var(--e) 0 calc(.7071*var(--ctr) + 1px),transparent 0),linear-gradient(var(--e),var(--e)) 0 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px 7px no-repeat,
+  linear-gradient(var(--e),var(--e)) 0 100%/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/1px 7px no-repeat,var(--f)}
+.k-tool.is-on:is(:hover,.is-over){--e:#fff;--f:color-mix(in srgb,var(--c-hot),#fff 18%);color:var(--c-bg)}
+.k-tool:is(:active,.is-down):not(.is-on,.is-off){background:color-mix(in srgb,var(--k-chrome) var(--k-s6),transparent);color:var(--c-bg)}
+/* a tool among small things: the field's height, its icon of 14 */
+.k-tool.k-small{width:var(--k-field);height:var(--k-field);--ctr:6px} .k-tool.k-small>.k-icon{width:14px;height:14px}
+.k-seg>span:is(:hover,.is-over):not(.is-on){background:color-mix(in srgb,var(--k-chrome) 40%,transparent);color:var(--c-ink)}
+.k-switch:is(:hover,.is-over):not(.is-off,.is-on){--w:var(--c-glow);--is:var(--over)} .k-switch:is(:active,.is-down):not(.is-off){--w:var(--c-glow);--is:var(--down)}
+.k-switch.is-on:is(:hover,.is-over,:active,.is-down):not(.is-off){--w:color-mix(in srgb,var(--c-hot),#fff 35%)}
+.k-slider:is(:hover,.is-over):not(.is-off)>b{--n:#fff} .k-slider:is(:active,.is-down):not(.is-off)>b{--n:#fff;width:4px;translate:-2px 0}
+.k-chip:is(:hover,.is-over):not(.is-off)::before{opacity:1;background:#fff} .k-chip:is(:hover,.is-over):not(.is-off,.is-on){color:var(--c-ink)}
+.k-tabs>span:is(:hover,.is-over):not(.is-on){color:var(--c-ink2)} .k-fold:is(:hover,.is-over)>.k-icon{color:var(--c-ink)}
+.k-tree>div:is(:hover,.is-over):not(.is-on){background:color-mix(in srgb,var(--k-chrome) var(--k-s1),transparent)} .k-tree>div.is-on:is(:hover,.is-over){--e:#fff;--f0:60%;--f1:30%}
+/* a numbered tile a step stronger, one with nothing under it readable, the one in use paler */
+.k-tile:is(:hover,.is-over){background:color-mix(in srgb,var(--k-chrome) var(--k-s6),transparent)} .k-tile.is-off:is(:hover,.is-over){background:color-mix(in srgb,var(--k-chrome) var(--k-s4),transparent);color:var(--c-ink)}
+.k-tile.is-on:is(:hover,.is-over){background:color-mix(in srgb,var(--c-hot),#fff 18%)} .k-tile:is(:active,.is-down){background:var(--c-glow);color:var(--c-bg)} .k-tile.is-on:is(:active,.is-down){background:color-mix(in srgb,var(--c-hot),#000 18%)}
+.k-scroll.is-over{width:5px;background:color-mix(in srgb,var(--k-chrome2) 85%,transparent)}
+
+/* the focus's hairline on a thing with a corner cut goes along the cut: the line across the corner is drawn in the fill, for the ring
+   is cut with the corner. A switch, a state and a mark with its words, whose own marks are where the ring would be, have it outside them */
+.k-focus:is(.k-input,.k-area,.k-bind){--n:0px} .k-focus:is(.k-input,.k-select,.k-area,.k-bind,.k-tool,.k-tile,.k-colour)::before{content:"";position:absolute;right:0;top:0;width:calc(var(--ctr) + 1px);height:calc(var(--ctr) + 1px);z-index:2;pointer-events:none;
+  background:linear-gradient(225deg,transparent calc(.7071*var(--ctr)),var(--c-accent) 0 calc(.7071*var(--ctr) + 1px),transparent 0)}
+.k-btn.k-focus{--e:var(--c-accent);--m:400px} .k-btn.k-focus::after{opacity:1}
+.k-focus:is(.k-switch,.k-chip,.k-pick){outline:1px solid var(--c-accent);outline-offset:3px} .k-focus:is(.k-chip,.k-pick)::after{padding:0;-webkit-mask:none;mask:none} .k-pick.k-focus::after{content:none}
+.k-chip.k-focus::after{inset:3px;width:auto;height:auto;background:var(--st)}
+.k-seg.is-off,.k-select.is-off,.k-number.is-off,.k-pick.is-off{opacity:.4}
+
+/* a mark with its words: a cell or a ring, seven before them; they answer to the pointer as one */
+.k-pick{display:inline-flex;align-items:center;gap:7px;vertical-align:middle;font:500 var(--k-t-body)/1.2 var(--c-font);color:var(--c-ink2);white-space:nowrap}
+.k-pick.is-on{color:var(--c-ink)} .k-pick:is(:hover,.is-over):not(.is-off){color:var(--c-ink)} .k-pick:is(:hover,.is-over):not(.is-off)>.k-check:not(.is-on)::before{background:var(--c-glow)} .k-pick:is(:hover,.is-over):not(.is-off)>.k-check.is-on::before{background:#fff}
+.k-pick>.k-radio{vertical-align:0} .k-picks{display:flex;flex-wrap:wrap;gap:8px 17px}
+/* a power, raised as the drawings raise one; a name, code and a key keep their digits in their own face */
+.k-up{font-family:var(--c-num);font-size:.64em;font-weight:400;line-height:0;vertical-align:.55em} .k-up .k-n{font:inherit}
+:is(.k-file,.k-code,.k-area,.k-key,.k-keycap,.k-hint,.k-input.is-mono,.k-select>small) .k-n{font:inherit} :is(.k-table td.is-num,.k-log b,.k-colour,.k-percent) .k-n{font-size:1em}
+/* a slider with the ends of its range written under it */
+.k-range{display:grid;gap:4px;flex:1;min-width:120px;padding-top:6px} .k-range>span:last-child{display:flex;justify-content:space-between}
+.k-range small{font:500 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
+/* a share or a time in a row of marks, two in three of them filled as the dial's inner ring is */
+.k-meter{display:inline-block;flex:none;width:72px;height:6px;vertical-align:middle;background:repeating-linear-gradient(90deg,var(--e,var(--c-holo2)) 0 2px,transparent 2px 3px) 0 0/var(--v,0%) 100% no-repeat,
+  repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-chrome) 35%,transparent) 0 2px,transparent 2px 3px)}
+/* a key as it is on the desk: a cap with two corners cut and a hairline round it */
+.k-keycap{display:inline-grid;place-items:center;box-sizing:border-box;min-width:21px;height:19px;padding:0 6px;--c:4px;--b:color-mix(in srgb,var(--k-chrome2) 75%,transparent);font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-glow);white-space:nowrap;
+  background:linear-gradient(225deg,transparent calc(.7071*var(--c)),var(--b) 0 calc(.7071*var(--c) + 1px),transparent 0),linear-gradient(45deg,transparent calc(.7071*var(--c)),var(--b) 0 calc(.7071*var(--c) + 1px),transparent 0),
+    linear-gradient(var(--b),var(--b)) 0 0/100% 1px no-repeat,linear-gradient(var(--b),var(--b)) 0 100%/100% 1px no-repeat,linear-gradient(var(--b),var(--b)) 0 0/1px 100% no-repeat,linear-gradient(var(--b),var(--b)) 100% 0/1px 100% no-repeat,color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);
+  clip-path:polygon(0 0,calc(100% - var(--c)) 0,100% var(--c),100% 100%,var(--c) 100%,0 calc(100% - var(--c)))}
+.k-keycap+.k-keycap{margin-left:3px} .k-keycap.is-mod{color:var(--c-hot);--b:var(--c-hot)} .k-keycap.is-wrong{color:var(--c-warn);--b:var(--c-warn)}
+.k-keycap.is-large{min-width:44px;height:40px;--c:8px;font-size:20px;font-weight:500}
+
+/* a field being typed into: a caret of two pixels, lit; what is selected on the focus's colour; and what is wrong with it, said under it */
+.k-input .is-sel{background:color-mix(in srgb,var(--c-accent) 26%,transparent)} .k-caret{display:inline-block;width:2px;height:1.2em;margin:0 -1px 0 0;vertical-align:-.25em;background:var(--c-accent);filter:drop-shadow(0 0 3px var(--c-accent));animation:k-blink 1.1s steps(1,end) infinite}
+@keyframes k-blink{0%,60%{opacity:1}61%,100%{opacity:.15}}
+.k-why{display:flex;align-items:center;gap:6px;margin-top:5px;font:500 var(--k-t-cap)/1.2 var(--c-font);color:var(--c-warn)} .k-why>.k-icon{width:12px;height:12px}
+/* words of more than a line: the field, as high as its lines, a ruler of them down its left */
+.k-area{position:relative;box-sizing:border-box;padding:8px 14px 8px 24px;--ctr:8px;--f:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);--t:color-mix(in srgb,var(--k-chrome2) 60%,transparent);
+  background:repeating-linear-gradient(var(--t) 0 1px,transparent 1px 15px) 0 15px/7px 100% no-repeat,linear-gradient(color-mix(in srgb,var(--k-chrome2) 25%,transparent) 0 0) 14px 0/1px 100% no-repeat,var(--f);
+  clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);font:400 11.5px/15px var(--c-mono);color:var(--c-ink);white-space:pre}
+/* words as they were written: lines numbered on a ruler, a line's kind in its colour; at the right the whole text as a map, a stretch of it a line,
+   as long as its lines are and in the colour of what they are, and on it the stretch that is shown */
+.k-code{position:relative;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:6px 8px 6px 0;overflow:hidden;background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
+.k-code>div{min-width:0;background:repeating-linear-gradient(color-mix(in srgb,var(--k-chrome2) 45%,transparent) 0 1px,transparent 1px 15px) 0 7px/4px 100% no-repeat}
+.k-code>div>div{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;height:15px;white-space:pre;overflow:hidden}
+.k-code>div>div>b{font:400 10.5px/15px var(--c-num);color:var(--c-ink3);text-align:right} .k-code>div>div>code{padding:0;border-radius:0;background:none;font:400 11.5px/15px var(--c-mono);color:var(--c-ink2);overflow:hidden;text-overflow:ellipsis}
+.k-code .is-note{color:var(--c-ink3);--k:var(--c-ink3)} .k-code .is-head{color:var(--c-hot);--k:var(--c-hot)} .k-code .is-value{color:var(--c-ink)} .k-code .is-name{color:var(--c-cool2);--k:var(--c-cool2)} .k-code .is-line{color:var(--c-holo2);--k:var(--c-holo2)} .k-code .is-text{--k:var(--c-ink2)}
+.k-code>svg{align-self:stretch;overflow:visible} .k-code>svg rect{fill:var(--k,var(--c-holo2));fill-opacity:.75} .k-code>svg path{fill:none;stroke:var(--c-glow)}
+
+/* a menu, opened: the list with each command's icon and key; a switch is a contact in its tap, closed where it is on; a command that cannot run says why */
+.k-list.is-menu>div{grid-template-columns:31px 16px minmax(0,1fr) auto;padding-right:16px}
+.k-list>div>.k-icon{width:16px;height:16px;color:var(--c-holo2)} .k-list>div>.k-key{font-size:var(--k-t-cap)} .k-list>div:is(.is-on,:hover,.is-over):not(.is-off)>.k-icon{color:var(--c-glow)}
+.k-list>div>span>small{margin-left:8px;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
+.k-list>div.is-off>:is(.k-icon,.k-key){color:var(--c-ink3)}
+/* the palette, opened: the matches under its field on the same bus, the letters found in teal, each with the menu it is of; a line at its head
+   where a command asks for a value, and at its foot how many there are and the keys it answers to */
+.k-list.is-palette{--tail:52px} .k-list.is-palette>div{grid-template-columns:31px 20px minmax(0,1fr) auto 86px;gap:9px;height:30px;padding-right:16px;font-size:var(--k-t-label)}
+.k-list.is-palette>div>.k-icon{width:20px;height:20px} .k-list.is-palette>div>.k-tag{font-size:9px} .k-list.is-palette>div>:last-child{justify-self:end}
+.k-list>div>span.k-file{font:400 11.5px/1 var(--c-mono);color:var(--c-holo2)} .k-list>div.is-on>span.k-file{color:var(--c-ink)}
+.k-list>header{display:flex;align-items:baseline;gap:9px;padding:3px 16px 8px 40px;font:500 var(--k-t-body)/1.25 var(--c-font);color:var(--c-ink3)} .k-list>header>b{font-weight:600;color:var(--c-ink)}
+.k-list>footer{position:relative;display:flex;align-items:center;gap:15px;height:28px;margin:9px 0 -9px;padding:0 24px 0 40px;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 30%,transparent)}
+.k-list>footer>span:first-child{flex:1} .k-list>footer>span:not(:first-child){color:var(--c-ink2)} .k-list>footer .k-key{font-size:var(--k-t-cap)}
+/* a choice among many, narrowed by typing: the field takes the select's place, its matches under it */
+.k-combo{display:grid;gap:3px;width:max-content}
+/* the letters that name a control: a flag on a stem at its corner; what is typed of them is warm */
+.k-hint{position:absolute;z-index:4;display:inline-flex;align-items:center;height:14px;padding:0 5px 0 4px;background:var(--c-glow);color:var(--c-bg);font:700 var(--k-t-cap)/1 var(--c-font);letter-spacing:.04em;white-space:nowrap;clip-path:polygon(0 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+.k-hint>b{font-weight:700;color:#A8481C} .k-stem{position:absolute;z-index:4;width:1px;background:var(--c-glow)}
+
+/* a table: heads as tags on a ruler, a longer mark where each column begins; rows of 24 parted by points; numbers up to the right in their own
+   face, a share beside its number in marks. One a person works (.is-data) sorts by the head that is pressed; its row in hand is bracketed */
+.k-table{border-collapse:separate;border-spacing:0;font:500 var(--k-t-body)/1.15 var(--c-font);color:var(--c-ink);--w:color-mix(in srgb,var(--k-chrome2) 60%,transparent)}
+.k-table th{height:26px;padding:0 0 7px 18px;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.06em;text-transform:uppercase;text-align:left;vertical-align:bottom;color:var(--c-ink3);white-space:nowrap;
+  background:linear-gradient(var(--w),var(--w)) 0 100%/100% 1px no-repeat,repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 8px) 0 calc(100% - 1px)/100% 3px no-repeat,linear-gradient(var(--c-glow),var(--c-glow)) 0 100%/1px 7px no-repeat}
+.k-table th>.k-icon{width:10px;height:10px;margin-left:4px;vertical-align:-1px} .k-table th.is-on{color:var(--c-ink)} .k-table.is-data th:is(:hover,.is-over){color:var(--c-ink2)}
+.k-table td{height:24px;padding:0 0 0 18px;white-space:nowrap;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-chrome2) 32%,transparent) 0 1px,transparent 1px 4px) 0 100%/100% 1px no-repeat}
+.k-table :is(th,td):first-child{padding-left:10px} .k-table :is(th,td):last-child{padding-right:12px}
+.k-table .is-num{text-align:right} .k-table td.is-num{font:400 var(--k-t-body)/1 var(--c-num)} .k-table td.is-dim{color:var(--c-ink3)} .k-table td>.k-icon{width:16px;height:16px;margin-right:9px;vertical-align:-4px;color:var(--c-holo2)}
+.k-table tr.is-on>td{--e:var(--c-glow);background:linear-gradient(var(--e),var(--e)) 0 0/var(--r,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/var(--r,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/var(--r1,0px) 100% no-repeat,
+  linear-gradient(var(--e),var(--e)) 100% 0/var(--q,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/var(--q,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/var(--q1,0px) 100% no-repeat,color-mix(in srgb,var(--k-chrome) 24%,transparent)}
+.k-table tr.is-on>td:first-child{--r:5px;--r1:1px} .k-table tr.is-on>td:last-child{--q:5px;--q1:1px}
+.k-table tr.is-mod>td:first-child{box-shadow:inset 2px 0 0 var(--c-hot)}
+.k-table.is-data tr:is(:hover,.is-over):not(.is-on)>td{background-color:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent)}
+/* readings: a name, a row of points, and what it is now; a tag over each few that belong together */
+.k-facts{display:grid;gap:7px;font:500 var(--k-t-body)/1.25 var(--c-font)}
+.k-facts>div{display:flex;align-items:baseline;gap:8px} .k-facts>div>span{color:var(--c-ink2);white-space:nowrap} .k-facts>div>b{font-weight:500;color:var(--c-ink);white-space:nowrap}
+.k-facts>div>i{flex:1;height:1px;align-self:center;translate:0 3px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-chrome2) 45%,transparent) 0 1px,transparent 1px 5px)}
+.k-facts>div.is-under{flex-wrap:wrap;row-gap:2px} .k-facts>div.is-under>b{flex:0 0 100%;box-sizing:border-box;padding-left:12px;white-space:normal}
+.k-facts>.k-tag{display:flex;align-items:center;gap:9px;margin-top:7px} .k-facts>.k-tag:first-child{margin-top:0} .k-facts>.k-tag::after{content:"";flex:1;height:1px;background:color-mix(in srgb,var(--k-chrome2) 30%,transparent)} .k-facts>.k-tag>small{order:1;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:0;text-transform:none;color:var(--c-ink3)}
+/* records: on a wire down their left, a junction each in the colour of its kind; when, of what kind, what was done, and what it took, in marks on a
+   scale of equal ratios from a tenth of a millisecond to a tenth of a second */
+.k-log{position:relative;display:grid;white-space:nowrap;overflow:hidden;background:linear-gradient(color-mix(in srgb,var(--k-chrome2) 55%,transparent) 0 0) 4px 0/1px 100% no-repeat}
+.k-log>div{display:grid;grid-template-columns:9px 46px 70px minmax(0,1fr) 48px 58px;gap:11px;align-items:center;height:17px}
+.k-log>div::before{content:"";width:9px;height:9px;background:radial-gradient(circle at 50% 50%,var(--e,var(--c-holo2)) 2.4px,var(--c-bg) 2.8px 4px,transparent 4.4px)}
+.k-log>div>b{font:400 11px/1 var(--c-num);color:var(--c-ink3);text-align:right} .k-log>div>i:not(.k-meter){font:600 var(--k-t-cap)/1 var(--c-font);font-style:normal;color:var(--e,var(--c-ink2))} .k-log .k-meter{width:48px}
+.k-log>div>span{font:500 var(--k-t-body)/1.2 var(--c-font);color:var(--c-ink);overflow:hidden;text-overflow:ellipsis} .k-log>div>b:last-child{color:var(--c-ink2);padding-right:12px}
+/* what an overlay's colours mean: its lamp made larger, in its cell and its family's colour; its name; what each of its marks stands for, a tap a part;
+   and what the engine says of it now */
+.k-legend{display:grid;gap:15px} .k-legend>div{display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 12px;align-items:start}
+.k-legend>div>.k-hex{grid-row:1/span 3;color:var(--e);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--e) 55%,transparent))} .k-legend>div>b{padding-left:14px;font:600 var(--k-t-label)/18px var(--c-font);color:var(--c-ink)}
+.k-legend ul{position:relative;margin:0;padding:0 0 0 14px;list-style:none;font:500 var(--k-t-body)/15px var(--c-font);color:var(--c-ink2)} .k-legend li{position:relative;margin:0 0 4px}
+/* (the wire out of the cell's side, down past the parts, a junction each) */
+.k-legend ul::before{content:"";position:absolute;left:-13px;top:7px;width:17px;height:1px;background:color-mix(in srgb,var(--e) 70%,transparent)}
+.k-legend li::before{content:"";position:absolute;left:-12.5px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--e)} .k-legend li:not(:last-child)::after{content:"";position:absolute;left:-10px;top:7px;bottom:-12px;width:1px;background:color-mix(in srgb,var(--e) 70%,transparent)}
+.k-legend>div>small{padding-left:14px;font:500 var(--k-t-cap)/1.35 var(--c-font);color:var(--c-ink3)}
+
+/* a window that stands alone for a while: the plate of a panel with its corners framed, a ruler under its head, what it holds, and its foot with what ends it */
+.k-dialog{position:relative;box-sizing:border-box;display:grid;--w:color-mix(in srgb,var(--k-chrome2) 60%,transparent);background:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent) 0 0),color-mix(in srgb,var(--c-bg) 94%,transparent);
+  clip-path:polygon(var(--k-cut) 0,100% 0,100% calc(100% - var(--k-cut)),calc(100% - var(--k-cut)) 100%,0 100%,0 var(--k-cut))}
+.k-dialog::before,.k-dialog::after{content:"";position:absolute;width:26px;height:26px;pointer-events:none;border:1px solid var(--k-chrome2)} .k-dialog::before{right:0;top:0;border-left:0;border-bottom:0} .k-dialog::after{left:0;bottom:0;border-right:0;border-top:0}
+.k-dialog>header{position:relative;display:flex;align-items:center;gap:14px;padding:14px 16px 14px 22px;background:linear-gradient(var(--w),var(--w)) 22px 100%/calc(100% - 44px) 1px no-repeat,repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 8px) 22px calc(100% - 1px)/calc(100% - 44px) 3px no-repeat,
+  repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 40px) 22px 100%/calc(100% - 44px) 7px no-repeat}
+.k-dialog>header>.k-head{flex:1;font-size:24px} .k-dialog>header>.k-head>.k-icon{width:22px;height:22px} .k-dialog>header>.k-ctl{opacity:1;visibility:visible}
+.k-dialog>div{padding:12px 22px 16px} .k-dialog>footer{display:flex;align-items:center;gap:10px;padding:11px 24px 12px 22px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 25%,transparent)}
+.k-dialog>footer>.k-body{flex:1;color:var(--c-ink3)} .k-dialog>footer>.k-btn{min-width:96px}
+/* a stretch of time in its parts, one after another, each as long as it lasts */
+.k-lanes{display:flex;gap:2px;height:20px} .k-lanes>i{flex:var(--n) 1 0;display:flex;align-items:center;padding-left:7px;font:400 11px/1 var(--c-num);color:var(--c-ink2);background:color-mix(in srgb,var(--k-chrome) 34%,transparent);clip-path:polygon(0 0,calc(100% - 5px) 0,100% 50%,calc(100% - 5px) 100%,0 100%,5px 50%)}
+.k-lanes>i.is-on{background:var(--c-hot);color:var(--c-bg)}
+
+/* a question that cannot wait: a band of the warning's stripes, its mark in a cell of the honeycomb, what is asked, what comes of saying yes, an answer a button */
+.k-ask{position:relative;box-sizing:border-box;display:grid;grid-template-columns:46px minmax(0,1fr);gap:0 16px;padding:18px 20px 18px 30px;--bar:var(--c-hot);--h:color-mix(in srgb,var(--bar) 45%,transparent);background:linear-gradient(225deg,transparent calc(.7071*var(--k-cut)),var(--h) 0 calc(.7071*var(--k-cut) + 1px),transparent 0),linear-gradient(var(--h),var(--h)) 0 0/100% 1px no-repeat,linear-gradient(var(--h),var(--h)) 100% 0/1px 100% no-repeat,linear-gradient(var(--h),var(--h)) 0 100%/100% 1px no-repeat,var(--k-pop);
+  clip-path:polygon(0 0,calc(100% - var(--k-cut)) 0,100% var(--k-cut),100% 100%,var(--k-cut) 100%,0 calc(100% - var(--k-cut)))}
+.k-ask.is-warn{--bar:var(--c-warn)}
+.k-ask::before{content:"";position:absolute;left:0;top:0;bottom:0;width:10px;background:repeating-linear-gradient(-45deg,var(--bar) 0 5px,color-mix(in srgb,var(--bar) 14%,transparent) 5px 10px)}
+.k-ask>.k-hex{grid-row:1/span 3;align-self:start;color:var(--bar);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--bar) 55%,transparent))} .k-hex{position:relative;display:grid;place-items:center;width:46px;height:52px} .k-hex>svg:first-child{position:absolute;inset:0;width:46px;height:52px;fill:none;stroke:currentColor} .k-hex>.k-icon{width:20px;height:20px}
+.k-ask>b{font:500 var(--k-t-num)/1.15 var(--c-font);color:var(--c-ink)} .k-ask>p{margin:6px 0 0;font:500 var(--k-t-body)/1.4 var(--c-font);color:var(--c-ink2)} .k-ask>p b{font-weight:600;color:var(--c-ink)}
+.k-ask>span:not(.k-hex){display:flex;gap:8px;margin-top:14px} .k-ask>.k-over{grid-column:1/-1;margin:0 0 12px}
+/* two things that want one: a change-over switch, the one that has it on the closed contact */
+.k-over{display:block;overflow:visible;fill:none} .k-over text{font:600 12px var(--c-font);fill:var(--c-ink)} .k-over .is-wire{fill:none;stroke:var(--c-hot);stroke-width:1} .k-over .is-idle{fill:none;stroke:var(--k-chrome2);stroke-width:1;stroke-opacity:.8} .k-over text.is-idle{stroke:none;fill:var(--c-ink2)}
+
+/* one of a few, all of them in sight: one wire, and as many pairs of holes; it is plugged into one of them. The supply comes from above under the page,
+   lit as far as the one chosen, a tap to each and a way on to its words. Under the pointer, where the wire would go; a choice that cannot be made now has its
+   holes and its wires at half their strength. Choices in an order, with short names, stand in a row (.is-row), the supply along their top */
+.k-selector{position:relative;display:inline-flex;vertical-align:top;color:var(--k-chrome2);--h:color-mix(in srgb,var(--k-chrome2) 90%,transparent)} .k-selector>svg{flex:none;overflow:visible;fill:none}
+.k-selector>div{display:grid;grid-auto-rows:var(--p,24px);align-items:center} .k-selector>div>span{font:500 var(--k-t-body)/1.2 var(--c-font);color:var(--c-ink2);white-space:nowrap} .k-selector>div>span.is-on{color:var(--c-ink)} .k-selector>div>span.is-over{color:var(--c-glow)} .k-selector>div>span.is-off{color:var(--c-ink3)}
+.k-selector>div>span>small{display:block;margin-top:2px;font:500 var(--k-t-cap)/1.2 var(--c-font);color:var(--c-ink3)}
+.k-selector.is-row{flex-direction:column} .k-selector.is-row>div{display:flex;margin-top:0} .k-selector.is-row>div>span{flex:none;text-align:center}
+.k-selector.k-focus{outline:1px solid var(--c-accent);outline-offset:5px} .k-selector.k-focus::after{content:none} .k-selector.is-off{opacity:.4}
+
+/* the message row: one sentence that comes and goes, let down from the strip by two hairlines. Its tag says of what kind it is: a word of the
+   program's; work in flight, with how much of it is done; a refusal, striped: what was asked, what stopped it, what can be done next */
+.k-toast{position:relative;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 14px;align-items:center;min-height:38px;padding:9px 16px 9px 18px;--bar:var(--k-chrome2);
+  --h:color-mix(in srgb,var(--bar) 45%,transparent);background:linear-gradient(-45deg,transparent 6.4px,var(--h) 0 7.4px,transparent 0),linear-gradient(45deg,transparent 6.4px,var(--h) 0 7.4px,transparent 0),linear-gradient(var(--h),var(--h)) 0 0/1px 100% no-repeat,linear-gradient(var(--h),var(--h)) 100% 0/1px 100% no-repeat,linear-gradient(var(--h),var(--h)) 0 100%/100% 1px no-repeat,var(--k-pop);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,9px 100%,0 calc(100% - 9px))}
+.k-toast::before{content:"";position:absolute;left:0;top:0;right:0;height:2px;background:var(--bar)} .k-toast.is-work{--bar:var(--c-hot)} .k-toast.is-warn{--bar:var(--c-warn)}
+.k-toast.is-warn::before{height:5px;background:repeating-linear-gradient(-45deg,var(--bar) 0 5px,color-mix(in srgb,var(--bar) 14%,transparent) 5px 10px)} .k-toast.is-warn{padding-top:14px}
+.k-toast>.k-tag{display:inline-flex;align-items:center;gap:7px;color:color-mix(in srgb,var(--bar),var(--c-ink) 25%)} .k-toast>.k-tag>.k-icon{width:14px;height:14px}
+.k-toast>span:not(.k-tag){font:500 var(--k-t-body)/1.35 var(--c-font);color:var(--c-ink)} .k-toast>span>b{font-weight:600} .k-toast>span>small{font:inherit;color:var(--c-ink3)}
+.k-toast>.k-key{font-size:var(--k-t-cap)} .k-toast>.k-prog{grid-column:1/-1;margin:9px 0 2px} .k-percent{font:400 20px/1 var(--c-num);color:var(--c-ink)}
+.k-drop{position:relative;padding-top:14px} .k-drop::before{content:"";position:absolute;left:30px;right:30px;top:0;height:14px;border:solid color-mix(in srgb,var(--k-chrome2) 70%,transparent);border-width:0 1px}
+
+/* a colour: its cell and how it is written; pressed, the hues as a ring with a needle, as the dial is, the plane of the one chosen inside it with
+   the lines that cross where the colour is, its three parts on their scales, and the shipped one beside it */
+.k-colour{position:relative;display:inline-flex;align-items:center;gap:7px;box-sizing:border-box;height:var(--k-field);padding:0 11px 0 6px;--ctr:6px;background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);
+  clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);font:400 var(--k-t-body)/1 var(--c-num);color:var(--c-ink)}
+.k-colour>i{width:14px;height:16px;background:var(--st,#000);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.k-colours{position:relative;box-sizing:border-box;display:grid;grid-template-columns:auto 116px;gap:16px;padding:14px 16px;--w:color-mix(in srgb,var(--k-chrome2) 60%,transparent);background:repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 8px) 0 1px/100% 3px no-repeat,var(--k-pop);outline:1px solid color-mix(in srgb,var(--k-chrome2) 38%,transparent);outline-offset:-1px;filter:drop-shadow(0 10px 22px #000)}
+.k-colours::before{content:"";position:absolute;left:0;top:0;right:0;height:1px;background:var(--c-glow)}
+.k-colours>.is-ring{position:relative;width:184px;height:184px} .is-ring>svg{position:absolute;inset:0;overflow:visible} .is-ring>.is-plane{position:absolute;left:40px;top:40px;width:104px;height:104px;background:linear-gradient(transparent,#000),linear-gradient(90deg,#fff,var(--hue))}
+.k-colours>div:last-child{display:grid;align-content:space-between;justify-items:stretch} .k-part{display:grid;grid-template-columns:10px 1fr 24px;gap:7px;align-items:center;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)} .k-part>.k-meter{width:auto} .k-part>b{font:400 12px/1 var(--c-num);color:var(--c-ink);text-align:right}
+/* a key to bind: the caps of the key an action has; pressed, it waits for another between the marks of a target; one that is taken here is shown with what has it */
+.k-bind{position:relative;display:inline-flex;align-items:center;box-sizing:border-box;min-width:64px;height:27px;padding:0 6px;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink2)}
+.k-bind.is-waiting{--e:var(--c-accent);padding:0 12px;color:var(--c-ink);background:linear-gradient(var(--e),var(--e)) 0 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/1px 7px no-repeat,
+  linear-gradient(var(--e),var(--e)) 0 100%/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/1px 7px no-repeat,color-mix(in srgb,var(--c-accent) 8%,transparent)}
+
+/* a tip, led from the thing it is of: a ring where it lands and a line with one elbow. Its words wrapped at 300; why a thing cannot be used now is warm */
+.k-tip{background:var(--k-pop);outline:1px solid color-mix(in srgb,var(--k-chrome2) 38%,transparent);outline-offset:-1px} .k-tip.is-long{max-width:326px} .k-tip>b>span{white-space:nowrap} .k-tip.is-long>span{white-space:normal} .k-tip>span.is-why{color:var(--c-hot)}
+.k-led{position:relative;display:inline-block;padding:16px 0 0 30px} .k-led>svg{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--c-glow)}
+/* the panels that are closed, while the console that has their lamps is closed too: an island of the honeycomb at the foot of the window, a cell a panel, muted, for they are off; a press opens one where it was */
+.k-shelf{position:relative;display:inline-block;height:44px} .k-shelf>svg:first-child{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke:var(--k-chrome);stroke-opacity:.6}
+.k-shelf>span{position:absolute;display:grid;place-items:center;width:20px;height:20px;color:color-mix(in srgb,var(--c-glow) 46%,transparent)} .k-shelf>span.k-tag{width:auto;color:var(--c-ink3)}
+.k-shelf>span>.k-icon{width:16px;height:16px} .k-shelf>span:is(:hover,.is-over):not(.k-tag){color:var(--c-ink);filter:drop-shadow(0 0 3px var(--c-holo2))}
+/* the head of a panel in a window of its own: the top strip's plate, 32 high; its icon and its name, the way back onto the board, Windows' buttons */
+.k-titlebar{display:flex;align-items:center;gap:9px;box-sizing:border-box;height:32px;padding-left:12px;background:linear-gradient(color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent) 0 0),var(--c-bg)}
+.k-titlebar>.k-icon{width:16px;height:16px;color:var(--c-holo2)} .k-titlebar>b{flex:1;font:500 var(--k-t-label)/1 var(--c-font);color:var(--c-glow)} .k-titlebar>.k-ctl{opacity:1;visibility:visible;margin-right:10px}
+.k-titlebar>svg.is-win{flex:none;fill:none;stroke:var(--k-chrome2);stroke-width:1}
+@media (prefers-reduced-motion:reduce){.k-caret{animation:none}}
 
 /* ---- motion ---------------------------------------------------------------------------------------------------------------------- */
 @keyframes k-move{from{translate:var(--dx,0) var(--dy,var(--k-slide))}to{translate:0 0}}

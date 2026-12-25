@@ -77,7 +77,7 @@ impl Icon {
 }
 
 /// Icons beside one another in one texture: each in one of its own, it parted the chrome before it from the chrome after it into two
-/// draws ([`super::join`]).
+/// draws (the program joins draws of one texture).
 struct Sheet {
   texture: egui::TextureHandle,
   options: egui::TextureOptions,

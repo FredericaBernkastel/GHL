@@ -259,7 +259,7 @@ pub fn engine_rows(log: &SesLog, circuit: &Circuit, gpu: &ghl::live::GpuState) -
         let took = log.held().filter(|r| r.taken().is_some_and(|w| Family::of(w) == f && Family::of(r.rec.king) != f)).count();
         match (raced, took) {
           (0, _) => "in the race, not raced yet".to_string(),
-          (n, 0) => format!("raced {n}×, never took the state"),
+          (n, 0) => format!("raced {n}×, never took it"),
           (n, 1) => format!("raced {n}×, took the state once"),
           (n, m) => format!("raced {n}×, took the state {m}×"),
         }

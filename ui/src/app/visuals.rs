@@ -1868,7 +1868,7 @@ impl App {
       self.visuals.session.note(&st, now);
     }
     // the Engines panel's rows: the chrome drawn again where one of them says something new
-    if matches!(self.settings.board.panel(crate::board::PanelId::Engines).shown, crate::board::Shown::Open | crate::board::Shown::Max | crate::board::Shown::Undocked) {
+    if self.settings.board.panel(PanelId::Engines).shown.shows(PanelId::Engines) {
       let rows = super::vis_race::engine_rows(&self.visuals.session, &self.dial_circuit(&st), &st.gpu);
       if rows != self.visuals.engine_rows {
         self.visuals.engine_rows = rows;

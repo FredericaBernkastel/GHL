@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use super::*;
+use super::{typing::Keyed, *};
 use crate::{keys::Mods, patterns::Kind};
 
 /// How deep the library's folders are read.
@@ -121,7 +121,7 @@ impl App {
         self.settings.last_folder = opened.path.parent().map(Path::to_path_buf);
         self.replace(u, doc);
         self.reveal_open();
-        self.message = note.map(Message::Note);
+        self.message = note.map(|n| Message::Note(About::Opened, n));
         self.bbox = Some((bb, self.now));
         if !keep_view {
           self.cursor = None;
@@ -442,16 +442,13 @@ impl App {
 
   /// A key in the drawer's field.
   pub(super) fn drawer_key(&mut self, p: Press) -> bool {
-    if p.mods.ctrl || p.mods.alt || matches!(p.key, Key::F(_)) {
-      return false;
+    if p.mods == Mods::NONE && matches!(p.key, Key::Up | Key::Down | Key::Enter) {
+      return self.drawer_nav(p);
     }
-    match p.key {
-      Key::Backspace => {
-        self.library.filter.pop();
-        self.library.selected = 0;
-      }
-      Key::Up | Key::Down | Key::Enter => return self.drawer_nav(p),
-      _ => {}
+    match self.edit(p) {
+      Keyed::Changed => self.library.selected = 0,
+      Keyed::Moved => {}
+      Keyed::Not => return !self.leaves_a_field(p),
     }
     self.chrome_dirty = true;
     true

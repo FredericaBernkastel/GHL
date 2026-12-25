@@ -1536,6 +1536,9 @@ pub struct Resources {
   /// the lamps that are on, as the last build placed them: drawn past paper white on a display in
   /// HDR, from an atlas of their own (`LampCallback`)
   pub lamps: Vec<LitLamp>,
+  /// the wires under a page of settings that light runs along, likewise
+  pub wires: controls::wire::Feed,
+  sent: controls::wire::Sent,
   /// where the chrome set the words of the visuals with nothing to show, as the last build placed them
   pub gaps: Vec<(crate::vis::VisId, super::vis::empty::Gap)>,
   lamp_atlas: Option<LampAtlas>,
@@ -1967,6 +1970,8 @@ impl Resources {
       ranges: HashMap::new(),
       slots: Vec::new(),
       lamps: Vec::new(),
+      wires: Default::default(),
+      sent: Default::default(),
       gaps: Vec::new(),
       lamp_atlas: None,
       lamp_quads: device.create_buffer(&wgpu::BufferDescriptor { label: Some("lamps"), size: 64 * 64, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false }),
@@ -2582,7 +2587,7 @@ impl Resources {
       | ((live.corner.is_some() as u32) << 14)
       | ((stands as u32) << 15)
       | ((relight as u32) << 16);
-    let line = super::theme::Ink::line();
+    let line = super::theme::Ink::grid();
     let mut q = Params::default();
     if let Some((c, a)) = changed_on {
       q.f(44, srgb_to_linear(c[0]));
@@ -3059,8 +3064,25 @@ impl Resources {
     let Some((_, [aw, ah])) = self.atlas else { return };
     let mut q = std::mem::take(&mut self.slot_quads);
     q.clear();
+    if self.wires.dashes.is_empty() {
+      self.sent.forget();
+    }
     // the egui atlas's white texel: a quad sampled there is its colour alone
     let white = [0.5 / aw, 0.5 / ah, 0.5 / aw, 0.5 / ah];
+    // a bar of a chart, `wide` across, as an SVG draws it: its whole pixels, and the next at its share; its colour at `k` mixed once with `on`, what the
+    // chart lies on, as a drawing mixes it, whichever way the target blends
+    let bar = |q: &mut Vec<Quad>, x: f32, (top, foot): (f32, f32), wide: f32, (c, k, on): (egui::Color32, f32, egui::Color32), light: f32| {
+      let mixed = |k: f32| {
+        let m = super::theme::over(super::theme::at(c, k), on);
+        [m.r() as f32 / 255.0, m.g() as f32 / 255.0, m.b() as f32 / 255.0, 1.0]
+      };
+      let full = wide.floor().max(1.0);
+      q.push(Quad { light, rect: [x.floor(), top, full, foot - top], uv: white, color: mixed(k) });
+      let part = wide - full;
+      if part > 0.05 {
+        q.push(Quad { light, rect: [x.floor() + full, top, 1.0, foot - top], uv: white, color: mixed(k * part) });
+      }
+    };
     for s in &self.slots {
       if s.slot == Slot::Strip {
         // the frames' chart (as the main window's drawing has it): a bar a frame, 1.6 points wide
@@ -3075,8 +3097,7 @@ impl Resources {
         let (pitch, bw) = (2.5 * ppp, (1.6 * ppp).max(1.0));
         let places = (w / pitch) as usize;
         let n = places.min(strip.bars.len());
-        let of = |c: egui::Color32, a: f32| [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0, a];
-        let (ok, hot, glow) = (of(s.color, 0.8), of(super::theme::Ink::hot(), 1.0), of(super::theme::Ink::glow(), 1.0));
+        let (ok, hot, glow) = ((s.color, 0.8, s.on), (super::theme::Ink::hot(), 1.0, s.on), (super::theme::Ink::glow(), 1.0, s.on));
         let bars = &strip.bars[strip.bars.len() - n..];
         for (k, &(ms, _)) in bars.iter().enumerate() {
           let bh = ((ms / strip.top_ms.max(0.001)).min(1.0) * h).max(1.0);
@@ -3088,26 +3109,50 @@ impl Resources {
           } else {
             (ok, 1.0)
           };
-          // a bar of 1.6 points as an SVG draws it: its whole pixels, and the next at its share
-          let x = x0 + (places - n + k) as f32 * pitch;
           let foot = (y0 + h).round();
           let top = (y0 + h - bh).round().min(foot - 1.0);
-          let hh = foot - top;
-          let full = bw.floor().max(1.0);
           if q.len() + 2 < self.quad_cap {
-            q.push(Quad { light, rect: [x.floor(), top, full, hh], uv: white, color: c });
-            let part = bw - full;
-            if part > 0.05 {
-              q.push(Quad { light, rect: [x.floor() + full, top, 1.0, hh], uv: white, color: [c[0], c[1], c[2], c[3] * part] });
+            bar(&mut q, x0 + (places - n + k) as f32 * pitch, (top, foot), bw, c, light);
+          }
+        }
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
+      if let Slot::Minute(of) = s.slot {
+        // the last minutes of a figure, as the instruments' drawing has them: a mark a quarter of a second, as wide and as far apart as the frames'
+        // chart's, the newest at the right and lit; from the slot's lower edge up, or for the population, which has no none, at its height
+        let Some(m) = d.minutes.iter().find(|m| m.of == of) else { continue };
+        let start = q.len() as u32;
+        let (pitch, bw) = (crate::app::readings::PITCH * ppp, (1.6 * ppp).max(1.0));
+        let (x0, y0, h) = (s.rect.min.x * ppp, s.rect.min.y * ppp, s.rect.height() * ppp);
+        let places = ((s.rect.width() * ppp / pitch) + 0.01) as usize;
+        let n = places.min(m.marks.len());
+        let foot = (y0 + h).round();
+        let mut was = None;
+        for (k, &(share, own)) in m.marks[m.marks.len() - n..].iter().enumerate() {
+          let own = own.map_or(s.color, |c| egui::Color32::from_rgb(c[0], c[1], c[2]));
+          let (ink, a, light) = if k + 1 == n { (super::theme::Ink::glow(), 1.0, d.lit.max(1.0)) } else { (own, 0.8, 1.0) };
+          let x = x0 + (places - n + k) as f32 * pitch;
+          let top = y0 + h - share.clamp(0.0, 1.0) * h;
+          if q.len() + 4 >= self.quad_cap {
+            break;
+          }
+          if of == crate::app::readings::Minute::Population {
+            // (a trace: a dot at its height, and a hairline up or down to it from the one before)
+            let t = (top - bw / 2.0).round();
+            if let Some(w) = was.replace(t).filter(|w: &f32| (w - t).abs() > 1.0) {
+              bar(&mut q, x, (w.min(t), w.max(t)), ppp.floor().max(1.0), (own, 0.35, s.on), 1.0);
             }
+            bar(&mut q, x, (t, t + bw.round().max(1.0)), bw, (ink, a, s.on), light);
+          } else {
+            bar(&mut q, x, (top.round().min(foot - 1.0), foot), bw, (ink, a, s.on), light);
           }
         }
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
       if s.slot == Slot::Swatch {
-        // the state's swatch: its colour, a border of the slot's colour round it
-        let Some(sw) = d.swatch else { continue };
+        // the state's swatch: its colour, a border of the slot's colour round it; the border alone where the cursor is over no cell
         let start = q.len() as u32;
         let (x, y, w, h) = ((s.rect.min.x * ppp).round(), (s.rect.min.y * ppp).round(), (s.rect.width() * ppp).round(), (s.rect.height() * ppp).round());
         let ink = s.color.to_srgba_unmultiplied();
@@ -3116,7 +3161,18 @@ impl Resources {
         for r in [[x, y, w, t], [x, y + h - t, w, t], [x, y, t, h], [x + w - t, y, t, h]] {
           q.push(Quad { light: 1.0, rect: r, uv: white, color: b });
         }
-        q.push(Quad { light: 1.0, rect: [x + t, y + t, w - 2.0 * t, h - 2.0 * t], uv: white, color: [sw[0] as f32 / 255.0, sw[1] as f32 / 255.0, sw[2] as f32 / 255.0, 1.0] });
+        if let Some(sw) = d.swatch {
+          q.push(Quad { light: 1.0, rect: [x + t, y + t, w - 2.0 * t, h - 2.0 * t], uv: white, color: [sw[0] as f32 / 255.0, sw[1] as f32 / 255.0, sw[2] as f32 / 255.0, 1.0] });
+        }
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
+      if s.slot == Slot::Hit {
+        // the flash along a key's foot: white, at the peak as its action is done, and less of it from then on
+        let Some((k, light)) = d.hit else { continue };
+        let start = q.len() as u32;
+        let (x0, y0, x1, y1) = ((s.rect.min.x * ppp).round(), (s.rect.min.y * ppp).round(), (s.rect.max.x * ppp).round(), (s.rect.max.y * ppp).round());
+        q.push(Quad { light: light.max(1.0), rect: [x0, y0, x1 - x0, y1 - y0], uv: white, color: [1.0, 1.0, 1.0, k] });
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
@@ -3147,7 +3203,7 @@ impl Resources {
         if self.dial_held.as_ref().is_none_or(|((h, a, o), _)| *h != dial.held || (*a, *o) != (at, on)) {
           self.dial_held = Some(((dial.held.clone(), at, on), quads(super::dial::held_marks(&dial.held, s.rect, ppp))));
         }
-        // (the circuit's current moves at every frame while the run plays: a few short lines, drawn
+        // (the light in the circuit moves at every frame while the run plays: a few short lines, drawn
         // anew, the band and the rings kept, some two thousand squares copied whole)
         let current = quads(super::dial::current_marks(dial, s.rect, ppp));
         for part in [self.dial_ring.as_ref().map(|p| &p.1), self.dial_band.as_ref().map(|p| &p.1), self.dial_held.as_ref().map(|p| &p.1), Some(&current)].into_iter().flatten() {
@@ -3157,7 +3213,18 @@ impl Resources {
         self.ranges.insert(s.slot, start..q.len() as u32);
         continue;
       }
-      if matches!(s.slot, Slot::Spin | Slot::Waits(_)) {
+      if s.slot == Slot::Wires {
+        let start = q.len() as u32;
+        let since = d.pulse.and_then(|(now, ends)| self.sent.under_way(self.wires.whole, now, ends));
+        for m in since.iter().flat_map(|&s| super::dial::pulse_marks(&self.wires, s, d.lit.max(1.0), ppp)) {
+          if q.len() + 2 < self.quad_cap {
+            q.push(Quad { light: m.light, rect: m.rect, uv: white, color: m.rgba });
+          }
+        }
+        self.ranges.insert(s.slot, start..q.len() as u32);
+        continue;
+      }
+      if matches!(s.slot, Slot::Spin | Slot::Waits(_) | Slot::Working | Slot::Awaits(_)) {
         // the spinner (`.k-spin`): a hairline circle of the slot's height at 15 % of the chrome,
         // its quarter in the slot's colour, the quarter the dynamic names (0 the upper left, then
         // clockwise), each pixel as much as the circle covers it
@@ -3202,9 +3269,9 @@ impl Resources {
       let Some(text) = d.get(s.slot) else { continue };
       let Some(main) = self.faces.get(s.face as usize) else { continue };
       // an exponent's digits: a caption's at 64 % of it and raised 0.29 of its size, as the
-      // drawings' `up()` sets them; another's in the state line's numbers, raised 0.35 of a line
+      // drawings' `up()` sets them; another's in the body's, raised 0.35 of a line
       let up = s.face == FaceId::VisCap;
-      let small = self.faces.get(if up { FaceId::CapUp as usize } else { 1 }).unwrap_or(main);
+      let small = self.faces.get(if up { FaceId::CapUp } else { FaceId::BodyUp } as usize).unwrap_or(main);
       let nums = s.nums.and_then(|f| self.faces.get(f as usize));
       let start = q.len() as u32;
       let c = s.color.to_srgba_unmultiplied();
@@ -3242,7 +3309,7 @@ impl Resources {
         let mut last: Option<(usize, *const Face)> = None;
         let mut w = 0.0;
         for (i, &ch) in chars.iter().enumerate() {
-          if ch == '^' {
+          if raises(&chars, i) {
             raised = true;
             continue;
           }
@@ -3250,7 +3317,7 @@ impl Resources {
             raised = false;
           }
           let f = if raised { small } else if numeric[i] { nums.unwrap_or(face) } else { face };
-          let Some(k) = f.slot(ch) else { continue };
+          let Some(k) = f.slot(ch).or_else(|| f.slot('?')) else { continue };
           if let Some((p, pf)) = last {
             if std::ptr::eq(pf, f) {
               w += f.kern(p, k);
@@ -3261,11 +3328,10 @@ impl Resources {
         }
         w
       };
-      // the generation in the largest of its faces it fits in whole, on the same baseline: a
-      // number is never cut short
-      let face = if s.slot == Slot::Generation {
+      // the generation in the largest of its faces it fits in whole, and so the cursor's coordinates: a number is never cut short
+      let face = if matches!(s.slot, Slot::Generation | Slot::Probe(0..=2)) {
         let mut pick = main;
-        for f in [s.face, FaceId::Big, FaceId::VisRead, FaceId::Read, FaceId::Cap] {
+        for f in [s.face, FaceId::Big, FaceId::VisRead, FaceId::Read, FaceId::VisLabelNum, FaceId::Cap] {
           let Some(cand) = self.faces.get(f as usize) else { continue };
           if cand.height > main.height + 0.5 {
             continue;
@@ -3279,13 +3345,26 @@ impl Resources {
       } else {
         main
       };
-      let width = width_in(face);
+      // (a number and the unit after it are placed as one)
+      let after = s.unit.as_ref().map_or(0.0, |u| u.gap + u.width);
+      let end = s.rect.max.x - after;
+      let width = width_in(face) + after;
       let mut x = match s.align {
         egui::Align::Max => (s.rect.max.x - width).max(s.rect.min.x),
         egui::Align::Center => (s.rect.center().x - width / 2.0).max(s.rect.min.x),
         egui::Align::Min => s.rect.min.x,
       };
-      let mut top = s.rect.min.y + main.baseline;
+      // (a smaller face than its own in the middle of the line)
+      let mut top = s.rect.min.y + (main.height - face.height) / 2.0 + face.baseline;
+      if let Some(l) = s.lead {
+        // the row of points goes on up to the words
+        let c = [l.ink.r(), l.ink.g(), l.ink.b()].map(|v| v as f32 / 255.0);
+        let mut at = l.next.x;
+        while at < x - controls::Lead::CLEAR && q.len() < self.quad_cap {
+          q.push(Quad { light: 1.0, rect: [(at * ppp).round(), (l.next.y * ppp).round(), ppp.round().max(1.0), ppp.round().max(1.0)], uv: white, color: [c[0], c[1], c[2], 1.0] });
+          at += controls::Lead::APART;
+        }
+      }
       // a slot two lines high or more takes a text too long for a line onto the next, at a space
       let wraps = s.rect.height() >= face.height * 1.9;
       let mut raised = false;
@@ -3305,7 +3384,7 @@ impl Resources {
             continue;
           }
         }
-        if ch == '^' {
+        if raises(&chars, ci) {
           raised = true;
           continue;
         }
@@ -3331,16 +3410,22 @@ impl Resources {
           }
         }
         last = Some((k, f));
-        if x + g.advance > s.rect.max.x + 0.5 {
+        if wraps && !line.is_empty() && x + g.advance > s.rect.max.x + 0.5 && top + face.height <= s.rect.max.y - face.height + face.baseline + 0.5 {
+          // (a word longer than a line, a file's path, is broken where the line ends)
+          x = s.rect.min.x;
+          top += face.height;
+          line.clear();
+        }
+        if x + g.advance > end + 0.5 {
           if let Some(e) = face.glyph('…') {
-            while x + e.advance > s.rect.max.x + 0.5 {
+            while x + e.advance > end + 0.5 {
               let Some((a, drew)) = line.pop() else { break };
               x -= a;
               if drew {
                 q.pop();
               }
             }
-            if x + e.advance <= s.rect.max.x + 0.5 && e.uv_max[0] > e.uv_min[0] && q.len() < self.quad_cap {
+            if x + e.advance <= end + 0.5 && e.uv_max[0] > e.uv_min[0] && q.len() < self.quad_cap {
               let (px, py) = (((x + e.offset.x) * ppp).round(), ((top + e.offset.y) * ppp).round());
               let (gw, gh) = ((e.uv_max[0] - e.uv_min[0]) as f32, (e.uv_max[1] - e.uv_min[1]) as f32);
               q.push(Quad { light: 1.0, rect: [px, py, gw, gh], uv: [e.uv_min[0] as f32 / aw, e.uv_min[1] as f32 / ah, e.uv_max[0] as f32 / aw, e.uv_max[1] as f32 / ah], color });
@@ -3356,6 +3441,16 @@ impl Resources {
           q.push(Quad { light: 1.0, rect: [px, py, gw, gh], uv: [g.uv_min[0] as f32 / aw, g.uv_min[1] as f32 / ah, g.uv_max[0] as f32 / aw, g.uv_max[1] as f32 / ah], color });
         }
         x += g.advance;
+      }
+      if let Some(u) = &s.unit {
+        let color = u.color.to_srgba_unmultiplied().map(|v| v as f32 / 255.0);
+        for (x, g) in u.from(x + u.gap, ppp).filter(|(_, g)| g.uv_max[0] > g.uv_min[0]) {
+          if q.len() < self.quad_cap {
+            let (px, py) = (((x + g.offset.x) * ppp).round(), ((top + g.offset.y) * ppp).round());
+            let (gw, gh) = ((g.uv_max[0] - g.uv_min[0]) as f32, (g.uv_max[1] - g.uv_min[1]) as f32);
+            q.push(Quad { light: 1.0, rect: [px, py, gw, gh], uv: [g.uv_min[0] as f32 / aw, g.uv_min[1] as f32 / ah, g.uv_max[0] as f32 / aw, g.uv_max[1] as f32 / ah], color });
+          }
+        }
       }
       self.ranges.insert(s.slot, start..q.len() as u32);
     }
@@ -3525,8 +3620,8 @@ impl Resources {
       let t0 = clock();
       let mut labels: Vec<Quad> = Vec::new();
       let rects = super::overlay::rects(&frame, &placed, std::slice::from_ref(d), size, &mut |text, x, y, c| {
-        if let Some(face) = faces.get(1).or(faces.first()) {
-          labels.extend(glyph_quads([face, face], text, x / ppp, y / ppp + face.baseline, c, [aw, ah], ppp));
+        if let [Some(words), Some(nums)] = [FaceId::VisBody, FaceId::VisBodyNum].map(|f| faces.get(f as usize)) {
+          labels.extend(glyph_quads([words, nums], text, x / ppp, y / ppp + words.baseline, c, [aw, ah], ppp));
         }
       });
       for (_, rs) in rects {
@@ -3657,6 +3752,11 @@ fn place_frame(v: &ghl::live::View, p: &crate::app::view::Placed) -> (f64, f64, 
   // the frame's corner less the view's, in cells, then in the view's blocks
   let off = |f: i64, q: i64| ((f as i128) * (1i128 << lv) - (q as i128) * (1i128 << lp)) as f64 / (2f64).powi(lp);
   (p.px0 + off(v.x, p.view.x) * p.cell_px, p.py0 + off(v.y, p.view.y) * p.cell_px, p.cell_px * (2f64).powi(lv - lp))
+}
+
+/// Whether the character at `i` has what follows it raised, and is not drawn: a `^` before an exponent. (Another is a name's own.)
+fn raises(chars: &[char], i: usize) -> bool {
+  chars[i] == '^' && i + 1 < chars.len() && exponent(chars, i + 1)
 }
 
 /// Whether the character at `i` is an exponent's, after a `^`: a digit, or a minus at its start.

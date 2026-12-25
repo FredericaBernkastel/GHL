@@ -1,0 +1,1243 @@
+{
+  "find": {
+    "changed": 2,
+    "find": "glow",
+    "found": [
+      4,
+      4
+    ],
+    "made": 0,
+    "page": {
+      "counts": [
+        3,
+        0,
+        1
+      ],
+      "groups": [
+        {
+          "count": 3,
+          "name": "",
+          "open": true,
+          "rows": [
+            {
+              "about": "How a wire that carries a one for no cell is drawn.",
+              "control": "seg",
+              "ends": null,
+              "found": "not",
+              "icon": null,
+              "is": {
+                "index": 0,
+                "options": [
+                  "faint",
+                  "hidden"
+                ]
+              },
+              "lit": [],
+              "name": "A wire at zero",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "index": 0,
+                "options": [
+                  "faint",
+                  "hidden"
+                ]
+              },
+              "why": null
+            },
+            {
+              "about": "It carries no meaning: a gate's kind is its shape, and how many cells it is one for its strength.",
+              "control": "selector",
+              "ends": null,
+              "found": "not",
+              "icon": null,
+              "is": {
+                "index": 0,
+                "options": [
+                  "warm",
+                  "white",
+                  "teal",
+                  "blue"
+                ]
+              },
+              "lit": [],
+              "name": "The gates' colour",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "index": 0,
+                "options": [
+                  "warm",
+                  "white",
+                  "teal",
+                  "blue"
+                ]
+              },
+              "why": null
+            },
+            {
+              "about": "Lit past paper white where the display is in HDR.",
+              "control": "selector",
+              "ends": null,
+              "found": "this",
+              "icon": null,
+              "is": {
+                "index": 0,
+                "options": [
+                  "those whose share has just moved",
+                  "those that carry a one for more than half of the cells",
+                  "none"
+                ]
+              },
+              "lit": [
+                [
+                  15,
+                  19
+                ]
+              ],
+              "name": "The wires that glow",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "index": 0,
+                "options": [
+                  "those whose share has just moved",
+                  "those that carry a one for more than half of the cells",
+                  "none"
+                ]
+              },
+              "why": null
+            }
+          ]
+        }
+      ],
+      "icon": "chart-network",
+      "of": [
+        "Network",
+        "watch the network compute the 32 cells under the cursor"
+      ],
+      "path": [
+        "Visuals",
+        "The rule as a circuit",
+        "Network",
+        "Colours"
+      ]
+    },
+    "tree": [
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "found": 2
+        },
+        "icon": "sliders-horizontal",
+        "lit": [],
+        "name": "The program",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "found": 2
+        },
+        "icon": "sun",
+        "lit": [],
+        "name": "Light",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": {
+          "found": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "What changed",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": {
+          "found": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "The instruments",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "found": 1
+        },
+        "icon": "gauge",
+        "lit": [],
+        "name": "Panels",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": {
+          "found": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "Dial",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "found": 1
+        },
+        "icon": "chart-network",
+        "lit": [],
+        "name": "Visuals",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "found": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "The rule as a circuit",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": true,
+        "depth": 2,
+        "end": {
+          "found": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "Network",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 3,
+        "end": {
+          "found": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "Colours",
+        "on": true,
+        "open": false
+      }
+    ]
+  },
+  "frames": {
+    "changed": 1,
+    "find": "",
+    "found": null,
+    "made": 0,
+    "page": {
+      "counts": [
+        2,
+        1,
+        0
+      ],
+      "groups": [
+        {
+          "count": 4,
+          "name": "",
+          "open": true,
+          "rows": [
+            {
+              "about": "Every frame takes time from the engines: at full speed (max) fewer frames make a faster run; at a speed it keeps they cost nothing. Past the display's rate each refresh shows a newer generation, and the frames between are drawn for nothing. Panning, zooming or dragging a panel gets every refresh whatever is chosen.",
+              "control": "rate",
+              "ends": null,
+              "found": null,
+              "icon": null,
+              "is": {
+                "beside": "",
+                "cost": "3 % slower",
+                "fps": 240,
+                "least": 30,
+                "most": 2000,
+                "name": "240",
+                "own": 500,
+                "speed": [
+                  [
+                    30,
+                    1.0
+                  ],
+                  [
+                    60,
+                    0.9644
+                  ],
+                  [
+                    120,
+                    0.94
+                  ],
+                  [
+                    240,
+                    0.9729
+                  ],
+                  [
+                    500,
+                    0.6571
+                  ],
+                  [
+                    750,
+                    0.5534
+                  ],
+                  [
+                    1000,
+                    0.5465
+                  ],
+                  [
+                    2000,
+                    0.5364
+                  ]
+                ],
+                "stops": [
+                  [
+                    30,
+                    "30",
+                    "0 %"
+                  ],
+                  [
+                    60,
+                    "60",
+                    "4 %"
+                  ],
+                  [
+                    75,
+                    null,
+                    null
+                  ],
+                  [
+                    90,
+                    null,
+                    null
+                  ],
+                  [
+                    120,
+                    "120",
+                    "6 %"
+                  ],
+                  [
+                    144,
+                    null,
+                    null
+                  ],
+                  [
+                    165,
+                    null,
+                    null
+                  ],
+                  [
+                    240,
+                    "240",
+                    "3 %"
+                  ],
+                  [
+                    360,
+                    null,
+                    null
+                  ],
+                  [
+                    500,
+                    "500",
+                    "34 %"
+                  ],
+                  [
+                    750,
+                    "750",
+                    "45 %"
+                  ],
+                  [
+                    1000,
+                    "1,000",
+                    "45 %"
+                  ],
+                  [
+                    2000,
+                    "no cap",
+                    "46 %"
+                  ]
+                ]
+              },
+              "lit": [],
+              "name": "Frames a second while a universe plays, at most",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": "the display's own, 500",
+              "was": {
+                "beside": "",
+                "cost": "3 % slower",
+                "fps": 240,
+                "least": 30,
+                "most": 2000,
+                "name": "240",
+                "own": 500,
+                "speed": [
+                  [
+                    30,
+                    1.0
+                  ],
+                  [
+                    60,
+                    0.9644
+                  ],
+                  [
+                    120,
+                    0.94
+                  ],
+                  [
+                    240,
+                    0.9729
+                  ],
+                  [
+                    500,
+                    0.6571
+                  ],
+                  [
+                    750,
+                    0.5534
+                  ],
+                  [
+                    1000,
+                    0.5465
+                  ],
+                  [
+                    2000,
+                    0.5364
+                  ]
+                ],
+                "stops": [
+                  [
+                    30,
+                    "30",
+                    "0 %"
+                  ],
+                  [
+                    60,
+                    "60",
+                    "4 %"
+                  ],
+                  [
+                    75,
+                    null,
+                    null
+                  ],
+                  [
+                    90,
+                    null,
+                    null
+                  ],
+                  [
+                    120,
+                    "120",
+                    "6 %"
+                  ],
+                  [
+                    144,
+                    null,
+                    null
+                  ],
+                  [
+                    165,
+                    null,
+                    null
+                  ],
+                  [
+                    240,
+                    "240",
+                    "3 %"
+                  ],
+                  [
+                    360,
+                    null,
+                    null
+                  ],
+                  [
+                    500,
+                    "500",
+                    "34 %"
+                  ],
+                  [
+                    750,
+                    "750",
+                    "45 %"
+                  ],
+                  [
+                    1000,
+                    "1,000",
+                    "45 %"
+                  ],
+                  [
+                    2000,
+                    "no cap",
+                    "46 %"
+                  ]
+                ]
+              },
+              "why": null
+            },
+            {
+              "about": "",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "activity",
+              "is": null,
+              "lit": [],
+              "name": "squares.rle: 362,000 generations a second at full speed, 3 % slower than at 30 (2026-12-25)",
+              "needs": null,
+              "press": "",
+              "said": true,
+              "shipped": null,
+              "was": null,
+              "why": null
+            },
+            {
+              "about": "By turns on this universe, in 22 s; it is then at its start again",
+              "control": "press",
+              "ends": null,
+              "found": null,
+              "icon": null,
+              "is": null,
+              "lit": [],
+              "name": "Play at full speed and measure what each costs",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": null,
+              "why": null
+            },
+            {
+              "about": "",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "gauge",
+              "is": null,
+              "lit": [],
+              "name": "At the speed asked for now, 64 gen/s, the frames cost nothing, as long as it is kept",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": null,
+              "why": null
+            }
+          ]
+        }
+      ],
+      "icon": "activity",
+      "of": null,
+      "path": [
+        "The program",
+        "View",
+        "Frame rate"
+      ]
+    },
+    "tree": [
+      {
+        "can": true,
+        "depth": 0,
+        "end": "changed",
+        "icon": "sliders-horizontal",
+        "lit": [],
+        "name": "The program",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": null,
+        "lit": [],
+        "name": "Run",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": "changed",
+        "icon": null,
+        "lit": [],
+        "name": "View",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": "changed",
+        "icon": null,
+        "lit": [],
+        "name": "Frame rate",
+        "on": true,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 4
+        },
+        "icon": "sun",
+        "lit": [],
+        "name": "Light",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": null,
+        "lit": [],
+        "name": "Scale",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 7
+        },
+        "icon": null,
+        "lit": [],
+        "name": "Fullscreen and screensaver",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "holds": 8
+        },
+        "icon": "gauge",
+        "lit": [],
+        "name": "Panels",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "holds": 4
+        },
+        "icon": "chart-network",
+        "lit": [],
+        "name": "Visuals",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "holds": 9
+        },
+        "icon": "layers",
+        "lit": [],
+        "name": "Overlays",
+        "on": false,
+        "open": false
+      }
+    ]
+  },
+  "rest": {
+    "changed": 2,
+    "find": "",
+    "found": null,
+    "made": 0,
+    "page": {
+      "counts": [
+        13,
+        2,
+        0
+      ],
+      "groups": [
+        {
+          "count": 1,
+          "name": "",
+          "open": true,
+          "rows": [
+            {
+              "about": "in HDR, a peak of 1038 nits (329 over the whole frame), SDR white 280 nits, 10 bits a colour",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "sun",
+              "is": null,
+              "lit": [],
+              "name": "This display",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": null,
+              "why": null
+            }
+          ]
+        },
+        {
+          "count": 4,
+          "name": "The display",
+          "open": true,
+          "rows": [
+            {
+              "about": "Which swapchain the window has; nothing at or under paper white changes appearance",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "sun",
+              "is": {
+                "on": true
+              },
+              "lit": [],
+              "name": "HDR output",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "on": true
+              },
+              "why": null
+            },
+            {
+              "about": "Everything that is not lit, together",
+              "control": "number",
+              "ends": null,
+              "found": null,
+              "icon": "sunrise",
+              "is": {
+                "max": 400.0,
+                "min": 80.0,
+                "step": 20.0,
+                "unit": "nits",
+                "value": 240.0
+              },
+              "lit": [],
+              "name": "Paper white",
+              "needs": "HDR output",
+              "press": "",
+              "said": false,
+              "shipped": "280 nits, Windows' SDR white here",
+              "was": {
+                "max": 400.0,
+                "min": 80.0,
+                "step": 20.0,
+                "unit": "nits",
+                "value": 280.0
+              },
+              "why": null
+            },
+            {
+              "about": "The ceiling of every lit thing",
+              "control": "number",
+              "ends": [
+                "paper white",
+                ""
+              ],
+              "found": null,
+              "icon": "arrow-up-to-line",
+              "is": {
+                "max": 1000.0,
+                "min": 240.0,
+                "step": 50.0,
+                "unit": "nits",
+                "value": 1000.0
+              },
+              "lit": [],
+              "name": "Peak",
+              "needs": "HDR output",
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "max": 1000.0,
+                "min": 280.0,
+                "step": 50.0,
+                "unit": "nits",
+                "value": 1000.0
+              },
+              "why": null
+            },
+            {
+              "about": "The scale applied to a frame that is bright all over",
+              "control": "number",
+              "ends": null,
+              "found": null,
+              "icon": "thermometer-sun",
+              "is": {
+                "max": 1000.0,
+                "min": 100.0,
+                "step": 50.0,
+                "unit": "nits",
+                "value": 250.0
+              },
+              "lit": [],
+              "name": "Mean limit",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "max": 1000.0,
+                "min": 100.0,
+                "step": 50.0,
+                "unit": "nits",
+                "value": 250.0
+              },
+              "why": null
+            }
+          ]
+        },
+        {
+          "count": 3,
+          "name": "What changed",
+          "open": true,
+          "rows": [
+            {
+              "about": "A cell glows five times as bright in the frame it changed",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "lightbulb",
+              "is": {
+                "on": true
+              },
+              "lit": [],
+              "name": "Light what changed",
+              "needs": "HDR output",
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "on": true
+              },
+              "why": null
+            },
+            {
+              "about": "How long a cell that changed takes to fall back to paper white",
+              "control": "number",
+              "ends": null,
+              "found": null,
+              "icon": null,
+              "is": {
+                "max": 1.0,
+                "min": 0.05,
+                "step": 0.05,
+                "unit": "s",
+                "value": 0.1
+              },
+              "lit": [],
+              "name": "Fall",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "max": 1.0,
+                "min": 0.05,
+                "step": 0.05,
+                "unit": "s",
+                "value": 0.1
+              },
+              "why": null
+            },
+            {
+              "about": "Whether a cell that changes into a state glows",
+              "control": "states",
+              "ends": null,
+              "found": null,
+              "icon": "list-checks",
+              "is": {
+                "states": [
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  false,
+                  false,
+                  false,
+                  false,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true
+                ]
+              },
+              "lit": [],
+              "name": "Which states glow",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": "every state, as shipped",
+              "was": {
+                "states": [
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true,
+                  true
+                ]
+              },
+              "why": null
+            }
+          ]
+        },
+        {
+          "count": 5,
+          "name": "The instruments",
+          "open": true,
+          "rows": [
+            {
+              "about": "Line work, plates and numbers spread light onto what is around them; the cells never",
+              "control": "number",
+              "ends": [
+                "none",
+                "the reference's"
+              ],
+              "found": null,
+              "icon": "sun-dim",
+              "is": {
+                "max": 3.4,
+                "min": 0.0,
+                "step": 0.2,
+                "unit": "×",
+                "value": 1.0
+              },
+              "lit": [],
+              "name": "Glow",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "max": 3.4,
+                "min": 0.0,
+                "step": 0.2,
+                "unit": "×",
+                "value": 1.0
+              },
+              "why": null
+            },
+            {
+              "about": "A soft light of the holo blue around the line work, plates, words and numbers; the cells never",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": null,
+              "is": {
+                "on": true
+              },
+              "lit": [],
+              "name": "Halo",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "on": true
+              },
+              "why": null
+            },
+            {
+              "about": "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": null,
+              "is": {
+                "on": true
+              },
+              "lit": [],
+              "name": "Ground",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "on": true
+              },
+              "why": null
+            },
+            {
+              "about": "A cell that changed gives off a spark that drifts off it and fades",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "star-north",
+              "is": {
+                "on": false
+              },
+              "lit": [],
+              "name": "Sparks",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "on": false
+              },
+              "why": null
+            },
+            {
+              "about": "Where a quarter of the viewport would flash more than three times a second, what changed is drawn at its own light",
+              "control": "switch",
+              "ends": null,
+              "found": null,
+              "icon": "zap-off",
+              "is": {
+                "on": true
+              },
+              "lit": [],
+              "name": "Keep large areas from flashing",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "was": {
+                "on": true
+              },
+              "why": null
+            }
+          ]
+        },
+        {
+          "count": 1,
+          "name": "The test card",
+          "open": false,
+          "rows": []
+        }
+      ],
+      "icon": "sun",
+      "of": null,
+      "path": [
+        "The program",
+        "Light"
+      ]
+    },
+    "tree": [
+      {
+        "can": true,
+        "depth": 0,
+        "end": "changed",
+        "icon": "sliders-horizontal",
+        "lit": [],
+        "name": "The program",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": null,
+        "lit": [],
+        "name": "Run",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 1
+        },
+        "icon": null,
+        "lit": [],
+        "name": "View",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": "changed",
+        "icon": "sun",
+        "lit": [],
+        "name": "Light",
+        "on": true,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": "changed",
+        "icon": null,
+        "lit": [],
+        "name": "The display",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": "changed",
+        "icon": null,
+        "lit": [],
+        "name": "What changed",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": null,
+        "icon": null,
+        "lit": [],
+        "name": "The instruments",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": null,
+        "icon": null,
+        "lit": [],
+        "name": "The test card",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": null,
+        "lit": [],
+        "name": "Scale",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 7
+        },
+        "icon": null,
+        "lit": [],
+        "name": "Fullscreen and screensaver",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "holds": 8
+        },
+        "icon": "gauge",
+        "lit": [],
+        "name": "Panels",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "holds": 4
+        },
+        "icon": "chart-network",
+        "lit": [],
+        "name": "Visuals",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 0,
+        "end": {
+          "holds": 9
+        },
+        "icon": "layers",
+        "lit": [],
+        "name": "Overlays",
+        "on": false,
+        "open": false
+      }
+    ]
+  }
+}

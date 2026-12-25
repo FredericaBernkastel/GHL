@@ -51,9 +51,26 @@
 //! "Games" it joins by default (`--frames-mmcss`, the default, is taken as well);
 //! `--frames-mmcss-priority` sets its priority within that task, the task's own by default.
 
+//!
+//! It is a window, and opens no console beside it. Its lines go to the pipe or the file it was given for them, else to the terminal it
+//! was started from, which does not wait for it: `ghl-ui --displays | cat` does. (`GHL_TRACE`'s lines are the engine's own, and are had
+//! in a pipe or a file alone: `ghl-ui 2> trace.txt`.)
+
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
+#[macro_use]
+mod terminal;
 mod own;
 mod platform;
 
 fn main() {
-  platform::run(platform::Args::parse());
+  terminal::begin();
+  // (a panic of this thread; what ends the frames' thread the platform tells)
+  if std::panic::catch_unwind(|| platform::run(platform::Args::parse())).is_err() {
+    terminal::ends("the program ends", "GHL has stopped at a fault of its own.", terminal::fault());
+    std::process::exit(EXIT_PANICKED);
+  }
 }
+
+/// The exit code of a program that panicked, as Rust has it.
+const EXIT_PANICKED: i32 = 101;

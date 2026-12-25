@@ -339,7 +339,7 @@ fn the_same_key_brings_the_live_one_back() {
   a.focus = Focus::Panel(vis_id(VisId::Word));
   assert_eq!(shows(&a, VisId::Word), Some(WORD));
   let sentence = |a: &App| match &a.message {
-    Some(Message::Note(t)) => t.clone(),
+    Some(Message::Note(_, t)) => t.clone(),
     m => panic!("{m:?}"),
   };
   keys(&mut a, "fp");

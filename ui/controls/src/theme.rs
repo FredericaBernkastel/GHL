@@ -46,13 +46,8 @@ impl Ink {
   pub fn bg() -> Color32 {
     once!(color("--c-bg"))
   }
-  pub fn plate() -> Color32 {
-    once!(color("--c-bg2"))
-  }
-  pub fn raised() -> Color32 {
-    once!(color("--c-bg3"))
-  }
-  pub fn line() -> Color32 {
+  /// the lines of the universe's grid
+  pub fn grid() -> Color32 {
     once!(color("--c-line"))
   }
   pub fn ink() -> Color32 {
@@ -69,9 +64,6 @@ impl Ink {
   }
   pub fn accent() -> Color32 {
     once!(color("--c-accent"))
-  }
-  pub fn on_accent() -> Color32 {
-    once!(color("--c-on-accent"))
   }
   pub fn warn() -> Color32 {
     once!(color("--c-warn"))
@@ -175,29 +167,6 @@ pub fn tag_job_at(text: &str, k: f32) -> egui::text::LayoutJob {
   job
 }
 
-/// The faces: Rajdhani for words, Cascadia Mono for file names and numbers that line up.
-pub fn body() -> FontId {
-  FontId::new(size("--k-t-body") + 2.0, FontFamily::Proportional)
-}
-pub fn label() -> FontId {
-  FontId::new(size("--k-t-label"), FontFamily::Proportional)
-}
-pub fn cap() -> FontId {
-  FontId::new(size("--k-t-cap") + 2.0, FontFamily::Proportional)
-}
-pub fn num() -> FontId {
-  FontId::new(size("--k-t-num") - 4.0, FontFamily::Proportional)
-}
-pub fn head() -> FontId {
-  FontId::new(size("--k-t-head") - 8.0, FontFamily::Proportional)
-}
-pub fn big() -> FontId {
-  FontId::new(size("--k-t-big"), FontFamily::Proportional)
-}
-pub fn mono() -> FontId {
-  FontId::new(size("--k-t-body") + 1.0, FontFamily::Monospace)
-}
-
 /// Rajdhani SemiBold, the kit's weight 600.
 pub fn semibold() -> FontFamily {
   FontFamily::Name("semibold".into())
@@ -222,11 +191,6 @@ pub fn numbers() -> FontFamily {
 /// How large a number among words is set: Share Tech Mono's capitals stand at 0.70 of its size,
 /// Rajdhani's at 0.64, so at 0.92 of the words' size its digits are as tall as their capitals.
 pub const NUM_SCALE: f32 = 0.92;
-
-/// The numbers' face at the size of `font`.
-pub fn num_of(font: &FontId) -> FontId {
-  FontId::new(font.size, numbers())
-}
 
 /// What a line of `font` is laid out with ([`super::line`]), as egui has it: the faces' own ascents and heights, a thousandth of
 /// their size each, to a 32nd of a point.
@@ -265,6 +229,16 @@ pub fn job_wrapped(text: &str, font: FontId, color: Color32, width: f32) -> egui
 /// `text` laid out with its words in `font` and its numbers in the numbers' face, as tall as the
 /// words' capitals and on their baseline.
 pub fn job(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
+  let mut job = piece(text, font, color);
+  // (a number by itself has no words to stand beside: its line is its own)
+  if job.sections.iter().all(|s| s.format.line_height.is_some()) {
+    job.sections.iter_mut().for_each(|s| s.format.line_height = None);
+  }
+  job
+}
+
+/// [`job`] of a part of a line: a number by itself in it stands beside the words of the parts before and after it, on their baseline.
+pub fn piece(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
   let chars: Vec<char> = text.chars().collect();
   let mono = FontId::new(font.size * NUM_SCALE, numbers());
   // egui sets the foot of a smaller face's line on the row's, a pixel or two under the words' baseline: the numbers' line is made
@@ -283,10 +257,6 @@ pub fn job(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
     let in_name = n && (joins(start.checked_sub(1).and_then(|k| chars.get(k))) || joins(chars.get(i)));
     let (f, line_height) = if n && !in_name { (mono.clone(), Some(high)) } else { (font.clone(), None) };
     job.append(&run, 0.0, egui::TextFormat { font_id: f, color, line_height, ..Default::default() });
-  }
-  // (a number by itself has no words to stand beside: its line is its own)
-  if job.sections.iter().all(|s| s.format.line_height.is_some()) {
-    job.sections.iter_mut().for_each(|s| s.format.line_height = None);
   }
   job
 }
@@ -326,44 +296,29 @@ pub fn install(ctx: &egui::Context, cascadia: Option<Vec<u8>>) {
     fonts.families.entry(FontFamily::Proportional).or_default().push("cascadia".into());
     // and the numbers' signs neither of their faces has: the background line's spinner
     fonts.families.entry(numbers()).or_default().push("cascadia".into());
+    // (a key's arrows are in the kit's 600)
+    fonts.families.entry(semibold()).or_default().push("cascadia".into());
   }
   ctx.set_fonts(fonts);
   let mut style = (*ctx.global_style()).clone();
+  // (nothing of egui's own looks is drawn: every control is the kit's, and egui has the layers, the pointer and what a reader of the screen is
+  // told; its words, where it asks for a face, are in the kit's)
   let v = &mut style.visuals;
   *v = egui::Visuals::dark();
-  v.panel_fill = Ink::plate();
-  v.window_fill = Ink::plate();
-  v.extreme_bg_color = color("--c-sunk");
-  v.faint_bg_color = Ink::raised();
+  v.panel_fill = Ink::bg();
+  v.window_fill = Ink::bg();
   v.override_text_color = Some(Ink::ink());
-  v.window_stroke = egui::Stroke::new(1.0, Ink::line());
-  v.selection.bg_fill = Ink::accent().gamma_multiply(0.35);
-  v.selection.stroke = egui::Stroke::new(1.0, Ink::accent());
-  v.hyperlink_color = Ink::accent();
-  v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, Ink::line());
-  v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, Ink::ink2());
-  v.widgets.inactive.bg_fill = Ink::raised();
-  v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-  v.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, Ink::ink());
-  v.widgets.hovered.bg_fill = Ink::holo().gamma_multiply(0.30);
-  v.widgets.hovered.weak_bg_fill = Ink::holo().gamma_multiply(0.20);
-  v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, Ink::holo());
-  v.widgets.active.bg_fill = Ink::accent().gamma_multiply(0.4);
-  v.widgets.active.weak_bg_fill = Ink::accent().gamma_multiply(0.3);
-  for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-    w.corner_radius = egui::CornerRadius::ZERO;
-  }
-  v.window_corner_radius = egui::CornerRadius::ZERO;
-  v.menu_corner_radius = egui::CornerRadius::ZERO;
   v.popup_shadow = egui::Shadow::NONE;
   v.window_shadow = egui::Shadow::NONE;
-  style.text_styles.insert(egui::TextStyle::Body, body());
-  style.text_styles.insert(egui::TextStyle::Button, body());
-  style.text_styles.insert(egui::TextStyle::Small, cap());
-  style.text_styles.insert(egui::TextStyle::Heading, head());
-  style.text_styles.insert(egui::TextStyle::Monospace, mono());
-  style.spacing.item_spacing = egui::vec2(6.0, 4.0);
-  style.spacing.button_padding = egui::vec2(6.0, 3.0);
+  for (of, font) in [
+    (egui::TextStyle::Body, kit_font("--k-t-body")),
+    (egui::TextStyle::Button, kit_font("--k-t-body")),
+    (egui::TextStyle::Small, kit_cap()),
+    (egui::TextStyle::Heading, kit_font("--k-t-head")),
+    (egui::TextStyle::Monospace, FontId::new(11.5, FontFamily::Monospace)),
+  ] {
+    style.text_styles.insert(of, font);
+  }
   // the tip: the pointer at rest for 0.4 s
   style.interaction.tooltip_delay = 0.4;
   style.interaction.show_tooltips_only_when_still = true;

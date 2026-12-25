@@ -52,6 +52,15 @@ fn the_parts_of_a_frame_timed() {
     app.apply(Command::Presented(shown(app.now - 10.0 + 0.002 * k as f64)));
   }
   println!("open: {:?}; {:?} holds the state", app.layout.panels.iter().filter(|p| p.seen()).map(|p| p.id.name()).collect::<Vec<_>>(), app.session.status().holder);
+  // (after every input, and a few times a second, on a thread of its own: the scene, and the chrome built of it)
+  let mut built: Vec<f64> = Vec::new();
+  for _ in 0..300 {
+    let t = Instant::now();
+    h.step();
+    built.push(t.elapsed().as_secs_f64() * 1e3);
+  }
+  built.sort_by(f64::total_cmp);
+  println!("the chrome built: {:.3} ms, nine in ten in {:.3}", built[150], built[270]);
   // what egui draws, sent once as the program sends a build of it, and drawn at every frame
   let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: 1.0, size_in_pixels: [1920, 1080] };
   let apart = h.ctx.tessellate(h.output().shapes.clone(), 1.0);

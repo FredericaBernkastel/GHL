@@ -73,17 +73,21 @@ pub fn text(bytes: Vec<u8>) -> Result<String, String> {
   String::from_utf8(bytes).map_err(|e| format!("byte {} is not text", e.utf8_error().valid_up_to()))
 }
 
+/// The rule that goes by a name of its own, in notation.
+pub fn known_as(name: &str) -> Option<&'static str> {
+  match name.to_ascii_lowercase().as_str() {
+    "life" | "conway's life" => Some("B3/S23"),
+    "highlife" => Some("B36/S23"),
+    _ => None,
+  }
+}
+
 /// The rule a pattern names, as Golly reads it: by name (B/S notation, a canonical rule), else a
 /// file of that name beside the pattern, then in `dirs`, in order.
 pub fn find_rule(name: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<(Rule, RuleAt), Refusal> {
   let name = name.trim();
   let name = if name.is_empty() { "B3/S23" } else { name };
-  let alias = match name.to_ascii_lowercase().as_str() {
-    "life" | "conway's life" => "B3/S23",
-    "highlife" => "B36/S23",
-    _ => name,
-  };
-  if let Ok(r) = Rule::named(alias) {
+  if let Ok(r) = Rule::named(known_as(name).unwrap_or(name)) {
     let at = RuleAt::Named(r.name().to_string());
     return Ok((r, at));
   }
@@ -485,6 +489,11 @@ pub fn library_path(typed: &str) -> PathBuf {
     }
   }
   p
+}
+
+/// Whether there is a file of what [`library_path`] takes `typed` for.
+pub fn in_library(typed: &str) -> bool {
+  library_path(typed).is_file()
 }
 
 #[cfg(test)]

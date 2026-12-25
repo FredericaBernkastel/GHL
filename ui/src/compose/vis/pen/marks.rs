@@ -932,17 +932,17 @@ pub fn tip_rect(pen: &Pen, t: &Tip) -> Rect {
   tip_laid(pen, t).rect
 }
 
-/// Draws a mark's tip as the kit's tips are (`.k-tip`): the ground with the chrome at `--k-s4` over
-/// it, a hairline of the glow along its top; the value in the ink, under it the name, and in the
-/// third ink what the value is measured against.
+/// Draws a mark's tip as the kit's tips are (`.k-tip`, as `controls::Tip` has them): the plate of what comes up, a hairline
+/// round it, one of the glow along its top; the value in the ink, under it the name, and in the third ink what the value is
+/// measured against.
 pub fn draw_tip(pen: &mut Pen, t: &Tip) {
   let l = tip_laid(pen, t);
   let r = l.rect;
-  let mut over = rgba(Ink::chrome());
-  over[3] *= crate::compose::theme::strength("--k-s4");
+  let on = controls::draw::pop();
+  let edge = rgba(controls::draw::between(Ink::chrome2(), 0.38, on));
   pen.plain(Plain::Ground, |k| {
-    k.fill(r.min.x, r.min.y, r.width(), r.height(), rgba(Ink::bg()), 1.0);
-    k.fill(r.min.x, r.min.y, r.width(), r.height(), over, 1.0);
+    k.fill(r.min.x, r.min.y, r.width(), r.height(), edge, 1.0);
+    k.fill(r.min.x + 1.0, r.min.y + 1.0, r.width() - 2.0, r.height() - 2.0, rgba(on), 1.0);
     k.fill(r.min.x, r.min.y, r.width(), 1.0, rgba(Ink::glow()), 1.0);
   });
   let x = r.min.x + TIP_PAD[3];

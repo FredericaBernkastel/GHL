@@ -58,5 +58,9 @@
  "lamp-glow": {
   "colour": "#C6DBE0",
   "times": 6.71
+ },
+ "lamp-holo2": {
+  "colour": "#82BEE9",
+  "times": 6.14
  }
 }

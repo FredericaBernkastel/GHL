@@ -2,9 +2,9 @@
 //! callout 5): its geometry in the drawing's units, a box of 320 with the dial about its middle,
 //! and its moving parts — the band, the notch, the needle, the inner ring and the ring that turns —
 //! in squares of device pixels, each at its share of coverage, as the reticle is drawn; and the
-//! current that moves along the circuit's live wires and the pulse into the inner ring. What of it
-//! stands (the disc, the scale and its names, the words, the circuit's wires and pictograms) is the
-//! chrome's: [`circuit`] is the geometry both draw from.
+//! light that runs through the circuit into the inner ring. What of it stands (the disc, the scale
+//! and its names, the words, the circuit's wires, breakers and pictograms) is the chrome's:
+//! [`circuit`] is the geometry both draw from.
 
 use super::theme::Ink;
 use crate::app::scene::DialDraw;
@@ -28,96 +28,160 @@ pub const JUMP: f32 = crate::app::scene::DIAL_JUMP;
 /// Where the scale is cut, from 2^40 on: its two ends, in degrees (a stroke across each).
 pub const CUT: (f32, f32) = (A1 - JUMP + 6.0, A1 - 12.0);
 
-/// The dial's circuit (`probe.circuit`) in the drawing's units, as ui/tools/mock_main.py draws it
-/// (`dial_circuit`): the race's bus over the engines and the hold's under them, a source at the left
-/// of each, the engines on the output's rail; the rail from the engine that holds the state turns up
-/// with a round corner and in at 45° to the inner ring's newest mark.
+/// The dial's circuit (`probe.circuit`) in the drawing's units, as ui/tools/mock_main.py draws it (`dial_circuit`). The disc is its board
+/// ([`controls::wire::Board`]): the race's bus runs under it over the engines and the hold's under them, from a source at the left of each; an engine's
+/// breaker to the one and its switch to the other are blades in two holes; the engines stand on the output's rail, which goes on from the one that
+/// holds the state, up and in at 45°, to the inner ring's newest mark. Every wire is on the middle of a pixel, and every box on whole ones.
 pub mod circuit {
-  /// The engines' row.
-  pub const CY: f32 = 251.0;
+  use controls::wire::{self, Dash};
+  use egui::{pos2, Pos2};
+
+  /// The engines' row, and the output's rail.
+  pub const CY: f32 = 251.5;
   /// The race's bus and the hold's.
-  pub const YR: f32 = CY - 22.0;
-  pub const YH: f32 = CY + 22.0;
+  pub const YR: f32 = CY - 23.0;
+  pub const YH: f32 = CY + 23.0;
+  /// From an engine's middle to the hole at it and to the one at the bus, over it and under it.
+  pub const NEAR: f32 = 10.0;
+  pub const FAR: f32 = 18.0;
+  /// How large the disc's holes are, of a page's.
+  pub const BOARD: f32 = 0.6;
   /// The sources' middles, on their buses.
-  pub const SX: f32 = 160.0 - 46.0;
+  pub const SX: f32 = 114.5;
   /// A source's box, a side.
-  pub const SOURCE: f32 = 15.0;
+  pub const SOURCE: f32 = 16.0;
+  /// Where the buses come out of the sources' boxes.
+  const OUT: f32 = SX + SOURCE / 2.0 + 0.5;
   /// An engine's pictogram and the plate behind it, a side.
-  pub const PICTOGRAM: f32 = 14.0;
-  pub const PLATE: f32 = 13.0;
+  pub const PICTOGRAM: f32 = 15.0;
+  pub const PLATE: f32 = 15.0;
   /// A source's pictogram, a side.
   pub const SOURCE_PICTOGRAM: f32 = 11.0;
-  /// The buses' right ends, where each has a short bar across.
-  pub const END: f32 = 160.0 - 24.0 + 18.0 * 4.0 + 4.0;
-  /// The round corners' radius.
-  const F: f32 = 4.0;
-  /// A spark of the current and its gap, along a live wire; the seconds it takes to move by it.
-  pub const FLOW: f32 = 12.0;
-  pub const FLOW_SECONDS: f32 = 0.9;
-  /// The pulse into the inner ring: its length, and the share of its second it takes to run in.
-  pub const PULSE: f32 = 7.0;
-  pub const PULSE_RUN: f32 = 0.7;
+  /// The light on this board is that of a page's wires ([`wire::pulse`]) at so much of its length and its speed.
+  const LIGHT: f32 = 0.4;
 
   /// The engine at `i` (in `ghl::RACE_ENGINES`' order): its column.
   pub fn x(i: usize) -> f32 {
-    160.0 - 24.0 + 18.0 * i as f32
+    136.5 + 18.0 * i as f32
   }
 
   /// Where the output ends: the middle of the inner ring's newest mark, on its outer edge.
-  pub fn ring_end() -> (f32, f32) {
+  pub fn ring_end() -> Pos2 {
     let (s, k) = (135.0f32 + 270.0 * 59.5 / 60.0).to_radians().sin_cos();
-    (160.0 + 78.0 * k, 160.0 + 78.0 * s)
+    pos2(160.0 + 78.0 * k, 160.0 + 78.0 * s)
   }
 
-  /// The output's path from the engine at `i`, as points: along the rail from its plate, round up at
-  /// the rail's right, up, round in at 45° and on to the ring ([`ring_end`]).
-  pub fn output(i: usize) -> Vec<(f32, f32)> {
-    let (px, py) = ring_end();
-    let rx = x(4) + 18.0;
-    let yc = py + (rx - px);
-    let quad = |a: (f32, f32), c: (f32, f32), b: (f32, f32), out: &mut Vec<(f32, f32)>| {
-      for k in 1..=8 {
-        let t = k as f32 / 8.0;
-        let u = 1.0 - t;
-        out.push((u * u * a.0 + 2.0 * u * t * c.0 + t * t * b.0, u * u * a.1 + 2.0 * u * t * c.1 + t * t * b.1));
+  /// The output's way from the engine at `i`: along the rail from its plate, up at the rail's right, and in at 45° to the ring ([`ring_end`]).
+  pub fn output(i: usize) -> [Pos2; 5] {
+    let end = ring_end();
+    let up = x(4) + 18.0;
+    [pos2(x(i) + PLATE / 2.0, CY), pos2(up - 4.0, CY), pos2(up, CY - 4.0), pos2(up, end.y + (up - end.x)), end]
+  }
+
+  /// What feeds the run: the race's source, or the hold's.
+  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+  pub enum Source {
+    Race,
+    Pin,
+  }
+
+  /// How the circuit is wired.
+  #[derive(Clone, Debug, Default, PartialEq)]
+  pub struct Wiring {
+    /// of each engine whether its breaker is closed; `None` where the rule or the machine leaves it out, which has no holes
+    pub engines: Vec<Option<bool>>,
+    /// the engine held, while the hold is in force
+    pub held: Option<usize>,
+    /// the engine that holds the state
+    pub holder: usize,
+  }
+
+  impl Wiring {
+    /// Whether the race's bus feeds the engine at `i`.
+    pub fn fed(&self, i: usize) -> bool {
+      self.held.is_none() && self.engines.get(i) == Some(&Some(true))
+    }
+  }
+
+  /// Of what a stretch of wire is, which says its colour, and which light runs along it.
+  #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+  pub enum Of {
+    /// from a source to what it feeds: that source's light runs along it
+    Live(Source),
+    /// a bus and its taps where nothing is fed
+    Dead,
+    /// of an engine the rule or the machine leaves out
+    Out,
+    /// from the engine that holds the state into the ring, whichever source feeds it
+    Output,
+  }
+
+  /// All its wires, dash by dash: each how strong it is and how far from its source, by the way the light takes.
+  pub fn wires(w: &Wiring) -> Vec<(Dash, Of)> {
+    let mut out = Vec::new();
+    let mut put = |path: &[Pos2], begins: f32, k: f32, of: Of| out.extend(wire::dashed(path, |_| k).into_iter().map(|d| (Dash { at: begins + d.at, ..d }, of)));
+    // the rail up to the engine that holds the state, and the output from there; as far from either source, the buses being as long as the rail
+    if w.holder > 0 {
+      put(&[pos2(x(0) + PLATE / 2.0, CY), pos2(x(w.holder) - PLATE / 2.0, CY)], 0.0, 0.2, Of::Dead);
+    }
+    put(&output(w.holder), x(w.holder) + PLATE / 2.0 - OUT + (CY - YR), 0.8, Of::Output);
+    // the taps: of each engine from the bus to its breaker's or its switch's hole
+    for (i, e) in w.engines.iter().enumerate() {
+      for (y, near, feeds, source) in [(YR, CY - PLATE / 2.0, w.fed(i), Source::Race), (YH, CY + PLATE / 2.0, w.held == Some(i), Source::Pin)] {
+        let (from, far) = (pos2(x(i), y), x(i) - OUT);
+        match e {
+          None => put(&[from, pos2(x(i), near)], far, 0.16, Of::Out),
+          Some(_) => put(&[from, pos2(x(i), y + (CY - y).signum() * (YH - CY - FAR - 2.3))], far, if feeds { 0.72 } else { 0.3 }, if feeds { Of::Live(source) } else { Of::Dead }),
+        }
       }
-    };
-    let mut v = vec![(x(i) + PLATE / 2.0, CY), (rx - F, CY)];
-    quad((rx - F, CY), (rx, CY), (rx, CY - F), &mut v);
-    v.push((rx, yc + F));
-    let d = F * std::f32::consts::FRAC_1_SQRT_2;
-    quad((rx, yc + F), (rx, yc), (rx - d, yc - d), &mut v);
-    v.push((px, py));
-    v
-  }
-
-  /// The straight runs of the output a spark moves along: the rail and the rise.
-  pub fn output_runs(i: usize) -> [((f32, f32), (f32, f32)); 2] {
-    let (px, py) = ring_end();
-    let rx = x(4) + 18.0;
-    let yc = py + (rx - px);
-    [((x(i) + PLATE / 2.0, CY), (rx - F, CY)), ((rx, CY - F), (rx, yc + F))]
-  }
-
-  /// The wires current moves along, each from where it flows: the race's bus while the engines race
-  /// (to its end), or the hold's to the engine held; each engine fed from the race's bus, down to
-  /// its plate; the engine held, up from the hold's bus. `fed`: whose breaker is closed and which can
-  /// run, in the engines' order.
-  pub fn live(fed: &[bool], held: Option<usize>) -> Vec<((f32, f32), (f32, f32))> {
-    let mut v = Vec::new();
-    match held {
-      Some(h) => v.push(((SX + SOURCE / 2.0, YH), (x(h), YH))),
-      None => v.push(((SX + SOURCE / 2.0, YR), (END, YR))),
     }
-    if held.is_none() {
-      for (i, _) in fed.iter().enumerate().filter(|(_, f)| **f) {
-        v.push(((x(i), YR), (x(i), CY - 8.0)));
+    // the buses: live as far as the last engine they feed, dead to the last there is, and faint past it
+    let last = |is: &dyn Fn(usize) -> bool| (0..w.engines.len()).rev().find(|&i| is(i)).map_or(0.0, x);
+    let there = last(&|i| w.engines[i].is_some());
+    let sinks = |d: f32| (1.0 - d / 14.4).max(0.0);
+    for (y, reach, source) in [(YR, last(&|i| w.fed(i)), Source::Race), (YH, last(&|i| w.held == Some(i)), Source::Pin)] {
+      for d in wire::dashed(&[pos2(OUT, y), pos2(x(4), y)], |_| 0.0) {
+        let far = d.at;
+        let (k, of) = if d.a.x < reach {
+          (0.45 + 0.3 * sinks(far), Of::Live(source))
+        } else if d.a.x > there {
+          (0.16, Of::Out)
+        } else {
+          (0.2 + 0.14 * sinks(far), Of::Dead)
+        };
+        out.push((Dash { b: pos2(if d.a.x < reach { d.b.x.min(reach) } else { d.b.x }, d.b.y), k, ..d }, of));
       }
     }
-    if let Some(h) = held {
-      v.push(((x(h), YH), (x(h), CY + 8.0)));
+    out
+  }
+
+  /// How much of a light is on a dash, `age` seconds after it left its source: it runs from dash to dash as on a page's wires, less on a weak one.
+  pub fn lit(d: &Dash, age: f32) -> f32 {
+    wire::pulse(d.at / LIGHT, age) * (0.25 + 0.75 * (d.k / 0.75).min(1.0))
+  }
+
+  /// How long a light takes from its source to the ring, in seconds, and how long till none of it is left.
+  pub fn runs() -> f32 {
+    through() - wire::lasts(0.0)
+  }
+  pub fn through() -> f32 {
+    let way = output(0);
+    let along: f32 = way.windows(2).map(|w| w[0].distance(w[1])).sum();
+    wire::lasts((x(0) + PLATE / 2.0 - OUT + (CY - YR) + along) / LIGHT)
+  }
+
+  /// A stretch of it in points, the dial's middle at `c` and `k` points a unit: across the way it goes on the middle of a pixel of `ppp` a point.
+  pub fn placed(a: Pos2, b: Pos2, c: Pos2, k: f32, ppp: f32) -> (Pos2, Pos2) {
+    let at = |p: Pos2| c + (p - pos2(160.0, 160.0)) * k;
+    let mid = |v: f32| ((v * ppp - 0.01).floor() + 0.5) / ppp;
+    let (mut a, mut b) = (at(a), at(b));
+    if (a.y - b.y).abs() < 1e-3 {
+      (a.y, b.y) = (mid(a.y), mid(a.y));
     }
-    v
+    if (a.x - b.x).abs() < 1e-3 {
+      (a.x, b.x) = (mid(a.x), mid(a.x));
+    }
+    (a, b)
   }
 }
 
@@ -309,55 +373,71 @@ fn line(out: &mut Vec<Mark>, a: (f32, f32), b: (f32, f32), w: f32, c: [f32; 4], 
   }
 }
 
-/// The part of a path (points of the drawing) from `s0` to `s1` along it, as its pieces.
-fn along(path: &[(f32, f32)], s0: f32, s1: f32) -> Vec<((f32, f32), (f32, f32))> {
-  let mut v = Vec::new();
-  let mut at = 0.0;
-  for w in path.windows(2) {
-    let (a, b) = (w[0], w[1]);
-    let n = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-    let (lo, hi) = (s0.max(at), s1.min(at + n));
-    if hi > lo && n > 0.0 {
-      let p = |s: f32| (a.0 + (b.0 - a.0) * (s - at) / n, a.1 + (b.1 - a.1) * (s - at) / n);
-      v.push((p(lo), p(hi)));
-    }
-    at += n;
-  }
-  v
-}
-
-/// The circuit's current: a spark a pixel wide and a pixel and a half long every [`circuit::FLOW`]
-/// along each live wire, moved on by its phase, lit; and the pulse, [`circuit::PULSE`] long, along
-/// the output from the engine that holds the state into the inner ring, in its colour, lit.
+/// The light that runs through the circuit (`circuit::lit`), one a second from the source that feeds, on the dashes it has come to: along the bus and
+/// down every breaker that is closed in the holo blue, and out of the engine that holds the state into the inner ring in that engine's colour; lit.
 pub fn current_marks(d: &DialDraw, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   let mut out = Vec::new();
   let Some(c) = &d.current else { return out };
-  let (o, u) = frame(rect, ppp);
-  let at = |p: (f32, f32)| (o.0 + (p.0 - 160.0) * u, o.1 + (p.1 - 160.0) * u);
-  let glow = rgba(Ink::glow(), 1.0);
-  let w = 1.0;
-  let mut wires = circuit::live(&c.fed, c.held);
-  wires.extend(circuit::output_runs(c.holder));
-  for (a, b) in wires {
-    let n = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
-    let path = [a, b];
-    let mut s = c.flow * circuit::FLOW - circuit::FLOW;
-    while s < n {
-      for (p, q) in along(&path, s.max(0.0), (s + 1.5).min(n)) {
-        line(&mut out, at(p), at(q), w, glow, c.light);
-      }
-      s += circuit::FLOW;
+  let k = rect.width().min(rect.height()) / BOX;
+  let holo = Ink::holo();
+  for (dash, of) in circuit::wires(&c.wiring) {
+    let ink = match of {
+      circuit::Of::Live(_) => [holo.r(), holo.g(), holo.b()],
+      circuit::Of::Output => c.colour,
+      circuit::Of::Dead | circuit::Of::Out => continue,
+    };
+    let on = |l: &&(f32, circuit::Source)| of == circuit::Of::Output || of == circuit::Of::Live(l.1);
+    let share = c.lights.iter().filter(on).map(|l| circuit::lit(&dash, l.0)).fold(0.0, f32::max);
+    if share >= 0.02 {
+      let (a, b) = circuit::placed(dash.a, dash.b, rect.center(), k, ppp);
+      dash_mark(&mut out, a, b, 1.0, ink, share, c.light, ppp);
     }
   }
-  if let Some(t) = c.pulse {
-    let path = circuit::output(c.holder);
-    let len: f32 = path.windows(2).map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt()).sum();
-    // (from wholly before the rail's start to its end in the first seven tenths of the second)
-    let head = (t / circuit::PULSE_RUN).min(1.0) * (len + circuit::PULSE);
-    if t < circuit::PULSE_RUN {
-      for (p, q) in along(&path, head - circuit::PULSE, head) {
-        line(&mut out, at(p), at(q), w, srgb(c.colour, 1.0), c.light);
-      }
+  out
+}
+
+/// A dash from `a` to `b` (points), `wide` points, with light on it: its colour half way to white, at `share`, on the pixels the dash has.
+#[allow(clippy::too_many_arguments)]
+fn dash_mark(out: &mut Vec<Mark>, a: egui::Pos2, b: egui::Pos2, wide: f32, ink: [u8; 3], share: f32, light: f32, ppp: f32) {
+  let c = ink.map(|v| ((v as f32 + 255.0) / 2.0) / 255.0);
+  let rgba = [c[0], c[1], c[2], share];
+  let (a, b) = ((a.x * ppp, a.y * ppp), (b.x * ppp, b.y * ppp));
+  let (x0, x1, y0, y1) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
+  if y1 - y0 < 0.01 {
+    let ((x, w), (y, h)) = (along_pixels(x0, x1), across_pixels(y0, wide));
+    out.push(Mark { rect: [x, y, w, h], rgba, light });
+  } else if x1 - x0 < 0.01 {
+    let ((x, w), (y, h)) = (across_pixels(x0, wide), along_pixels(y0, y1));
+    out.push(Mark { rect: [x, y, w, h], rgba, light });
+  } else {
+    line(out, a, b, wide, rgba, light);
+  }
+}
+
+/// The pixels a hairline of `w` pixels about `mid` has across it, the first and how many, as egui puts it on them (`Stroke::round_center_to_pixel`):
+/// about the middle of a pixel, or where it is an even number of them wide about the edge between two.
+fn across_pixels(mid: f32, w: f32) -> (f32, f32) {
+  let n = w.round().max(1.0);
+  let mid = if n % 2.0 == 1.0 { mid.floor() + 0.5 } else { mid.round() };
+  (mid - n / 2.0, n)
+}
+
+/// The pixels it has along it, from `a` to `b`, likewise (epaint's `tessellate_line_segment`: a quarter of a pixel less at each end, then whole ones).
+fn along_pixels(a: f32, b: f32) -> (f32, f32) {
+  let (from, to) = ((a + 0.25).floor(), (b - 0.25).floor() + 1.0);
+  (from, (to - from).max(1.0))
+}
+
+/// The light that runs along the wires under a page of settings (`controls::wire`), `since` seconds after the pulse under way was sent: each dash as much
+/// brighter as there is of it there, less where the wire is deep.
+pub fn pulse_marks(of: &controls::wire::Feed, since: f32, lit: f32, ppp: f32) -> Vec<Mark> {
+  use controls::wire::{pulse, STRONG};
+  let mut out = Vec::new();
+  let hot = Ink::hot();
+  for d in &of.dashes {
+    let share = pulse(d.at, since) * (0.25 + 0.75 * (d.k / STRONG).min(1.0));
+    if share >= 0.02 {
+      dash_mark(&mut out, d.a, d.b, ppp, [hot.r(), hot.g(), hot.b()], share, lit, ppp);
     }
   }
   out
@@ -477,6 +557,40 @@ pub fn held_marks(held: &[Option<([u8; 3], bool)>], rect: egui::Rect, ppp: f32) 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// A light goes from dash to dash wherever it runs: every live one but the first follows another, a gap further from the source; and the ring is as
+  /// far from it whichever engine holds the state, so that a light under way as that changes goes on.
+  #[test]
+  fn the_circuits_wires_are_one_way_from_the_source_to_the_ring() {
+    use circuit::{wires, Of, Source, Wiring};
+    let mut ends = Vec::new();
+    for held in [None, Some(0), Some(3)] {
+      for holder in 0..5 {
+        for engines in [vec![Some(true); 5], vec![Some(true), Some(false), Some(true), Some(false), None], vec![Some(true), Some(true), None, None, None]] {
+          let w = wires(&Wiring { engines: engines.clone(), held, holder });
+          let source = if held.is_some() { Source::Pin } else { Source::Race };
+          assert!(w.iter().all(|(_, of)| !matches!(of, Of::Live(s) if *s != source)), "one source feeds");
+          let live: Vec<_> = w.iter().filter(|(_, of)| *of == Of::Live(source)).map(|(d, _)| *d).collect();
+          for d in live.iter().filter(|d| d.at > 1.0) {
+            let before = live.iter().filter(|e| e.at < d.at).map(|e| [e.a, e.b].iter().map(|p| p.distance(d.a)).fold(f32::MAX, f32::min)).fold(f32::MAX, f32::min);
+            assert!(before <= 3.1, "{d:?} follows nothing");
+          }
+          // live as far as the last engine fed, and no further
+          let last = match held {
+            Some(h) => h,
+            None => (0..5).rev().find(|&i| engines[i] == Some(true)).unwrap(),
+          };
+          assert!(live.iter().all(|d| d.b.x.max(d.a.x) <= circuit::x(last) + 0.01), "{held:?} {engines:?}");
+          let out: Vec<_> = w.iter().filter(|(_, of)| *of == Of::Output).map(|(d, _)| *d).collect();
+          let end = out.last().expect("the output");
+          assert!(end.b.distance(circuit::ring_end()) < 6.1, "{end:?}");
+          ends.push(end.at + end.b.distance(circuit::ring_end()) + end.a.distance(end.b));
+        }
+      }
+    }
+    assert!(ends.iter().all(|e| (e - ends[0]).abs() < 0.01), "{ends:?}");
+    assert!((circuit::runs() - ends[0] / 60.0).abs() < 1e-3 && circuit::through() < 4.0, "{} s for {}", circuit::runs(), ends[0]);
+  }
 
   fn draw(had: f32) -> DialDraw {
     DialDraw { had, first: Some(0.25), engine: [0xE6, 0x9F, 0x00], held: vec![None; 60], turn: 0.0, light: 1.0, current: None }

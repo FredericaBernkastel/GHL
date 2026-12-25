@@ -25,32 +25,33 @@ pub fn hint_labels(n: usize) -> Vec<String> {
 impl App {
   /// The place the keys go to, as the key table names places.
   pub fn place(&self) -> Place {
-    if self.palette.is_some() || self.library.typing || self.settings_window.as_ref().is_some_and(|w| w.typing.is_some()) || self.rules_typing() {
+    if self.palette.is_some() || self.library.typing || self.settings_typing() || self.rules_typing() {
       Place::Text
-    } else if self.settings_window.is_some() {
+    } else if self.settings_focused() {
       Place::Settings
     } else {
       self.place_of_focus()
     }
   }
 
-  /// The same, of what lies under a text being typed or the settings window: where the keys go once that is away.
+  /// The same, of what lies under a text being typed: where the keys go once that is away.
   pub fn place_of_focus(&self) -> Place {
     match self.focus {
       // (in the clean view the panels are away: the keys are the universe's)
-      Focus::Panel(PanelId::Vis(_)) if !self.clean => Place::Visual,
-      Focus::Panel(_) if !self.clean => Place::Panel,
-      _ => Place::Viewport,
+      Focus::Panel(id) if self.put_away(id) => Place::Viewport,
+      Focus::Panel(PanelId::Vis(_)) => Place::Visual,
+      Focus::Panel(PanelId::Settings) if self.settings_focused() => Place::Settings,
+      Focus::Panel(_) => Place::Panel,
+      Focus::Universe => Place::Viewport,
     }
   }
 
   pub(super) fn key(&mut self, p: Press) {
     if p.key == Key::Escape && p.mods == Mods::NONE {
-      self.escape();
-      return;
-    }
-    if p.key == Key::Enter && p.mods == Mods::CTRL && self.settings_window.is_some() {
-      self.setting(SettingCmd::Close(true));
+      // (held, it backs out of one thing, not of all there is)
+      if !p.repeat {
+        self.escape();
+      }
       return;
     }
     if self.moving.is_some() && self.move_key(p) {
@@ -78,17 +79,17 @@ impl App {
     if self.library.typing && self.drawer_key(p) {
       return;
     }
-    if self.settings_window.is_some() && self.settings_key(p) {
+    if self.palette.is_none() && self.group.is_none() && self.settings_focused() && self.settings_key(p) {
       return;
     }
-    if self.focus == Focus::Panel(PanelId::Drawer) && !self.clean && self.palette.is_none() && self.group.is_none() && self.drawer_nav(p) {
+    if self.focus == Focus::Panel(PanelId::Drawer) && !self.put_away(PanelId::Drawer) && self.palette.is_none() && self.group.is_none() && self.drawer_nav(p) {
       return;
     }
     if self.palette.is_none() && self.group.is_none() && self.rules_typing() && self.rules_key(p) {
       return;
     }
     // (a visual's arrows go from mark to mark, and repeat while held as Windows repeats them)
-    if self.palette.is_none() && self.settings_window.is_none() && self.visual_key(p) {
+    if self.palette.is_none() && self.visual_key(p) {
       return;
     }
     let place = self.place();
@@ -109,6 +110,10 @@ impl App {
     };
     if let Some((a, arg)) = found {
       self.group = None;
+      if self.help && !p.repeat {
+        self.key_hit = Some((p.key, self.now));
+        self.chrome_dirty = true;
+      }
       // a held arrow moves by time: Windows' own repeat of it is not a press
       if p.repeat && Dir::of(p.key).is_some() {
         return;
@@ -122,10 +127,23 @@ impl App {
     }
   }
 
+  /// A key went down, or came up: the keys panel shows which are down.
+  pub(super) fn note_down(&mut self, k: Key, down: bool) {
+    let was = self.down.len();
+    self.down.retain(|d| *d != k);
+    if down {
+      self.down.push(k);
+    } else if self.down.len() == was {
+      // (what came up is none that went down: Shift was let go of before it, and it had another name)
+      self.down.clear();
+    }
+    self.chrome_dirty |= self.down.len() != was && (self.help || self.mods.alt || self.group.is_some());
+  }
+
   /// Esc backs out of the innermost thing that is open. It never quits.
   pub fn escape(&mut self) {
     self.chrome_dirty = true;
-    if self.group.take().is_some() || std::mem::take(&mut self.linking) {
+    if self.group.take().is_some() || std::mem::take(&mut self.linking) || std::mem::take(&mut self.help) {
       return;
     }
     if self.aim.take().is_some() {
@@ -153,25 +171,31 @@ impl App {
       self.library.typing = false;
       return;
     }
-    if let Some(w) = &mut self.settings_window {
-      // typing into a field stops, and the field keeps what it had
-      if w.typing.take().is_some() {
-        return;
-      }
-      self.setting(SettingCmd::Close(false));
-      return;
-    }
-    if self.rules_escape() {
+    // (what is typed or asked in a window; then what shows this key in the message row; then the window)
+    if self.settings_escape() || self.rules_escape() {
       return;
     }
     if let Some(o) = &self.opening {
       o.job.progress.stop();
       self.opening = None;
-      self.message = Some(Message::Note("Opening stopped; the universe on screen is unchanged.".into()));
+      self.message = Some(Message::Note(About::Stopped, "Opening stopped; the universe on screen is unchanged.".into()));
       return;
     }
     if self.long.is_some() {
       self.pause_long();
+      return;
+    }
+    // (in the clean view there is no message row)
+    if matches!(self.message, Some(Message::Refusal(_))) && !self.clean {
+      self.message = None;
+      return;
+    }
+    if self.settings_focused() {
+      self.setting(super::settings_window::SettingCmd::Close(false));
+      return;
+    }
+    if self.rules_typing() {
+      self.close_panel(PanelId::Rules);
       return;
     }
     if self.saver.is_some() {
@@ -199,16 +223,15 @@ impl App {
       return;
     }
     if let Some(p) = &mut self.palette {
-      p.text.push_str(&t);
+      p.text.insert(&t);
       p.selected = 0;
       self.chrome_dirty = true;
     } else if self.library.typing {
-      self.library.filter.push_str(&t);
+      self.library.filter.insert(&t);
       self.library.selected = 0;
       self.chrome_dirty = true;
-    } else if let Some(typed) = self.settings_window.as_mut().and_then(|w| w.typing.as_mut()) {
-      typed.push_str(&t);
-      self.chrome_dirty = true;
+    } else if self.settings_typing() {
+      self.settings_text(&t);
     } else if self.rules_typing() {
       self.rules_text(&t);
     }
@@ -243,13 +266,33 @@ impl App {
   }
 
   /// What wears the one focus mark on screen (`frame.focus`): the region the keys go to, its reticle or
-  /// its bar; none while something over the window has them, the palette or the settings, each of which
-  /// has a mark of its own, nor where there is nothing but the universe to see.
+  /// its bar; none while the palette has them, which has a mark of its own, nor where there is nothing but the
+  /// universe to see.
   pub fn focus_mark(&self) -> Option<Focus> {
-    (!self.clean && !self.card && self.palette.is_none() && self.settings_window.is_none()).then_some(self.focus)
+    (!self.clean && !self.card && self.palette.is_none()).then_some(self.focus)
+  }
+
+  /// The main window has the keyboard: the keys go to what had them in it, where they were last in a window of a panel's own.
+  pub(super) fn keys_here(&mut self) {
+    if let Focus::Panel(id) = self.focus {
+      if self.in_own_window(id) {
+        self.focus = Some(self.focus_here).filter(|f| self.regions().contains(f)).unwrap_or(Focus::Universe);
+        self.library.typing = false;
+        self.chrome_dirty = true;
+      }
+    }
+  }
+
+  /// Whether a panel is in a window of its own.
+  pub(super) fn in_own_window(&self, id: PanelId) -> bool {
+    self.settings.board.panel(id).shown == Shown::Undocked
   }
 
   pub(super) fn cycle_focus(&mut self, forward: bool) {
+    // (a panel in a window of its own is all there is in it, and has the keyboard)
+    if matches!(self.focus, Focus::Panel(id) if self.in_own_window(id)) {
+      return;
+    }
     let r = self.regions();
     let i = r.iter().position(|f| *f == self.focus).unwrap_or(0);
     let n = r.len();
@@ -293,10 +336,11 @@ impl App {
           .iter()
           .enumerate()
           .filter_map(|(i, r)| {
-            let s = palette::score(&p.text, &r.label)?;
+            let (s, lit) = palette::found(&p.text, &r.label)?;
             let first = p.first.iter().position(|a| *a == r.action).map_or(0, |_| 0);
             let s = if p.first.contains(&r.action) { first as u32 } else { s + 100 };
-            Some((s, i, PaletteRow { label: r.label.clone(), key: r.key.clone(), icon: r.icon.clone(), svg: None, action: Some(r.action.clone()), value: None, enabled: self.can(&r.action) }))
+            let row = PaletteRow { lit, key: r.key.clone(), tag: Some(r.menu().to_string()), action: Some(r.action.clone()), ..PaletteRow::new(&r.label).icon(&r.icon).if_so(self.can(&r.action)) };
+            Some((s, i, row))
           })
           .collect();
         rows.sort_by_key(|(s, i, _)| (*s, *i));
@@ -306,17 +350,38 @@ impl App {
       palette::Mode::Value { ask: Ask::Visual, .. } => self.visual_rows(&p.text),
       palette::Mode::Value { ask: Ask::Case, .. } => self.case_rows(&p.text),
       palette::Mode::Value { ask: Ask::Frames, .. } => self.rate_rows(&p.text),
-      palette::Mode::Value { ask, .. } => self
-        .completions(*ask, &p.text)
-        .into_iter()
-        .map(|(label, value)| PaletteRow { label, key: None, icon: String::new(), svg: None, action: None, value: Some(value), enabled: Ok(()) })
-        .collect(),
+      palette::Mode::Value { ask, .. } => self.completions(*ask, &p.text),
     }
   }
 
-  fn completions(&self, ask: Ask, text: &str) -> Vec<(String, String)> {
+  /// The palette as it is drawn, while it is open.
+  pub(super) fn palette_scene(&self) -> Option<palette::PaletteScene> {
+    let p = self.palette.as_ref()?;
+    let rows = self.palette_rows();
+    let n = rows.len();
+    let (ask, what, enter) = match &p.mode {
+      palette::Mode::Commands => (None, format!("{n} of {} commands", self.keymap.rows.len()), Some("run it").filter(|_| n > 0)),
+      palette::Mode::Value { action, ask } => {
+        let label = self.keymap.row(action).map_or(action.as_str(), |r| r.label.trim_end_matches('…')).to_string();
+        let (one, many, enter) = ask.rows();
+        let what = if many.is_empty() { String::new() } else { format!("{} {}", values::group(n as u64), if n == 1 { one } else { many }) };
+        let takes_a_row = matches!(ask, Ask::Recent | Ask::Engine | Ask::Visual);
+        (Some((label, ask.prompt())), what, Some(enter).filter(|_| n > 0 || !takes_a_row))
+      }
+    };
+    Some(palette::PaletteScene { ask, text: p.text.clone(), rows, selected: p.selected, what, enter })
+  }
+
+  fn completions(&self, ask: Ask, text: &str) -> Vec<PaletteRow> {
     match ask {
-      Ask::Path => crate::files::complete(text).into_iter().take(200).map(|c| (c.clone(), c)).collect(),
+      Ask::Path => crate::files::complete(text)
+        .into_iter()
+        .take(200)
+        .map(|c| {
+          let size = (!c.dir).then(|| format!("{} KB", values::group(c.size.div_ceil(1024))));
+          PaletteRow { mono: true, ..PaletteRow::new(c.name).icon(if c.dir { "folder" } else { "file" }).gives(c.path).tag(size) }
+        })
+        .collect(),
       Ask::Rule => {
         let t = text.trim().to_lowercase();
         let mut v: Vec<String> = patterns::NAMED.iter().map(|s| s.to_string()).collect();
@@ -331,7 +396,7 @@ impl App {
         }
         v.sort();
         v.dedup();
-        v.into_iter().filter(|n| n.to_lowercase().starts_with(&t)).take(200).map(|n| (n.clone(), n)).collect()
+        v.into_iter().filter(|n| n.to_lowercase().starts_with(&t)).take(200).map(|n| PaletteRow { mono: true, ..PaletteRow::new(&n).icon("file-code").gives(&n) }).collect()
       }
       Ask::Recent => self
         .settings
@@ -340,8 +405,8 @@ impl App {
         .enumerate()
         .filter(|(_, r)| palette::score(text, &r.path.display().to_string()).is_some())
         .map(|(i, r)| {
-          let gone = if crate::files::exists(&r.path) { "" } else { " (no longer on the disk)" };
-          (format!("{}  ·  {}{gone}", r.path.display(), r.rule), i.to_string())
+          let gone = (!crate::files::exists(&r.path)).then(|| "no longer on the disk".to_string());
+          PaletteRow { mono: true, ..PaletteRow::new(r.path.display().to_string()).icon("file").gives(i.to_string()).tag(Some(r.rule.clone())).note(gone) }
         })
         .collect(),
       _ => Vec::new(),
@@ -372,12 +437,6 @@ impl App {
           q.selected = (q.selected + 1).min(rows.len().saturating_sub(1));
         }
       }
-      (Key::Backspace, false) => {
-        if let Some(q) = &mut self.palette {
-          q.text.pop();
-          q.selected = 0;
-        }
-      }
       (Key::Tab, false) => {
         // completion: the chosen row, or what all rows share
         if let palette::Mode::Value { .. } = pal.mode {
@@ -385,28 +444,35 @@ impl App {
           let pick = rows.get(pal.selected).and_then(|r| r.value.clone()).filter(|_| vals.len() == 1 || pal.selected > 0).unwrap_or_else(|| palette::common_prefix(&vals));
           if let Some(q) = &mut self.palette {
             if !pick.is_empty() && !matches!(q.mode, palette::Mode::Value { ask: Ask::Recent, .. }) {
-              q.text = pick;
+              q.text.set(pick);
               q.selected = 0;
             }
           }
         }
       }
-      (Key::Enter, false) => self.palette_enter(),
+      (Key::Enter, false) => self.palette_enter(false),
       // Ctrl+O again on a path: Windows' own dialog
       (Key::Char('o'), true) if matches!(pal.mode, palette::Mode::Value { ask: Ask::Path, .. }) => {
         self.palette = None;
         self.requests.push(Request::FileDialog(self.settings.last_folder.clone()));
       }
       // the field's own keys and every other key without a modifier stay in the field
-      (_, false) if !p.mods.alt && !matches!(p.key, Key::F(_)) => {}
-      _ => return false,
+      _ => match self.edit(p) {
+        super::typing::Keyed::Changed => {
+          if let Some(q) = &mut self.palette {
+            q.selected = 0;
+          }
+        }
+        super::typing::Keyed::Moved => {}
+        super::typing::Keyed::Not => return !self.leaves_a_field(p),
+      },
     }
     self.chrome_dirty = true;
     true
   }
 
-  /// Enter in the palette: the chosen command runs, or the value is given.
-  pub(super) fn palette_enter(&mut self) {
+  /// Enter in the palette, or a row of it `pressed`: the chosen command runs, or the value is given.
+  pub(super) fn palette_enter(&mut self, pressed: bool) {
     let Some(pal) = self.palette.clone() else { return };
     let rows = self.palette_rows();
     self.chrome_dirty = true;
@@ -425,17 +491,25 @@ impl App {
         let text = match ask {
           // a folder chosen: into it, and the palette stays
           Ask::Path => {
-            let t = if pal.selected > 0 || (pal.text.is_empty() && chosen.is_some()) { chosen.clone().unwrap_or(pal.text.clone()) } else { pal.text.clone() };
+            // (what was typed, where it is the path of something; else the row in hand, as the list's foot says: of a folder typed to its end that is in it)
+            let typed = crate::files::expand(&pal.text);
+            let whole = !pal.text.trim().is_empty() && crate::files::exists(&typed) && !pal.text.ends_with(['\\', '/']);
+            let t = if whole && !pressed && pal.selected == 0 { pal.text.to_string() } else { chosen.unwrap_or(pal.text.to_string()) };
             if crate::files::is_dir(&crate::files::expand(&t)) && !t.is_empty() {
               if let Some(q) = &mut self.palette {
-                q.text = if t.ends_with('\\') || t.ends_with('/') { t } else { format!("{t}\\") };
+                q.text.set(if t.ends_with('\\') || t.ends_with('/') { t } else { format!("{t}\\") });
                 q.selected = 0;
               }
               return;
             }
             t
           }
-          Ask::Recent | Ask::Rule if pal.text.trim().is_empty() || pal.selected > 0 => chosen.unwrap_or(pal.text.clone()),
+          Ask::Rule if !pressed && pal.selected == 0 && names_a_rule(&pal.text, &rows) => pal.text.to_string(),
+          Ask::Rule => chosen.unwrap_or(pal.text.to_string()),
+          Ask::Recent => match chosen {
+            Some(i) => i,
+            None => return,
+          },
           Ask::Engine => match rows.get(pal.selected) {
             Some(r) if r.enabled.is_ok() => chosen.unwrap_or_default(),
             Some(r) => {
@@ -456,8 +530,8 @@ impl App {
             None => return,
           },
           // (a number of frames typed has a row of its own)
-          Ask::Recent | Ask::Case | Ask::Frames => chosen.unwrap_or(pal.text.clone()),
-          _ => pal.text.clone(),
+          Ask::Case | Ask::Frames => chosen.unwrap_or(pal.text.to_string()),
+          _ => pal.text.to_string(),
         };
         self.palette = None;
         self.apply(Command::Value(action, text));
@@ -466,16 +540,8 @@ impl App {
   }
 }
 
-/// A row of the palette.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PaletteRow {
-  pub label: String,
-  pub key: Option<String>,
-  pub icon: String,
-  /// a pictogram of its own in place of a kit icon: its key and its drawing (the visuals')
-  pub svg: Option<(&'static str, &'static str)>,
-  /// the action it runs (commands), or the value it gives (completions)
-  pub action: Option<String>,
-  pub value: Option<String>,
-  pub enabled: Result<(), String>,
+/// Whether what is typed is a rule by itself, whatever else begins with it: one in notation (B3/S23) or by its path, or a name that is whole.
+fn names_a_rule(text: &str, rows: &[PaletteRow]) -> bool {
+  let t = text.trim();
+  t.contains(['/', '\\']) || patterns::known_as(t).is_some() || rows.iter().any(|r| r.value.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(t)))
 }

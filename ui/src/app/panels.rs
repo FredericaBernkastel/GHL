@@ -31,7 +31,9 @@ impl App {
       return false;
     };
     match a {
-      "panel.settings" => self.open_settings(if id.is_window() { super::pages::Section::Panels } else { super::pages::Section::Panel(id) }),
+      // (the settings' own window has none: it stays as it is)
+      "panel.settings" if id == PanelId::Settings => return false,
+      "panel.settings" => self.open_settings(super::pages::Section::of_panel(id)),
       "panel.min" => self.toggle_shown(id, Shown::Min),
       "panel.max" => self.toggle_shown(id, Shown::Max),
       "panel.undock" => self.toggle_shown(id, Shown::Undocked),
@@ -89,12 +91,14 @@ impl App {
       return;
     }
     self.end_gesture_on(id);
-    if self.layout.small && (self.settings.board.called == Some(id) || self.settings.board.in_middle() == Some(id)) {
+    // (a window is there for a while in any size of the main one: closed, it is closed)
+    if self.layout.small && !id.is_window() && !self.in_own_window(id) && (self.settings.board.called == Some(id) || self.settings.board.in_middle() == Some(id)) {
       // over a small window, closed to its lamp: the board keeps it open for the larger window
       self.settings.board.called = None;
       self.settings.board.leave_middle(id);
     } else {
       self.settings.board.close(id);
+      self.settings.board.called = self.settings.board.called.filter(|&c| c != id);
     }
     if self.focus == Focus::Panel(id) {
       self.focus = Focus::Universe;
@@ -104,6 +108,9 @@ impl App {
     }
     if id == PanelId::Rules {
       self.leave_rules();
+    }
+    if id == PanelId::Settings {
+      self.leave_settings();
     }
     self.relayout();
   }
@@ -120,16 +127,47 @@ impl App {
       return;
     }
     self.settings.board.open(id);
-    // over a small window it is the one panel open there
-    self.settings.board.called = Some(id);
+    if self.in_own_window(id) {
+      self.requests.push(Request::Of(id, OwnWindow::Front));
+    } else {
+      // over a small window it is the one panel open there
+      self.settings.board.called = Some(id);
+    }
     self.relayout();
     self.uncover(id);
     self.keep_touching_links();
   }
 
+  /// Whether a panel is away for a while: in the clean view, where none are but those in windows of their own, and while the screensaver plays those
+  /// neither.
+  pub(super) fn put_away(&self, id: PanelId) -> bool {
+    self.clean && !self.layout.there().iter().any(|b| b.id == id && b.shown == Shown::Undocked)
+  }
+
+  /// What keeps a panel away ends, for one that is asked for: the screensaver, which would go on under the board and open its next pattern over
+  /// what a person does there; and the clean view, but for a panel in a window of its own, which is there beside it.
+  pub(super) fn bring_back(&mut self, id: PanelId) {
+    if self.saver.is_some() {
+      self.stop_saver();
+    }
+    if self.clean && !self.in_own_window(id) {
+      self.set_clean(false);
+    }
+  }
+
+  /// The focus to a panel. Where that is in a window of its own, what had the focus in the main window has it again once that has the keyboard
+  /// ([`App::keys_here`]).
+  pub(super) fn focus_on(&mut self, id: PanelId) {
+    let own = |a: &App, f: Focus| matches!(f, Focus::Panel(p) if a.in_own_window(p));
+    if own(self, Focus::Panel(id)) && !own(self, self.focus) {
+      self.focus_here = self.focus;
+    }
+    self.focus = Focus::Panel(id);
+  }
+
   /// A panel that is there with more than its head: on the board, maximized, or in a window of its own.
   pub(super) fn on_view(&self, id: PanelId) -> Option<&layout::PanelBox> {
-    self.layout.there().iter().find(|b| b.id == id && matches!(b.shown, Shown::Open | Shown::Max | Shown::Undocked))
+    self.layout.there().iter().find(|b| b.id == id && b.seen())
   }
 
   /// Whether a panel is open and nothing of it is seen: a visual in the middle, or maximized, covers
@@ -230,7 +268,7 @@ impl App {
         _ => self.toggle_panel(id),
       },
       PanelCmd::Focus(id) => {
-        self.focus = Focus::Panel(id);
+        self.focus_on(id);
         self.settings.board.raise(id);
         self.relayout();
       }
@@ -265,6 +303,13 @@ impl App {
       PanelCmd::Window(id, size) => {
         if self.windows.insert(id, size) != Some(size) {
           self.relayout();
+        }
+      }
+      PanelCmd::Maximized(id, max) => {
+        if self.windows_max.contains(&id) != max {
+          self.windows_max.retain(|w| *w != id);
+          self.windows_max.extend(max.then_some(id));
+          self.chrome_dirty = true;
         }
       }
       PanelCmd::Over(id, over) => {

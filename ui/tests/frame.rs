@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use common::{e2e::*, *};
 use egui::{pos2, vec2};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use ghl_ui::{
   app::{
     mid,
@@ -15,7 +15,7 @@ use ghl_ui::{
     Command, Focus, Message, PanelCmd, Refusal, SettingCmd,
   },
   keys::{Key, Mods, Press},
-  layout::{PanelId, Shown, HEAD},
+  layout::{PanelId, Shown, HEAD, STRIP},
 };
 
 /// spec: frame.start
@@ -63,18 +63,26 @@ fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_i
     layout::touching,
   };
   let drawn: Vec<(PanelId, egui::Rect)> = PanelId::all().filter_map(|id| id.drawn().map(|r| (id, r))).collect();
-  assert_eq!(drawn.len(), 11, "guard: the drawing's eleven panels");
+  assert_eq!(drawn.len(), 12, "guard: the drawing's twelve panels");
   let at = |w: f32, h: f32| -> Vec<(egui::Rect, usize)> {
     let app = app_shipped(w, h);
     drawn.iter().map(|&(id, _)| app.layout.panel(id).map(|p| (p.rect, p.step)).expect("open")).collect()
   };
+  // (the boards' panel is there where all of them have room at the drawing's steps: in a window as large as a display of the drawing's size
+  // leaves one with Windows' task bar too)
+  let boards = |w: f32, h: f32| app_shipped(w, h).layout.panel(PanelId::Boards).map(|p| p.shown) == Some(Shown::Open);
+  assert!(boards(2560.0, 1440.0) && boards(2560.0, 1392.0) && boards(3840.0, 2160.0) && !boards(1920.0, 1080.0));
+  let all = &drawn;
   // in the drawing's own window, where the drawing has them
   let full = at(AS_DRAWN.x, AS_DRAWN.y);
-  for (k, &(id, r)) in drawn.iter().enumerate() {
+  for (k, &(id, r)) in all.iter().enumerate() {
     assert_eq!(full[k].0, r, "{id:?} where the drawing has it");
   }
   for (w, h) in [(3840.0, 2160.0), (1920.0, 1080.0), (1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0)] {
-    let got = at(w, h);
+    let (got, open) = (at(w, h), boards(w, h));
+    let drawn: Vec<(PanelId, egui::Rect)> = all.iter().copied().filter(|d| open || d.0 != PanelId::Boards).collect();
+    let got: Vec<(egui::Rect, usize)> = all.iter().zip(got).filter(|(d, _)| open || d.0 != PanelId::Boards).map(|(_, g)| g).collect();
+    let full: Vec<(egui::Rect, usize)> = all.iter().zip(&full).filter(|(d, _)| open || d.0 != PanelId::Boards).map(|(_, g)| *g).collect();
     for (k, &(a, ra)) in drawn.iter().enumerate() {
       let r = got[k].0;
       assert!(r.min.x >= 0.0 && r.max.x <= w && r.min.y >= ghl_ui::layout::STRIP && r.max.y <= h, "{a:?} inside the {w} × {h} window, under the strip: {r:?}");
@@ -101,8 +109,17 @@ fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_i
           }
           if stacked && before.max.y <= after.min.y {
             assert!(x.max.y <= y.min.y, "{p:?} above {q:?} in {w} × {h}");
+            // (as far apart as they are drawn, or by twelve points, as long as each has room for what the drawing shows in it)
+            let least = (after.min.y - before.max.y).min(12.0) - 1.5;
+            assert!(w < 1920.0 || y.min.y - x.max.y >= least, "{p:?} and {q:?} keep a distance in {w} × {h}: {}", y.min.y - x.max.y);
           }
         }
+      }
+    }
+    if w >= 1920.0 {
+      for (&(id, d), (r, _)) in drawn.iter().zip(&got) {
+        let least = (d.min.y - ghl_ui::layout::STRIP).min(12.0) - 1.5;
+        assert!(r.min.y - ghl_ui::layout::STRIP >= least, "{id:?} is clear of the strip in {w} × {h}: {r:?}");
       }
     }
     // the panels shipped linked still touch
@@ -293,6 +310,56 @@ fn a_files_name_the_strip_has_no_room_for_is_cut_and_the_field_stays_clear_of_th
   }
 }
 
+/// While something is typed into the palette its field has more room, a value's most; the tools whose places it takes are not drawn till then, and
+/// it goes no further than the menus.
+/// spec: frame.toolbar, keys.palette
+#[test]
+fn the_palettes_field_lies_over_no_tool_and_no_menu_in_any_window() {
+  for (w, hh) in [(2560.0, 1440.0), (1920.0, 1080.0), (1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0), (900.0, 600.0), (640.0, 360.0)] {
+    let (mut h, _rs) = harness(app_sized(w, hh));
+    h.run_steps(2);
+    let tools = |h: &egui_kittest::Harness<'static, World>| -> Vec<(String, egui::Rect)> {
+      let a = &h.state().app;
+      a.controls.iter().filter(|c| c.rect.size() == vec2(32.0, 32.0) && c.rect.max.y < STRIP).map(|c| (c.label.clone(), c.rect)).collect()
+    };
+    let whole = tools(&h);
+    for (what, open, least) in [("a command", Command::act("keys.palette"), 236.0f32), ("a value", Command::act("view.goto"), 380.0)] {
+      apply(&mut h, open);
+      h.run_steps(2);
+      let field = h.get_by_label("The palette's line").rect();
+      let left = tools(&h);
+      for (name, r) in &left {
+        assert!(!r.intersects(field), "{what} at {w}: the field {field:?} over the tool {name} {r:?}");
+      }
+      assert!(whole.starts_with(&left), "{what} at {w}: the tools that are left stand where they did");
+      let menus = h.state().app.controls.iter().filter(|c| matches!(c.command, Command::Menu(_))).map(|c| c.rect.max.x).fold(0.0, f32::max);
+      assert!(menus > 0.0 && field.min.x >= menus, "{what} at {w}: the field {field:?} after the menus, which end at {menus}");
+      assert!(field.width() >= least.min(field.max.x - menus - 17.0), "{what} at {w}: as much room as there is: {field:?}");
+      press(&mut h.state_mut().app, Key::Escape);
+      h.run_steps(2);
+      assert_eq!(tools(&h), whole, "{what} at {w}: closed, every tool is back");
+    }
+  }
+}
+
+/// The window's three buttons at the strip's end are those of a panel's own window: the middle one puts back a window as large as its display.
+/// spec: frame.quit, frame.panel-undock
+#[test]
+fn windows_buttons_in_the_strip_say_what_the_middle_one_does_now() {
+  let (mut h, _rs) = harness(app());
+  h.run_steps(2);
+  let ends = |h: &egui_kittest::Harness<'static, World>| -> Vec<(String, egui::Rect)> {
+    let all = &h.state().app.controls;
+    all.iter().filter(|c| c.rect.size() == vec2(46.0, STRIP)).map(|c| (c.label.clone(), c.rect)).collect()
+  };
+  let names = |h: &egui_kittest::Harness<'static, World>| ends(h).into_iter().map(|e| e.0).collect::<Vec<_>>();
+  assert_eq!(names(&h), ["Minimize the window", "Maximize the window", "Quit"]);
+  assert_eq!(ends(&h).last().map(|e| e.1.max), Some(pos2(1920.0, STRIP)), "to the window's corner");
+  apply(&mut h, Command::Maximized(true));
+  h.run_steps(2);
+  assert_eq!(names(&h), ["Minimize the window", "Restore the window", "Quit"]);
+}
+
 fn focus_panel(app: &mut ghl_ui::app::App, id: PanelId) {
   app.apply(Command::Panel(PanelCmd::Focus(id)));
 }
@@ -358,8 +425,49 @@ fn a_closed_panel_is_gone_and_its_lamp_opens_it_where_it_was() {
   assert_eq!(app.layout.panel(PanelId::Readout).unwrap().shown, Shown::Closed);
   assert_eq!(app.focus, Focus::Universe);
   let (mut h, _rs) = harness(app);
-  click_button(&mut h, "Open the readout");
+  click_button(&mut h, "Readout panel: off");
   assert_eq!(h.state().app.layout.panel(PanelId::Readout).unwrap().rect, before, "opened where it was");
+}
+
+/// A panel's own window is made as small as Windows lets it be, and every size on the way: what scrolls in it, what is cut and what has no room
+/// at all is drawn, or left out.
+/// spec: frame.panel-undock
+#[test]
+fn a_panel_in_a_window_of_its_own_is_drawn_at_any_size_it_can_have() {
+  use ghl_ui::app::settings_window::Part;
+  for id in PanelId::ALL {
+    let mut a = app();
+    match id {
+      PanelId::Settings => a.settings_at(Section::Light),
+      _ => a.apply(Command::Panel(PanelCmd::Open(id))),
+    }
+    let (mut h, _rs) = harness_window(a, id, vec2(640.0, 480.0));
+    h.run_steps(2);
+    for part in [Part::Page, Part::Tree] {
+      if let Some(w) = &mut h.state_mut().app.settings_window {
+        w.part = part;
+      }
+      for (w, high) in [(240.0, 152.0), (260.0, 190.0), (300.0, 210.0), (420.0, 236.0), (700.0, 160.0), (900.0, 260.0)] {
+        h.set_size(vec2(w, high));
+        h.run_steps(2);
+        assert!(h.state().app.controls.iter().any(|c| c.label.starts_with("Close the window")), "{id:?} at {w} by {high}: its head is there");
+      }
+    }
+  }
+}
+
+/// spec: frame.menu
+/// spec: frame.small
+#[test]
+fn over_a_small_window_a_menu_is_chosen_among_the_menus_by_a_click_on_its_name() {
+  let (mut h, _rs) = harness(app_sized(800.0, 600.0));
+  click_button(&mut h, "Menus");
+  for (name, command) in [("View", "Zoom in"), ("Run", "Back to the start"), ("View", "Zoom in")] {
+    h.get_by_role_and_label(egui::Role::MenuItem, name).click();
+    h.run_steps(3);
+    let rows: Vec<String> = h.query_all_by_role(egui::Role::MenuItem).filter_map(|n| n.accesskit_node().label()).collect();
+    assert!(rows.iter().any(|l| l == command), "{name} is open beside the names, {command} in it: {rows:?}");
+  }
 }
 
 /// spec: frame.panel-hover
@@ -503,7 +611,7 @@ fn each_region_in_turn_wears_the_one_mark_of_the_focus_and_none_does_under_what_
   // the whole board as shipped, as the drawing has it
   let (mut h, _rs) = harness(app_shipped(2560.0, 1440.0));
   let regions = h.state().app.regions();
-  assert_eq!(regions.len(), 12, "guard: the universe and the drawing's eleven panels");
+  assert_eq!(regions.len(), 13, "guard: the universe and the drawing's twelve panels");
   for (mods, order) in [(Mods::NONE, regions.clone()), (Mods::SHIFT, std::iter::once(regions[0]).chain(regions[1..].iter().rev().copied()).collect())] {
     for want in order {
       let (reticle, bars) = marks(&mut h);
@@ -575,6 +683,61 @@ fn a_panel_in_a_window_of_its_own_wears_the_warm_bar_there() {
   h.run_steps(3);
   let bars: Vec<egui::Rect> = h.state().out_slots.iter().filter(|s| s.slot == Slot::Bar).map(|s| s.rect).collect();
   assert!(bars.len() == 1 && bars[0].min.x == 0.0 && bars[0].max.y == 600.0, "at the window's left edge, to its foot: {bars:?}");
+  // and so one that has no plate on the board; while another window has the keyboard, none
+  for id in [PanelId::Dial, PanelId::Console, PanelId::Probe, PanelId::Boards] {
+    let mut a = self::app();
+    a.apply(Command::Panel(PanelCmd::Open(id)));
+    a.apply(Command::Panel(PanelCmd::Button(id, "undock")));
+    a.focus = Focus::Panel(id);
+    let (mut h, _rs) = harness_window(a, id, vec2(360.0, 420.0));
+    let bars = |h: &mut egui_kittest::Harness<'static, World>| {
+      h.state_mut().app.chrome_dirty = true;
+      h.run_steps(3);
+      h.state().out_slots.iter().filter(|s| s.slot == Slot::Bar).count()
+    };
+    assert_eq!(bars(&mut h), 1, "{id:?} says that its window has the keyboard");
+    h.state_mut().app.focus = Focus::Universe;
+    assert_eq!(bars(&mut h), 0, "{id:?} without it");
+  }
+}
+
+/// What an instrument reads is read for it wherever it is drawn: in a window of its own, and minimized, for one with no head goes to its smallest
+/// step and not to its head alone.
+/// spec: frame.panel-undock, frame.panel-min
+#[test]
+fn an_instrument_with_no_head_has_its_figures_minimized_and_in_a_window_of_its_own() {
+  use ghl_ui::app::scene::Slot;
+  let of = |id: PanelId| match id {
+    PanelId::Dial => Slot::DialRate,
+    PanelId::Probe => Slot::Probe(0),
+    PanelId::Frames => Slot::FrameStat(6),
+    PanelId::Readout => Slot::Generation,
+    id => unreachable!("{id:?}"),
+  };
+  for id in [PanelId::Dial, PanelId::Probe, PanelId::Frames, PanelId::Readout] {
+    for button in ["min", "undock"] {
+      let mut a = app();
+      settle(&mut a);
+      // (what else would have it read: no other instrument is there)
+      for other in [PanelId::Dial, PanelId::Probe, PanelId::Frames, PanelId::Engines] {
+        if other != id {
+          a.apply(Command::Panel(PanelCmd::Button(other, "close")));
+        }
+      }
+      a.apply(Command::value("view.goto", "10,10"));
+      a.apply(Command::Panel(PanelCmd::Button(id, button)));
+      let shown = if button == "min" { Shown::Min } else { Shown::Undocked };
+      assert_eq!(a.settings.board.panel(id).shown, shown, "guard");
+      settle(&mut a);
+      let (mut h, _rs) = if button == "min" { harness(a) } else { harness_window(a, id, vec2(360.0, 420.0)) };
+      h.run_steps(3);
+      let slot = of(id);
+      assert!(h.state().out_slots.iter().any(|s| s.slot == slot), "{id:?} {button}: its figure has a place");
+      let (f, st) = h.state().app.frame();
+      let now = h.state().app.dynamic(&f, &st).get(slot).map(str::to_string);
+      assert!(now.as_ref().is_some_and(|t| t.chars().any(|c| c.is_ascii_digit())), "{id:?} {button}: and is written there: {now:?}");
+    }
+  }
 }
 
 /// spec: frame.background
@@ -605,7 +768,7 @@ fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and
     let line = place(&hh, Slot::Background).unwrap_or_else(|| panic!("the strip at {w} points has the line while the readout is closed"));
     let spin = place(&hh, Slot::Spin).expect("and its spinner");
     assert!(line.max.y <= ghl_ui::layout::STRIP && spin.max.y <= ghl_ui::layout::STRIP && spin.max.x <= line.min.x, "a line of its own in the strip: {line:?}, {spin:?}");
-    let adv = hh.state().faces[FaceId::Num as usize].glyph('0').expect("the digits in the atlas").advance;
+    let adv = hh.state().faces[FaceId::VisBodyNum as usize].glyph('0').expect("the digits in the atlas").advance;
     assert!(line.width() / adv >= 38.0, "room for 38 signs: {} points of {adv}", line.width());
     let a = &hh.state().app;
     let (f, st) = a.frame();
@@ -779,7 +942,7 @@ fn the_readouts_generation_is_the_frames_it_is_drawn_over() {
     seen.insert(f.generation);
     let d = app.dynamic(&f, &st);
     assert_eq!(d.get(ghl_ui::app::scene::Slot::Generation), Some(ghl_ui::app::values::group(f.generation).as_str()), "never a later one");
-    assert!(d.get(ghl_ui::app::scene::Slot::Had).is_some() && d.get(ghl_ui::app::scene::Slot::Fps).is_some() && d.get(ghl_ui::app::scene::Slot::Population).is_some());
+    assert!(d.get(ghl_ui::app::scene::Slot::TipRate).is_some() && d.get(ghl_ui::app::scene::Slot::Population).is_some());
     checked += 1;
     std::thread::sleep(Duration::from_millis(2));
   }
@@ -798,28 +961,31 @@ fn the_readout_says_how_the_cpu_and_the_gpu_compute_the_rule() {
     ghl::rule::Form::Lut => "LUT".to_string(),
     ghl::rule::Form::RuleTree => "rule tree".to_string(),
   };
-  assert_eq!(app.scene().readout.forms, format!("Hutton32b · CPU: {} · GPU: {}", words(f.cpu), words(f.gpu)));
+  let says = |a: &ghl_ui::app::App| {
+    let of = |k: &str| a.readings(ghl_ui::app::readings::Whose::Run).into_iter().find(|r| r.name == k).expect("a reading").value;
+    [of("Rule"), of("CPU"), of("GPU")]
+  };
+  assert_eq!(says(&app), ["Hutton32b, 32 states".to_string(), words(f.cpu), words(f.gpu)]);
   assert!(matches!(f.cpu, ghl::rule::Form::Network { gates: 317 }) || matches!(f.gpu, ghl::rule::Form::Network { gates: 317 }), "Hutton32b's network, 317 gates, runs somewhere");
   // a rule table ghl embeds no network for: its LUT, on both platforms
   let table = "@RULE FormTable\n@TABLE\nn_states:2\nneighborhood:vonNeumann\nsymmetries:rotate4\n100000\n";
   scratch("FormTable.rule", table.as_bytes());
   let lut = app_with(scratch("form-table.rle", b"x = 2, y = 1, rule = FormTable\n2o!\n"));
   assert_eq!(lut.doc.rule.name(), "FormTable");
-  assert_eq!(lut.scene().readout.forms, "FormTable · CPU: LUT · GPU: LUT");
+  assert_eq!(says(&lut), ["FormTable, 2 states", "LUT", "LUT"]);
   // a choice the configuration forces, the network on neither platform: the readout follows it, and ghl says why
   let off = ghl::rule::Platforms { cpu: false, gpu: false };
   let forced = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), engines: ghl::Config { network_on: Some(off), ..ghl::Config::cpu() }, settings: settings(), ..Default::default() });
   let ff = forced.session.with(|u| u.rule().forms());
   assert!(!matches!(ff.cpu, ghl::rule::Form::Network { .. }) && !matches!(ff.gpu, ghl::rule::Form::Network { .. }), "{ff:?}");
   assert_eq!(ff.cpu_reason, Some("set by the configuration (Config::network_on)"));
-  assert_eq!(forced.scene().readout.forms, format!("Hutton32b · CPU: {} · GPU: {}", words(ff.cpu), words(ff.gpu)));
-  // and the readout draws it at its largest, the last of the run so far
+  assert_eq!(says(&forced), ["Hutton32b, 32 states".to_string(), words(ff.cpu), words(ff.gpu)]);
+  // and the readout has a row for it at its largest
   let (mut h, _rs) = harness(app);
-  let line = format!("Hutton32b · CPU: {} · GPU: {}", words(f.cpu), words(f.gpu));
-  assert!(!has(&h, &line), "not at the readout's step of the pattern");
+  assert!(!has(&h, "CPU"), "not at the readout's step of the pattern");
   apply(&mut h, Command::Panel(PanelCmd::Button(PanelId::Readout, "max")));
   h.run_steps(2);
-  assert!(has(&h, &line), "at its largest");
+  assert!(has(&h, "CPU") && has(&h, "GPU"), "at its largest");
 }
 
 /// spec: frame.refusal

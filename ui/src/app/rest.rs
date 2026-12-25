@@ -27,11 +27,14 @@ use super::{
   scene::{Dynamic, Scene},
   App, Command,
 };
-use crate::work::Job;
+use crate::{compose::dial::circuit, work::Job};
 
 /// The longest that anything moves by itself after what made it move, in seconds: past the longest replay (each has its own
 /// `const` assertion of that beside it).
 pub const LONGEST: f64 = 24.0;
+/// How long light runs along the wires of the settings' page after a person last did something, in seconds.
+pub const PULSES: f64 = 12.0;
+const _: () = assert!(PULSES <= LONGEST);
 /// How long the app is looked at again and again after it was woken, in seconds. What it puts off for a moment (a read not asked
 /// for twice within a quarter of a second, a button that goes a moment after the pointer left) is done by then: each of those
 /// moments is shorter ([`App`]'s `const` assertions beside them).
@@ -228,6 +231,8 @@ pub struct Look {
   renders: Renders,
   readouts: bool,
   marks: bool,
+  /// the frame that says that there are none any more
+  none: bool,
 }
 
 impl Look {
@@ -236,7 +241,15 @@ impl Look {
     self.stirs.lasts()
   }
   pub fn why(&self) -> String {
-    let also = [(self.renders.meshes, ", egui's build"), (self.renders.falling, ", a visual's flash"), (self.renders.halo, ", the halo"), (self.marks, ", marks"), (self.readouts, ", the readouts")];
+    let r = &self.renders;
+    let also = [
+      (r.meshes, ", egui's build"),
+      (r.falling, ", a visual's flash"),
+      (r.halo, ", the halo"),
+      (self.marks, ", marks"),
+      (self.readouts, ", the readouts"),
+      (self.none, ", no frame for a second"),
+    ];
     format!("{:?}{}", self.stirs, also.iter().filter(|a| a.0).map(|a| a.1).collect::<String>())
   }
 }
@@ -283,8 +296,14 @@ impl Looks {
     let readouts = self.said.as_ref().is_none_or(|s| s.differs(says));
     let marks = self.said.as_ref().is_some_and(|s| s.marks != says.marks);
     let mut next = self.rest.next(a.now, &stirs, readouts);
-    if r != Renders::default() || marks {
+    // how many frames there were is told with each of them, and no reason for one; but the last must not go on saying it. The app is looked at for
+    // the second till there are none, and one frame more says so (which it does not count: it asks for no other)
+    let some = self.said.as_ref().is_some_and(Dynamic::counts_frames);
+    let none = some && !says.counts_frames();
+    if r != Renders::default() || marks || none {
       next = Next::Draw;
+    } else if some && next == Next::Sleep {
+      next = Next::Look;
     }
     // whatever was forgotten: the chrome left standing is the chrome there is. (Once, so that one that were never the same
     // twice kept nobody awake.)
@@ -296,7 +315,7 @@ impl Looks {
       a.drawn();
       self.forget();
     }
-    Look { next, stirs, renders: r, readouts, marks }
+    Look { next, stirs, renders: r, readouts, marks, none }
   }
 }
 
@@ -489,7 +508,10 @@ impl App {
       Stir::unshown("the visuals' marks", &self.marks_drawn, &self.marks_now()),
       Stir::unshown("the visuals' data", &v.news_drawn, &v.got.news()),
       Stir::moves("the glow of what changed", now, (self.changed_at.1, glow)),
+      self.lights.back().and_then(|l| Stir::moves("the light in the dial's circuit", now, (l.0, circuit::through() as f64))),
+      self.light_till(st.running).and_then(|ends| Stir::moves("light along the settings' wires", now, (ends - PULSES, PULSES))),
       self.key_shown.as_ref().and_then(|k| Stir::moves("the key shown", now, (k.1, super::saver::KEY_SHOWN + 0.05))),
+      self.key_hit.filter(|_| self.help).and_then(|k| Stir::moves("the flash of the key pressed", now, (k.1, super::scene::KEY_FLASH + 0.05))),
       self.lanes_plays().and_then(|p| Stir::moves("Lanes", now, p)),
       self.epoch_plays().and_then(|p| Stir::moves("the epoch over the cells", now, p)),
       Stir::due("the guard against flashing", now, self.flash.until).filter(|_| self.settings.light.flash_guard),
@@ -499,6 +521,7 @@ impl App {
     .into_iter()
     // (the spinner of a visual whose data are on their way)
     .chain(v.empties.iter().filter(|e| e.1.why.kind() == crate::nodata::Kind::Coming).map(|e| Stir::spins(now, v.waits.iter().find(|w| w.0 == e.0).map_or(self.started, |w| w.1))))
+    .chain(self.awaits.iter().map(|w| Stir::spins(now, w.1)))
     .collect()
   }
 }

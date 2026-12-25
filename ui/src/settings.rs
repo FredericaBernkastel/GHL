@@ -442,6 +442,43 @@ impl Default for Settings {
 }
 
 impl Settings {
+  /// What the settings window shows as `from` has it. Where the panels stand, what was opened and what was measured stay as they are: a field
+  /// is on one side here or on the other, by its name.
+  pub fn take_declared(&mut self, from: &Settings) {
+    let Settings {
+      version: _,
+      recent: _,
+      patterns: _,
+      board: _,
+      board_as_shipped: _,
+      rule_folders: _,
+      last_folder: _,
+      pointer_off: _,
+      readout,
+      dial,
+      drawer,
+      open_folders: _,
+      window: _,
+      light,
+      scale,
+      frames,
+      frame_costs: _,
+      screen,
+      engines,
+      overlays,
+      probe,
+      panels,
+      vis,
+      locks_of: _,
+      measured: _,
+    } = from.clone();
+    // (the folders of patterns are a person's own, and no page shows them)
+    let DrawerSettings { rules, folders: _ } = drawer;
+    self.drawer.rules = rules;
+    (self.readout, self.dial, self.light, self.scale) = (readout, dial, light, scale);
+    (self.frames, self.screen, self.engines, self.overlays, self.probe) = (frames, screen, engines, overlays, probe);
+    (self.panels, self.vis) = (panels, vis);
+  }
   /// From the file's text; a file of another version, or none, gives the defaults.
   pub fn from_json(text: &str) -> Settings {
     match serde_json::from_str::<Settings>(text) {

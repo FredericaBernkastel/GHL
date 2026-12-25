@@ -58,7 +58,7 @@ fn f_h_holds_every_visual_as_it_is_while_the_universe_goes_on_and_again_they_are
   for v in [VisId::TableLoads, VisId::Strips, VisId::Tiles, VisId::Events, VisId::Races, VisId::Holder, VisId::Film] {
     open(&mut a, v);
   }
-  wait(&mut a, Duration::from_secs(30), |a, _| a.visual_draws().iter().all(|d| d.got.is_some())).expect("the data of them all");
+  wait(&mut a, Duration::from_secs(30), |a, _| a.visual_draws().iter().all(whole)).expect("the data of them all");
   steps(&mut a, 3);
   for v in [VisId::Word, VisId::Paths] {
     until(&mut a, v, WORD);
@@ -109,7 +109,7 @@ fn a_held_visual_says_so_in_its_corner_and_how_far_the_universe_has_gone_on() {
   open(&mut a, VisId::Strips);
   open(&mut a, VisId::Lanes);
   open(&mut a, VisId::RunLengths);
-  wait(&mut a, Duration::from_secs(20), |a, _| a.visual_draws().iter().all(|d| d.got.is_some())).expect("their data");
+  wait(&mut a, Duration::from_secs(20), |a, _| a.visual_draws().iter().all(whole)).expect("their data");
   // (Run lengths has something to hold once a length is timed)
   a.apply(Command::act("vis.time"));
   wait(&mut a, Duration::from_secs(20), |a, _| a.empty_of(VisId::RunLengths).is_none()).expect("a timing taken");

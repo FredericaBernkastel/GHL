@@ -218,7 +218,7 @@ fn a_panel_sized_larger_by_its_corner_draws_more_detail_and_gives_it_back_when_s
   // the pointer gone, its buttons go after 0.3 s
   h.run_steps(30);
   snapshot(&mut h, &rs, "drawer_last_step");
-  assert!(has(&h, "Sort by date"), "at its last step every column, sortable");
+  assert!(has(&h, "Patterns: sort by date"), "at its last step every column, sortable");
 }
 
 /// spec: frame.panel-snap
@@ -307,14 +307,14 @@ fn a_lit_chain_moves_both_panels_as_one_and_a_shared_seam_sizes_both() {
     click_button(h, "Close the panel (Readout)");
   };
   close_readout(&mut h);
-  click_button(&mut h, "Open the readout");
+  click_button(&mut h, "Readout panel: off");
   assert_eq!(pane(&h, PanelId::Readout), r3, "the readout opens where it was");
   assert!(h.state().app.settings.board.linked(PanelId::Readout, PanelId::Drawer), "back in the group");
   close_readout(&mut h);
   let d4 = pane(&h, PanelId::Drawer);
   drag(&mut h, &grip(PanelId::Drawer), vec2(0.0, 60.0), Modifiers::CTRL);
   assert_eq!(pane(&h, PanelId::Drawer), d4.translate(vec2(0.0, 60.0)), "alone while the readout is closed");
-  click_button(&mut h, "Open the readout");
+  click_button(&mut h, "Readout panel: off");
   assert_eq!(pane(&h, PanelId::Readout), r3, "the readout opens where it was");
   assert!(!h.state().app.settings.board.linked(PanelId::Readout, PanelId::Drawer), "apart from the drawer now, so unlinked");
   drag(&mut h, &grip(PanelId::Drawer), vec2(0.0, -60.0), Modifiers::NONE);
@@ -396,16 +396,55 @@ fn the_close_button_takes_the_panel_to_its_lamp_which_opens_it_where_it_was() {
   click_button(&mut h, "Close the panel (Readout)");
   assert!(!has_pane(&h, PanelId::Readout), "gone from the board");
   assert_eq!(h.state().app.focus, Focus::Universe, "the focus back on the universe");
-  click_button(&mut h, "Open the readout");
+  click_button(&mut h, "Readout panel: off");
   assert_eq!(pane(&h, PanelId::Readout), before, "opened where it was, at its size");
+}
+
+/// Every panel but the console has a lamp in the console, lit while it is open. Only while the console is closed do the
+/// closed ones stand by themselves in the corner, and it among them.
+/// spec: vis.lamps
+/// spec: frame.panel-close
+#[test]
+fn every_panel_has_a_lamp_in_the_console_that_closes_it_and_opens_it_where_it_was() {
+  use ghl_ui::app::scene::LampDoes;
+  let (mut h, _rs) = harness(app());
+  let lit = |h: &H, id| h.state().app.console_scene().opens.iter().find(|l| l.does == Some(LampDoes::Opens(id))).expect("its lamp").on;
+  let alone = |h: &H| h.state().app.layout.lamps().is_some();
+  let mut n = 0;
+  for id in PanelId::ALL.into_iter().filter(|id| *id != PanelId::Console && !id.is_window()) {
+    let (on, off) = (format!("{} panel: on", id.name()), format!("{} panel: off", id.name()));
+    if !has_pane(&h, id) {
+      assert!(!lit(&h, id), "{id:?} is closed, its lamp dark");
+      click_button(&mut h, &off);
+    }
+    let before = pane(&h, id);
+    assert!(lit(&h, id), "{id:?} is open, its lamp lit");
+    click_button(&mut h, &on);
+    assert!(!has_pane(&h, id) && !lit(&h, id), "{id:?} closed by its lamp");
+    assert!(!alone(&h) && !has(&h, &format!("Open the {}", id.name().to_lowercase())), "{id:?}: the console has its lamp, and nothing else has one");
+    click_button(&mut h, &off);
+    assert_eq!(pane(&h, id), before, "{id:?} opened where it was");
+    n += 1;
+  }
+  assert_eq!(n, 8, "guard: the readout, the dial, the boards, the drawer, the frames, the engines, under the cursor, the log");
+  // the console closed: the closed ones stand by themselves, and it among them, till it is back
+  click_button(&mut h, "Engines panel: on");
+  h.hover_at(pane(&h, PanelId::Console).center());
+  h.run_steps(3);
+  click_button(&mut h, "Close the panel (Overlays)");
+  assert!(alone(&h) && !has(&h, "Engines panel: off"));
+  click_button(&mut h, "Open the engines");
+  assert!(has_pane(&h, PanelId::Engines) && alone(&h));
+  click_button(&mut h, "Open the overlays");
+  assert!(has_pane(&h, PanelId::Console) && !alone(&h), "the console has them again");
 }
 
 /// spec: frame.panel-overlap
 #[test]
 fn panels_overlap_the_one_handled_last_in_front_or_by_the_setting_the_other_gives_way() {
   let (mut h, _rs) = harness(app());
-  click_button(&mut h, "Open the engines");
-  click_button(&mut h, "Open the under the cursor");
+  click_button(&mut h, "Engines panel: off");
+  click_button(&mut h, "Under the cursor panel: off");
   let (engines, probe) = (pane(&h, PanelId::Engines), pane(&h, PanelId::Probe));
   assert!(engines.max.y <= probe.min.y, "guard: apart, the engines above");
   // the lower one made taller, up over the other's lower half
@@ -420,13 +459,15 @@ fn panels_overlap_the_one_handled_last_in_front_or_by_the_setting_the_other_give
   assert!(both.area() > 1000.0, "guard: they overlap");
   let z = |h: &H, id: PanelId| h.state().app.layout.panel(id).unwrap().z;
   assert!(z(&h, PanelId::Probe) > z(&h, PanelId::Engines), "the one sized last is in front");
-  click_at(&mut h, both.center());
+  // (at its left: the buttons are at its right)
+  let there = pos2(both.min.x + 40.0, both.center().y);
+  click_at(&mut h, there);
   assert_eq!(h.state().app.focus, Focus::Panel(PanelId::Probe), "a click where both are goes to the one in front");
   // a click on the one behind brings it in front
   click_at(&mut h, pos2(engines.center().x, engines.min.y + 20.0));
   assert_eq!(h.state().app.focus, Focus::Panel(PanelId::Engines));
   assert!(z(&h, PanelId::Engines) > z(&h, PanelId::Probe), "clicked, it is in front");
-  click_at(&mut h, both.center());
+  click_at(&mut h, there);
   assert_eq!(h.state().app.focus, Focus::Panel(PanelId::Engines), "and takes the pointer where both are");
   // the setting: the one handled longer ago gives way, and comes back when nothing covers it
   h.state_mut().app.apply(Command::Setting(SettingCmd::Set(Section::Panels, 0, Value::Index(1))));
@@ -504,7 +545,7 @@ fn the_drawers_tab_puts_it_away_and_brings_it_back_as_its_key_and_its_menu_row_d
     assert!(!has_pane(&h, PanelId::Drawer), "{name} puts it away");
     assert_eq!(tab(&h), Some(away), "{name}: the tab stays");
     assert_eq!(pane(&h, PanelId::Vis(VisId::Tiles)), tiles, "{name}: Tiles stays where it is");
-    assert!(!has(&h, "Open the patterns"), "{name}: the tab is what opens it, and no lamp is another");
+    assert!(!has(&h, "Open the patterns"), "{name}: no lamp of its own beside the tab, but the console's");
     way(&mut h);
     h.run_steps(2);
     assert_eq!((pane(&h, PanelId::Drawer), tab(&h)), (d, Some(out)), "{name} brings it back where it was");

@@ -37,6 +37,7 @@ path = "tests/alone.rs"
 
 [dependencies]
 ghl = { path = "../ghl" }
+controls = { path = "controls" }
 egui = { version = "0.38", features = ["default_fonts"] }
 egui-wgpu = { version = "0.38", features = ["winit"] }
 egui-winit = "0.38"
@@ -48,9 +49,8 @@ serde_json = "1"
 flate2 = "1"
 # what is on screen saved as a PNG (own.shot)
 png = "0.18"
-resvg = { version = "0.45", default-features = false }
 rfd = { version = "0.17", default-features = false }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_Media"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_Media", "Win32_System_Console", "Win32_Storage_FileSystem", "Win32_Security"] }
 
 [dev-dependencies]
 # end-to-end tests of the chrome: controls found by their names in AccessKit's tree, clicked and

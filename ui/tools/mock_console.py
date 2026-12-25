@@ -2,8 +2,8 @@
 
     python ui/tools/mock_console.py      # rewrites the drawing between its markers in the section `s-overlay`
 
-The console is a panel with no plate: its head, and a lamp for every visual and every overlay, packed as the
-honeycomb of the main window's drawing (ui/tools/pictos.py). It has two sizes (ui/src/board.rs, `CONSOLE`), and is
+The console is a panel with no plate: its head, and a lamp for every visual, every overlay and every other panel, packed
+as the honeycomb of the main window's drawing (ui/tools/pictos.py). It has two sizes (ui/src/board.rs, `CONSOLE`), and is
 made no smaller than the first nor larger than the second; both are drawn side by side, one unit a device pixel:
 
   1. the least, the drawing's: the head and the honeycomb;
@@ -37,8 +37,8 @@ import pictos  # noqa: E402
 from kit import ic  # noqa: E402
 
 BEGIN, END = "<!-- mock_console: begin -->", "<!-- mock_console: end -->"
-FW, FH = 1070, 420              # the figure, one unit a device pixel
-LIT = set(mock_main.LIT) | {"overlay.changed"}
+FW, FH = 1070, 430              # the figure, one unit a device pixel
+LIT = set(mock_main.LIT) | {"overlay.changed"} | pictos.PANELS_OPEN
 OVS = ("overlay.bbox", "overlay.tiles", "overlay.events", "overlay.nodes", "overlay.gpu", "overlay.outcomes", "overlay.changed")
 VARIANT = {"overlay.bbox": "Bbox", "overlay.tiles": "Tiles", "overlay.events": "Events", "overlay.nodes": "Nodes", "overlay.gpu": "Gpu",
            "overlay.outcomes": "Outcomes", "overlay.changed": "Changed"}

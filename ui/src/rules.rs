@@ -254,7 +254,7 @@ pub fn written(text: &str, ext: &str) -> Written {
     if named && !opened && !t.starts_with('@') {
       let words = raw.trim().trim_start_matches('#').split_whitespace();
       let n = about.len();
-      about[n - 1].extend(words.clone());
+      about[n - 1].extend(words.clone().filter(|w| !address(w)));
       if words.count() == 0 && !about[n - 1].is_empty() {
         about.push(Vec::new());
       }
@@ -268,6 +268,12 @@ pub fn written(text: &str, ext: &str) -> Written {
     }
   }
   w
+}
+
+/// Whether a word is somebody's address, which is no word on what a rule is.
+fn address(word: &str) -> bool {
+  let ends = |c: char| "<>().,;:".contains(c);
+  matches!(word.trim_matches(ends).split_once('@'), Some((who, at)) if !who.is_empty() && at.split_once('.').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty()))
 }
 
 /// The words of `B3/S23`: born with 3 live neighbours, survives with 2 or 3.

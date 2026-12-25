@@ -667,7 +667,7 @@ impl App {
   /// The memo's visuals, and the overlay of the nodes, of the nodes of a level: said with their side.
   pub(super) fn level_to(&mut self, level: u32) {
     self.set_nodes_level(level);
-    self.message = Some(Message::Note(format!("The memo's visuals, and the overlay of the nodes: those of {} cells a side.", super::vis_memo::side_text(self.settings.overlays.nodes_level))));
+    self.message = Some(Message::Note(About::Overlays, format!("The memo's visuals, and the overlay of the nodes: those of {} cells a side.", super::vis_memo::side_text(self.settings.overlays.nodes_level))));
     self.chrome_dirty = true;
   }
 
@@ -708,7 +708,7 @@ impl App {
         })
       });
       self.probe.quadtree_cost = Some((ov, job));
-      self.message = Some(Message::Note(format!("Measuring what {} costs a frame while {} holds the state…", ov_name(self, ov), holder.name())));
+      self.message = Some(Message::Note(About::Measuring, format!("Measuring what {} costs a frame while {} holds the state…", ov_name(self, ov), holder.name())));
       return true;
     }
     self.overlay_on(ov);
@@ -784,7 +784,7 @@ impl App {
       });
       return;
     }
-    self.message = Some(Message::Note(format!(
+    self.message = Some(Message::Note(About::Overlays, format!(
       "{} costs {ms:.1} ms a frame while {} holds the state: the state is brought into the quadtree for every frame.",
       ov_name(self, ov),
       holder.name()
@@ -827,7 +827,7 @@ impl App {
     match sets[i].clone() {
       Some(set) => {
         self.overlays.list = set;
-        self.message = Some(Message::Note(format!("Overlay set {d}: {}.", overlay_words(self))));
+        self.message = Some(Message::Note(About::Overlays, format!("Overlay set {d}: {}.", overlay_words(self))));
         self.overlays_changed();
       }
       None if self.overlays.list.is_empty() => {
@@ -836,7 +836,7 @@ impl App {
       }
       None => {
         sets[i] = Some(self.overlays.list.clone());
-        self.message = Some(Message::Note(format!("Kept as overlay set {d}: {}. O {d} brings them back.", overlay_words(self))));
+        self.message = Some(Message::Note(About::Kept, format!("Kept as overlay set {d}: {}. O {d} brings them back.", overlay_words(self))));
         self.chrome_dirty = true;
       }
     }
@@ -868,26 +868,45 @@ impl App {
     v
   }
 
+  /// What each of an overlay's marks stands for, a part a mark.
+  pub fn marks_of(&self, ov: Ov) -> Vec<String> {
+    let of: &[&str] = match ov {
+      Ov::Bbox => &["a hairline round the live cells", "their width and height in cells"],
+      Ov::Tiles => &[
+        "tiles of 64 × 64 cells outlined, stronger where the last generation stepped them",
+        "each strip of four rows it stepped, filled",
+        "a bar at the left of a strip that came out changed",
+        "a dot on a tile the next generation steps",
+      ],
+      Ov::Events => &["a dot on each cell the next generation evaluates"],
+      Ov::Nodes => {
+        let side = super::vis_memo::side_text(self.settings.overlays.nodes_level);
+        return vec![
+          format!("nodes of {side} cells a side, a tint an ID that several share"),
+          "dark blue, an ID that is there once".into(),
+          "framed white, one whose ID changed".into(),
+          "outlined only, empty".into(),
+        ];
+      }
+      Ov::Gpu => &["the GPU's grid outlined", "the box of its live cells dashed", "the tiles of the last dispatch filled, brighter where they changed"],
+      Ov::Outcomes => &[
+        "warm, what a step of the recursion computed at the floor, each window's middle framed",
+        "blue, what it found in the memo, lighter the larger the window",
+        "nothing, empty",
+      ],
+      Ov::Changed => &["each cell whose state differs from the frame before"],
+      Ov::Epoch => &["tiles shaded by the dispatches that stepped them so far", "the dispatch's own framed, its rectangle dashed"],
+      Ov::Cone => &["the dispatch's rectangle in the warm colour, those before it faint", "the live box at the start dashed"],
+      Ov::Own(i) => return self.settings.overlays.own.get(i as usize).map(|o| format!("{} mapped {}", o.field.name(), o.ramp.name())).into_iter().collect(),
+      Ov::Built(i) => return self.overlays.built.get(i as usize).map(|b| format!("{}, from a build of one's own", b.name)).into_iter().collect(),
+    };
+    of.iter().map(|t| t.to_string()).collect()
+  }
+
   /// What an overlay's colours and marks stand for, in the engine's own words where the frame
   /// has its layer: a line of the key, then the engine's lines.
   pub fn legend(&self, ov: Ov, frame: &ghl::live::Frame) -> Vec<String> {
-    let key = match ov {
-      Ov::Bbox => "a hairline round the live cells, their width and height in cells".to_string(),
-      Ov::Tiles => "tiles of 64 × 64 cells outlined in the tiles' orange, faint where only held, stronger where the last generation stepped them; each strip of four rows it stepped filled faintly, and a bar at its left where it came out changed; a dot at its upper right, on the next generation's list".to_string(),
-      Ov::Events => "a dot on each cell the next generation evaluates".to_string(),
-      Ov::Nodes => format!(
-        "nodes of {} cells a side, a tint an ID that several share: equal content, equal tint; dark blue, an ID that is there once; framed white, one whose ID changed; outlined only, empty",
-        super::vis_memo::side_text(self.settings.overlays.nodes_level)
-      ),
-      Ov::Gpu => "the GPU's grid outlined in its vermilion; the box of its live cells dashed; the tiles of the last dispatch filled, a tile that changed brighter".to_string(),
-      Ov::Outcomes => "warm, what a step of the recursion computed at the floor, each window's middle framed; blue, what it found in the memo, lighter the larger the window; nothing, empty".to_string(),
-      Ov::Changed => "each cell whose state differs from the frame before, in the accent".to_string(),
-      Ov::Epoch => "tiles shaded by the dispatches that stepped them so far; the dispatch's own framed, its rectangle dashed".to_string(),
-      Ov::Cone => "the dispatch's rectangle in the warm colour, those before it faint; the live box at the start dashed".to_string(),
-      Ov::Own(i) => self.settings.overlays.own.get(i as usize).map_or(String::new(), |o| format!("{} mapped {}", o.field.name(), o.ramp.name())),
-      Ov::Built(i) => self.overlays.built.get(i as usize).map_or(String::new(), |b| format!("{}, from a build of one's own", b.name)),
-    };
-    let mut v = vec![key];
+    let mut v = vec![self.marks_of(ov).join("; ")];
     let name = ov.layer_name();
     if let Some(l) = frame.layers.iter().find(|l| l.name == name) {
       // an overlay that cannot answer says why: the engine it reads does not hold the state
@@ -911,13 +930,22 @@ impl App {
         }),
         _ => None,
       };
-      v.push(why.unwrap_or_else(|| l.text.join("; ")));
+      // (the engine's words have a letter for the sign: "191 x 197 cells")
+      v.push(why.unwrap_or_else(|| l.text.join("; ").replace(" x ", " × ")));
     } else if ov == Ov::Changed {
       v.push("compared on the GPU, from the two frames it has".to_string());
     } else if self.overlays.on(ov) {
       v.push("not in this frame yet".to_string());
     }
     v.iter().map(|t| super::values::one(t).into_owned()).collect()
+  }
+}
+
+impl App {
+  /// How many letters what the engine says of each overlay shown has, to the next two dozen, so that a figure that grows by a digit is no new length.
+  pub(super) fn legend_long(&self, frame: &ghl::live::Frame) -> Vec<usize> {
+    let long = |ov: Ov| self.legend(ov, frame).get(1).map_or(0, |t| t.chars().count().next_multiple_of(24));
+    self.overlays.list.iter().map(|o| long(o.ov)).collect()
   }
 }
 
@@ -953,47 +981,68 @@ const LEAST: std::ops::RangeInclusive<i32> = -6..=24;
 
 impl App {
   /// The overlays' section: the legend, the sets, one's own.
-  pub fn overlays_page(&self) -> Vec<pages::Setting> {
+  pub(super) fn overlays_page(&self, st: &crate::settings::Settings) -> Vec<pages::Setting> {
     use pages::{Field, Setting};
-    let os = &self.settings.overlays;
+    let os = &st.overlays;
     let mut v = vec![Setting::new(
       "The legend beside the lamps",
       "Under the console's lamps, a line for each overlay shown saying what its colours and marks stand for (O L)",
       Field::Switch(os.legend),
-    )];
+    )
+    .in_group("The legend")];
     for d in 1..=SETS {
       let kept = os.sets.get(d - 1).cloned().flatten();
       let about = match &kept {
         Some(set) => format!("Holds {}. O {d} brings it back; pressed, it holds the overlays shown now", set.iter().map(|o| ov_name(self, o.ov)).collect::<Vec<_>>().join(", ")),
         None => format!("Nothing yet. Pressed, it holds the overlays shown now; O {d} brings them back"),
       };
-      v.push(Setting::new(format!("Set {d}"), about, Field::Button).unless(self.overlays.list.is_empty().then_some("no overlay is shown to keep")));
+      v.push(
+        Setting::new(format!("Set {d}"), about, Field::Button)
+          .press("Keep those shown")
+          .in_group("Sets under the digits")
+          .unless(self.overlays.list.is_empty().then_some("no overlay is shown to keep")),
+      );
     }
     let fields: Vec<String> = OwnField::ALL.iter().map(|f| f.name().to_string()).collect();
     let ramps: Vec<String> = Ramp::ALL.iter().map(|r| r.name().to_string()).collect();
     for (i, own) in os.own.iter().enumerate() {
       let n = i + 1;
-      v.push(Setting::new(format!("Own {n}: name"), "What its lamp and its legend call it", Field::Text(own.name.clone())));
-      v.push(Setting::new(
-        format!("Own {n}: field"),
-        "The number it reads, of a tile of plain cells, a node of the recursion or a cell",
-        Field::Choice { index: OwnField::ALL.iter().position(|f| *f == own.field).unwrap_or(0), options: fields.clone() },
-      ));
-      v.push(Setting::new(
-        format!("Own {n}: colours"),
-        "The ramp its number is drawn in, from the least in view to the most (an ID by its hash)",
-        Field::Choice { index: Ramp::ALL.iter().position(|r| *r == own.ramp).unwrap_or(0), options: ramps.clone() },
-      ));
-      v.push(Setting::new(
-        format!("Own {n}: level"),
-        "For a node's field: the nodes' side, as a power of two of cells",
-        Field::Number { value: own.level as f32, min: 4.0, max: 30.0, step: 1.0, unit: "" },
-      ));
-      v.push(Setting::new(format!("Own {n}: remove"), "Take it off the list, and its lamp with it", Field::Button));
+      let group = pages::numbered("One's own", n);
+      let mut put = |s: Setting, short: &'static str| v.push(s.short(short).in_group(group));
+      put(Setting::new(format!("Own {n}: name"), "What its lamp and its legend call it", Field::Text(own.name.clone())), "Name");
+      put(
+        Setting::new(
+          format!("Own {n}: field"),
+          "The number it reads, of a tile of plain cells, a node of the recursion or a cell",
+          Field::Choice { index: OwnField::ALL.iter().position(|f| *f == own.field).unwrap_or(0), options: fields.clone() },
+        ),
+        "Field",
+      );
+      put(
+        Setting::new(
+          format!("Own {n}: colours"),
+          "The ramp its number is drawn in, from the least in view to the most (an ID by its hash)",
+          Field::Choice { index: Ramp::ALL.iter().position(|r| *r == own.ramp).unwrap_or(0), options: ramps.clone() },
+        ),
+        "Colours",
+      );
+      put(
+        Setting::new(
+          format!("Own {n}: level"),
+          "For a node's field: the nodes' side, as a power of two of cells",
+          Field::Number { value: own.level as f32, min: 4.0, max: 30.0, step: 1.0, unit: "" },
+        ),
+        "Level",
+      );
+      put(Setting::new(format!("Own {n}: remove"), "Take it off the list, and its lamp with it", Field::Button).press("Remove"), "The overlay");
     }
-    v.push(Setting::new("Make an overlay of one's own", "A field of a tile, a node or a cell mapped onto a ramp of colours, drawn and costed like the others", Field::Button));
+    v.push(
+      Setting::new("Make an overlay of one's own", "A field of a tile, a node or a cell mapped onto a ramp of colours, drawn and costed like the others", Field::Button)
+        .press("Make one")
+        .in_group("One's own"),
+    );
     for (i, b) in self.overlays.built.iter().enumerate() {
-      v.push(Setting::new(format!("Built {}: {}", i + 1, b.name), "From a build of one's own (Overlay::Custom); its lamp turns it on", Field::Note));
+      v.push(Setting::new(format!("Built {}: {}", i + 1, b.name), "From a build of one's own (Overlay::Custom); its lamp turns it on", Field::Note).in_group("One's own"));
     }
     v
   }
@@ -1051,9 +1100,9 @@ impl App {
 
   /// An overlay's own section: what it marks and what it cost, the strength of its fills, the
   /// width of its lines, the scales it is drawn at.
-  pub fn overlay_page(&self, ov: Ov) -> Vec<pages::Setting> {
+  pub(super) fn overlay_page(&self, ov: Ov, settings: &crate::settings::Settings) -> Vec<pages::Setting> {
     use pages::{Field, Setting};
-    let st = self.settings.overlays.style(ov);
+    let st = settings.overlays.style(ov);
     let cost = match self.overlays.cost(ov) {
       Some(c) if c.n > 0 => format!("It costs {:.2} ms a frame: {:.2} on the session's thread, {:.2} to draw.", c.total(), c.session, c.frames),
       _ => "Its cost is measured while it is shown.".into(),
@@ -1061,7 +1110,7 @@ impl App {
     let what = self.legend(ov, &self.session.frame()).into_iter().next().unwrap_or_default();
     let scales: Vec<String> = LEAST.map(scale_words).collect();
     let mut v = vec![
-      Setting::new(format!("{}: {what}", ov.builtin_name()), cost, Field::Note),
+      Setting::new("What it marks", format!("{what}. {cost}"), Field::Note).icon("layers"),
       Setting::new(
         "Strength of its fills",
         "Over the cells, never instead of them: the fills of every overlay together keep half of a cell's light",
@@ -1079,18 +1128,20 @@ impl App {
       v.push(Setting::new(
         "Level of the nodes",
         "Their side, as a power of two of cells: the memo's visuals look at the same (F = and F -)",
-        Field::Number { value: self.settings.overlays.nodes_level as f32, min: *LEVELS.start() as f32, max: *LEVELS.end() as f32, step: 1.0, unit: "" },
+        Field::Number { value: settings.overlays.nodes_level as f32, min: *LEVELS.start() as f32, max: *LEVELS.end() as f32, step: 1.0, unit: "" },
       ));
     }
     v.push(
-      Setting::new("Draw it above the others", "Last in the list, so drawn over every other overlay", Field::Button).unless((!self.overlays.on(ov)).then_some("it is not shown")),
+      Setting::new("Draw it above the others", "Last in the list, so drawn over every other overlay", Field::Button)
+        .press("Raise it")
+        .unless((!self.overlays.on(ov)).then_some("it is not shown")),
     );
     // the terms of its legend, defined: where the keys reach them (`vis.terms`)
     let mut seen: Vec<&str> = Vec::new();
     for (_, t) in crate::terms::find(&what, ov.among()) {
       if !seen.contains(&t.name) {
         seen.push(t.name);
-        v.push(Setting::new(t.name, t.means, Field::Note).in_group("Its terms"));
+        v.push(Setting::new(t.name, t.means, Field::Note).icon("library").in_group("Its terms"));
       }
     }
     v
