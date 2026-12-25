@@ -7,26 +7,38 @@
 //! paint callback in egui's order, which the renderer writes at every frame
 //! ([`super::gpu`]).
 
-use egui::{pos2, vec2, Align, Align2, Color32, Id, Layout as ELayout, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use controls::{Ctl, Instrument, Pen, Seen, Stand, Tip};
+use egui::{pos2, vec2, Align, Color32, Id, Layout as ELayout, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use super::{
   gpu::{CellsCallback, CornerCallback, SlotCallback},
-  icons::{Icon, Icons, SIDE},
+  icons::{Icon, Icons},
   kit::Bar,
   line::{self, Metrics},
   theme::{self, Ink},
 };
 use crate::{
   app::{
+    awaits::Await,
     hint_labels,
     scene::{DrawerLine, Scene, Slot},
-    Command, Control, DrawerCmd, Focus, PanelCmd, PointerCmd, Request, SettingCmd, Snapping,
+    Command, Control, DrawerCmd, Focus, OwnWindow, PanelCmd, PointerCmd, Request, Snapping,
   },
-  layout::{Edges, PanelBox, PanelId, Shown, HEAD, RIGHT_W, SEP_W, STRIP, TOOL_GAP, TOOL_W, WINDOW_BUTTONS_W},
+  layout::{Edges, PanelBox, PanelId, Shown, HEAD, RIGHT_W, SEP_W, STRIP, TOOL_GAP, TOOL_W},
 };
 
+mod boards;
+mod drawer;
+mod instruments;
+mod keys;
 mod nodata;
+mod over;
 mod rules;
+mod settings;
+mod strip;
+
+use over::plate_under;
+pub use settings::control_of;
 
 /// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
 /// draws one that is not here as `?` (∞, the generation at the end of the count, was).
@@ -71,6 +83,13 @@ pub struct Glyph {
   pub advance: f32,
 }
 
+impl Glyph {
+  /// A letter as egui laid it out.
+  fn of(g: &egui::epaint::text::Glyph) -> Glyph {
+    Glyph { chr: g.chr, uv_min: g.uv_rect.min, uv_max: g.uv_rect.max, offset: g.uv_rect.offset, advance: g.advance_width }
+  }
+}
+
 impl Face {
   pub fn glyph(&self, c: char) -> Option<&Glyph> {
     self.slot(c).map(|k| &self.glyphs[k])
@@ -106,8 +125,9 @@ impl Face {
 pub enum FaceId {
   /// the generation, the largest thing on screen
   Big = 0,
-  /// the numbers of the state line and the pattern's line
-  Num = 1,
+  /// the raised digits of the words a slot is written in, but a caption's ([`FaceId::CapUp`]): 64 % of the body's 12, a number's
+  /// face at 0.92 of that
+  BodyUp = 1,
   /// a readout's number (`.k-readout.k-small>b`: 24 pixels)
   Read = 2,
   /// a number among a caption's words (`.k-cap .k-n`)
@@ -164,7 +184,7 @@ pub enum FaceId {
 /// Every face, in the order of [`FaceId`].
 const FACES: [FaceId; 25] = [
   FaceId::Big,
-  FaceId::Num,
+  FaceId::BodyUp,
   FaceId::Read,
   FaceId::Cap,
   FaceId::VisCap,
@@ -190,8 +210,9 @@ const FACES: [FaceId; 25] = [
   FaceId::RulerWords,
 ];
 
-fn faces(ui: &Ui) -> Vec<Face> {
-  FACES.iter().map(|&f| face(ui, font_of(f))).collect()
+/// Every face, `letters` in the one names are written in besides its own.
+fn faces(ui: &Ui, letters: &str) -> Vec<Face> {
+  FACES.iter().map(|&f| face(ui, font_of(f), if f == FaceId::VisBody { letters } else { "" })).collect()
 }
 
 /// The font of the face at place `i` of a build's faces ([`Out::faces`]).
@@ -211,6 +232,43 @@ pub struct SlotPlace {
   pub align: Align,
   /// the face of the numbers among its words, where they have their own (`.k-cap .k-n`)
   pub nums: Option<FaceId>,
+  /// the colour of what it lies on: a mark at a strength is mixed with it once
+  pub on: Color32,
+  /// the row of points that leads up to its words, for the part of it that depends on them
+  pub lead: Option<controls::Lead>,
+  /// what stands after its number
+  pub unit: Option<Unit>,
+}
+
+/// The unit after a slot's number (`FPS`). The renderer places the two as one, so the chrome need not know how many digits the number has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Unit {
+  /// its letters, each with where it stands after a whole pixel, for the word to begin on it, and a quarter, a half and three quarters of one past
+  /// it: a letter's image is the one for the fraction of a pixel its place has ([`line::laid`])
+  glyphs: [Vec<(f32, Glyph)>; 4],
+  pub width: f32,
+  pub color: Color32,
+  /// from the number's end to the word's beginning, in points
+  pub gap: f32,
+}
+
+impl Unit {
+  fn set(p: &egui::Painter, word: &str, font: egui::FontId, color: Color32, gap: f32) -> Unit {
+    let job = egui::text::LayoutJob::simple_singleline(word.into(), font, Color32::WHITE);
+    let ppp = p.ctx().pixels_per_point();
+    let glyphs = std::array::from_fn(|k| {
+      let g = line::laid(p, k as f32 / 4.0 / ppp, 0.0, job.clone()).1;
+      g.rows.iter().flat_map(|r| r.row.glyphs.iter().map(|gl| (r.pos.x + gl.pos.x, Glyph::of(gl)))).collect()
+    });
+    Unit { glyphs, width: line::width(p, &job), color, gap }
+  }
+
+  /// Its letters for the word to begin at `x`, each with where it stands (points).
+  pub fn from(&self, x: f32, ppp: f32) -> impl Iterator<Item = (f32, &Glyph)> {
+    let quarters = (x * ppp * 4.0).round() as i64;
+    let whole = quarters.div_euclid(4) as f32 / ppp;
+    self.glyphs[quarters.rem_euclid(4) as usize].iter().map(move |(dx, g)| (whole + dx, g))
+  }
 }
 
 /// What a build hands back.
@@ -230,6 +288,8 @@ pub struct Out {
   pub gaps: Vec<(crate::vis::VisId, crate::compose::vis::empty::Gap)>,
   /// the term whose definition is in a tip, and where the tip is (`vis.terms`)
   pub term: Option<(&'static str, Rect)>,
+  /// the wires under a page of settings that carry, for the renderer to have light run along ([`Slot::Wires`])
+  pub wires: controls::wire::Feed,
 }
 
 /// The chrome's own state between builds.
@@ -259,7 +319,7 @@ const DIAL_CHARSET: &str = " .,-0123456789";
 /// And what it has beside them.
 const DIAL_WORDS_CHARSET: &str = " ×?";
 
-fn face(ui: &Ui, font: egui::FontId) -> Face {
+fn face(ui: &Ui, font: egui::FontId, letters: &str) -> Face {
   // (the rulers' words are the visuals' letters, set without kerning)
   let ruler = font == font_of(FaceId::RulerWords);
   let vis = !ruler && (matches!(&font.family, egui::FontFamily::Name(n) if &**n == "semibold") || font.size == 34.0 || is_vis_font(&font));
@@ -281,7 +341,8 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
   // line, each letter's image was the one for the fraction its place in that line had, and the
   // renderer, which sets glyphs on whole pixels, drew it moved by as much, up to three quarters
   // of a pixel: "visu al", "b and".) A letter alone has its own advance, no neighbour's kerning
-  let rows = charset.chars().map(String::from).collect::<Vec<_>>().join("\n");
+  let more = letters.chars().filter(|c| !charset.contains(*c));
+  let rows = charset.chars().chain(more).map(String::from).collect::<Vec<_>>().join("\n");
   let g = ui.painter().layout_no_wrap(rows, font.clone(), Color32::WHITE);
   let mut f = Face { height: g.rows.first().map_or(0.0, |r| r.row.size.y), size: font.size, ..Default::default() };
   for (k, row) in g.rows.iter().enumerate() {
@@ -292,7 +353,7 @@ fn face(ui: &Ui, font: egui::FontId) -> Face {
         f.ascent = gl.font_ascent;
         f.font_height = gl.font_height;
       }
-      f.glyphs.push(Glyph { chr: gl.chr, uv_min: gl.uv_rect.min, uv_max: gl.uv_rect.max, offset: gl.uv_rect.offset, advance: gl.advance_width });
+      f.glyphs.push(Glyph::of(gl));
     }
   }
   let mut f = f.indexed();
@@ -342,9 +403,8 @@ fn is_vis_font(font: &egui::FontId) -> bool {
 
 fn font_of(f: FaceId) -> egui::FontId {
   match f {
-    FaceId::Big => theme::num_of(&theme::big()),
-    // as the numbers among words are set (theme::job): a tenth under the words' size
-    FaceId::Num => egui::FontId::new(theme::body().size * theme::NUM_SCALE, theme::numbers()),
+    FaceId::Big => egui::FontId::new(theme::size("--k-t-big"), theme::numbers()),
+    FaceId::BodyUp => egui::FontId::new(theme::size("--k-t-body") * 0.64 * theme::NUM_SCALE, theme::numbers()),
     FaceId::Read => egui::FontId::new(24.0, theme::numbers()),
     FaceId::Cap => egui::FontId::new(theme::size("--k-t-cap") * theme::NUM_SCALE, theme::numbers()),
     FaceId::VisCap => egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()),
@@ -392,14 +452,16 @@ impl Chrome {
   pub fn panel_window(&mut self, ui: &mut Ui, scene: &Scene, id: PanelId) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false };
-    b.out.faces = faces(ui);
-    let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, 0.0, Ink::plate());
+    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false, halo: false, own: true };
+    b.out.faces = faces(ui, &scene.letters);
+    // (its window's own head, then the panel as the board has it, on the ground's colour)
+    ui.painter().rect_filled(ui.max_rect(), 0.0, Ink::bg());
+    let rect = crate::layout::in_own_window(ui.max_rect().size());
+    b.title_bar(ui, Rect::from_min_max(ui.max_rect().min, pos2(rect.max.x, rect.min.y)), id);
     let p = PanelBox { id, rect, shown: Shown::Undocked, step: crate::layout::step_for(id, rect.size()), z: 0, middle: false };
     if let PanelId::Vis(_) = id {
       // (its marks read and picked as in the main window)
-      let r = ui.interact(rect, Id::unique("marks"), Sense::click());
+      let r = Instrument::Marks.at(ui, rect, Id::unique("marks"), "");
       if let Some(at) = r.interact_pointer_pos().filter(|_| r.clicked()) {
         b.out.intents.push(Command::Panel(PanelCmd::Pick(id, at)));
       }
@@ -416,6 +478,11 @@ impl Chrome {
       b.read_node(ui, &p);
     }
     b.content(ui, &p);
+    // (its window has the keyboard: a panel on no plate says so as it does on the board)
+    if b.has_focus(id) && !b.plated {
+      b.bar_beside(ui, rect);
+    }
+    controls::draw::stand_on(ui, b.ground(id));
     b.still(ui, &p);
     b.padlock(ui, &p);
     b.printed(ui, &p);
@@ -430,8 +497,8 @@ impl Chrome {
   pub fn ui(&mut self, ui: &mut Ui, scene: &Scene) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false };
-    b.out.faces = faces(ui);
+    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false, halo: scene.halo, own: false };
+    b.out.faces = faces(ui, &scene.letters);
     b.universe(ui);
     b.card();
     if scene.clean {
@@ -440,7 +507,6 @@ impl Chrome {
       b.show();
       b.over_clean();
       b.palette();
-      b.settings();
       return b.out;
     }
     // a visual maximized, or in the middle, covers the board: the panels under it are not drawn
@@ -494,7 +560,6 @@ impl Chrome {
     b.message();
     b.palette();
     b.keys_panel();
-    b.settings();
     b.tip_of_mark(Rect::from_min_size(Pos2::ZERO, scene.size));
     b.hints();
     if let Some(t) = &scene.copy {
@@ -515,6 +580,36 @@ impl Chrome {
       b.out.intents.push(Command::Panel(PanelCmd::Read(on)));
     }
     b.out
+  }
+}
+
+impl Build<'_> {
+  /// The head of the window of its own a panel has (`.k-titlebar`): dragged, it moves the window; pressed twice, the window is as large as its
+  /// display, or as it was; the way back onto the board, which closing the window is too (`frame.panel-undock`).
+  fn title_bar(&mut self, ui: &mut Ui, r: Rect, id: PanelId) {
+    let back = format!("Put the {} back onto the board", id.name().to_lowercase());
+    let maximized = self.scene.windows_max.contains(&id);
+    // (a visual's by its lamp's pictogram, as its head has it)
+    let lamp = crate::compose::kit::hive().lamps.iter().find(|l| crate::vis::VisId::of_item(&l.key).is_some_and(|v| id == PanelId::Vis(v)));
+    let pic = lamp.map_or(controls::Pic::Icon(id.icon()), |l| controls::Pic::Svg(&l.key, &l.svg));
+    let t = controls::TitleBar { pic, title: id.name(), back: &back, maximized, stand: Stand::default() }.show(ui, self.icons, r);
+    let of = |w: OwnWindow| Command::Window(Request::Of(id, w));
+    if t.bar.drag_started() {
+      self.out.intents.push(of(OwnWindow::Drag));
+    } else if t.bar.double_clicked() {
+      self.out.intents.push(of(OwnWindow::MaximizeToggle));
+    }
+    let dock = Command::Panel(PanelCmd::Button(id, "undock"));
+    let size = if maximized { "Restore the window" } else { "Maximize the window" };
+    for (b, label, key, command) in [
+      (&t.back, back.as_str(), Some("P U"), dock.clone()),
+      (&t.minimize, "Minimize the window", None, of(OwnWindow::Minimize)),
+      (&t.maximize, size, None, of(OwnWindow::MaximizeToggle)),
+      (&t.close, "Close the window: its panel goes back onto the board", None, dock),
+    ] {
+      self.given(b, label, command);
+      self.tells(b, &Tip::new(label).key(key), None);
+    }
   }
 }
 
@@ -578,17 +673,6 @@ fn set_line(p: &egui::Painter, x: f32, align: Align, (mid, line): (f32, f32), jo
   let base = line::on_pixel(mid - line / 2.0 + line::of(&job).baseline(line, ppp), ppp);
   let r = line::put(p, x, align, base, job);
   Rect::from_min_max(pos2(r.min.x, mid - line / 2.0), pos2(r.max.x, mid + line / 2.0))
-}
-
-/// A key in its brackets, as the kit's `.k-key` sets it: 600 at `size`, the brackets and their
-/// spaces in the chrome, the key in the glow.
-fn key_job(key: &str, size: f32) -> egui::text::LayoutJob {
-  let f = egui::FontId::new(size, theme::semibold());
-  let mut job = egui::text::LayoutJob::default();
-  job.append("[ ", 0.0, egui::TextFormat { font_id: f.clone(), color: Ink::chrome(), ..Default::default() });
-  job.append(key, 0.0, egui::TextFormat { font_id: f.clone(), color: Ink::glow(), ..Default::default() });
-  job.append(" ]", 0.0, egui::TextFormat { font_id: f, color: Ink::chrome(), ..Default::default() });
-  job
 }
 
 /// Words as a drawing's `<text>` sets them: their baseline at `y` on a whole pixel, from `x`,
@@ -662,19 +746,14 @@ fn svg_text(p: &egui::Painter, x: f32, y: f32, text: &str, font: egui::FontId, c
   bounds
 }
 
-/// A lamp's light as the kit draws it lit (`.k-lamp.is-on`: its family's light picture): its
-/// colour two fifths of the way to white.
-fn lit(c: Color32) -> Color32 {
-  crate::compose::kit::lamp_sdr(c)
-}
-
 /// A readout's parts: its number's slot, whether a state's swatch goes before it, its name, and
 /// its small line.
 struct Readout<'a> {
   value: Slot,
   swatch: bool,
   name: &'a str,
-  small: &'a [ReadoutBit],
+  /// what else, in a line under it
+  small: Option<Slot>,
 }
 
 /// A part of a readout's small line: words of the chrome's, or a number of the renderer's.
@@ -683,15 +762,20 @@ enum ReadoutBit {
   Num(Slot, usize),
 }
 
-/// What an icon button is: its icon, its action's label and key, whether it is a switch that is on,
-/// whether it can run now (and why not), and what a click does.
-struct Btn<'a> {
-  icon: &'a str,
-  label: &'a str,
-  key: Option<&'a str>,
-  on: bool,
-  enabled: Result<(), String>,
-  command: Command,
+/// The picture of a lamp: an icon of the set by its name, or a pictogram of the honeycomb's own by its key.
+#[derive(Clone, Copy)]
+enum LampPic<'a> {
+  Icon(&'a str),
+  Svg(&'a str, &'a str),
+}
+
+/// How a lamp is drawn: its pictogram in its colour, `k` times the drawing's size; and the middle of its cell in the honeycomb, with how many times the
+/// drawing's that is.
+struct LampLook<'a> {
+  colour: Color32,
+  pic: LampPic<'a>,
+  k: f32,
+  cell: (Pos2, f32),
 }
 
 /// One build.
@@ -704,13 +788,21 @@ struct Build<'a> {
   field: Option<Rect>,
   /// the panel being drawn has a plate, and its bar is on it ([`Build::plate`])
   plated: bool,
+  /// the chrome's halo is made in this window, and shows through its plates
+  halo: bool,
+  /// a panel's own window, not the main one
+  own: bool,
 }
 
 /// Under the cursor as the main window's drawing has it: the panel's width, and in it the state's box's; and the least
 /// that box needs, 14 before its swatch of 13, 7 between, two digits of 24 and as much after them as to clear the edge.
+/// The most digits there is room for of the frames a second under the dial's figure.
+const FPS_DIGITS: usize = 6;
 const PROBE_W: f32 = 219.0;
 const STATE_W: f32 = 77.0;
 const STATE_LEAST: f32 = 64.0;
+/// How high a readout with a line under it is.
+const TILE_HIGH: f32 = 78.0;
 
 impl Build<'_> {
   fn area(&self, id: impl std::hash::Hash + std::fmt::Debug, at: Pos2, order: Order) -> egui::Area {
@@ -720,10 +812,7 @@ impl Build<'_> {
   fn control(&mut self, r: &egui::Response, label: &str, command: Command) {
     let enabled = r.enabled();
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    self.out.controls.push(Control { label: label.to_string(), rect: r.rect, command: command.clone() });
-    if r.clicked() {
-      self.out.intents.push(command);
-    }
+    self.given(r, label, command);
   }
 
   fn icon(&mut self, name: &str) -> Option<Icon> {
@@ -735,53 +824,19 @@ impl Build<'_> {
     self.icons.get_at(&self.ctx, name, side)
   }
 
-  /// An icon button: its action's label for its name, its key in its tip.
-  fn icon_button(&mut self, ui: &mut Ui, b: Btn<'_>) -> egui::Response {
-    let Btn { icon, label, key, on, enabled, command } = b;
-    let tint = if on { Ink::accent() } else { Ink::ink() };
-    let img = self.icon(icon).map(|t| t.image(SIDE).tint(tint));
-    let btn = match img {
-      Some(i) => egui::Button::image(i),
-      None => egui::Button::new(label.chars().next().map(String::from).unwrap_or_default()),
-    }
-    .selected(on)
-    .min_size(vec2(26.0, 26.0));
-    let ok = enabled.is_ok();
-    let mut r = ui.add_enabled(ok, btn);
-    let tip = match (&enabled, key) {
-      (Err(why), _) => format!("{label}: {why}"),
-      (Ok(()), Some(k)) => format!("{label}  {k}"),
-      (Ok(()), None) => label.to_string(),
-    };
-    r = if ok { r.on_hover_text(tip) } else { r.on_disabled_hover_text(tip) };
-    self.control(&r, label, command);
-    r
-  }
-
-  /// A slot for a number the renderer writes, `chars` digits wide.
-  fn slot(&mut self, ui: &mut Ui, slot: Slot, face: FaceId, chars: usize, color: Color32) -> Rect {
-    let f = &self.out.faces[face as usize];
-    let size = vec2(f.digits(chars), f.height);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    let align = if matches!(slot, Slot::Generation) { Align::Min } else { Align::Max };
-    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums: None });
-    rect
-  }
-
   // ---- the universe ---------------------------------------------------------------------
 
   fn universe(&mut self, _ui: &mut Ui) {
     let size = self.scene.size;
     let scene = self.scene;
     let inner = self.area("universe", Pos2::ZERO, Order::Background).show(&self.ctx.clone(), |ui| {
-      let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+      let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
       ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, CellsCallback));
       // (in a visual's corner it is not the window's: `Build::corner`)
       if scene.layout.corner.is_some() {
-        return resp;
+        return ui.interact(rect, Id::unique("universe, behind"), Sense::hover());
       }
-      resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
+      let resp = Instrument::Cells.at(ui, rect, Id::unique("universe, its cells"), "The universe");
       self.nothing(ui);
       resp
     });
@@ -796,19 +851,14 @@ impl Build<'_> {
   fn corner(&mut self, ui: &mut Ui, p: &PanelBox) {
     let s = self.scene;
     let Some(c) = s.layout.corner.filter(|c| c.id == p.id) else { return };
-    let r = ui.interact(c.cells, Id::unique("corner"), Sense::click_and_drag());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, "The universe"));
+    let r = Instrument::Cells.at(ui, c.cells, Id::unique("corner"), "The universe");
     ui.painter().with_clip_rect(c.cells).add(egui_wgpu::Callback::new_paint_callback(c.cells, CornerCallback));
     self.universe_input(&r);
     let b = crate::compose::vis::corner_button(c.head);
     let label = format!("Put {} and the universe back", p.id.name());
-    let resp = ui.interact(b, Id::unique("corner back"), Sense::click()).on_hover_text(format!("{label}  F M"));
-    let over = resp.hovered();
-    ui.painter().rect_filled(b, 0.0, Ink::chrome().gamma_multiply(theme::strength(if over { "--k-s4" } else { "--k-s2" })));
-    if let Some(t) = self.icon_at("focus", 12.0) {
-      t.image(12.0).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
-    }
-    self.control(&resp, &label, Command::Panel(PanelCmd::Back(p.id)));
+    let resp = Ctl::new(&label, "focus").at(ui, self.icons, b.min);
+    self.tells(&resp, &Tip::new(&label).key(Some("F M")), None);
+    self.given(&resp, &label, Command::Panel(PanelCmd::Back(p.id)));
   }
 
   /// The visual whose panel is what is under a point: no other panel, no menu, nothing else of the
@@ -894,421 +944,6 @@ impl Build<'_> {
     }
   }
 
-  // ---- the top strip ----------------------------------------------------------------------
-
-  /// The top strip as the main window's drawing has it (`.win .top`): on a float plate as wide as
-  /// the window, the universe blurred under it as under every panel, the rulers' line its lower
-  /// edge; the program's name and the menus at its left, the
-  /// tools in its middle, the palette's field and the file's name at its right, Windows' three
-  /// buttons at its right end. Dragging it where nothing else is moves the window.
-  fn strip(&mut self) {
-    let s = self.scene;
-    let rect = s.layout.strip_rect;
-    let ctx = self.ctx.clone();
-    self.area("strip", Pos2::ZERO, Order::Middle).show(&ctx, |ui| {
-      ui.set_min_size(rect.size());
-      crate::compose::kit::float_plate(ui.painter(), rect, false, false, false);
-      // dragging the strip moves the window, as Windows' title bar does
-      let drag = ui.interact(rect, Id::unique("strip drag"), Sense::click_and_drag());
-      if drag.drag_started() {
-        self.out.intents.push(Command::Window(Request::DragWindow));
-      }
-      if drag.double_clicked() {
-        self.out.intents.push(Command::Window(Request::MaximizeToggle));
-      }
-      let mid = rect.center().y;
-      // the program's name, 24 in; 14 after it the menus (`.win .top`: padding 24, gap 14)
-      let mut x = 24.0 + self.brand(ui, pos2(24.0, mid)) + 14.0;
-      let menus = s.menus.clone();
-      if s.layout.strip.menu_button {
-        self.menu_title(ui, x, "Menus", |b, ui| {
-          for (name, rows) in &menus {
-            ui.menu_button(name, |ui| b.menu_rows(ui, rows));
-          }
-        });
-      } else {
-        for (name, rows) in &menus {
-          x = self.menu_title(ui, x, name, |b, ui| b.menu_rows(ui, rows));
-        }
-      }
-      self.tools(ui);
-      // the right end, from the right: Windows' buttons, the file's name, the palette's field, and
-      // before it the line of what runs in the background
-      self.window_buttons(ui, rect);
-      let mut right = rect.max.x - RIGHT_W;
-      if s.layout.strip.file_name {
-        // (as much of it as leaves the field, and the line before it, clear of the tools)
-        use crate::layout::{tools_width, BACKGROUND_W, FIELD_W, STRIP_GAP};
-        let strip = &s.layout.strip;
-        let end = if strip.tool_kinds > 0 { strip.tools_x + tools_width(strip.tool_kinds) } else { x };
-        let line = if strip.background { 20.0 + BACKGROUND_W } else { 0.0 };
-        right = self.file_name(ui, right, mid, right - 20.0 - FIELD_W - line - STRIP_GAP - end) - 20.0;
-      }
-      let field = self.palette_field(ui, right, mid);
-      self.field = Some(field);
-      if s.layout.strip.background {
-        self.background_line(ui, field.min.x - 20.0, mid);
-      }
-      self.corners(ui);
-    });
-  }
-
-  /// The program's name with its left at `at.x`, on the strip's middle: Rajdhani Bold at the
-  /// label's size in the ink, letter-spaced .16 em, on a line of 1.2 (`.win .top .brand`). Its
-  /// width as CSS counts it, the spacing after its last letter in it.
-  fn brand(&mut self, ui: &Ui, at: Pos2) -> f32 {
-    let size = theme::size("--k-t-label");
-    let font = egui::FontId::new(size, theme::bold());
-    let spacing = 0.16 * size;
-    let plain = ui.painter().layout_no_wrap("GHL".to_string(), font.clone(), Ink::ink()).size().x;
-    let mut job = egui::text::LayoutJob::default();
-    for ch in "GHL".chars() {
-      job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: font.clone(), color: Ink::ink(), extra_letter_spacing: spacing, ..Default::default() });
-    }
-    set_line(ui.painter(), at.x, Align::Min, (at.y, size * 1.2), job);
-    plain + 3.0 * spacing
-  }
-
-  /// A menu's title (`.k-menu > span`): 28 high on the strip's middle, 10 either side of its name
-  /// (Rajdhani Medium at the label's size in the ink, on a line of 1); while its menu is open the
-  /// chrome at 30 % under it and its name in the glow (`.is-on`). A click opens its menu under it,
-  /// with `rows` in it. Where it ends.
-  fn menu_title(&mut self, ui: &mut Ui, x: f32, name: &str, rows: impl FnOnce(&mut Self, &mut Ui)) -> f32 {
-    let font = theme::kit_font("--k-t-label");
-    let job = |c: Color32| egui::text::LayoutJob::simple_singleline(name.to_string(), font.clone(), c);
-    let mid = STRIP / 2.0;
-    let r = Rect::from_min_size(pos2(x, mid - 14.0), vec2(line::width(ui.painter(), &job(Ink::ink())) + 20.0, 28.0));
-    let resp = ui.interact(r, Id::unique(("menu", name)), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    let menu = egui::Popup::menu(&resp);
-    let open = menu.is_open();
-    if open {
-      ui.painter().rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
-    }
-    set_line(ui.painter(), r.min.x + 10.0, Align::Min, (mid, font.size), job(if open { Ink::glow() } else { Ink::ink() }));
-    menu.show(|ui| rows(self, ui));
-    // a menu's title is a control: its hint letters show its rows in the palette
-    self.out.controls.push(Control { label: name.to_string(), rect: r, command: Command::Menu(name.to_string()) });
-    r.max.x
-  }
-
-  /// The tools (`.k-tools`), from the layout's place: each a square of 32 six under the strip's
-  /// top, its upper right corner cut by 8, its icon of 24 in its middle (`.k-tool`); the chrome at
-  /// 15 % under the glow, a switch that is on the hot colour under the ground's, one that cannot
-  /// run now the chrome at 5 % under the third ink. Between two kinds a hairline of the second
-  /// chrome at 70 %, 20 high (`.k-sep`). Resting on one shows its tip under the strip.
-  fn tools(&mut self, ui: &mut Ui) {
-    let s = self.scene;
-    let tools = s.tools.clone();
-    let x0 = s.layout.strip.tools_x;
-    let mid = STRIP / 2.0;
-    for (i, t) in tools.iter().enumerate() {
-      let x = x0 + i as f32 * (TOOL_W + TOOL_GAP) + t.kind as f32 * SEP_W;
-      if i > 0 && tools[i - 1].kind != t.kind {
-        // 7 after the gap that follows the kind's last tool
-        ui.painter().rect_filled(Rect::from_min_size(pos2(x - TOOL_GAP - 8.0, mid - 10.0), vec2(1.0, 20.0)), 0.0, theme::at(Ink::chrome2(), 0.7));
-      }
-      let r = Rect::from_min_size(pos2(x, mid - TOOL_W / 2.0), vec2(TOOL_W, TOOL_W));
-      let ok = t.enabled.is_ok();
-      let on = t.on == Some(true);
-      let label = if t.action == "run.play" && t.icon == "pause" { "Pause".to_string() } else { t.label.clone() };
-      let id = Id::unique(("tool", t.action.as_str()));
-      let resp = if ok { ui.interact(r, id, Sense::click()) } else { ui.add_enabled_ui(false, |ui| ui.interact(r, id, Sense::hover())).inner };
-      let (fill, ink) = if !ok {
-        (theme::at(Ink::chrome(), theme::strength("--k-s1")), Ink::ink3())
-      } else if on {
-        (Ink::hot(), Ink::bg())
-      } else {
-        (theme::at(Ink::chrome(), theme::strength(if resp.hovered() { "--k-s4" } else { "--k-s3" })), Ink::glow())
-      };
-      let cut = 8.0;
-      let poly = vec![r.min, pos2(r.max.x - cut, r.min.y), pos2(r.max.x, r.min.y + cut), r.max, pos2(r.min.x, r.max.y)];
-      ui.painter().add(egui::Shape::convex_polygon(poly, fill, Stroke::NONE));
-      self.icon_crisp(ui, &t.icon, r.min + vec2(4.0, 4.0), 24.0, ink);
-      self.tip(&resp, x.floor() + 8.0, &label, t.key.as_deref(), t.status.as_deref(), t.rate);
-      self.control(&resp, &label, Command::act(&t.action));
-    }
-  }
-
-  /// A control's tip (`.k-tip`), while egui would show one for `resp` (after the pointer has
-  /// rested on it, and as long as it stays; a tool that cannot run shows its own too), hung from
-  /// the strip's lower edge at `x`: the ground's colour with the chrome at 30 % over it, a hairline
-  /// of the glow along its top, 9 14 10 12 in (top, right, bottom, left); the control's name and
-  /// its key on a line of 1.1 (600 at the label's size in the ink, the key in its brackets,
-  /// `.k-key`, 12 after it); under them, 5 lower, `status` (500 at the body's size in the second
-  /// ink, on a line of 1.25), and after it, where `rate`, the rate had ([`Slot::TipRate`]).
-  #[allow(clippy::too_many_arguments)]
-  fn tip(&mut self, resp: &egui::Response, x: f32, label: &str, key: Option<&str>, status: Option<&str>, rate: bool) {
-    // egui's tooltip, for when to show it and for a reader of the screen (the name and the key,
-    // two apart, as egui's own tip was named), with nothing of its own drawn
-    let named = match key {
-      Some(k) => format!("{label}  {k}"),
-      None => label.to_string(),
-    };
-    let mut tooltip = if resp.enabled() { egui::Tooltip::for_enabled(resp) } else { egui::Tooltip::for_disabled(resp) };
-    tooltip.popup = tooltip.popup.frame(egui::Frame::NONE);
-    let shown = tooltip.show(|ui| {
-      let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
-      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tooltip, true, &named));
-      if let Some(t) = status {
-        let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t));
-      }
-    });
-    if shown.is_none() {
-      return;
-    }
-    let ctx = self.ctx.clone();
-    let size = self.scene.layout.size;
-    let label_size = theme::size("--k-t-label");
-    let body = theme::size("--k-t-body");
-    let name_font = egui::FontId::new(label_size, theme::semibold());
-    let p = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("tool tip")));
-    let name = p.layout_no_wrap(label.to_string(), name_font, Ink::ink());
-    let keys = key.map(|k| p.layout_job(key_job(k, body)));
-    // (its numbers in the numbers' face, as the drawing's `.k-n`)
-    let line = status.map(|t| p.layout_job(theme::job(&if rate { format!("{t} · ") } else { t.to_string() }, theme::kit_font("--k-t-body"), Ink::ink2())));
-    // the rate's room: its words with three significant digits and its power of ten, of as many
-    // digits as the rate's now (its digits are all as wide)
-    let face = self.out.faces[FaceId::VisBody as usize].clone();
-    let rate_w = if rate {
-      let e = crate::app::scene::dial_figure(self.scene.rate).1.unwrap_or(1);
-      let words = format!("0.00 × 10{} generations a second had", e.unsigned_abs());
-      // as the renderer sets them: the numbers in theirs, the words in the body's face
-      let num = &self.out.faces[FaceId::VisBodyNum as usize];
-      words.chars().map(|c| if c.is_ascii_digit() || c == '.' { num.digits(1) } else { face.glyph(c).map_or(num.digits(1), |g| g.advance) }).sum::<f32>().ceil() + 1.0
-    } else {
-      0.0
-    };
-    let row1 = name.size().x + keys.as_ref().map_or(0.0, |k| 12.0 + k.size().x);
-    let row2 = line.as_ref().map_or(0.0, |l| l.size().x) + rate_w;
-    let w = (12.0 + row1.max(row2) + 14.0).round();
-    let h1 = label_size * 1.1;
-    let h = 9.0 + h1 + if line.is_some() || rate { 5.0 + body * 1.25 } else { 0.0 } + 10.0;
-    let x = x.min(size.x - w - 4.0).max(0.0);
-    let r = Rect::from_min_size(pos2(x, STRIP), vec2(w, h));
-    p.rect_filled(r, 0.0, Ink::bg());
-    p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
-    p.rect_filled(Rect::from_min_size(r.min, vec2(w, 1.0)), 0.0, Ink::glow());
-    // the name and the key on one baseline, the name's line centred in its line box
-    let top = css_top(&name, r.min.y + 9.0 + h1 / 2.0, h1);
-    let base = top + name.rows.first().and_then(|rw| rw.row.glyphs.first()).map_or(label_size * 0.8, |g| g.pos.y);
-    let nw = name.size().x;
-    p.galley(pos2(r.min.x + 12.0, top), name, Ink::ink());
-    if let Some(k) = keys {
-      let kb = k.rows.first().and_then(|rw| rw.row.glyphs.first()).map_or(body * 0.8, |g| g.pos.y);
-      p.galley(pos2(r.min.x + 12.0 + nw + 12.0, base - kb), k, Ink::glow());
-    }
-    let mid2 = r.min.y + 9.0 + h1 + 5.0 + body * 1.25 / 2.0;
-    let mut lx = r.min.x + 12.0;
-    if let Some(l) = line {
-      let t2 = css_top(&l, mid2, body * 1.25);
-      lx += l.size().x;
-      p.galley(pos2(r.min.x + 12.0, t2), l, Ink::ink2());
-    }
-    if rate {
-      let rect = Rect::from_min_size(pos2(lx, mid2 - face.height / 2.0), vec2(rate_w, face.height));
-      p.add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot: Slot::TipRate }));
-      self.out.slots.push(SlotPlace { slot: Slot::TipRate, rect, face: FaceId::VisBody, color: Ink::ink2(), align: Align::Min, nums: Some(FaceId::VisBodyNum) });
-    }
-  }
-
-  /// A tip of the dial's (`.k-tip`, as [`Build::tip`] draws one), while egui would show one for
-  /// `resp`: its name (a power of two raised, as the scale's names), and under it `body`, hung
-  /// from the pointer clear of the dial's figure about `c`: above the pointer over the dial's upper
-  /// half, under it over the lower (`probe.dial-hover`).
-  fn dial_tip(&mut self, resp: &egui::Response, label: &str, body: Option<&str>, c: Pos2) {
-    let mut tooltip = egui::Tooltip::for_enabled(resp);
-    tooltip.popup = tooltip.popup.frame(egui::Frame::NONE);
-    let shown = tooltip.show(|ui| {
-      let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
-      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Tooltip, true, label));
-      if let Some(t) = body {
-        let (_, r) = ui.allocate_exact_size(vec2(1.0, 1.0), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, t));
-      }
-    });
-    let (Some(_), Some(at)) = (shown, self.ctx.pointer_hover_pos()) else { return };
-    let size = self.scene.layout.size;
-    let label_size = theme::size("--k-t-label");
-    let body_size = theme::size("--k-t-body");
-    let name_font = egui::FontId::new(label_size, theme::semibold());
-    let p = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("dial tip")));
-    // the name's width as it is set, measured where nothing is drawn
-    let mut quiet = p.clone();
-    quiet.set_invisible();
-    let nw = svg_text(&quiet, 0.0, 0.0, label, name_font.clone(), Ink::ink(), Align::Min).width();
-    let line = body.map(|t| p.layout_job(theme::job(t, theme::kit_font("--k-t-body"), Ink::ink2())));
-    let w = (12.0 + nw.max(line.as_ref().map_or(0.0, |l| l.size().x)) + 14.0).round();
-    let h1 = label_size * 1.1;
-    let h = 9.0 + h1 + if line.is_some() { 5.0 + body_size * 1.25 } else { 0.0 } + 10.0;
-    let min = if at.y < c.y { pos2(at.x + 12.0, at.y - 8.0 - h) } else { pos2(at.x + 12.0, at.y + 16.0) };
-    let min = pos2(min.x.min(size.x - w - 4.0).max(0.0), min.y.min(size.y - h - 4.0).max(0.0));
-    let ppp = self.ctx.pixels_per_point();
-    let r = Rect::from_min_size(((min.to_vec2() * ppp).round() / ppp).to_pos2(), vec2(w, h));
-    p.rect_filled(r, 0.0, Ink::bg());
-    p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
-    p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 1.0)), 0.0, Ink::glow());
-    // the name on its line's baseline, set as the scale's names are
-    let base = line::base(&name_font, r.min.y + 9.0, h1, ppp);
-    svg_text(&p, r.min.x + 12.0, base, label, name_font, Ink::ink(), Align::Min);
-    if let Some(l) = line {
-      let t2 = css_top(&l, r.min.y + 9.0 + h1 + 5.0 + body_size * 1.25 / 2.0, body_size * 1.25);
-      p.galley(pos2(r.min.x + 12.0, t2), l, Ink::ink2());
-    }
-  }
-
-  /// Windows' three buttons (`svg.winbtn`, 140 wide at the strip's right end): minimize, maximize
-  /// or restore, quit, each a drawing of one pixel's line in the second chrome.
-  fn window_buttons(&mut self, ui: &mut Ui, strip: Rect) {
-    let x0 = strip.max.x - WINDOW_BUTTONS_W;
-    let third = WINDOW_BUTTONS_W / 3.0;
-    let buttons = [
-      ("Minimize the window", None, Command::Window(Request::Minimize)),
-      ("Maximize or restore the window", None, Command::Window(Request::MaximizeToggle)),
-      ("Quit", Some("Ctrl+Q"), Command::act("frame.quit")),
-    ];
-    for (i, (label, key, cmd)) in buttons.into_iter().enumerate() {
-      let r = Rect::from_min_size(pos2(x0 + i as f32 * third, 0.0), vec2(third, STRIP));
-      let resp = ui.interact(r, Id::unique(("window button", i)), Sense::click());
-      if resp.hovered() {
-        ui.painter().rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s3")));
-      }
-      self.tip(&resp, r.min.x + 8.0, label, key, None, false);
-      self.control(&resp, label, cmd);
-    }
-    let p = ui.painter();
-    let line = Stroke::new(1.0, Ink::chrome2());
-    p.line_segment([pos2(x0 + 20.5, 22.5), pos2(x0 + 31.5, 22.5)], line);
-    p.rect_stroke(Rect::from_min_max(pos2(x0 + 64.5, 14.5), pos2(x0 + 74.5, 24.5)), 0.0, line, StrokeKind::Middle);
-    p.line_segment([pos2(x0 + 108.5, 14.5), pos2(x0 + 118.5, 24.5)], line);
-    p.line_segment([pos2(x0 + 118.5, 14.5), pos2(x0 + 108.5, 24.5)], line);
-  }
-
-  /// The file's name (`.k-file`: Cascadia Mono at 11.5 points in the second holo blue, on a line of
-  /// 1.2), ending at `right` on the strip's middle; one longer than `room` is cut short, the whole of it
-  /// in its tip. Where it begins.
-  fn file_name(&mut self, ui: &mut Ui, right: f32, mid: f32, room: f32) -> f32 {
-    let font = egui::FontId::new(11.5, egui::FontFamily::Monospace);
-    let job = one_line(ui.painter(), &self.scene.title, &font, Ink::holo2(), room);
-    let cut = job.text != self.scene.title;
-    let r = set_line(ui.painter(), right, Align::Max, (mid, font.size * 1.2), job);
-    if cut {
-      ui.interact(r, Id::unique("file name"), Sense::hover()).on_hover_text(&self.scene.title);
-    }
-    r.min.x
-  }
-
-  /// The palette's field (`.k-field.is-strong.pal`), ending at `right`: 23 high on the strip's
-  /// middle (its top on a whole pixel, as the drawing's fill is), the chrome at 30 % with its upper
-  /// right corner cut by 6; 12 in, the search icon of 16, then 10 apart the action's name (500 at
-  /// the body's size in the ink) and its key in brackets (`.k-key`). While the palette is open,
-  /// what is typed in it instead of the name. Its rectangle.
-  fn palette_field(&mut self, ui: &mut Ui, right: f32, mid: f32) -> Rect {
-    let s = self.scene;
-    let body = theme::size("--k-t-body");
-    let typed = match &s.palette {
-      Some((_, t, ..)) if !t.is_empty() => Some(t.clone()),
-      _ => None,
-    };
-    let text = typed.clone().unwrap_or_else(|| "Find a command".to_string());
-    let g = ui.painter().layout_no_wrap(text, theme::kit_font("--k-t-body"), Ink::ink());
-    let k = ui.painter().layout_job(key_job("Ctrl+K", body));
-    // as wide as the layout has it, its name's or what is typed's room between the icon and the key
-    let w = crate::layout::FIELD_W;
-    let room = w - 12.0 - 16.0 - 10.0 - 10.0 - k.size().x - 12.0;
-    let r = Rect::from_min_max(pos2(right - w, (mid - 11.5).round()), pos2(right, mid + 11.5));
-    let resp = ui.interact(r, Id::unique("palette field"), Sense::click());
-    let p = ui.painter();
-    let cut = 6.0;
-    let edge = mid - 11.5;
-    let poly = vec![r.min, pos2(r.max.x - cut + (r.min.y - edge), r.min.y), pos2(r.max.x, edge + cut), r.max, pos2(r.min.x, r.max.y)];
-    p.add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength("--k-s4")), Stroke::NONE));
-    self.icon_crisp(ui, "search", pos2(r.min.x + 12.0, mid - 8.0), 16.0, Ink::ink());
-    let p = ui.painter();
-    let tx = r.min.x + 38.0;
-    // what is typed past its room shows its end, the caret after it
-    let gw = g.size().x.min(room);
-    let shift = (g.size().x - room).max(0.0);
-    let clip = Rect::from_min_max(pos2(tx, r.min.y), pos2(tx + room + 2.0, r.max.y));
-    p.with_clip_rect(clip).galley(pos2(tx - shift, css_top(&g, mid, body)), g, Ink::ink());
-    if typed.is_some() {
-      p.rect_filled(Rect::from_min_size(pos2(tx + gw + 1.0, mid - 6.0), vec2(1.0, 12.0)), 0.0, Ink::accent());
-    }
-    let kt = css_top(&k, mid, body);
-    p.galley(pos2(tx + room + 10.0, kt), k, Ink::glow());
-    self.control(&resp, "Find a command", Command::act("keys.palette"));
-    r
-  }
-
-  /// What the engines do in the background (`frame.background`), ending at `right`: a line the
-  /// renderer writes at every frame, empty while nothing runs, so that it never has the strip built
-  /// again, and the spinner 3 before it.
-  fn background_line(&mut self, ui: &Ui, right: f32, mid: f32) {
-    let face = self.out.faces[FaceId::Num as usize].clone();
-    let chars = ((crate::layout::BACKGROUND_W - 12.0) / face.digits(1)).floor() as usize;
-    let w = face.digits(chars);
-    let rect = Rect::from_min_size(pos2(right - w, mid - face.height / 2.0), vec2(w, face.height));
-    self.slot_at(ui, rect, Slot::Background, FaceId::Num, Ink::ink2(), Align::Min);
-    let spin = Rect::from_center_size(pos2(rect.min.x - 7.5, mid), vec2(9.0, 9.0));
-    self.slot_at(ui, spin, Slot::Spin, FaceId::Num, Ink::hot(), Align::Min);
-    let r = ui.interact(rect.union(spin), Id::unique("background"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
-  }
-
-  /// The screen's corners (`.k-corner`, the second chrome): a right triangle of the cut's size in
-  /// the upper right corner under the strip, and one in the lower right corner; the lower left
-  /// corner is the console's.
-  fn corners(&mut self, ui: &Ui) {
-    let size = self.scene.layout.size;
-    let c = theme::size("--k-cut");
-    let p = ui.painter();
-    let top = STRIP + 2.0;
-    p.add(egui::Shape::convex_polygon(vec![pos2(size.x - c, top), pos2(size.x, top), pos2(size.x, top + c)], Ink::chrome2(), Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(vec![pos2(size.x, size.y - c), pos2(size.x, size.y), pos2(size.x - c, size.y)], Ink::chrome2(), Stroke::NONE));
-  }
-
-  /// An icon `side` points a side, its top left at `at`, drawn as a browser draws it there: where
-  /// `at` falls between device pixels, rasterized that far into its pixels, so that its strokes on
-  /// the 24-unit grid land where the drawing's do.
-  fn icon_crisp(&mut self, ui: &Ui, name: &str, at: Pos2, side: f32, tint: Color32) {
-    let ppp = self.ctx.pixels_per_point();
-    let (dx, dy) = (at.x * ppp, at.y * ppp);
-    if let Some((t, px)) = self.icons.get_at_offset(&self.ctx, name, side, dx - dx.floor(), dy - dy.floor()) {
-      let r = Rect::from_min_size(pos2(dx.floor() / ppp, dy.floor() / ppp), vec2(px as f32 / ppp, px as f32 / ppp));
-      t.paint(ui.painter(), r, tint);
-    }
-  }
-
-  fn menu_rows(&mut self, ui: &mut Ui, rows: &[crate::app::scene::MenuRow]) {
-    ui.set_min_width(340.0);
-    for r in rows {
-      let key = r.key.clone().unwrap_or_default();
-      let label = match (&r.enabled, r.on) {
-        (Err(why), _) => format!("{}   ({why})", r.label),
-        (Ok(()), Some(true)) => format!("{}   (on)", r.label),
-        _ => r.label.clone(),
-      };
-      let img = self.icon(&r.icon).map(|t| t.image(SIDE).tint(Ink::ink()));
-      let text = theme::job(&label, theme::body(), Ink::ink());
-      let mut btn = match img {
-        Some(i) => egui::Button::image_and_text(i, text),
-        None => egui::Button::new(text),
-      };
-      btn = btn.shortcut_text(theme::job(&key, theme::mono(), Ink::ink2())).min_size(vec2(ui.available_width(), 22.0));
-      let resp = ui.add_enabled(r.enabled.is_ok(), btn);
-      let clicked = resp.clicked();
-      let enabled = r.enabled.is_ok();
-      let rl = r.label.clone();
-      resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, enabled, &rl));
-      self.out.controls.push(Control { label: r.label.clone(), rect: resp.rect, command: Command::act(&r.action) });
-      if clicked {
-        self.out.intents.push(Command::act(&r.action));
-        ui.close();
-      }
-    }
-  }
-
   // ---- panels -----------------------------------------------------------------------------
 
   fn panel(&mut self, p: &PanelBox) {
@@ -1340,12 +975,11 @@ impl Build<'_> {
       } else {
         rect
       };
-      let sense = if p.shown == Shown::Max { Sense::click() } else { Sense::click_and_drag() };
-      let grip = ui.interact(head, Id::unique(("grip", p.id)), sense);
-      grip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TitleBar, p.shown != Shown::Max, format!("Move {name}")));
+      let held = if p.shown == Shown::Max { Instrument::FixedHead } else { Instrument::Head };
+      let grip = held.at(ui, head, Id::unique(("grip", p.id)), &format!("Move {name}"));
       self.drag_intents(&grip, p.id, Edges::MOVE);
       // (drawn under its head alone, a visual's body takes a click of its own)
-      let body = (above > 0.0).then(|| ui.interact(rect, Id::unique(("marks", p.id)), Sense::click()));
+      let body = (above > 0.0).then(|| Instrument::Marks.at(ui, rect, Id::unique(("marks", p.id)), ""));
       for r in std::iter::once(&grip).chain(&body).filter(|r| r.clicked()) {
         self.out.intents.push(Command::Panel(PanelCmd::Focus(p.id)));
         if let (PanelId::Vis(_), Some(at)) = (p.id, r.interact_pointer_pos()) {
@@ -1358,6 +992,7 @@ impl Build<'_> {
       if self.has_focus(p.id) && !self.plated {
         self.bar_beside(ui, rect);
       }
+      controls::draw::stand_on(ui, self.ground(p.id));
       self.corner(ui, p);
       // over the content: the edges it is sized by (while it is open), then its buttons
       if p.shown == Shown::Open {
@@ -1379,6 +1014,20 @@ impl Build<'_> {
     }
   }
 
+  /// The colour a float plate of this window comes to.
+  fn under(&self) -> Color32 {
+    plate_under(self.halo)
+  }
+
+  /// The colour what is drawn of a panel after its content stands on: its plate's, or where it has none the universe's.
+  fn ground(&self, id: PanelId) -> Color32 {
+    if self.plated {
+      plate_under(self.halo && !id.is_window())
+    } else {
+      Ink::bg()
+    }
+  }
+
   /// Whether a panel wears the focus mark ([`crate::app::App::focus_mark`]).
   fn has_focus(&self, id: PanelId) -> bool {
     self.scene.focus_mark == Some(Focus::Panel(id))
@@ -1389,7 +1038,7 @@ impl Build<'_> {
   /// plate has a warm bar at a time: `bar` is a warm one's own only while no panel has the focus. A window
   /// without a bar (the Rules window) shows its focus as the palette does, by the caret in its field; as its
   /// head alone it has none, and wears the bar.
-  fn plate(&mut self, ui: &Ui, id: PanelId, r: Rect, bar: Bar) {
+  fn plate(&mut self, ui: &mut Ui, id: PanelId, r: Rect, bar: Bar) {
     let bar = match (self.scene.focus_mark, bar) {
       (_, Bar::None) if r.height() > HEAD => Bar::None,
       (Some(Focus::Panel(p)), _) if p == id => Bar::LeftHot,
@@ -1407,6 +1056,7 @@ impl Build<'_> {
       self.slot_at(ui, lit, Slot::Bar, FaceId::Cap, Ink::hot(), Align::Min);
     }
     self.plated = true;
+    controls::draw::stand_on(ui, self.ground(id));
   }
 
   /// The warm bar of a panel on no plate, while it has the focus: as tall as the panel, four from its
@@ -1419,6 +1069,19 @@ impl Build<'_> {
     self.slot_at(ui, bar, Slot::Bar, FaceId::Cap, Ink::hot(), Align::Min);
   }
 
+  /// Where something waited for will stand in `r`: what is done, and how long that takes, under a spinner.
+  fn waits(&mut self, ui: &Ui, r: Rect, of: Await, what: &str, way: &str) {
+    if let Some(at) = controls::working(ui, r, what, way) {
+      self.slot_at(ui, at, Slot::Awaits(of), FaceId::Cap, Ink::hot(), Align::Min);
+    }
+  }
+
+  /// The same in a line of words from `x` on, its middle at `mid`.
+  fn waits_in_line(&mut self, ui: &Ui, (x, mid): (f32, f32), room: f32, of: Await, words: &str) {
+    let at = controls::doing(ui, x, mid, words, room);
+    self.slot_at(ui, at, Slot::Awaits(of), FaceId::Cap, Ink::hot(), Align::Min);
+  }
+
   /// What a panel shows: each draws its own plate and head, as the main window's drawing has
   /// them, and the readout has neither.
   fn content(&mut self, ui: &mut Ui, p: &PanelBox) {
@@ -1428,6 +1091,7 @@ impl Build<'_> {
     let above = p.vis_above();
     let clip = if above > 0.0 { Rect::from_min_max(pos2(area.min.x, area.min.y - above), pos2(area.max.x, area.max.y + crate::vis::BELOW)) } else { area };
     cui.set_clip_rect(clip);
+    controls::draw::stand_on(&mut cui, Ink::bg());
     match p.id {
       PanelId::Readout => self.readout(&mut cui, p.rect, p.step),
       PanelId::Dial => self.dial(&mut cui, p.rect, p.step),
@@ -1438,6 +1102,8 @@ impl Build<'_> {
       PanelId::Console => self.console(&mut cui, p.rect, p.step),
       PanelId::Log => self.log_panel(&mut cui, p.rect, p.step),
       PanelId::Rules => self.rules_panel(&mut cui, p.rect, p.step),
+      PanelId::Settings => self.settings_panel(&mut cui, p.rect, p.step),
+      PanelId::Boards => self.boards_panel(&mut cui, p.rect, p.step),
       PanelId::Vis(v) => self.vis_panel(&mut cui, p.rect, p.vis_step(), v),
     }
   }
@@ -1463,16 +1129,6 @@ impl Build<'_> {
     }
   }
 
-  /// A slot in a face, `chars` digits wide, written from `align`.
-  fn slot_in(&mut self, ui: &mut Ui, slot: Slot, face: FaceId, chars: usize, color: Color32, align: Align) -> Rect {
-    let f = &self.out.faces[face as usize];
-    let size = vec2(f.digits(chars).min(ui.available_width().max(8.0)), f.height);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums: None });
-    rect
-  }
-
   /// A slot at a rectangle of its own.
   fn slot_at(&mut self, ui: &Ui, rect: Rect, slot: Slot, face: FaceId, color: Color32, align: Align) {
     self.slot_nums(ui, rect, slot, face, None, color, align);
@@ -1482,7 +1138,7 @@ impl Build<'_> {
   #[allow(clippy::too_many_arguments)]
   fn slot_nums(&mut self, ui: &Ui, rect: Rect, slot: Slot, face: FaceId, nums: Option<FaceId>, color: Color32, align: Align) {
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums });
+    self.out.slots.push(SlotPlace { slot, rect, face, color, align, nums, on: ui.visuals().panel_fill, lead: None, unit: None });
   }
 
   /// A slot in `face` on a CSS line box `line` high from `top`, from `x0` to `x1`: its baseline
@@ -1494,16 +1150,6 @@ impl Build<'_> {
     let base = line::on_pixel(top + Metrics { ascent: f.ascent, height: f.font_height }.baseline(line, ppp), ppp);
     let rect = Rect::from_min_size(pos2(x0, base - f.baseline), vec2((x1 - x0).max(1.0), f.height));
     self.slot_nums(ui, rect, slot, face, nums, color, align);
-    rect
-  }
-
-  /// A slot as wide as what is left of the line and `lines` lines high: its text wraps at spaces.
-  fn tall_slot(&mut self, ui: &mut Ui, slot: Slot, lines: usize, color: Color32) -> Rect {
-    let f = &self.out.faces[FaceId::Num as usize];
-    let size = vec2(ui.available_width().max(8.0), f.height * lines.max(1) as f32);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, SlotCallback { slot }));
-    self.out.slots.push(SlotPlace { slot, rect, face: FaceId::Num, color, align: Align::Min, nums: None });
     rect
   }
 
@@ -1531,14 +1177,9 @@ impl Build<'_> {
     set_line(ui.painter(), row.min.x + 24.0, Align::Min, (row.center().y, cap.size * 1.2), theme::tag_job(name));
   }
 
-  /// A button that hands the reading on screen to the clipboard (`probe.copy`).
-  fn copy_button(&mut self, ui: &mut Ui) {
-    self.icon_button(ui, Btn { icon: "copy", label: "Copy the reading", key: Some("Ctrl+C"), on: false, enabled: Ok(()), command: Command::act("probe.copy") });
-  }
-
   /// The inside of a plate (`.k-panel`: 14 16 14 20).
   fn inside(r: Rect) -> Rect {
-    Rect::from_min_max(pos2(r.min.x + 20.0, r.min.y + 14.0), pos2(r.max.x - 16.0, r.max.y - 14.0))
+    crate::layout::inside(r)
   }
 
   /// Every frame's time (`probe.frames`), as the main window's drawing has it: on a float plate cut
@@ -1572,106 +1213,31 @@ impl Build<'_> {
       return;
     }
     cui.add_space(8.0);
-    let more = if step >= 2 { 3.0 * self.out.faces[FaceId::Num as usize].height + 12.0 } else { 0.0 };
+    let more = if step >= 2 { self.frame_facts_high(cui.painter(), inner.width()) + 14.0 } else { 0.0 };
     let h = (cui.available_height() - more).max(60.0);
     let (chart, _) = cui.allocate_exact_size(vec2(cui.available_width(), h), Sense::hover());
     self.frame_chart(&cui, chart);
     if step >= 2 {
-      cui.add_space(12.0);
-      self.slot_in(&mut cui, Slot::FrameStat(1), FaceId::Num, 24, Ink::ink2(), Align::Min);
-      let w = cui.available_width();
-      let (r, _) = cui.allocate_exact_size(vec2(w, self.out.faces[FaceId::Num as usize].height), Sense::hover());
-      self.slot_at(&cui, r, Slot::FrameStat(4), FaceId::Num, Ink::ink2(), Align::Min);
-      let (r, _) = cui.allocate_exact_size(vec2(w, self.out.faces[FaceId::Num as usize].height), Sense::hover());
-      self.slot_at(&cui, r, Slot::FrameStat(5), FaceId::Num, Ink::ink3(), Align::Min);
+      self.frame_facts(&mut cui, Rect::from_min_max(pos2(inner.min.x, chart.max.y + 14.0), inner.max));
     }
   }
 
   /// The frames' chart (`.k-stage`): the frame's interval and twice it as dashed lines with their
   /// ms at the left, a bar a frame to the right of them, drawn by the renderer (`Slot::Strip`).
   fn frame_chart(&mut self, ui: &Ui, chart: Rect) {
-    let p = ui.painter();
+    let pen = Pen::of(ui);
     let interval = self.scene.frame_ms;
     let (x0, y1) = (chart.min.x + 34.0, chart.max.y - 4.0);
     let per_ms = (chart.height() - 14.0) / (2.0 * interval);
     for k in [1.0f32, 2.0] {
-      let y = (y1 - k * interval * per_ms).round() + 0.5;
-      // dashed: 2 on, 4 off, the chrome at 28 %
-      let mut x = x0;
-      while x < chart.max.x {
-        p.line_segment([pos2(x, y), pos2((x + 2.0).min(chart.max.x), y)], Stroke::new(1.0, theme::at(Ink::chrome(), 0.28)));
-        x += 6.0;
-      }
+      pen.dashes(x0, chart.max.x, (y1 - k * interval * per_ms).round(), (2.0, 4.0), pen.mix(Ink::chrome(), 0.28));
       let ms = k * interval;
       let label = if (ms - ms.round()).abs() < 0.05 { format!("{ms:.0} ms") } else { format!("{ms:.1} ms") };
-      svg_text(p, x0 - 6.0, y1 - ms * per_ms + 3.5, &label, theme::kit_cap(), Ink::ink3(), Align::Max);
+      svg_text(&pen.p, x0 - 6.0, y1 - ms * per_ms + 3.5, &label, theme::kit_cap(), Ink::ink3(), Align::Max);
     }
     // the bars stand on the base line, as tall as twice the interval at the upper line
     let bars = Rect::from_min_max(pos2(x0, y1 - 2.0 * interval * per_ms), pos2(chart.max.x, y1));
-    self.slot_at(ui, bars, Slot::Strip, FaceId::Num, Ink::holo2(), Align::Min);
-  }
-
-  /// The run's instruments (`probe.hud`): on a float plate, the tag head and a row a reading: as
-  /// many of the readings as the height holds, at its smallest who holds the state alone (who
-  /// holds the state first, then the rates, the rest in their order), shown in their order, never
-  /// a row cut; where the height is left after them all, the generations a second of the last
-  /// minute as a chart.
-  fn engines_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    if step == 0 {
-      self.engine_rows(ui, rect);
-      return;
-    }
-    self.plate(ui, PanelId::Engines, rect, Bar::Right);
-    let inner = Self::inside(rect);
-    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
-    self.tag_head(&mut cui, "cpu", "Engines");
-    cui.add_space(6.0);
-    let names = self.scene.instruments.clone();
-    // the names' column as wide as the widest name, up to two fifths of the width; narrower than
-    // 260 points, each name over its value, which then has the whole width and three lines
-    let w = cui.available_width();
-    let stacked = w < 260.0;
-    let widest = names.iter().map(|n| cui.painter().layout_job(theme::job(n, theme::cap(), Ink::ink3())).size().x).fold(0.0f32, f32::max);
-    let name_w = (widest + 10.0).clamp(100.0, (w * 0.4).max(100.0));
-    let fh = self.out.faces[FaceId::Num as usize].height;
-    let lines = if stacked { 3 } else { 2 };
-    let spacing = cui.spacing().item_spacing.y;
-    let row = if stacked { 16.0 + 2.0 + spacing } else { 0.0 } + fh * lines as f32 + spacing;
-    let buttons = if step >= 1 { 30.0 } else { 0.0 };
-    let most = ((cui.available_height() - buttons) / row).floor().max(1.0) as usize;
-    let mut order: Vec<usize> = [4usize, 0, 3, 2, 1, 5, 6, 7].into_iter().filter(|&i| i < names.len()).collect();
-    order.extend(8..names.len());
-    let mut shown: Vec<usize> = order.into_iter().take(most).collect();
-    shown.sort_unstable();
-    for i in shown {
-      if let Some(n) = names.get(i) {
-        let slot = if n == crate::app::scene::FRAMES_A_SECOND { Slot::FrameStat(8) } else { Slot::Instrument(i as u8) };
-        if stacked {
-          cui.add(egui::Label::new(theme::job(n, theme::cap(), Ink::ink3())).truncate());
-          cui.add_space(2.0);
-          self.tall_slot(&mut cui, slot, lines, Ink::ink());
-        } else {
-          cui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(vec2(name_w, 16.0), ELayout::left_to_right(Align::Center), |ui| {
-              ui.set_min_width(name_w);
-              ui.add(egui::Label::new(theme::job(n, theme::cap(), Ink::ink3())).truncate());
-            });
-            self.tall_slot(ui, slot, lines, Ink::ink());
-          });
-        }
-      }
-    }
-    if step >= 1 {
-      cui.horizontal(|ui| {
-        self.icon_button(ui, Btn { icon: "flag", label: "Race the engines now", key: Some("X"), on: false, enabled: Ok(()), command: Command::act("probe.race") });
-        self.copy_button(ui);
-      });
-      cui.add_space(14.0);
-      let room = cui.available_rect_before_wrap();
-      if room.height() >= 96.0 {
-        self.rates_chart(&cui, room);
-      }
-    }
+    self.slot_at(ui, bars, Slot::Strip, FaceId::Cap, Ink::holo2(), Align::Min);
   }
 
   /// The engines at the Engines panel's smallest (`viseng.holder`), as the main window's drawing
@@ -1698,50 +1264,14 @@ impl Build<'_> {
       let mut words = theme::job(&r.words, body.clone(), Ink::ink2());
       // (the panel stands on whole pixels, its width cut to them: words that reach less than one into
       // its padding are whole, as the drawing has them)
-      line::cut(&p, &mut words, rect.max.x - 14.0 - wx + 1.0);
+      let cut = line::cut(&p, &mut words, rect.max.x - 14.0 - wx + 1.0).is_some();
       set_line(&p, wx, Align::Min, (mid, body.size * 1.2), words);
-      y += 30.0;
-    }
-  }
-
-  /// The generations a second of the last minute (`Scene::rates`), four samples a second, as bars
-  /// across `r` with the newest at the right, on a scale up to the minute's most; the frames a
-  /// second as a line over them on a scale of their own; their words and numbers over the chart.
-  fn rates_chart(&mut self, ui: &Ui, r: Rect) {
-    let rates = &self.scene.rates;
-    let p = ui.painter();
-    let top_g = rates.iter().map(|x| x.0).fold(0.0f32, f32::max);
-    let top_f = rates.iter().map(|x| x.1).fold(0.0f32, f32::max);
-    let now = rates.last().copied().unwrap_or((0.0, 0.0));
-    let words = format!(
-      "generations a second, the last minute: now {}, at most {} · line: frames a second, now {:.0}, at most {:.0}",
-      crate::app::values::rate(now.0 as f64),
-      crate::app::values::rate(top_g as f64),
-      now.1,
-      top_f
-    );
-    let g = p.layout_job(theme::job_wrapped(&words, theme::kit_cap(), Ink::ink2(), r.width()));
-    let wh = g.size().y;
-    p.galley(r.min, g, Ink::ink2());
-    let c = Rect::from_min_max(pos2(r.min.x, r.min.y + wh + 6.0), r.max);
-    if c.height() < 24.0 {
-      return;
-    }
-    p.rect_filled(c, 0.0, theme::at(Ink::chrome(), 0.06));
-    let n = crate::app::probe::RATES_KEPT;
-    let bw = c.width() / n as f32;
-    let x0 = c.max.x - rates.len() as f32 * bw;
-    for (i, &(gr, _)) in rates.iter().enumerate() {
-      if top_g <= 0.0 || gr <= 0.0 {
-        continue;
+      let row = Rect::from_min_size(pos2(rect.min.x, y), vec2(rect.width(), 28.0));
+      let resp = controls::said(&cui, row, &format!("{}: {}", r.family.name(), r.words));
+      if cut {
+        self.tells(&resp, &Tip::new(r.family.name()).body(Some(&r.words)), None);
       }
-      let h = (gr / top_g * (c.height() - 2.0)).max(1.0);
-      let x = x0 + i as f32 * bw;
-      p.rect_filled(Rect::from_min_max(pos2(x, c.max.y - h), pos2((x + bw - 1.0).max(x + 1.0), c.max.y)), 0.0, theme::at(Ink::holo2(), 0.85));
-    }
-    if top_f > 0.0 {
-      let pts: Vec<Pos2> = rates.iter().enumerate().map(|(i, &(_, f))| pos2(x0 + (i as f32 + 0.5) * bw, c.max.y - 1.0 - f / top_f * (c.height() - 4.0))).collect();
-      p.add(egui::Shape::line(pts, Stroke::new(1.0, Ink::hot())));
+      y += 30.0;
     }
   }
 
@@ -1756,12 +1286,11 @@ impl Build<'_> {
     let num = 24.0;
     let label = egui::FontId::new(theme::size("--k-t-body"), theme::semibold());
     let lh = label.size * 1.1;
-    let line = theme::kit_font("--k-t-cap");
-    let sh = line.size * 1.3;
-    let beside = if small.is_empty() { 0.5 } else { 0.0 };
-    let h = 12.0 + num + beside + 2.0 + lh + if small.is_empty() { 0.0 } else { 2.0 + sh } + 12.0;
+    let sh = theme::size("--k-t-cap") * 1.3;
+    let beside = if small.is_none() { 0.5 } else { 0.0 };
+    let h = 12.0 + num + beside + 2.0 + lh + if small.is_none() { 0.0 } else { 2.0 + sh } + 12.0;
     let r = Rect::from_min_size(at, vec2(w, h));
-    crate::compose::kit::readout_box(ui.painter(), r);
+    crate::compose::kit::readout_box(ui, r);
     let mut x = r.min.x + 14.0;
     let y = r.min.y + 12.0 + if swatch { 0.5 } else { 0.0 };
     if swatch {
@@ -1774,119 +1303,16 @@ impl Build<'_> {
     self.slot_on_line(ui, value, FaceId::Read, None, (x, r.max.x - 2.0), y, num, Ink::ink(), Align::Min);
     let y = y + num + 2.0;
     set_line(ui.painter(), r.min.x + 14.0, Align::Min, (y + lh / 2.0, lh), theme::job(&format!("{name} ="), label.clone(), Ink::hot()));
-    if !small.is_empty() {
-      self.on_baseline(ui, pos2(r.min.x + 14.0, y + lh + 2.0), sh, small, &line, Ink::ink3());
+    if let Some(small) = small {
+      self.slot_on_line(ui, small, FaceId::VisCap, Some(FaceId::VisCapNum), (r.min.x + 14.0, r.max.x - 4.0), y + lh + 2.0, sh, Ink::ink3(), Align::Min);
     }
     h
   }
 
-  /// Under the cursor (`probe.cell`, `probe.tile`, `probe.node`), as the main window's drawing
-  /// has it: no plate, a tag head, the cursor and the state with its swatch side by side, the tile
-  /// under them; larger, the node as well.
-  fn probe_panel(&mut self, ui: &mut Ui, rect: Rect, _step: usize) {
-    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(ELayout::top_down(Align::Min)));
-    self.tag_head(&mut cui, "crosshair-2-dot", "Under the cursor");
-    // (the cursor is a visual's own: what its mark reads, which the renderer writes)
-    if self.scene.reading.is_some() {
-      cui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, crate::compose::gpu::ReadsCallback { probe: true }));
-      return;
-    }
-    let w = rect.width();
-    let top = rect.min.y + 26.0;
-    // the cursor and the state, side by side, eight apart: the state's box as wide as the drawing
-    // has it for its swatch and two digits, the cursor's what that leaves; in a panel narrower than
-    // the drawing's the state's gives up what lies after its digits, so that the cursor's keeps its room
-    let state_w = (STATE_W - (PROBE_W - w).max(0.0)).max(STATE_LEAST);
-    let cw = w - state_w - 8.0;
-    let h1 = self.readout_at(&cui, pos2(rect.min.x, top), cw, Readout { value: Slot::Probe(0), swatch: false, name: "cursor", small: &[] });
-    self.readout_at(&cui, pos2(rect.min.x + cw + 8.0, top), state_w, Readout { value: Slot::Probe(1), swatch: true, name: "state", small: &[] });
-    // the rows below as the height holds them, whatever the step (a box with its small line is
-    // 78 points tall), and the tile's picture in what is left
-    const BOX: f32 = 78.0;
-    let t2 = rect.min.y + 100.0f32.max(26.0 + h1 + 10.0);
-    if rect.max.y - t2 < BOX {
-      return;
-    }
-    let h2 = self.readout_at(
-      &cui,
-      pos2(rect.min.x, t2),
-      w,
-      Readout {
-        value: Slot::Probe(3),
-        swatch: false,
-        name: "tile",
-        small: &[ReadoutBit::Num(Slot::Probe(4), 2), ReadoutBit::Text(" of 16 strips stepped · ".into()), ReadoutBit::Num(Slot::Probe(5), 2), ReadoutBit::Text(" changed".into())],
-      },
-    );
-    let mut below = t2 + h2;
-    if rect.max.y - (t2 + h2 + 8.0) >= BOX + 38.0 {
-      let t3 = t2 + h2 + 8.0;
-      let h3 = self.readout_at(&cui, pos2(rect.min.x, t3), w, Readout { value: Slot::Probe(6), swatch: false, name: "node", small: &[ReadoutBit::Num(Slot::Probe(7), 40)] });
-      let at = pos2(rect.min.x, t3 + h3 + 8.0);
-      let mut b = cui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(w, 30.0))).layout(ELayout::left_to_right(Align::Center)));
-      self.copy_button(&mut b);
-      below = at.y + 30.0;
-    }
-    // the tile under the cursor as cells, in the height left
-    let room = Rect::from_min_max(pos2(rect.min.x, below + 14.0), rect.max);
-    if room.height() >= 96.0 {
-      self.tile_picture(&cui, room);
-    }
-  }
-
-  /// The tile under the cursor (`Scene::tile`) in `r`: its 64 × 64 cells at the most whole points
-  /// a cell that fit, in their states' colours on black, centred; the cell under the cursor framed
-  /// in the warm colour; at its left its sixteen strips of four rows, lit where stepped in the last
-  /// generation and warm where they came out changed; its words under it.
-  fn tile_picture(&mut self, ui: &Ui, r: Rect) {
-    let Some(t) = self.scene.tile.clone() else { return };
-    debug_assert!(ui.max_rect().height() >= crate::app::probe::TILE_FROM, "another tile would not be drawn");
-    let p = ui.painter();
-    let words = format!("the tile at {}, {}: 64 × 64 cells · its 16 strips at its left: lit, stepped; warm, changed", t.x, t.y);
-    let g = p.layout_job(theme::job_wrapped(&words, theme::kit_cap(), Ink::ink3(), r.width()));
-    let wh = g.size().y + 6.0;
-    // whole points a cell where a point or more fits, else the cells averaged into less
-    let fit = (r.width() - 10.0).min(r.height() - wh) / 64.0;
-    let side = if fit >= 1.0 { fit.floor() } else { fit };
-    if side < 0.75 {
-      return;
-    }
-    let s = 64.0 * side;
-    let x0 = r.min.x + ((r.width() - s - 10.0) / 2.0).floor() + 10.0;
-    let y0 = r.min.y;
-    p.rect_filled(Rect::from_min_size(pos2(x0, y0), vec2(s, s)), 0.0, Color32::BLACK);
-    for (i, &c) in t.cells.iter().enumerate() {
-      if c == 0 {
-        continue;
-      }
-      let col = t.palette.get(c as usize).map_or(Color32::WHITE, |q| Color32::from_rgb(q[0], q[1], q[2]));
-      let (cx, cy) = ((i % 64) as f32, (i / 64) as f32);
-      p.rect_filled(Rect::from_min_size(pos2(x0 + cx * side, y0 + cy * side), vec2(side, side)), 0.0, col);
-    }
-    if let Some((cx, cy)) = t.cursor {
-      let (dx, dy) = (cx - t.x, cy - t.y);
-      if (0..64).contains(&dx) && (0..64).contains(&dy) {
-        let c = Rect::from_min_size(pos2(x0 + dx as f32 * side, y0 + dy as f32 * side), vec2(side, side)).expand(1.0);
-        p.rect_stroke(c, 0.0, Stroke::new(1.0, Ink::hot()), egui::StrokeKind::Outside);
-      }
-    }
-    // the strips, four rows each, at the left
-    for k in 0..16u16 {
-      let (stepped, changed) = t.strips.map_or((false, false), |(a, b)| (a >> k & 1 == 1, b >> k & 1 == 1));
-      let col = if changed { Ink::hot() } else if stepped { Ink::holo2() } else { theme::at(Ink::chrome(), 0.18) };
-      let y = y0 + k as f32 * 4.0 * side;
-      p.rect_filled(Rect::from_min_max(pos2(x0 - 8.0, y + 1.0), pos2(x0 - 4.0, y + 4.0 * side - 1.0)), 0.0, col);
-    }
-    // (its words centred under it)
-    let gx = (x0 - 10.0 + (s + 10.0 - g.size().x) / 2.0).clamp(r.min.x, (r.max.x - g.size().x).max(r.min.x));
-    p.galley(pos2(gx, y0 + s + 6.0), g, Ink::ink3());
-  }
-
   /// The console (`vis.lamps`), as the main window's drawing has it: no plate, the head, and the
-  /// honeycomb, an island an area of every visual and overlay, outlined, its word in a tag, each
-  /// lamp its pictogram in its family's colour, lit with a bar under it; a visual's lamp waits for
-  /// its phase. At its smallest the lit lamps alone; maximized, every overlay with its name and what
-  /// it costs a frame.
+  /// honeycomb, an island an area of the visuals, the overlays, and one the panels, outlined, its word in a tag, each
+  /// lamp its pictogram in its family's colour, lit with a bar under it. At its largest, every overlay
+  /// with what it costs a frame.
   fn console(&mut self, ui: &mut Ui, rect: Rect, _step: usize) {
     let c = self.scene.console.clone();
     let inner = Rect::from_min_max(pos2(rect.min.x + 6.0, rect.min.y + 10.0), pos2(rect.max.x - 6.0, rect.max.y - 10.0));
@@ -1909,7 +1335,7 @@ impl Build<'_> {
     let sc = k.min(ICON_MOST);
     // (the timing and the pictogram of the row under it a few pixels apart)
     let timed = 20.0 * k - 18.0 * sc - th >= 3.0;
-    crate::compose::kit::hive_outline(cui.painter(), at, hive, k);
+    crate::compose::kit::hive_outline(&Pen::of(&cui), at, hive, k);
     for t in &hive.tags {
       // (centred in its cells as CSS centres a line: `.k-hive>.k-tag`, a grid's place-items)
       let r = Rect::from_min_size(pos2(at.x + t.x * k, at.y + t.y * k), vec2(t.w * k, 20.0 * k));
@@ -1919,17 +1345,17 @@ impl Build<'_> {
     }
     for h in &hive.lamps {
       let cell = Rect::from_min_size(pos2(at.x + h.x * k, at.y + h.y * k), vec2(20.0, 20.0) * k);
-      match c.lamps.iter().find(|l| l.action == Some(h.key.as_str())) {
+      match c.lamps.iter().find(|l| h.of == crate::compose::kit::LampOf::Overlay && l.action == Some(h.key.as_str())) {
         Some(l) => {
           // (a lamp is its family's colour, as the drawing has it: the box and the changed cells
           // the results' glow, the nodes and the hits the recursion's pink)
           let f = crate::compose::kit::family_colour(&h.family);
           let l = crate::app::scene::LampScene { colour: [f.r(), f.g(), f.b()], ..l.clone() };
-          self.timed_lamp(&cui, cell, 22.0 * k, &l, Some(&h.svg), sc, timed.then_some(th))
+          self.timed_lamp(&cui, cell, 22.0 * k, &l, Some(&h.svg), (sc, k), timed.then_some(th))
         }
         None => {
-          let Some(l) = c.visuals.iter().find(|l| l.item == h.key) else { continue };
-          self.visual_lamp(&cui, Rect::from_center_size(cell.center(), vec2(20.0, 20.0) * sc).min, h, l, sc);
+          let Some(l) = c.opens.iter().find(|l| l.item == h.key) else { continue };
+          self.open_lamp(&cui, cell.center(), h, l, (sc, k));
         }
       }
     }
@@ -1941,19 +1367,21 @@ impl Build<'_> {
       let step = if timed { 40.0 } else { 22.0 };
       for (i, l) in own.iter().enumerate() {
         let cell = Rect::from_min_size(pos2(at.x + 45.0 + i as f32 * step, below), vec2(20.0 * sc, 20.0 * sc + if timed { th } else { 0.0 }));
-        self.timed_lamp(&cui, cell, step, l, None, sc, timed.then_some(th));
+        self.timed_lamp(&cui, cell, step, l, None, (sc, sc), timed.then_some(th));
       }
     }
   }
 
-  /// An overlay's lamp in its cell, its pictogram `sc` times the drawing's: with `th`, its cost a
+  /// An overlay's lamp in its cell, its pictogram `sc` times the drawing's and its cell `ck` times: with `th`, its cost a
   /// frame under it (`Slot::Cost`, `width` wide), the two in the cell's middle, red past the
   /// frame's budget.
   #[allow(clippy::too_many_arguments)]
-  fn timed_lamp(&mut self, ui: &Ui, cell: Rect, width: f32, l: &crate::app::scene::LampScene, svg: Option<&str>, sc: f32, th: Option<f32>) {
+  fn timed_lamp(&mut self, ui: &Ui, cell: Rect, width: f32, l: &crate::app::scene::LampScene, svg: Option<&str>, (sc, ck): (f32, f32), th: Option<f32>) {
     let side = 20.0 * sc;
     let top = cell.center().y - (side + th.unwrap_or(0.0)) / 2.0;
-    self.lamp_at(ui, pos2(cell.center().x - side / 2.0, top), l, svg, sc);
+    let pic = svg.map_or(LampPic::Icon(l.icon), |svg| LampPic::Svg(l.action.unwrap_or("own"), svg));
+    let look = LampLook { colour: Color32::from_rgb(l.colour[0], l.colour[1], l.colour[2]), pic, k: sc, cell: (cell.center(), ck) };
+    self.lamp_at(ui, pos2(cell.center().x - side / 2.0, top), l, &look);
     if let Some(th) = th {
       let r = Rect::from_min_size(pos2(cell.center().x - width / 2.0, top + side), vec2(width, th));
       let ink = if l.disabled.is_some() {
@@ -1967,176 +1395,66 @@ impl Build<'_> {
     }
   }
 
-  /// The legend of the overlays shown (`overlay.legend`): each one's colour, its name, what its
-  /// marks stand for and the engine's own line.
-  fn legend_rows(&mut self, ui: &mut Ui, c: &crate::app::scene::ConsoleScene) {
-    ui.add_space(6.0);
-    for (i, (col, name, key, among)) in c.legend.iter().enumerate() {
-      let color = Color32::from_rgb(col[0], col[1], col[2]);
-      ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-        ui.painter().rect_filled(r, 0.0, color);
-        ui.label(theme::job(name, theme::cap(), Ink::ink()));
-      });
-      self.defined(ui, key, *among, Ink::ink3());
-      let f = &self.out.faces[FaceId::Cap as usize];
-      let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), f.height * 2.0), Sense::hover());
-      self.slot_at(ui, r, Slot::Legend(i as u8), FaceId::Cap, Ink::ink2(), Align::Min);
-    }
-  }
-
-  /// Words of the chrome's with the paper's terms in them defined (`vis.terms`): while the pointer is
-  /// over the words each term's first use is dotted under, and the one it is on gives its definition
-  /// in a tip under it.
-  fn defined(&mut self, ui: &mut Ui, text: &str, among: crate::terms::Among, color: Color32) {
-    let mut job = theme::job(text, theme::cap(), color);
-    job.wrap.max_width = ui.available_width();
-    let galley = ui.painter().layout_job(job);
-    let (r, words) = ui.allocate_exact_size(galley.size(), Sense::hover());
-    words.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
-    ui.painter().galley(r.min, galley.clone(), color);
-    let over = ui.rect_contains_pointer(r);
-    let at = |i: usize| galley.pos_from_cursor(egui::text::CCursor::new(text[..i].chars().count()));
-    let mut seen: Vec<&str> = Vec::new();
-    for (range, term) in crate::terms::find(text, among) {
-      // the lines it lies on: a term of two words may be broken between them
-      let mut lines: Vec<Rect> = Vec::new();
-      for (k, ch) in text[range.clone()].char_indices() {
-        let (a, b) = (at(range.start + k), at(range.start + k + ch.len_utf8()));
-        let to = if b.min.y > a.min.y + 1.0 { a.min.x } else { b.min.x };
-        match lines.last_mut() {
-          Some(l) if (l.min.y - a.min.y).abs() < 1.0 => l.max.x = l.max.x.max(to),
-          _ => lines.push(Rect::from_min_max(a.min, pos2(to, a.max.y))),
-        }
-      }
-      let first = !seen.contains(&term.name);
-      seen.push(term.name);
-      for l in lines.iter().map(|l| l.translate(r.min.to_vec2())) {
-        if over && first {
-          let mut x = l.min.x;
-          while x < l.max.x {
-            ui.painter().rect_filled(Rect::from_min_size(pos2(x, l.max.y - 1.0), vec2(1.0, 1.0)), 0.0, Ink::chrome2());
-            x += 3.0;
-          }
-        }
-        if ui.rect_contains_pointer(l) {
-          self.term_tip(l, term);
-        }
-      }
-    }
-  }
-
-  /// A term's definition in a tip (`.k-tip`): its name (600 at the label's size) over it, in the body's
-  /// size, on the ground with the chrome's fill and a hairline of the glow along its top; under the
-  /// word at `at`, or over it where there is no room under it.
-  fn term_tip(&mut self, at: Rect, term: &crate::terms::Term) {
-    let size = self.scene.layout.size;
-    let p = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("term tip")));
-    let name = p.layout_no_wrap(term.name.to_string(), egui::FontId::new(theme::size("--k-t-label"), theme::semibold()), Ink::ink());
-    let mut job = theme::job(term.means, theme::kit_font("--k-t-body"), Ink::ink2());
-    job.wrap.max_width = 300.0;
-    let means = p.layout_job(job);
-    let (w, h) = (12.0 + name.size().x.max(means.size().x) + 14.0, 9.0 + name.size().y + 4.0 + means.size().y + 10.0);
-    let x = at.min.x.min(size.x - w - 4.0).max(4.0);
-    let y = if at.max.y + 6.0 + h <= size.y - 4.0 { at.max.y + 6.0 } else { at.min.y - 6.0 - h };
-    let r = Rect::from_min_size(pos2(x.round(), y.round()), vec2(w.round(), h.round()));
-    p.rect_filled(r, 0.0, Ink::bg());
-    p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
-    p.rect_filled(Rect::from_min_size(r.min, vec2(r.width(), 1.0)), 0.0, Ink::glow());
-    let below = r.min.y + 9.0 + name.size().y + 4.0;
-    p.galley(pos2(r.min.x + 12.0, r.min.y + 9.0), name, Ink::ink());
-    p.galley(pos2(r.min.x + 12.0, below), means, Ink::ink2());
-    self.out.term = Some((term.name, r));
-  }
-
-  /// The height the legend's rows take at `inner` points wide ([`Build::legend_rows`]).
-  fn legend_height(&self, c: &crate::app::scene::ConsoleScene, inner: f32) -> f32 {
-    let measure = egui::Painter::new(self.ctx.clone(), egui::LayerId::background(), Rect::EVERYTHING);
-    let gap = self.ctx.global_style().spacing.item_spacing.y;
-    let slot = self.out.faces[FaceId::Cap as usize].height * 2.0;
-    6.0 + c
-      .legend
-      .iter()
-      .map(|(_, name, key, _)| {
-        let name_h = measure.layout_job(theme::job(name, theme::cap(), Ink::ink())).size().y.max(10.0);
-        let mut job = theme::job(key, theme::cap(), Ink::ink3());
-        job.wrap.max_width = inner;
-        name_h + measure.layout_job(job).size().y + slot + 3.0 * gap
-      })
-      .sum::<f32>()
-  }
-
-  /// The legend beside the console where the console is not large enough to hold it (O L): a
-  /// float plate over its upper edge. Whether it is drawn.
-  fn legend_plate(&mut self) -> bool {
-    let s = self.scene;
-    let c = s.console.clone();
-    if !c.legend_on || c.legend.is_empty() {
-      return false;
-    }
-    let Some(p) = s.layout.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open)) else { return false };
-    // as tall as its rows hold: each overlay's name, what its marks stand for wrapped to the
-    // plate's width, and the engine's two lines
-    let w = p.rect.width().max(296.0);
-    let h = self.legend_height(&c, w - 28.0) + 20.0;
-    let r = Rect::from_min_size(pos2(p.rect.min.x, p.rect.min.y - h - 6.0), vec2(w, h));
-    let ctx = self.ctx.clone();
-    self.area("legend", r.min, Order::Middle).show(&ctx, |ui| {
-      ui.set_min_size(r.size());
-      crate::compose::kit::float_plate(ui.painter(), r, true, false, false);
-      let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 10.0))).layout(ELayout::top_down(Align::Min)));
-      self.legend_rows(&mut cui, &c);
-    });
-    true
-  }
-
-  /// A lamp of an overlay at `at` (`.k-lamp`): its pictogram, inset by two, in its overlay's
-  /// colour, at half the saturation while off; lit, at its full colour with a bar under it. A click
-  /// turns the overlay on or off.
-  fn lamp_at(&mut self, ui: &Ui, at: Pos2, l: &crate::app::scene::LampScene, svg: Option<&str>, k: f32) {
-    let rect = Rect::from_min_size(at, vec2(20.0, 20.0) * k);
-    let base = Color32::from_rgb(l.colour[0], l.colour[1], l.colour[2]);
-    // lit, its family's light (`--lamp`: the colour lifted toward white); off, muted; disabled, grey
-    let col = if l.disabled.is_some() {
-      crate::compose::kit::disabled(base)
-    } else if l.on {
-      lit(base)
-    } else {
-      crate::compose::kit::off(base)
-    };
-    let side = (16.0 * k).round();
-    let icon = Rect::from_center_size(rect.center(), vec2(side, side));
-    // (`.k-hive>.k-lamp.is-on::after`: 5 in from each side, 1 up from the bottom, 2 high)
-    let bar = Rect::from_min_max(pos2(rect.min.x + 5.0 * k, rect.max.y - 3.0 * k), pos2(rect.max.x - 5.0 * k, rect.max.y - k));
-    if l.on && l.disabled.is_none() {
-      let mask = match svg {
-        Some(svg) => self.icons.mask_svg(&self.ctx, l.action.unwrap_or("own"), svg, side),
-        None => self.icons.mask(&self.ctx, l.icon),
-      };
-      self.lit_lamp(ui, icon, Some(bar), base, mask);
-    } else {
-      let tex = match svg {
-        Some(svg) => self.icons.get_svg(&self.ctx, l.action.unwrap_or("own"), svg, side),
-        None => self.icon(l.icon),
-      };
-      if let Some(t) = tex {
-        t.image(side).tint(col).paint_at(ui, icon);
-      }
-    }
+  /// A lamp of an overlay at `at` (`.k-lamp`): its pictogram, inset by two, in its overlay's colour; a click turns the overlay on or off.
+  fn lamp_at(&mut self, ui: &Ui, at: Pos2, l: &crate::app::scene::LampScene, look: &LampLook<'_>) {
+    let rect = Rect::from_min_size(at, vec2(20.0, 20.0) * look.k);
+    let id = Id::unique(("lamp", l.index));
     if let Some(why) = &l.disabled {
-      // (nothing to press, and no letter to type in the keys' mode: its tip says why)
-      let label = format!("{}: disabled", l.name);
-      let r = ui.interact(rect, Id::unique(("lamp", l.index)), Sense::hover()).on_hover_text(format!("{}: {why}", l.name));
-      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, &label));
-      return;
+      return self.dead_lamp(ui, rect, id, look, &l.name, &Tip::new(l.name.as_str()).why(Some(why)));
     }
     let label = format!("{}{}", l.name, if l.on { ": on" } else { ": off" });
-    let tip = match &l.key {
-      Some(k) => format!("{label}  {k}"),
-      None => label.clone(),
-    };
-    let resp = ui.interact(rect, Id::unique(("lamp", l.index)), Sense::click()).on_hover_text(tip);
+    let resp = self.lamp(ui, rect, id, look, l.on);
+    self.tells(&resp, &Tip::new(&label).key(l.key.as_deref()), None);
     self.control(&resp, &label, Command::Overlay(l.ov));
+  }
+
+  /// A lamp that can be pressed: off, its pictogram at half its colour's saturation; on, all of its colour, lit, with a bar under it; and under the
+  /// pointer a hairline round its cell, and all of its colour, on or off.
+  fn lamp(&mut self, ui: &Ui, rect: Rect, id: Id, look: &LampLook<'_>, on: bool) -> egui::Response {
+    let resp = Instrument::Lamp.at(ui, rect, id, "");
+    let over = resp.hovered() || resp.is_pointer_button_down_on();
+    let k = look.k;
+    let side = (16.0 * k).round();
+    let icon = Rect::from_center_size(rect.center(), vec2(side, side));
+    if on {
+      // (`.k-hive>.k-lamp.is-on::after`: 5 in from each side, 1 up from the bottom, 2 high)
+      let bar = Rect::from_min_max(pos2(rect.min.x + 5.0 * k, rect.max.y - 3.0 * k), pos2(rect.max.x - 5.0 * k, rect.max.y - k));
+      let mask = match look.pic {
+        LampPic::Svg(key, svg) => self.icons.mask_svg(&self.ctx, key, svg, side),
+        LampPic::Icon(name) => self.icons.mask(&self.ctx, name),
+      };
+      self.lit_lamp(ui, icon, Some(bar), look.colour, mask);
+    } else {
+      self.lamp_pic(ui, icon, look.pic, if over { look.colour } else { crate::compose::kit::off(look.colour) });
+    }
+    if over {
+      // (its cell in the honeycomb, half a pixel inside it: `ui/tools/kit.py`, `__LAMP_CELL__`)
+      let (c, ck) = look.cell;
+      let v = [(0.0, -12.5), (9.5, -6.4), (9.5, 6.4), (0.0, 12.5), (-9.5, 6.4), (-9.5, -6.4)].map(|(x, y)| c + vec2(x, y) * ck);
+      ui.painter().add(egui::Shape::closed_line(v.to_vec(), Stroke::new(1.0, Ink::glow())));
+    }
+    resp
+  }
+
+  /// A lamp of what this universe cannot show: grey, with nothing to press and no letter to type in the keys' mode; its tip says why.
+  fn dead_lamp(&mut self, ui: &Ui, rect: Rect, id: Id, look: &LampLook<'_>, name: &str, tip: &Tip<'_>) {
+    let side = (16.0 * look.k).round();
+    self.lamp_pic(ui, Rect::from_center_size(rect.center(), vec2(side, side)), look.pic, crate::compose::kit::disabled(&Pen::of(ui), look.colour));
+    let label = format!("{name}: disabled");
+    let r = ui.interact(rect, id, Sense::hover());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, &label));
+    self.tells(&r, tip, None);
+  }
+
+  fn lamp_pic(&mut self, ui: &Ui, r: Rect, pic: LampPic<'_>, col: Color32) {
+    let side = r.width();
+    let tex = match pic {
+      LampPic::Svg(key, svg) => self.icons.get_svg(&self.ctx, key, svg, side),
+      LampPic::Icon(name) => self.icon(name),
+    };
+    if let Some(t) = tex {
+      t.image(side).tint(col).paint_at(ui, r);
+    }
   }
 
   /// A lamp that is on: its pictogram and its bar drawn by the renderer in the lamp's light, its
@@ -2150,43 +1468,30 @@ impl Build<'_> {
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(clip, crate::compose::gpu::LampCallback { i }));
   }
 
-  /// A visual's lamp (phase 4): its pictogram in its family's colour, off; while the visuals wait
-  /// for their phase, it says so and does nothing.
-  fn visual_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, l: &crate::app::scene::VisLampScene, k: f32) {
-    let rect = Rect::from_min_size(at, vec2(20.0, 20.0) * k);
-    let base = crate::compose::kit::family_colour(&h.family);
-    // lit while the visual is open, muted while closed; one that cannot be shown grey, with why
-    let col = if l.disabled.is_some() {
-      crate::compose::kit::disabled(base)
-    } else if l.on {
-      lit(base)
-    } else {
-      crate::compose::kit::off(base)
+  /// The lamp of a visual or of a panel about `at`, its pictogram `sc` times the drawing's in a cell `ck` times it: in its family's colour, lit while the
+  /// thing is open; a click opens it where it was, or closes it.
+  fn open_lamp(&mut self, ui: &Ui, at: Pos2, h: &crate::compose::kit::HiveLamp, l: &crate::app::scene::OpenLampScene, (sc, ck): (f32, f32)) {
+    use crate::app::scene::LampDoes;
+    let rect = Rect::from_center_size(at, vec2(20.0, 20.0) * sc);
+    let look = &LampLook { colour: crate::compose::kit::family_colour(&h.family), pic: LampPic::Svg(&h.key, &h.svg), k: sc, cell: (at, ck) };
+    let id = Id::unique(("vis-lamp", &h.key));
+    // (an overlay's lamp can have the name of a visual's, and a panel's: the events' have both)
+    let name = match l.does {
+      Some(LampDoes::Opens(PanelId::Vis(v))) => format!("{} visual", v.name()),
+      Some(LampDoes::Opens(id)) => format!("{} panel", id.name()),
+      _ => h.title.clone(),
     };
-    let side = (16.0 * k).round();
-    let icon = Rect::from_center_size(rect.center(), vec2(side, side));
-    if l.on {
-      let bar = Rect::from_min_max(pos2(rect.min.x + 5.0 * k, rect.max.y - 3.0 * k), pos2(rect.max.x - 5.0 * k, rect.max.y - k));
-      let mask = self.icons.mask_svg(&self.ctx, &h.key, &h.svg, side);
-      self.lit_lamp(ui, icon, Some(bar), base, mask);
-    } else if let Some(t) = self.icons.get_svg(&self.ctx, &h.key, &h.svg, side) {
-      t.image(side).tint(col).paint_at(ui, icon);
-    }
-    // (an overlay's lamp can have the name of a visual's: the events' have both)
-    let name = l.vis.map_or(h.title.clone(), |v| format!("{} visual", v.name()));
     if let Some(why) = &l.disabled {
-      let label = format!("{name}: disabled");
-      let r = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::hover()).on_hover_text(format!("{}: {why}", h.title));
-      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, &label));
-      return;
+      return self.dead_lamp(ui, rect, id, look, &name, &Tip::new(&name).why(Some(why)).body(Some(&h.title)));
     }
-    let cmd = match (l.vis, l.act) {
-      (Some(v), _) => Command::Panel(PanelCmd::Toggle(PanelId::Vis(v))),
-      (None, Some(a)) => Command::act(a),
-      _ => return,
+    let cmd = match l.does {
+      Some(LampDoes::Opens(id)) => Command::Panel(PanelCmd::Toggle(id)),
+      Some(LampDoes::Act(a)) => Command::act(a),
+      None => return,
     };
     let label = format!("{name}{}", if l.on { ": on" } else { ": off" });
-    let resp = ui.interact(rect, Id::unique(("vis-lamp", &h.key)), Sense::click()).on_hover_text(format!("{}  ({label})", h.title));
+    let resp = self.lamp(ui, rect, id, look, l.on);
+    self.tells(&resp, &Tip::new(&label).key(l.key.as_deref()).body(Some(&h.title)), None);
     self.control(&resp, &label, cmd);
   }
 
@@ -2265,39 +1570,6 @@ impl Build<'_> {
     }
   }
 
-  /// What the engines did (`probe.log`): on a float plate, the tag head, a switch a kind; a line a
-  /// record, the newest at the bottom.
-  fn log_panel(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    self.plate(ui, PanelId::Log, rect, Bar::Right);
-    let inner = Self::inside(rect);
-    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(ELayout::top_down(Align::Min)));
-    self.tag_head(&mut cui, "logs", "What the engines did");
-    cui.add_space(6.0);
-    let s = self.scene;
-    if step >= 1 {
-      cui.horizontal_wrapped(|ui| {
-        for (i, (name, on)) in s.log_kinds.iter().enumerate() {
-          let r = ui.selectable_label(*on, theme::job(name, theme::cap(), if *on { Ink::ink() } else { Ink::ink3() }));
-          let label = format!("Show {name}");
-          self.control(&r, &label, Command::Setting(SettingCmd::Set(crate::app::pages::Section::Panel(PanelId::Log), i, crate::app::pages::Value::Bool(!*on))));
-        }
-      });
-    }
-    if s.log.is_empty() {
-      // (in the middle of the room the records would take)
-      let room = cui.available_rect_before_wrap();
-      let g = cui.painter().layout_job(theme::job_wrapped("Nothing yet: the engines' records come as they run.", theme::cap(), Ink::ink3(), room.width()));
-      let at = pos2(room.min.x + ((room.width() - g.size().x) / 2.0).max(0.0), room.min.y + ((room.height() - g.size().y) / 2.0).max(0.0));
-      cui.painter().galley(at, g, Ink::ink3());
-      return;
-    }
-    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(&mut cui, |ui| {
-      for l in &s.log {
-        ui.label(theme::job(l, theme::mono(), Ink::ink2()));
-      }
-    });
-  }
-
   fn drag_intents(&mut self, r: &egui::Response, id: PanelId, edges: Edges) {
     if self.scene.pointer_off {
       return;
@@ -2339,10 +1611,9 @@ impl Build<'_> {
         _ => egui::CursorIcon::ResizeNeSw,
       };
       for (i, zone) in crate::layout::grab_zones(p.rect, e, under).into_iter().enumerate() {
-        let resp = ui.interact(zone, Id::unique(("edge", p.id, words, i)), Sense::drag()).on_hover_cursor(cursor);
-        if i == 0 {
-          resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Splitter, true, format!("Size {name} by its {words}")));
-        }
+        // (named once, however many bands it has)
+        let label = if i == 0 { format!("Size {name} by its {words}") } else { String::new() };
+        let resp = Instrument::Edge.at(ui, zone, Id::unique(("edge", p.id, words, i)), &label).on_hover_cursor(cursor);
         if resp.dragged() {
           ui.ctx().set_cursor_icon(cursor);
         }
@@ -2364,7 +1635,6 @@ impl Build<'_> {
       ];
       for (on, line) in lines {
         if on {
-          painter.line_segment(line, Stroke::new(6.0, Ink::accent().gamma_multiply(0.22)));
           painter.line_segment(line, Stroke::new(2.0, Ink::accent()));
         }
       }
@@ -2386,20 +1656,13 @@ impl Build<'_> {
     ];
     // (a window opened for a while has no settings)
     let names = &names[p.id.is_window() as usize..];
-    let row = Self::buttons_row(p, names.len());
-    let bg = Ink::chrome().gamma_multiply(theme::strength("--k-s2"));
-    let bg_on = Ink::chrome().gamma_multiply(theme::strength("--k-s4"));
+    let row = Self::buttons_row(p, names.len(), self.plated);
     for (i, &(icon, label, which, key)) in names.iter().enumerate() {
-      let b = Rect::from_min_size(pos2(row.min.x + i as f32 * (CTL + CTL_GAP), row.min.y), vec2(CTL, CTL));
       let id = p.id;
       let label = format!("{label} ({})", id.name());
-      let resp = ui.interact(b, Id::unique(("ctl", id, which)), Sense::click()).on_hover_text(format!("{label}  {key}"));
-      let over = resp.hovered();
-      ui.painter().rect_filled(b, 0.0, if over { bg_on } else { bg });
-      if let Some(t) = self.icon_at(icon, 12.0) {
-        t.image(12.0).tint(if over { Ink::ink() } else { Ink::ink3() }).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
-      }
-      self.control(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
+      let resp = Ctl::new(&label, icon).at(ui, self.icons, pos2(row.min.x + i as f32 * (CTL + CTL_GAP), row.min.y));
+      self.tells(&resp, &Tip::new(&label).key(Some(key)), None);
+      self.given(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
     }
   }
 
@@ -2425,20 +1688,11 @@ impl Build<'_> {
       Some(at) => format!("Locked on {at}: let the panel follow the cursor again ({name})"),
       None => format!("Lock the panel on the cells it shows ({name})"),
     };
-    let sense = if s.pointer_off { Sense::click() } else { Sense::click_and_drag() };
-    let resp = ui.interact(b, Id::unique(("padlock", p.id)), sense);
-    let resp = resp.on_hover_text(format!("{label}  P K\nDrag it onto the cells to lock the panel there"));
-    let over = resp.hovered() || aimed;
-    let (fill, ink) = match (l.place.is_some(), over) {
-      (true, _) => (Ink::hot(), Ink::bg()),
-      (false, true) => (Ink::chrome().gamma_multiply(theme::strength("--k-s4")), Ink::ink()),
-      (false, false) => (Ink::chrome().gamma_multiply(theme::strength("--k-s2")), Ink::ink3()),
-    };
-    ui.painter().rect_filled(b, 0.0, fill);
-    if let Some(t) = self.icon_at(if l.place.is_some() { "lock" } else { "lock-open" }, 12.0) {
-      t.image(12.0).tint(ink).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
-    }
-    self.control(&resp, &label, Command::Panel(PanelCmd::Lock(p.id)));
+    let seen = if aimed { Seen::Over } else { Seen::Live };
+    let icon = if l.place.is_some() { "lock" } else { "lock-open" };
+    let resp = Ctl::new(&label, icon).hot(l.place.is_some()).dragged(!s.pointer_off).stand(Stand::default().seen(seen)).at(ui, self.icons, b.min);
+    self.tells(&resp, &Tip::new(&label).key(Some("P K")).body(Some("Drag it onto the cells to lock the panel there")), None);
+    self.given(&resp, &label, Command::Panel(PanelCmd::Lock(p.id)));
     // the place, up to six before the padlock (and before the snowflake of a panel held still, left
     // of it): a way there
     if let Some(at) = &l.place {
@@ -2447,14 +1701,16 @@ impl Build<'_> {
       let r = Rect::from_min_max(pos2(left - 6.0 - g.size().x, b.min.y), pos2(left - 6.0, b.max.y));
       if self.head_end(ui, p).is_some_and(|end| end + 12.0 <= r.min.x) {
         let words = format!("Go to {at} ({name})");
-        let go = ui.interact(r, Id::unique(("lock place", p.id)), Sense::click()).on_hover_text(format!("{words}  P G"));
-        let ink = if go.hovered() { Ink::glow() } else { Ink::hot() };
-        if go.hovered() {
+        let (go, under) = controls::zone(ui, r, &words, egui::Role::Link, Stand::default());
+        let over = under != controls::Under::Rest;
+        let ink = if over { Ink::glow() } else { Ink::hot() };
+        if over {
           ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
+        self.tells(&go, &Tip::new(&words).key(Some("P G")), None);
         let top = css_top(&g, b.center().y, theme::size("--k-t-cap"));
         ui.painter().galley_with_override_text_color(pos2(r.min.x, top), g, ink);
-        self.control(&go, &words, Command::Panel(PanelCmd::Goto(p.id)));
+        self.given(&go, &words, Command::Panel(PanelCmd::Goto(p.id)));
       }
     }
     // dragged: over the cells where the universe itself is under the pointer, no panel and no
@@ -2497,13 +1753,10 @@ impl Build<'_> {
       Some(g) => format!("Held still at generation {g}: let the visuals go on ({name})"),
       None => format!("Held still: let the visuals go on ({name})"),
     };
-    let resp = ui.interact(b, Id::unique(("still", p.id)), Sense::click()).on_hover_text(format!("{label}  F H"));
-    ui.painter().rect_filled(b, 0.0, Ink::hot());
     // (thirteen points: of an odd size, its level arm is one row of pixels and not two half ones)
-    if let Some(t) = self.icon_at("snowflake", 13.0) {
-      t.image(13.0).tint(Ink::bg()).paint_at(ui, Rect::from_min_size(b.min + vec2(2.0, 3.0), vec2(13.0, 13.0)));
-    }
-    self.control(&resp, &label, Command::act("vis.hold"));
+    let resp = Ctl::new(&label, "snowflake").hot(true).icon_side(13.0).at(ui, self.icons, b.min);
+    self.tells(&resp, &Tip::new(&label).key(Some("F H")), None);
+    self.given(&resp, &label, Command::act("vis.hold"));
   }
 
   /// The mark of a visual drawn as the paper printed it (`vis.paper`): the paper's icon in its head, warm
@@ -2513,12 +1766,9 @@ impl Build<'_> {
     let Some(m) = self.scene.prints.iter().find(|m| m.panel == p.id) else { return };
     let [b, _] = super::vis::head_marks(p);
     let label = format!("As the paper printed it, {}: bring the live one back ({})", m.figure, p.id.name());
-    let resp = ui.interact(b, Id::unique(("printed", p.id)), Sense::click()).on_hover_text(format!("{label}  F P"));
-    ui.painter().rect_filled(b, 0.0, Ink::hot());
-    if let Some(t) = self.icon_at("file-chart-column", 12.0) {
-      t.image(12.0).tint(Ink::bg()).paint_at(ui, Rect::from_center_size(b.center(), vec2(12.0, 12.0)));
-    }
-    self.control(&resp, &label, Command::Panel(PanelCmd::Paper(p.id)));
+    let resp = Ctl::new(&label, "file-chart-column").hot(true).at(ui, self.icons, b.min);
+    self.tells(&resp, &Tip::new(&label).key(Some("F P")), None);
+    self.given(&resp, &label, Command::Panel(PanelCmd::Paper(p.id)));
     let g = ui.painter().layout_no_wrap(m.figure.to_string(), egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()), Ink::hot());
     let left = b.min.x - 6.0 - g.size().x;
     if self.head_end(ui, p).is_some_and(|end| end + 12.0 <= left) {
@@ -2544,8 +1794,8 @@ impl Build<'_> {
     Some(p.rect.min.x + crate::compose::vis::padding(step)[3] + before + w)
   }
 
-  /// Where a panel's `n` small buttons stand.
-  fn buttons_row(p: &PanelBox, n: usize) -> Rect {
+  /// Where the `n` small buttons of a panel stand, one drawn on a plate or on none.
+  fn buttons_row(p: &PanelBox, n: usize, plated: bool) -> Rect {
     use crate::layout::{CTL, CTL_GAP};
     let r = p.rect;
     let w = n as f32 * CTL + (n.max(1) - 1) as f32 * CTL_GAP;
@@ -2561,6 +1811,8 @@ impl Build<'_> {
       // the dial's in its upper right corner (`.k-ctl.corner`), clear of the bands that size it
       PanelId::Dial => (r.max.x - 8.0, r.min.y + 8.0),
       PanelId::Vis(_) => super::vis::head_right(p).into(),
+      // an instrument's on no plate, at the end of its head's line and over the first of its rows (its boxes, its tiles)
+      _ if !plated => (r.max.x - 8.0, r.min.y + 8.0),
       // the instruments' plates and the drawer's (`.k-panel`: 14 16 14 20; `.drawer>.hd`: 12 in
       // from its plate's 4)
       _ => (r.max.x - 16.0, r.min.y + 14.0),
@@ -2583,19 +1835,12 @@ impl Build<'_> {
       let ctx = self.ctx.clone();
       let min = at - vec2(CTL, CTL) / 2.0;
       egui::Area::new(chain_area(a, b)).fixed_pos(min).order(Order::Middle).constrain(false).interactable(true).show(&ctx, |ui| {
-        let (r, resp) = ui.allocate_exact_size(vec2(CTL, CTL), Sense::click());
+        ui.set_min_size(vec2(CTL, CTL));
+        controls::draw::stand_on(ui, self.under());
         let label = format!("Link {} and {}", a.name(), b.name());
-        let resp = resp.on_hover_text(format!("{label}  P L"));
-        let (fill, ink) = match (linked, resp.hovered()) {
-          (true, false) => (Ink::hot(), Ink::bg()),
-          (true, true) => (Ink::ink(), Ink::bg()),
-          (false, over) => (theme::at(Ink::chrome(), theme::strength(if over { "--k-s5" } else { "--k-s4" })), if over { Ink::ink() } else { Ink::ink3() }),
-        };
-        ui.painter().rect_filled(r, 0.0, fill);
-        if let Some(t) = self.icon_at("link", 12.0) {
-          t.image(12.0).tint(ink).paint_at(ui, Rect::from_center_size(r.center(), vec2(12.0, 12.0)));
-        }
-        self.control(&resp, &label, Command::Panel(PanelCmd::Chain(a, b)));
+        let resp = Ctl::new(&label, "link").hot(linked).strong().at(ui, self.icons, min);
+        self.tells(&resp, &Tip::new(&label).key(Some("P L")), None);
+        self.given(&resp, &label, Command::Panel(PanelCmd::Chain(a, b)));
       });
     }
     let seams = s.seams.clone();
@@ -2658,10 +1903,7 @@ impl Build<'_> {
     // (the press's origin read first: no call on the context inside its input's lock)
     let origin = ctx.input(|i| i.pointer.primary_down().then(|| i.pointer.press_origin()).flatten());
     let pressed_on = origin.is_some_and(on_band);
-    let scale = (hover.is_some_and(on_band) || pressed_on || ctx.is_being_dragged(id)).then(|| ui.interact(pic, id, Sense::click_and_drag()));
-    if let Some(r) = &scale {
-      r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "Ask for a speed on the dial's scale"));
-    }
+    let scale = (hover.is_some_and(on_band) || pressed_on || ctx.is_being_dragged(id)).then(|| Instrument::Scale.at(ui, pic, id, "Ask for a speed on the dial's scale"));
     let held = scale.as_ref().is_some_and(|r| r.is_pointer_button_down_on() || r.dragged());
     let over = !held && scale.as_ref().is_some_and(|r| r.hovered()) && hover.is_some_and(on_band);
     let ghost = if over { hover.map(rung_at) } else { None };
@@ -2693,7 +1935,8 @@ impl Build<'_> {
     }
     // the disc, the ground at four fifths
     let bg = Ink::bg();
-    p.circle_filled(c, 150.0 * k, Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 204));
+    let pen = Pen::on(p.clone(), bg);
+    p.circle_filled(c, 150.0 * k, pen.veil(bg, 0.8));
     // the scale: a fine arc to the cut and from it to the end, a mark every two rungs, longer every
     // ten and at the end; a stroke across each end of the cut, at 45° to the marks there
     let (lo, hi) = crate::app::scene::DIAL_SCALE;
@@ -2702,28 +1945,35 @@ impl Build<'_> {
       let n = ((a1 - a0) / 2.0).ceil().max(2.0) as usize;
       (0..=n).map(|i| polar(R, a0 + (a1 - a0) * i as f32 / n as f32)).collect()
     };
-    let faint = Stroke::new(hair, chrome.gamma_multiply(0.4));
+    // (the disc lets a fifth of what is under it through, and its strokes are as opaque as they are strong, for the halo round them)
+    let faint = Stroke::new(hair, pen.veil(chrome, 0.4));
     p.add(egui::Shape::line(fine(angle(0.0), CUT.0), faint));
     p.add(egui::Shape::line(fine(CUT.1, A1), faint));
     if over {
       // under the pointer, the scale in the accent
-      let lit = Stroke::new(hair, Ink::accent().gamma_multiply(0.7));
+      let lit = Stroke::new(hair, pen.veil(Ink::accent(), 0.7));
       p.add(egui::Shape::line(fine(angle(0.0), CUT.0), lit));
       p.add(egui::Shape::line(fine(CUT.1, A1), lit));
     }
-    let tick = Stroke::new(hair, chrome.gamma_multiply(0.8));
+    let tick = Stroke::new(hair, pen.veil(chrome, 0.8));
+    // (on a dial larger than it is drawn its marks stay as long as they are there: its names, which do not grow, stand clear of them)
+    let long = 9.0 / k.max(1.0);
     for e in (lo..=hi).step_by(2) {
-      let len = if e % 10 == 0 { 9.0 } else { 4.0 };
+      let len = if e % 10 == 0 { long } else { 4.0 / k.max(1.0) };
       p.line_segment([polar(R, at(e)), polar(R + len, at(e))], tick);
     }
-    p.line_segment([polar(R, A1), polar(R + 9.0, A1)], tick);
+    p.line_segment([polar(R, A1), polar(R + long, A1)], tick);
     let slant = ((CUT.0 + CUT.1) / 2.0 + 45.0).to_radians();
     for a in [CUT.0, CUT.1] {
       let m = polar(R, a);
       let v = vec2(slant.cos(), slant.sin()) * 6.0 * k;
       p.line_segment([m - v, m + v], tick);
     }
-    // the band, the notch, the needle, the rings and the current, over the scale
+    // the circuit's wires, under the disc; then the band, the notch, the needle, the rings and the light in those wires; and over that what lies on
+    // the disc: the words, the engines, the breakers
+    if full {
+      Self::dial_wires(ui, c, k, &d.circuit);
+    }
     self.slot_at(ui, pic, Slot::Dial, FaceId::VisCap, Ink::ink(), Align::Center);
     let cap = egui::FontId::new(theme::size("--k-t-cap"), theme::semibold());
     if full {
@@ -2786,88 +2036,80 @@ impl Build<'_> {
       self.slot_at(ui, Rect::from_min_size(pos2(x0 + w_main, ubase - ub), vec2(w_up.ceil() + 1.0, uh)), Slot::DialPower, FaceId::DialUp, Ink::ink(), Align::Min);
     }
     svg_text(&p, c.x, c.y + 14.0, "gens/s", cap.clone(), Ink::ink3(), Align::Center);
+    // (the frames a second and their unit are centred as one where they are written: the chrome is not built for their digits, as a frame drawn for
+    // how many there were is one more of them)
     let fps_face = &self.out.faces[FaceId::DialFps as usize];
-    let w_fps = fps_face.digits(d.room.fps);
-    let unit = p.layout_no_wrap("FPS".into(), cap.clone(), Ink::ink3());
-    let fx = c.x - (w_fps + 5.0 + unit.size().x) / 2.0;
-    let fbase = line(c.y + 45.0);
-    let (fb, fh) = (fps_face.baseline, fps_face.height);
-    self.slot_at(ui, Rect::from_min_size(pos2(fx, fbase - fb), vec2(w_fps.ceil() + 1.0, fh)), Slot::DialFps, FaceId::DialFps, Ink::ink(), Align::Min);
-    svg_text(&p, fx + w_fps + 5.0, fbase, "FPS", cap, Ink::ink3(), Align::Min);
+    let unit = Unit::set(&p, "FPS", cap, Ink::ink3(), 5.0);
+    let half = (fps_face.digits(FPS_DIGITS) + unit.gap + unit.width) / 2.0;
+    let at = Rect::from_min_size(pos2(c.x - half, line(c.y + 45.0) - fps_face.baseline), vec2(2.0 * half, fps_face.height));
+    self.slot_at(ui, at, Slot::DialFps, FaceId::DialFps, Ink::ink(), Align::Center);
+    if let Some(s) = self.out.slots.last_mut() {
+      s.unit = Some(unit);
+    }
     if full {
       self.dial_circuit(ui, c, k, &d.circuit);
     }
   }
 
-  /// The dial's circuit (`probe.circuit`), as the main window's drawing has it, in the dial's
-  /// hairlines about its middle `c`, `k` points a unit of the drawing: the race's bus over the
-  /// engines and the hold's under them, the race's λ and the pin at their left, lit while each
-  /// feeds; each engine's breaker up to the race's bus and its switch down to the hold's; the
-  /// output's rail under the engines' plates, lit from the engine that holds the state on into the
-  /// inner ring. The sources that feed and the engines that run are lamps: lit past white where the
-  /// display has the light, a halo of their colour round them. A click on a switch holds the run
-  /// on its engine (on the closed one, or on the race's source, lets it go); on the pin's source,
-  /// holds it on the engine that runs now; on a breaker, opens or closes it.
+  /// The wires of the dial's circuit under its disc, dashed (`compose::dial::circuit::wires`), each in its colour.
+  fn dial_wires(ui: &Ui, c: Pos2, k: f32, cir: &crate::app::scene::Circuit) {
+    use crate::compose::dial::circuit::{self as g, Of};
+    let ppp = ui.ctx().pixels_per_point();
+    let pen = controls::Pen::on(ui.painter().clone(), Ink::bg());
+    let board = controls::wire::Board::sized(g::BOARD * k, 1.0 / ppp);
+    let [r, gg, b] = crate::app::scene::engine_colour(cir.holder);
+    for (d, of) in g::wires(&cir.wiring()) {
+      let ink = match of {
+        Of::Live(_) => Ink::holo(),
+        Of::Dead => Ink::chrome(),
+        Of::Out => Ink::ink3(),
+        Of::Output => Color32::from_rgb(r, gg, b),
+      };
+      let (a, b) = g::placed(d.a, d.b, c, k, ppp);
+      board.dash(&pen, &controls::wire::Dash { a, b, ..d }, ink);
+    }
+  }
+
+  /// The dial's circuit (`probe.circuit`), as the main window's drawing has it, about the dial's middle `c`, `k` points a unit of the drawing. The disc
+  /// is its board (`controls::wire::Board`), its wires hairlines of a pixel: the race's bus under it over the engines and the hold's under them, the
+  /// race's λ and the pin at their left, lit while each feeds; each engine's breaker to the race's bus, a blade in two holes, and its switch to the
+  /// hold's; the output's rail behind the engines' plates, from the engine that holds the state on into the inner ring. The sources that feed and the
+  /// engines that run are lamps: lit past white where the display has the light, a halo of their colour round them. A click on a switch holds the run
+  /// on its engine (on the closed one, or on the race's source, lets it go); on the pin's source, holds it on the engine that runs now; on a breaker,
+  /// opens or closes it.
   fn dial_circuit(&mut self, ui: &mut Ui, c: Pos2, k: f32, cir: &crate::app::scene::Circuit) {
     use crate::app::CircuitCmd;
     use crate::compose::dial::circuit as g;
+    use controls::wire::{Blade, Board};
     let p = ui.painter().clone();
-    let hair = 1.0 / ui.ctx().pixels_per_point();
+    let ppp = ui.ctx().pixels_per_point();
+    let hair = 1.0 / ppp;
     let at = |x: f32, y: f32| pos2(c.x + (x - 160.0) * k, c.y + (y - 160.0) * k);
     let (chrome, holo, ink3, bg) = (Ink::chrome(), Ink::holo(), Ink::ink3(), Ink::bg());
-    let wire = |pts: &[(f32, f32)], col: Color32, op: f32| {
-      p.add(egui::Shape::line(pts.iter().map(|&(x, y)| at(x, y)).collect(), Stroke::new(hair, col.gamma_multiply(op))));
-    };
-    let dashed = |a: (f32, f32), b: (f32, f32), col: Color32, op: f32| {
-      p.extend(egui::Shape::dashed_line(&[at(a.0, a.1), at(b.0, b.1)], Stroke::new(hair, col.gamma_multiply(op)), 2.0 * k, 2.0 * k));
-    };
-    let junction = |x: f32, y: f32, col: Color32, op: f32| p.circle_filled(at(x, y), 1.5 * k, col.gamma_multiply(op));
-    let contact = |x: f32, y: f32, col: Color32, op: f32| p.circle(at(x, y), 1.6 * k, bg, Stroke::new(hair, col.gamma_multiply(op)));
-    // contacts at y0 and y1 and a blade: closed, between them; open, lifted off the far one
-    let switch = |x: f32, y0: f32, y1: f32, closed: bool, col: Color32, live: bool, up: bool| {
-      let op = if live { 1.0 } else if closed { 0.75 } else { 0.5 };
-      if closed {
-        wire(&[(x, y0 + 1.6), (x, y1 - 1.6)], col, op);
-      } else if up {
-        wire(&[(x + 0.6, y1 - 1.5), (x + 5.5, y0 + 0.5)], col, op);
-      } else {
-        wire(&[(x + 0.6, y0 + 1.5), (x + 5.5, y1 - 0.5)], col, op);
-      }
-      contact(x, y0, col, op);
-      contact(x, y1, col, op);
-    };
+    let pen = controls::Pen::on(p.clone(), bg);
+    let board = Board::sized(g::BOARD * k, hair);
     let colour = |e: ghl::EngineKind| {
       let [r, gg, b] = crate::app::scene::engine_colour(e);
       Color32::from_rgb(r, gg, b)
     };
-    let race_on = cir.held.is_none();
+    let w = cir.wiring();
     // the sources, lit while each feeds
+    let race_on = cir.held.is_none();
+    let boxed = |y: f32| pen.whole(Rect::from_center_size(at(g::SX, y), vec2(g::SOURCE + 1.0, g::SOURCE + 1.0) * k));
     for (name, y, on) in [("race", g::YR, race_on), ("pin", g::YH, !race_on)] {
-      let r = Rect::from_center_size(at(g::SX, y), vec2(g::SOURCE, g::SOURCE) * k);
-      p.rect(r, 0.0, bg, Stroke::new(hair, if on { holo } else { chrome.gamma_multiply(0.4) }), StrokeKind::Middle);
+      let r = boxed(y);
+      p.rect_filled(r, 0.0, bg);
+      p.rect_stroke(r, 0.0, Stroke::new(hair, if on { holo } else { pen.mix(chrome, 0.4) }), StrokeKind::Inside);
       self.circuit_pictogram(ui, name, at(g::SX, y), g::SOURCE_PICTOGRAM * k, holo, if on { 1.0 } else { 0.45 }, on);
     }
-    // the race's bus, live while the engines race; the hold's, lit from the pin to the engine held
-    wire(&[(g::SX + g::SOURCE / 2.0, g::YR), (g::END, g::YR)], if race_on { holo } else { chrome }, if race_on { 0.95 } else { 0.4 });
-    wire(&[(g::END, g::YR - 3.5), (g::END, g::YR + 3.5)], if race_on { holo } else { chrome }, if race_on { 0.95 } else { 0.4 });
-    match cir.held.map(crate::app::scene::Circuit::index) {
-      Some(h) => {
-        wire(&[(g::SX + g::SOURCE / 2.0, g::YH), (g::x(h), g::YH)], holo, 0.95);
-        wire(&[(g::x(h), g::YH), (g::END, g::YH)], chrome, 0.4);
-      }
-      None => wire(&[(g::SX + g::SOURCE / 2.0, g::YH), (g::END, g::YH)], chrome, 0.4),
-    }
-    wire(&[(g::END, g::YH - 3.5), (g::END, g::YH + 3.5)], chrome, 0.4);
-    // the output: a rail under the engines' plates, lit from the one that holds the state, in its
-    // colour, on into the inner ring's newest mark
-    let hi = crate::app::scene::Circuit::index(cir.holder);
-    let hc = colour(cir.holder);
-    wire(&[(g::x(0), g::CY), (g::x(hi), g::CY)], chrome, 0.35);
-    wire(&[(g::x(hi), g::CY), (g::x(hi) + g::PLATE / 2.0, g::CY)], hc, 0.95);
-    wire(&g::output(hi), hc, 0.95);
+    // a blade between the holes over an engine's column at `y0` and `y1`: in both, or lifted off the second, to the right
+    let blade = |x: f32, y0: f32, y1: f32, closed: bool, over: bool, ink: Color32| {
+      let (a, b) = g::placed(pos2(x, y0), pos2(x, y1), c, k, ppp);
+      let by = if over { 20.0 } else { 36.0 } * (y1 - y0).signum();
+      board.breaker(&pen, a, b, if closed { Blade::Closed } else { Blade::Lifted(by) }, ink);
+    };
     // what a click works shows that it is one (`probe.dial-hover`): the accent's corners round
     // it, what it works drawn in the accent, the pointer a hand, a tip clear of the figure
-    let ppp = ui.ctx().pixels_per_point();
     let snap = |q: Pos2| pos2(((q.x * ppp).floor() + 0.5) / ppp, ((q.y * ppp).floor() + 0.5) / ppp);
     let corners = |x0: f32, y0: f32, x1: f32, y1: f32| {
       let n = 3.0;
@@ -2886,13 +2128,11 @@ impl Build<'_> {
     for (i, e) in cir.engines.iter().enumerate() {
       let x = g::x(i);
       let name = e.kind.name();
-      p.rect_filled(Rect::from_center_size(at(x, g::CY), vec2(g::PLATE, g::PLATE) * k), 0.0, bg);
+      p.rect_filled(pen.whole(Rect::from_center_size(at(x, g::CY), vec2(g::PLATE, g::PLATE) * k)), 0.0, bg);
       let col = colour(e.kind);
       let pic = crate::compose::kit::circuit_name(e.kind);
       if let Some(why) = &e.off {
-        // left out by the rule or the machine: dashed, no switch; its tip says why
-        dashed((x, g::YR), (x, g::CY - 8.0), ink3, 0.35);
-        dashed((x, g::CY + 8.0), (x, g::YH), ink3, 0.35);
+        // left out by the rule or the machine: no holes, its wires faint; its tip says why
         self.circuit_pictogram(ui, pic, at(x, g::CY), g::PICTOGRAM * k, ink3, 0.35, false);
         let r = Rect::from_center_size(at(x, (g::YR + g::YH) / 2.0), vec2(12.0 * k, (g::YH - g::YR) * k));
         let r = ui.interact(r, Id::unique(("circuit off", i)), Sense::hover());
@@ -2900,33 +2140,28 @@ impl Build<'_> {
         continue;
       }
       let pinned = cir.held == Some(e.kind);
-      let fed = e.member && race_on;
+      let fed = w.fed(i);
       // where a click works: the breaker, the engine's pictogram (its breaker too), the switch
-      let breaker = ui.interact(Rect::from_min_max(at(x - 6.0, g::YR - 2.0), at(x + 6.0, g::CY - 7.0)), Id::unique(("circuit breaker", i)), Sense::click()).on_hover_cursor(hand);
-      let plate = ui.interact(Rect::from_center_size(at(x, g::CY), vec2(g::PLATE + 2.0, g::PLATE + 2.0) * k), Id::unique(("circuit engine", i)), Sense::click()).on_hover_cursor(hand);
-      let sw = ui.interact(Rect::from_min_max(at(x - 6.0, g::CY + 7.0), at(x + 6.0, g::YH + 2.0)), Id::unique(("circuit switch", i)), Sense::click()).on_hover_cursor(hand);
+      let breaker = Instrument::Breaker.at(ui, Rect::from_min_max(at(x - 6.0, g::YR - 2.0), at(x + 6.0, g::CY - 7.0)), Id::unique(("circuit breaker", i)), "").on_hover_cursor(hand);
+      let plate = Instrument::Breaker.at(ui, Rect::from_center_size(at(x, g::CY), vec2(g::PLATE + 2.0, g::PLATE + 2.0) * k), Id::unique(("circuit engine", i)), "").on_hover_cursor(hand);
+      let sw = Instrument::Breaker.at(ui, Rect::from_min_max(at(x - 6.0, g::CY + 7.0), at(x + 6.0, g::YH + 2.0)), Id::unique(("circuit switch", i)), "").on_hover_cursor(hand);
       let lit_breaker = breaker.hovered() || plate.hovered();
       // the breaker, up to the race's bus
-      junction(x, g::YR, if fed { holo } else { chrome }, if fed { 1.0 } else { 0.5 });
-      wire(&[(x, g::YR), (x, g::YR + 3.0)], if fed { holo } else { chrome }, if fed { 0.95 } else { 0.4 });
-      switch(x, g::YR + 4.6, g::YR + 11.4, e.member, if lit_breaker { accent } else { col }, fed || lit_breaker, true);
-      wire(&[(x, g::YR + 13.0), (x, g::CY - 8.0)], col, if fed { 0.95 } else if e.member { 0.6 } else { 0.35 });
+      let ink = if lit_breaker { accent } else { pen.mix(col, if fed { 1.0 } else if e.member { 0.7 } else { 0.5 }) };
+      blade(x, g::CY - g::NEAR, g::CY - g::FAR, e.member, lit_breaker, ink);
       // the engine: a lamp while it runs
       self.circuit_pictogram(ui, pic, at(x, g::CY), g::PICTOGRAM * k, col, if fed || pinned { 1.0 } else { 0.45 }, fed || pinned);
       // the switch, down to the hold's bus
-      let (hw, ho) = if pinned { (holo, 0.95) } else { (chrome, 0.4) };
-      wire(&[(x, g::CY + 8.0), (x, g::YH - 13.0)], hw, ho);
-      switch(x, g::YH - 11.4, g::YH - 4.6, pinned, if sw.hovered() { accent } else { hw }, pinned || sw.hovered(), false);
-      wire(&[(x, g::YH - 3.0), (x, g::YH)], hw, ho);
-      junction(x, g::YH, if pinned { holo } else { chrome }, if pinned { 1.0 } else { 0.5 });
+      let ink = if sw.hovered() { accent } else if pinned { holo } else { pen.mix(chrome, 0.8) };
+      blade(x, g::CY + g::NEAR, g::CY + g::FAR, pinned, sw.hovered(), ink);
       if breaker.hovered() {
-        corners(x - 4.0, g::YR + 2.5, x + 8.0, g::YR + 13.5);
+        corners(x - 4.5, g::CY - g::FAR - 4.0, x + 7.5, g::CY - g::NEAR + 4.0);
       }
       if plate.hovered() {
         corners(x - 9.5, g::CY - 9.5, x + 9.5, g::CY + 9.5);
       }
       if sw.hovered() {
-        corners(x - 4.0, g::YH - 13.5, x + 8.0, g::YH - 2.5);
+        corners(x - 4.5, g::CY + g::NEAR - 4.0, x + 7.5, g::CY + g::FAR + 4.0);
       }
       // what a click does: the breaker opens or closes (from the pictogram too), the switch holds
       // the run here or lets it go
@@ -2936,39 +2171,42 @@ impl Build<'_> {
         (format!("Take {name} back into the race"), "Its breaker closes; a click again opens it")
       };
       self.dial_tip(&breaker, &label, Some(body), c);
-      self.control(&breaker, &label, Command::Circuit(CircuitCmd::Breaker(e.kind)));
+      // (its letters stand on the two of them, the breaker and the engine's pictogram, which is its button too)
+      let does = Command::Circuit(CircuitCmd::Breaker(e.kind));
+      breaker.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+      if breaker.clicked() || plate.clicked() {
+        self.out.intents.push(does.clone());
+      }
+      self.out.controls.push(Control { label: label.clone(), rect: breaker.rect.union(plate.rect), command: does });
       self.dial_tip(&plate, &label, Some(body), c);
       let words = format!("{name}: {}", if e.member { "leave it out of the race" } else { "take it back into the race" });
       plate.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &words));
-      if plate.clicked() {
-        self.out.intents.push(Command::Circuit(CircuitCmd::Breaker(e.kind)));
-      }
       let (label, cmd) = if pinned { (format!("Let the run go from {name}: the engines race again"), CircuitCmd::Hold(None)) } else { (format!("Hold the run on {name}"), CircuitCmd::Hold(Some(e.kind))) };
       self.dial_tip(&sw, &label, None, c);
       self.control(&sw, &label, Command::Circuit(cmd));
     }
     // the sources: the race's lets a hold go; the pin's holds the run on the engine that runs now
     let half = g::SOURCE / 2.0 + 2.5;
-    let race = Rect::from_center_size(at(g::SX, g::YR), vec2(g::SOURCE, g::SOURCE) * k);
-    let r = ui.interact(race, Id::unique("circuit race"), Sense::click());
+    let race = boxed(g::YR);
+    let r = Instrument::Breaker.at(ui, race, Id::unique("circuit race"), "");
     if race_on {
       self.dial_tip(&r, "The engines race among those whose breakers are closed", None, c);
     } else {
       let r = r.on_hover_cursor(hand);
       if r.hovered() {
         corners(g::SX - half, g::YR - half, g::SX + half, g::YR + half);
-        p.rect_stroke(race, 0.0, Stroke::new(hair, accent), StrokeKind::Middle);
+        p.rect_stroke(race, 0.0, Stroke::new(hair, accent), StrokeKind::Inside);
       }
       let label = "Let the run go: the engines race again";
       self.dial_tip(&r, label, None, c);
       self.control(&r, label, Command::Circuit(CircuitCmd::Hold(None)));
     }
-    let pin = Rect::from_center_size(at(g::SX, g::YH), vec2(g::SOURCE, g::SOURCE) * k);
+    let pin = boxed(g::YH);
     let label = format!("Hold the run on {}, the engine that holds the state now", cir.holder.name());
-    let r = ui.interact(pin, Id::unique("circuit pin"), Sense::click()).on_hover_cursor(hand);
+    let r = Instrument::Breaker.at(ui, pin, Id::unique("circuit pin"), "").on_hover_cursor(hand);
     if r.hovered() {
       corners(g::SX - half, g::YH - half, g::SX + half, g::YH + half);
-      p.rect_stroke(pin, 0.0, Stroke::new(hair, accent), StrokeKind::Middle);
+      p.rect_stroke(pin, 0.0, Stroke::new(hair, accent), StrokeKind::Inside);
     }
     self.dial_tip(&r, &label, None, c);
     self.control(&r, &label, Command::Circuit(CircuitCmd::Hold(Some(cir.holder))));
@@ -2984,27 +2222,50 @@ impl Build<'_> {
     let min = ((mid - vec2(side, side) / 2.0) * ppp).round() / ppp;
     let r = Rect::from_min_size(min, vec2(side, side));
     let key = format!("circuit {name}");
+    let pen = Pen::on(ui.painter().clone(), Ink::bg());
     if lit {
-      // (the drawing's drop shadow of 3 at four fifths, as a soft square round the pictogram)
-      ui.painter().add(egui::epaint::RectShape::filled(r, 0.0, col.gamma_multiply(0.35)).with_blur_width(6.0));
+      // (the drawing's drop shadow of 3 at four fifths, of a pictogram that covers half of its square)
+      pen.glow(r, col, 0.4);
       let mask = self.icons.mask_svg(&self.ctx, &key, svg, side);
       self.lit_lamp(ui, r, None, col, mask);
     } else if let Some(t) = self.icons.get_svg(&self.ctx, &key, svg, side) {
-      t.image(side).tint(col.gamma_multiply(op)).paint_at(ui, r);
+      t.image(side).tint(pen.mix(col, op)).paint_at(ui, r);
     }
   }
 
-  /// The readout (`frame.status`), as the main window's drawing has it: the generation on its
-  /// plate (`.k-readout`; from the second step `.k-large`, the one number the window is about),
-  /// its name, the state line and the line of what runs in the background with its spinner; from
-  /// the second step the pattern's three lines under the plate (`.about`), and at the last the run
-  /// so far under those. A larger panel gives its plate the room: the number stays at its top, the
-  /// lines at its foot.
+  /// The readout (`frame.status`), as the main window's drawing has it: the generation in its box, from the second step large and with the pattern's three
+  /// lines under it (`.about`); at its largest on a plate, with the rest a reading a row ([`Build::run_panel`]).
   fn readout(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    let w = self.scene.readout.clone();
+    if step >= 2 {
+      return self.run_panel(ui, rect);
+    }
     let plate = readout_plate(rect, step);
-    let large = step >= 1;
-    crate::compose::kit::readout_box(ui.painter(), plate);
+    self.generation(ui, plate, step >= 1);
+    if step == 0 {
+      return;
+    }
+    let (w, p) = (self.scene.readout.clone(), ui.painter().clone());
+    // the pattern (`.about`: 4 in from the plate, 10.5 under it, its lines 3 apart): its file, its
+    // size and rule, and the population with the scale, which the renderer writes
+    let (ax0, ax1) = (plate.min.x + 4.0, rect.max.x - 4.0);
+    let top = plate.max.y + ABOUT_GAP;
+    let mono = egui::FontId::new(11.5, egui::FontFamily::Monospace);
+    let job = one_line(&p, &w.file, &mono, Ink::holo2(), ax1 - ax0);
+    said(ui, &p, ax0, (top + 6.9, 13.8), job);
+    let body = theme::kit_font("--k-t-body");
+    let mut job = theme::job(&w.about, body.clone(), Ink::ink2());
+    line::cut(&p, &mut job, ax1 - ax0);
+    let y = top + 13.8 + 3.0;
+    said(ui, &p, ax0, (y + 7.2, 14.4), job);
+    let y = y + 14.4 + 3.0;
+    self.slot_on_line(ui, Slot::Population, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, ax1), y, 12.0, Ink::ink3(), Align::Min);
+  }
+
+  /// The generation in its box (`.k-readout`, or `.k-large`, the one number the window is about): its name, the state line, and the line of what runs in
+  /// the background with its spinner.
+  fn generation(&mut self, ui: &Ui, plate: Rect, large: bool) {
+    let w = self.scene.readout.clone();
+    crate::compose::kit::readout_box(ui, plate);
     // (`.k-readout` 12 16 12 14, its number 50 at a line of 1; `.k-large` 14 22 14 18, 100 at .9)
     let (t, r, b, l) = if large { (14.0, 22.0, 14.0, 18.0) } else { (12.0, 16.0, 12.0, 14.0) };
     let (x0, x1) = (plate.min.x + l, plate.max.x - r);
@@ -3029,12 +2290,12 @@ impl Build<'_> {
     // the state line: the speed and the run, the engine held in its colour, what else is in force;
     // one line, cut short at the plate's edge
     let cap = egui::FontId::new(theme::size("--k-t-cap"), egui::FontFamily::Proportional);
-    let mut job = theme::job(&w.state, cap.clone(), Ink::ink3());
+    let mut job = controls::raised(&w.state, cap.clone(), Ink::ink3());
     if let Some((words, c)) = &w.held {
-      append_job(&mut job, theme::job(&format!(" · {words}"), cap.clone(), Color32::from_rgb(c[0], c[1], c[2])));
+      controls::append(&mut job, theme::job(&format!(" · {words}"), cap.clone(), Color32::from_rgb(c[0], c[1], c[2])));
     }
     for e in &w.extras {
-      append_job(&mut job, theme::job(&format!(" · {e}"), cap.clone(), Ink::ink3()));
+      controls::append(&mut job, theme::job(&format!(" · {e}"), cap.clone(), Ink::ink3()));
     }
     line::cut(&p, &mut job, x1 - x0);
     said(ui, &p, x0, (state + 6.5, 13.0), job);
@@ -3045,696 +2306,7 @@ impl Build<'_> {
     let spin = Rect::from_min_size(pos2(x0, base + 1.0 - 9.0), vec2(9.0, 9.0));
     self.slot_at(ui, spin, Slot::Spin, FaceId::Cap, Ink::hot(), Align::Min);
     self.slot_on_line(ui, Slot::Background, FaceId::Cap, None, (x0 + 9.0 + 2.0 + space, x1), work, 13.0, Ink::ink2(), Align::Min);
-    let r = ui.interact(plate, Id::unique("readout-work"), Sense::hover()).on_hover_text(BACKGROUND_ABOUT);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "What the engines are doing in the background"));
-    if !large {
-      return;
-    }
-    // the pattern (`.about`: 4 in from the plate, 10.5 under it, its lines 3 apart): its file, its
-    // size and rule, and the population with the scale, which the renderer writes
-    let (ax0, ax1) = (plate.min.x + 4.0, rect.max.x - 4.0);
-    let top = plate.max.y + ABOUT_GAP;
-    let mono = egui::FontId::new(11.5, egui::FontFamily::Monospace);
-    let job = one_line(&p, &w.file, &mono, Ink::holo2(), ax1 - ax0);
-    said(ui, &p, ax0, (top + 6.9, 13.8), job);
-    let body = theme::kit_font("--k-t-body");
-    let mut job = theme::job(&w.about, body.clone(), Ink::ink2());
-    line::cut(&p, &mut job, ax1 - ax0);
-    let y = top + 13.8 + 3.0;
-    said(ui, &p, ax0, (y + 7.2, 14.4), job);
-    let y = y + 14.4 + 3.0;
-    self.slot_on_line(ui, Slot::Population, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, ax1), y, 12.0, Ink::ink3(), Align::Min);
-    if step < 2 {
-      return;
-    }
-    // the run so far, the pattern's caption's lines: who held it, the speed asked, the speed had and
-    // the frames a second, the time since the start and the engine of the last stride, how the
-    // platforms compute the rule
-    let mut y = top + ABOUT_H + RUN_GAP;
-    let capf = theme::kit_cap();
-    let text = |ui: &Ui, p: &egui::Painter, y: f32, t: &str| {
-      let mut job = theme::job(t, capf.clone(), Ink::ink3());
-      line::cut(p, &mut job, ax1 - ax0);
-      said(ui, p, ax0, (y + 6.0, 12.0), job);
-    };
-    for l in &w.run {
-      text(ui, &p, y, l);
-      y += RUN_LINE;
-    }
-    let half = (ax0 + ax1) / 2.0;
-    self.slot_on_line(ui, Slot::Had, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, half - 8.0), y, 12.0, Ink::ink3(), Align::Min);
-    self.slot_on_line(ui, Slot::Fps, FaceId::VisCap, Some(FaceId::VisCapNum), (half, ax1), y, 12.0, Ink::ink3(), Align::Min);
-    y += RUN_LINE;
-    self.slot_on_line(ui, Slot::RunTime, FaceId::VisCap, Some(FaceId::VisCapNum), (ax0, half - 8.0), y, 12.0, Ink::ink3(), Align::Min);
-    self.slot_on_line(ui, Slot::Engine, FaceId::VisCap, Some(FaceId::VisCapNum), (half, ax1), y, 12.0, Ink::ink3(), Align::Min);
-    y += RUN_LINE;
-    text(ui, &p, y, &w.forms);
-  }
-
-  /// The library of patterns (`file.library`), as the main window's drawing has it (`.drawer`):
-  /// on a float plate cut at two corners with its bar, the head, the field that narrows the list,
-  /// and the tree (`.k-tree`), a row of 24 points a folder or a file, the open pattern's marked.
-  /// At its smallest step the open pattern's folder alone, its field only while it is typed in;
-  /// at its largest each file's rule, size and date in columns under heads that sort by them.
-  fn drawer(&mut self, ui: &mut Ui, rect: Rect, step: usize) {
-    let s = self.scene;
-    self.plate(ui, PanelId::Drawer, rect, Bar::Right);
-    // (`.drawer`: 14 4 14 0; its head and its field 20 in from the left and 12 from the right)
-    let inner = Rect::from_min_max(pos2(rect.min.x, rect.min.y + 14.0), pos2(rect.max.x - 4.0, rect.max.y - 14.0));
-    let (left, right) = (inner.min.x + 20.0, inner.max.x - 12.0);
-    let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(left, inner.min.y), pos2(right, inner.min.y + 30.0))).layout(ELayout::top_down(Align::Min)));
-    self.kit_head(&mut hui, "library", "Patterns");
-    if rect.height() <= HEAD {
-      return; // minimized: its head on its plate, all there is of it
-    }
-    let mut y = inner.min.y + 30.0 + 8.0;
-    if step >= 1 || s.drawer_typing || !s.drawer_filter.is_empty() {
-      let h = theme::size("--k-field");
-      self.drawer_field(ui, Rect::from_min_max(pos2(left, y), pos2(right, y + h)));
-      y += h + 8.0;
-    }
-    let cols = (step >= 2).then(|| Columns::of(inner.max.x - 10.0));
-    if let (Some(c), true) = (&cols, s.drawer_ready) {
-      self.drawer_heads(ui, Rect::from_min_max(pos2(inner.min.x, y), pos2(inner.max.x, y + TREE_ROW)), c);
-      y += TREE_ROW;
-    }
-    let tree = Rect::from_min_max(pos2(inner.min.x, y), inner.max);
-    let say = if !s.drawer_ready {
-      Some("Reading the library…".to_string())
-    } else if s.drawer.is_empty() && !s.drawer_filter.is_empty() {
-      Some(format!("No pattern's name holds \u{201c}{}\u{201d}.", s.drawer_filter))
-    } else {
-      None
-    };
-    if let Some(t) = say {
-      let g = ui.painter().layout_job(theme::job_wrapped(&t, theme::kit_font("--k-t-cap"), Ink::ink3(), tree.width() - 40.0));
-      ui.painter().galley(pos2(left, tree.min.y + 8.0), g, Ink::ink3());
-      return;
-    }
-    let mut tui = ui.new_child(egui::UiBuilder::new().max_rect(tree).layout(ELayout::top_down(Align::Min)));
-    tui.set_clip_rect(tree.intersect(ui.clip_rect()));
-    tui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-    // the row chosen by the keys kept in view as it moves, and the open pattern's as it opens, two
-    // rows from the list's ends where it can be, so that its neighbours show
-    let chosen = (s.focus == Focus::Panel(PanelId::Drawer)).then_some(s.drawer_selected);
-    let current = s.drawer.iter().position(|l| l.current);
-    let seen = Id::unique("drawer-in-view");
-    let now = (chosen, current, s.drawer.len());
-    let goal = (self.ctx.data(|d| d.get_temp::<(Option<usize>, Option<usize>, usize)>(seen)) != Some(now)).then(|| chosen.or(current)).flatten();
-    self.ctx.data_mut(|d| d.insert_temp(seen, now));
-    let out = egui::ScrollArea::vertical()
-      .id_salt("drawer-tree")
-      .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-      .auto_shrink([false, false])
-      .show(&mut tui, |ui| {
-        for (i, l) in s.drawer.iter().enumerate() {
-          let (row, resp) = ui.allocate_exact_size(vec2(tree.width(), TREE_ROW), Sense::click());
-          if goal == Some(i) {
-            ui.scroll_to_rect(row.expand2(vec2(0.0, 2.0 * TREE_ROW)), None);
-          }
-          self.drawer_row(ui, row, &resp, l, step, cols.as_ref(), chosen == Some(i));
-          let tip = match (l.size, l.population) {
-            (Some((w, h)), Some(p)) => format!("{}: {w} × {h} cells, population {p}", l.row.name),
-            _ => l.row.name.clone(),
-          };
-          let resp = resp.on_hover_text(tip);
-          self.control(&resp, &l.row.name, Command::Drawer(DrawerCmd::Row(i)));
-        }
-      });
-    // its scroll bar (`.k-scroll`: three points of the second chrome at 55 %, two from the edge)
-    let (view, whole) = (out.inner_rect.height(), out.content_size.y);
-    if whole > view + 0.5 {
-      let top = out.inner_rect.min.y + out.state.clamped_offset().y / whole * view;
-      ui.painter().rect_filled(Rect::from_min_size(pos2(inner.max.x - 5.0, top), vec2(3.0, view * view / whole)), 0.0, theme::at(Ink::chrome2(), 0.55));
-    }
-  }
-
-  /// The drawer's field (`.k-field.filter`): the chrome at 15 % (30 % while it is typed in), its
-  /// upper right corner cut, the filter's icon and the words typed, or what typing does.
-  fn drawer_field(&mut self, ui: &mut Ui, r: Rect) {
-    let s = self.scene;
-    let resp = ui.interact(r, Id::unique("drawer-field"), Sense::click());
-    let p = ui.painter();
-    let cut = 6.0;
-    let poly = vec![r.min, pos2(r.max.x - cut, r.min.y), pos2(r.max.x, r.min.y + cut), r.max, pos2(r.min.x, r.max.y)];
-    let strength = theme::strength(if s.drawer_typing { "--k-s4" } else { "--k-s3" });
-    p.add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), strength), Stroke::NONE));
-    let mid = r.center().y;
-    if let Some(t) = self.icon("list-filter") {
-      t.image(16.0).tint(Ink::ink()).paint_at(ui, Rect::from_min_size(pos2(r.min.x + 12.0, mid - 8.0), vec2(16.0, 16.0)));
-    }
-    let (text, color) = if s.drawer_filter.is_empty() { ("type to narrow", Ink::ink3()) } else { (s.drawer_filter.as_str(), Ink::ink()) };
-    let x = r.min.x + 36.0;
-    let body = theme::kit_font("--k-t-body");
-    let job = one_line(ui.painter(), text, &body, color, r.max.x - 12.0 - x);
-    let wide = set_line(ui.painter(), x, Align::Min, (mid, body.size), job).width();
-    let w = if s.drawer_filter.is_empty() { 0.0 } else { wide };
-    if s.drawer_typing {
-      ui.painter().rect_filled(Rect::from_min_size(pos2(x + w + 1.0, mid - 6.0), vec2(1.0, 12.0)), 0.0, Ink::accent());
-    }
-    self.control(&resp, "Narrow the patterns", Command::Drawer(DrawerCmd::Field));
-  }
-
-  /// The heads of the drawer's columns at its largest step (`.k-tag`), each sorting the files by
-  /// its column; the one they are sorted by in the ink, with its chevron.
-  fn drawer_heads(&mut self, ui: &mut Ui, r: Rect, c: &Columns) {
-    let s = self.scene;
-    let heads = [("Name", r.min.x + 48.0, Align::Min), ("Rule", c.rule, Align::Min), ("Size", c.size, Align::Max), ("Date", c.date, Align::Min)];
-    for (i, (name, x, align)) in heads.into_iter().enumerate() {
-      let on = s.drawer_sort == i as u8;
-      let color = if on { Ink::ink() } else { Ink::ink3() };
-      let mut job = theme::tag_job(name);
-      for sec in &mut job.sections {
-        sec.format.color = color;
-      }
-      let cap = theme::kit_cap();
-      let at = set_line(ui.painter(), x, align, (r.center().y, cap.size * 1.2), job);
-      let (x0, w) = (at.min.x, at.width());
-      if on {
-        if let Some(t) = self.icon_at("chevron-down", 12.0) {
-          let cx = if align == Align::Max { x0 - 8.0 } else { x0 + w + 8.0 };
-          t.image(12.0).tint(color).paint_at(ui, Rect::from_center_size(pos2(cx, r.center().y), vec2(12.0, 12.0)));
-        }
-      }
-      let hit = Rect::from_min_max(pos2(x0 - 4.0, r.min.y), pos2(x0 + w + 16.0, r.max.y));
-      let resp = ui.interact(hit, Id::unique(("drawer-sort", i)), Sense::click());
-      self.control(&resp, &format!("Sort by {}", name.to_lowercase()), Command::Drawer(DrawerCmd::Sort(i as u8)));
-    }
-  }
-
-  /// A row of the drawer's tree (`.k-tree > div`): 8 in and 14 more a level, a folder's chevron
-  /// (12, ink3), its icon or a file's (16, the second holo blue), its name (Rajdhani 500 12, a
-  /// file's Cascadia Mono 11.5 in the second holo blue) cut with an ellipsis, and at the right
-  /// what it holds or its rule (600 10, ink3). The open pattern's on the chrome at 30 % with a hot
-  /// bar of three at its left; the row the keys chose outlined in the accent.
-  #[allow(clippy::too_many_arguments)]
-  fn drawer_row(&mut self, ui: &Ui, row: Rect, resp: &egui::Response, l: &DrawerLine, step: usize, cols: Option<&Columns>, chosen: bool) {
-    let p = ui.painter();
-    if l.current {
-      p.rect_filled(row, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s4")));
-      p.rect_filled(Rect::from_min_size(row.min, vec2(3.0, row.height())), 0.0, Ink::hot());
-    } else if resp.hovered() {
-      p.rect_filled(row, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s1")));
-    }
-    if chosen {
-      p.rect_stroke(row, 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Inside);
-    }
-    let mid = row.center().y;
-    let x0 = row.min.x + 8.0 + l.row.depth as f32 * 14.0;
-    if l.row.folder {
-      if let Some(t) = self.icon_at(if l.row.open { "chevron-down" } else { "chevron-right" }, 12.0) {
-        t.image(12.0).tint(Ink::ink3()).paint_at(ui, Rect::from_min_size(pos2(x0, mid - 6.0), vec2(12.0, 12.0)));
-      }
-    }
-    if let Some(t) = self.icon(if l.row.folder { "folder" } else { "file" }) {
-      t.image(16.0).tint(Ink::holo2()).paint_at(ui, Rect::from_min_size(pos2(x0 + 18.0, mid - 8.0), vec2(16.0, 16.0)));
-    }
-    let right = row.max.x - 10.0;
-    let p = ui.painter();
-    // what stands at its right, from the right: a folder's count, a file's rule or its columns, on a line of
-    // the caption's as high as its size
-    let mut name_end = right;
-    let cap = theme::kit_cap();
-    let put = |job: egui::text::LayoutJob, x: f32, align: Align| -> f32 { set_line(p, x, align, (mid, cap.size), job).min.x };
-    let named = |rule: &str| one_line(p, rule, &cap, Ink::ink3(), 200.0);
-    let figures = |t: String| egui::text::LayoutJob::simple_singleline(t, egui::FontId::new(cap.size, theme::numbers()), Ink::ink3());
-    if l.row.folder {
-      name_end = put(theme::job(&crate::app::values::group(l.row.count as u64), cap.clone(), Ink::ink3()), right, Align::Max);
-    } else if let Some(c) = cols {
-      put(figures(date(l.row.modified)), c.date, Align::Min);
-      put(figures(format!("{} KB", crate::app::values::group(l.row.size.div_ceil(1024)))), c.size, Align::Max);
-      if let Some(rule) = &l.rule {
-        put(named(rule), c.rule, Align::Min);
-      }
-      name_end = c.rule;
-    } else if step >= 1 && self.scene.drawer_rules {
-      if let Some(rule) = &l.rule {
-        name_end = put(named(rule), right, Align::Max);
-      }
-    }
-    let (font, color) = if l.row.folder {
-      (theme::kit_font("--k-t-body"), Ink::ink())
-    } else {
-      (egui::FontId::new(11.5, egui::FontFamily::Monospace), if l.current { Ink::ink() } else { Ink::holo2() })
-    };
-    let x = x0 + 40.0;
-    set_line(p, x, Align::Min, (mid, font.size), one_line(p, &l.row.name, &font, color, name_end - 6.0 - x));
-  }
-
-  /// The drawer's tab (`.k-grip`): the chrome at 30 % on the drawer's edge, its outer corners cut by 8, the
-  /// drawer's icon of 12 in its middle in the second ink. A click puts the drawer away; the tab then stands at
-  /// the window's edge, and a click brings the drawer back. Whether there is one.
-  fn tab(&mut self) -> bool {
-    let Some(t) = self.scene.layout.tab else { return false };
-    let away = self.scene.layout.panel(PanelId::Drawer).is_none_or(|p| p.shown == Shown::Closed);
-    let ctx = self.ctx.clone();
-    self.area("drawer tab", t.rect.min, Order::Middle).show(&ctx, |ui| {
-      // (a drag on it is its own too, and moves nothing: the edge under it is sized beside the tab, not through it)
-      let (r, resp) = ui.allocate_exact_size(t.rect.size(), Sense::click_and_drag());
-      let resp = resp.on_hover_text(if away { "Bring the drawer of patterns back  Ctrl+1" } else { "Put the drawer of patterns away  Ctrl+1" });
-      let over = resp.hovered();
-      let (near, far) = if t.mirrored { (r.max.x, r.min.x) } else { (r.min.x, r.max.x) };
-      let poly = vec![pos2(near, r.min.y), pos2(far, r.min.y + 8.0), pos2(far, r.max.y - 8.0), pos2(near, r.max.y)];
-      ui.painter().add(egui::Shape::convex_polygon(poly, theme::at(Ink::chrome(), theme::strength(if over { "--k-s5" } else { "--k-s4" })), Stroke::NONE));
-      if let Some(i) = self.icon_at("panel-left", 12.0) {
-        i.image(12.0).tint(if over { Ink::ink() } else { Ink::ink2() }).paint_at(ui, Rect::from_center_size(r.center(), vec2(12.0, 12.0)));
-      }
-      self.control(&resp, "Grip: the drawer of patterns", Command::act("frame.left"));
-    });
-    true
-  }
-
-  /// The lamps of closed panels, in the lower left corner: a click opens the panel where it was.
-  /// Whether there are any.
-  fn lamps(&mut self) -> bool {
-    let s = self.scene;
-    let Some(row) = s.layout.lamps() else { return false };
-    let ctx = self.ctx.clone();
-    self.area("lamps", row.min, Order::Middle).show(&ctx, |ui| {
-      ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = crate::layout::LAMP_GAP;
-        for id in s.closed.clone() {
-          let label = format!("Open the {}", id.name().to_lowercase());
-          self.icon_button(ui, Btn { icon: id.icon(), label: &label, key: None, on: false, enabled: Ok(()), command: Command::Panel(PanelCmd::Open(id)) });
-        }
-      });
-    });
-    true
-  }
-
-  // ---- what drops over the universe -------------------------------------------------------
-
-  fn message(&mut self) {
-    let s = self.scene;
-    let Some((text, refusal)) = &s.message else { return };
-    let r = s.layout.message;
-    let ctx = self.ctx.clone();
-    self.area("message", r.min, Order::Foreground).show(&ctx, |ui| {
-      ui.set_width(r.width());
-      egui::Frame::new().fill(Ink::plate()).stroke(Stroke::new(1.0, if *refusal { Ink::warn() } else { Ink::line() })).inner_margin(8.0).show(ui, |ui| {
-        ui.set_width(r.width() - 16.0);
-        ui.horizontal_wrapped(|ui| {
-          let l = ui.label(theme::job(text, theme::body(), Ink::ink()));
-          l.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
-          if !*refusal {
-            self.slot(ui, Slot::Progress, FaceId::Num, 30, Ink::ink2());
-          }
-        });
-      });
-    });
-  }
-
-  fn palette(&mut self) {
-    let s = self.scene;
-    let Some((prompt, text, rows, selected)) = &s.palette else { return };
-    // under the field as the strip drew it, as wide and as high as the layout has it
-    let r = s.layout.palette;
-    let r = self.field.map_or(r, |f| Rect::from_min_size(pos2(f.min.x.min(s.layout.size.x - r.width()).max(0.0), r.min.y), r.size()));
-    let ctx = self.ctx.clone();
-    self.area("palette", r.min, Order::Foreground).show(&ctx, |ui| {
-      egui::Frame::new().fill(Ink::plate()).stroke(Stroke::new(1.0, Ink::accent())).inner_margin(8.0).show(ui, |ui| {
-        ui.set_width(r.width() - 16.0);
-        ui.label(theme::job(prompt, theme::cap(), Ink::ink3()));
-        let line = ui.label(theme::job(&format!("{text}|"), theme::label(), Ink::ink()));
-        line.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "The palette's line"));
-        ui.separator();
-        let max_rows = ((r.height() - 80.0) / 22.0).max(3.0) as usize;
-        let start = selected.saturating_sub(max_rows.saturating_sub(1));
-        for (i, row) in rows.iter().enumerate().skip(start).take(max_rows) {
-          let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
-          if i == *selected {
-            ui.painter().rect_filled(rect, 0.0, Ink::accent().gamma_multiply(0.2));
-          }
-          let color = if row.enabled.is_ok() { Ink::ink() } else { Ink::ink3() };
-          let mut x = rect.min.x + 4.0;
-          let icon = match row.svg {
-            // (a visual's own pictogram, as its lamp has it)
-            Some((key, svg)) => self.icons.get_svg(&self.ctx, key, svg, SIDE),
-            None => (!row.icon.is_empty()).then(|| self.icon(&row.icon)).flatten(),
-          };
-          if let Some(t) = icon {
-            t.paint(ui.painter(), Rect::from_min_size(pos2(x, rect.center().y - SIDE / 2.0), vec2(SIDE, SIDE)), color);
-            x += SIDE + 6.0;
-          }
-          let label = match &row.enabled {
-            Err(why) => format!("{}  ({why})", row.label),
-            Ok(()) => row.label.clone(),
-          };
-          // (cut short with an ellipsis where it is longer than the row: a path, a why)
-          let right = rect.max.x - 4.0 - row.key.as_ref().map_or(0.0, |k| ui.painter().layout_job(theme::job(k, theme::mono(), color)).size().x + 10.0);
-          let mut job = theme::job(&label, theme::body(), color);
-          job.wrap = egui::text::TextWrapping { max_width: (right - x).max(1.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
-          let g = ui.painter().layout_job(job);
-          ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, color);
-          if let Some(k) = &row.key {
-            paint(ui.painter(), pos2(rect.max.x - 4.0, rect.center().y), Align2::RIGHT_CENTER, k, theme::mono(), Ink::ink2());
-          }
-          self.control(&resp, &row.label, Command::PaletteRow(i));
-        }
-      });
-    });
-  }
-
-  fn keys_panel(&mut self) {
-    let s = self.scene;
-    let Some((title, caps)) = &s.keys_panel else { return };
-    let r = s.layout.keys_panel;
-    let ctx = self.ctx.clone();
-    self.area("keys panel", r.min, Order::Foreground).show(&ctx, |ui| {
-      egui::Frame::new().fill(Ink::plate().gamma_multiply(0.96)).stroke(Stroke::new(1.0, Ink::holo())).inner_margin(10.0).show(ui, |ui| {
-        ui.set_width(r.width() - 20.0);
-        ui.label(theme::job(title, theme::label(), Ink::ink()));
-        ui.separator();
-        let cols = ((r.width() - 20.0) / 300.0).floor().max(1.0) as usize;
-        egui::Grid::new("keys grid").num_columns(cols * 2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
-          for (i, c) in caps.iter().enumerate() {
-            ui.label(theme::job(&c.key, theme::mono(), Ink::accent()));
-            let l = ui.label(theme::job(&c.label, theme::body(), Ink::ink()));
-            let text = format!("{} {}", c.key, c.label);
-            l.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
-            if (i + 1) % cols == 0 {
-              ui.end_row();
-            }
-          }
-        });
-      });
-    });
-  }
-
-  fn settings(&mut self) {
-    use crate::app::pages::{Field, Value};
-    let s = self.scene;
-    let ctx = self.ctx.clone();
-    // the setting that has the keys is brought into view when it comes to have them, and not held there: the wheel goes past it
-    let kept = Id::unique("settings: brought into view");
-    let Some(crate::app::scene::SettingsScene { section, focused, sub, typing, sections }) = &s.settings else {
-      ctx.data_mut(|d| d.remove::<(crate::app::pages::Section, usize)>(kept));
-      return;
-    };
-    let w = 820.0f32.min(s.size.x - 32.0);
-    let h = (s.size.y - crate::layout::STRIP - 120.0).max(240.0);
-    let at = pos2((s.size.x - w) / 2.0, crate::layout::STRIP + 60.0);
-    // (a list longer than its room has all of that room at once: by itself egui gives it what the
-    // window had a frame before, and the window grew a little every frame)
-    let scroll = || egui::ScrollArea::vertical().max_height(h - 120.0).min_scrolled_height(h - 120.0).auto_shrink([false, true]);
-    self.area("settings", at, Order::Foreground).show(&ctx, |ui| super::gpu::apart(ui, true, |ui| {
-      egui::Frame::new().fill(Ink::plate()).stroke(Stroke::new(1.0, Ink::accent())).inner_margin(10.0).show(ui, |ui| {
-        ui.set_width(w - 20.0);
-        ui.label(theme::job("Settings", theme::head(), Ink::ink()));
-        ui.separator();
-        let cols = ui.horizontal_top(|ui| {
-          ui.vertical(|ui| {
-            ui.set_width(196.0);
-            scroll().id_salt("sections").show(ui, |ui| {
-              for (id, items) in sections {
-                // (the visuals under theirs; a section with a changed setting has the warm mark)
-                let vis = matches!(id, crate::app::pages::Section::Panel(PanelId::Vis(_)));
-                let changed = items.iter().any(|s| s.shipped.is_some());
-                ui.horizontal(|ui| {
-                  ui.add_space(if vis { 14.0 } else { 0.0 });
-                  let r = ui.selectable_label(id == section, theme::job(id.name(), theme::body(), Ink::ink()));
-                  if id == section {
-                    r.scroll_to_me(None);
-                  }
-                  if changed {
-                    let (_, at) = ui.allocate_space(vec2(6.0, 6.0));
-                    ui.painter().rect_filled(at, 0.0, Ink::hot());
-                  }
-                  self.control(&r, &format!("Settings: {}", id.name().to_lowercase()), Command::Setting(SettingCmd::Section(*id)));
-                });
-              }
-            });
-          });
-          // the line between the two columns, drawn once both are laid out over the row's height.
-          // (egui's separator in a row takes the height the row had a frame before, and the row
-          // takes the separator's: the window grew by its footer every frame, off the screen)
-          let (_, gap) = ui.allocate_space(vec2(6.0, 0.0));
-          ui.vertical(|ui| {
-            let Some((_, items)) = sections.iter().find(|(id, _)| id == section) else { return };
-            scroll().show(ui, |ui| {
-              // (the ring round the first row stands out of it by three)
-              ui.add_space(3.0);
-              let mut group = "";
-              for (i, st) in items.iter().enumerate() {
-                if st.group != group {
-                  group = st.group;
-                  if i > 0 {
-                    ui.add_space(8.0);
-                  }
-                  ui.label(theme::job(&group.to_uppercase(), theme::cap(), Ink::ink2()));
-                  ui.add_space(2.0);
-                }
-                let enabled = st.enabled.is_ok();
-                let ink = if enabled { Ink::ink() } else { Ink::ink3() };
-                let set = |v: Value| Command::Setting(SettingCmd::Set(*section, i, v));
-                let row = ui.vertical(|ui| {
-                  match &st.field {
-                    Field::Note => {
-                      ui.label(theme::job(&st.name, theme::body(), Ink::ink2()));
-                    }
-                    Field::Switch(on) => {
-                      let mut v = *on;
-                      let r = ui.add_enabled(enabled, egui::Checkbox::new(&mut v, theme::job(&st.name, theme::body(), ink)));
-                      if r.changed() {
-                        self.out.intents.push(set(Value::Bool(v)));
-                      }
-                      self.out.controls.push(Control { label: st.name.clone(), rect: r.rect, command: set(Value::Bool(!on)) });
-                    }
-                    Field::Number { value, min, max, step, unit } => {
-                      ui.horizontal(|ui| {
-                        ui.label(theme::job(&st.name, theme::body(), ink));
-                        let mut v = *value;
-                        // drawn as it is: a value is written only when a person drags or clicks it
-                        let r = ui.add_enabled(enabled, egui::Slider::new(&mut v, *min..=*max).show_value(false).clamping(egui::SliderClamping::Never));
-                        let name = st.name.clone();
-                        r.widget_info(|| egui::WidgetInfo::slider(enabled, *value as f64, &name));
-                        if r.changed() && (r.dragged() || r.clicked()) {
-                          let v = ((v / step).round() * step).clamp(*min, *max);
-                          self.out.intents.push(set(Value::Num(v)));
-                        }
-                        let text = format!("{} {unit}", crate::app::values::decimal(*value as f64, 2));
-                        ui.label(theme::job(&text, theme::body(), ink));
-                        self.out.controls.push(Control { label: st.name.clone(), rect: r.rect, command: set(Value::Num((value + step).min(*max))) });
-                      });
-                    }
-                    Field::States(on) => {
-                      ui.label(theme::job(&st.name, theme::body(), ink));
-                      ui.horizontal_wrapped(|ui| {
-                        for (k, g) in on.iter().enumerate() {
-                          let b = egui::Button::new(theme::job(&k.to_string(), theme::cap(), if *g { Ink::on_accent() } else { Ink::ink2() }))
-                            .fill(if *g { Ink::accent().gamma_multiply(0.7) } else { Color32::TRANSPARENT })
-                            .min_size(vec2(24.0, 20.0));
-                          let r = ui.add_enabled(enabled, b);
-                          if i == *focused && k == *sub {
-                            ui.painter().rect_stroke(r.rect.expand(1.0), 0.0, Stroke::new(1.0, Ink::hot()), StrokeKind::Outside);
-                          }
-                          let label = format!("State {k} glows");
-                          r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *g, &label));
-                          self.out.controls.push(Control { label: label.clone(), rect: r.rect, command: set(Value::Toggle(k as u8)) });
-                          if r.clicked() {
-                            self.out.intents.push(set(Value::Toggle(k as u8)));
-                          }
-                        }
-                      });
-                    }
-                    Field::Choice { index, options } => {
-                      button_row(ui, theme::body(), |ui| {
-                        ui.label(theme::job(&st.name, theme::body(), ink));
-                        let text = options.get(*index).cloned().unwrap_or_default();
-                        let r = ui.add_enabled(enabled, egui::Button::new(theme::job(&format!("{text}  ›"), theme::body(), ink)));
-                        let next = Value::Index((index + 1) % options.len().max(1));
-                        self.control(&r, &st.name, set(next));
-                      });
-                    }
-                    Field::Rate(r) => {
-                      ui.label(theme::job(&st.name, theme::body(), ink));
-                      self.rate_scale(ui, r, st.shipped.is_some(), |at| set(Value::Num(at)));
-                    }
-                    Field::Text(t) => {
-                      button_row(ui, theme::mono(), |ui| {
-                        ui.label(theme::job(&st.name, theme::body(), ink));
-                        let editing = i == *focused && typing.is_some();
-                        let text = if editing {
-                          format!("{}|", typing.clone().unwrap_or_default())
-                        } else if t.is_empty() {
-                          st.empty.to_string()
-                        } else {
-                          t.clone()
-                        };
-                        // (one longer than its field shows its end while it is typed, else its beginning)
-                        let cell = ui.painter().layout_no_wrap("0".into(), theme::mono(), ink).size().x.max(1.0);
-                        let room = ((ui.available_width() - 2.0 * ui.spacing().button_padding.x - 2.0) / cell).floor().max(8.0) as usize;
-                        let shown = in_letters(&text, room, editing);
-                        let b = egui::Button::new(theme::job(&shown, theme::mono(), if editing { Ink::ink() } else { Ink::ink2() }))
-                          .stroke(Stroke::new(1.0, if editing { Ink::accent() } else { Ink::line() }))
-                          .min_size(vec2(320.0, 22.0));
-                        let r = ui.add_enabled(enabled, b);
-                        self.control(&r, &st.name, Command::Setting(SettingCmd::Type(*section, i)));
-                      });
-                    }
-                    Field::Button => {
-                      let r = ui.add_enabled(enabled, egui::Button::new(theme::job(&st.name, theme::body(), ink)));
-                      self.control(&r, &st.name, set(Value::Press));
-                    }
-                  }
-                  let about = match &st.enabled {
-                    Err(why) => format!("{} ({why})", st.about),
-                    Ok(()) => st.about.clone(),
-                  };
-                  if !about.trim().is_empty() {
-                    ui.label(theme::job(about.trim(), theme::cap(), Ink::ink3()));
-                  }
-                  // changed: the shipped value, and the way back to it
-                  if let Some(was) = &st.shipped {
-                    button_row(ui, theme::cap(), |ui| {
-                      ui.label(theme::job(&format!("as shipped: {was}"), theme::cap(), Ink::hot()));
-                      let r = ui.add(egui::Button::new(theme::job("Put back", theme::cap(), Ink::ink())));
-                      self.control(&r, &format!("Put back: {}", st.name), set(Value::Shipped));
-                    });
-                  }
-                });
-                if st.shipped.is_some() {
-                  let r = row.response.rect;
-                  ui.painter().rect_filled(egui::Rect::from_min_max(pos2(r.min.x - 5.0, r.min.y), pos2(r.min.x - 3.0, r.max.y)), 0.0, Ink::hot());
-                }
-                if i == *focused && st.field != Field::Note {
-                  ui.painter().rect_stroke(row.response.rect.expand(2.0), 0.0, Stroke::new(1.0, Ink::accent()), StrokeKind::Outside);
-                  let had = ctx.data_mut(|d| {
-                    let had = d.get_temp(kept);
-                    d.insert_temp(kept, (*section, i));
-                    had
-                  });
-                  if had != Some((*section, i)) {
-                    ui.scroll_to_rect(row.response.rect.expand(3.0), None);
-                  }
-                }
-                ui.add_space(4.0);
-              }
-            });
-          });
-          gap
-        });
-        let r = cols.response.rect;
-        ui.painter().vline(cols.inner.center().x, r.y_range(), ui.visuals().widgets.noninteractive.bg_stroke);
-        ui.separator();
-        ui.horizontal(|ui| {
-          let ok = ui.button("OK");
-          self.control(&ok, "OK: close the settings and keep what was changed", Command::Setting(SettingCmd::Close(true)));
-          let cancel = ui.button("Cancel");
-          self.control(&cancel, "Cancel: take back what was changed since the settings opened", Command::Setting(SettingCmd::Close(false)));
-          ui.label(theme::job("Up and Down: a setting · Left and Right: its value · Space: its switch · Delete: as shipped · Page Up and Page Down: a section", theme::cap(), Ink::ink3()));
-        });
-      });
-    }));
-  }
-
-  /// The frames a second as the settings' drawing has them (`.k-rate`): a scale of equal ratios in the slider's ticks, each as high as the
-  /// speed left at its rate, where that is known; the one chosen a glowing post, warm where it is not as shipped, with what there is to say
-  /// of it over it; the display's own marked; and under it the common ones by name, with how much slower the run is at each. `set`
-  /// chooses the rate at a place of the scale.
-  fn rate_scale(&mut self, ui: &mut Ui, s: &crate::app::rate::RateScale, changed: bool, set: impl Fn(f32) -> Command) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), RATE_SCALE), Sense::hover());
-    let p = ui.painter().clone();
-    let (body, cap) = (theme::kit_font("--k-t-body"), theme::kit_font("--k-t-cap"));
-    let num = egui::FontId::new(body.size, theme::numbers());
-    let (x0, x1) = (rect.min.x + 56.0, rect.max.x - 24.0);
-    let x = |at: f32| x0 + (x1 - x0) * at;
-    let (over, top) = (rect.min.y + 9.0, rect.min.y + 26.0);
-    let base = top + RATE_HIGH;
-    let (names, losses) = (base + 17.0, base + 32.0);
-    let (chosen, own, most) = (s.scale.at(s.fps), s.scale.at(s.own), s.scale.at(s.most));
-    let faint = theme::at(Ink::chrome2(), 0.45);
-    let pale = if s.elsewhere { theme::at(Ink::holo2(), 0.5) } else { Ink::holo2() };
-    let warm = if changed { Ink::hot() } else { Ink::ink() };
-
-    let mut at = x0;
-    while at <= x1 {
-      let t = (at - x0) / (x1 - x0);
-      let high = s.left(t).map_or(6.0, |l| (l * RATE_HIGH).max(2.0));
-      let colour = if t > most { theme::at(Ink::chrome2(), 0.2) } else if t <= chosen { pale } else { faint };
-      p.rect_filled(Rect::from_min_max(pos2(at, base - high), pos2(at + 1.4, base)), 0.0, colour);
-      at += 5.8;
-    }
-    // the pointer anywhere over it has the post there, held by the rate it comes by
-    let resp = ui.interact(Rect::from_min_max(pos2(x0 - 8.0, rect.min.y), pos2(x1 + 8.0, base + 8.0)), ui.scope_id().with("frames a second"), Sense::drag());
-    resp.widget_info(|| egui::WidgetInfo::slider(true, s.fps as f64, crate::app::rate::FRAMES));
-    let there = |q: egui::Pos2| s.held((q.x - x0) / (x1 - x0), RATE_HOLDS / (x1 - x0));
-    if let Some(at) = resp.interact_pointer_pos().map(there).filter(|&at| s.scale.fps(at) != s.fps) {
-      self.out.intents.push(set(at));
-    }
-
-    // over the post, what there is to say of the rate chosen; over the display's own its mark, with its name where there is room
-    let line = |mid: f32, f: &egui::FontId| (mid, f.size * 1.2);
-    let clear = |a: egui::Rangef, taken: &[egui::Rangef]| taken.iter().all(|b| a.max + 6.0 <= b.min || b.max + 6.0 <= a.min);
-    let centred = |x: f32, w: f32| egui::Rangef::point(x.clamp(rect.min.x + w / 2.0, rect.max.x - w / 2.0)).expand(w / 2.0);
-    // (digits in the numbers' face, words in the text's)
-    let face = |t: &str| if t.starts_with(|c: char| c.is_ascii_digit()) { num.clone() } else { body.clone() };
-    let mut said = theme::job(&s.name, face(&s.name), warm);
-    for (text, colour) in [(&s.beside, Ink::ink3()), (&s.cost, warm)] {
-      if !text.is_empty() {
-        said.append(text, 8.0, egui::TextFormat { font_id: body.clone(), color: colour, ..Default::default() });
-      }
-    }
-    let at = centred(x(chosen), p.layout_job(said.clone()).size().x);
-    set_line(&p, at.min, Align::Min, line(over, &body), said);
-    let mut taken = vec![at];
-    p.add(egui::Shape::convex_polygon(vec![pos2(x(own) - 3.5, top - 8.0), pos2(x(own) + 3.5, top - 8.0), pos2(x(own), top - 3.0)], Ink::ink3(), Stroke::NONE));
-    // (under the pointer, what is there to be chosen, with a thin line of its own)
-    let under = resp.hover_pos().filter(|_| !resp.is_pointer_button_down_on()).map(there).filter(|&at| s.scale.fps(at) != s.fps);
-    let mut told = vec![(own, "display".to_string(), Ink::ink3())];
-    if let Some(at) = under {
-      p.vline(x(at), egui::Rangef::new(top - 2.0, base + 3.0), Stroke::new(1.0, Ink::ink2()));
-      told.insert(0, (at, s.said(at), Ink::ink2()));
-    }
-    for (at, text, colour) in told {
-      let job = theme::job(&text, cap.clone(), colour);
-      let r = centred(x(at), p.layout_job(job.clone()).size().x);
-      if clear(r, &taken) {
-        set_line(&p, r.min, Align::Min, line(over, &cap), job);
-        taken.push(r);
-      }
-    }
-    p.rect_filled(Rect::from_min_max(pos2(x(chosen) - 1.5, top - 2.0), pos2(x(chosen) + 1.5, base + 3.0)), 0.0, if changed { Ink::hot() } else { Ink::glow() });
-
-    // under it the rates that hold the post, each with a mark; those with a name, the display's own first, then the one chosen and the
-    // ends, where two would stand in one another's way
-    let mut stops: Vec<&crate::app::rate::RateStop> = s.stops.iter().collect();
-    let ends = [s.stops.first(), s.stops.last()].map(|t| t.map(|t| t.fps));
-    stops.sort_by_key(|t| (t.fps != s.own, t.fps != s.fps, !ends.contains(&Some(t.fps))));
-    let mut taken = Vec::new();
-    for t in stops {
-      let (at, on) = (s.scale.at(t.fps), t.fps == s.fps);
-      p.vline(x(at), egui::Rangef::new(base + 3.0, base + if t.name.is_some() { 8.0 } else { 6.0 }), Stroke::new(1.0, if t.name.is_some() { Ink::chrome2() } else { faint }));
-      let Some(name) = &t.name else { continue };
-      let colour = if t.off { Ink::ink3() } else if on { warm } else { Ink::ink2() };
-      let job = theme::job(name, face(name), colour);
-      let r = centred(x(at), p.layout_job(job.clone()).size().x);
-      if !clear(r, &taken) {
-        continue;
-      }
-      taken.push(r);
-      let label = if t.fps >= crate::settings::Fps::MOST.get() { "No cap on the frames".to_string() } else { format!("{name} frames a second") };
-      let whole = Rect::from_x_y_ranges(r.expand(4.0), egui::Rangef::new(base + 9.0, rect.max.y));
-      let resp = ui.interact(whole, ui.scope_id().with(("frames a second", t.fps)), if t.off { Sense::hover() } else { Sense::click() });
-      resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, !t.off, on, &label));
-      if !t.off {
-        if resp.hovered() {
-          p.rect_filled(whole, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s1")));
-        }
-        self.out.controls.push(Control { label, rect: whole, command: set(at) });
-        if resp.clicked() {
-          self.out.intents.push(set(at));
-        }
-      }
-      set_line(&p, r.min, Align::Min, line(names, &num), job);
-      if let Some(l) = &t.loss {
-        set_line(&p, r.center(), Align::Center, line(losses, &cap), theme::job(l, cap.clone(), if on { warm } else { Ink::ink3() }));
-      }
-    }
-    let known = s.stops.iter().any(|t| t.loss.is_some());
-    for (mid, head) in [(names, "a second")].into_iter().chain(known.then_some((losses, "slower"))) {
-      set_line(&p, rect.min.x, Align::Min, line(mid, &cap), theme::job(head, cap.clone(), Ink::ink3()));
-    }
+    self.background_said(ui, Rect::from_min_max(pos2(plate.min.x, work), plate.max), "readout-work", None);
   }
 
   /// Selection's leads, as the main window's drawing has them (callout 9: `.k-lead`, over the
@@ -3785,10 +2357,10 @@ impl Build<'_> {
     if s.card.is_empty() {
       return;
     }
-    let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Background, Id::unique("card")));
+    let pen = controls::Pen::on(self.ctx.layer_painter(egui::LayerId::new(Order::Background, Id::unique("card"))), Color32::BLACK);
     for (r, text) in &s.card {
       // under the patch, where it is dark
-      paint(&painter, pos2(r.center().x, r.max.y + 4.0), Align2::CENTER_TOP, text, theme::cap(), Ink::ink());
+      pen.text(r.center().x, Align::Center, (r.max.y + 11.0, 14.4), theme::job(text, theme::kit_font("--k-t-body"), Ink::ink()));
     }
   }
 
@@ -3811,106 +2383,34 @@ impl Build<'_> {
     }
   }
 
-  /// Over the clean view: the last key's name for a second, the screensaver's entry's name as
-  /// it fades.
+  /// Over the clean view, as faint as they have become: the last key's name for a second, the screensaver's entry's name as it goes.
   fn over_clean(&mut self) {
     let s = self.scene;
-    let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("clean")));
+    let p = self.ctx.layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("clean")));
+    let pen = Pen::on(p.clone(), Ink::bg());
+    let line = |x: f32, align: Align, text: &str, color: Color32, a: f32| {
+      let font = theme::kit_font("--k-t-head");
+      line::put(&p, x, align, s.size.y - 38.0, theme::job(text, font, pen.veil(color, a)));
+    };
     if let Some((k, a)) = &s.key_shown {
-      paint(&painter, pos2(s.size.x / 2.0, s.size.y - 48.0), Align2::CENTER_CENTER, k, theme::head(), Ink::ink().gamma_multiply(*a));
+      line(s.size.x / 2.0, Align::Center, k, Ink::glow(), *a);
     }
     if let Some((n, a)) = &s.saver_name {
-      paint(&painter, pos2(32.0, s.size.y - 48.0), Align2::LEFT_CENTER, n, theme::head(), Ink::ink2().gamma_multiply(*a));
+      line(32.0, Align::Min, n, Ink::ink2(), *a);
     }
   }
 
-  /// Hint letters on every control in view, on top of everything.
-  fn hints(&mut self) {
-    let Some(typed) = &self.scene.hints else { return };
-    let labels = hint_labels(self.out.controls.len());
-    let painter = self.ctx.layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("hints")));
-    for (c, l) in self.out.controls.iter().zip(labels) {
-      if !l.starts_with(typed.as_str()) {
-        continue;
-      }
-      let at = c.rect.left_top();
-      let g = painter.layout_no_wrap(l.to_uppercase(), theme::cap(), Ink::on_accent());
-      let r = Rect::from_min_size(at, g.size() + vec2(6.0, 2.0));
-      painter.rect_filled(r, 0.0, Ink::accent());
-      painter.galley(at + vec2(3.0, 1.0), g, Ink::on_accent());
-    }
-  }
 }
 
-/// A row that is as tall from its start as a button in `face` is: egui centres a thing on the height
-/// its row has when it is added, and words before a taller button would stand above the button's.
-fn button_row(ui: &mut egui::Ui, face: egui::FontId, add: impl FnOnce(&mut egui::Ui)) {
-  let tall = ui.painter().layout_job(theme::job("A0", face, Ink::ink())).size().y + 2.0 * ui.spacing().button_padding.y;
-  ui.horizontal(|ui| {
-    ui.set_min_height(tall);
-    add(ui);
-  });
-}
-
-/// `text` in at most `room` letters of a face whose letters are as wide as one another: where it is
-/// longer, its beginning and an ellipsis, or (`end`) an ellipsis and its end.
-fn in_letters(text: &str, room: usize, end: bool) -> String {
-  let n = text.chars().count();
-  if n <= room {
-    text.to_string()
-  } else if end {
-    std::iter::once('…').chain(text.chars().skip(n + 1 - room)).collect()
-  } else {
-    text.chars().take(room - 1).chain(std::iter::once('…')).collect()
-  }
-}
-
-/// A row of the drawer's tree (`.k-tree > div`).
-const TREE_ROW: f32 = 24.0;
-
-/// The settings' scale of the frames a second (`.k-rate`): how high it is with what is written over and under it, how high its
-/// ticks are where nothing of the speed is lost, and how near the pointer comes to a rate that holds the post.
-const RATE_SCALE: f32 = 102.0;
-const RATE_HIGH: f32 = 36.0;
-const RATE_HOLDS: f32 = 6.0;
-
-/// Where the drawer's columns stand at its largest step, from the right end of its rows: the date
-/// (ten digits of the numbers' face at 10), the size written to its right edge, the rule.
-struct Columns {
-  rule: f32,
-  size: f32,
-  date: f32,
-}
-
-impl Columns {
-  fn of(right: f32) -> Self {
-    let date = right - 52.0;
-    let size = date - 16.0;
-    Columns { rule: size - 56.0 - 16.0 - 84.0, size, date }
-  }
-}
-
-/// The readout's pattern lines (`.about`): 10.5 under the plate, then three lines (13.8, 14.4
-/// and 12 high) 3 apart.
+/// How high the box of the generation is, and large (`.k-readout`, `.k-large`); and what lies between that and the pattern's lines under it.
+const BOX: f32 = 123.0;
+const BOX_LARGE: f32 = 166.5;
 const ABOUT_GAP: f32 = 10.5;
-const ABOUT_H: f32 = 13.8 + 3.0 + 14.4 + 3.0 + 12.0;
-/// What is left of the panel's whole points under the pattern's last line: the plate is then the
-/// drawing's 166.5 in a panel of 224.
-const ABOUT_REST: f32 = 0.8;
-/// The run so far, at the readout's last step: 10 under the pattern, six caption lines 3 apart.
-const RUN_GAP: f32 = 10.0;
-const RUN_LINE: f32 = 15.0;
-const RUN_LINES: f32 = 6.0;
 
-/// The readout's plate in its panel at `step`: all of it at the first; from the second, what the
-/// pattern's lines under it leave, and at the last the run so far under those.
+/// The box of the generation in the readout's panel at `step`: at its largest inside the plate.
 fn readout_plate(r: Rect, step: usize) -> Rect {
-  let below = match step {
-    0 => 0.0,
-    1 => ABOUT_GAP + ABOUT_H + ABOUT_REST,
-    _ => ABOUT_GAP + ABOUT_H + RUN_GAP + RUN_LINES * RUN_LINE - 3.0 + ABOUT_REST,
-  };
-  Rect::from_min_max(r.min, pos2(r.max.x, (r.max.y - below).max(r.min.y + 1.0)))
+  let room = if step >= 2 { Build::inside(r) } else { r };
+  Rect::from_min_size(room.min, vec2(room.width(), if step == 0 { r.height().min(BOX) } else { BOX_LARGE }))
 }
 
 /// A line of the readout painted from `x` on its line box ([`set_line`]), and named for a screen reader as what it says. How
@@ -3922,45 +2422,10 @@ fn said(ui: &Ui, p: &egui::Painter, x: f32, on: (f32, f32), job: egui::text::Lay
   rect.width()
 }
 
-/// `b`'s sections after `a`'s, as one job.
-fn append_job(a: &mut egui::text::LayoutJob, b: egui::text::LayoutJob) {
-  let at = a.text.len();
-  a.text.push_str(&b.text);
-  for mut sec in b.sections {
-    sec.byte_range = (sec.byte_range.start + at)..(sec.byte_range.end + at);
-    a.sections.push(sec);
-  }
-}
-
 /// `text` on one line of at most `width`, cut with an ellipsis where it is longer ([`line::cut`]), in
 /// one face: a file's name keeps its digits in its own.
 fn one_line(p: &egui::Painter, text: &str, font: &egui::FontId, color: Color32, width: f32) -> egui::text::LayoutJob {
   let mut j = egui::text::LayoutJob::simple_singleline(text.to_string(), font.clone(), color);
   line::cut(p, &mut j, width);
   j
-}
-
-/// Text painted with its numbers in the monospace face, placed by `align` at `at`.
-fn paint(painter: &egui::Painter, at: Pos2, align: Align2, text: &str, font: egui::FontId, color: Color32) {
-  let g = painter.layout_job(theme::job(text, font, color));
-  let r = align.anchor_size(at, g.size());
-  painter.galley(r.min, g, color);
-}
-
-/// A day, from seconds since 1970: `2026-12-06`.
-fn date(secs: u64) -> String {
-  if secs == 0 {
-    return String::new();
-  }
-  // civil from days (Howard Hinnant's algorithm)
-  let z = (secs / 86_400) as i64 + 719_468;
-  let era = z.div_euclid(146_097);
-  let doe = z - era * 146_097;
-  let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-  let y = yoe + era * 400;
-  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-  let mp = (5 * doy + 2) / 153;
-  let d = doy - (153 * mp + 2) / 5 + 1;
-  let m = if mp < 10 { mp + 3 } else { mp - 9 };
-  format!("{}-{m:02}-{d:02}", if m <= 2 { y + 1 } else { y })
 }

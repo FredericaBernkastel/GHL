@@ -1,0 +1,19 @@
+open: ["Readout", "Dial", "Patterns", "Frames", "Engines", "Under the cursor", "Overlays", "Network", "Strips", "Selection", "Tiles"]; GpuSharedTile holds the state
+the chrome built: 9.597 ms, nine in ten in 13.579
+egui's primitives: 179, joined into 97 in 0.581 ms
+egui's primitives: 97, of them 46 the program's own; 18 slots
+1.186 ms a frame, the mean
+a frame of 1920 ﾃ� 1080           median ms      p90      p99     mean  more in the slowest 5 %
+(the test's own)                    0.0615   0.1055   0.3132   0.0753   0.0426
+passes: cells, backdrop             0.0200   0.0279   0.1112   0.0247   0.0202
+passes: halo                        0.0106   0.1780   0.4717   0.0625   0.2251
+passes: the window's                0.0525   0.0752   0.2751   0.0625   0.0459
+submit: handed over                 0.0827   0.1807   0.9176   0.1246   0.3173
+submit: the commands finished       0.3049   0.6112   1.4458   0.4007   0.6361
+under the lock: the numbers         0.0523   0.0854   0.2320   0.0621   0.0244
+under the lock: the tick            0.0911   0.2942   0.6632   0.1452   0.2534
+under the lock: the visuals         0.0153   0.0193   0.0749   0.0190   0.0236
+upload: cells, numbers, lamps       0.1520   0.2584   1.0564   0.1988   0.4294
+upload: overlays, rulers            0.0025   0.0035   0.0088   0.0035   0.0009
+upload: visuals                     0.0103   0.2531   0.8244   0.0828   0.3167
+whole                               1.0352   1.8416   3.4924   1.1864   2.0519

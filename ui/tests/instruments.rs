@@ -15,13 +15,15 @@ use ghl_ui::{
     overlays::{BuiltOverlay, Ov},
     pages::{Section, Value},
     probe::{Cause, Presented},
+    readings::Whose,
     refusal::Refusal,
-    scene::Slot,
+    scene::{ReadingScene, Slot},
     vis_memo, App, AppConfig, Command, Message, PanelCmd, SettingCmd,
   },
   compose::overlay::rects,
   keys::{Key, Mods},
-  layout::{PanelId, Shown},
+  board::Place,
+  layout::{PanelId, Shown, STRIP},
 };
 
 /// O and a letter: the overlay's key.
@@ -75,7 +77,7 @@ fn the_box_of_the_live_cells_is_a_rectangle_with_its_size_on_it() {
   let (r, labels) = drawn(&app, &f);
   let boxed = &r.iter().find(|(o, _)| *o == Ov::Bbox).expect("drawn").1;
   assert_eq!(boxed.len(), 4, "an outline: four lines");
-  assert!(labels.iter().any(|t| *t == format!("{} x {} cells", want.w, want.h)), "its width and height in cells written on it: {labels:?}");
+  assert!(labels.iter().any(|t| *t == format!("{} × {} cells", want.w, want.h)), "its width and height in cells written on it: {labels:?}");
 }
 
 /// spec: overlay.tiles
@@ -454,7 +456,7 @@ fn an_overlays_section_changes_how_it_draws_from_the_next_frame() {
   for n in ["Strength of its fills", "Width of its lines", "Drawn up to"] {
     assert!(names.contains(&n), "{n} in {names:?}");
   }
-  assert!(page[0].name.starts_with("Tiles and strips: "), "what it marks: {}", page[0].name);
+  assert!(page[0].name == "What it marks" && page[0].about.starts_with("tiles of 64 × 64 cells"), "{}", page[0].about);
   app.apply(Command::Setting(SettingCmd::Set(Section::Overlay(Ov::Tiles), 2, Value::Num(3.0))));
   app.apply(Command::Setting(SettingCmd::Set(Section::Overlay(Ov::Tiles), 1, Value::Num(0.4))));
   let d = app.overlay_draws().into_iter().find(|d| d.ov == Ov::Tiles).unwrap();
@@ -827,16 +829,26 @@ fn the_runs_instruments_read_the_sessions_status() {
   ch(&mut app, ' ');
   wait(&mut app, Duration::from_secs(30), |a, _| a.probe.memory.is_some()).expect("the engines' memory");
   let st = app.session.status();
-  let v = app.instruments();
-  let get = |k: &str| v.iter().find(|(n, _)| n == k).map(|x| x.1.clone()).unwrap_or_else(|| panic!("{k} in {v:?}"));
+  let v = app.readings(Whose::Engines);
+  let get = |k: &str| v.iter().find(|r| r.name == k).map(|r| r.value.clone()).unwrap_or_else(|| panic!("{k} in {v:?}"));
   assert_eq!(get("Generations a second"), ghl_ui::app::values::rate(st.rate));
-  assert!(get("The last stride").contains("generations in"));
-  assert!(get("Races").contains("held"));
-  assert!(!get("Engine and holder").is_empty());
-  assert!(get("The recursion's memo").contains(" of "), "bytes with the limit");
-  assert!(v.iter().any(|(k, _)| k == "Reclaims"));
-  let d = app.dynamic(&app.session.frame(), &st);
-  assert!(d.get(Slot::Instrument(0)).is_some(), "written by the renderer at every frame");
+  assert!(get("The last stride").contains(" in ") && get("The last stride").ends_with(" ms"));
+  assert_eq!(get("Races held"), ghl_ui::app::values::group(st.races.held));
+  assert_eq!(get("Holds the state"), st.holder.name());
+  let m = app.probe.memory.clone().unwrap();
+  assert_eq!([get("The recursion's memo"), get("Its limit")], [m.host, m.host_limit].map(ghl_ui::app::probe::bytes), "bytes with the limit");
+  assert!(v.iter().any(|r| r.name == "Reclaims"));
+  // those of one group stand together, each reading once
+  let groups: Vec<&str> = v.iter().map(|r| r.group).collect();
+  let mut once = groups.clone();
+  once.dedup();
+  assert_eq!(once, ["speed", "engines", "memory"], "{groups:?}");
+  assert!(v.iter().enumerate().all(|(i, r)| !v[..i].iter().any(|o| o.name == r.name)));
+  // written by the renderer at every frame, where the panel has them: not while it is at its smallest
+  let holder = |a: &App| a.dynamic(&a.session.frame(), &st).get(Slot::Reading(Whose::Engines, 0)).map(str::to_string);
+  assert_eq!(holder(&app), None, "guard: at its smallest");
+  sized(&mut app, PanelId::Engines, egui::vec2(330.0, 250.0));
+  assert_eq!(holder(&app).as_deref(), Some(st.holder.name()));
 }
 
 /// spec: probe.frames
@@ -954,8 +966,8 @@ fn x_races_the_engines_at_the_next_long_stride() {
   assert!(raced.is_some(), "the next stride of 64 generations or more is a race: {:?}", app.session.with(move |u| u.race_records(before)));
   // (the session says so of itself a moment after the race is over)
   wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().races.held > held).unwrap_or_else(|| panic!("and counted: {held} → {}", app.session.status().races.held));
-  let words = app.instruments().into_iter().find(|(k, _)| k == "Races").unwrap().1;
-  assert!(words.starts_with(&format!("{} held", ghl_ui::app::values::group(app.session.status().races.held))), "and the instruments show it: {words}");
+  let words = app.readings(Whose::Engines).into_iter().find(|r| r.name == "Races held").unwrap().value;
+  assert_eq!(words, ghl_ui::app::values::group(app.session.status().races.held), "and the instruments show it");
 }
 
 /// spec: probe.kernels
@@ -963,9 +975,9 @@ fn x_races_the_engines_at_the_next_long_stride() {
 fn where_the_gpus_kernels_came_from_is_read() {
   let mut app = app();
   app.apply(Command::Kernels(Some(ghl_ui::app::probe::Kernels { path: "C:/k/x.bin".into(), loaded: 2 << 20, pipelines: 12, seconds: 0.4 })));
-  let v = app.instruments();
-  let k = &v.iter().find(|(n, _)| n == "The GPU's kernels").expect("a line").1;
-  assert!(k.contains("loaded from the cache (2.0 MB)") && k.contains("12 pipelines in 0.40 s") && k.contains("C:/k/x.bin"), "{k}");
+  let v = app.readings(Whose::Engines);
+  let of: Vec<(&str, &str)> = v.iter().filter(|r| r.group == "the GPU's kernels").map(|r| (r.name, r.value.as_str())).collect();
+  assert_eq!(of, [("Where they came from", "loaded, 2.0 MB"), ("Pipelines", "12 in 0.40 s"), ("Kept in", "C:/k/x.bin")]);
 }
 
 /// spec: probe.copy
@@ -1059,8 +1071,8 @@ fn a_races_pause_is_set_and_kept() {
   app.apply(Command::Interval(Duration::from_millis(4)));
   settle(&mut app);
   assert_eq!(app.session.with(|u| u.race_pause()), Duration::from_millis(16));
-  let races = app.instruments().into_iter().find(|(k, _)| k == "Races").unwrap().1;
-  assert!(races.contains("not held for the pause of 16 ms"), "{races}");
+  let races = app.readings(Whose::Engines).into_iter().find(|r| r.name == "Not held for their pause").unwrap().value;
+  assert!(races.ends_with(", of 16 ms at the most"), "{races}");
 }
 
 /// spec: probe.frames, overlay.legend
@@ -1153,6 +1165,46 @@ fn the_instruments_as_the_main_windows_drawing_has_them() {
   snapshot(&mut h, &rs, "instruments_2560x1440");
 }
 
+/// A lamp of the console under the pointer has a hairline round its cell of the honeycomb, and its whole colour, also while it is off; at the console's largest
+/// too, where its pictogram is smaller than its cell; and one that cannot be pressed stays as it is.
+/// spec: vis.lamps
+#[test]
+fn a_lamp_under_the_pointer_is_lit_round_its_cell() {
+  use common::e2e::*;
+  use ghl_ui::compose::{kit, theme::Ink};
+  for size in [egui::vec2(322.0, 228.0), egui::vec2(560.0, 352.0)] {
+    let mut a = app_sized(1600.0, 900.0);
+    sized(&mut a, PanelId::Console, size);
+    let (mut h, rs) = harness(a);
+    h.run_steps(4);
+    let lamps: Vec<(String, egui::Rect)> = h.state().app.controls.iter().filter(|c| c.label.ends_with(": off")).map(|c| (c.label.clone(), c.rect)).collect();
+    assert!(lamps.len() > 20, "guard: {lamps:?}");
+    let k = (size.x - 20.0) / kit::hive().w;
+    let glow = Ink::glow();
+    let shot = |h: &mut egui_kittest::Harness<'static, World>| {
+      h.run_steps(3);
+      prepare(h, &rs);
+      h.render().expect("a render")
+    };
+    h.hover_at(egui::pos2(1500.0, 850.0));
+    let rest = shot(&mut h);
+    // (round the pictogram: how much of the cell's outline is in the glow's colour)
+    let outline = |img: &image::RgbaImage, c: egui::Pos2, k: f32| {
+      let v = [(0.0, -12.5), (9.5, -6.4), (9.5, 6.4), (0.0, 12.5), (-9.5, 6.4), (-9.5, -6.4)].map(|(x, y)| c + egui::vec2(x, y) * k);
+      let near = |p: egui::Pos2| (-1..=1).any(|i| (-1..=1).any(|j| img.get_pixel((p.x as i32 + i) as u32, (p.y as i32 + j) as u32).0[1] as i32 > glow.g() as i32 * 6 / 10));
+      (0..6).flat_map(|i| (0..5).map(move |t| (i, t as f32 / 5.0))).filter(|&(i, t)| near(v[i] + (v[(i + 1) % 6] - v[i]) * t)).count()
+    };
+    for name in ["Tiles and strips: off", "Gate rows visual: off", "Quadtree visual: off"] {
+      let (label, r) = lamps.iter().find(|l| l.0 == name).unwrap_or_else(|| panic!("no {name} among {lamps:?}"));
+      h.hover_at(r.center());
+      let over = shot(&mut h);
+      // (its cell is as many times the drawing's as the honeycomb; a pictogram with its cost under it stands higher in it)
+      let c = (0..12).map(|d| r.center() + egui::vec2(0.0, d as f32)).max_by_key(|c| outline(&over, *c, k)).expect("a place");
+      assert!(outline(&rest, c, k) < 8 && outline(&over, c, k) >= 22, "{label} at {k}: {} at rest, {} under the pointer, of 30", outline(&rest, c, k), outline(&over, c, k));
+    }
+  }
+}
+
 /// spec: overlay.legend
 #[test]
 fn the_consoles_honeycomb_is_the_drawings_own() {
@@ -1175,12 +1227,17 @@ fn the_consoles_honeycomb_is_the_drawings_own() {
   let ours: Vec<(String, f32, f32)> = h.lamps.iter().map(|l| (l.key.clone(), l.x, l.y)).collect();
   assert_eq!(ours, drawn, "data/hive.json is the drawing's console: run ui/tools/export_hive.py again");
   // every overlay of the program has its lamp in it, and every lamp of an overlay is one
+  use ghl_ui::compose::kit::LampOf;
   for ov in Ov::BUILT_IN {
-    assert!(h.lamps.iter().any(|l| Some(l.key.as_str()) == ov.action()), "{ov:?} has a lamp");
+    assert!(h.lamps.iter().any(|l| l.of == LampOf::Overlay && Some(l.key.as_str()) == ov.action()), "{ov:?} has a lamp");
   }
-  for l in h.lamps.iter().filter(|l| l.action) {
+  for l in h.lamps.iter().filter(|l| l.of == LampOf::Overlay) {
     assert!(Ov::of_action(&l.key).is_some(), "{} is an overlay of the program", l.key);
   }
+  // so has every panel that is no visual's, but the console itself and the windows opened over the board
+  let of: Vec<PanelId> = h.lamps.iter().filter_map(|l| if let LampOf::Panel(id) = l.of { Some(id) } else { None }).collect();
+  let all: Vec<PanelId> = PanelId::all().filter(|id| !matches!(id, PanelId::Vis(_) | PanelId::Console) && !id.is_window()).collect();
+  assert_eq!(of, all, "a lamp each, in the program's order");
 }
 
 /// spec: overlay.gpu
@@ -1243,4 +1300,367 @@ fn the_circuits_pictograms_are_the_drawings_own() {
   for k in ghl::RACE_ENGINES {
     assert!(ghl_ui::compose::kit::circuit_pictogram(ghl_ui::compose::kit::circuit_name(k)).is_some(), "{} has its pictogram", k.name());
   }
+}
+
+/// A figure that goes up and down moves no row under it: its room is what it has had with this pattern, and another pattern's begin anew.
+/// spec: probe.hud, frame.panel-detail
+#[test]
+fn the_rows_of_the_instruments_stand_still_while_a_figures_length_changes() {
+  let mut a = app_sized(1920.0, 1080.0);
+  settle(&mut a);
+  sized(&mut a, PanelId::Engines, egui::vec2(520.0, 460.0));
+  let room = |a: &App| {
+    let rows = a.rows(&a.session.status());
+    let of = rows.iter().find(|r| r.whose == Whose::Engines).expect("the engines' rows");
+    of.rows.iter().find(|r| r.name == "The last stride").expect("the stride").room
+  };
+  let mut was = 0;
+  let mut lengths = std::collections::BTreeSet::new();
+  for n in ["1", "65536", "1", "1048576", "3", "1"] {
+    a.apply(Command::value("run.step-n", n));
+    settle(&mut a);
+    a.tick(a.now + 0.3);
+    let said = a.readings(Whose::Engines).into_iter().find(|r| r.name == "The last stride").expect("the stride").value;
+    lengths.insert(said.chars().count());
+    let now = room(&a);
+    assert!(now >= was && now >= said.chars().count(), "{n}: {said}: room for {now} after {was}");
+    was = now;
+  }
+  assert!(lengths.len() > 1, "guard: strides of several lengths: {lengths:?}");
+  a.apply(Command::Drop(common::scratch("other.rle", b"x = 3, y = 1, rule = B3/S23\n3o!")));
+  settle(&mut a);
+  a.tick(a.now + 0.3);
+  assert!(room(&a) <= was, "another pattern has its own");
+}
+
+/// The chart of the live cells begins with those there are, whatever was open and stood still before; and no frame is published while the universe
+/// stands.
+/// spec: probe.hud
+#[test]
+fn a_pattern_just_opened_has_no_moment_without_live_cells_and_a_paused_one_publishes_no_frame() {
+  let mut a = app_sized(1920.0, 1080.0);
+  settle(&mut a);
+  let t = a.now;
+  for i in 1..8 {
+    a.tick(t + i as f64 * 0.25); // (it stands long enough for its minutes to stop)
+  }
+  a.apply(Command::Drop(ghl_ui::patterns::preset()));
+  let t = a.now;
+  for i in 1..200 {
+    a.tick(t + i as f64 * 0.02);
+    std::thread::sleep(Duration::from_millis(2));
+  }
+  assert!(!a.probe.minute.is_empty(), "guard: some moments were noted");
+  assert!(a.probe.minute.iter().all(|s| s.population > 90_000), "each with the cells there are: {:?}", a.probe.minute.iter().map(|s| s.population).collect::<Vec<_>>());
+  a.session.play();
+  wait(&mut a, Duration::from_secs(20), |a, f| f.generation > 0 && a.session.status().frame_rate > 0.0);
+  a.session.pause();
+  wait(&mut a, Duration::from_secs(20), |a, _| !a.session.status().running).expect("paused");
+  let of = |n: &str| a.readings(Whose::Engines).into_iter().find(|r| r.name == n).expect("a reading").value;
+  assert_eq!((of("Generations a second").as_str(), of("Frames published").as_str()), ("0", "0"));
+}
+
+/// A name in any letters is written with them by the renderer too, and the caret of a name is its own; the cursor's coordinates are whole however
+/// large they are.
+/// spec: probe.cell, frame.panel-detail
+#[test]
+fn names_in_any_letters_and_coordinates_of_any_size_are_written_whole() {
+  use common::e2e::*;
+  use ghl_ui::compose::chrome::FaceId;
+  let name = "Müller Жук a^b.rle";
+  let mut a = app_with(common::scratch(name, b"x = 3, y = 1, rule = B3/S23\n3o!"));
+  settle(&mut a);
+  sized(&mut a, PanelId::Readout, egui::vec2(480.0, 430.0));
+  let (mut h, rs) = harness(a);
+  h.run_steps(3);
+  let slot = Slot::Reading(Whose::Run, 0);
+  let (f, st) = h.state().app.frame();
+  assert_eq!(h.state().app.dynamic(&f, &st).get(slot), Some(name), "guard: the file's name is the readout's first row");
+  let face = &h.state().faces[FaceId::VisBody as usize];
+  for c in name.chars() {
+    assert!(face.glyph(c).is_some(), "the renderer has the letter {c}");
+  }
+  snapshot_panel(&mut h, &rs, PanelId::Readout, "instruments_name", true);
+  // two cells far off that differ in the last digit of the second coordinate look different
+  let picture = |at: &str| {
+    let mut a = app_sized(1920.0, 1080.0);
+    settle(&mut a);
+    sized(&mut a, PanelId::Probe, egui::vec2(219.0, 210.0));
+    a.apply(Command::value("view.goto", at));
+    settle(&mut a);
+    let (mut h, rs) = harness(a);
+    h.run_steps(3);
+    let r = h.state().out_slots.iter().find(|s| s.slot == Slot::Probe(0)).expect("the cursor's figure").rect;
+    prepare(&mut h, &rs);
+    let img = h.render().expect("a render");
+    image::imageops::crop_imm(&img, r.min.x as u32, r.min.y as u32, r.width() as u32, r.height() as u32 + 4).to_image()
+  };
+  for (one, other) in [("-4000,-4000", "-4000,-4001"), ("1234,567", "1234,568"), ("123456,-123456", "123456,-123457")] {
+    assert_ne!(picture(one).into_raw(), picture(other).into_raw(), "{one} and {other}: the end of the pair is there");
+  }
+}
+
+/// The legend keeps the lines it has had for what the engine says of an overlay, though that goes up and down in length as the universe runs.
+/// spec: overlay.legend
+#[test]
+fn the_legend_keeps_its_lines_while_the_same_overlays_are_on() {
+  let mut a = app_sized(1920.0, 1080.0);
+  settle(&mut a);
+  key(&mut a, 't');
+  a.settings.overlays.legend = true;
+  let mut was = 0;
+  for n in ["1", "4096", "1", "65536", "2", "1"] {
+    a.apply(Command::value("run.step-n", n));
+    settle(&mut a);
+    a.tick(a.now + 0.1);
+    let c = a.console_scene();
+    let now = c.legend.first().expect("the tiles' line").long;
+    assert!(now >= was && now.is_multiple_of(24) && now > 0, "{n}: {now} after {was}");
+    was = now;
+  }
+  // built again for that no more than it grew
+  a.chrome_dirty = false;
+  for _ in 0..20 {
+    a.tick(a.now + 0.01);
+  }
+  assert_eq!(a.console_scene().legend[0].long, was);
+}
+
+/// What the late frames waited for is said whole at every scale of the display: on the lines it is given under its name, or beside that where the
+/// panel is wide enough.
+/// spec: probe.frames
+#[test]
+fn the_causes_of_late_frames_are_written_whole_at_every_scale() {
+  use common::e2e::*;
+  for (scale, wide) in [(1.0, 600.0), (1.25, 600.0), (1.5, 600.0), (1.75, 600.0), (2.0, 600.0), (1.0, 1100.0)] {
+    let size = egui::vec2(1400.0, 800.0);
+    let mut a = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, scale, engines: ghl::Config::cpu(), settings: common::apart(size), ..Default::default() });
+    let p = a.settings.board.panel_mut(PanelId::Frames);
+    (p.shown, p.place) = (ghl_ui::board::Shown::Open, ghl_ui::board::Place::of(egui::Rect::from_min_size(egui::pos2(40.0, 80.0), egui::vec2(wide, 560.0)), size));
+    a.apply(Command::Panel(PanelCmd::Focus(PanelId::Frames)));
+    a.probe.log.late_total = 1228;
+    a.probe.log.causes = vec![(Cause::Interface, 812), (Cause::Recursion, 300), (Cause::Steps, 64), (Cause::Display, 32), (Cause::Copy, 20)];
+    let words = a.probe.log.late_words();
+    assert!(words.len() > 100, "guard: {words}");
+    let (mut h, rs) = harness(a);
+    h.run_steps(4);
+    prepare(&mut h, &rs);
+    let img = h.render().expect("the window rendered");
+    let w = h.state();
+    let slot = w.out_slots.iter().find(|s| s.slot == Slot::FrameStat(5)).expect("the reading, drawn");
+    let r = slot.rect;
+    if wide > 1000.0 {
+      assert!(r.height() < 16.0 && r.width() >= 6.2 * words.chars().count() as f32, "beside its name, with room for all of it: {r:?}");
+      continue;
+    }
+    // (every line it has room for has letters on it, and the last of them no more than the rest of the words)
+    let line = w.faces[slot.face as usize].height;
+    let lines = (r.height() / line + 0.01).floor() as usize;
+    assert!(lines >= 2, "{r:?} at {scale}, a line of {line}");
+    let lit = |k: usize| {
+      let (y0, y1) = (r.min.y + line * k as f32, r.min.y + line * (k + 1) as f32);
+      let mut n = 0;
+      for y in (y0 * scale) as u32..(y1 * scale) as u32 {
+        for x in (r.min.x * scale) as u32..(r.max.x * scale) as u32 {
+          n += usize::from(img.get_pixel(x, y).0[1] > 150);
+        }
+      }
+      n
+    };
+    let n: Vec<usize> = (0..lines).map(lit).collect();
+    assert!(n.iter().all(|n| *n > 40), "at {scale}: letters on each of its lines: {n:?}");
+  }
+}
+
+/// Each reading's value stands beside its own name, also while one that comes and goes is among them and the chrome was built before.
+/// `id` open, as large as `size`.
+fn sized(a: &mut App, id: PanelId, size: egui::Vec2) {
+  let window = a.size;
+  let p = a.settings.board.panel_mut(id);
+  (p.shown, p.place) = (Shown::Open, Place::of(egui::Rect::from_min_size(egui::pos2(300.0, 100.0), size), window));
+  a.apply(Command::Panel(PanelCmd::Raise(id)));
+}
+
+/// The readings of a panel as `ui/data/instruments.json` has them, for the scene and for the renderer.
+fn recorded(of: &serde_json::Value, whose: Whose) -> (Vec<ReadingScene>, Vec<(Slot, String)>) {
+  let text = |r: &serde_json::Value, k: &str| r[k].as_str().expect("a word").to_string();
+  let name = |t: String| -> &'static str { Box::leak(t.into_boxed_str()) };
+  let of = of.as_array().expect("rows").iter().map(|r| {
+    let (value, rank) = (text(r, "value"), r["rank"].as_u64().expect("a rank") as u8);
+    (ReadingScene { group: name(text(r, "group")), name: name(text(r, "name")), rank, room: value.chars().count().next_multiple_of(4) }, (Slot::Reading(whose, rank), value))
+  });
+  of.unzip()
+}
+
+/// The instruments made larger, as their drawing has them (`mock-instruments`), from the minute it is drawn from: the readout, the engines, what is under
+/// the cursor while plain cells hold the state and while the recursion does, the frames, what the engines did; and the cursor over no cell.
+/// spec: probe.hud, probe.memory, probe.cell, probe.tile, probe.node, frame.panel-detail
+#[test]
+fn the_instruments_made_larger_as_their_drawing_has_them() {
+  use common::e2e::*;
+  use ghl_ui::app::readings::Sample;
+  let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/instruments.json");
+  let d: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).expect("the record")).expect("json");
+  let word = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+  // the drawing's part of the window begins under the strip
+  let places = |probe: [f32; 4]| {
+    [(PanelId::Readout, [24.0, 24.0, 460.0, 430.0]), (PanelId::Engines, [508.0, 24.0, 520.0, 560.0]), (PanelId::Probe, probe), (PanelId::Frames, [24.0, 478.0, 460.0, 250.0]), (PanelId::Log, [508.0, 608.0, 520.0, 378.0])]
+  };
+  for (name, probe, under) in [
+    ("instruments_larger", [1052.0, 24.0, 364.0, 408.0], Some("cells")),
+    ("instruments_larger_recursion", [1052.0, 456.0, 364.0, 530.0], Some("recursion")),
+    ("instruments_larger_nothing", [24.0, 760.0, 219.0, 210.0], None),
+  ] {
+    let size = egui::vec2(1440.0, 1010.0 + STRIP);
+    let mut a = app_sized(size.x, size.y);
+    settle(&mut a);
+    for p in a.settings.board.panels.iter_mut() {
+      p.shown = Shown::Closed;
+    }
+    for (id, [x, y, w, h]) in places(probe) {
+      let p = a.settings.board.panel_mut(id);
+      (p.shown, p.place) = (Shown::Open, Place::of(egui::Rect::from_min_size(egui::pos2(x, y + STRIP), egui::vec2(w, h)), size));
+    }
+    a.apply(Command::value("view.goto", "-4000,-4000"));
+    if under.is_none() {
+      a.cursor = None; // (it was put on the place that was gone to)
+      a.under_cursor = None;
+    }
+    a.apply(Command::Panel(PanelCmd::Raise(PanelId::Log)));
+    let holder = |n: &str| if n == "host cells" { EngineKind::HostCells } else { EngineKind::Host };
+    let samples = d["samples"].as_array().expect("samples").iter().map(|s| Sample { rate: s[0].as_f64().unwrap(), shown: s[1].as_f64().unwrap(), population: s[2].as_u64().unwrap() as u128, holder: holder(s[3].as_str().unwrap()) });
+    a.probe.minute = samples.collect();
+    let (engines, engine_values) = recorded(&d["engines"], Whose::Engines);
+    let (run, run_values) = recorded(&d["run"], Whose::Run);
+    let (cursor, cursor_values) = under.map_or(Default::default(), |k| recorded(&d["cursor"][k]["rows"], Whose::Cursor));
+    let log: Vec<_> = d["log"].as_array().expect("records").iter().map(|r| (word(&r["kind"]), word(&r["when"]), word(&r["words"]), r["took"].as_f64().map(|t| t as f32))).collect();
+    let state = word(&d["readout"]["state"]);
+    let (mut h, rs) = harness(a);
+    let rows = [(Whose::Engines, engines), (Whose::Cursor, cursor), (Whose::Run, run)];
+    h.state_mut().scene = Some(std::sync::Arc::new(move |s: &mut ghl_ui::app::scene::Scene| {
+      assert_eq!(s.rows.len(), if under.is_some() { 3 } else { 2 }, "guard: the panels at their largest");
+      for r in &mut s.rows {
+        r.rows = rows.iter().find(|x| x.0 == r.whose).expect("recorded").1.clone();
+      }
+      s.readout.state = state.clone();
+      (s.readout.population, s.readout.ticks) = (true, false);
+      s.log = log
+        .iter()
+        .map(|(kind, when, words, took)| ghl_ui::app::scene::RecordScene {
+          kind: ghl_ui::app::probe::KINDS.into_iter().find(|k| ghl_ui::app::probe::kind_name(*k) == kind).expect("a kind"),
+          when: when.clone(),
+          words: words.clone(),
+          took: *took,
+        })
+        .collect();
+    }));
+    let mut pinned: Vec<(Slot, String)> = engine_values.into_iter().chain(run_values).chain(cursor_values).collect();
+    pinned.push((Slot::Generation, word(&d["readout"]["generation"])));
+    pinned.push((Slot::Background, String::new()));
+    if let Some(k) = under {
+      let large = d["cursor"][k]["large"].as_array().expect("figures");
+      pinned.extend(large.iter().enumerate().map(|(i, v)| (Slot::Probe(i as u8), word(v))));
+      let c: Vec<u8> = d["cursor"][k]["swatch"].as_array().expect("a colour").iter().map(|v| v.as_u64().unwrap() as u8).collect();
+      h.state_mut().swatch = Some([c[0], c[1], c[2]]);
+    }
+    h.state_mut().pinned = pinned;
+    h.run_steps(4);
+    prepare(&mut h, &rs);
+    let img = h.render().expect("a render");
+    let img = image::imageops::crop_imm(&img, 0, STRIP as u32, 1440, 1010).to_image();
+    webp_snapshot(&img, name);
+  }
+}
+
+/// A window blends in linear light, and a drawing is mixed on sRGB values: the instruments, the strip and the drawer have the drawing's colours in the
+/// window all the same, their fills and their hairlines, but for what is lit there past paper white.
+/// spec: frame.drawn-px
+#[test]
+fn the_instruments_have_the_drawings_colours_in_a_window_in_hdr_too() {
+  use common::e2e::*;
+  let make = |hdr: bool| {
+    let mut a = common::drawing::drawings_moment();
+    if hdr {
+      a.apply(Command::Display(ghl_ui::app::light::Display::hdr(1000.0, 200.0)));
+    }
+    // (away from the pattern: a box over the cells shows them through)
+    a.apply(Command::value("view.goto", "-9000,-9000"));
+    a.settings.light.halo = false;
+    a
+  };
+  let pin = |h: &mut egui_kittest::Harness<'static, World>| {
+    h.state_mut().pinned = vec![(Slot::Background, String::new()), (Slot::DialFps, "120".into())];
+    h.run_steps(4);
+  };
+  let (mut h, rs) = harness(make(false));
+  pin(&mut h);
+  prepare(&mut h, &rs);
+  let was = h.render().expect("the window rendered");
+  let panels = [PanelId::Readout, PanelId::Dial, PanelId::Drawer, PanelId::Frames, PanelId::Engines, PanelId::Probe, PanelId::Console];
+  let mut rects: Vec<(String, egui::Rect)> = panels.iter().map(|&p| (p.name().to_string(), h.state().app.layout.panel(p).expect("on the board").rect)).collect();
+  rects.push(("strip".into(), h.state().app.layout.strip_rect));
+  let (mut h, rs) = harness_hdr(make(true));
+  pin(&mut h);
+  let now = nits(&mut h, &rs);
+  let white = h.state().app.levels().paper_value();
+  let own = |x: u32, y: u32| was.get_pixel(x, y).0;
+  let of = |x: u32, y: u32| {
+    let p = now.px[(y * now.w + x) as usize];
+    let past = p[..3].iter().any(|c| *c > white * 1.01);
+    (past, [0, 1, 2].map(|c| ghl_ui::compose::theme::from_linear(p[c].max(0.0) / white) * 255.0))
+  };
+  for (name, r) in rects {
+    let (x0, x1, y0, y1) = (r.min.x.max(1.0) as u32 + 1, (r.max.x as u32).min(was.width()) - 2, r.min.y as u32 + 1, r.max.y as u32 - 2);
+    let (mut all, mut lit, mut off) = (0, 0, Vec::new());
+    for y in y0..y1 {
+      for x in x0..x1 {
+        // a pixel of a fill or of a straight line: of one colour with six beside it, along or down (a letter's edge and a slanted line are another
+        // mix by their nature)
+        let c = own(x, y);
+        let along = (0..6).all(|k| x + k < was.width() && own(x + k, y) == c);
+        let down = (0..6).all(|k| y + k < was.height() && own(x, y + k) == c);
+        if !(along || down) {
+          continue;
+        }
+        all += 1;
+        let (past, n) = of(x, y);
+        if past {
+          lit += 1;
+          continue;
+        }
+        if (0..3).any(|k| (n[k] - c[k] as f32).abs() > 3.5) {
+          off.push((x, y, [c[0], c[1], c[2]], n.map(|v| v.round())));
+        }
+      }
+    }
+    assert!(all > 500 && lit * 10 < all, "guard: {name}: {all} pixels, {lit} lit");
+    // (an icon's edge that stands between two pixels is another mix too: some one in a hundred of the strip's)
+    assert!(off.len() * 50 < all, "{name}: {} of {all} pixels are another colour in linear light: {:?}", off.len(), off.iter().step_by((off.len() / 10).max(1)).take(10).collect::<Vec<_>>());
+  }
+}
+
+/// spec: probe.hud
+#[test]
+fn every_reading_has_its_own_value() {
+  let mut a = app();
+  a.apply(Command::Panel(PanelCmd::Open(PanelId::Engines)));
+  sized(&mut a, PanelId::Engines, egui::vec2(520.0, 460.0));
+  a.apply(Command::value("run.step-n", "300"));
+  settle(&mut a);
+  let (f, st) = a.frame();
+  let mut seen = Vec::new();
+  for engine in [None, Some(EngineKind::Host), Some(EngineKind::HostCells), Some(EngineKind::GpuPlain)] {
+    let st = ghl::live::Status { engine, ..st.clone() };
+    let values = a.readings_of(Whose::Engines, &st, f.generation, &a.frame_stats());
+    let d = a.dynamic(&f, &st);
+    let mut ranks: Vec<u8> = values.iter().map(|r| r.rank).collect();
+    ranks.sort();
+    ranks.dedup();
+    assert_eq!(ranks.len(), values.len(), "no two of them in one slot");
+    for r in &values {
+      assert_eq!(d.get(Slot::Reading(Whose::Engines, r.rank)), Some(r.value.as_str()), "{}", r.name);
+    }
+    seen.push(values.len());
+  }
+  assert!(seen.iter().any(|n| *n != seen[0]), "guard: one of them comes and goes: {seen:?}");
 }

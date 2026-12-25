@@ -397,9 +397,9 @@ fn a_window_of_another_size_has_them_placed_anew_and_a_tiny_one_has_none() {
       let whole = |v: f32| ((v * scale).round() - v * scale).abs() < 1e-3;
       assert!(whole(r.min.x) && whole(r.min.y), "{size:?}: on whole pixels: {r:?}");
     }
-    let b = a.session.with(|u| u.bounding_box()).unwrap();
+    // (as it stood when its entry began: how far the soup has spread since is this machine's to say)
     let ((x0, _), (x1, _)) = (a.cell_under(egui::Pos2::ZERO), a.cell_under(a.size.to_pos2()));
-    assert!((x1 - x0) as f64 > 0.5 * b.w as f64, "{size:?}: the pattern fitted anew");
+    assert!((x1 - x0) as u64 >= a.doc.size.0, "{size:?}: the pattern fitted anew: {} of its {} cells across", x1 - x0, a.doc.size.0);
   }
   // Windows' own little window: the universe alone
   let mut a = playing(vec(152.0, 112.0), SOUP, "64", "Word, Holder", 5);
@@ -427,9 +427,10 @@ fn the_window_is_as_it_was_after_the_screensaver_with_visuals() {
   a.send_view();
   a.settings_at(Section::Screen);
   let (board, panels, name, view) = (a.settings.board.clone(), a.layout.panels.clone(), a.doc.name.clone(), a.view);
+  a.apply(Command::act("keys.help"));
   plays(&mut a, SOUP, "64", "Word, Gate rows", 5);
   a.apply(Command::act("full.saver"));
-  assert!(a.saver.is_some() && a.settings_window.is_none() && a.palette.is_none(), "what was open over the window is put away");
+  assert!(a.saver.is_some() && a.palette.is_none() && a.keys_panel().is_none(), "what was open over the window is put away");
   assert_eq!((a.cursor, a.selected), (None, None), "the visuals follow the universe, not a cursor of another");
   applied(&mut a);
   until_there(&mut a, 1, 15.0);
@@ -454,7 +455,8 @@ fn the_window_is_as_it_was_after_the_screensaver_with_visuals() {
   assert!(a.visuals.still.is_none(), "nothing held still that was not before");
   assert_eq!(a.settings.board, board, "the board as it was");
   assert_eq!((&a.layout.panels, &a.layout.clean), (&panels, &None));
-  assert_eq!((a.cursor, a.selected, a.focus, a.view), (Some(at), Some(picked), Focus::Panel(vis(VisId::Word)), view));
+  assert_eq!((a.cursor, a.selected, a.focus, a.view), (Some(at), Some(picked), Focus::Panel(PanelId::Settings), view));
+  assert_eq!(a.settings_window.as_ref().map(|w| w.at), Some(ghl_ui::app::settings_tree::Spot::Page(Section::Screen)), "the settings at the page they were at");
   assert_eq!(a.lock_of(VisId::Word), Some(lock), "its padlock shut on the same cells");
   let r = wait(&mut a, Duration::from_secs(20), |a, _| shows(a, VisId::Word) == Some(lock));
   assert!(r.is_some(), "the word it was locked on again: {:?}", shows(&a, VisId::Word));
@@ -649,9 +651,11 @@ fn an_entrys_visuals_are_set_in_the_settings_by_keys_alone() {
   type_text(&mut a, ", gaet");
   press(&mut a, Key::Enter);
   assert_eq!(a.settings.screen.playlist[0].visuals, "Holder, Gate rows, gaet");
-  assert!(about(&a).contains("Not known: gaet"), "{}", about(&a));
+  let wrong = |a: &App| a.scene().settings.expect("the window").page.groups.iter().flat_map(|g| &g.rows).find(|r| r.0 == row).expect("the row").1.wrong.clone();
+  assert!(wrong(&a).is_some_and(|w| w.starts_with("gaet: ")), "{:?}", wrong(&a));
   let set = |a: &mut App, i: usize, v: Value| a.apply(Command::Setting(SettingCmd::Set(Section::Screen, i, v)));
   set(&mut a, row, Value::Text("machine, run lengths".into()));
+  assert_eq!(wrong(&a), None, "each is one");
   assert!(about(&a).contains("Not drawn by the program yet: Machine") && about(&a).contains("passed over"), "{}", about(&a));
   set(&mut a, row, Value::Text(String::new()));
   assert_eq!(a.settings.screen.playlist[0].visuals, "");

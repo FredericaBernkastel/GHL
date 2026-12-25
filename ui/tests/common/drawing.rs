@@ -12,7 +12,7 @@ use ghl_ui::{
   app::{
     overlays::Ov,
     probe::Presented,
-    scene::{dial_share, engine_colour, DialDraw, DialRoom, Scene, Slot, HELD_KEPT},
+    scene::{dial_engine, dial_share, engine_colour, DialDraw, DialRoom, Scene, Slot, HELD_KEPT},
     view::{Pos, Scale, ViewState},
     App, AppConfig, Command,
   },
@@ -100,9 +100,9 @@ pub fn drawing() -> (Harness<'static, World>, egui_wgpu::RenderState) {
   w.scene = Some(Arc::new(|s: &mut Scene| {
     s.readout.state = "full speed · 2nd run, after a rewind".into();
     if let Some(d) = &mut s.dial {
-      d.engine = "CPU tiles".into();
+      d.engine = dial_engine(EngineKind::HostCells).into();
       d.engine_colour = engine_colour(EngineKind::HostCells);
-      d.room = DialRoom::of(4.45e4, 473.0);
+      d.room = DialRoom::of(4.45e4);
       d.circuit.held = None;
       d.circuit.holder = EngineKind::HostCells;
       for e in &mut d.circuit.engines {

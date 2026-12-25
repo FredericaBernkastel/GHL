@@ -132,7 +132,7 @@ choice!(
   /// How often its data are fetched, at the most: 60 times a second as shipped.
   RATE, "rate", Rate, "How often its data are fetched",
   "At the most: all the visuals together have 0.3 ms of the session's thread a frame, and dear data come less often. Visuals that read the same data have them as often as the one that asks most.",
-  ["60 times a second", "30 times a second", "10 times a second", "twice a second", "once a second"], 0
+  ["60 a second", "30 a second", "10 a second", "2 a second", "1 a second"], 0
 );
 /// The seconds between two fetches each choice of [`RATE`] asks for.
 pub const RATES: [f64; 5] = [1.0 / 60.0, 1.0 / 30.0, 0.1, 0.5, 1.0];
@@ -140,7 +140,7 @@ choice!(
   /// The same of the visuals of the session itself, whose status is read 20 times a second.
   RATE_SESSION, "rate", Rate, "How often its data are read",
   "At the most: the session's own numbers cost the engines nothing. The visuals of the session have them as often as the one that asks most.",
-  ["20 times a second", "10 times a second", "twice a second", "once a second"], 0
+  ["20 a second", "10 a second", "2 a second", "1 a second"], 0
 );
 pub const RATES_SESSION: [f64; 4] = [0.05, 0.1, 0.5, 1.0];
 choice!(
@@ -165,6 +165,11 @@ const LINEAR_LOG: [&str; 2] = ["linear", "logarithmic"];
 const FAINT_HIDDEN: [&str; 2] = ["faint", "hidden"];
 /// The colours a mark whose colour carries no meaning may have (`compose::vis::free_colour`).
 const FREE: [&str; 4] = ["warm", "white", "teal", "blue"];
+
+/// Whether a choice's options are those colours, each drawn in its own.
+pub fn are_colours(options: &[String]) -> bool {
+  options.iter().map(String::as_str).eq(FREE)
+}
 
 // ---- the rule as a circuit ---------------------------------------------------------------------------
 
@@ -261,7 +266,7 @@ pub static SPEED: Decl = Decl {
   shipped: 6,
 };
 switch!(TINT, "tint", Colours, "The lanes that ran, tinted", "Over the cells, in the GPU's colour.", 1);
-choice!(SPAN, "span", Scales, "The time along", "How far back it goes.", ["a minute; maximized a minute and a half", "10 seconds", "20 seconds", "30 seconds"], 0);
+choice!(SPAN, "span", Scales, "The time along", "How far back it goes.", ["60 seconds; 90 maximized", "10 seconds", "20 seconds", "30 seconds"], 0);
 /// The seconds each choice of [`SPAN`] asks for.
 pub const SPANS: [Option<f64>; 4] = [None, Some(10.0), Some(20.0), Some(30.0)];
 choice!(Y_RATE, "y", Scales, "Generations a second", "The axis up.", LINEAR_LOG, 0);

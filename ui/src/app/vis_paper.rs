@@ -313,7 +313,7 @@ impl App {
     let on = !self.settings.board.panel(PanelId::Vis(v)).paper;
     self.settings.board.panel_mut(PanelId::Vis(v)).paper = on;
     self.message =
-      Some(Message::Note(if on { format!("{} as printed: the paper's {figure}. F P brings the live one back.", v.name()) } else { format!("{} is live again.", v.name()) }));
+      Some(Message::Note(super::About::Paper, if on { format!("{} as printed: the paper's {figure}. F P brings the live one back.", v.name()) } else { format!("{} is live again.", v.name()) }));
     // (its pattern may have come into the library since)
     if matches!(self.visuals.prints.0.get(&v), Some(Print::Missing(_))) {
       self.visuals.prints.0.remove(&v);

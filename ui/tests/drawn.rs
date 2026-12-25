@@ -88,6 +88,9 @@ fn stands(img: &RgbaImage, p: &Part) -> ([f32; 2], [f64; 2]) {
 /// lit is in one picture alone.
 const OTHERS_LIT: [&str; 2] = ["lamp visrule.network", "lamp visrule.planes"];
 
+/// How alike a part's columns and rows are at the least, in the program and in the drawing.
+const ALIKE: f64 = 0.7;
+
 /// spec: frame.drawn-px, probe.drawn, file.drawer-drawn
 #[test]
 fn every_part_of_the_chrome_stands_on_the_pixels_the_drawing_has_it_on() {
@@ -99,7 +102,8 @@ fn every_part_of_the_chrome_stands_on_the_pixels_the_drawing_has_it_on() {
   for p in parts() {
     let ([dx, dy], [qx, qy]) = stands(&img, &p);
     let lit = OTHERS_LIT.contains(&&*p.name);
-    let ok = dx.abs() <= 0.5 && qx > 0.75 && (lit || dy == 0.0 && qy > 0.75);
+    // (the browser draws an icon that stands between two rows of pixels on both, the program on one)
+    let ok = dx.abs() <= 0.5 && qx > ALIKE && (lit || dy == 0.0 && qy > ALIKE);
     off += !ok as usize;
     said += &format!("{} {:<22} {:<44} drawn at {:>4}, {:>4}   off by {dx:+.1} {dy:+}   alike {qx:.2} {qy:.2}\n", if ok { "  " } else { "✗ " }, p.of, p.name.chars().take(42).collect::<String>(), p.at[0], p.at[1]);
   }

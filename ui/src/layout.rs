@@ -23,9 +23,6 @@ pub const HEAD: f32 = 58.0;
 /// drawer's head as the main window's drawing has it.
 pub const TAB: Vec2 = vec2(14.0, 56.0);
 pub const TAB_TOP: f32 = 46.0;
-/// The lamp of a closed panel, in the lower left corner, and how far it is from the next.
-pub const LAMP: Vec2 = vec2(28.0, 26.0);
-pub const LAMP_GAP: f32 = 6.0;
 /// How far out the reticle reaches where it is about no cell: it rests in the middle of what no panel covers while the universe has the
 /// focus.
 pub const RETICLE: f32 = 46.0;
@@ -74,6 +71,9 @@ pub struct Strip {
   pub background: bool,
 }
 
+/// What stands round the keyboard of the keys panel, across and down: its plate's edges, its head, the line under it.
+pub const KEYS_ROUND: Vec2 = vec2(52.0, 112.0);
+
 /// The kinds of tools, in the order they stay: the run's, the view's, the file's, the switches.
 pub const TOOL_KINDS: [(&str, &[&str]); 4] = [
   ("run", &["run.rewind", "run.play", "run.step", "run.slower", "run.faster", "run.max"]),
@@ -91,18 +91,17 @@ pub const SEP_W: f32 = 19.0;
 pub const NAME_W: f32 = 24.0 + 23.5625 + 3.0 * 0.16 * 15.0 + 14.0;
 /// The menus as one button: `Menus` and 10 either side of it.
 pub const MENU_BUTTON_W: f32 = 20.0 + 39.8125;
-/// The palette's field (`.k-field.pal`): 12 in, the search icon of 16, 10, `Find a command`, 10, its
-/// key in brackets, 12; 183.75 wide in the main window's drawing (egui sets the words 0.44 wider,
-/// 80.375 and 43.8125, and the name gives that up at its end).
-pub const FIELD_W: f32 = 183.75;
+/// The palette's field (`.k-input.pal`): 10 in, the search icon of 14, 10, `Find a command`, 10, its
+/// key in brackets, 10; as wide as the main window's drawing has it.
+pub const FIELD_W: f32 = 170.91;
+/// The list that drops from it, as its own drawing has it.
+pub const PALETTE_W: f32 = 580.0;
 /// The file's name, and the 20 between it and the field.
 pub const FILE_W: f32 = 200.0;
 /// The line of what the engines do in the background.
 pub const BACKGROUND_W: f32 = 277.0;
-/// Windows' three buttons (`svg.winbtn`, 140 wide).
-pub const WINDOW_BUTTONS_W: f32 = 140.0;
 /// The strip's right group ends this far from the window's right edge (`.win .top .right`):
-/// Windows' buttons, and 18 before them.
+/// Windows' buttons ([`controls::WindowButtons`]), and 20 before them.
 pub const RIGHT_W: f32 = 158.0;
 /// The least room between the menus and the tools, and between the tools and the field.
 pub const STRIP_GAP: f32 = 16.0;
@@ -155,10 +154,9 @@ pub struct PanelBox {
 }
 
 impl PanelBox {
-  /// Whether what it shows is seen, and so fetched and drawn: open in its place, maximized, or in
-  /// a window of its own. Minimized, it is its head alone.
+  /// Whether what it shows is seen, and so fetched and drawn ([`Shown::shows`]).
   pub fn seen(&self) -> bool {
-    matches!(self.shown, Shown::Open | Shown::Max | Shown::Undocked)
+    self.shown.shows(self.id)
   }
 
   /// The step a visual is drawn at in it ([`crate::vis::shown_step`]). In a window of its own, one
@@ -271,13 +269,13 @@ impl Layout {
     self.panels.iter().filter(|p| p.shown.on_screen())
   }
   /// The panels drawn, from back to front: those in their places, or where a visual covers the
-  /// board, that one and what is maximized in front of it.
+  /// board, that one and in front of it what is maximized and a window opened over it.
   pub fn drawn(&self) -> Vec<&PanelBox> {
     let mut v: Vec<&PanelBox> = self.covering().collect();
     v.sort_by_key(|p| p.z);
     if let Some(i) = v.iter().rposition(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_))) {
       v.drain(..i);
-      v.retain(|p| p.shown == Shown::Max);
+      v.retain(|p| p.shown == Shown::Max || p.id.is_window());
     }
     v
   }
@@ -286,20 +284,21 @@ impl Layout {
   pub fn cover(&self) -> Option<PanelId> {
     self.drawn().first().filter(|p| p.shown == Shown::Max && matches!(p.id, PanelId::Vis(_))).map(|p| p.id)
   }
-  /// The closed panels that have a lamp to open them by. (A visual is opened from the console's lamps, not from
-  /// these: it is closed until it is first asked for; a window by its command; the drawer from its tab, which stays.)
+  /// The closed panels that stand as lamps by themselves while the console is closed ([`Layout::lamps`]). (A visual is closed until it is
+  /// first asked for; a window is opened by its command; the drawer by its tab, which stays.)
   pub fn closed(&self) -> impl Iterator<Item = PanelId> + '_ {
     self.panels.iter().filter(|b| b.shown == Shown::Closed && !matches!(b.id, PanelId::Vis(_) | PanelId::Drawer) && !b.id.is_window()).map(|b| b.id)
   }
-  /// Where those lamps are, in a row in the lower left corner: on the console's upper edge where the console has that
-  /// corner (the shipped board leaves 25 between it and the panel over it).
+  /// Where those lamps are, a row of cells in the window's lower left corner, or where a panel has that, in that corner of what no panel covers.
+  /// The console has a lamp for every panel: only while it is closed itself do the closed ones, and it among them, stand by themselves.
   pub fn lamps(&self) -> Option<Rect> {
-    let n = self.closed().count() as f32;
-    let at = match self.panel(PanelId::Console).filter(|p| matches!(p.shown, Shown::Open | Shown::Min) && p.rect.min.x < 40.0 && p.rect.max.y > self.size.y - 60.0) {
-      Some(c) => pos2(c.rect.min.x, c.rect.min.y - LAMP.y),
-      None => pos2(12.0, self.size.y - 40.0),
-    };
-    (n > 0.0).then(|| Rect::from_min_size(at, vec2(n * (LAMP.x + LAMP_GAP) - LAMP_GAP, LAMP.y)))
+    if self.panel(PanelId::Console).is_some_and(|p| p.shown != Shown::Closed) {
+      return None;
+    }
+    let size = controls::Shelf::size(self.closed().count());
+    let of = [pos2(12.0, self.size.y - 12.0 - size.y), pos2(self.free.min.x + 12.0, self.free.max.y - 12.0 - size.y)].map(|at| Rect::from_min_size(at, size));
+    let clear = |r: &Rect| !self.panels.iter().any(|p| p.shown.on_screen() && p.rect.shrink(0.5).intersects(*r));
+    self.closed().next().map(|_| of.iter().copied().find(clear).unwrap_or(of[0]))
   }
   /// Where the words of a view with nothing in it stand, `size` of them, in what no panel covers: under the reticle about `at`, which
   /// reaches `out` from there, or over it where there is no room under it, or as near as there is any.
@@ -367,6 +366,11 @@ fn shown_rect(id: PanelId, r: Rect, shown: Shown, under: Rect) -> Rect {
   }
 }
 
+/// Where a panel lies in a window of its own of `size`: all of it but the window's head.
+pub fn in_own_window(size: Vec2) -> Rect {
+  Rect::from_min_max(pos2(0.0, controls::TitleBar::HIGH.min(size.y)), size.to_pos2())
+}
+
 /// Where `id` stands in a window of `size`, `under` the strip: its place kept inside, and a group
 /// moved as one, its members keeping their offsets from the group's own rectangle.
 pub fn in_place(board: &Board, id: PanelId, size: Vec2, under: Rect) -> Rect {
@@ -378,6 +382,11 @@ pub fn in_place(board: &Board, id: PanelId, size: Vec2, under: Rect) -> Rect {
   let whole = g.iter().map(|&q| board.panel(q).place.rect(size)).reduce(|a, b| a.union(b)).expect("a group of two or more");
   let d = keep_inside(whole, under).min - whole.min;
   keep_inside(own.translate(d), under)
+}
+
+/// The inside of a panel's plate (`.k-panel`: 14 16 14 20).
+pub fn inside(r: Rect) -> Rect {
+  Rect::from_min_max(pos2(r.min.x + 20.0, r.min.y + 14.0), pos2(r.max.x - 16.0, r.max.y - 14.0))
 }
 
 /// Keep `r` inside `bounds` by moving it, and shrink it only where it is larger.
@@ -400,16 +409,20 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
   // the panels: each at its place, kept inside the window under the strip, a group as one; from
   // the front back, so that where panels give way, the one behind is the one that does
   let mut order = board.back_to_front();
-  // the visual in the middle is in front of all of them
+  // the visual in the middle is in front of all of them, but for a window opened over it since
   let middle = board.in_middle();
   if let Some(m) = middle {
-    order.retain(|&p| p != m);
+    let from = order.iter().position(|&p| p == m).unwrap_or(0);
+    let over: Vec<PanelId> = order[from..].iter().copied().filter(|p| p.is_window()).collect();
+    order.retain(|p| *p != m && !over.contains(p));
     order.push(m);
+    order.extend(over);
   }
   let z_of = |id: PanelId| order.iter().position(|&p| p == id).unwrap_or(0);
   // in a small window: the readout, and the one panel called over the universe
   let called = board.called.filter(|&c| c != PanelId::Readout && matches!(board.panel(c).shown, Shown::Open | Shown::Max));
-  let small_open = if small { middle.or(called) } else { None };
+  // (a window called over the visual in the middle, which has it again once the window is closed)
+  let small_open = if small { called.filter(|c| c.is_window()).or(middle).or(called) } else { None };
   let mut boxes: Vec<PanelBox> = Vec::new();
   let mut placed: Vec<(PanelId, Rect)> = Vec::new();
   // where the panels stand, or will once what covers the board is put back
@@ -437,7 +450,8 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
       let m = id.min_size();
       r = keep_inside(Rect::from_min_size(r.min, vec2(r.width().max(m.x), r.height().max(m.y))), under);
     }
-    if overlap == Overlap::GiveWay && shown == Shown::Open && !small {
+    // (a window is there for a while: no panel gives way to it, nor it to one)
+    if overlap == Overlap::GiveWay && shown == Shown::Open && !small && !id.is_window() {
       // behind a panel it would overlap: minimized, in its place; closed where its head is covered too
       // (panels linked touch, and overlap where their group is larger than the window)
       let covered = |r: Rect| placed.iter().any(|(_, o)| o.intersect(r).area() > 0.5);
@@ -449,7 +463,7 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
         }
       }
     }
-    if shown.in_place() {
+    if shown.in_place() && !id.is_window() {
       placed.push((id, r));
     }
     // the step its size fits, maximized as much as in its place: a visual maximized on a display of
@@ -499,14 +513,20 @@ pub fn layout(size: Vec2, scale: f32, board: &Board, menu_names: &[&str], overla
   let background = !readout_draws && field_x(file_name) - 20.0 - STRIP_GAP - tools_end >= BACKGROUND_W;
   let field = Rect::from_min_size(pos2(field_x(file_name).max(0.0), 10.5), vec2(FIELD_W, 23.0));
   let strip = Strip { menu_button, tool_kinds, tools_x, file_name, background };
-  let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - 520.0).max(0.0), STRIP), vec2(520.0f32.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
+  let palette = Rect::from_min_size(pos2(field.min.x.min(size.x - PALETTE_W - 8.0).max(0.0), STRIP), vec2(PALETTE_W.min(size.x), (size.y - STRIP - 8.0).min(460.0)));
 
   let free = largest_free(under, &stands);
-  let mw = (size.x - 2.0 * 24.0).min(960.0);
-  let message = Rect::from_min_size(pos2((size.x - mw) / 2.0, STRIP + 6.0), vec2(mw, 34.0));
-  let kw = (size.x - 32.0).min(1240.0);
-  let kh = (size.y - STRIP - 32.0).min(420.0);
-  let keys_panel = Rect::from_min_size(pos2((size.x - kw) / 2.0, STRIP + (size.y - STRIP - kh) / 2.0), vec2(kw, kh));
+  // (let down from the strip by the hairlines it hangs on)
+  let mw = (size.x - 2.0 * 24.0).min(640.0);
+  let message = Rect::from_min_size(pos2(((size.x - mw) / 2.0).round(), STRIP + 14.0), vec2(mw, 38.0));
+  let keys_panel = {
+    // (the keyboard as large as the window lets it be, a letter's key 64 at the most, and what stands round it)
+    let whole = controls::Keyboard::size(1.0) + vec2(4.0, 4.0);
+    let most = vec2(size.x - 32.0, size.y - STRIP - 16.0) - KEYS_ROUND + vec2(4.0, 4.0);
+    let unit = (most.x / whole.x).min(most.y / whole.y).clamp(24.0, 64.0).floor();
+    let s = controls::Keyboard::size(unit) + KEYS_ROUND;
+    Rect::from_min_size(pos2(((size.x - s.x) / 2.0).round(), ((size.y - s.y) / 2.0).round().max(STRIP + 8.0)), s)
+  };
   let tab = boxes.iter().find(|b| b.id == PanelId::Drawer).and_then(|b| tab(b.rect, b.shown, size.x));
   Layout { size, scale, strip_rect, strip, panels: boxes, clean: None, small, free, corner: None, tab, message, keys_panel, field, palette }
 }

@@ -42,6 +42,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
+import controls  # noqa: E402
 import icons  # noqa: E402,F401
 import kit  # noqa: E402
 import mock_settings as ms  # noqa: E402
@@ -98,11 +99,11 @@ def notation_text(name):
 
 
 def about_of(lines):
-    """What a rule is, in its file's words: their first paragraph, with the next where that is a line's end long
-    (rules::written)."""
+    """What a rule is, in its file's words: their first paragraph, with the next where that is a line's end long; without anyone's
+    address (rules::written)."""
     out = ""
     for para in "\n".join(lines).split("\n\n"):
-        t = " ".join(para.split())
+        t = " ".join(w for w in para.split() if not re.search(r"[^\s<(]@[\w-]+\.\w", w))
         if t and len(out) < 60:
             out += (" " if out else "") + t
     return [out] if out else []
@@ -224,9 +225,16 @@ def find(q, found, n=None):
     return f'<div class="r-find">{cl}{field}</div>'
 
 
-def rows_of(groups, chosen, circ, kinds, q="", room=36):
-    """The list's rows: a group a folder with its count, a row a rule, its gates or its form at the right. Only the
-    rows the list's height holds are drawn, the chosen one among them; the rest are scrolled past."""
+def lit(name, q):
+    """A rule's name with the letters typed lit in it (`.k-hl`)."""
+    at = name.lower().find(q) if q else -1
+    return esc(name) if at < 0 else f'{esc(name[:at])}<span class="k-hl">{esc(name[at:at + len(q)])}</span>{esc(name[at + len(q):])}'
+
+
+def rows_of(groups, chosen, circ, kinds, q="", room=34):
+    """The list's rows (`.k-tree`): a folder with its count, a row a rule on its wire, its gates or its form at the right;
+    the one that runs on a wire lit warm. Only the rows the list's height holds are drawn, the chosen one among them; the
+    rest are scrolled past."""
     out = []
     for title, rules in groups:
         rules = [r for r in rules if q in r[0].lower()]
@@ -238,57 +246,85 @@ def rows_of(groups, chosen, circ, kinds, q="", room=36):
             out.append(("rule", name, f"{c['gates']:,} gates" if c else kinds.get(name, ""), bool(c), name == chosen))
     at = next(i for i, r in enumerate(out) if r[0] == "rule" and r[4])
     lo = max(0, min(len(out) - room, at - room // 3))
-    shown = out[lo:lo + room]
     html_ = []
-    for r in shown:
+    for r in out:
         if r[0] == "group":
-            html_.append(f'<div class="r-grp">{ic("chevron-down")}<span>{esc(r[1])}</span><small>{r[2]}</small></div>')
+            html_.append(f'<div style="--d:0">{ic("chevron-down")}<i></i><span>{esc(r[1])}</span><small>{r[2]}</small></div>')
         else:
             _, name, right, has, on = r
-            run = ' class="run"' if name == RUNNING else ""
-            html_.append(f'<div{" class=\"is-on\"" if on else ""}><i{run}></i>{ic("circuit-board" if has else "square-function")}<span>{esc(name)}</span><small>{esc(right)}</small></div>')
-    return "".join(html_), (lo / len(out), len(shown) / len(out)), len(out)
+            cls = " ".join(["is-on"] * on + ["is-live"] * (name == RUNNING))
+            html_.append(f'<div style="--d:1"{f" class=\"{cls}\"" if cls else ""}><i></i>{ic("circuit-board" if has else "square-function")}<span>{lit(name, q)}</span><small>{esc(right)}</small></div>')
+    shown = controls.tree(html_)[lo:lo + room]
+    return "".join(shown), (lo / len(out), len(shown) / len(out)), len(out)
 
 
-def colour_line(line, kind):
-    """A line of a rule file in the colours of what it is: a comment, a keyword or section, a variable, a transition."""
+def coloured(line, inside):
+    """A line of a rule file in the colours of what it is, as the kit's code has them (`.k-code`): a comment, a section, a value, a variable, a
+    transition; and which of them the whole line is, for the map."""
     body, hash_, note = line.partition("#")
     t = body.strip()
     if not t and hash_:
-        return f'<span class="c-note">{esc(line)}</span>'
+        return f'<span class="is-note">{esc(line)}</span>', "is-note"
+    of = ""
     if t.startswith("@"):
-        out = f'<span class="c-sec">{esc(body)}</span>'
+        out, of = f'<span class="is-head">{esc(body)}</span>', "is-head"
     elif re.match(r"(n_states|neighborhood|symmetries)\s*:|(num_states|num_neighbors|num_nodes)\s*=", t):
-        k, sep, v = re.split(r"([:=])", body, maxsplit=1) if re.search(r"[:=]", body) else (body, "", "")
-        out = f'<span class="c-key">{esc(k)}{esc(sep)}</span><span class="c-val">{esc(v)}</span>'
+        k, sep, v = re.split(r"([:=])", body, maxsplit=1)
+        out, of = f'{esc(k)}{esc(sep)}<span class="is-value">{esc(v)}</span>', "is-value"
     elif t.startswith("var "):
-        out = f'<span class="c-var">{esc(body)}</span>'
-    elif kind and t:
-        out = f'<span class="c-tr">{esc(body)}</span>'
+        out, of = f'<span class="is-name">{esc(body)}</span>', "is-name"
+    elif inside and t:
+        out, of = f'<span class="is-line">{esc(body)}</span>', "is-line"
     else:
-        out = f'<span class="c-txt">{esc(body)}</span>'
-    return out + (f'<span class="c-note">#{esc(note)}</span>' if hash_ else "")
+        out, of = esc(body), "is-text" if t else ""
+    return out + (f'<span class="is-note">#{esc(note)}</span>' if hash_ else ""), of
+
+
+def text_map(of, first, shown, high):
+    """Every line of a rule's text as a map `high` pixels high: a stretch of lines a row, as long as they are on average and in the colour of what
+    most of them are; and the stretch that is shown, bracketed (controls_rest.rule_map). `of`: each line's length and what it is."""
+    n, rows = high // 2, ""
+    for k in range(n):
+        a = k * len(of) // n
+        part = of[a:max(a + 1, (k + 1) * len(of) // n)]
+        kinds = [c for _, c in part if c]
+        if kinds:
+            w = min(30, 30 * sum(m for m, _ in part) / len(part) / 60)
+            rows += f'<rect class="{max(dict.fromkeys(kinds), key=kinds.count)}" y="{2 * k}" width="{max(w, 2):.1f}" height="1"/>'
+    y, h = high * first / len(of), max(high * shown / len(of), 5)
+    return f'<svg width="36" height="{high}" viewBox="-3 0 36 {high}">{rows}<path d="M1,{y - .5:.1f}h-4v{h + 1:.1f}h4M29,{y - .5:.1f}h4v{h + 1:.1f}h-4"/></svg>'
+
+
+def tag(words, end=""):
+    """The head of a part of the page: a tag, a hairline from it to the edge, and what there is to count of it."""
+    return f'<div class="r-tag"><span class="k-tag">{esc(words)}</span>{f"<small>{esc(end)}</small>" if end else ""}</div>'
 
 
 def written(st, room, n=None):
-    lines = st["text"][:room]
-    rows = []
-    in_rule = False
-    for k, line in enumerate(lines, 1):
+    """The rule as it was written, turned to where its table begins, its notes before it past (they hold people's addresses)."""
+    first = next((i for i, x in enumerate(st["text"]) if x.strip() in ("@TABLE", "@TREE")), 0)
+    first = min(first, max(0, len(st["text"]) - room))
+    rows, of, inside = [], [], False
+    for k, line in enumerate(st["text"], 1):
         t = line.strip()
         if t in ("@TABLE", "@TREE"):
-            in_rule = True
+            inside = True
         elif t.startswith("@"):
-            in_rule = False
-        rows.append(f'<div><b>{k}</b><code>{colour_line(line, in_rule) or "&nbsp;"}</code></div>')
-    frac = min(1, room / st["lines"])
+            inside = False
+        words, kind = coloured(line, inside)
+        of.append((len(line), kind))
+        if first < k <= first + room:
+            assert not re.search(r"[^\s<(]@[\w-]+\.\w", line), "nobody's address in the drawing"
+            rows.append(f'<div><b>{k}</b><code>{words or "&nbsp;"}</code></div>')
     cl = f'<span class="cl">{n}</span>' if n else ""
-    return (f'<div class="r-code" data-item="rules.code">{cl}<div class="r-sub"><span class="k-label">As written</span><small>{st["lines"]:,} {"line" if st["lines"] == 1 else "lines"}</small></div>'
-            f'<div class="r-lines">{"".join(rows)}<i class="k-scroll" style="top:0;height:{frac * 100:.1f}%"></i></div></div>')
+    plan = text_map(of, first, len(rows), LINE * room) if len(of) > room else ""
+    return (f'<div class="r-code" data-item="rules.code">{cl}{tag("As written", f"{st['lines']:,} {'line' if st['lines'] == 1 else 'lines'}")}'
+            f'<div class="k-code"><div>{"".join(rows)}</div>{plan}</div></div>')
 
 
-def kv(rows):
-    return "".join(f'<span>{esc(a)}</span><b>{b}</b>' for a, b in rows)
+def facts(rows):
+    """Readings (`.k-facts`): a name, a row of points, what it is; under it why, where there is a reason."""
+    return "".join(f'<div><span>{esc(a)}</span><i></i><b>{esc(b)}</b></div>' + (f'<small class="r-why">{esc(why)}</small>' if why else "") for a, b, why in rows)
 
 
 def form_words(f):
@@ -298,9 +334,9 @@ def form_words(f):
 
 def amounts(st, c, fm, n=None, nf=None):
     cells = CELLS.get(st["nbhd"], 9)
-    rows = [("states", f"{st['states']}"), ("neighbourhood", f"{NBHD.get(st['nbhd'], st['nbhd'])}, {cells} cells")]
+    rows = [("states", f"{st['states']}"), ("neighbourhood", f"{NBHD.get(st['nbhd'], st['nbhd'])}, {cells} cells")]  # (a name, its value)
     if st["kind"] == "table":
-        rows += [("symmetries", esc(st.get("symmetries", "none"))), ("transitions as written", f"{st['transitions']:,}"), ("variables", f"{st['variables']:,}")]
+        rows += [("symmetries", st.get("symmetries", "none")), ("transitions as written", f"{st['transitions']:,}"), ("variables", f"{st['variables']:,}")]
     if st["kind"] == "notation":
         rows += [("born with", f"{', '.join(st['born'])} live neighbours"), ("survives with", f"{', '.join(st['keeps'])}")]
     if st.get("tree"):
@@ -314,13 +350,12 @@ def amounts(st, c, fm, n=None, nf=None):
         rows.append(("circuit", "none embedded"))
     cl = f'<span class="cl">{n}</span>' if n else ""
     clf = f'<span class="cl">{nf}</span>' if nf else ""
-    why = lambda r: f'<small class="r-why">{esc(r)}</small>' if r else ""  # noqa: E731
-    form = (f'<div class="r-form" data-item="run.form">{clf}<span class="k-label">How it is computed</span>'
-            f'<div class="r-kv">{kv([("on the CPU", form_words(fm["cpu"]) + why(fm["cpu"].get("reason"))), ("on the GPU", form_words(fm["gpu"]) + why(fm["gpu"].get("reason")))])}</div></div>')
+    computed = facts([(f"on the {p.upper()}", form_words(fm[p]), fm[p].get("reason")) for p in ("cpu", "gpu")])
+    form = f'<div class="r-form" data-item="run.form">{clf}{tag("How it is computed")}<div class="k-facts">{computed}</div></div>'
     # (the program holds the circuit to the LUT itself, each time the rule is read: rules::proven)
     proof = f'<p class="k-body r-proof">Held to its LUT here: circuit and rule agree on all {st["states"] ** cells:,} neighbourhoods.</p>' if c else ""
-    return (f'<div class="r-stats" data-item="rules.stats">{cl}<div class="r-sub"><span class="k-label">What it amounts to</span></div>'
-            f'<div class="r-kv">{kv(rows)}</div>{proof}{form}</div>')
+    return (f'<div class="r-stats" data-item="rules.stats">{cl}{tag("What it amounts to")}'
+            f'<div class="k-facts">{facts([(*r, "") for r in rows])}</div>{proof}{form}</div>')
 
 
 def png_rgba(w, h, px):
@@ -456,7 +491,7 @@ def drawing(st, c, w, h, n=None):
     else:
         body = (f'<div class="r-net is-none"><div class="k-note">{ic("circuit-board")}<span><b>No circuit.</b> ghl embeds none for {esc(st["name"])}: '
                 f'it is computed by its LUT or its rule tree, as the row above says.</span></div></div>')
-    return f'<div class="r-circ" data-item="rules.circuit">{cl}<div class="r-sub"><span class="k-label">Its circuit</span></div>{body}</div>'
+    return f'<div class="r-circ" data-item="rules.circuit">{cl}{tag("Its circuit")}{body}</div>'
 
 
 def page(st, c, fm, crumbs, n0):
@@ -469,7 +504,7 @@ def page(st, c, fm, crumbs, n0):
            f'<div class="r-title"><p class="k-head">{ic("circuit-board" if c else "square-function")}{esc(st["name"])}</p>{"".join(badges)}<span class="r-grow"></span>'
            f'<span class="k-btn is-quiet k-small" data-act="file.soup">A soup under it</span></div>'
            + (f'<p class="k-body r-about">{esc(about)}</p>' if about else "") + '</div>')
-    room = 50 if len(about) < 170 else 49       # as the words over it take one line or two
+    room = 51 if len(about) < 170 else 50       # as the words over it take one line or two
     return top + (f'<div class="r-cols">{written(st, room, n0 + 1)}<div class="r-right">{amounts(st, c, fm, n0 + 2, n0 + 3)}'
                   f'{drawing(st, c, 482, 258, n0 + 4)}</div></div>')
 
@@ -505,9 +540,6 @@ figure.mock.whole:target .rulefig{width:min(100vw,135.8vh)}
 .rulefig .r-find{position:relative;padding:0 12px 0 10px}
 .rulefig .r-list{position:relative;overflow:hidden;padding-right:10px;align-content:start}
 .rulefig .r-list>.k-scroll{right:2px}
-.rulefig .r-list>div.r-grp{grid-template-columns:12px minmax(0,1fr) auto;height:26px;margin-top:4px;padding-left:8px}
-.rulefig .r-list>div.r-grp>span{font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.06em;text-transform:uppercase;color:var(--c-ink3)}
-.rulefig .r-list>div>i:first-child{width:12px;height:4px} .rulefig .r-list>div>i.run{background:linear-gradient(var(--c-hot),var(--c-hot)) center/4px 4px no-repeat}
 .rulefig .r-page{position:relative;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:0 24px 0 22px}
 .rulefig .r-head{position:relative;display:grid;gap:7px;padding:2px 0 12px}
 .rulefig .r-head>.cl{left:-10px;top:14px}
@@ -516,26 +548,16 @@ figure.mock.whole:target .rulefig{width:min(100vw,135.8vh)}
 .rulefig .r-grow{flex:1}
 .rulefig .r-about{margin:0;color:var(--c-ink2);max-width:860px}
 .rulefig .r-cols{flex:1;min-height:0;display:grid;grid-template-columns:410px minmax(0,1fr);gap:22px}
-.rulefig .r-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
-.rulefig .r-sub>small{font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
+.rulefig .r-tag{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.rulefig .r-tag::before{content:"";order:1;flex:1;height:1px;background:color-mix(in srgb,var(--k-chrome2) 30%,transparent)}
+.rulefig .r-tag>small{order:2;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)}
 .rulefig .r-code,.rulefig .r-stats,.rulefig .r-circ,.rulefig .r-form{position:relative}
 .rulefig .r-code>.cl,.rulefig .r-stats>.cl,.rulefig .r-circ>.cl,.rulefig .r-form>.cl{left:-12px;top:-4px}
-.rulefig .r-lines{position:relative;height:calc(100% - 22px);overflow:hidden;padding:6px 10px 6px 0;background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-chrome2) 22%,transparent)}
-.rulefig .r-lines>div{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;height:''' + str(LINE) + '''px;white-space:pre;overflow:hidden}
-.rulefig .r-lines>div>b{font:400 10.5px/''' + str(LINE) + '''px var(--c-num);color:var(--c-ink3);text-align:right}
-.rulefig .r-lines>div>code{font:400 11.5px/''' + str(LINE) + '''px var(--c-mono);overflow:hidden;text-overflow:ellipsis}
-.rulefig .r-lines>.k-scroll{right:3px}
-.rulefig .c-note{color:var(--c-ink3)} .rulefig .c-sec{color:var(--c-hot)} .rulefig .c-key{color:var(--c-ink2)} .rulefig .c-val{color:var(--c-ink)}
-.rulefig .c-var{color:var(--c-cool2)} .rulefig .c-tr{color:var(--c-holo2)} .rulefig .c-txt{color:var(--c-ink2)}
+.rulefig .r-code>.k-code{height:calc(100% - 21px)} .rulefig .r-code>.k-code>div{overflow:hidden}
 .rulefig .r-right{display:flex;flex-direction:column;gap:16px;min-width:0}
-.rulefig .r-kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:5px 12px;align-items:baseline}
-.rulefig .r-kv>span{font:500 var(--k-t-body)/1.25 var(--c-font);color:var(--c-ink2)}
-.rulefig .r-kv>b{font:400 var(--k-t-body)/1.25 var(--c-num);color:var(--c-ink)}
+.rulefig .k-facts{gap:5px} .rulefig .k-facts>small.r-why{margin:-3px 0 2px;text-align:right;font:500 var(--k-t-cap)/1.3 var(--c-font);color:var(--c-ink3)}
 .rulefig .r-proof{margin:8px 0 0;color:var(--c-ink3)}
-.rulefig .r-form{margin-top:12px;padding-top:10px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 25%,transparent)}
-.rulefig .r-form>.k-label{display:block;margin-bottom:6px}
-.rulefig .r-form .r-kv>b{font-family:var(--c-font);font-weight:500;color:var(--c-ink)}
-.rulefig .r-form .r-kv>b>.r-why{display:block;margin-top:2px;font:500 var(--k-t-cap)/1.3 var(--c-font);color:var(--c-ink3)}
+.rulefig .r-form{margin-top:16px}
 .rulefig .r-net{position:relative;background:color-mix(in srgb,var(--k-chrome) var(--k-s2),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-chrome2) 22%,transparent)}
 .rulefig .r-net.is-none{display:grid;align-items:center;height:262px;padding:0 18px}
 .rulefig .r-net>svg{display:block} .rulefig .r-net .r-n{font:600 10px var(--c-font);fill:var(--c-ink3)}

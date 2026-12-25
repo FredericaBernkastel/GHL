@@ -5,10 +5,12 @@
 
 use std::sync::OnceLock;
 
-use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke};
+use controls::Pen;
+use egui::{pos2, Color32, Painter, Pos2, Rect, Shape, Stroke, Ui};
 use serde::Deserialize;
 
 use super::theme::{self, Ink};
+use crate::board::PanelId;
 
 /// `--k-cut`: the side of a plate's cut corner.
 pub const CUT: f32 = 12.0;
@@ -73,19 +75,16 @@ fn cut_plate(p: &Painter, r: Rect, cut_tl: bool, cut_br: bool, bar: Bar, apart: 
   }
 }
 
-/// A float plate's fill: the chrome at a tenth over the ground at 82 %, composited once as the
-/// drawing composites them, and drawn as one colour (`theme::over`).
-pub fn plate_fill() -> Color32 {
-  theme::over(theme::at(Ink::chrome(), theme::strength("--k-s2")), theme::at(Ink::bg(), 0.82))
-}
+pub use controls::draw::float as plate_fill;
 
 /// A readout's box (`.k-readout`): the chrome at a twentieth, a square of two pixels of the second
 /// chrome at each corner.
-pub fn readout_box(p: &Painter, r: Rect) {
-  p.rect_filled(r, 0.0, theme::at(Ink::chrome(), theme::strength("--k-s1")));
+pub fn readout_box(ui: &Ui, r: Rect) {
+  let pen = Pen::of(ui);
+  pen.p.rect_filled(r, 0.0, pen.veil(Ink::chrome(), theme::strength("--k-s1")));
   let c = Ink::chrome2();
   for (x, y) in [(r.min.x, r.min.y), (r.max.x - 2.0, r.min.y), (r.min.x, r.max.y - 2.0), (r.max.x - 2.0, r.max.y - 2.0)] {
-    p.rect_filled(Rect::from_min_size(pos2(x, y), egui::vec2(2.0, 2.0)), 0.0, c);
+    pen.p.rect_filled(Rect::from_min_size(pos2(x, y), egui::vec2(2.0, 2.0)), 0.0, c);
   }
 }
 
@@ -109,14 +108,25 @@ pub struct HiveTag {
   pub w: f32,
 }
 
-/// A lamp: what it turns on (an overlay's action, or a visual's item), its family's colour, where
-/// it stands, its pictogram.
+/// What a lamp turns on and off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LampOf {
+  Overlay,
+  /// a visual, or a timing begun and stopped (`visres.again`)
+  Visual,
+  /// a panel that is no visual's
+  Panel(PanelId),
+}
+
+/// A lamp: what it turns on (an overlay's action, a visual's item, a panel's action or item), its family's colour,
+/// where it stands, its pictogram.
 #[derive(Clone, Debug, Deserialize)]
 pub struct HiveLamp {
   pub key: String,
-  /// what it is called: an overlay's action's label, a visual's item's title
+  /// what it is called: the action's label, or the item's title
   pub title: String,
-  pub action: bool,
+  pub of: LampOf,
   pub family: String,
   pub x: f32,
   pub y: f32,
@@ -158,6 +168,7 @@ pub fn family_colour(family: &str) -> Color32 {
     "events" => Ink::eng("events"),
     "gpu" => Ink::eng("gpu"),
     "race" => Ink::holo(),
+    "panel" => Ink::holo2(),
     _ => Ink::glow(),
   }
 }
@@ -169,11 +180,11 @@ pub fn lamp_sdr(c: Color32) -> Color32 {
   Color32::from_rgb(f(c.r()), f(c.g()), f(c.b()))
 }
 
-/// A lamp disabled (`.k-lamp.is-disabled`): grey at half the light, under half strong.
-pub fn disabled(c: Color32) -> Color32 {
+/// A lamp disabled (`.k-lamp.is-disabled`): grey at half the light, under half strong on what `pen` draws on.
+pub fn disabled(pen: &Pen, c: Color32) -> Color32 {
   let y = (0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32) * 0.55;
   let g = y.round().clamp(0.0, 255.0) as u8;
-  Color32::from_rgba_unmultiplied(g, g, g, 115)
+  pen.veil(Color32::from_rgb(g, g, g), 0.45)
 }
 
 /// A lamp that is off: its colour at half the saturation and four fifths the brightness
@@ -186,11 +197,11 @@ pub fn off(c: Color32) -> Color32 {
 }
 
 /// The outline of the hive's islands (`.k-hive>svg>path`: the chrome at half, a pixel wide), the
-/// hive's top left at `at`.
-pub fn hive_outline(p: &Painter, at: Pos2, h: &Hive, k: f32) {
-  let stroke = Stroke::new(1.0, theme::at(Ink::chrome(), 0.5));
+/// hive's top left at `at`. (On no plate, a mark's halo is as strong as the mark is opaque: half.)
+pub fn hive_outline(pen: &Pen, at: Pos2, h: &Hive, k: f32) {
+  let stroke = Stroke::new(1.0, pen.veil(Ink::chrome(), 0.5));
   for island in &h.outline {
     let pts: Vec<Pos2> = island.iter().map(|q| pos2(at.x + q[0] * k, at.y + q[1] * k)).collect();
-    p.add(Shape::closed_line(pts, stroke));
+    pen.p.add(Shape::closed_line(pts, stroke));
   }
 }

@@ -79,15 +79,44 @@ pub fn put(p: &Painter, x: f32, align: Align, base: f32, job: LayoutJob) -> Rect
   Rect::from_min_size(pos2(x, base - m.ascent), egui::vec2(w, m.height))
 }
 
+/// `job` painted on a line box `line` high about `mid`, as the browser sets it: from `x`, about it or up to it. Where its words lie
+/// across, over the line's height.
+pub fn set(p: &Painter, x: f32, align: Align, (mid, line): (f32, f32), job: LayoutJob) -> Rect {
+  let ppp = p.ctx().pixels_per_point();
+  let base = on_pixel(mid - line / 2.0 + of(&job).baseline(line, ppp), ppp);
+  let r = put(p, x, align, base, job);
+  Rect::from_min_max(pos2(r.min.x, mid - line / 2.0), pos2(r.max.x, mid + line / 2.0))
+}
+
+/// Where a galley's top goes for its line to stand on a line box `line` high about `mid`. (The line is its largest face's: a number among
+/// words does not move them.)
+pub fn top(g: &Galley, mid: f32, line: f32) -> f32 {
+  let Some(gl) = g.rows.first().and_then(|r| r.row.glyphs.iter().max_by(|a, b| a.font_height.total_cmp(&b.font_height))) else { return mid - g.size().y / 2.0 };
+  let m = Metrics { ascent: gl.font_ascent, height: gl.font_height };
+  on_pixel(mid - line / 2.0 + m.baseline(line, g.pixels_per_point), g.pixels_per_point) - gl.pos.y
+}
+
+/// Words wrapped at `w`, `line` a line, `most` lines of them, and how high they stand.
+pub fn wrap(p: &Painter, line: f32, mut job: LayoutJob, w: f32, most: usize) -> (Arc<Galley>, f32) {
+  for s in &mut job.sections {
+    s.format.line_height = Some(line);
+  }
+  job.wrap = egui::text::TextWrapping { max_width: w.max(1.0), max_rows: most, break_anywhere: false, overflow_character: Some('\u{2026}') };
+  let g = p.layout_job(job);
+  let h = g.rows.len() as f32 * line;
+  (g, h)
+}
+
 /// `job`, one line, cut short with an ellipsis where it is wider than `room`, as CSS cuts it (`text-overflow: ellipsis`): as many of
-/// its letters as leave the ellipsis its whole width. Whether it was cut.
-pub fn cut(p: &Painter, job: &mut LayoutJob, room: f32) -> bool {
+/// its letters as leave the ellipsis its whole width. Where it was cut, how many bytes of it are left before the ellipsis.
+pub fn cut(p: &Painter, job: &mut LayoutJob, room: f32) -> Option<usize> {
   let g = p.layout_job(job.clone());
   if g.size().x <= room + 1.0 / 32.0 {
-    return false;
+    return None;
   }
-  let Some(row) = g.rows.first() else { return false };
-  let Some(last) = job.sections.last() else { return false };
+  let row = g.rows.first()?;
+  let first = job.sections.first()?.format.clone();
+  let last = job.sections.last()?;
   let dots = p.layout_no_wrap("…".into(), last.format.font_id.clone(), last.format.color).size().x;
   let mut wide = 0.0;
   let kept = row
@@ -105,9 +134,10 @@ pub fn cut(p: &Painter, job: &mut LayoutJob, room: f32) -> bool {
   if let Some(s) = job.sections.last_mut() {
     s.byte_range.end.0 = at;
   }
-  let format = job.sections.last().map_or_else(Default::default, |s| s.format.clone());
+  // (an ellipsis alone is in the face of what it stands for)
+  let format = job.sections.last().map_or(first, |s| s.format.clone());
   job.append("…", 0.0, format);
-  true
+  Some(at)
 }
 
 #[cfg(test)]
@@ -119,9 +149,9 @@ mod tests {
   fn a_baseline_lies_under_its_lines_top_where_the_browser_has_it() {
     // a face at a size on a line of a height, and how many pixels under the line's top the baseline lies on the page of the main
     // window's drawing, as the browser says where it set each line
-    use crate::compose::theme::{bold, numbers, semibold};
+    use crate::theme::{bold, numbers, semibold};
     use egui::FontFamily::{Monospace, Proportional};
-    let of = |size: f32, family: egui::FontFamily, line: f32, ppp: f32| crate::compose::theme::metrics(&FontId::new(size, family)).baseline(line, ppp) * ppp;
+    let of = |size: f32, family: egui::FontFamily, line: f32, ppp: f32| crate::theme::metrics(&FontId::new(size, family)).baseline(line, ppp) * ppp;
     for (size, family, line, want) in [
       (10.0, semibold(), 12.0, 9.0),
       (10.0, Proportional, 13.0, 9.0),

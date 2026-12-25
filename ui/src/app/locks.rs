@@ -205,7 +205,7 @@ impl App {
       for &v in &open {
         self.set_lock(v, None);
       }
-      self.message = Some(Message::Note(format!("Following the cursor again: {}.", names(&open))));
+      self.message = Some(Message::Note(super::About::Lock, format!("Following the cursor again: {}.", names(&open))));
       return true;
     }
     let (mut shut, mut left) = (Vec::new(), Vec::new());
@@ -231,7 +231,7 @@ impl App {
     if !left.is_empty() {
       words += &format!(" Not {}, which {} no cells now.", names(&left), if left.len() == 1 { "shows" } else { "show" });
     }
-    self.message = Some(Message::Note(words));
+    self.message = Some(Message::Note(super::About::Lock, words));
     self.chrome_dirty = true;
     true
   }

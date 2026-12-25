@@ -29,7 +29,7 @@ pub fn catalogue() -> Vec<Catalogued> {
   crate::compose::kit::hive()
     .lamps
     .iter()
-    .filter(|l| !l.action)
+    .filter(|l| l.of == crate::compose::kit::LampOf::Visual)
     .map(|l| Catalogued { item: &l.key, vis: VisId::of_item(&l.key), title: &l.title, svg: &l.svg })
     .filter(|c| c.vis.is_none_or(|v| v.item() == c.item))
     .collect()
@@ -58,6 +58,18 @@ pub(super) fn names(v: &[VisId]) -> String {
     [a] => a.name().to_string(),
     [a @ .., b] => format!("{} and {}", a.iter().map(|v| v.name()).collect::<Vec<_>>().join(", "), b.name()),
   }
+}
+
+/// A board as its tile shows it (`vis.boards`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BoardTile {
+  /// what it is called: one shipped has a name
+  pub name: Option<String>,
+  /// its visuals by name, and as a sentence has them: nothing under a digit that keeps none
+  pub each: Vec<&'static str>,
+  pub of: String,
+  /// it is the one shown
+  pub on: bool,
 }
 
 /// The visuals a text names, as an entry of the screensaver's playlist does (`vis.show`).
@@ -163,9 +175,15 @@ impl App {
   /// Whether a visual is open: its panel on the screen or in a window of its own, or its overlay
   /// on.
   pub fn vis_on(&self, v: VisId) -> bool {
-    match Ov::over_cells(PanelId::Vis(v)) {
+    self.is_open(PanelId::Vis(v))
+  }
+
+  /// Whether a panel, a visual's or one of the window's own, is open: on the screen or in a window of its own; or for
+  /// a visual drawn over the cells, its overlay on.
+  pub fn is_open(&self, id: PanelId) -> bool {
+    match Ov::over_cells(id) {
       Some(ov) => self.overlays.on(ov),
-      None => self.layout.panels.iter().any(|p| p.id == PanelId::Vis(v) && (p.shown.on_screen() || p.shown == Shown::Undocked)),
+      None => self.layout.panel(id).is_some_and(|p| p.shown.on_screen() || p.shown == Shown::Undocked),
     }
   }
 
@@ -198,8 +216,13 @@ impl App {
     if drawn.contains(&VisId::RunLengths) {
       words.push("Run lengths shows only a timing asked for by hand, and is passed over".into());
     }
-    words.extend(n.unknown.iter().map(|(p, why)| format!("Not known: {p} ({why})")));
     words.join(". ")
+  }
+
+  /// Which of the visuals `text` names are none, and why.
+  pub(super) fn show_wrong(&self, text: &str) -> Option<String> {
+    let n = self.visuals_named(text);
+    (!n.unknown.is_empty()).then(|| n.unknown.iter().map(|(p, why)| format!("{p}: {why}")).collect::<Vec<_>>().join("; "))
   }
 
   /// Why a visual cannot be shown for this universe, or on this machine, at all (ui/spec.html,
@@ -244,13 +267,11 @@ impl App {
         if t.is_empty() { 0 } else { s },
         i,
         PaletteRow {
-          label: if again { format!("{name}: {}", row_words(&c)) } else { row_words(&c) },
-          key: if timing { Some("timing: Enter stops it".to_string()) } else { on.then(|| "open".to_string()) },
-          icon: String::new(),
           svg: Some((c.item, c.svg)),
-          action: None,
-          value: Some(c.item.to_string()),
-          enabled,
+          ..PaletteRow::new(if again { format!("{name}: {}", row_words(&c)) } else { row_words(&c) })
+            .tag(if timing { Some("timing: Enter stops it".to_string()) } else { on.then(|| "open".to_string()) })
+            .gives(c.item)
+            .if_so(enabled)
         },
       ));
     }
@@ -291,7 +312,7 @@ impl App {
     for &v in &on {
       self.close_panel(PanelId::Vis(v));
     }
-    self.message = Some(Message::Note(match on.len() {
+    self.message = Some(Message::Note(super::About::Visuals, match on.len() {
       0 => "No visual is open.".into(),
       n => format!("{} closed: {}.", count(n), names(&on)),
     }));
@@ -312,7 +333,7 @@ impl App {
         return false;
       }
       self.keep_board(d);
-      self.message = Some(Message::Note(format!("Kept as board {d}: {}. F {d} brings them back.", names(&on))));
+      self.message = Some(Message::Note(super::About::Kept, format!("Kept as board {d}: {}. F {d} brings them back.", names(&on))));
       return true;
     };
     let named = b.name.clone().map_or(String::new(), |n| format!(", {n}"));
@@ -325,6 +346,7 @@ impl App {
       return false;
     }
     let on_board = |v: VisId| b.visuals.iter().any(|e| e.vis == v);
+    self.board_last = Some(d);
     // (a board is of visuals in their places: none has the middle)
     self.settings.board.middle = None;
     for v in self.visuals_on() {
@@ -382,9 +404,32 @@ impl App {
     for (v, why) in &left {
       words += &format!(" Not {}: {why}.", v.name());
     }
-    self.message = Some(Message::Note(words));
+    self.message = Some(Message::Note(super::About::Visuals, words));
     self.chrome_dirty = true;
     true
+  }
+
+  /// The digit of the board that is shown: of those whose visuals are all open, but for any that cannot be shown for this universe, the one of the
+  /// most visuals, and of several as large the one asked for last.
+  pub fn board_shown(&self) -> Option<u8> {
+    let on = self.visuals_on();
+    let all_of = |d: u8| {
+      let b = vis_board(&self.settings.vis.boards, d)?;
+      let can: Vec<VisId> = b.visuals.iter().map(|e| e.vis).filter(|v| on.contains(v) || self.vis_disabled(*v).is_none()).collect();
+      (!can.is_empty() && can.iter().all(|v| on.contains(v))).then_some(can.len())
+    };
+    (1..=VIS_BOARDS as u8).filter_map(|d| Some((all_of(d)?, self.board_last == Some(d), std::cmp::Reverse(d)))).max().map(|m| m.2 .0)
+  }
+
+  /// The boards as their panel shows them, a tile a digit.
+  pub(super) fn board_tiles(&self) -> Vec<BoardTile> {
+    let shown = self.board_shown();
+    let tile = |d: u8| {
+      let b = vis_board(&self.settings.vis.boards, d).unwrap_or(VisBoard { name: None, visuals: Vec::new() });
+      let of: Vec<VisId> = b.visuals.iter().map(|e| e.vis).collect();
+      BoardTile { name: b.name, each: of.iter().map(|v| v.name()).collect(), of: names(&of), on: shown == Some(d) }
+    };
+    (1..=VIS_BOARDS as u8).map(tile).collect()
   }
 
   /// The visuals open kept as the board under `d`, in place of what it held, each where it stands.
@@ -399,6 +444,7 @@ impl App {
         BoardVis { vis: v, place: (!v.over_cells()).then_some(p.place), max: p.shown == Shown::Max, lock: self.lock_of(v), paper: p.paper }
       })
       .collect();
+    self.board_last = Some(d);
     let kept = &mut self.settings.vis.boards;
     kept.resize(VIS_BOARDS, None);
     kept[i] = Some(VisBoard { name: None, visuals });
@@ -426,11 +472,12 @@ impl App {
         }
         None => format!("Nothing yet. Pressed, it holds the visuals open now; F {d} brings them back"),
       };
-      v.push(Setting::new(format!("Board {d}"), about, Field::Button).unless((!open).then_some("no visual is open to keep")));
+      v.push(Setting::new(format!("Board {d}"), about, Field::Button).press("Keep those open").unless((!open).then_some("no visual is open to keep")));
     }
     let any = kept.iter().any(|b| b.is_some());
     v.push(
       Setting::new("The boards as shipped", "Every board kept in place of a shipped one, or under an empty digit, given up", Field::Button)
+        .press("Put them back")
         .unless((!any).then_some("they are as shipped")),
     );
     v

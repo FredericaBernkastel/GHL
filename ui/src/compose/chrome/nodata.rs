@@ -9,6 +9,8 @@
 
 use std::sync::Arc;
 
+use controls::Button;
+
 use super::*;
 use crate::{
   app::empty::Empty,
@@ -76,10 +78,7 @@ fn job_of(line: &[Word]) -> egui::text::LayoutJob {
     for (t, f) in w {
       match f {
         Face3::Words => {
-          let j = theme::job(t, font.clone(), Ink::ink2());
-          for s in &j.sections {
-            job.append(&j.text[s.byte_range.start.0..s.byte_range.end.0], 0.0, s.format.clone());
-          }
+          controls::append(&mut job, controls::raised(t, font.clone(), Ink::ink2()));
         }
         // (digits in a name are the name's, not numbers among words)
         Face3::Rule => job.append(t, 0.0, egui::TextFormat { font_id: font.clone(), color: Ink::ink2(), ..Default::default() }),
@@ -188,16 +187,14 @@ fn sentence(p: &egui::Painter, s: &Sentence, w: f32) -> Vec<Arc<egui::Galley>> {
   lines.iter().map(|l| p.layout_job(job_of(l))).collect()
 }
 
-/// The control's height, the room at its sides, the size of its words, and how far under the words it stands.
-fn control_of(size: usize) -> (f32, f32, f32, f32) {
+/// The control that would fill it, with its key; the smaller, the less room there is for the words.
+fn control_of(f: Fill, key: Option<&str>, size: usize) -> Button<'_> {
+  let b = Button::new(f.label(), f.label()).icon(f.icon()).key(key);
   if size == 0 {
-    (28.0, 14.0, theme::size("--k-t-body"), 12.0)
+    b
   } else {
-    (theme::size("--k-field"), 10.0, theme::size("--k-t-cap"), 9.0)
+    b.small()
   }
-}
-fn control_words(p: &egui::Painter, f: Fill, size: usize) -> Arc<egui::Galley> {
-  p.layout_no_wrap(f.label().to_string(), egui::FontId::new(control_of(size).2, theme::semibold()), Ink::ink())
 }
 
 fn lay(p: &egui::Painter, d: &NoData, key: Option<&str>, say: Say, wide: f32) -> Laid {
@@ -236,13 +233,11 @@ fn lay(p: &egui::Painter, d: &NoData, key: Option<&str>, say: Say, wide: f32) ->
   if say.control {
     match d.fill() {
       Some(f) => {
-        let (h, pad, size, over) = control_of(say.size);
-        let g = control_words(p, f, say.size);
-        let k = key.map_or(0.0, |k| 8.0 + p.layout_job(key_job(k, size)).size().x);
-        let cw = (pad + 14.0 + 6.0 + g.size().x + k + pad).ceil();
-        control = Some(Rect::from_min_size(pos2(0.0, y + over), vec2(cw, h)));
-        w = w.max(cw);
-        y += over + h;
+        let size = control_of(f, key, say.size).size(p);
+        let over = if say.size == 0 { 12.0 } else { 9.0 };
+        control = Some(Rect::from_min_size(pos2(0.0, y + over), size));
+        w = w.max(size.x);
+        y += over + size.y;
       }
       None if !say.tag => {
         lines.push(tag(y + 3.0));
@@ -308,7 +303,9 @@ impl Build<'_> {
     said.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &all));
     if let (Some(f), Some(c)) = (e.why.fill(), laid.control) {
       let command = Command::Panel(PanelCmd::Fill(PanelId::Vis(v), f));
-      self.fill_button(ui, Id::unique(("fill", v)), command, c.translate(at.to_vec2()), f, e.key.as_deref(), say.size);
+      controls::draw::stand_on(ui, self.ground(PanelId::Vis(v)));
+      let b = control_of(f, e.key.as_deref(), say.size).show(ui, self.icons, c.translate(at.to_vec2()));
+      self.given(&b, f.label(), command);
     }
     if e.why.kind() == Kind::Coming && say.ring > 0.0 {
       let side = spinner(say.ring);
@@ -339,34 +336,12 @@ impl Build<'_> {
     let said = n.why.said();
     ui.interact(words, Id::unique("nothing in view"), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     if let (Some(f), Some(item), Some(c)) = (n.why.fill(), n.why.fill().and_then(Fill::item), laid.control) {
-      self.fill_button(ui, Id::unique("fill the view"), Command::act(item), c.translate(words.min.to_vec2()), f, n.key.as_deref(), say.size);
+      controls::draw::stand_on(ui, Ink::bg());
+      let b = control_of(f, n.key.as_deref(), say.size).show(ui, self.icons, c.translate(words.min.to_vec2()));
+      self.given(&b, f.label(), Command::act(item));
     }
   }
 
-  /// The control of a visual with nothing to show (`.k-btn`): its icon, its words, its key.
-  #[allow(clippy::too_many_arguments)]
-  fn fill_button(&mut self, ui: &mut Ui, id: Id, command: Command, r: Rect, f: Fill, key: Option<&str>, size: usize) {
-    let resp = ui.interact(r, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-    let (_, pad, words, _) = control_of(size);
-    let lit = resp.hovered() || resp.has_focus();
-    let p = ui.painter();
-    rules::cut_box(p, r, if size == 0 { 7.0 } else { 6.0 }, theme::at(Ink::chrome(), theme::strength(if lit { "--k-s5" } else { "--k-s4" })));
-    let mid = r.center().y;
-    let mut x = r.min.x + pad;
-    if let Some(t) = self.icon_at(f.icon(), 14.0) {
-      t.image(14.0).tint(Ink::ink()).paint_at(ui, Rect::from_center_size(pos2(x + 7.0, mid.round()), vec2(14.0, 14.0)));
-    }
-    x += 14.0 + 6.0;
-    let p = ui.painter();
-    let g = control_words(p, f, size);
-    let w = g.size().x;
-    p.galley(pos2(x, css_top(&g, mid, words)), g, Color32::WHITE);
-    if let Some(k) = key {
-      let g = p.layout_job(key_job(k, words));
-      p.galley(pos2(x + w + 8.0, css_top(&g, mid, words)), g, Color32::WHITE);
-    }
-    self.control(&resp, f.label(), command);
-  }
 }
 
 #[cfg(test)]

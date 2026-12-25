@@ -109,7 +109,9 @@ def main():
     if load_log:
         threading.Thread(target=log_load, args=(load_log, stop), daemon=True).start()
     try:
-        code = subprocess.run(cmd).returncode
+        # (handed over by name: a windowed program, as ghl-ui is since 2026-12-25, gets its parent's
+        # streams from Windows only so, and what it says would go nowhere)
+        code = subprocess.run(cmd, stdout=sys.stdout, stderr=sys.stderr).returncode
     finally:
         stop.set()
     sys.exit(code)

@@ -45,7 +45,7 @@ fn a_pattern_opens_at_generation_zero_fitted_under_its_rule() {
   let mut dir = golly("HashLife/Metacell").display().to_string();
   dir.push_str("\\metapixel-g");
   if let Some(p) = &mut app.palette {
-    p.text = dir;
+    p.text = dir.into();
   }
   press(&mut app, ghl_ui::keys::Key::Tab);
   assert!(app.palette.as_ref().is_some_and(|p| p.text.ends_with("metapixel-galaxy.mc.gz")), "completed: {:?}", app.palette.as_ref().map(|p| &p.text));
@@ -122,7 +122,7 @@ fn the_last_patterns_are_listed_newest_first_and_a_gone_one_says_so() {
   std::fs::remove_file(&a).expect("the file goes");
   app.apply(Command::act("file.recent"));
   let rows = app.palette_rows();
-  assert!(rows.iter().any(|r| r.label.contains("recent-a.rle") && r.label.contains("no longer on the disk")));
+  assert!(rows.iter().any(|r| r.label.contains("recent-a.rle") && r.note.as_deref() == Some("no longer on the disk")));
   app.apply(Command::value("file.recent", "1"));
   assert!(matches!(app.message, Some(Message::Refusal(Refusal::Gone { .. }))));
 }
@@ -272,4 +272,54 @@ fn a_rule_read_again_under_its_name_has_the_colours_it_has_now() {
   app.apply(Command::Key(ghl_ui::keys::Press::new(ghl_ui::keys::Key::Char('r'), ghl_ui::keys::Mods::CTRL)));
   opened(&mut app);
   assert!(app.icons_key(16.0).as_ref() != Some(&icons) && pics(&mut app) != pictures, "made anew");
+}
+
+/// While the library is read, a spinner turns in the drawer where its rows will stand, a frame an eighth of a second for it; read, it is gone.
+/// spec: file.library
+#[test]
+fn a_spinner_turns_where_the_library_will_stand_till_it_is_read() {
+  use common::e2e::harness;
+  use egui_kittest::kittest::Queryable;
+  use ghl_ui::{app::{awaits::Await, scene::Slot}, layout::PanelId};
+  let said = |a: &App| {
+    let (f, st) = a.frame();
+    a.dynamic(&f, &st).get(Slot::Awaits(Await::Patterns)).map(str::to_string)
+  };
+  // (a disk that has it all in memory may be done before the first look: begun again then)
+  let mut a = (0..50)
+    .find_map(|_| {
+      let mut a = app();
+      a.tick(a.now);
+      (!a.library_ready()).then_some(a)
+    })
+    .expect("caught while it is read");
+  let at = a.now;
+  let first = said(&a).expect("a quarter of the spinner");
+  // (in a window of its own as well; put away, nothing turns)
+  for (button, turns) in [("undock", true), ("undock", true), ("close", false)] {
+    a.apply(Command::Panel(ghl_ui::app::PanelCmd::Button(PanelId::Drawer, button)));
+    a.tick(a.now);
+    if a.library_ready() {
+      break;
+    }
+    assert_eq!(said(&a).is_some(), turns, "{button}");
+  }
+  a.apply(Command::Panel(ghl_ui::app::PanelCmd::Open(PanelId::Drawer)));
+  assert!(["0", "1", "2", "3"].contains(&first.as_str()));
+  // drawn there, the words for a reader of the screen with it
+  let (mut h, _rs) = harness({
+    a.chrome_dirty = true;
+    a
+  });
+  h.state_mut().scene = Some(std::sync::Arc::new(|s: &mut ghl_ui::app::scene::Scene| s.drawer_ready = false));
+  h.run_steps(2);
+  let spin = h.state().out_slots.iter().find(|s| s.slot == Slot::Awaits(Await::Patterns)).expect("its place").rect;
+  let drawer = h.state().app.layout.panel(PanelId::Drawer).expect("the drawer").rect;
+  assert!(drawer.contains_rect(spin) && spin.size() == egui::vec2(16.0, 16.0), "{spin:?} in {drawer:?}");
+  assert!(h.query_by_label("Reading the library. A moment, the first time").is_some());
+  let a = &mut h.state_mut().app;
+  assert!(a.now - at < 60.0);
+  wait(a, Duration::from_secs(60), |a, _| a.library_ready()).expect("the library is read");
+  a.tick(a.now + 0.01);
+  assert_eq!(said(a), None, "and nothing turns");
 }

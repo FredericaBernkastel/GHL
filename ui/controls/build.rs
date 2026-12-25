@@ -1,4 +1,4 @@
-//! Embeds the icons the specification defines (`data/icons/*.svg`, exported from ui/spec.html)
+//! Embeds the icons the specification defines (`ui/data/icons/*.svg`, exported from ui/spec.html)
 //! as a table of names and SVG text, so that the program carries them and a test can hold the
 //! two sets equal.
 
@@ -6,7 +6,7 @@ use std::{env, fs, path::Path};
 
 fn main() {
   // the crate's folder as cargo gives it to this run (not as it was when this script was built)
-  let dir = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR")).join("data").join("icons");
+  let dir = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR")).join("..").join("data").join("icons");
   println!("cargo:rerun-if-changed={}", dir.display());
   let mut names: Vec<String> = fs::read_dir(&dir)
     .expect("data/icons, exported from ui/spec.html")

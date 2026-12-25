@@ -515,7 +515,8 @@ fn an_undocked_visual_is_given_the_middle_of_the_main_window_and_goes_back_to_it
   let mut a = near(&[VisId::Word]);
   let view = a.view;
   button(&mut a, VisId::Word, "undock");
-  a.apply(Command::Panel(PanelCmd::Window(vis(VisId::Word), vec2(500.0, 320.0))));
+  // (its window has a head of its own over the panel)
+  a.apply(Command::Panel(PanelCmd::Window(vis(VisId::Word), vec2(500.0, 320.0 + controls::TitleBar::HIGH))));
   assert!(a.window_draw(vis(VisId::Word)).is_some() && a.visual_draws().is_empty());
   // (its window took the keys: the focus is its panel's)
   middle(&mut a, VisId::Word);

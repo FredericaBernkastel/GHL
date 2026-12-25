@@ -226,10 +226,11 @@ impl App {
       _ => laid_out(&self.settings.board),
     };
     self.layout = made;
-    // an undocked panel fills the window it has
+    // an undocked panel fills the window it has, under the window's head
     for b in self.layout.panels.iter_mut().filter(|b| b.shown == Shown::Undocked) {
       if let Some(&s) = self.windows.get(&b.id) {
-        (b.rect, b.step) = (egui::Rect::from_min_size(Pos2::ZERO, s), layout::step_for(b.id, s));
+        b.rect = layout::in_own_window(s);
+        b.step = layout::step_for(b.id, b.rect.size());
       }
     }
     // one held at a step of detail draws no later one, however large its panel (`vis.settings`)

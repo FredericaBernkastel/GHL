@@ -24,6 +24,7 @@ import icons  # noqa: E402
 from kit import ic  # noqa: E402
 
 SPEC = os.path.join(HERE, "..", "spec.html")
+DATA = os.path.join(HERE, "..", "data", "keyboard.json")   # the board, for the program's own (ui/controls, keyboard.rs)
 U = 60                       # the pixels of a unit, the side of a letter's key, in the specification's figure
 
 # ---- the board -----------------------------------------------------------------------------------------------------
@@ -144,9 +145,10 @@ def layers(keys):
     return out, by_name
 
 
-def board(u=U, place_id="viewport", every=True, cls=""):
+def board(u=U, place_id="viewport", every=True, cls="", held=()):
     """A board in the kit's pieces, `u` pixels a unit. `every`: every layer written into it (the figure); else the first
-    layer alone (the main window's panel). The first layer is the one shown, for the focus in `place_id`."""
+    layer alone (the main window's panel). The first layer is the one shown, for the focus in `place_id`; `held`: the keys
+    that are down."""
     keys = icons.keys()
     L, _ = layers(keys)
     groups = {lid: (name, b) for lid, name, b in L}
@@ -175,10 +177,10 @@ def board(u=U, place_id="viewport", every=True, cls=""):
                 gname, gb = groups[PREFIX[tok]]
                 gname = gname.split(": ", 1)[1]
                 parts.append(f'<span class="lv{sh}" data-l="base" data-open="{PREFIX[tok]}"><span>{html.escape(gname)}…</span>'
-                             f'<small>then {len(gb)} keys</small></span>')
+                             f'<small>{len(gb)} keys</small></span>')
                 cap += ["is-bound", "is-group"]
         mod = MODS.get(code)
-        c = " ".join(cap + (["is-mod"] if mod else []))
+        c = " ".join(cap + (["is-mod"] if mod else []) + (["is-on"] if code in held else []))
         style = f"--x:{x:g};--y:{y:g}" + (f";--w:{w:g}" if w != 1 else "")
         out.append(f'<div class="k-kc{" " + c if c else ""}" data-code="{code}"{f" data-mod={chr(34)}{mod}{chr(34)}" if mod else ""} style="{style}">'
                    f"<b>{html.escape(legend)}</b>{''.join(parts)}</div>")
@@ -192,7 +194,13 @@ def size(u=U):
 
 def panel(u):
     """The main window's keys panel while Alt is held: the board on its first layer, for the viewport."""
-    return board(u, "viewport", every=False, cls="is-static")
+    return board(u, "viewport", every=False, cls="is-static", held=("AltLeft", "AltRight"))
+
+
+def export():
+    """The board's keys for the program: what is printed on each, where it is and how wide, in units."""
+    rows = ",\n".join(json.dumps([legend, x, y, w], ensure_ascii=False) for _, legend, x, y, w in LAYOUT)
+    open(DATA, "w", encoding="utf-8", newline="\n").write("[\n" + rows + "\n]\n")
 
 
 # ---- the figure -----------------------------------------------------------------------------------------------------------
@@ -381,3 +389,4 @@ if __name__ == "__main__":
         print(f"{lid:6} {name:34} {len(b):3} keys")
     print("by name", len(by_name))
     splice(figure())
+    export()

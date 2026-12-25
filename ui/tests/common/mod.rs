@@ -109,23 +109,32 @@ pub fn on_black() -> Settings {
   s
 }
 
+/// A key pressed, with the letters it types, as the platform gives them.
+fn typed(app: &mut App, p: Press) {
+  let text = match p.key {
+    Key::Char(c) => Some(c.to_string()),
+    Key::Space => Some(" ".to_string()),
+    _ => None,
+  };
+  app.apply(Command::Typed(Some(p), text.filter(|_| !p.mods.ctrl && !p.mods.alt)));
+}
+
 pub fn press(app: &mut App, k: Key) {
-  app.apply(Command::Key(Press::plain(k)));
+  typed(app, Press::plain(k));
 }
 
 pub fn press_mods(app: &mut App, k: Key, mods: Mods) {
-  app.apply(Command::Key(Press::new(k, mods)));
+  typed(app, Press::new(k, mods));
 }
 
 pub fn ch(app: &mut App, c: char) {
-  app.apply(Command::Key(Press::ch(c)));
+  typed(app, Press::ch(c));
 }
 
-/// Characters typed into a text field, as the platform gives them: a press and its text.
+/// Characters typed into a text field, as the platform gives them: each a press and its text.
 pub fn type_text(app: &mut App, t: &str) {
   for c in t.chars() {
-    app.apply(Command::Key(Press::plain(Key::Char(c.to_ascii_lowercase()))));
-    app.apply(Command::Text(c.to_string()));
+    app.apply(Command::Typed(Some(Press::plain(Key::Char(c.to_ascii_lowercase()))), Some(c.to_string())));
   }
 }
 

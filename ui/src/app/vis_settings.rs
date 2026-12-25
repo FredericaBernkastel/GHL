@@ -32,7 +32,7 @@ fn rows(v: VisId) -> Vec<Row> {
 
 fn limit_words(minutes: u32) -> String {
   if minutes == 1 {
-    "a minute".to_string()
+    "1 minute".to_string()
   } else {
     format!("{minutes} minutes")
   }
@@ -40,8 +40,8 @@ fn limit_words(minutes: u32) -> String {
 
 impl App {
   /// A visual's section, as its settings are now.
-  pub(super) fn vis_page(&self, v: VisId) -> Vec<Setting> {
-    let own = self.settings.vis.own(v);
+  pub(super) fn vis_page(&self, v: VisId, st: &crate::settings::Settings) -> Vec<Setting> {
+    let own = st.vis.own(v);
     rows(v)
       .into_iter()
       .map(|r| match r {
@@ -55,7 +55,7 @@ impl App {
           Setting::new(d.name, d.about, field).in_group(d.group.name()).changed_from((now != d.shipped).then(|| d.words(d.shipped)))
         }
         Row::Limit => {
-          let m = self.settings.vis.lengths_minutes;
+          let m = st.vis.lengths_minutes;
           Setting::new(
             "Stop the timing after",
             "All of it, every engine and the race at every run length; what was timed by then is kept. Started again (F T), it times the universe as it then is.",
@@ -65,7 +65,7 @@ impl App {
           .changed_from((m != LIMIT_SHIPPED).then(|| limit_words(LIMIT_SHIPPED)))
         }
         Row::Times => {
-          Setting::new("What it times", "Each engine alone and the race, on a copy of the universe as the timing began; the universe on screen runs on beside it.", Field::Note)
+          Setting::new("What it times", "each engine alone and the race, on a copy of the universe as the timing began; the universe on screen runs on beside it.", Field::Note)
             .in_group(Group::Rate.name())
         }
       })
@@ -94,7 +94,7 @@ impl App {
     }
   }
 
-  fn set_lengths_minutes(&mut self, m: u32) {
+  pub(super) fn set_lengths_minutes(&mut self, m: u32) {
     self.settings.vis.lengths_minutes = m;
     if let Some(t) = &self.visuals.lengths {
       t.set_limit(std::time::Duration::from_secs(60 * u64::from(m)));

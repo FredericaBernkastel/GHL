@@ -267,6 +267,10 @@ fn a_panel_put_over_the_lamps_of_the_closed_ones_covers_them() {
   let r = alone(&mut h, id, None);
   // the lamps of the others, clear of it: a click opens that panel
   let lamp = h.get_by_label("Open the engines").rect();
+  let row = h.state().app.controls.iter().filter(|c| c.label.starts_with("Open the ")).fold(Rect::NOTHING, |r, c| r.union(c.rect));
+  let laid = h.state().app.layout.lamps().expect("the lamps' row");
+  // (a cell each, after their tag, in the outline of an island)
+  assert!(laid.contains_rect(row) && (row.center().y - laid.center().y).abs() < 1.0 && laid.max.x - row.max.x < 12.0, "the lamps are where the layout has their row: {row:?}, {laid:?}");
   assert!(!r.expand(8.0).intersects(lamp), "guard: {lamp:?} beside {r:?}");
   let closed = |h: &H, id| h.state().app.layout.panel(id).is_none_or(|p| p.shown == Shown::Closed);
   assert!(closed(&h, PanelId::Engines));
@@ -280,11 +284,11 @@ fn a_panel_put_over_the_lamps_of_the_closed_ones_covers_them() {
 }
 
 /// The layers of what lies over the universe, whatever was clicked last: the strip, whose corner marks a panel at the
-/// window's edge covers, the closed panels' lamps, the panels, and over them all the overlays' legend.
+/// window's edge covers, the panels, and over them all the overlays' legend.
 /// spec: overlay.legend
 /// spec: frame.panels
 #[test]
-fn a_click_on_the_strip_or_a_panel_leaves_the_legend_over_the_lamps_and_the_corners_under_the_panels() {
+fn a_click_on_the_strip_or_a_panel_leaves_the_legend_over_the_console_and_the_corners_under_the_panels() {
   use ghl_ui::app::overlays::Ov;
   let (mut h, _rs) = harness(app());
   let size = h.state().app.size;
@@ -300,13 +304,10 @@ fn a_click_on_the_strip_or_a_panel_leaves_the_legend_over_the_lamps_and_the_corn
   apply(&mut h, Command::Overlay(Ov::Bbox));
   h.run_steps(3);
   let s = h.state().app.scene();
-  assert!(s.console.legend_on && !s.console.legend.is_empty() && !s.closed.is_empty(), "guard: a legend, and lamps under it: {:?}, {:?}", s.console.legend.len(), s.closed);
-  let row = h.state().app.controls.iter().filter(|c| c.label.starts_with("Open the ")).fold(Rect::NOTHING, |r, c| r.union(c.rect));
-  let laid = h.state().app.layout.lamps().expect("the lamps' row");
-  assert!((row.min - laid.min).length() < 0.6 && (row.max - laid.max).length() < 0.6, "the lamps are where the layout has their row: {row:?}, {laid:?}");
+  assert!(s.console.legend_on && !s.console.legend.is_empty(), "guard: a legend");
   let console = h.state().app.layout.panel(PanelId::Console).unwrap().rect;
-  let (lamps, corner) = (pos2(console.min.x + 20.0, console.min.y - 20.0), pos2(size.x - 3.0, STRIP + 5.0));
-  let layers = |h: &H| (h.ctx.layer_id_at(lamps), h.ctx.layer_id_at(corner));
+  let (legend, corner) = (pos2(console.min.x + 20.0, console.min.y - 20.0), pos2(size.x - 3.0, STRIP + 5.0));
+  let layers = |h: &H| (h.ctx.layer_id_at(legend), h.ctx.layer_id_at(corner));
   let first = layers(&h);
   let panel = h.ctx.layer_id_at(h.state().app.layout.panel(id).unwrap().rect.center());
   assert!(first.0.is_some() && first.0 != h.ctx.layer_id_at(console.center()), "guard: the legend's plate, not the console: {first:?}");
@@ -321,14 +322,14 @@ fn a_click_on_the_strip_or_a_panel_leaves_the_legend_over_the_lamps_and_the_corn
   // a panel maximized covers the console and its legend; and a window opened over the board lies over both
   apply(&mut h, Command::Panel(PanelCmd::Button(id, "max")));
   h.run_steps(3);
-  assert_eq!(h.ctx.layer_id_at(lamps), panel);
+  assert_eq!(h.ctx.layer_id_at(legend), panel);
   apply(&mut h, Command::Panel(PanelCmd::Button(id, "max")));
   apply(&mut h, Command::act("rules.open"));
   let a = &mut h.state_mut().app;
   a.settings.board.panel_mut(PanelId::Rules).place = Place::of(Rect::from_min_size(pos2(0.0, 100.0), size - vec2(0.0, 100.0)), size);
   a.relayout();
   h.run_steps(3);
-  assert_eq!(h.ctx.layer_id_at(lamps), h.ctx.layer_id_at(size.to_pos2() / 2.0), "the Rules window, over the legend");
+  assert_eq!(h.ctx.layer_id_at(legend), h.ctx.layer_id_at(size.to_pos2() / 2.0), "the Rules window, over the legend");
 }
 
 /// The buttons `id` has: all five, or for a window opened over the board, which has no settings, the four after the
@@ -397,6 +398,10 @@ fn every_panels_buttons_lie_inside_it_in_a_row_clear_of_its_edges_whatever_its_s
           }
         }
       }
+      // (over what an instrument on no plate shows under its head: the engines' rows, the cursor's boxes, the boards' tiles)
+      if matches!((id, h.state().app.layout.panel(id).map_or(0, |p| p.step)), (PanelId::Engines | PanelId::Boards, 0) | (PanelId::Probe, 0 | 1)) {
+        assert!(bs.iter().all(|b| b.max.y <= r.min.y + 26.0), "{name} at {size:?}: its buttons lie on nothing it shows: {bs:?} in {r:?}");
+      }
       for pair in bs.windows(2) {
         assert!(pair[0].max.x < pair[1].min.x && (pair[0].min.y - pair[1].min.y).abs() < 0.5, "{name}: one row, apart, the gear first: {pair:?}");
       }
@@ -455,7 +460,7 @@ fn every_panels_buttons_do_what_they_say_pressed_by_the_pointer_where_they_are_d
     if !id.is_window() {
       press(&mut h, "The panel's settings");
       let open = h.state().app.settings_window.as_ref().map(|w| w.section);
-      assert_eq!(open, Some(ghl_ui::app::pages::Section::Panel(id)), "{name}: its gear opens the settings at its section");
+      assert_eq!(open, Some(ghl_ui::app::pages::Section::of_panel(id)), "{name}: its gear opens the settings at its section");
       h.state_mut().app.apply(Command::key(Key::Escape));
       h.run_steps(2);
       assert!(h.state().app.settings_window.is_none(), "guard: Esc closes the settings");

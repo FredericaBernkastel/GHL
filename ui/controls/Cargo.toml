@@ -1,0 +1,13 @@
+# The controls of the interface, as its kit draws them (ui/kit/index.html, Controls): a crate of its own, so that it knows nothing of the
+# program that uses it. Started from egui_component 0.4.0 (MIT; LICENSE-egui_component), which README.md says how.
+[package]
+name = "controls"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "The controls of GHL's interface, as its kit draws them"
+
+[dependencies]
+egui = { version = "0.38", features = ["default_fonts"] }
+serde_json = "1"
+resvg = { version = "0.45", default-features = false }

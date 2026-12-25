@@ -134,7 +134,8 @@ pub fn rects(frame: &Frame, placed: &Placed, draws: &[OverlayDraw], size: [u32; 
     if d.ov == Ov::Bbox && d.marks {
       if let (Some(m), Some(t)) = (layer.marks.first(), layer.text.first()) {
         let (x, y, _, _) = place(placed, m);
-        text(t, (x as f32).clamp(0.0, vw - 8.0), (y as f32 - 18.0).clamp(0.0, vh - 18.0), rgba(d.colour, d.alpha));
+        // (the engine writes "191 x 197 cells"; the readout beside it has the sign)
+        text(&t.replace(" x ", " × "), (x as f32).clamp(0.0, vw - 8.0), (y as f32 - 18.0).clamp(0.0, vh - 18.0), rgba(d.colour, d.alpha));
       }
     }
     total += out.len();

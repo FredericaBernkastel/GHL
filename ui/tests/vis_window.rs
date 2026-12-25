@@ -106,7 +106,7 @@ fn an_undocked_visual_is_fetched_and_drawn_for_the_size_of_its_window_and_keeps_
   a.apply(Command::Panel(PanelCmd::Window(vis(VisId::Word), size)));
   let draw = |a: &App| a.window_draw(vis(VisId::Word));
   let d = draw(&a).expect("drawn in its window");
-  assert_eq!((d.rect, d.step), (egui::Rect::from_min_size(Pos2::ZERO, size), 3), "the whole window, at the step that fits it");
+  assert_eq!((d.rect, d.step), (egui::Rect::from_min_max(pos2(0.0, controls::TitleBar::HIGH), size.to_pos2()), 3), "the whole window under its head, at the step that fits it");
   // its data for that step, the engine's cells, and with the run
   let up = word_rows(3);
   assert_ne!(up, word_rows(1), "guard: a larger step has more rows");
@@ -205,7 +205,7 @@ fn the_padlock_of_an_undocked_visual_is_in_its_window_and_dragged_out_it_reaches
   assert!(!has(&h, open), "none while the pointer is not in the window");
   hover(&mut h, pos2(200.0, 150.0));
   let r = h.get_by_label(open).rect();
-  assert_eq!((r.max.x, r.min.y, r.width()), (size.x - 16.0, 14.0, 18.0), "at the right end of its head, where the five buttons would be");
+  assert_eq!((r.max.x, r.min.y, r.width()), (size.x - 16.0, controls::TitleBar::HIGH + 14.0, 18.0), "at the right end of its head, where the five buttons would be");
   h.drag_at(r.center());
   h.run_steps(1);
   h.drop_at(r.center());

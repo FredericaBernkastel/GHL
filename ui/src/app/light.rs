@@ -64,14 +64,14 @@ impl Display {
   pub fn describe(&self) -> String {
     if self.hdr {
       format!(
-        "This display: in HDR, a peak of {:.0} nits ({:.0} over the whole frame), SDR white {:.0} nits{}",
+        "in HDR, a peak of {:.0} nits ({:.0} over the whole frame), SDR white {:.0} nits{}",
         self.peak,
         self.full_frame,
         self.sdr_white,
         self.bits.map_or(String::new(), |b| format!(", {b} bits a colour"))
       )
     } else {
-      "This display is not in HDR: every lit thing is drawn at white or at its own colour".into()
+      "not in HDR; every lit thing is drawn at white or at its own colour".into()
     }
   }
 }
@@ -506,7 +506,11 @@ impl App {
 
   /// Paper white in nits: as set, else Windows' SDR white for the display.
   pub fn paper(&self) -> f32 {
-    self.settings.light.paper.unwrap_or(self.display.sdr_white).clamp(PAPER.0, PAPER.1)
+    self.paper_of(&self.settings.light)
+  }
+  /// The same under other settings.
+  pub(super) fn paper_of(&self, l: &crate::settings::LightSettings) -> f32 {
+    l.paper.unwrap_or(self.display.sdr_white).clamp(PAPER.0, PAPER.1)
   }
 
   /// The most the peak can be here: the display's own, 1000 nits at the most.
@@ -516,12 +520,21 @@ impl App {
 
   /// The peak in nits: as set, else the display's own; never under paper white.
   pub fn peak(&self) -> f32 {
-    self.settings.light.peak.unwrap_or(MAX_PEAK).clamp(self.paper(), self.peak_max())
+    self.peak_of(&self.settings.light)
+  }
+  /// The same under other settings.
+  pub(super) fn peak_of(&self, l: &crate::settings::LightSettings) -> f32 {
+    let paper = self.paper_of(l);
+    l.peak.unwrap_or(MAX_PEAK).clamp(paper, self.display.peak.min(MAX_PEAK).max(paper))
   }
 
   /// Whether a change into `state` glows in the open rule.
   pub fn glows(&self, state: u8) -> bool {
-    !self.settings.light.dark_states.get(self.doc.rule.name()).is_some_and(|d| d.contains(&state))
+    self.glows_in(&self.settings.light, state)
+  }
+  /// The same under other settings.
+  pub(super) fn glows_in(&self, l: &crate::settings::LightSettings, state: u8) -> bool {
+    !l.dark_states.get(self.doc.rule.name()).is_some_and(|d| d.contains(&state))
   }
 
   /// The renderer's measure of a frame: the flash guard counts it.
@@ -569,7 +582,7 @@ impl App {
         let d = if a == "light.paper-up" { PAPER_STEP } else { -PAPER_STEP };
         let p = (self.paper() + d).clamp(PAPER.0, PAPER.1);
         self.settings.light.paper = Some(p);
-        self.message = Some(Message::Note(format!("Paper white {p:.0} nits.")));
+        self.message = Some(Message::Note(About::Light, format!("Paper white {p:.0} nits.")));
       }
       "light.activity" => self.settings.light.afterglow = !self.settings.light.afterglow,
       "light.sparks" => self.settings.light.sparks = !self.settings.light.sparks,

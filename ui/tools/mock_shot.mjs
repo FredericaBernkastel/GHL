@@ -222,10 +222,10 @@ try {
 
   // Every part of the chrome with its box, from the page's own layout: the lines of words (text nodes that follow one another on
   // one baseline are one), the icons, the lamps and the marks. What is not the window's is taken away first: the pointer and its
-  // tip, and the panel of boards, which the program has not.
+  // tip.
   const PARTS_OF = `(async () => {
     const own = document.createElement("style");
-    own.textContent = '#mock-main .win :is(.tipw,.ptr,[data-item="vis.boards"]){display:none!important}';
+    own.textContent = '#mock-main .win :is(.tipw,.ptr){display:none!important}';
     document.head.append(own);
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const win = document.querySelector("#mock-main .win"), o = win.getBoundingClientRect(), fx = win.querySelector(".fx");

@@ -4,8 +4,13 @@
 //! slots the chrome leaves by the program's own renderer, so that egui need not build while the
 //! universe plays (ui/spec.html, How it is built and held: the toolkit, option A).
 
-use super::{empty::Nothing, *};
+use super::{
+  empty::Nothing,
+  readings::{Minute, MinuteDraw, Whose},
+  *,
+};
 use crate::{
+  compose::dial::circuit::{self, Source, Wiring},
   keys::{key_name, Place},
   layout::{Seam, TOOL_KINDS},
 };
@@ -39,12 +44,35 @@ pub struct Tool {
   pub rate: bool,
 }
 
+/// The keys panel: what each key does now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeysScene {
+  /// which keys these are
+  pub title: String,
+  pub caps: Vec<KeyCap>,
+  /// the modifiers that are held, or the key whose group is open, by what is printed on them
+  pub held: Vec<&'static str>,
+  /// the keys that are down, and the one whose action was done last: it flashes
+  pub down: Vec<String>,
+  pub hit: Option<String>,
+  pub group: Option<Group>,
+  /// brought up by its command, and there until it is sent away
+  pub stays: bool,
+}
+
 /// A key on the keys panel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyCap {
+  /// what is printed on it
   pub key: String,
   pub label: String,
   pub icon: String,
+  /// it opens a group of so many keys
+  pub then: Option<usize>,
+  /// it means nothing where the focus is
+  pub faint: bool,
+  /// what pressing it is
+  pub press: Press,
 }
 
 /// A row of the drawer, with what the library knows of its file.
@@ -72,22 +100,20 @@ pub struct ReadoutWords {
   pub file: String,
   /// its size and its rule: "650 × 423 cells · Hutton32, 32 states"
   pub about: String,
-  /// the run so far, for the last step
-  pub run: Vec<String>,
-  /// how the CPU and the GPU compute the rule, as the engine chose: "Hutton32b · CPU: network, 317 gates · GPU: LUT"
-  pub forms: String,
+  /// whether the population is among its readings
+  pub population: bool,
 }
 
-/// How each platform computes a rule, as the engine chose it (`Rule::forms`): its network with its gates, its LUT, or
-/// its rule tree. Of the running universe's rule (`Universe::rule`), which carries a choice the configuration forced.
-pub fn forms_words(rule: &ghl::Rule) -> String {
+/// How the CPU and the GPU compute a rule, as the engine chose it (`Rule::forms`): its network with its gates, its LUT, or its rule tree. Of the running
+/// universe's rule (`Universe::rule`), which carries a choice the configuration forced.
+pub fn forms_words(rule: &ghl::Rule) -> [String; 2] {
   let one = |f: ghl::rule::Form| match f {
     ghl::rule::Form::Network { gates } => format!("network, {} gates", values::group(gates as u64)),
     ghl::rule::Form::Lut => "LUT".to_string(),
     ghl::rule::Form::RuleTree => "rule tree".to_string(),
   };
   let f = rule.forms();
-  format!("{} · CPU: {} · GPU: {}", rule.name(), one(f.cpu), one(f.gpu))
+  [one(f.cpu), one(f.gpu)]
 }
 
 /// Everything the chrome draws, at a build.
@@ -107,25 +133,36 @@ pub struct Scene {
   pub readout: ReadoutWords,
   pub drawer: Vec<DrawerLine>,
   pub drawer_selected: usize,
-  pub drawer_filter: String,
+  pub drawer_filter: Edit,
   pub drawer_typing: bool,
   pub drawer_rules: bool,
   pub drawer_sort: u8,
   pub drawer_ready: bool,
+  /// the letters of the names the renderer writes that its faces have not by themselves: the file's, the rule's states', the kernels' path
+  pub letters: String,
+  /// the boards of visuals, a tile each, while their panel is on the board; and why none can be kept now
+  pub boards: Vec<super::vis_open::BoardTile>,
+  pub boards_off: Option<&'static str>,
   /// the Rules window, while it is on the board
   pub rules: Option<Arc<super::rules_window::RulesScene>>,
   /// the panels whose buttons show
   pub buttons: Vec<PanelId>,
+  /// the chrome has its halo (`light.halo`)
+  pub halo: bool,
+  /// the window is as large as its display, and those of the undocked panels that are
+  pub maximized: bool,
+  pub windows_max: Vec<PanelId>,
   pub chains: Vec<(PanelId, PanelId, Pos2, bool)>,
   pub seams: Vec<Seam>,
-  pub palette: Option<(String, String, Vec<PaletteRow>, usize)>,
-  pub keys_panel: Option<(String, Vec<KeyCap>)>,
-  pub message: Option<(String, bool)>,
+  pub palette: Option<palette::PaletteScene>,
+  pub keys_panel: Option<KeysScene>,
+  pub message: Option<super::message::MessageScene>,
   /// what is said of a view with no live cell in it (`view.lost`)
   pub nothing: Option<Nothing>,
   pub hints: Option<String>,
   pub pointer_off: bool,
-  pub settings: Option<SettingsScene>,
+  /// the settings window, while it is on the board
+  pub settings: Option<Arc<super::settings_window::SettingsScene>>,
   pub moving: Option<PanelId>,
   /// the panel in hand of the pointer
   pub dragging: Option<PanelId>,
@@ -144,22 +181,17 @@ pub struct Scene {
   pub card: Vec<(egui::Rect, String)>,
   /// the console: the overlays' lamps and legend
   pub console: ConsoleScene,
-  /// the run's instruments' names, a line each (their values are `Slot::Instrument`)
-  pub instruments: Vec<String>,
-  /// the probe's lines' names (their values are `Slot::Probe`)
-  pub probe: Vec<String>,
+  /// the rows of the instruments that show some, a reading each (their figures are `Slot::Reading`)
+  pub rows: Vec<RowsScene>,
+  /// how many letters what the late frames waited for has room for, in the Frames panel at its largest (its text is `Slot::FrameStat(5)`)
+  pub late_room: usize,
   /// a reading to hand to the clipboard (`probe.copy`)
   pub copy: Option<String>,
   /// the display's interval, ms: the frames' chart is drawn on it and on twice it
   pub frame_ms: f32,
   /// the engines' log as shown, the newest last, and each kind with whether it is shown
-  pub log: Vec<String>,
+  pub log: Vec<RecordScene>,
   pub log_kinds: Vec<(&'static str, bool)>,
-  /// the generations and frames a second, four samples a second, the oldest first (the engines'
-  /// chart)
-  pub rates: Vec<(f32, f32)>,
-  /// the tile under the cursor as the probe last read it (the probe's picture)
-  pub tile: Option<TileScene>,
   /// what of the dial stands, where it is on the board
   pub dial: Option<DialScene>,
   /// the visuals on screen that have nothing to show, each with why and what would fill it (`vis.nodata`)
@@ -181,6 +213,47 @@ pub struct Scene {
   /// the engines as the Engines panel at its smallest has them (`viseng.holder`): a row a family,
   /// what it did
   pub engine_rows: Vec<super::vis_race::EngineRow>,
+}
+
+/// A reading's row: what it is of, its name, how soon it is asked after, and how many letters its figure has about now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReadingScene {
+  pub group: &'static str,
+  pub name: &'static str,
+  pub rank: u8,
+  pub room: usize,
+}
+
+/// The readings of a panel that shows some as rows, and the charts of the last minutes under them, each with how many letters the figures at its head and
+/// its foot have at the most about now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowsScene {
+  pub whose: Whose,
+  pub rows: Vec<ReadingScene>,
+  pub charts: Vec<(Minute, usize)>,
+}
+
+/// A record of the engines' log: its kind, when, what was done, and the milliseconds it took.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordScene {
+  pub kind: ghl::TraceKind,
+  pub when: String,
+  pub words: String,
+  pub took: Option<f32>,
+}
+
+/// What an overlay's marks mean (`overlay.legend`): its lamp's colour and its picture, its name, each of its marks; and whose words those are
+/// in (`vis.terms`). The engine's line is `Slot::Legend`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LegendScene {
+  /// how many letters the engine's line has, for the lines it takes
+  pub long: usize,
+  pub colour: [u8; 3],
+  pub name: String,
+  pub parts: Vec<String>,
+  pub among: crate::terms::Among,
+  pub icon: &'static str,
+  pub svg: Option<(&'static str, &'static str)>,
 }
 
 /// The mark read, as far as the chrome has a part in it: the visual's panel, what a reader of the
@@ -212,48 +285,31 @@ pub struct WordLead {
   pub row: egui::Rect,
 }
 
-/// The tile under the cursor as drawn (`probe.tile`): where it is, its 64 × 64 cells, their
-/// colours, the cell under the cursor within it, and its strips stepped and changed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TileScene {
-  pub x: i64,
-  pub y: i64,
-  pub cells: Vec<u8>,
-  pub palette: Vec<[u8; 4]>,
-  pub cursor: Option<(i64, i64)>,
-  pub strips: Option<(u16, u16)>,
-}
-
-/// The settings window as drawn: the section shown, the setting focused, every section's settings.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingsScene {
-  pub section: pages::Section,
-  pub focused: usize,
-  pub sub: usize,
-  pub typing: Option<String>,
-  pub sections: Vec<(pages::Section, Vec<pages::Setting>)>,
-}
-
 /// A slot the chrome leaves for a number that changes by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slot {
   Generation,
   Ticks,
-  Had,
-  Fps,
   Population,
-  Engine,
-  Progress,
-  RunTime,
   /// what the engines do in the background (`frame.background`)
   Background,
   /// the spinner before it (`.k-spin`): the quarter it stands at, 0 the upper left and on clockwise
   Spin,
   /// the same in a visual whose data are on their way (`vis.nodata`)
   Waits(crate::vis::VisId),
-  /// a line of the run's instruments, its value (`probe.hud`)
-  Instrument(u8),
-  /// a line of the probe's readings under the cursor (`probe.cell`, `probe.tile`, `probe.node`)
+  /// and in the message row, while it says what work is in flight
+  Working,
+  /// and where a panel waits for something with no telling when it comes
+  Awaits(super::awaits::Await),
+  /// the bar along the foot of the key whose action was just done (`Dynamic::hit`)
+  Hit,
+  /// a reading's figure, by its rank among its panel's (`probe.hud`)
+  Reading(Whose, u8),
+  /// the last minute of a figure, a mark a sample; and what stands at that chart's head and at its foot
+  Minute(Minute),
+  Head(Minute),
+  Foot(Minute),
+  /// what is under the cursor, large (`probe.cell`, `probe.tile`)
   Probe(u8),
   /// a number of the frame strip: 0 the last frame's time, 1 the median, 2 the 99th percentile,
   /// 3 the worst, 4 the late ones, 5 the causes (`probe.frames`)
@@ -284,18 +340,29 @@ pub enum Slot {
   /// in a speed's tool's tip, the rate had as the dial says it: `4.45 × 10^4 generations a second
   /// had`
   TipRate,
+  /// the light that runs along the wires under a page of settings (`Dynamic::pulse`)
+  Wires,
 }
 
 impl Slot {
   /// Whether its text follows from the frames presented: such a slot is drawn anew with the next
   /// frame, and is never itself a reason to draw one (it would be one at every frame).
   pub fn of_frames(self) -> bool {
-    matches!(self, Slot::FrameStat(_) | Slot::Strip | Slot::DialFps)
+    match self {
+      Slot::FrameStat(_) | Slot::Strip | Slot::Minute(_) | Slot::Head(Minute::Frames) | Slot::Foot(Minute::Frames) => true,
+      _ => self.counts(),
+    }
+  }
+  /// Whether it is how many frames were shown in the last second: told with each of them, and with one more a second after the last, which says
+  /// that there are none ([`super::rest::Looks`]).
+  pub fn counts(self) -> bool {
+    match self {
+      Slot::DialFps => true,
+      Slot::Reading(whose, rank) => whose.frames() == Some(rank),
+      _ => false,
+    }
   }
 }
-
-/// The run's instrument whose value follows from the frames presented (`Slot::FrameStat(8)`).
-pub const FRAMES_A_SECOND: &str = "Frames a second";
 
 /// The frame strip as drawn: a bar a frame, the lateness that is late, the top of the scale (ms).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -315,10 +382,16 @@ pub struct Dynamic {
   pub lit: f32,
   /// the frame strip, where the frames' panel is shown
   pub strip: Option<Strip>,
+  /// the charts of the last minute, of the panels that have some
+  pub minutes: Vec<MinuteDraw>,
   /// the colour of the state under the cursor, sRGB, for its swatch
   pub swatch: Option<[u8; 3]>,
   /// the dial's moving parts, where the dial is shown
   pub dial: Option<DialDraw>,
+  /// while light runs along the wires of the settings' page: the app's clock, and when the last of it is over
+  pub pulse: Option<(f64, f64)>,
+  /// how much of its flash the key whose action was just done has left, 1 as it was, and how bright that is at first
+  pub hit: Option<(f32, f32)>,
 }
 
 /// What is marked over the cells and along the window's edges. All that the marks drawn of it say is in here, so that they stand,
@@ -506,21 +579,20 @@ pub struct DialScene {
   pub circuit: Circuit,
 }
 
-/// The room the dial's figures take: the signs of the rate had, those of its power of ten where it has one, and
-/// those of the frames a second. The figures are written at every frame (`Slot::DialRate` and the two beside it) in
-/// digits all as wide, so one of as many signs stands where the last one stood. The scene has none of them: a figure
-/// in it would have the chrome built again for every digit of a rate that never stands still.
+/// The room the dial's figure takes: the signs of the rate had, and those of its power of ten where it has one. The figures are written at
+/// every frame (`Slot::DialRate`, `Slot::DialPower`) in digits all as wide, so one of as many signs stands where the last one stood. The scene
+/// has neither: a figure in it would have the chrome built again for every digit of a rate that never stands still. (Nor has it anything of the
+/// frames a second: a chrome built for how many frames there were is a frame more.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialRoom {
   pub rate: usize,
   pub power: Option<usize>,
-  pub fps: usize,
 }
 
 impl DialRoom {
-  pub fn of(rate: f64, fps: f64) -> DialRoom {
+  pub fn of(rate: f64) -> DialRoom {
     let (digits, power) = dial_figure(rate);
-    DialRoom { rate: digits.chars().count(), power: power.map(|e| e.to_string().chars().count()), fps: format!("{fps:.0}").chars().count() }
+    DialRoom { rate: digits.chars().count(), power: power.map(|e| e.to_string().chars().count()) }
   }
 }
 
@@ -553,28 +625,21 @@ impl Circuit {
     ghl::RACE_ENGINES.iter().position(|e| *e == k).unwrap_or(0)
   }
 
-  /// Whose breaker is closed and which can run, in the engines' order.
-  pub fn fed(&self) -> Vec<bool> {
-    self.engines.iter().map(|e| e.member && e.off.is_none()).collect()
+  /// How it is wired, as it is drawn.
+  pub fn wiring(&self) -> Wiring {
+    Wiring { engines: self.engines.iter().map(|e| e.off.is_none().then_some(e.member)).collect(), held: self.held.map(Circuit::index), holder: Circuit::index(self.holder) }
   }
 }
 
-/// The circuit's current as the renderer moves it, while the run plays (`Slot::Dial`).
+/// The light in the dial's circuit as the renderer draws it (`Slot::Dial`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Current {
-  /// [`Circuit::fed`]
-  pub fed: Vec<bool>,
-  /// the engine held ([`Circuit::index`]), while the hold is in force
-  pub held: Option<usize>,
-  /// the engine that holds the state, and its colour, sRGB: the pulse's
-  pub holder: usize,
+  pub wiring: Wiring,
+  /// the colour of the engine that holds the state, sRGB: the output's
   pub colour: [u8; 3],
-  /// the sparks' phase, a share of the way to the next (`compose::dial::circuit::FLOW`)
-  pub flow: f32,
-  /// the pulse's phase in its second, from the inner ring's last mark; none in the second's last
-  /// three tenths, where it has run in
-  pub pulse: Option<f32>,
-  /// the light of the sparks and the pulse: the factor on their colours in linear light
+  /// the lights under way: how long ago each left its source, in seconds, and which that was
+  pub lights: Vec<(f32, Source)>,
+  /// how bright they are: the factor on their colours in linear light
   pub light: f32,
 }
 
@@ -669,39 +734,53 @@ impl Dynamic {
   pub fn get(&self, s: Slot) -> Option<&str> {
     self.slots.iter().find(|x| x.0 == s).map(|x| x.1.as_str())
   }
+  /// Whether it says somewhere that frames were shown in the last second.
+  pub fn counts_frames(&self) -> bool {
+    self.slots.iter().any(|(s, t)| s.counts() && t != "0")
+  }
   /// Whether two frames' readouts differ in what is a reason to draw: every slot but those that
-  /// follow from the frames presented (`Slot::of_frames`), the cursor. (Asked at every frame: nothing is copied for it.)
+  /// follow from the frames presented (`Slot::of_frames`), the cursor, the charts of the last minutes (four times a second, till the universe
+  /// has stood for a while). (Asked at every frame: nothing is copied for it.)
   pub fn differs(&self, other: &Dynamic) -> bool {
     fn own(d: &Dynamic) -> impl Iterator<Item = &(Slot, String)> {
       d.slots.iter().filter(|(s, _)| !s.of_frames())
     }
-    self.marks.cursor != other.marks.cursor || self.marks.reticle != other.marks.reticle || self.dial != other.dial || !own(self).eq(own(other))
+    self.marks.cursor != other.marks.cursor || self.marks.reticle != other.marks.reticle || self.dial != other.dial || self.pulse != other.pulse || self.hit != other.hit || self.minutes != other.minutes || !own(self).eq(own(other))
   }
 }
 
 /// The console as drawn: a lamp for every overlay (the chrome places them as the main window's
-/// drawing does, with the visuals' lamps beside them), and the legend of those shown.
+/// drawing does, with the visuals' and the panels' beside them), and the legend of those shown.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ConsoleScene {
   pub lamps: Vec<LampScene>,
-  /// the visuals' lamps, by the item each stands for
-  pub visuals: Vec<VisLampScene>,
-  /// each overlay shown: its colour, its name, the key line; the engine's line is `Slot::Legend`;
-  /// and whose words the key is in (`vis.terms`)
-  pub legend: Vec<([u8; 3], String, String, crate::terms::Among)>,
+  /// the lamps of what opens and closes, the visuals and the panels, by each one's key in the honeycomb
+  pub opens: Vec<OpenLampScene>,
+  /// each overlay shown, with what its marks mean
+  pub legend: Vec<LegendScene>,
   pub legend_on: bool,
 }
 
-/// A visual's lamp in the console (`vis.lamps`): lit while the visual is open, and disabled with
+/// The lamp of a visual or a panel in the console (`vis.lamps`): lit while it is open, and disabled with
 /// why where it cannot be shown.
 #[derive(Clone, Debug, PartialEq)]
-pub struct VisLampScene {
+pub struct OpenLampScene {
   pub item: &'static str,
-  pub vis: Option<crate::vis::VisId>,
-  /// what its click does, where it is no visual's: `visres.again`, a timing begun or stopped
-  pub act: Option<&'static str>,
+  /// none for a visual the program does not draw yet
+  pub does: Option<LampDoes>,
   pub on: bool,
+  /// its key, where it has one of its own
+  pub key: Option<String>,
   pub disabled: Option<String>,
+}
+
+/// What a press on such a lamp does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LampDoes {
+  /// opens a panel, a visual's or one of the window's own, or closes it
+  Opens(PanelId),
+  /// begins a timing or stops it (`visres.again`)
+  Act(&'static str),
 }
 
 /// A lamp of the console.
@@ -723,10 +802,6 @@ pub struct LampScene {
   pub disabled: Option<String>,
   /// what it was measured to cost a frame is more than a frame's budget
   pub over: bool,
-}
-
-fn engine_name(k: EngineKind) -> &'static str {
-  k.name()
 }
 
 /// An engine's colour, sRGB: the recursion's pink, the plain cells' orange, the GPU's vermilion.
@@ -872,16 +947,6 @@ impl App {
     }
     let d = &self.doc;
     let about = format!("{} × {} cells · {}, {} states", values::group(d.size.0), values::group(d.size.1), d.rule.name(), d.rule.states());
-    let mut run = vec![format!("held by the {} since {:.1} s", engine_name(self.holder.0), (self.holder.1 - self.started).max(0.0)), format!("asked: {}", self.asked_words())];
-    // a speed below one a second, said as the wait between two generations
-    if let Asked::PerSecond(e) = self.asked {
-      if let Some(w) = values::every(e) {
-        run[1].push_str(&format!(", {w}"));
-      }
-    }
-    if let Some(((w, h), seed)) = d.soup {
-      run.push(if w == h { format!("soup of {w} cells a side, seed {seed}") } else { format!("soup of {w}×{h} cells, seed {seed}") });
-    }
     ReadoutWords {
       state,
       extras,
@@ -889,8 +954,7 @@ impl App {
       ticks: d.tick.is_some() && self.settings.readout.ticks,
       file: d.name.clone(),
       about,
-      run,
-      forms: self.forms.clone(),
+      population: self.settings.readout.population,
     }
   }
 
@@ -928,6 +992,7 @@ impl App {
       "vis.paper" => self.visual_meant().is_ok_and(|v| self.printed(v)),
       "frame.left" => self.layout.panel(PanelId::Drawer).is_some_and(|b| matches!(b.shown, Shown::Open | Shown::Min | Shown::Max)),
       "keys.hints" => self.hints.is_some(),
+      "keys.help" => self.help,
       "keys.pointer" => self.settings.pointer_off,
       "full.toggle" => self.fullscreen,
       "full.clean" => self.clean,
@@ -980,45 +1045,71 @@ impl App {
     v
   }
 
-  /// The keys panel: a group's second keys while it is open, else while Alt is held the keys
-  /// of the place the focus is in.
-  pub fn keys_panel(&self) -> Option<(String, Vec<KeyCap>)> {
+  /// The keys panel: a group's second keys while it is open; else, while Alt is held, the keys of the place the focus is in,
+  /// with Shift or Ctrl held too those that go with it.
+  pub fn keys_panel(&self) -> Option<KeysScene> {
+    let cap = |k: Key, mods: Mods, r: &crate::keys::Row, faint: bool| KeyCap { key: key_name(k), label: r.label.clone(), icon: r.icon.clone(), then: None, faint, press: Press::new(k, mods) };
     if let Some(g) = self.group {
-      let caps = self.keymap.seconds(g).into_iter().map(|(k, _, r)| KeyCap { key: key_name(k), label: r.label.clone(), icon: r.icon.clone() }).collect();
-      return Some((format!("{}, then:", g.name()), caps));
+      let caps = self.keymap.seconds(g).into_iter().map(|(k, _, r)| cap(k, Mods::NONE, r, false)).collect();
+      let held = Vec::from([match g {
+        Group::Overlays => "O",
+        Group::Visuals => "F",
+        Group::Light => "L",
+        Group::Panel => "P",
+        Group::Keep => "M",
+        Group::Recall => "'",
+      }]);
+      return Some(KeysScene { title: format!("{}, then one of these", g.name()), caps, held, down: self.down_names(), hit: None, group: self.group, stays: false });
     }
-    if self.alt {
-      let place = self.place();
-      let mut caps: Vec<KeyCap> = self
-        .keymap
-        .singles(place)
-        .into_iter()
-        .map(|(k, m, r)| {
-          let mut key = key_name(k);
-          if m.shift {
-            key = format!("Shift+{key}");
-          }
-          if m.ctrl {
-            key = format!("Ctrl+{key}");
-          }
-          KeyCap { key, label: r.label.clone(), icon: r.icon.clone() }
-        })
-        .collect();
+    if !(self.mods.alt || self.help) {
+      return None;
+    }
+    let (place, mods) = (self.place(), Mods { alt: false, ..self.mods });
+    let mut caps: Vec<KeyCap> = self.keymap.board(place, mods).into_iter().map(|(k, r, here)| cap(k, mods, r, !here)).collect();
+    if mods == Mods::NONE {
       for g in Group::ALL {
-        if place != Place::Text {
-          caps.push(KeyCap { key: key_name(Key::Char(g.letter())), label: format!("{}…", g.name()), icon: String::new() });
-        }
+        let faint = place == Place::Text || g.viewport_only() && place != Place::Viewport;
+        let key = Key::Char(g.letter());
+        caps.push(KeyCap {
+          key: key_name(key),
+          label: format!("{}…", g.name()),
+          icon: String::new(),
+          then: Some(self.keymap.seconds(g).len()),
+          faint,
+          press: Press::new(key, Mods::NONE),
+        });
       }
-      let where_ = match place {
-        Place::Viewport => "the viewport",
-        Place::Panel => "a panel",
-        Place::Visual => "a visual",
-        Place::Text => "a text field",
-        Place::Settings => "the settings window",
-      };
-      return Some((format!("Keys for where the focus is: {where_}"), caps));
+      if let Some(r) = self.keymap.hold_alt() {
+        caps.push(KeyCap { key: "Alt".into(), label: format!("{}, while held", r.label), icon: r.icon.clone(), then: None, faint: false, press: Press::new(Key::Escape, Mods::ALT) });
+      }
     }
-    None
+    let where_ = match place {
+      Place::Viewport => "the viewport",
+      Place::Panel => "a panel",
+      Place::Visual => "a visual",
+      Place::Text => "a text field",
+      Place::Settings => "the settings window",
+    };
+    let with = match (mods.ctrl, mods.shift) {
+      (false, false) => "",
+      (true, false) => "Ctrl and a key, ",
+      (false, true) => "Shift and a key, ",
+      (true, true) => "Ctrl, Shift and a key, ",
+    };
+    let held = [(self.mods.alt, "Alt"), (mods.ctrl, "Ctrl"), (mods.shift, "Shift")].into_iter().filter(|h| h.0).map(|h| h.1).collect();
+    Some(KeysScene { title: format!("{with}for where the focus is: {where_}"), caps, held, down: self.down_names(), hit: self.key_hit.map(|k| key_name(k.0)), group: None, stays: self.help })
+  }
+
+  /// The letters of [`Scene::letters`], each once, in their order.
+  fn letters(&self) -> String {
+    let states = self.doc.rule.state_names().into_iter().flatten().flat_map(|n| n.chars());
+    let kernels = self.probe.kernels.iter().flat_map(|k| k.path.chars());
+    let of: std::collections::BTreeSet<char> = self.doc.name.chars().chain(states).chain(kernels).filter(|c| !c.is_ascii() && !c.is_control()).collect();
+    of.into_iter().collect()
+  }
+
+  fn down_names(&self) -> Vec<String> {
+    self.down.iter().map(|&k| key_name(k)).collect()
   }
 
   /// The scene the chrome is built from.
@@ -1039,21 +1130,6 @@ impl App {
         }
       })
       .collect();
-    let palette = self.palette.as_ref().map(|p| {
-      let prompt = match &p.mode {
-        palette::Mode::Commands => "Find a command".to_string(),
-        palette::Mode::Value { action, ask } => format!("{}: {}", self.keymap.row(action).map_or(action.as_str(), |r| r.label.trim_end_matches('…')), ask.prompt()),
-      };
-      (prompt, p.text.clone(), self.palette_rows(), p.selected)
-    });
-    let message = self.message.as_ref().map(|m| (m.text(), matches!(m, Message::Refusal(_))));
-    let settings = self.settings_window.as_ref().map(|w| SettingsScene {
-      section: w.section,
-      focused: w.focused,
-      sub: w.sub,
-      typing: w.typing.clone(),
-      sections: pages::Section::all().into_iter().map(|p| (p, self.page(p))).collect(),
-    });
     let card = if self.card {
       let f = self.layout.free;
       let s = self.scale;
@@ -1083,17 +1159,23 @@ impl App {
       drawer_rules: self.settings.drawer.rules,
       drawer_sort: self.library.sort,
       drawer_ready: self.library_ready(),
+      letters: self.letters(),
+      boards: if matches!(self.settings.board.panel(PanelId::Boards).shown, Shown::Closed) { Vec::new() } else { self.board_tiles() },
+      boards_off: self.visuals_on().is_empty().then_some("no visual is open to keep"),
       rules: self.rules_scene(),
       buttons: PanelId::all().filter(|&p| self.buttons_shown(p)).collect(),
       chains: if self.settings.pointer_off { Vec::new() } else { self.chains() },
       seams: self.drag.as_ref().map(|d| d.seams.clone()).unwrap_or_default(),
-      palette,
+      palette: self.palette_scene(),
       keys_panel: self.keys_panel(),
-      message,
+      maximized: self.maximized,
+      windows_max: self.windows_max.clone(),
+      halo: self.settings.light.halo,
+      message: self.message.as_ref().map(Message::scene),
       nothing: self.nothing(),
       hints: self.hints.clone(),
       pointer_off: self.settings.pointer_off,
-      settings,
+      settings: self.settings_scene(),
       moving: self.moving.as_ref().map(|m| m.0),
       dragging: self.drag.as_ref().map(|g| g.panel),
       linking: self.linking,
@@ -1104,26 +1186,17 @@ impl App {
       show: self.show_drawn(),
       card,
       console: self.console_scene(),
-      instruments: self.instruments().into_iter().map(|(k, _)| k).collect(),
-      probe: self.probe_lines().into_iter().map(|(k, _)| k).collect(),
+      rows: self.rows(&self.session.status()),
+      late_room: self.probe.log.late_room(),
       copy: self.copy.clone(),
       frame_ms: (self.frame_interval.as_secs_f64() * 1e3) as f32,
-      log: if matches!(self.settings.board.panel(PanelId::Log).shown, Shown::Open | Shown::Max | Shown::Undocked) {
-        self.log_lines(400).into_iter().map(|(_, l)| l).collect()
+      log: if self.settings.board.panel(PanelId::Log).shown.shows(PanelId::Log) {
+        self.log_scene(400)
       } else {
         Vec::new()
       },
       log_kinds: super::probe::KINDS.iter().map(|&k| (super::probe::kind_name(k), !self.settings.probe.log_hidden.iter().any(|h| h == super::probe::kind_name(k)))).collect(),
-      rates: self.probe.rates.iter().map(|&(g, f)| (g as f32, f as f32)).collect(),
-      tile: self.probe.tile.as_ref().filter(|t| t.cells.len() == 64 * 64).map(|t| TileScene {
-        x: t.x,
-        y: t.y,
-        cells: t.cells.clone(),
-        palette: super::palette_of(&self.doc.rule),
-        cursor: self.under_cursor.map(|c| c.0),
-        strips: t.strips,
-      }),
-      dial: self.layout.there().iter().any(|b| b.id == PanelId::Dial && matches!(b.shown, Shown::Open | Shown::Max)).then(|| self.dial_scene()),
+      dial: self.layout.there().iter().any(|b| b.id == PanelId::Dial && b.seen()).then(|| self.dial_scene()),
       empties: self.visuals.empties.clone(),
       sel_lead: self.sel_lead(),
       word_lead: self.word_lead(),
@@ -1147,14 +1220,30 @@ impl App {
       Asked::Stride(k) => (None, format!("asked: 2^{k} a frame")),
     };
     DialScene {
-      engine: engine.name().to_string(),
+      engine: dial_engine(engine).to_string(),
       engine_colour: engine_colour(engine),
       asked,
       asked_words,
       ask: self.asked,
-      room: DialRoom::of(st.rate, self.probe.log.shown_rate(self.now)),
+      room: DialRoom::of(st.rate),
       circuit: self.dial_circuit(&st),
     }
+  }
+
+  /// A light leaves the source that feeds the run for every second it plays (`probe.circuit`), as long before the inner ring takes a mark as it is
+  /// on its way there: it comes in as the ring takes it. One that is under way as the run is paused goes on to its end.
+  pub(super) fn light_leaves(&mut self, st: &Status, now: f64) {
+    let through = circuit::through() as f64;
+    self.lights.retain(|l| now - l.0 < through);
+    let shown = self.layout.there().iter().any(|b| b.id == PanelId::Dial && b.step > 0 && b.shown != Shown::Closed) && !self.card;
+    // (where in its second the ring will be as one that left now comes to it: with a new second begun since the last look, one leaves)
+    let on = (st.running && shown).then(|| (self.played - self.holders_at + circuit::runs() as f64).rem_euclid(1.0));
+    if let (Some(on), Some(was)) = (on, self.light_due) {
+      if on < was {
+        self.lights.push_back((now - on, if st.held.is_some() { Source::Pin } else { Source::Race }));
+      }
+    }
+    self.light_due = on;
   }
 
   /// The dial's circuit as the status has it: which engines race, which the rule or the machine
@@ -1190,26 +1279,45 @@ impl App {
         over: self.overlays.cost(ov).is_some_and(|c| c.n > 0 && c.total() > self.frame_time().as_secs_f64() * 1e3),
       });
     }
-    let frame = self.session.frame();
-    let legend =
-      self.overlays.list.iter().map(|o| (o.ov.colour(), super::overlays::ov_name(self, o.ov), self.legend(o.ov, &frame).into_iter().next().unwrap_or_default(), o.ov.among())).collect();
-    let visuals = crate::compose::kit::hive()
-      .lamps
-      .iter()
-      .filter(|l| !l.action)
-      .map(|l| {
-        let vis = crate::vis::VisId::of_item(&l.key);
-        let act = (l.key == super::vis_results::AGAIN).then_some("vis.again");
-        let on = vis.is_some_and(|v| self.vis_on(v)) || act.is_some() && self.timing_as_benchmark();
-        let disabled = match vis {
-          Some(v) if !on => self.vis_disabled(v),
-          None if act.is_none() => Some("the program does not draw it yet".to_string()),
-          _ => None,
-        };
-        VisLampScene { item: &l.key, vis, act, on, disabled }
-      })
-      .collect();
-    ConsoleScene { lamps, visuals, legend, legend_on: self.settings.overlays.legend }
+    let hive = &crate::compose::kit::hive().lamps;
+    let legend = self.overlays.list.iter().map(|o| {
+      // (its lamp's own colour, as the console has it; and its lamp's picture where the kit has no icon for it)
+      let is = |l: &&crate::compose::kit::HiveLamp| {
+        o.ov.action() == Some(l.key.as_str()) || crate::vis::VisId::of_item(&l.key).is_some_and(|v| super::overlays::Ov::over_cells(PanelId::Vis(v)) == Some(o.ov))
+      };
+      let lamp = hive.iter().find(is);
+      let colour = lamp.map_or(o.ov.colour(), |l| {
+        let c = crate::compose::kit::family_colour(&l.family);
+        [c.r(), c.g(), c.b()]
+      });
+      let svg = lamp.filter(|_| controls::icons::svg(o.ov.icon()).is_none()).map(|l| (l.key.as_str(), l.svg.as_str()));
+      LegendScene { long: 0, colour, name: super::overlays::ov_name(self, o.ov), parts: self.marks_of(o.ov), among: o.ov.among(), icon: o.ov.icon(), svg }
+    });
+    let legend = legend.zip(self.said_long.iter().copied().chain(std::iter::repeat(0))).map(|(l, long)| LegendScene { long, ..l });
+    let legend = legend.collect();
+    use crate::compose::kit::LampOf;
+    let open = |l: &'static crate::compose::kit::HiveLamp| {
+      let does = match l.of {
+        LampOf::Overlay => return None,
+        LampOf::Panel(id) => Some(LampDoes::Opens(id)),
+        LampOf::Visual if l.key == super::vis_results::AGAIN => Some(LampDoes::Act("vis.again")),
+        LampOf::Visual => crate::vis::VisId::of_item(&l.key).map(|v| LampDoes::Opens(PanelId::Vis(v))),
+      };
+      let on = match does {
+        Some(LampDoes::Opens(id)) => self.is_open(id),
+        Some(LampDoes::Act(_)) => self.timing_as_benchmark(),
+        None => false,
+      };
+      let disabled = match does {
+        Some(LampDoes::Opens(PanelId::Vis(v))) if !on => self.vis_disabled(v),
+        None => Some("the program does not draw it yet".to_string()),
+        _ => None,
+      };
+      let key = matches!(l.of, LampOf::Panel(_)).then(|| self.keymap.row(&l.key)).flatten().and_then(|r| r.key.clone()).filter(|k| !k.is_empty());
+      Some(OpenLampScene { item: &l.key, does, on, key, disabled })
+    };
+    let opens = crate::compose::kit::hive().lamps.iter().filter_map(open).collect();
+    ConsoleScene { lamps, opens, legend, legend_on: self.settings.overlays.legend }
   }
 
   /// What the renderer writes at this frame: the readout's numbers from the frame it is drawn
@@ -1240,23 +1348,20 @@ impl App {
       let since = frame.generation.saturating_sub(st.origin);
       slots.push((Slot::Ticks, format!("{} ticks + {}", values::group(since / t), since % t)));
     }
-    slots.push((Slot::Had, format!("{} had", values::rate(st.rate))));
     // (a speed's tool's tip, where one is up: the rate had as the dial says it)
     let (digits, power) = dial_figure(st.rate);
     slots.push((Slot::TipRate, power.map_or(format!("{digits} generations a second had"), |e| format!("{digits} × 10^{e} generations a second had"))));
-    slots.push((Slot::Fps, format!("{:.0} fps", st.frame_rate)));
     // the readout's caption: the population, where it is shown, and the scale
     slots.push((
       Slot::Population,
       if self.settings.readout.population { format!("population {} · {}", values::group(st.population), self.scale_words()) } else { self.scale_words() },
     ));
-    slots.push((Slot::Engine, st.engine.map_or(String::new(), |e| e.name().to_string())));
-    slots.push((Slot::RunTime, format!("{:.1} s since the start", (self.now - self.started).max(0.0))));
     for (v, e) in &self.visuals.empties {
       if e.why.kind() == crate::nodata::Kind::Coming {
         slots.push((Slot::Waits(*v), ((self.now.max(0.0) * 8.0) as usize % 4).to_string()));
       }
     }
+    slots.extend(self.awaits.iter().map(|w| (Slot::Awaits(w.0), ((self.now.max(0.0) * 8.0) as usize % 4).to_string())));
     match self.background_words(st) {
       Some(b) => {
         slots.push((Slot::Background, b));
@@ -1266,10 +1371,8 @@ impl App {
       None if self.layout.strip.background && !self.layout.strip.file_name => slots.push((Slot::Background, self.doc.name.clone())),
       None => {}
     }
-    if let Some(Message::Work { done, total, .. }) = &self.message {
-      if *total > 0 {
-        slots.push((Slot::Progress, format!("{} of {}", values::group(*done), values::group(*total))));
-      }
+    if matches!(self.message, Some(Message::Work { .. })) {
+      slots.push((Slot::Working, self.spin_quarter().to_string()));
     }
     let (w, h) = self.viewport_px();
     let focus = self.focus_mark() == Some(Focus::Universe);
@@ -1300,15 +1403,17 @@ impl App {
       };
       Rulers { top: ticks(false), left: ticks(true) }
     });
-    let shown = |id: PanelId| matches!(self.settings.board.panel(id).shown, Shown::Open | Shown::Max | Shown::Undocked);
+    let shown = |id: PanelId| self.settings.board.panel(id).shown.shows(id);
     // the frame strip's numbers, as last worked out for the panels that show them
     let fs = self.probe.stats.map_or_else(|| self.frame_stats(), |s| s.1);
-    if shown(PanelId::Engines) {
-      for (i, (k, v)) in self.instruments_of(st, frame.generation, &fs).into_iter().enumerate() {
-        // the frames shown a second follow from the frames presented: never itself a reason to
-        // draw (it would be one at every frame)
-        let slot = if k == FRAMES_A_SECOND { Slot::FrameStat(8) } else { Slot::Instrument(i.min(255) as u8) };
-        slots.push((slot, v));
+    let mut minutes = Vec::new();
+    for whose in self.with_rows() {
+      slots.extend(self.readings_of(whose, st, frame.generation, &fs).into_iter().map(|r| (Slot::Reading(whose, r.rank), r.value)));
+      let wide = self.on_view(whose.panel().0).map_or(0.0, |b| b.rect.width());
+      for &of in App::minutes_of(whose) {
+        let m = self.minute_draw(of, wide);
+        slots.extend([(Slot::Head(of), m.head.clone()), (Slot::Foot(of), m.foot.clone())]);
+        minutes.push(m);
       }
     }
     let mut swatch = None;
@@ -1321,7 +1426,7 @@ impl App {
     if shown(PanelId::Frames) || shown(PanelId::Engines) {
       let last = self.probe.log.frames.back().map_or(0.0, |p| p.late_ms);
       slots.push((Slot::FrameStat(0), format!("{last:.2} ms")));
-      slots.push((Slot::FrameStat(1), format!("median {:.2} ms", fs.median)));
+      slots.push((Slot::FrameStat(1), format!("{:.2} ms", fs.median)));
       slots.push((Slot::FrameStat(2), format!("p99 {:.2} ms", fs.p99)));
       slots.push((Slot::FrameStat(3), format!("worst {:.2} ms", fs.worst)));
       // the numbers alone, for the line "99 % within … ms · worst … ms"
@@ -1329,17 +1434,9 @@ impl App {
       slots.push((Slot::FrameStat(7), values::four(fs.worst as f64)));
       slots.push((
         Slot::FrameStat(4),
-        format!("{} late of {} in {:.0} s; {} shown a second", fs.late, values::group(fs.frames as u64), self.settings.probe.strip_secs, fs.shown_rate),
+        format!("{} late of {} in {:.0} s; {:.0} shown a second", fs.late, values::group(fs.frames as u64), self.settings.probe.strip_secs, fs.shown_rate),
       ));
-      let causes: Vec<String> = self.probe.log.causes.iter().map(|(c, n)| format!("{} {}", values::group(*n), c.words())).collect();
-      slots.push((
-        Slot::FrameStat(5),
-        if self.probe.log.late_total == 0 {
-          "no frame late yet".to_string()
-        } else {
-          format!("late since the start: {}{}", values::group(self.probe.log.late_total), if causes.is_empty() { String::new() } else { format!(": {}", causes.join(", ")) })
-        },
-      ));
+      slots.push((Slot::FrameStat(5), self.probe.log.late_words()));
       if shown(PanelId::Frames) {
         let late = self.late_ms();
         // (the chart's upper line is twice the display's interval: the lateness that is late)
@@ -1383,21 +1480,11 @@ impl App {
         held,
         turn: dial_turn(self.dial_turned),
         light: if self.settings.dial.needle_glows { self.vis_light(lv).lit } else { 1.0 },
-        current: (full && st.running).then(|| {
+        current: (full && !self.lights.is_empty()).then(|| {
           let c = self.dial_circuit(st);
-          // (to a 48th of the way between two sparks, a quarter of a pixel; the pulse to a 60th of
-          // its second)
-          let flow = ((self.now / ghl_flow_seconds()).rem_euclid(1.0) * 48.0).floor() as f32 / 48.0;
-          let t = ((self.played - self.holders_at).clamp(0.0, 1.0) * 60.0).floor() as f32 / 60.0;
-          Current {
-            fed: c.fed(),
-            held: c.held.map(Circuit::index),
-            holder: Circuit::index(c.holder),
-            colour: engine_colour(c.holder),
-            flow,
-            pulse: (t < crate::compose::dial::circuit::PULSE_RUN).then_some(t),
-            light: self.vis_light(lv).lit,
-          }
+          // (to a hundredth and twentieth of a second: half a point of its way)
+          let now = (self.now * 120.0).floor() / 120.0;
+          Current { wiring: c.wiring(), colour: engine_colour(c.holder), lights: self.lights.iter().map(|&(at, from)| ((now - at).max(0.0) as f32, from)).collect(), light: self.vis_light(lv).lit }
         }),
       });
     }
@@ -1407,13 +1494,23 @@ impl App {
     let held = if self.clean || self.card { Vec::new() } else { self.held_places().into_iter().filter_map(|(l, shut)| self.held_mark(l, shut)).collect() };
     let lit = self.vis_light(lv).lit;
     let marks = Marked { cursor, reticle, rulers, held, cells: self.cell_marks(), away: self.away_marks() };
-    Dynamic { slots, marks, lit, strip, swatch, dial }
+    // (to a hundredth and twentieth of a second: a point and a quarter of its way)
+    let pulse = self.light_till(st.running).map(|ends| ((self.now * 120.0).floor() / 120.0, ends));
+    // (to a hundredth and twentieth of a second as well)
+    let hit = self.key_hit.map(|(_, at)| 1.0 - (((self.now - at) * 120.0).floor() / 120.0 / KEY_FLASH) as f32).filter(|&k| k > 0.0 && self.help);
+    Dynamic { slots, marks, lit, strip, minutes, swatch, dial, pulse, hit: hit.map(|k| (k.min(1.0), self.vis_light(lv).peak)) }
   }
 }
 
-/// The seconds a spark of the dial's current takes to move to where the next stood.
-fn ghl_flow_seconds() -> f64 {
-  crate::compose::dial::circuit::FLOW_SECONDS as f64
+/// How long the flash of a key whose action was just done takes to fall back (`.k-kc.is-hit`), in seconds.
+pub const KEY_FLASH: f64 = 0.6;
+
+/// An engine as the dial names it: the processor's as the Engines panel's rows do, one of the graphics card's four by its own name.
+pub fn dial_engine(k: EngineKind) -> &'static str {
+  match super::vis_race::Family::of(k) {
+    super::vis_race::Family::Gpu => k.name(),
+    f => f.name(),
+  }
 }
 
 /// A cost a frame in milliseconds, in six characters at most: "0.34ms", "12.5ms", "125ms".

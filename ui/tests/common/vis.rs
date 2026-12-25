@@ -6,7 +6,12 @@ use std::time::Duration;
 use egui::{pos2, Pos2, Rect};
 use egui_kittest::{kittest::Queryable, Harness};
 use ghl_ui::{
-  app::{vis_eng::CellsData, vis_lanes::LanesData, visuals::VisDraw, App, AppConfig, Command, Message, PanelCmd},
+  app::{
+    vis_eng::CellsData,
+    vis_lanes::LanesData,
+    visuals::{Fetch, VisDraw},
+    App, AppConfig, Command, Message, PanelCmd,
+  },
   board::Lock,
   compose::vis::{Light, Part, Pen, Wide},
   layout::{PanelId, Place, Side, STRIP},
@@ -85,6 +90,11 @@ fn open_beside(a: &mut App, opened: &[VisId]) {
   .expect("what each shows");
 }
 
+/// Whether all a visual is drawn from has come: its data, and their second part where it has one, which is dear and comes less often.
+pub fn whole(d: &VisDraw) -> bool {
+  d.got.is_some() && (d.also.is_some() || Fetch::also(d.id).is_none())
+}
+
 /// What a panel is drawn from now.
 pub fn drawn(a: &App, v: VisId) -> Option<VisDraw> {
   a.visual_draws().into_iter().find(|d| d.id == v)
@@ -127,7 +137,7 @@ pub fn word_cells(a: &App, v: VisId) -> Vec<u8> {
 
 pub fn said(a: &App) -> String {
   match &a.message {
-    Some(Message::Note(t)) => t.clone(),
+    Some(Message::Note(_, t)) => t.clone(),
     Some(Message::Refusal(r)) => format!("{} {}", r.asked(), r.stopped()),
     other => format!("{other:?}"),
   }

@@ -297,3 +297,206 @@ fn sheet(tiles: &[image::RgbaImage]) -> image::RgbaImage {
   }
   img
 }
+
+/// The chrome's surfaces that are no panels, each in a window of the drawing's size: the menus, the palette in each of its states, the message
+/// row in each of its kinds, the keys panel, the letters that name controls, the shelf of closed panels, the legend, the question before every
+/// setting is put back; and panels in windows of their own.
+///
+///     GALLERY_OUT=dir cargo test --offline --test alone -- gallery::the_chromes --ignored
+#[test]
+#[ignore = "pictures to look at: GALLERY_OUT"]
+fn the_chromes_own_surfaces() {
+  let Some(out) = std::env::var_os("GALLERY_OUT").map(PathBuf::from) else { return };
+  std::fs::create_dir_all(&out).expect("the pictures' folder");
+  let app = || {
+    let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), ..Default::default() });
+    a.apply(Command::value("run.step-n", "3392"));
+    wait(&mut a, Duration::from_secs(60), |a, f| a.long.is_none() && f.generation == 3392).expect("stepped");
+    a
+  };
+  let shown = |name: &str, h: &mut egui_kittest::Harness<'static, World>, rs: &egui_wgpu::RenderState| {
+    for _ in 0..400 {
+      if h.state().app.library_ready() {
+        break;
+      }
+      h.run_steps(1);
+      std::thread::sleep(Duration::from_millis(10));
+    }
+    h.run_steps(4);
+    prepare(h, rs);
+    h.render().expect("the window rendered").save(out.join(format!("{name}.png"))).expect("a picture");
+  };
+  let one = |name: &str, make: &dyn Fn(&mut egui_kittest::Harness<'static, World>)| {
+    let (mut h, rs) = harness(app());
+    h.run_steps(3);
+    make(&mut h);
+    shown(name, &mut h, &rs);
+  };
+  one("rest", &|_| {});
+  one("menu_view", &|h| click_button(h, "View"));
+  one("menu_run", &|h| click_button(h, "Run"));
+  let palette = |h: &mut egui_kittest::Harness<'static, World>, t: &str| {
+    apply(h, Command::act("keys.palette"));
+    apply(h, Command::Text(t.into()));
+  };
+  one("palette", &|h| palette(h, ""));
+  one("palette_found", &|h| palette(h, "vis"));
+  one("palette_none", &|h| palette(h, "nothing like it"));
+  one("palette_value", &|h| {
+    apply(h, Command::act("run.step-n"));
+    apply(h, Command::Text("3 ticks".into()));
+  });
+  one("palette_files", &|h| {
+    apply(h, Command::act("file.open"));
+    apply(h, Command::Text("squa".into()));
+  });
+  one("message", &|h| apply(h, Command::act("probe.copy")));
+  one("refusal", &|h| apply(h, Command::value("file.rule", "Nonesuch")));
+  one("keys", &|h| apply(h, Command::Mods(ghl_ui::keys::Mods::ALT)));
+  one("keys_shift", &|h| apply(h, Command::Mods(ghl_ui::keys::Mods { shift: true, ..ghl_ui::keys::Mods::ALT })));
+  one("keys_group", &|h| apply(h, Command::Key(ghl_ui::keys::Press::ch('o'))));
+  one("hints", &|h| apply(h, Command::act("keys.hints")));
+  one("shelf", &|h| {
+    for id in [PanelId::Readout, PanelId::Dial, PanelId::Probe] {
+      apply(h, Command::Panel(ghl_ui::app::PanelCmd::Button(id, "close")));
+    }
+  });
+  one("legend", &|h| {
+    for a in ["overlay.tiles", "overlay.bbox", "overlay.legend"] {
+      apply(h, Command::act(a));
+    }
+  });
+  // the console at the window's right edge, at its left, and in a small window's middle: the legend is where there is room for it
+  for (name, x, y) in [("legend_right", 1550.0, 250.0), ("legend_left", 20.0, 250.0), ("legend_middle", 800.0, 300.0)] {
+    one(name, &|h| {
+      let app = &mut h.state_mut().app;
+      let size = app.size;
+      let p = app.settings.board.panel_mut(PanelId::Console);
+      p.place = Place::of(egui::Rect::from_min_size(egui::pos2(x, y), vec2(p.place.w, p.place.h)), size);
+      for a in ["overlay.tiles", "overlay.nodes", "overlay.outcomes", "overlay.legend"] {
+        apply(h, Command::act(a));
+      }
+      apply(h, Command::Panel(ghl_ui::app::PanelCmd::Focus(PanelId::Console)));
+    });
+  }
+  one("keys_help", &|h| apply(h, Command::act("keys.help")));
+  one("palette_clean", &|h| {
+    apply(h, Command::act("full.clean"));
+    apply(h, Command::act("file.open"));
+    apply(h, Command::Text("squa".into()));
+  });
+  one("settings_ask", &|h| {
+    let app = &mut h.state_mut().app;
+    app.settings.light.halo = !app.settings.light.halo;
+    apply(h, Command::act("own.window"));
+    h.run_steps(3);
+    apply(h, Command::Setting(ghl_ui::app::SettingCmd::AskAll));
+  });
+  one("rules", &|h| {
+    apply(h, Command::act("rules.open"));
+    for _ in 0..300 {
+      h.run_steps(1);
+      std::thread::sleep(Duration::from_millis(10));
+    }
+  });
+  for (id, size) in [(PanelId::Drawer, vec2(420.0, 520.0)), (PanelId::Vis(ghl_ui::vis::VisId::Word), vec2(560.0, 420.0)), (PanelId::Engines, vec2(460.0, 560.0))] {
+    let mut a = app();
+    a.apply(Command::Panel(ghl_ui::app::PanelCmd::Open(id)));
+    a.apply(Command::Panel(ghl_ui::app::PanelCmd::Button(id, "undock")));
+    let (mut h, rs) = harness_window(a, id, size);
+    for _ in 0..100 {
+      h.run_steps(1);
+      std::thread::sleep(Duration::from_millis(10));
+    }
+    shown(&format!("undocked_{}", panel_name(id)), &mut h, &rs);
+  }
+}
+
+/// What the instruments read in a minute of squares.rle, at 8,192 generations a second, at full speed, and at 16,384, as rows, charts and records: `ui/data/instruments.json`, from which
+/// `ui/tools/mock_instruments.py` draws them at their larger sizes. It plays for some seventy seconds.
+///
+///     UPDATE_DATA=1 cargo test --offline --test alone -- gallery::what_the_instruments_read_in_a_minute --ignored
+#[test]
+#[ignore = "seventy seconds, for the drawing: UPDATE_DATA=1"]
+fn what_the_instruments_read_in_a_minute() {
+  use ghl_ui::app::{probe::Presented, readings::Whose};
+  use serde_json::json;
+  if std::env::var_os("UPDATE_DATA").is_none() {
+    return;
+  }
+  let window = vec2(2560.0, 1440.0);
+  let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: window, engines: ghl::Config::cpu(), ..Default::default() });
+  for p in a.settings.board.panels.iter_mut() {
+    p.shown = Shown::Closed;
+  }
+  let mut y = 40.0;
+  for id in [PanelId::Readout, PanelId::Engines, PanelId::Probe, PanelId::Frames, PanelId::Log] {
+    let p = a.settings.board.panel_mut(id);
+    p.shown = Shown::Open;
+    p.place = Place { ax: Side::Start, ay: Side::Start, dx: 40.0 + y, dy: 40.0, w: 800.0, h: 700.0 };
+    y += 200.0;
+  }
+  a.relayout();
+  a.cursor = Some((545, 300));
+  let paces = [(0.0, ghl_ui::app::Asked::PerSecond(13)), (24.0, ghl_ui::app::Asked::Max), (42.0, ghl_ui::app::Asked::PerSecond(14))];
+  a.apply(Command::act("run.play"));
+  let start = std::time::Instant::now();
+  let mut pace = 0;
+  let t0 = a.now;
+  let (mut last, mut seen) = (0.0, 0);
+  let mut frames = serde_json::Value::Null;
+  while start.elapsed() < Duration::from_secs(66) {
+    let t = start.elapsed().as_secs_f64();
+    if paces.get(pace).is_some_and(|p| t >= p.0) {
+      a.apply(Command::Ask(paces[pace].1));
+      pace += 1;
+    }
+    a.tick(t0 + t);
+    let (f, _) = a.frame();
+    if f.seq != seen {
+      a.apply(Command::Presented(Presented { at: t0 + t, late_ms: ((t - last) * 1e3) as f32, work_ms: 0.4, held_ms: 0.0, display_ms: 1.0, generation: f.generation, cause: None }));
+      (last, seen) = (t, f.seq);
+    }
+    // (the frames while plain cells keep a steady pace)
+    if t > 21.0 && frames.is_null() {
+      a.probe.stats = None;
+      let (d, st) = (a.dynamic(&f, &a.session.status()), a.frame_stats());
+      let get = |s| d.get(s).unwrap_or_default().to_string();
+      let bars: Vec<_> = a.frame_bars(600).iter().map(|b| (b.0 * 100.0).round() / 100.0).collect();
+      use ghl_ui::app::scene::Slot;
+      frames = json!({"p99": get(Slot::FrameStat(6)), "worst": get(Slot::FrameStat(7)), "median": get(Slot::FrameStat(1)), "late": get(Slot::FrameStat(4)), "causes": get(Slot::FrameStat(5)),
+        "interval": a.scene().frame_ms, "bars": bars, "shown": st.shown_rate.round()});
+    }
+    std::thread::sleep(Duration::from_micros(1500));
+  }
+  let rows = |a: &App, w: Whose| a.readings(w).into_iter().map(|r| json!({"group": r.group, "name": r.name, "value": r.value, "rank": r.rank})).collect::<Vec<_>>();
+  let of = |a: &App| {
+    let (slots, swatch) = a.probe_slots();
+    json!({"rows": rows(a, Whose::Cursor), "large": slots.into_iter().map(|s| s.1).collect::<Vec<_>>(), "swatch": swatch, "holder": a.session.status().holder.name()})
+  };
+  let samples: Vec<_> = a.probe.minute.iter().map(|s| json!([s.rate.round(), s.shown.round(), s.population as u64, s.holder.name()])).collect();
+  let scene = a.scene();
+  let words = &scene.readout;
+  let st = a.session.status();
+  let d = a.dynamic(&a.session.frame(), &st);
+  let get = |s| d.get(s).unwrap_or_default().to_string();
+  use ghl_ui::app::scene::Slot;
+  let mut all = json!({
+    "engines": rows(&a, Whose::Engines), "run": rows(&a, Whose::Run), "samples": samples,
+    "readout": {"generation": get(Slot::Generation), "ticks": get(Slot::Ticks), "state": words.state, "extras": words.extras, "work": get(Slot::Background)},
+    "frames": frames,
+    "log": scene.log.iter().rev().take(40).rev().map(|r| json!({"kind": ghl_ui::app::probe::kind_name(r.kind), "when": r.when, "words": r.words, "took": r.took})).collect::<Vec<_>>(),
+    "log_kinds": scene.log_kinds,
+  });
+  // the cell, its tile and its node, read while each engine that can has the state
+  a.apply(Command::act("run.play"));
+  for (key, engine) in [("cells", ghl::EngineKind::HostCells), ("recursion", ghl::EngineKind::Host)] {
+    a.apply(Command::value("probe.engine", engine.name()));
+    a.apply(Command::value("run.step-n", "128"));
+    wait(&mut a, Duration::from_secs(60), |a, _| a.session.status().pending_steps == 0 && a.session.status().holder == engine).expect("held on it");
+    run_for(&mut a, 1.0);
+    all["cursor"][key] = of(&a);
+  }
+  let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/instruments.json");
+  std::fs::write(path, serde_json::to_string_pretty(&all).expect("text") + "\n").expect("written");
+}

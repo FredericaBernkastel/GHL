@@ -73,6 +73,7 @@ impl Mods {
   pub const NONE: Mods = Mods { ctrl: false, shift: false, alt: false };
   pub const SHIFT: Mods = Mods { ctrl: false, shift: true, alt: false };
   pub const CTRL: Mods = Mods { ctrl: true, shift: false, alt: false };
+  pub const ALT: Mods = Mods { ctrl: false, shift: false, alt: true };
 }
 
 /// A key pressed.
@@ -178,7 +179,7 @@ impl Group {
     }
   }
   /// the place its keys work in: the two of views only over the universe
-  fn viewport_only(self) -> bool {
+  pub fn viewport_only(self) -> bool {
     matches!(self, Group::Keep | Group::Recall)
   }
 }
@@ -417,18 +418,22 @@ impl Keymap {
       .collect()
   }
 
-  /// Every single key that means something at `place`, as the keys panel shows them while Alt
-  /// is held.
-  pub fn singles(&self, place: Place) -> Vec<(Key, Mods, &Row)> {
-    let mut v: Vec<(Key, Mods, &Row)> = self
-      .bindings
-      .iter()
-      .filter_map(|b| match b.chord {
-        Chord::Single(k, m, _) if self.applies(&self.rows[b.row], place) => Some((k, m, &self.rows[b.row])),
-        _ => None,
-      })
-      .collect();
-    v.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+  /// What each key does with `mods` held, as the keys panel shows it: at `place`; or, of a key that means nothing there,
+  /// elsewhere, and that it does not here.
+  pub fn board(&self, place: Place, mods: Mods) -> Vec<(Key, &Row, bool)> {
+    let mut v: Vec<(Key, &Row, bool)> = Vec::new();
+    for b in &self.bindings {
+      let Chord::Single(k, m, _) = b.chord else { continue };
+      if (m.ctrl, m.shift) != (mods.ctrl, mods.shift) {
+        continue;
+      }
+      let (row, here) = (&self.rows[b.row], self.applies(&self.rows[b.row], place));
+      match v.iter_mut().find(|x| x.0 == k) {
+        Some(x) if here && !x.2 => *x = (k, row, here),
+        Some(_) => {}
+        None => v.push((k, row, here)),
+      }
+    }
     v
   }
 

@@ -17,7 +17,7 @@ use ghl_ui::{
   app::{
     light::Display,
     pages::{Section, Value},
-    scene::{dial_drawn, dial_figure, dial_share, dial_turn_speed, engine_colour, DialDraw, DialRoom, Slot, DIAL_TOP, HELD_KEPT},
+    scene::{dial_drawn, dial_engine, dial_figure, dial_share, dial_turn_speed, engine_colour, DialDraw, DialRoom, Slot, DIAL_TOP, HELD_KEPT},
     Asked, CircuitCmd, Command,
   },
   board::{PanelId, Shown},
@@ -40,10 +40,10 @@ fn the_dial_reads_the_rate_had_and_the_speed_asked_on_one_logarithmic_scale_of_e
   assert_eq!(dial_figure(5.0), ("5.00".to_string(), None));
   assert_eq!(dial_figure(0.0), ("0".to_string(), None));
   // the chrome knows of them only the room they take: other digits, and it is not built again
-  assert_eq!(DialRoom::of(3.77e4, 473.0), DialRoom::of(9.81e7, 102.0));
-  assert_eq!(DialRoom::of(4.45e4, 473.0), DialRoom { rate: 4, power: Some(1), fps: 3 });
-  assert_eq!(DialRoom::of(0.0, 0.0), DialRoom { rate: 1, power: None, fps: 1 });
-  assert_ne!(DialRoom::of(9.99e9, 100.0), DialRoom::of(1.0e10, 100.0), "a sign more in the power of ten");
+  assert_eq!(DialRoom::of(3.77e4), DialRoom::of(9.81e7));
+  assert_eq!(DialRoom::of(4.45e4), DialRoom { rate: 4, power: Some(1) });
+  assert_eq!(DialRoom::of(0.0), DialRoom { rate: 1, power: None });
+  assert_ne!(DialRoom::of(9.99e9), DialRoom::of(1.0e10), "a sign more in the power of ten");
   let mut app = app_shipped(2560.0, 1440.0);
   assert_eq!(app.layout.panel(PanelId::Dial).map(|b| b.shown), Some(Shown::Open), "on the board as shipped");
   // playing: the band runs to the rate of the status the frame is drawn with, in its engine's
@@ -66,7 +66,8 @@ fn the_dial_reads_the_rate_had_and_the_speed_asked_on_one_logarithmic_scale_of_e
   // the engine named over the figure; the speed asked at its rung, at the end for as fast as the
   // frames allow, and none for a speed by frames
   let s = app.scene().dial.expect("the dial's words");
-  assert_eq!(s.engine, app.session.status().engine.unwrap_or(app.session.status().holder).name());
+  // (by the name the Engines panel's rows have for it)
+  assert_eq!(s.engine, dial_engine(app.session.status().engine.unwrap_or(app.session.status().holder)));
   assert_eq!((s.asked, s.asked_words.as_str()), (Some(dial_share(64.0)), "asked: 2^6"));
   app.apply(Command::act("run.max"));
   let s = app.scene().dial.expect("the dial's words");
@@ -171,9 +172,9 @@ fn the_dial_is_drawn_as_the_main_windows_drawing_has_it() {
   // what stands as the drawing has it: CPU tiles over 4.45 × 10^4 at 473 FPS, every breaker
   // closed and no hold, plain cells holding the state, the GPU's engines left out by the machine
   h.state_mut().dial_scene = Some(|d| {
-    d.engine = "CPU tiles".into();
+    d.engine = dial_engine(EngineKind::HostCells).into();
     d.engine_colour = engine_colour(EngineKind::HostCells);
-    d.room = DialRoom::of(4.45e4, 473.0);
+    d.room = DialRoom::of(4.45e4);
     d.circuit.held = None;
     d.circuit.holder = EngineKind::HostCells;
     for e in &mut d.circuit.engines {
@@ -218,8 +219,10 @@ fn the_dial_is_drawn_as_the_main_windows_drawing_has_it() {
   assert!((up.rect.min.x - figure.rect.max.x).abs() < 1.5, "the power right after the figure");
   assert!(up.rect.max.y < figure.rect.max.y, "raised");
   // the circuit: the output lit in plain cells' colour where it rises to the ring
-  let rise = [px(&img, c.x + 65.5, c.y + 76.0), px(&img, c.x + 66.5, c.y + 76.0)];
-  assert!(rise.iter().any(|p| p[0] > 90 && p[0] as i32 > p[2] as i32 + 50), "the output's rise: {rise:?}");
+  // (in dashes, as what runs under the disc: half of its height)
+  let rise: Vec<_> = (0..12).map(|i| px(&img, c.x + 66.5, c.y + 68.0 + i as f32)).collect();
+  let warm = rise.iter().filter(|p| p[0] > 90 && p[0] as i32 > p[2] as i32 + 50).count();
+  assert!((5..=8).contains(&warm), "the output's rise: {rise:?}");
   for s in [Slot::DialPower, Slot::DialFps, Slot::Dial] {
     assert!(slots.iter().any(|p| p.slot == s), "{s:?} placed");
   }
@@ -331,18 +334,63 @@ fn the_circuit_shows_which_engines_race_which_holds_the_run_and_lights_the_outpu
     let e = c.engines.iter().find(|e| e.kind == k).expect("the engine");
     assert_eq!(e.off.is_some(), r.is_err(), "{}: {:?}", k.name(), r);
   }
-  // playing, current moves along what is live and the pulse runs into the ring once a second
+}
+
+/// While the run plays a light leaves the source that feeds once a second, and comes into the inner ring as that takes a mark: each is seen from its
+/// source on, goes on as time does, and is there to its end, also when the run is paused meanwhile. Then none leaves.
+/// spec: probe.circuit
+#[test]
+fn a_light_a_second_runs_through_the_circuit_from_its_source_to_its_end() {
+  use ghl_ui::compose::dial::circuit::{self as g, Source};
+  let mut app = app_shipped(2560.0, 1440.0);
+  run_for(&mut app, 0.3);
+  let lights = |a: &ghl_ui::app::App| {
+    let st = a.session.status();
+    a.dynamic(&a.session.frame(), &st).dial.and_then(|d| d.current).map(|c| (c.wiring, c.lights))
+  };
+  assert_eq!(lights(&app), None, "none in a universe that has not played");
   app.apply(Command::act("run.play"));
-  run_for(&mut app, 1.5);
-  let st = app.session.status();
-  let d = app.dynamic(&app.session.frame(), &st);
-  let cur = d.dial.and_then(|d| d.current).expect("current while the run plays");
-  assert_eq!(cur.fed, app.dial_circuit(&st).fed());
-  assert_eq!(cur.holder, ghl_ui::app::scene::Circuit::index(st.holder));
+  // by the app's own clock, a frame a hundredth of a second: when each was seen first, and how old it was then and is
+  wait(&mut app, std::time::Duration::from_secs(10), |a, _| a.session.status().running).expect("it plays");
+  let (from, step) = (app.now, 0.01);
+  let mut seen: Vec<(f64, f32, f32)> = Vec::new(); // (left at, first seen at the age, last seen at)
+  let mut marks: Vec<f64> = Vec::new();
+  let mut held = app.holders.len();
+  let look = |app: &ghl_ui::app::App, seen: &mut Vec<(f64, f32, f32)>| {
+    let Some((wiring, lights)) = lights(app) else { return };
+    assert!(wiring.held.is_none() && wiring.engines == app.dial_circuit(&app.session.status()).wiring().engines);
+    for (age, source) in lights {
+      assert_eq!(source, Source::Race);
+      let left = app.now - age as f64;
+      match seen.iter_mut().find(|l| (l.0 - left).abs() < 0.1) {
+        Some(l) => l.2 = age,
+        None => seen.push((left, age, age)),
+      }
+    }
+  };
+  for k in 1..=700 {
+    app.tick(from + k as f64 * step);
+    if app.holders.len() != held {
+      held = app.holders.len();
+      marks.push(app.now);
+    }
+    look(&app, &mut seen);
+  }
+  assert!((5..=8).contains(&seen.len()) && seen.windows(2).all(|w| (w[1].0 - w[0].0 - 1.0).abs() < 0.05), "one a second: {seen:?}");
+  assert!(seen.iter().all(|l| l.1 < 0.03), "each is seen as it leaves its source: {seen:?}");
+  let runs = g::runs() as f64;
+  let come: Vec<f64> = seen.iter().map(|l| l.0 + runs).filter(|t| *t < app.now).collect();
+  assert!(come.len() > 2 && come.iter().all(|t| marks.iter().any(|m| (m - t).abs() < 0.05)), "each into the ring as that takes a mark: {come:?}, {marks:?}");
+  // paused: what is under way goes on to its end, and no other leaves
   app.apply(Command::act("run.play"));
-  app.session.settle();
-  let d = app.dynamic(&app.session.frame(), &app.session.status());
-  assert!(d.dial.and_then(|d| d.current).is_none(), "paused: no current");
+  wait(&mut app, std::time::Duration::from_secs(10), |a, _| !a.session.status().running).expect("paused");
+  let (from, n) = (app.now, seen.len());
+  for k in 1..=500 {
+    app.tick(from + k as f64 * step);
+    look(&app, &mut seen);
+  }
+  assert_eq!((seen.len(), lights(&app)), (n, None));
+  assert!(seen.iter().all(|l| l.2 > g::through() - 0.05), "none is cut off: {seen:?}, {}", g::through());
 }
 
 /// spec: probe.hold-switch
@@ -398,45 +446,72 @@ fn a_click_on_a_breaker_leaves_its_engine_out_of_the_race_and_another_takes_it_b
   assert!(app.message.as_ref().is_some_and(|m| m.text().contains("stays in the race")), "and says so: {:?}", app.message);
 }
 
+/// A light is on the dashes it has come to and on no other, on the pixels they have, wherever it is and at every scale of the display: along the bus and
+/// down the breakers that are closed, and out of the engine that holds the state into the ring.
 /// spec: probe.circuit
 #[test]
-fn current_moves_along_the_live_wires_and_a_pulse_runs_into_the_inner_ring() {
-  use ghl_ui::{app::scene::Current, compose::dial::circuit as g};
-  let size = egui::vec2(2560.0, 1440.0);
-  let (mut h, rs): (H, _) = harness(app_shipped(size.x, size.y));
-  h.state_mut().app.apply(Command::value("view.goto", "-4000,-4000"));
-  let rect = h.state().app.layout.panel(PanelId::Dial).expect("the dial").rect;
-  let tiles = engine_colour(EngineKind::HostCells);
-  h.state_mut().dial_scene = Some(|d| {
-    d.circuit.held = None;
-    d.circuit.holder = EngineKind::HostCells;
-    for e in &mut d.circuit.engines {
-      e.member = true;
-      e.off = e.kind.on_gpu().then(|| "no GPU".to_string());
-    }
-  });
-  let draw = |h: &mut H, current: Option<Current>| {
-    h.state_mut().dial = Some(DialDraw { had: dial_share(44_491.0), first: None, engine: tiles, held: vec![Some((tiles, true)); HELD_KEPT], turn: 0.0, light: 1.0, current });
-    h.run_steps(3);
-    prepare(h, &rs);
-    h.render().expect("a render")
+fn the_light_is_on_the_dashes_it_has_come_to_and_on_no_other() {
+  use ghl_ui::{
+    app::scene::Current,
+    compose::dial::circuit::{self as g, Of, Source, Wiring},
   };
-  let still = draw(&mut h, None);
-  // halfway between two sparks, the pulse at three tenths of its second
-  let cur = Current { fed: vec![true, true, false, false, false], held: None, holder: 1, colour: tiles, flow: 0.5, pulse: Some(0.3), light: 1.0 };
-  let moving = draw(&mut h, Some(cur));
-  let c = rect.center();
-  let at = |img: &image::RgbaImage, x: f32, y: f32| [px(img, c.x + x - 160.0, c.y + y - 160.0 - 0.5), px(img, c.x + x - 160.0, c.y + y - 160.0 + 0.5)];
-  // a spark on the race's bus, six units on from its source and a pixel and a half long: whiter
-  // than the bus's blue
-  let x = g::SX + g::SOURCE / 2.0 + 6.75;
-  let (a, b) = (at(&still, x, g::YR), at(&moving, x, g::YR));
-  assert!(b.iter().map(|p| p[0]).max() > a.iter().map(|p| p[0]).max().map(|r| r.saturating_add(20)), "a spark on the race's bus: {a:?} then {b:?}");
-  // and none between two sparks
-  let x = g::SX + g::SOURCE / 2.0 + 12.0;
-  assert_eq!(at(&still, x, g::YR), at(&moving, x, g::YR), "between two sparks, the bus as it stands");
-  let crop = image::imageops::crop_imm(&moving, rect.min.x as u32, rect.min.y as u32 + 180, 320, 140).to_image();
-  crop.save(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("dial_current.png")).expect("the current's picture");
+  for scale in [1.0f32, 1.25, 1.5, 2.0] {
+    let size = egui::vec2(1500.0, 900.0);
+    let settings = common::apart(size);
+    let mut a = ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size, scale, engines: ghl::Config::cpu(), settings, ..Default::default() });
+    let p = a.settings.board.panel_mut(PanelId::Dial);
+    (p.shown, p.place) = (ghl_ui::board::Shown::Open, ghl_ui::board::Place::of(egui::Rect::from_min_size(egui::pos2(500.0, 200.0), egui::vec2(320.0, 320.0)), size));
+    a.apply(Command::Panel(ghl_ui::app::PanelCmd::Focus(PanelId::Dial)));
+    a.apply(Command::value("view.goto", "-4000,-4000"));
+    let rect = a.layout.panel(PanelId::Dial).expect("the dial").rect;
+    let (mut h, rs): (H, _) = harness(a);
+    let tiles = engine_colour(EngineKind::HostCells);
+    h.state_mut().dial_scene = Some(|d| {
+      d.circuit.held = None;
+      d.circuit.holder = EngineKind::HostCells;
+      for e in &mut d.circuit.engines {
+        e.member = true;
+        e.off = e.kind.on_gpu().then(|| "no GPU".to_string());
+      }
+    });
+    let wiring = Wiring { engines: vec![Some(true), Some(true), None, None, None], held: None, holder: 1 };
+    let draw = |h: &mut H, lights: Vec<(f32, Source)>| {
+      let current = (!lights.is_empty()).then(|| Current { wiring: wiring.clone(), colour: tiles, lights, light: 1.0 });
+      h.state_mut().dial = Some(DialDraw { had: dial_share(44_491.0), first: None, engine: tiles, held: vec![Some((tiles, true)); HELD_KEPT], turn: 0.0, light: 1.0, current });
+      h.run_steps(3);
+      prepare(h, &rs);
+      h.render().expect("a render")
+    };
+    let still = draw(&mut h, Vec::new());
+    let wires = g::wires(&wiring);
+    let mut looked = [0; 3];
+    for age in (0..=15).map(|i| g::through() * i as f32 / 15.0) {
+      let lights = vec![(age, Source::Race)];
+      let img = draw(&mut h, lights);
+      for (d, of) in &wires {
+        let (a, b) = g::placed(d.a, d.b, rect.center(), 1.0, scale);
+        let mid = (a + b.to_vec2()) / 2.0 * scale;
+        let (x, y) = (mid.x.floor() as i32, mid.y.floor() as i32);
+        // (the brightest of the pixels about its middle, as a light there would leave them)
+        let bright = |img: &image::RgbaImage| (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))).map(|(i, j)| img.get_pixel((x + i) as u32, (y + j) as u32).0[2] as i32).max().unwrap();
+        // (the rail goes behind the plates of the engines it passes)
+        let hidden = *of == Of::Output && a.y == b.y && (0..5).any(|i| (((d.a.x + d.b.x) / 2.0) - g::x(i)).abs() < g::PLATE / 2.0 + 1.0);
+        let should = if matches!(of, Of::Live(_) | Of::Output) { g::lit(d, age) } else { 0.0 };
+        let more = bright(&img) - bright(&still);
+        if hidden || (d.b - d.a).length() < 2.0 {
+          continue;
+        }
+        if should > 0.35 {
+          assert!(more > 10, "no light at {age} s, {scale}, on {d:?}: {more}");
+          looked[if *of == Of::Output { 1 } else { 0 }] += 1;
+        } else if should == 0.0 && !wires.iter().any(|(o, _)| g::lit(o, age) > 0.02 && ((o.a + o.b.to_vec2()) - (d.a + d.b.to_vec2())).length() < 10.0) {
+          assert!(more.abs() <= 2, "light at {age} s, {scale}, on {d:?} of {of:?}: {more}");
+          looked[2] += 1;
+        }
+      }
+    }
+    assert!(looked[0] >= 4 && looked[1] >= 4 && looked[2] > 60, "guard: dashes with light and without: {looked:?}");
+  }
 }
 
 /// The dial on the shipped board, its middle, and the engines read for its circuit.
@@ -585,7 +660,7 @@ fn what_a_click_works_on_the_dial_is_lit_under_the_pointer_and_the_pointer_becom
   let_go(&mut h, at);
   // over an engine's pictogram, its breaker, its switch and the sources: a hand
   let unit = |x: f32, y: f32| c + egui::vec2(x - 160.0, y - 160.0);
-  for (what, p) in [("the pictogram", unit(g::x(1), g::CY)), ("the breaker", unit(g::x(1), g::YR + 8.0)), ("the switch", unit(g::x(1), g::YH - 8.0)), ("the pin", unit(g::SX, g::YH))] {
+  for (what, p) in [("the pictogram", unit(g::x(1), g::CY)), ("the breaker", unit(g::x(1), g::CY - g::FAR + 4.0)), ("the switch", unit(g::x(1), g::CY + g::FAR - 4.0)), ("the pin", unit(g::SX, g::YH))] {
     h.hover_at(p);
     h.run_steps(3);
     assert_eq!(cursor(&h), egui::CursorIcon::PointingHand, "over {what}: a hand");

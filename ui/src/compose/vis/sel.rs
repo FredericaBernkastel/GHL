@@ -648,7 +648,9 @@ pub fn selection(pen: &mut Pen, rect: Rect, b: Rect, step: usize, got: &Got, sti
       let room = vec2((b.width() - rw - 8.0 + 12.0).max(16.0), (b.height() - 2.0).max(8.0));
       let ls = locator_of(pen, d).map(|l| locator_size(l, room, pen.ppp));
       // the reading and the locator stand on one line, the locator two over it
-      let h = ls.map_or(34.0, |v| v.y + 2.0).max(34.0 + 0.0);
+      let h = ls.map_or(34.0, |v| v.y + 2.0).max(34.0);
+      // (what is left over and under them is shared: no band at one side)
+      let y = y + ((b.height() - h) / 2.0).max(0.0).floor();
       pen.read(&num, &words, x, y + h, 126.0);
       if let (Some(l), Some(v)) = (locator_of(pen, d), ls) {
         locator(pen, l, s.rect, (b.max.x - v.x).max(x + rw + 8.0), y + h - 2.0 - v.y, room, since_loc);

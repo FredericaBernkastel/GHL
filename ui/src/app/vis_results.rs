@@ -661,7 +661,7 @@ impl App {
     self.chrome_dirty = true;
     if let Some(a) = self.visuals.again.as_ref().filter(|a| !a.over()) {
       a.stop();
-      self.message = Some(Message::Note("The timing is stopped; a way of running it that was timed whole is kept.".into()));
+      self.message = Some(Message::Note(super::About::Stopped, "The timing is stopped; a way of running it that was timed whole is kept.".into()));
       return true;
     }
     if self.doc.size.0 == 0 {
@@ -709,7 +709,7 @@ impl App {
       (None, None) => "no time".into(),
     };
     if v.phase == Phase::Done {
-      self.message = Some(Message::Note(format!(
+      self.message = Some(Message::Note(super::About::Timed, format!(
         "{} for {} generations: {} with the CPU alone, {} with the GPU in the race.",
         m.name,
         group(m.gens),
@@ -751,7 +751,7 @@ impl App {
       };
       let made = self.made(c.name.clone(), results::harness_soup(side, seed), rule, None, Start::Bench(side, seed));
       if made {
-        self.message = Some(Message::Note(format!("{}, a soup of {side} × {side} cells: {ran}.", c.name)));
+        self.message = Some(Message::Note(super::About::Opened, format!("{}, a soup of {side} × {side} cells: {ran}.", c.name)));
       }
       return made;
     }
@@ -797,15 +797,7 @@ impl App {
       .filter_map(|(_, k)| {
         let c = case(k)?;
         let x = c.ratio(With::Gpu).or(c.ratio(With::Cpu)).map(|x| format!("{}×", crate::compose::vis::logs::ratio_words(x)));
-        Some(PaletteRow {
-          label: format!("{} · {} · {} generations", c.short(), c.rule, group(c.gens)),
-          key: x,
-          icon: "chart-scatter".into(),
-          svg: None,
-          action: None,
-          value: Some(k.to_string()),
-          enabled: Ok(()),
-        })
+        Some(PaletteRow::new(format!("{} · {} · {} generations", c.short(), c.rule, group(c.gens))).icon("chart-scatter").tag(x).gives(k.to_string()))
       })
       .collect()
   }

@@ -174,7 +174,7 @@ fn the_engines_panel_at_its_smallest_says_who_holds_who_raced_and_who_is_off() {
       let took = log.held().filter(|x| x.taken().is_some_and(|w| Family::of(w) == r.family) && Family::of(x.rec.king) != r.family).count();
       assert!(raced >= 1, "the other host engine raced: {:?}", log.races);
       let want = match took {
-        0 => format!("raced {raced}×, never took the state"),
+        0 => format!("raced {raced}×, never took it"),
         1 => format!("raced {raced}×, took the state once"),
         n => format!("raced {raced}×, took the state {n}×"),
       };

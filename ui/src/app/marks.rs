@@ -132,7 +132,7 @@ impl App {
   /// The panel a visual is drawn in, wherever it is.
   fn box_of(&self, v: VisId) -> Option<PanelBox> {
     let id = PanelId::Vis(v);
-    let shows = |b: &&PanelBox| b.id == id && matches!(b.shown, Shown::Open | Shown::Max | Shown::Undocked);
+    let shows = |b: &&PanelBox| b.id == id && b.seen();
     self.layout.there().iter().find(shows).filter(|b| b.shown == Shown::Undocked || !self.hidden(id)).copied()
   }
 
@@ -159,7 +159,6 @@ impl App {
       && !self.card
       && self.saver.is_none()
       && self.palette.is_none()
-      && self.settings_window.is_none()
       && self.drag.is_none()
       && self.aim.is_none()
       && self.moving.is_none()
@@ -168,7 +167,7 @@ impl App {
   /// The visual with the focus.
   pub(super) fn visual_focused(&self) -> Option<VisId> {
     match self.focus {
-      Focus::Panel(PanelId::Vis(v)) if !self.clean => Some(v),
+      Focus::Panel(id @ PanelId::Vis(v)) if !self.put_away(id) => Some(v),
       _ => None,
     }
   }
@@ -494,7 +493,9 @@ impl App {
       let window = if b.shown == Shown::Undocked { b.rect } else { Rect::from_min_max(pos2(0.0, crate::layout::STRIP), pos2(self.size.x, self.size.y)) };
       Tip { mark: r.mark.rect, reading: r.mark.reading.clone(), window }
     });
-    let probe = own(PanelId::Probe).map(|b| (Rect::from_min_max(pos2(b.rect.min.x, b.rect.min.y + PROBE_HEAD), b.rect.max), r.mark.reading.clone()));
+    // (at its largest the panel has a plate, and what it reads stands within that)
+    let inside = |b: &PanelBox| if b.step >= PanelId::Probe.steps().len() - 1 { crate::layout::inside(b.rect) } else { b.rect };
+    let probe = own(PanelId::Probe).map(|b| (Rect::from_min_max(inside(b).min + egui::vec2(0.0, PROBE_HEAD), inside(b).max), r.mark.reading.clone()));
     Reads { tip, probe }
   }
 

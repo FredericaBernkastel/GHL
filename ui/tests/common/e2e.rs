@@ -29,12 +29,16 @@ pub struct World {
   pub lamps: Vec<ghl_ui::compose::gpu::LitLamp>,
   /// where the words of the visuals with nothing to show stand
   pub gaps: Vec<(ghl_ui::vis::VisId, ghl_ui::compose::vis::empty::Gap)>,
+  /// the wires under a page of settings that carry
+  pub wires: controls::wire::Feed,
   /// the term whose definition is in a tip, and where the tip is
   pub term: Option<(&'static str, egui::Rect)>,
   pub t: f64,
   /// slots written as given instead of as the app has them: what no test can make the engines do
   /// at the moment it renders (the drawing's line of work in the background)
   pub pinned: Vec<(ghl_ui::app::scene::Slot, String)>,
+  /// the colour of the state under the cursor as given
+  pub swatch: Option<[u8; 3]>,
   /// the dial's moving parts as given instead of as the app has them: a rate no test can make the
   /// engines hold at the moment it renders
   pub dial: Option<ghl_ui::app::scene::DialDraw>,
@@ -120,9 +124,12 @@ fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Opti
   // (the app's clock goes on from where the test left it, and never back: not after the test has run it on
   // between two passes either)
   let t = app.now;
-  let world = World { app, chrome, out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), gaps: Vec::new(), term: None, t, pinned: Vec::new(), dial: None, dial_scene: None, scene: None, window, sent: Default::default() };
+  let world = World { app, chrome, out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), gaps: Vec::new(), wires: Default::default(), term: None, t, pinned: Vec::new(), swatch: None, dial: None, dial_scene: None, scene: None, window, sent: Default::default() };
+  // (as the window's own thread says it of the window's scene)
+  let linear = rs.target_format == wgpu::TextureFormat::Rgba16Float;
   let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone(), sent: world.sent.clone() }).build_ui_state(
-    |ui, w: &mut World| {
+    move |ui, w: &mut World| {
+      controls::draw::blends_in_linear(ui.ctx(), linear);
       w.t = w.t.max(w.app.now) + 1.0 / 60.0;
       w.app.tick(w.t);
       let mut scene = w.app.scene();
@@ -151,6 +158,8 @@ fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Opti
       w.lit_edges = out.lit_edges;
       w.lamps = out.lamps;
       w.gaps = out.gaps;
+      w.app.page_wired(w.window, !out.wires.dashes.is_empty());
+      w.wires = out.wires;
       w.term = out.term;
       w.app.chrome_dirty = false;
       for c in out.intents {
@@ -335,6 +344,7 @@ pub fn prepare_after(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderStat
   res.builds += built as u64;
   res.lamps = w.lamps.clone();
   res.gaps = w.gaps.clone();
+  res.wires = w.wires.clone();
   res.bind_atlas(&rs.device, &r);
   if window {
     res.upload_panel(&rs.device, &rs.queue, &live, [pw as u32, ph as u32], w.app.scale);
@@ -387,6 +397,7 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
     dynamic.slots.retain(|(s, _)| s != slot);
     dynamic.slots.push((*slot, text.clone()));
   }
+  dynamic.swatch = w.swatch.or(dynamic.swatch);
   // and what a visual's data took to fetch is this machine's time, under whatever else it runs:
   // pinned as tests/visuals.rs pins it
   let mut visuals = match w.window {

@@ -41,26 +41,31 @@ fn an_overlays_legend_defines_its_terms_under_the_pointer_and_in_its_section_of_
   let (mut h, rs) = harness(a);
   h.run_steps(3);
   // the words of the legend as they are drawn: the pointer is taken along each of their lines
-  let key = h.state().app.legend(Ov::Tiles, &h.state().app.session.frame())[0].clone();
-  let named: Vec<&str> = terms::find(&key, Among::All).into_iter().map(|t| t.1.name).collect();
+  let marks = h.state().app.marks_of(Ov::Tiles);
+  assert!(marks.len() >= 3, "guard: a part a mark: {marks:?}");
+  let named: Vec<&str> = marks.iter().flat_map(|m| terms::find(m, Among::All)).map(|t| t.1.name).collect();
   assert!(named.contains(&"Tile") && named.contains(&"Strip"), "{named:?}");
-  let at = {
+  let parts: Vec<egui::Rect> = {
     use egui_kittest::kittest::Queryable;
-    h.get_by_label(&key).rect()
+    marks.iter().map(|m| h.get_by_label(m).rect()).collect()
   };
+  assert!(parts.windows(2).all(|w| w[0].max.y <= w[1].min.y), "one under another: {parts:?}");
+  let at = parts.iter().copied().reduce(|a, b| a.union(b)).expect("a part");
   let mut told = std::collections::BTreeMap::new();
-  let mut y = at.min.y + 6.0;
-  while y < at.max.y {
-    let mut x = at.min.x + 2.0;
-    while x < at.max.x {
-      hover(&mut h, egui::pos2(x, y));
-      h.run_steps(1);
-      if let Some((t, r)) = h.state().term {
-        told.entry(t).or_insert((egui::pos2(x, y), r));
+  for r in &parts {
+    let mut y = r.min.y + 6.0;
+    while y < r.max.y {
+      let mut x = r.min.x + 2.0;
+      while x < r.max.x {
+        hover(&mut h, egui::pos2(x, y));
+        h.run_steps(1);
+        if let Some((t, r)) = h.state().term {
+          told.entry(t).or_insert((egui::pos2(x, y), r));
+        }
+        x += 9.0;
       }
-      x += 9.0;
+      y += 12.0;
     }
-    y += 12.0;
   }
   for n in &named {
     let (from, tip) = told.get(n).unwrap_or_else(|| panic!("{n}: no definition under the pointer; {:?}", told.keys()));

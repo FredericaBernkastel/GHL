@@ -39,7 +39,7 @@ fn none_is_cut_panels_that_give_way_never_overlap_and_the_viewport_is_centred() 
           assert!(s.tools_x + tools_width(s.tool_kinds) <= l.field.min.x - STRIP_GAP + 0.01, "the tools before the field at {w}");
         }
         assert!(l.field.min.x >= menus_end - 0.01, "the field after the menus at {w}: {:?}", l.field);
-        assert_eq!(l.field.width(), FIELD_W);
+        assert!((l.field.width() - FIELD_W).abs() < 0.01);
         let right = l.field.max.x + if s.file_name { FILE_W } else { 0.0 } + RIGHT_W;
         assert!(right <= w as f32 + 0.5, "the field, the name and Windows' buttons fit at {w}: {right}");
         if s.background {

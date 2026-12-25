@@ -416,7 +416,7 @@ fn what_the_rate_in_force_costs_a_run_at_full_speed_is_measured_while_the_settin
   // (the palette tells a price of this window alone)
   let priced = |a: &mut App| {
     a.apply(Command::act("view.frames"));
-    let n = a.palette_rows().iter().filter(|r| r.label.contains("slower") || r.label.contains("the fastest")).count();
+    let n = a.palette_rows().iter().filter(|r| r.note.as_deref().is_some_and(|n| n.contains("slower") || n.contains("the fastest"))).count();
     a.palette = None;
     n
   };

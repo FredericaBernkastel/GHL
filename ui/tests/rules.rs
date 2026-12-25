@@ -151,7 +151,7 @@ fn it_opens_from_the_menu_over_a_universe_that_plays_on_and_closed_leaves_the_sc
     assert_eq!((names.len(), names.into_iter().collect::<HashSet<_>>()), (want.len(), want), "every rule, once");
   }
   // at its right the rule: as written, what it amounts to, its circuit
-  assert!(say(&h, "As written, lines 1 to ").ends_with(&format!("of {}", ghl::rule::HUTTON32_TABLE.trim_end().lines().count())));
+  assert!(say(&h, "the rule's text, lines 1 to ").ends_with(&format!("of {}", ghl::rule::HUTTON32_TABLE.trim_end().lines().count())));
   assert_eq!(say(&h, "states: "), "states: 32");
   assert!(say(&h, "The circuit: ").starts_with("The circuit: 342 gates in "), "{}", say(&h, "The circuit: "));
   // rules chosen, and Esc: nothing on screen has changed, and the keys are the universe's again
@@ -217,7 +217,7 @@ fn the_letters_typed_narrow_the_list_and_the_arrows_go_through_what_is_left() {
   // a letter more, a letter less; the one chosen stays while it is left
   let kept = chosen(&a);
   press(&mut a, Key::Backspace);
-  assert_eq!((a.rules.filter.as_str(), chosen(&a)), ("Loo", kept.clone()));
+  assert_eq!((a.rules.filter.text(), chosen(&a)), ("Loo", kept.clone()));
   assert!(left(&a).0.len() >= want.len());
   // none left: said, and the page stays as it is
   type_text(&mut a, "zzz");
@@ -242,7 +242,7 @@ fn the_letters_typed_narrow_the_list_and_the_arrows_go_through_what_is_left() {
   // opened again, it is on the running rule with nothing typed
   a.apply(Command::act("rules.open"));
   read(a);
-  assert_eq!((a.rules.filter.as_str(), chosen(a).as_str()), ("", "Hutton32"));
+  assert_eq!((a.rules.filter.text(), chosen(a).as_str()), ("", "Hutton32"));
 }
 
 /// spec: rules.find
@@ -275,9 +275,9 @@ fn a_folder_is_shut_and_opened_and_the_arrows_pass_over_it() {
   let (mut h, _rs) = harness(a);
   h.run_steps(3);
   let row = format!("{}: 5 rules, open", rules::BY_NAME);
-  click_button(&mut h, &row);
+  click(&mut h, &row);
   assert!(!titles(&h.state().app)[0].2);
-  click_button(&mut h, &row.replace("open", "shut"));
+  click(&mut h, &row.replace("open", "shut"));
   assert!(titles(&h.state().app)[0].2);
 }
 
@@ -301,7 +301,7 @@ fn a_rule_is_shown_as_it_was_written_line_by_line_to_its_end() {
   read_in(&mut h);
   let n = ghl::rule::HUTTON32B_RULE.trim_end().lines().count();
   let shown = |h: &H| -> (usize, usize) {
-    let t = say(h, "As written, lines ");
+    let t = say(h, "the rule's text, lines ");
     let v: Vec<usize> = t.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).map(|s| s.parse().unwrap()).collect();
     assert_eq!(v[2], n, "{t}");
     (v[0], v[1])
@@ -324,7 +324,7 @@ fn a_rule_is_shown_as_it_was_written_line_by_line_to_its_end() {
   assert_eq!(shown(&h).1, n - room + 2);
   // the wheel over it turns it too, and leaves the universe's view as it is
   let view = h.state().app.view;
-  let text = h.get_by_label(&say(&h, "As written, lines ")).rect();
+  let text = h.get_by_label(&say(&h, "the rule's text, lines ")).rect();
   let at = shown(&h).0;
   h.hover_at(text.center());
   h.run_steps(1);
@@ -354,7 +354,7 @@ fn a_rule_is_shown_as_it_was_written_line_by_line_to_its_end() {
   press(&mut h.state_mut().app, Key::PageDown);
   press(&mut h.state_mut().app, Key::Down);
   read_in(&mut h);
-  assert!(say(&h, "As written, lines ").starts_with("As written, lines 1 to "));
+  assert!(say(&h, "the rule's text, lines ").starts_with("the rule's text, lines 1 to "));
 }
 
 /// spec: rules.stats
@@ -405,8 +405,10 @@ fn what_a_rule_amounts_to_is_its_files_and_the_engines_own_count() {
   assert_eq!(h.state().app.rules.page.proof, Some(Proof::Done(33_554_432, 0)), "held to its LUT here, on every neighbourhood");
   assert!(has(&h, "Held to its LUT here: circuit and rule agree on all 33,554,432 neighbourhoods."));
   let f = ghl::Rule::named("Hutton32b").unwrap().forms();
-  assert_eq!(say(&h, "on the CPU: "), format!("on the CPU: network, 317 gates, {}", f.cpu_reason.expect("measured")));
-  assert_eq!(say(&h, "on the GPU: "), format!("on the GPU: network, 317 gates, {}", f.gpu_reason.expect("measured")));
+  for (name, why) in [("on the CPU", f.cpu_reason), ("on the GPU", f.gpu_reason)] {
+    assert_eq!(say(&h, &format!("{name}: ")), format!("{name}: network, 317 gates"));
+    assert!(has(&h, why.expect("measured")), "{name}: and why");
+  }
   // of a rule in B/S notation, its two sets
   choose(&mut h.state_mut().app, "B3/S23");
   read_in(&mut h);
@@ -583,7 +585,7 @@ fn a_rule_that_is_no_files_of_the_librarys_is_in_the_list_while_it_runs_and_a_fi
     press_mods(&mut h.state_mut().app, Key::Enter, Mods::CTRL);
     assert_eq!(h.state().app.doc.name, was);
     if n == "broken" {
-      assert!(say(&h, "Not read as a rule: ").contains(&failed));
+      assert!(say(&h, "Not read as a rule. ").contains(&failed));
       snapshot_panel(&mut h, &rs, RULES, "rules_window_broken", true);
     }
   }
@@ -709,7 +711,7 @@ fn the_window_draws_what_fits_at_every_size_and_on_a_display_of_two_pixels_a_poi
           "by kind: ",
           "Held to",
           "on the ",
-          "As written, ",
+          "the rule's text, ",
           "No circuit",
           "The circuit: ",
         ];
@@ -808,4 +810,32 @@ fn looks() {
     snapshot_panel(&mut h, &rs, RULES, &format!("rules_{}", n.replace('/', "-")), false);
   }
   picture_look(&mut h, &rs, "rules_whole");
+}
+
+/// Whatever is typed to find a rule or a pattern, the list it leaves is drawn, the names cut short in it with what was found in them.
+/// spec: rules.find
+/// spec: file.library
+#[test]
+fn the_list_that_any_letter_leaves_is_drawn_names_cut_short_and_all() {
+  let (mut h, _rs) = harness(window());
+  h.run_steps(2);
+  let mut some = 0;
+  for id in [RULES, PanelId::Drawer] {
+    if id == PanelId::Drawer {
+      h.state_mut().app.apply(Command::Panel(PanelCmd::Button(RULES, "close")));
+    }
+    for what in ["s", "r", "t", "e", "n", "2", "3", "_", "-", ".", "1n", "counter", "e1", "life"] {
+      let a = &mut h.state_mut().app;
+      a.focus = Focus::Panel(id);
+      type_text(a, what);
+      h.run_steps(2);
+      let a = &mut h.state_mut().app;
+      let left = if id == RULES { a.scene().rules.unwrap().rows.len() } else { a.scene().drawer.len() };
+      some += usize::from(left > 0);
+      for _ in what.chars() {
+        press(a, Key::Backspace);
+      }
+    }
+  }
+  assert!(some > 20, "guard: most of them leave some: {some}");
 }

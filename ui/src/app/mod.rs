@@ -20,6 +20,7 @@ pub mod pages;
 pub mod palette;
 pub mod probe;
 pub mod rate;
+pub mod readings;
 pub mod refusal;
 pub mod rest;
 pub mod saver;
@@ -35,6 +36,7 @@ pub mod vis_lanes;
 pub mod vis_lengths;
 pub mod vis_memo;
 pub mod vis_open;
+pub mod awaits;
 pub mod vis_paper;
 pub mod vis_race;
 pub mod vis_results;
@@ -43,12 +45,15 @@ pub mod vis_table;
 pub mod visuals;
 
 mod input;
+pub mod message;
 mod middle;
 mod open;
 mod panels;
 pub mod rules_window;
 mod run;
-mod settings_window;
+pub mod settings_tree;
+pub mod settings_window;
+pub mod typing;
 
 use std::{
   collections::HashMap,
@@ -66,15 +71,18 @@ use ghl::{
 pub use crate::gesture::Snapping;
 use crate::{
   gesture::Gesture,
-  keys::{Arg, Dir, Group, Key, Keymap, Press},
+  keys::{Arg, Dir, Group, Key, Keymap, Mods, Press},
   layout::{self, Board, Edges, Layout, PanelId, Shown},
   patterns::{self, Folder, Header, Opened, RuleAt},
   settings::Settings,
   work::Job,
 };
-pub use input::{hint_labels, PaletteRow};
-pub use palette::{Ask, Palette};
+pub use controls::{At, Edit, Go};
+pub use input::hint_labels;
+pub use message::{About, Message};
+pub use palette::{Ask, Palette, PaletteRow};
 pub use refusal::Refusal;
+pub use settings_window::{SettingCmd, SettingsWindow};
 pub use view::{Scale, ViewState};
 
 /// What the platform hands the app to do with every new session: attach the GPU's engines and
@@ -163,16 +171,20 @@ pub enum Command {
   Act(String, Arg),
   /// an action given its value, as typed in the palette
   Value(String, String),
-  /// a key from the platform, to go through the keymap
+  /// a key, to go through the keymap
   Key(Press),
+  /// a key from the platform with the letters it types: they go to a text field, where that had the keys as it was pressed
+  Typed(Option<Press>, Option<String>),
   /// a key let go of (a held arrow stops)
   KeyUp(Key),
   /// the window lost the focus: what is let go of now it is not told, so every key counts as let go of
   KeysUp,
+  /// the main window has the keyboard, as it may not have had while a panel's own window did
+  KeysHere,
   /// characters typed, for a text field
   Text(String),
-  /// Alt held or let go
-  Alt(bool),
+  /// what is held with a key, as it changes: Shift, Ctrl, Alt
+  Mods(Mods),
   /// the pointer
   Pointer(PointerCmd),
   /// a panel's chrome: its head dragged, an edge, a button, a chain
@@ -181,8 +193,12 @@ pub enum Command {
   Drawer(DrawerCmd),
   /// the Rules window: a rule chosen, its text turned (`rules.open`)
   Rules(rules_window::RulesCmd),
-  /// a row of the palette clicked
+  /// a row of the palette clicked; the wheel turned over them, the keys so many on; and a press beside it, which closes it
   PaletteRow(usize),
+  PaletteAlong(isize),
+  PaletteOff,
+  /// where the pointer put the caret in the field that is typed into: the palette's, the drawer's, the Rules window's
+  Caret(At),
   /// a control named by its hint letters, or clicked: the control's index in the last build
   Control(usize),
   /// a setting changed in the settings window
@@ -199,6 +215,8 @@ pub enum Command {
   Interval(Duration),
   /// the main window is minimized, or back
   Minimized(bool),
+  /// the window is as large as its display, or not
+  Maximized(bool),
   /// one of Windows' buttons of the strip, or the strip dragged
   Window(Request),
   /// a menu of the strip named by its hint letters: the palette with its rows first
@@ -219,6 +237,8 @@ pub enum Command {
   Overlay(overlays::Ov),
   /// the chrome handed the reading to the clipboard (`probe.copy`)
   Copied,
+  /// the clipboard's text, as a field asked for it
+  Paste(String),
   /// a switch, breaker or source of the dial's circuit clicked (`probe.hold-switch`,
   /// `probe.race-among`)
   Circuit(CircuitCmd),
@@ -237,6 +257,19 @@ pub enum CircuitCmd {
 }
 
 impl Command {
+  /// Whether a person did it, and not the window, the display or the program's own drawing, which tell the app of themselves: a frame that
+  /// was drawn is no reason for the next.
+  pub fn by_a_person(&self) -> bool {
+    use Command::*;
+    match self {
+      Act(..) | Value(..) | Key(_) | Typed(..) | KeyUp(_) | Text(_) | Mods(_) | Pointer(_) | Drawer(_) | Rules(_) | PaletteRow(_) | PaletteAlong(_) | PaletteOff => true,
+      Caret(_) | Control(_) | Setting(_) | Drop(_) | Dialog(_) | Window(_) | Menu(_) | Overlay(_) | Copied | Paste(_) | Circuit(_) | Ask(_) => true,
+      // (what is under the pointer as the chrome was built last, and what a window of a panel's own says of itself)
+      Panel(p) => !matches!(p, PanelCmd::Read(_) | PanelCmd::Window(..) | PanelCmd::Maximized(..)),
+      KeysUp | KeysHere | Resize(..) | DeviceLost(_) | Interval(_) | Minimized(_) | Maximized(_) | Display(_) => false,
+      Stats(_) | Presented(_) | Kernels(_) | OverlayDrawn(_) | VisDrawn(_) => false,
+    }
+  }
   pub fn act(a: &str) -> Command {
     Command::Act(a.to_string(), Arg::None)
   }
@@ -299,8 +332,9 @@ pub enum PanelCmd {
   Fill(PanelId, crate::nodata::Fill),
   /// the button at the universe's corner in the visual that has the middle: both put back
   Back(PanelId),
-  /// an undocked panel's window has this size, in points
+  /// an undocked panel's window has this size, in points; and whether it is as large as its display
   Window(PanelId, Vec2),
+  Maximized(PanelId, bool),
   /// the pointer came into an undocked panel's window, or left it
   Over(PanelId, bool),
   /// the pointer over a visual's panel, at a point of the window the panel is in; or over none
@@ -325,18 +359,6 @@ pub enum DrawerCmd {
   Field,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum SettingCmd {
-  /// a setting of a section given a value: (section, index of the setting, the value)
-  Set(pages::Section, usize, pages::Value),
-  /// the section shown
-  Section(pages::Section),
-  /// typing into a text field begins
-  Type(pages::Section, usize),
-  /// OK or Cancel
-  Close(bool),
-}
-
 /// Where the focus is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focus {
@@ -344,29 +366,14 @@ pub enum Focus {
   Panel(PanelId),
 }
 
-/// What the message row says.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Message {
-  Refusal(Refusal),
-  /// work in flight: what, how far, the key that stops it
-  Work {
-    what: String,
-    done: u64,
-    total: u64,
-  },
-  /// something the program says once, which goes on the next command
-  Note(String),
-}
-
-impl Message {
-  pub fn text(&self) -> String {
-    match self {
-      Message::Refusal(r) => r.sentence(),
-      Message::Work { what, done, total } if *total > 0 => format!("{what}: {} of {}. Esc stops it.", values::group(*done), values::group(*total)),
-      Message::Work { what, .. } => format!("{what}. Esc stops it."),
-      Message::Note(s) => values::one(s).into_owned(),
-    }
-  }
+/// What the head of an undocked panel's window asks of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnWindow {
+  Drag,
+  Minimize,
+  MaximizeToggle,
+  /// in front of the others, with the keyboard
+  Front,
 }
 
 /// What only the platform can do, asked by a command.
@@ -379,12 +386,17 @@ pub enum Request {
   MaximizeToggle,
   /// the strip dragged: Windows moves the window
   DragWindow,
+  /// the same of the window an undocked panel has
+  Of(PanelId, OwnWindow),
   Quit,
   /// the pointer shown or hidden over the window
   Pointer(bool),
   /// what is on screen saved: a PNG in standard range at this path, and with HDR on a second
   /// file in the display's range beside it
   Shot(PathBuf),
+  /// this text on the clipboard; and what is there asked for ([`Command::Paste`])
+  Copy(String),
+  Paste,
 }
 
 /// The open pattern.
@@ -479,7 +491,7 @@ pub struct Follow {
 #[derive(Clone, Debug, Default)]
 pub struct Library {
   pub roots: Vec<Folder>,
-  pub filter: String,
+  pub filter: Edit,
   pub selected: usize,
   /// the field has the keys
   pub typing: bool,
@@ -501,20 +513,6 @@ pub struct DrawerRow {
   pub modified: u64,
 }
 
-/// The settings window: the section shown, the setting with the focus.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingsWindow {
-  pub section: pages::Section,
-  /// the setting with the focus, in its section
-  pub focused: usize,
-  /// in a field of states, the state with the focus
-  pub sub: usize,
-  /// a text field being typed into: its text so far
-  pub typing: Option<String>,
-  /// the settings as they were when it opened, for Cancel
-  pub before: Settings,
-}
-
 /// The interface.
 pub struct App {
   pub keymap: Keymap,
@@ -529,6 +527,8 @@ pub struct App {
   pub playing: bool,
   pub long: Option<Long>,
   pub focus: Focus,
+  /// what had the keys in the main window before a panel in a window of its own took them
+  focus_here: Focus,
   pub palette: Option<Palette>,
   pub group: Option<Group>,
   /// P L was pressed: an arrow names the side to link
@@ -536,10 +536,14 @@ pub struct App {
   /// P M: the focused panel in hand, and the board before
   pub moving: Option<(PanelId, Board)>,
   pub message: Option<Message>,
+  /// how much of the work under way the message row said was done when it was drawn last, and when that was
+  work_said: (Option<u64>, f64),
   /// hint letters are on: what was typed of them so far
   pub hints: Option<String>,
   pub controls: Vec<Control>,
-  pub alt: bool,
+  pub mods: Mods,
+  /// the keys panel shown without Alt held (`keys.help`)
+  pub help: bool,
   /// the cell cursor: the cell clicked, or put there and moved by keys
   pub cursor: Option<(i64, i64)>,
   /// the pointer in points, while it is over the window, and whether it is over the cells there;
@@ -555,18 +559,34 @@ pub struct App {
   pub settings: Settings,
   pub library: Library,
   pub settings_window: Option<SettingsWindow>,
+  /// how the settings window's tree and pages were left
+  pub settings_folds: settings_window::Folds,
+  /// the settings as the program ships them
+  shipped: Settings,
   /// a panel in hand: moved or sized by the pointer
   pub drag: Option<Gesture>,
   /// a padlock in hand: its panel is locked on the cells it is let go over (`vis.lock-aim`)
   pub aim: Option<locks::Aim>,
   /// the windows of the undocked panels: each one's size, in points
   pub windows: HashMap<PanelId, Vec2>,
+  /// and those of them that are as large as their display
+  pub windows_max: Vec<PanelId>,
   /// when the pointer was last over each panel
   pub hovered: HashMap<PanelId, f64>,
   pub requests: Vec<Request>,
   pub fullscreen: bool,
+  /// the window is as large as its display
+  pub maximized: bool,
   /// anything the chrome draws changed since it was last built
   pub chrome_dirty: bool,
+  /// the lights under way through the dial's circuit: when each left its source, and which that was; and, while the run plays, where in its
+  /// second the ring will be as one that leaves now comes to it ([`App::light_leaves`])
+  lights: std::collections::VecDeque<(f64, crate::compose::dial::circuit::Source)>,
+  light_due: Option<f64>,
+  /// when a person last did something ([`Command::by_a_person`])
+  person_at: f64,
+  /// whether a wire that carries is drawn under the settings' page ([`App::page_wired`])
+  wired: settings_window::Wired,
   /// Selection's leads and the word's as the chrome last drew them
   leads_shown: (Option<scene::SelLead>, Option<scene::WordLead>),
   pub quit: bool,
@@ -647,6 +667,7 @@ pub struct App {
   /// the gain of a zoomed-out view, a power of two
   pub gain: u32,
   pub saver: Option<saver::Saver>,
+  playlist_files: saver::Files,
   /// counts the universes and the rewinds: the light of what changed starts again at each
   pub epoch: u64,
   /// the rewinds since the pattern was opened: the run it is in is one more (the state line's
@@ -680,13 +701,25 @@ pub struct App {
   pub saver_shots: Option<PathBuf>,
   /// how the CPU and the GPU compute the running rule, as the universe holds it (`Universe::rule().forms()`: a choice
   /// the configuration forced included), in the readout's words
-  pub forms: String,
+  pub forms: [String; 2],
+  /// the instruments' rows as they stood at the last tick, but for their figures ([`App::rows`])
+  rows_were: Vec<scene::RowsScene>,
   /// the overlays shown, in the order they are drawn, and what each cost (ui/spec.html, Overlays)
   pub overlays: overlays::Overlays,
   /// the probe's readings, the frames' log, the engines' memory and kernels (ui/spec.html, Probe and instruments)
   pub probe: probe::Probe,
   /// the visuals of phase 4: what is fetched for them, and what came back
   pub visuals: visuals::Visuals,
+  /// the digit of the board of visuals asked for or kept last (`vis.boards`)
+  board_last: Option<u8>,
+  /// what panels wait for, and since when (`awaits.rs`)
+  awaits: Vec<(awaits::Await, f64)>,
+  /// the keys that are down, and the one whose action was done last while the keys panel stays, with when
+  down: Vec<Key>,
+  key_hit: Option<(Key, f64)>,
+  /// how long what the engine says of each overlay shown was, for the lines the legend has for it
+  said_long: Vec<usize>,
+  said_of: Vec<overlays::Ov>,
   /// the visuals' marks: the one read, the visuals' own cursors, the things picked; and what of them was
   /// drawn last
   pub marks: marks::Marks,
@@ -825,7 +858,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("edit.redo", Some(P5)),
   ("own.shot", None),
   ("own.window", None),
-  ("own.find", Some(P6)),
+  ("own.find", None),
   ("own.ok", None),
   ("own.cancel", None),
   ("own.reset", None),
@@ -948,14 +981,17 @@ impl App {
       playing: false,
       long: None,
       focus: Focus::Universe,
+      focus_here: Focus::Universe,
       palette: None,
       group: None,
       linking: false,
       moving: None,
       message: refusal.map(Message::Refusal),
+      work_said: (None, f64::NEG_INFINITY),
       hints: None,
       controls: Vec::new(),
-      alt: false,
+      mods: Mods::NONE,
+      help: false,
       cursor: None,
       pointer: None,
       on_cells: false,
@@ -967,13 +1003,21 @@ impl App {
       settings,
       library: Library::default(),
       settings_window: None,
+      settings_folds: Default::default(),
+      shipped: Settings::default(),
       drag: None,
       aim: None,
       windows: HashMap::new(),
+      windows_max: Vec::new(),
       hovered: HashMap::new(),
       requests: Vec::new(),
       fullscreen: false,
+      maximized: false,
       chrome_dirty: true,
+      lights: Default::default(),
+      light_due: None,
+      person_at: f64::NEG_INFINITY,
+      wired: Default::default(),
       leads_shown: (None, None),
       quit: false,
       bbox: Some((bb, cfg.now)),
@@ -1021,6 +1065,7 @@ impl App {
       steps_since: None,
       gain: 0,
       saver: None,
+      playlist_files: saver::Files::default(),
       epoch: 0,
       rewinds: 0,
       first_rate: None,
@@ -1037,7 +1082,14 @@ impl App {
       saver_shots: None,
       overlays: overlays::Overlays { built: cfg.own_overlays, ..Default::default() },
       probe: probe::Probe::default(),
+      rows_were: Vec::new(),
       visuals: visuals::Visuals::default(),
+      board_last: None,
+      awaits: Vec::new(),
+      down: Vec::new(),
+      key_hit: None,
+      said_long: Vec::new(),
+      said_of: Vec::new(),
       marks: marks::Marks::default(),
       marks_drawn: Default::default(),
       stands: None,
@@ -1152,6 +1204,9 @@ impl App {
     self.probe.engines = None;
     self.engines_gpu = None;
     (self.played, self.holders_at) = (0.0, 0.0);
+    self.probe.minute.clear();
+    self.rows_were.clear();
+    self.said_of.clear();
     self.gain = 0;
     self.session_started();
     self.chrome_dirty = true;
@@ -1210,6 +1265,7 @@ impl App {
       "vis.paper" => self.visual_meant().map(|_| ()),
       "vis.mark" | "vis.turn" | "vis.pick" if self.visual_focused().is_none() => Err("no visual has the focus".into()),
       "view.recall" if self.kept_count() == 0 => Err("no view is kept for this pattern".into()),
+      "own.reset" if !self.on_a_changed_setting() => Err("the focus is on no changed setting".into()),
       "light.hdr" if !self.display.hdr => Err("the display is not in HDR".into()),
       "light.paper-up" | "light.paper-down" | "light.peak" if !self.levels().hdr => Err("HDR output is off".into()),
       _ => Ok(()),
@@ -1228,9 +1284,25 @@ impl App {
 
   /// Apply a command.
   pub fn apply(&mut self, cmd: Command) {
+    if cmd.by_a_person() {
+      self.person_at = self.now;
+    }
     match cmd {
       Command::Key(p) => self.key(p),
+      Command::Typed(p, t) => {
+        // (its letters are for the field there was as it went down, not for one it opens)
+        let field = self.hints.is_none() && self.place() == crate::keys::Place::Text;
+        if let Some(p) = p {
+          // (a key of the keyboard, which comes up again: one asked for by a press on the keys panel, or its letters, does not)
+          self.note_down(p.key, true);
+          self.key(p);
+        }
+        if let Some(t) = t.filter(|_| field) {
+          self.text(&t);
+        }
+      }
       Command::KeyUp(k) => {
+        self.note_down(k, false);
         if let Some(d) = Dir::of(k) {
           self.held.remove(&d);
         }
@@ -1238,17 +1310,21 @@ impl App {
       // (the window lost the keyboard, and with it the hand: a panel in it stays where it is)
       Command::KeysUp => {
         self.held.clear();
+        self.chrome_dirty |= !self.down.is_empty();
+        self.down.clear();
         if self.drag.is_some() {
           self.panel_cmd(PanelCmd::End);
         }
       }
       Command::Text(t) => self.text(&t),
-      Command::Alt(on) => {
-        if self.alt != on {
-          self.alt = on;
-          self.chrome_dirty = true;
-        }
+      Command::Mods(m) => {
+        // (what else is held matters while the keys panel is shown: it has the keys that go with that)
+        self.chrome_dirty |= self.mods.alt != m.alt || (self.help || m.alt) && self.mods != m;
+        // (Alt let go of sends it away, however it came up)
+        self.help &= !self.mods.alt || m.alt;
+        self.mods = m;
       }
+      Command::KeysHere => self.keys_here(),
       Command::Act(a, arg) => {
         let repeatable = !matches!(a.as_str(), "keys.repeat" | "keys.palette" | "keys.help" | "keys.hints");
         let ok = self.act(&a, arg);
@@ -1269,13 +1345,30 @@ impl App {
         if let Some(p) = &mut self.palette {
           p.selected = i;
         }
-        self.palette_enter();
+        self.palette_enter(true);
       }
       Command::Control(i) => {
         if let Some(c) = self.controls.get(i).cloned() {
           self.hints = None;
           self.chrome_dirty = true;
           self.apply(c.command);
+        }
+      }
+      Command::PaletteAlong(by) => {
+        let n = self.palette_rows().len();
+        if let Some(p) = &mut self.palette {
+          p.selected = p.selected.saturating_add_signed(by).min(n.saturating_sub(1));
+          self.chrome_dirty = true;
+        }
+      }
+      Command::PaletteOff => {
+        self.palette = None;
+        self.chrome_dirty = true;
+      }
+      Command::Caret(at) => {
+        if let Some(e) = self.typed_into() {
+          at.to(e);
+          self.chrome_dirty = true;
         }
       }
       Command::Setting(s) => self.setting(s),
@@ -1287,6 +1380,10 @@ impl App {
       Command::Interval(i) => {
         self.frame_interval = i;
         self.pace_session();
+      }
+      Command::Maximized(m) => {
+        self.chrome_dirty |= self.maximized != m;
+        self.maximized = m;
       }
       Command::Minimized(m) => {
         if self.minimized != m {
@@ -1323,10 +1420,11 @@ impl App {
       Command::Overlay(ov) => {
         self.toggle_overlay(ov);
       }
+      Command::Paste(t) => self.paste(&t),
       Command::Copied => {
         if let Some(t) = self.copy.take() {
           let first = t.lines().next().unwrap_or_default().to_string();
-          self.message = Some(Message::Note(format!("Copied: {first}{}", if t.lines().count() > 1 { " …" } else { "" })));
+          self.message = Some(Message::Note(About::Copied, format!("Copied: {first}{}", if t.lines().count() > 1 { " …" } else { "" })));
           self.chrome_dirty = true;
         }
       }
@@ -1345,7 +1443,7 @@ impl App {
     // the drawer's filter is typed into while the drawer has the focus: a click on another panel or
     // on a cell, or a key that goes to another, ends it; and so does the clean view, where the drawer
     // is not seen
-    if self.library.typing && (self.clean || self.focus != Focus::Panel(PanelId::Drawer)) {
+    if self.library.typing && (self.put_away(PanelId::Drawer) || self.focus != Focus::Panel(PanelId::Drawer)) {
       self.library.typing = false;
       self.chrome_dirty = true;
     }
@@ -1370,7 +1468,7 @@ impl App {
     }
     if !matches!(action, "keys.help" | "keys.hints" | "keys.palette") {
       // a refusal stays until the next command replaces it; a note goes at once
-      if matches!(self.message, Some(Message::Note(_))) {
+      if matches!(self.message, Some(Message::Note(..))) {
         self.message = None;
       }
     }
@@ -1401,7 +1499,7 @@ impl App {
         true
       }
       "keys.help" => {
-        self.alt = !self.alt;
+        self.help = !self.help;
         true
       }
       "keys.hints" => {
@@ -1417,7 +1515,7 @@ impl App {
       },
       "keys.pointer" => {
         self.settings.pointer_off = !self.settings.pointer_off;
-        self.message = Some(Message::Note(if self.settings.pointer_off {
+        self.message = Some(Message::Note(About::Pointer, if self.settings.pointer_off {
           "The pointer is switched off: everything is reached by keys, and the tips follow the focus.".into()
         } else {
           "The pointer is switched on again.".into()
@@ -1463,19 +1561,31 @@ impl App {
         true
       }
       "own.window" => {
-        let section = match self.focus {
-          Focus::Panel(p) if p.is_window() => pages::Section::Panels,
-          Focus::Panel(p) => pages::Section::Panel(p),
-          Focus::Universe => pages::Section::Light,
-        };
-        self.open_settings(section);
+        // (open already: it comes forward at the page it shows, with what was looked for)
+        match self.focus {
+          _ if self.settings_window.is_some() => self.settings_forward(),
+          Focus::Panel(p) if !p.is_window() => self.open_settings(pages::Section::of_panel(p)),
+          Focus::Panel(_) => self.open_settings(pages::Section::Panels),
+          Focus::Universe => self.open_settings(pages::Section::Light),
+        }
         true
       }
       "own.ok" | "own.cancel" => {
+        let open = self.settings_window.is_some();
         self.setting(SettingCmd::Close(action == "own.ok"));
+        open
+      }
+      "own.find" => {
+        // (nothing is typed into a field that nobody sees: where the window is there, it comes forward)
+        if self.settings_window.is_none() {
+          self.open_settings(pages::Section::Light);
+        } else {
+          self.settings_forward();
+        }
+        self.setting(SettingCmd::Find(None));
         true
       }
-      "own.reset" => self.setting_as_shipped(),
+      "own.reset" => self.on_a_changed_setting() && self.setting_as_shipped(),
       "vis.time" => self.time_lengths(),
       "vis.level-up" => self.level_by(1),
       "vis.level-down" => self.level_by(-1),
@@ -1616,8 +1726,11 @@ impl App {
         }
       },
       "file.recent" => {
-        let idx: usize = text.trim().parse().unwrap_or(0);
-        self.open_recent(idx);
+        let Ok(i) = text.trim().parse::<usize>() else {
+          self.refuse(bad("no recent pattern has these letters".into()));
+          return false;
+        };
+        self.open_recent(i);
         true
       }
       "view.scale" => match values::scale(text) {
@@ -1676,6 +1789,8 @@ impl App {
     self.poll_open();
     self.poll_library();
     self.poll_rules();
+    self.poll_settings();
+    self.poll_playlist();
     self.poll_bbox(now);
     self.poll_probe(now);
     self.poll_stats(now);
@@ -1697,19 +1812,12 @@ impl App {
     self.poll_rates();
     let times = self.visuals.again.as_ref().is_some_and(|a| !a.over()) || self.visuals.lengths.as_ref().is_some_and(|l| !l.over());
     self.note_standing(&st, times);
-    // the rates for the engines' chart, four times a second, but not of a universe that stands: its line ends at none, and
-    // goes on from there
-    if now - self.probe.rates_at >= 0.25 && !self.stood() {
-      self.probe.rates_at = now;
-      let shown = self.probe.log.shown_rate(now);
-      self.probe.rates.push_back((st.rate, shown));
-      if self.probe.rates.len() > probe::RATES_KEPT {
-        self.probe.rates.pop_front();
-      }
-      // (their line is the chrome's, at the steps that have it)
-      if self.on_view(PanelId::Engines).is_some_and(|b| b.step > 0) {
-        self.chrome_dirty = true;
-      }
+    self.note_minute(&st, now);
+    // (a reading that came or went, or is another length, has the rows laid out anew: their figures alone do not)
+    let rows = self.rows(&st);
+    if rows != self.rows_were {
+      self.rows_were = rows;
+      self.chrome_dirty = true;
     }
     self.note_background(&st, now);
     // the guard against flashing lets go by itself, two seconds after the last flash
@@ -1748,11 +1856,12 @@ impl App {
         self.holders.pop_front();
       }
     }
+    self.light_leaves(&st, now);
     // the dial's ring turns at the speed of the rate had (still while paused)
     self.dial_turned = (self.dial_turned + dt * scene::dial_turn_speed(if st.running { st.rate } else { 0.0 })).rem_euclid(360.0);
     // the dial's circuit and the Engines panel's rows say which engines the rule or the machine
     // leaves out: read once a pattern is open, and again when the GPU's kernels are ready or fail
-    let shown = |id: PanelId| self.layout.there().iter().any(|b| b.id == id && matches!(b.shown, Shown::Open | Shown::Max));
+    let shown = |id: PanelId| self.layout.there().iter().any(|b| b.id == id && b.seen());
     let (dial, engines) = (shown(PanelId::Dial), shown(PanelId::Engines));
     if (dial || engines) && self.engines_gpu.as_ref() != Some(&st.gpu) && self.probe.engines_job.is_none() {
       self.engines_gpu = Some(st.gpu.clone());
@@ -1773,6 +1882,19 @@ impl App {
     if g != self.changed_at.0 {
       self.changed_at = (g, now);
     }
+    // (what the engine says of an overlay may take the legend another line: its place there is laid out again then, and keeps the lines it has had
+    // while the same overlays are on, for the words go up and down in length)
+    let mut long = if self.settings.overlays.legend && shown(PanelId::Console) { self.legend_long(&frame) } else { Vec::new() };
+    let on: Vec<overlays::Ov> = self.overlays.list.iter().map(|o| o.ov).collect();
+    if on == self.said_of {
+      long.iter_mut().zip(&self.said_long).for_each(|(now, was)| *now = (*now).max(*was));
+    }
+    self.said_of = on;
+    if long != self.said_long {
+      self.said_long = long;
+      self.chrome_dirty = true;
+    }
+    self.note_awaits();
     // the visuals: which fetch, what they read, and what came with the frame
     self.feed_visuals();
     self.take_visuals(&frame);
@@ -1869,7 +1991,7 @@ impl App {
   fn device_lost(&mut self, why: &str) {
     let st = self.session.status();
     self.message =
-      Some(Message::Note(format!("The graphics device was lost ({why}) and made again; the run goes on from generation {}, the last the host had.", values::group(st.generation))));
+      Some(Message::Note(About::Graphics, format!("The graphics device was lost ({why}) and made again; the run goes on from generation {}, the last the host had.", values::group(st.generation))));
     if let Some(h) = self.hooks.session.clone() {
       h(&self.session);
     }

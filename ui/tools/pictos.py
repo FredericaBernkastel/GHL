@@ -1,4 +1,4 @@
-"""The lamps of the console: a pictogram for every visual and every overlay of the specification.
+"""The lamps of the console: a pictogram for every visual, every overlay and every panel of the specification.
 
     python ui/tools/pictos.py        # checks the table against the registry of ui/spec.html and prints its size
 
@@ -6,7 +6,7 @@ An overlay's pictogram is its action's icon (ui/tools/icons.py). A visual has no
 the two sets says "a memo table, slot by slot", so a visual's pictogram is drawn here, in the icons' manner: a grid
 of 24, a line of one and a half with round ends, a few filled points. A pictogram is a small picture of what the
 visual draws, not a measurement. A lamp wears the colour of what its visual reads: an engine's colour, the rule's,
-the results'.
+the results'. A panel's pictogram is the icon of its head (the program's, ui/src/board.rs), in the chrome's own blue.
 
 ui/tools/kit.py shows the lamp as a piece and makes each family's light; ui/tools/mock_main.py lays the console.
 """
@@ -24,7 +24,7 @@ SPEC = os.path.normpath(os.path.join(HERE, "..", "spec.html"))
 
 # a family: its class in the kit, the token of its colour
 FAMILIES = (("rule", "--c-cool"), ("memo", "--c-eng-recursion"), ("tiles", "--c-eng-tiles"), ("events", "--c-eng-events"),
-            ("gpu", "--c-eng-gpu"), ("race", "--c-holo"), ("results", "--c-glow"))
+            ("gpu", "--c-eng-gpu"), ("race", "--c-holo"), ("results", "--c-glow"), ("panel", "--c-holo2"))
 AXES = "M4 4V20H21"
 
 
@@ -113,21 +113,30 @@ CORE = (
 # an overlay: its action (whose icon it wears), its family
 OVERLAYS = (("overlay.bbox", "results"), ("overlay.tiles", "tiles"), ("overlay.events", "events"), ("overlay.nodes", "memo"),
             ("overlay.gpu", "gpu"), ("overlay.outcomes", "memo"), ("overlay.changed", "results"))
+# the panels that are no visual's, as the program names them (`PanelId`), each with the action that opens and closes it
+# or, where it has none, the item it is read by. (The console has no lamp in itself; the Rules window and the settings'
+# are opened over the board for a while, by their commands.)
+PANELS = (("Readout", "frame.status"), ("Dial", "probe.dial"), ("Boards", "vis.boards"), ("Drawer", "frame.left"), ("Frames", "probe.frames"),
+          ("Engines", "probe.hud"), ("Probe", "probe.cell"), ("Log", "probe.log"))
+# those of them that are open in the drawings: every one the board as shipped has (mock_main.py checks it)
+PANELS_OPEN = {key for name, key in PANELS if name != "Log"}
 
 # the console's groups, overlays first: an area of the registry, its letter in the map below, its name in one word,
-# and how many cells the name takes
-GROUPS = (("overlay", "U", "Universe", 3), ("visrule", "R", "Rule", 3), ("vismemo", "M", "Memo", 2),
-          ("viseng", "E", "Engines", 3), ("visres", "X", "Results", 3))
+# and how many cells the name takes (two hold a word of 40 pixels, as far from the pictogram after it as two pictograms
+# are from each other)
+GROUPS = (("overlay", "U", "Universe", 3), ("visrule", "R", "Rule", 2), ("vismemo", "M", "Memo", 2),
+          ("viseng", "E", "Engines", 2), ("visres", "X", "Results", 3), ("panel", "P", "Panels", 3))
 # The console is a honeycomb, every other row half a cell in, with a region of touching cells for each group ('.' is
 # no cell). A group's name lies in the first run of cells of its region that holds it; its lamps fill the rest, row by
 # row. The map is drawn by hand for the lamps there are: a group that gains or loses a lamp no longer fills its
-# region, and hive() says so. The regions meet along as few sides as can be, with no cell of one wedged between two
-# others: each region is moved off its neighbours (spread), and a wedged cell would push them far apart.
-HIVE = ("UUUUURRRRRRRR",
-        "UUUUURRRRRRR.",
-        "MMMMMEEEEEEE.",
-        "MMMMEEEEEEEE.",
-        "XXXXXXXXXXE..")
+# region, and hive() says so. The regions lie in bands of two rows, two side by side in each, so that moved off each
+# other (spread) they stand in two straight columns.
+HIVE = ("UUUUURRRRRRR",
+        "UUUUURRRRRRR",
+        "MMMMMEEEEEEE",
+        "MMMMEEEEEEEE",
+        "XXXXXPPPPPP.",
+        "XXXXXPPPPP..")
 LAMP = 20                    # a lamp is this square, in the middle of its cell
 DX, DY = 22, 20              # a cell's step across and down
 HEX_A, HEX_B = 13.3, 6.7     # a cell's outline: its points this far above and below its middle, its sides this far (a + b = DY)
@@ -151,6 +160,14 @@ def registry():
     return reg
 
 
+@functools.lru_cache(maxsize=None)
+def panel_icons():
+    """The icon of every panel's head, by the panel's name in the program (ui/src/board.rs, `PanelId::icon`)."""
+    s = open(os.path.join(HERE, "..", "src", "board.rs"), encoding="utf-8").read()
+    body = s[s.index("pub fn icon(self)"):]
+    return dict(re.findall(r'PanelId::(\w+) => "([a-z0-9-]+)"', body[:body.index("\n  }")]))
+
+
 def lamps():
     """Every lamp, in the console's order: (area, item, action or None, family, mask)."""
     reg = registry()
@@ -164,18 +181,25 @@ def lamps():
     for item, fam, drawing in VISUALS:
         assert item in items, f"no item {item}"
         out.append((item.split(".")[0], item, None, fam, mask(drawing)))
+    sets = {name: where for _, name, where, _, _ in icons.rows()}
+    for name, key in PANELS:
+        assert key in acts or key in items, key
+        icon = panel_icons()[name]
+        out.append(("panel", key, key if key in acts else None, "panel", mask(icons.shapes(icon, sets[icon]))))
     assert len({o[1] for o in out}) == len(out)
     # every visual of the catalogue has a lamp: the items of the four areas of visuals, but for the three that are
     # not visuals (a control of all of them, a capability, an action on a case, a panel matching the drawing)
     want = {i for i, v in items.items() if i.split(".")[0] in ("visrule", "vismemo", "viseng", "visres") and v["state"] != "cut"} - {"vismemo.level", "vismemo.elsewhere", "visres.case", "visrule.drawn"}
-    have = {o[1] for o in out if o[0] != "overlay"}
+    have = {o[1] for o in out if o[0] not in ("overlay", "panel")}
     assert want == have, (sorted(want - have), sorted(have - want))
     return out, {a["id"]: a["name"] for a in reg["areas"]}
 
 
 def lamp(item, act, fam, m, on=False, more="", place="", off=False):
-    """A lamp; `off`: its thing cannot be shown for this universe at all, and the lamp is disabled."""
+    """A lamp; `off`: its thing cannot be shown for this universe at all, and the lamp is disabled. A panel's says which."""
     bind = f' data-act="{act}"' if act else f' data-item="{item}"'
+    if fam == "panel":
+        bind += f' data-panel="{next(n for n, k in PANELS if k == item)}"'
     state = " is-disabled" if off else (" is-on" if on else "")
     return f'<i class="k-lamp is-{fam}{state}"{bind}{more} style="{place}--p:{m}"></i>'
 
@@ -257,95 +281,37 @@ def spread_of(hive_map, out, gap):
 
 
 def spread(regions):
-    """Where each region is moved, in whole pixels, so that two islands' hairlines, each OUT outside its cells, stand
-    GAP apart: every side two regions share pushes them apart along its normal until each is 2 OUT + GAP off, and any
-    two cells of two regions are then as far apart along one of the cells' three normals. The first region stays."""
-    owner = {cell: k for k, cells in regions.items() for cell in cells}
-    first = next(iter(regions))
-    need = 2 * OUT + GAP
+    """Where each region is moved, in whole pixels, so that two islands' hairlines, each OUT outside its cells, stand GAP
+    apart: two cells of two regions are far enough apart where they are along one of the cells' three normals. The
+    regions lie in bands of two rows, two side by side in each: the right ones move right by the least that parts them from
+    the left ones, and each band down from the one above it by the least that parts the two."""
     centre = lambda r, c: (c * DX + (DX / 2 if r % 2 else 0), r * DY)  # noqa: E731
     axes = {}
-    for nb, a, b in neighbours(0, 0):
-        n, apo = side_normal(a, b)
-        axes[(round(abs(n[0]), 3), round(n[1] * (1 if n[0] >= 0 else -1), 3))] = ((abs(n[0]), n[1] * (1 if n[0] >= 0 else -1)), apo)
-    cons = set()
-    for (r, c), i in owner.items():
-        for nb, a, b in neighbours(r, c):
-            j = owner.get(nb)
-            if j is not None and j != i:
-                n, _ = side_normal(a, b)
-                cons.add((i, j, round(n[0], 6), round(n[1], 6)))
-    off = {k: [0.0, 0.0] for k in regions}
+    for _, a, b in neighbours(0, 0):
+        (nx, ny), apo = side_normal(a, b)
+        nx, ny = (nx, ny) if nx > 0 or (abs(nx) < 1e-9 and ny > 0) else (-nx, -ny)
+        axes[(round(nx, 3), round(ny, 3))] = (nx, ny, apo)
+    place = {}
+    for k, cells in regions.items():
+        band = min(r for r, _ in cells) // 2
+        assert all(r // 2 == band for r, _ in cells), f"the region {k} lies in one band of two rows"
+        place[k] = (0 if any(c == 0 for _, c in cells) else 1, band)
+    assert len(set(place.values())) == len(place), "two regions a band, side by side"
 
-    def relax(slack):
-        for _ in range(20000):
-            moved = False
-            for i, j, nx, ny in sorted(cons):
-                s_ = (off[j][0] - off[i][0]) * nx + (off[j][1] - off[i][1]) * ny
-                if s_ < need + slack - 1e-9:
-                    v = need + slack - s_
-                    wi, wj = (0.0, 1.0) if i == first else (1.0, 0.0) if j == first else (0.5, 0.5)
-                    off[i][0] -= nx * v * wi
-                    off[i][1] -= ny * v * wi
-                    off[j][0] += nx * v * wj
-                    off[j][1] += ny * v * wj
-                    moved = True
-            if not moved:
-                return
-
-    def worst():
-        """Any two cells of two regions that the moves left closer than they may be, with the axis that parts them best."""
-        bad = []
-        cells = list(owner)
-        for x in range(len(cells)):
-            for y in range(x + 1, len(cells)):
-                p_, q = cells[x], cells[y]
-                i, j = owner[p_], owner[q]
-                if i == j:
-                    continue
+    def apart(a, b, dx, dy):
+        """Whether two regions keep their distance with the second moved by (dx, dy) against the first."""
+        for p_ in regions[a]:
+            for q in regions[b]:
                 (px, py), (qx, qy) = centre(*p_), centre(*q)
-                dx, dy = qx + off[j][0] - px - off[i][0], qy + off[j][1] - py - off[i][1]
-                if abs(dx) > 4 * DX or abs(dy) > 4 * DY:
-                    continue
-                gaps = [(abs(dx * n[0] + dy * n[1]) - 2 * apo - 2 * OUT, n, dx * n[0] + dy * n[1]) for n, apo in axes.values()]
-                g, n, along = max(gaps)
-                if g < GAP - 0.01:
-                    sgn = 1 if along >= 0 else -1
-                    bad.append((i, j, round(n[0] * sgn, 6), round(n[1] * sgn, 6)))
-        return bad
-
-    def size():
-        xs = [centre(r, c)[0] + off[k][0] for (r, c), k in owner.items()]
-        ys = [centre(r, c)[1] + off[k][1] for (r, c), k in owner.items()]
-        return max(xs) - min(xs) + max(ys) - min(ys)
-
-    relax(0.4)
-    for _ in range(20):
-        for k in off:
-            off[k] = [round(off[k][0]), round(off[k][1])]
-        bad = worst()
-        if not bad:
-            break
-        cons.update(bad)
-        relax(0.6)
-    else:
-        raise AssertionError("the islands could not be spread")
-    # then drawn in, a pixel at a time, while every island keeps its distance and the hive gets smaller
-    best = size()
-    while True:
-        better = False
-        for k in off:
-            if k == first:
-                continue
-            for ax in (0, 1):
-                for step in (-1, 1):
-                    off[k][ax] += step
-                    if not worst() and size() < best:
-                        best, better = size(), True
-                    else:
-                        off[k][ax] -= step
-        if not better:
-            return {k: (int(v[0]), int(v[1])) for k, v in off.items()}
+                x, y = qx + dx - px, qy + dy - py
+                if max(abs(x * nx + y * ny) - 2 * apo - 2 * OUT for nx, ny, apo in axes.values()) < GAP - 0.01:
+                    return False
+        return True
+    pairs = [(a, b) for a in regions for b in regions if a != b and place[a][1] <= place[b][1]]
+    right = next(d for d in range(4 * DX) if all(apart(a, b, d, 0) for a, b in pairs if place[a] == (0, place[b][1]) and place[b][0] == 1))
+    down = next(d for d in range(4 * DY) if all(apart(a, b, right * (place[b][0] - place[a][0]), d * (place[b][1] - place[a][1]))
+                                                for a, b in pairs if place[a][1] < place[b][1]))
+    return {k: (right * side, down * band) for k, (side, band) in place.items()}
 
 
 def audit(lines, out):

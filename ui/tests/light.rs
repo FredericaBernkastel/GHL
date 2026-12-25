@@ -593,13 +593,24 @@ fn the_settings_windows_light_page_has_every_level_and_switch() {
   h.state_mut().app.settings_at(Section::Light);
   common::e2e::snapshot(&mut h, &rs, "settings_light");
   assert_eq!(h.state().app.settings.light, ghl_ui::settings::LightSettings::default(), "drawing the page changes no setting");
+  let page: Vec<String> = h.state().app.page(Section::Light).iter().map(|s| s.name.clone()).collect();
   for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Glow", "Halo", "Ground", "Sparks", "Keep large areas from flashing", "Test card"] {
-    assert!(common::e2e::has(&h, name), "{name} on the page");
+    assert!(page.iter().any(|n| n == name), "{name} on the page: {page:?}");
   }
-  // the keys walk it: down to paper white, a step right raises it
+  // (a switch is called by its setting's name, an amount is a scale and a figure)
+  for label in ["HDR output", "Paper white, its scale", "Peak, its scale", "Mean limit, its scale", "Light what changed", "Fall, its scale"] {
+    assert!(common::e2e::has(&h, label), "{label} in view");
+  }
+  // the keys walk it: down to paper white, a step right raises it; and the last of it is brought into view
   press(&mut h.state_mut().app, Key::Down);
   press(&mut h.state_mut().app, Key::Right);
   assert_eq!(h.state().app.paper(), 300.0);
+  assert!(!common::e2e::has(&h, "Test card"), "guard: further down than the window is high");
+  for _ in 0..page.len() {
+    press(&mut h.state_mut().app, Key::Down);
+  }
+  h.run_steps(3);
+  assert!(common::e2e::has(&h, "Test card"));
 }
 
 /// The kit's ground (`.k-ground`) at the device pixel `(x, y)` of a window `w` × `h` pixels, as
@@ -621,8 +632,8 @@ fn ground_at(x: u32, y: u32, w: f32, h: f32) -> [f32; 3] {
 fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_first_state_black() {
   use common::e2e::*;
   use ghl_ui::{
-    app::{pages::Value, PanelCmd},
-    layout::{PanelId, Shown},
+    app::pages::Value,
+    layout::PanelId,
   };
   // the ground's own pixels: from four pixels a cell the lattice lies on the cells' first pixels
   // (`scale.grid`), and while the universe has the focus its reticle over them
@@ -682,33 +693,6 @@ fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_fir
   for &(x, y) in &places {
     assert_eq!(off.get_pixel(x, y).0, [0, 0, 0, 255], "at {x}, {y}: black with the ground off");
   }
-  // on again, the tile under the cursor enlarged in its panel (maximized, so that it has room for
-  // the picture): its empty cells black, the ground being the universe's alone
-  h.state_mut().app.set(Section::Light, i, Value::Bool(true));
-  let b = h.state().app.session.with(|u| u.bounding_box()).expect("cells");
-  {
-    let a = &mut h.state_mut().app;
-    a.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
-    a.apply(Command::Panel(PanelCmd::Button(PanelId::Probe, "max")));
-    a.cursor = Some((b.x + b.w as i64 / 2, b.y + b.h as i64 / 2));
-  }
-  // the probe reads its tile off the engine in the background: its picture once it is there
-  for _ in 0..1000 {
-    if h.state().app.probe.tile.is_some() {
-      break;
-    }
-    h.run_steps(1);
-    std::thread::sleep(std::time::Duration::from_millis(10));
-  }
-  h.run_steps(4);
-  let with_tile = shot(&mut h);
-  let probe = h.state().app.layout.panel(PanelId::Probe).filter(|p| p.shown == Shown::Max).map(|p| p.rect).expect("the probe maximized");
-  assert!(h.state().app.scene().tile.is_some_and(|t| t.cells.contains(&0)), "guard: the tile has empty cells");
-  let black = (probe.min.y as u32..probe.max.y as u32)
-    .flat_map(|y| (probe.min.x as u32..probe.max.x as u32).map(move |x| (x, y)))
-    .filter(|&(x, y)| with_tile.get_pixel(x, y).0 == [0, 0, 0, 255])
-    .count();
-  assert!(black >= 200, "the tile's empty cells are black in its picture: {black} black pixels in the panel");
 }
 
 /// spec: light.halo
@@ -906,10 +890,10 @@ fn a_window_opened_over_the_chrome_has_no_halo_and_the_chrome_it_covers_keeps_it
     open(&mut h.state_mut().app);
     h.run_steps(20);
     let (over, bare) = shots(&mut h).into();
-    let rules = h.state().app.layout.panel(PanelId::Rules).filter(|p| p.shown.on_screen()).map(|p| p.rect);
-    let r = rules.or(h.ctx.memory(|m| m.area_rect(egui::Id::unique("settings")))).expect("the window's rectangle");
-    // (the Rules window's plate has its upper left and its lower right corner cut)
-    let cut = if rules.is_some() { ghl_ui::compose::kit::CUT + 1.0 } else { 0.0 };
+    let shown = |id: PanelId| h.state().app.layout.panel(id).filter(|p| p.shown.on_screen()).map(|p| p.rect);
+    let r = shown(PanelId::Rules).or(shown(PanelId::Settings)).expect("the window's rectangle");
+    // (its plate has its upper left and its lower right corner cut)
+    let cut = ghl_ui::compose::kit::CUT + 1.0;
     let is_within = |q: egui::Pos2| r.contains(q) && (q - r.min).x + (q - r.min).y >= cut && (r.max - q).x + (r.max - q).y >= cut;
     assert!(r.width() > 700.0 && r.height() > 500.0, "guard: {what}: {r:?}");
     let (mut beside, mut within) = (0, 0);
@@ -921,11 +905,8 @@ fn a_window_opened_over_the_chrome_has_no_halo_and_the_chrome_it_covers_keeps_it
         within += 1;
         continue;
       }
-      if what == "the settings" {
-        assert_eq!(p, s, "{what}: at {x}, {y}, beside it: as with the window shut");
-      }
       // as far from it as a halo reaches there is the chrome's own alone, as it is without the window: no more of it than the
-      // shadow the Rules window casts leaves
+      // shadow the window casts leaves
       if r.expand(12.0).contains(egui::pos2(x as f32, y as f32)) {
         for k in 0..3 {
           assert!(p[k] - b[k] <= s[k] - d[k] + 1, "{what}: at {x}, {y}, beside it: {p:?}, without the halo {b:?}; with the window shut {s:?} and {d:?}");

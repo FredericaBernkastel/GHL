@@ -749,7 +749,16 @@ fn a_pattern_is_timed_on_a_copy_as_the_benchmark_times_it_and_joins_the_plots() 
   assert!(a.settings.measured.last().unwrap().cpu.is_some());
   // and kept with the settings
   let again = ghl_ui::settings::Settings::from_json(&a.settings.to_json());
-  assert_eq!(again.measured, a.settings.measured);
+  // (a time read back is as it was written to a part in 10^12: JSON's digits are not all of a number's)
+  let of = |m: &[ghl_ui::app::vis_results::Measured]| -> Vec<ghl_ui::app::vis_results::Measured> {
+    let near = |t: f64| (t * 1e12).round() / 1e12;
+    m.iter().cloned().map(|mut m| {
+      m.cpu = m.cpu.map(|(t, k)| (near(t), k));
+      m.gpu = m.gpu.map(|(t, k)| (near(t), k));
+      m
+    }).collect()
+  };
+  assert_eq!(of(&again.measured), of(&a.settings.measured));
 }
 
 /// spec: visres.case
@@ -760,7 +769,7 @@ fn a_case_is_found_by_its_pattern_its_rule_and_its_run_length() {
   assert!(a.palette.is_some(), "F C asks which");
   let rows = a.case_rows("chaotic 65536");
   assert_eq!(rows.len(), 1, "{:?}", rows.iter().map(|r| &r.label).collect::<Vec<_>>());
-  assert!(rows[0].label.starts_with("chaotic · Hutton32b · 65,536 generations") && rows[0].key.as_ref().unwrap().ends_with('×'));
+  assert!(rows[0].label.starts_with("chaotic · Hutton32b · 65,536 generations") && rows[0].tag.as_ref().unwrap().ends_with('×'));
   assert!(a.case_rows("no such pattern").is_empty());
   assert_eq!(a.case_rows("").len(), 200);
   type_text(&mut a, "chaotic 65536");

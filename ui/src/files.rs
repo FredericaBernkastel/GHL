@@ -101,7 +101,7 @@ pub fn expand(typed: &str) -> PathBuf {
 
 /// The completions of a path being typed: the entries of its folder whose names begin with
 /// what follows the last slash, folders with a slash after them.
-pub fn complete(typed: &str) -> Vec<String> {
+pub fn complete(typed: &str) -> Vec<Completed> {
   let t = typed.replace('/', "\\");
   let (dir, stem) = match t.rfind('\\') {
     Some(i) => (&t[..=i], &t[i + 1..]),
@@ -109,7 +109,22 @@ pub fn complete(typed: &str) -> Vec<String> {
   };
   let base = if dir.is_empty() { PathBuf::from(".") } else { expand(dir) };
   let stem_l = stem.to_lowercase();
-  list(&base).into_iter().filter(|e| e.name.to_lowercase().starts_with(&stem_l)).map(|e| format!("{dir}{}{}", e.name, if e.dir { "\\" } else { "" })).collect()
+  let of = |e: Entry| {
+    let name = format!("{}{}", e.name, if e.dir { "\\" } else { "" });
+    Completed { path: format!("{dir}{name}"), name, dir: e.dir, size: e.size }
+  };
+  list(&base).into_iter().filter(|e| e.name.to_lowercase().starts_with(&stem_l)).map(of).collect()
+}
+
+/// A path that begins with what was typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Completed {
+  /// as it is typed on: what was typed of its folder kept as it is; a folder's ends with a \\
+  pub path: String,
+  /// its last part
+  pub name: String,
+  pub dir: bool,
+  pub size: u64,
 }
 
 /// Where the program keeps a person's settings: `%APPDATA%\GHL\settings.json`.

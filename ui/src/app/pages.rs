@@ -9,6 +9,9 @@ use crate::settings::{Entry, EntryView};
 pub const OVERLAP: &str = "Where panels overlap";
 pub const OVERLAP_CHOICES: [&str; 2] = ["Both stay, the last handled in front", "The one handled longer ago gives way"];
 
+/// The switch the page Light hangs on.
+const HDR: &str = "HDR output";
+
 /// A section of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -29,7 +32,39 @@ pub enum Section {
   Panel(PanelId),
 }
 
+impl App {
+  /// Why `text` cannot be taken for the setting `st`, the `i`th of the page of `s`, where it cannot: it stands under its field (`.k-why`).
+  pub(super) fn wrong_text(&self, s: Section, i: usize, st: &Setting, text: &str) -> Option<String> {
+    match st.field {
+      Field::Number { min, max, unit, .. } => {
+        // (nothing typed leaves it as it was)
+        let none = !text.trim().is_empty() && text.replace(',', "").trim().parse::<f32>().is_err();
+        none.then(|| format!("no number; {} to {} {unit}", super::values::decimal(min as f64, 2), super::values::decimal(max as f64, 2)).trim_end().to_string())
+      }
+      Field::Text(_) if s == Section::Screen => match (i - SCREEN_FIRST) % ENTRY_FIELDS {
+        0 => self.pattern_wrong(text),
+        1 => super::saver::speed_wrong(text),
+        _ => self.show_wrong(text),
+      },
+      _ => None,
+    }
+  }
+}
+
 impl Section {
+  /// The icon at its page's head, where it has one of its own.
+  pub fn icon(self) -> Option<&'static str> {
+    match self {
+      Section::Light => Some("sun"),
+      Section::Scale => Some("scaling"),
+      Section::Frames => Some("activity"),
+      Section::Screen => Some("monitor-play"),
+      Section::Engines => Some("cpu"),
+      Section::Panel(p) if !matches!(p, PanelId::Vis(_)) => Some(p.icon()),
+      _ => None,
+    }
+  }
+
   /// Every section, in the window's order: the visuals', a section each, open or not, after their
   /// boards; those that are overlays among the overlays.
   pub fn all() -> Vec<Section> {
@@ -69,32 +104,28 @@ impl Section {
     Section::Panel(PanelId::Console),
     Section::Panel(PanelId::Log),
   ];
+  /// The page a panel's settings are on: the boards' that of the visuals they are of; a window opened over the board for a while has none of its own.
+  pub fn of_panel(id: PanelId) -> Section {
+    match id {
+      PanelId::Boards => Section::Visuals,
+      id if id.is_window() => Section::Panels,
+      id => Section::Panel(id),
+    }
+  }
   pub fn name(self) -> &'static str {
     match self {
       Section::Light => "Light",
       Section::Scale => "Scale",
       Section::Frames => "Frame rate",
       Section::Screen => "Fullscreen and screensaver",
-      Section::Engines => "Engines",
+      Section::Engines => "Run",
       Section::Overlays => "Overlays",
-      Section::Overlay(o) => match o {
-        super::overlays::Ov::Bbox => "Overlays: box of the live cells",
-        super::overlays::Ov::Tiles => "Overlays: tiles and strips",
-        super::overlays::Ov::Events => "Overlays: events",
-        super::overlays::Ov::Nodes => "Overlays: nodes by ID",
-        super::overlays::Ov::Gpu => "Overlays: the GPU's grid",
-        super::overlays::Ov::Outcomes => "Overlays: hit or missed",
-        super::overlays::Ov::Changed => "Overlays: changed cells",
-        super::overlays::Ov::Epoch => "Overlays: epoch",
-        super::overlays::Ov::Cone => "Overlays: light cone",
-        _ => "Overlays: one's own",
-      },
+      Section::Overlay(o) => o.builtin_name(),
       Section::Visuals => "Visuals",
       Section::Panels => "Panels",
-      // (the engines' panel beside the engines' own section)
-      Section::Panel(PanelId::Engines) => "The engines' panel",
-      Section::Panel(PanelId::Console) => "The console",
-      Section::Panel(PanelId::Log) => "The engines' log",
+      Section::Panel(PanelId::Drawer) => "Drawer",
+      Section::Panel(PanelId::Probe) => "Probe",
+      Section::Panel(PanelId::Console) => "Console",
       Section::Panel(p) => p.name(),
     }
   }
@@ -141,11 +172,49 @@ pub struct Setting {
   /// the shipped value in words, where it is changed from it: it can be put back alone
   /// ([`Value::Shipped`])
   pub shipped: Option<String>,
+  /// the shipped value itself, where it has one: marked on its scale
+  pub was: Option<Field>,
+  /// its icon, one of the kit's
+  pub icon: Option<&'static str>,
+  /// the ends of its range in words, where they are more than figures
+  pub ends: Option<(&'static str, &'static str)>,
+  /// what it is called among its group, where its name says the group too
+  pub short: Option<&'static str>,
+  /// what is written on its button, where that is not its name
+  pub press: &'static str,
+  /// of a line of words: it says what came of the settings, not what there is to know of the place
+  pub said: bool,
+  /// the switch of its page it hangs on, by its name: with that one off it cannot be set, and a wire under the page says so
+  pub needs: Option<&'static str>,
 }
 
 impl Setting {
   pub(crate) fn new(name: impl Into<String>, about: impl Into<String>, field: Field) -> Setting {
-    Setting { name: name.into(), about: about.into(), field, enabled: Ok(()), empty: "(as shipped)", group: "", shipped: None }
+    Setting { name: name.into(), about: about.into(), field, enabled: Ok(()), empty: "(as shipped)", group: "", shipped: None, was: None, icon: None, ends: None, short: None, press: "", said: false, needs: None }
+  }
+  /// What it is called on its page.
+  pub fn title(&self) -> &str {
+    self.short.unwrap_or(&self.name)
+  }
+  pub(crate) fn short(mut self, short: &'static str) -> Setting {
+    self.short = Some(short);
+    self
+  }
+  pub(crate) fn press(mut self, words: &'static str) -> Setting {
+    self.press = words;
+    self
+  }
+  pub(crate) fn said(mut self) -> Setting {
+    self.said = true;
+    self
+  }
+  pub(crate) fn icon(mut self, icon: &'static str) -> Setting {
+    self.icon = Some(icon);
+    self
+  }
+  pub(crate) fn ends(mut self, from: &'static str, to: &'static str) -> Setting {
+    self.ends = Some((from, to));
+    self
   }
   /// It stands under this head.
   pub(crate) fn in_group(mut self, g: &'static str) -> Setting {
@@ -161,6 +230,12 @@ impl Setting {
   pub(crate) fn where_empty(mut self, says: &'static str) -> Setting {
     self.empty = says;
     self
+  }
+  /// It hangs on the switch `of` its page, which is `on` or not.
+  pub(crate) fn needs(mut self, of: &'static str, on: bool) -> Setting {
+    self.needs = Some(of);
+    let why = format!("{of} is off");
+    self.unless((!on).then_some(&why))
   }
   pub(crate) fn unless(mut self, why: Option<&str>) -> Setting {
     if let Some(w) = why {
@@ -180,6 +255,64 @@ impl Setting {
       // (from one rate that holds the post to the next)
       Field::Rate(s) => s.next(up).map(Value::Num),
       _ => None,
+    }
+  }
+}
+
+/// The most of a choice's options that are all in sight: more are in a list, but for figures of one unit.
+pub const IN_SIGHT: usize = 4;
+
+/// The figures of a choice whose every option is one with the same unit ("60 a second", "1 minute" and "2 minutes"), and the unit.
+pub fn figures(options: &[String]) -> Option<(Vec<&str>, &str)> {
+  let parts: Vec<(&str, &str)> = options.iter().map(|o| o.split_once(' ').unwrap_or((o, ""))).collect();
+  let unit = parts.iter().map(|p| p.1).max_by_key(|u| u.len())?;
+  let one = |u: &str| u.trim_end_matches('s').to_string();
+  let same = parts.iter().all(|(n, u)| n.starts_with(|c: char| c.is_ascii_digit()) && n.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ',')) && one(u) == one(unit));
+  (same && options.len() > 1).then(|| (parts.iter().map(|p| p.0).collect(), unit))
+}
+
+impl Field {
+  /// Whether it is a choice from a list, which a press opens; else all there is to choose from is in sight.
+  pub fn listed(&self) -> bool {
+    matches!(self, Field::Choice { options, .. } if options.len() > IN_SIGHT && figures(options).is_none())
+  }
+
+  /// Its value in words, as the way back to it says it.
+  pub fn words(&self, empty: &str) -> String {
+    match self {
+      Field::Switch(on) => if *on { "on" } else { "off" }.into(),
+      Field::Number { value, unit, .. } => format!("{} {unit}", values::decimal(*value as f64, 2)).trim_end().to_string(),
+      Field::States(v) => match v.iter().filter(|g| **g).count() {
+        n if n == v.len() => "every state".into(),
+        n => format!("{n} of {} states", v.len()),
+      },
+      Field::Choice { index, options } => options.get(*index).cloned().unwrap_or_default(),
+      Field::Text(t) if t.is_empty() => empty.trim_matches(['(', ')']).to_string(),
+      Field::Text(t) => t.clone(),
+      Field::Rate(r) => r.name.clone(),
+      Field::Button | Field::Note => String::new(),
+    }
+  }
+
+  /// The value that gives it ([`App::set`]), where one does.
+  fn value(&self) -> Option<Value> {
+    Some(match self {
+      Field::Switch(on) => Value::Bool(*on),
+      Field::Number { value, .. } => Value::Num(*value),
+      Field::Choice { index, .. } => Value::Index(*index),
+      Field::Text(t) => Value::Text(t.clone()),
+      _ => return None,
+    })
+  }
+
+  /// Whether it is as `o` is: of a number, as nearly as it is kept.
+  pub(super) fn same(&self, o: &Field) -> bool {
+    match (self, o) {
+      (Field::Number { value: a, .. }, Field::Number { value: b, .. }) => (a - b).abs() <= 1e-4 * a.abs().max(1.0),
+      (Field::Choice { index: a, .. }, Field::Choice { index: b, .. }) => a == b,
+      (Field::Rate(a), Field::Rate(b)) => a.fps == b.fps,
+      (Field::Button | Field::Note, _) => true,
+      (a, b) => a == b,
     }
   }
 }
@@ -205,118 +338,202 @@ pub enum Value {
 pub const LEAVE_ONE: &str = "Leave one processor free for drawing";
 /// The memo's limit (`run.memory`): its name, and what it does and costs.
 pub const HOST_MEMORY: &str = "Memory for the engines' results";
-pub const HOST_MEMORY_ABOUT: &str = "The most the recursion's memo of results takes of this computer's memory. Above it the results \
-least likely to be asked for again are dropped, and made again if they are (a reclaim, while the generation stands still): \
-less memory plays a large or long-lived universe more slowly, more leaves less for other programs. Plain cells hold the \
-state only while their tiles fit a share of it. The graphics card's memory has no setting: it takes what it needs and gives \
-the state to the processor where the card has no more. A change is in force from the next step.";
+pub const HOST_MEMORY_ABOUT: &str = "The most the recursion's memo of results takes of this computer's memory. Past it those least \
+likely to be asked for again are dropped, and made again when they are: with less, a large or long-lived universe plays more \
+slowly; with more, there is less for other programs. In force from the next step. The graphics card's memory has no setting: it takes what it needs.";
 pub const LEAVE_ONE_ABOUT: &str = "The engines' raised threads are one fewer than the machine's logical processors, so that where every processor is busy a frame does not wait for one. Plain cells and the brute force lose a thread: up to a quarter slower on 4 processors, about a sixteenth on 16; the recursion alone loses nothing. It takes effect when a pattern is opened or read again.";
+
+/// "Entry 3": the name of a group there can be any number of, made once and kept for as long as the program runs.
+pub(super) fn numbered(what: &'static str, n: usize) -> &'static str {
+  static MADE: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+  let name = format!("{what} {n}");
+  let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+  match made.iter().find(|m| **m == name) {
+    Some(m) => m,
+    None => {
+      let m: &'static str = Box::leak(name.into_boxed_str());
+      made.push(m);
+      m
+    }
+  }
+}
 
 /// The fields an entry of the playlist has, and the first of the entries.
 const ENTRY_FIELDS: usize = 6;
 const SCREEN_FIRST: usize = 2;
 
+/// Whether the `i`th setting of the screensaver's page is an entry's pattern.
+pub(super) fn names_a_pattern(i: usize) -> bool {
+  i.checked_sub(SCREEN_FIRST).is_some_and(|k| k.is_multiple_of(ENTRY_FIELDS))
+}
+
 impl App {
-  /// A section's settings, as they are now.
+  /// A section's settings, as they are now, each marked where it is not as the program ships it.
   pub fn page(&self, s: Section) -> Vec<Setting> {
-    let l = &self.settings.light;
+    let mut page = self.page_of(s, &self.settings);
+    let shipped = self.page_of(s, &self.shipped);
+    for (i, st) in page.iter_mut().enumerate() {
+      // (a list a person adds to is longer than the one shipped: of what is not in that, nothing was shipped)
+      let Some(w) = shipped.get(i).filter(|w| w.name == st.name && !matches!(w.field, Field::Button | Field::Note)) else { continue };
+      if st.shipped.is_none() && !st.field.same(&w.field) {
+        st.shipped = Some(self.shipped_words(s, i, w));
+      }
+      st.was = Some(w.field.clone());
+    }
+    page
+  }
+
+  /// What the shipped value of a section's setting is called, where that is more than its figure.
+  fn shipped_words(&self, s: Section, i: usize, w: &Setting) -> String {
+    let words = w.field.words(w.empty);
+    match (s, i) {
+      (Section::Light, 1) => "on where the display is in HDR".into(),
+      (Section::Light, 2) => format!("{words}, Windows' SDR white here"),
+      (Section::Light, 3) => format!("{words}, the display's own"),
+      (Section::Light, 7) => format!("{words}, as shipped"),
+      _ => words,
+    }
+  }
+
+  /// A section's settings as `st` has them, here and now.
+  pub(super) fn page_of(&self, s: Section, st: &crate::settings::Settings) -> Vec<Setting> {
+    let l = &st.light;
     match s {
       Section::Light => {
-        let hdr = self.levels().hdr;
-        let no_hdr = (!hdr).then_some("HDR output is off");
+        let hdr = l.hdr && self.display.hdr;
         let states = self.doc.rule.states() as usize;
+        let (paper, peak) = (self.paper_of(l), self.peak_of(l));
+        let (display, changed, instruments) = ("The display", "What changed", "The instruments");
         vec![
-          Setting::new(self.display.describe(), "", Field::Note),
-          Setting::new("HDR output", "Which swapchain the window has; nothing at or under paper white changes appearance", Field::Switch(hdr))
+          Setting::new("This display", self.display.describe(), Field::Note).icon("sun"),
+          Setting::new(HDR, "Which swapchain the window has; nothing at or under paper white changes appearance", Field::Switch(hdr))
+            .icon("sun")
+            .in_group(display)
             .unless((!self.display.hdr).then_some("the display is not in HDR")),
           Setting::new(
             "Paper white",
             "Everything that is not lit, together",
-            Field::Number { value: self.paper(), min: light::PAPER.0, max: light::PAPER.1, step: light::PAPER_STEP, unit: "nits" },
+            Field::Number { value: paper, min: light::PAPER.0, max: light::PAPER.1, step: light::PAPER_STEP, unit: "nits" },
           )
-          .unless(no_hdr),
-          Setting::new("Peak", "The ceiling of every lit thing", Field::Number { value: self.peak(), min: self.paper(), max: self.peak_max(), step: 50.0, unit: "nits" })
-            .unless(no_hdr),
+          .icon("sunrise")
+          .in_group(display)
+          .needs(HDR, hdr),
+          Setting::new("Peak", "The ceiling of every lit thing", Field::Number { value: peak, min: paper, max: self.display.peak.min(light::MAX_PEAK).max(paper), step: 50.0, unit: "nits" })
+            .icon("arrow-up-to-line")
+            .ends("paper white", "")
+            .in_group(display)
+            .needs(HDR, hdr),
           Setting::new(
             "Mean limit",
             "The scale applied to a frame that is bright all over",
             Field::Number { value: l.mean, min: light::MEAN.0, max: light::MEAN.1, step: 50.0, unit: "nits" },
-          ),
-          Setting::new("Light what changed", "A cell glows five times as bright in the frame it changed", Field::Switch(l.afterglow)).unless(no_hdr),
+          )
+          .icon("thermometer-sun")
+          .in_group(display),
+          Setting::new("Light what changed", "A cell glows five times as bright in the frame it changed", Field::Switch(l.afterglow)).icon("lightbulb").in_group(changed).needs(HDR, hdr),
           Setting::new(
             "Fall",
             "How long a cell that changed takes to fall back to paper white",
             Field::Number { value: l.fall, min: light::FALL.0, max: light::FALL.1, step: 0.05, unit: "s" },
-          ),
-          Setting::new("Which states glow", "Whether a cell that changes into a state glows", Field::States((0..states.min(256)).map(|s| self.glows(s as u8)).collect())),
+          )
+          .in_group(changed),
+          Setting::new("Which states glow", "Whether a cell that changes into a state glows", Field::States((0..states.min(256)).map(|s| self.glows_in(l, s as u8)).collect()))
+            .icon("list-checks")
+            .in_group(changed),
           Setting::new(
             "Glow",
             "Line work, plates and numbers spread light onto what is around them; the cells never",
             Field::Number { value: l.glow, min: 0.0, max: light::GLOW_MAX, step: 0.2, unit: "×" },
-          ),
-          Setting::new("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", Field::Switch(l.halo)),
-          Setting::new("Ground", "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black", Field::Switch(l.ground)),
-          Setting::new("Sparks", "A cell that changed gives off a spark that drifts off it and fades", Field::Switch(l.sparks)),
+          )
+          .icon("sun-dim")
+          .ends("none", "the reference's")
+          .in_group(instruments),
+          Setting::new("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", Field::Switch(l.halo)).in_group(instruments),
+          Setting::new("Ground", "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black", Field::Switch(l.ground)).in_group(instruments),
+          Setting::new("Sparks", "A cell that changed gives off a spark that drifts off it and fades", Field::Switch(l.sparks)).icon("star-north").in_group(instruments),
           Setting::new(
             "Keep large areas from flashing",
             "Where a quarter of the viewport would flash more than three times a second, what changed is drawn at its own light",
             Field::Switch(l.flash_guard),
-          ),
-          Setting::new("Test card", "Steps from 100 to 1000 nits, and where the display clips", Field::Switch(self.card)),
+          )
+          .icon("zap-off")
+          .in_group(instruments),
+          Setting::new("Test card", "Steps from 100 to 1000 nits, and where the display clips", Field::Switch(self.card)).icon("monitor-check").in_group("The test card"),
         ]
       }
       Section::Scale => vec![
-        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid; under that, a cross at the corners of the tiles", Field::Switch(self.settings.scale.grid)),
-        Setting::new("Each state's icon", "From sixteen pixels a cell, a cell of a rule that has icons is drawn with its state's icon", Field::Switch(self.settings.scale.icons)),
+        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid; under that, a cross at the corners of the tiles", Field::Switch(st.scale.grid)),
+        Setting::new("Each state's icon", "From sixteen pixels a cell, a cell of a rule that has icons is drawn with its state's icon", Field::Switch(st.scale.icons)),
         Setting::new(
           "Blend the generations within a frame",
           "Up to 64 generations a frame on plain cells, a cell shows the states it held, each by the square root of its share",
-          Field::Switch(self.settings.scale.blend),
+          Field::Switch(st.scale.blend),
         ),
       ],
       Section::Frames => self.rates_page(),
       Section::Screen => {
-        let sc = &self.settings.screen;
+        let sc = &st.screen;
         let mut options = vec!["the one the window is on".to_string()];
         options.extend(self.display.all.iter().cloned());
         let index = sc.display.as_ref().and_then(|d| options.iter().position(|o| o == d)).unwrap_or(0);
         let mut v = vec![
-          Setting::new("Display", "The display fullscreen and the screensaver open on", Field::Choice { index, options }),
-          Setting::new("Shuffle", "The entries play in an order of chance, not in their own", Field::Switch(sc.shuffle)),
+          Setting::new("Display", "The display fullscreen and the screensaver open on", Field::Choice { index, options }).in_group("How it plays").icon("monitor-play"),
+          Setting::new("Shuffle", "The entries play in an order of chance, not in their own", Field::Switch(sc.shuffle)).in_group("How it plays").icon("dices"),
         ];
         let views: Vec<String> = EntryView::CHOICES.iter().map(|c| c.name()).collect();
         let entries = sc.entries();
         for (i, e) in entries.iter().enumerate() {
           let n = i + 1;
-          v.push(Setting::new(
-            format!("{n}: pattern"),
-            "A path, in the library or anywhere, or a soup: soup 512 B3/S23 7; empty, the 8-bit counter",
-            Field::Text(e.pattern.clone()),
-          ).where_empty("the 8-bit counter"));
-          v.push(
+          let group = numbered("Entry", n);
+          let mut put = |s: Setting, short: &'static str| v.push(s.short(short).in_group(group));
+          put(
+            Setting::new(
+              format!("{n}: pattern"),
+              "A path, in the library or anywhere, or a soup: soup 512 B3/S23 7; empty, the 8-bit counter",
+              Field::Text(e.pattern.clone()),
+            )
+            .where_empty("the 8-bit counter"),
+            "Pattern",
+          );
+          put(
             Setting::new(format!("{n}: speed"), "As the palette takes one: 4,096; 2^10 a frame; max; empty, the tick sixteen times a second", Field::Text(e.speed.clone()))
               .where_empty("the pattern's tick, or 64 generations a second"),
+            "Speed",
           );
-          v.push(Setting::new(
-            format!("{n}: view"),
-            "Fitted, following what moves, or a view kept for the pattern",
-            Field::Choice { index: EntryView::CHOICES.iter().position(|c| *c == e.view).unwrap_or(0), options: views.clone() },
-          ));
-          v.push(Setting::new(format!("{n}: visuals"), self.show_words(&e.visuals), Field::Text(e.visuals.clone())).where_empty("none"));
-          v.push(Setting::new(
-            format!("{n}: minutes"),
-            "How long it plays, unless it settles first",
-            Field::Number { value: e.minutes as f32, min: 1.0, max: 240.0, step: 1.0, unit: "min" },
-          ));
-          v.push(Setting::new(format!("{n}: remove"), "Take the entry off the list", Field::Button).unless((entries.len() <= 1).then_some("the list keeps one entry")));
+          put(
+            Setting::new(
+              format!("{n}: view"),
+              "Fitted, following what moves, or a view kept for the pattern",
+              Field::Choice { index: EntryView::CHOICES.iter().position(|c| *c == e.view).unwrap_or(0), options: views.clone() },
+            ),
+            "View",
+          );
+          put(Setting::new(format!("{n}: visuals"), self.show_words(&e.visuals), Field::Text(e.visuals.clone())).where_empty("none"), "Visuals");
+          put(
+            Setting::new(
+              format!("{n}: minutes"),
+              "How long it plays, unless it settles first",
+              Field::Number { value: e.minutes as f32, min: 1.0, max: 240.0, step: 1.0, unit: "min" },
+            ),
+            "Minutes",
+          );
+          put(
+            Setting::new(format!("{n}: remove"), "Take the entry off the list", Field::Button).press("Remove").unless((entries.len() <= 1).then_some("the list keeps one entry")),
+            "The entry",
+          );
         }
-        v.push(Setting::new("Add the open pattern", "A new entry: the pattern on screen, at its speed, fitted, for ten minutes", Field::Button));
+        v.push(
+          Setting::new("Add the open pattern", "A new entry: the pattern on screen, at its speed, fitted, for ten minutes", Field::Button)
+            .press("Add it")
+            .icon("bookmark-plus")
+            .in_group("Another entry"),
+        );
         v
       }
       Section::Engines => {
-        let on = self.settings.engines.leave_one;
+        let on = st.engines.leave_one;
         // a session reads its cap once, when it is made: until then the one open keeps its own
-        let open_now = match (self.settings.engines.raised_cap() == self.raised_cap, on) {
+        let open_now = match (st.engines.raised_cap() == self.raised_cap, on) {
           (true, _) => "",
           (false, true) => " The one open now plays without it.",
           (false, false) => " The one open now still plays with it.",
@@ -333,20 +550,23 @@ impl App {
             }
           })
           .collect();
-        let mb = self.settings.engines.host_memory_mb.unwrap_or(shipped);
+        let mb = st.engines.host_memory_mb.unwrap_or(shipped);
         let index = crate::settings::HOST_MEMORY_MB.iter().position(|&m| m >= mb).unwrap_or(crate::settings::HOST_MEMORY_MB.len() - 1);
-        vec![Setting::new(LEAVE_ONE, format!("{LEAVE_ONE_ABOUT}{open_now}"), Field::Switch(on)), Setting::new(HOST_MEMORY, HOST_MEMORY_ABOUT, Field::Choice { index, options })]
+        vec![
+          Setting::new(LEAVE_ONE, format!("{LEAVE_ONE_ABOUT}{open_now}"), Field::Switch(on)).icon("cpu"),
+          Setting::new(HOST_MEMORY, HOST_MEMORY_ABOUT, Field::Choice { index, options }).icon("database"),
+        ]
       }
       Section::Panel(PanelId::Readout) => vec![
-        Setting::new("The tick count beside the generation", "", Field::Switch(self.settings.readout.ticks)),
-        Setting::new("The population in the pattern's line", "", Field::Switch(self.settings.readout.population)),
+        Setting::new("The tick count beside the generation", "", Field::Switch(st.readout.ticks)),
+        Setting::new("The population in the pattern's line", "", Field::Switch(st.readout.population)),
       ],
-      Section::Panel(PanelId::Drawer) => vec![Setting::new("Each file's rule at the right", "", Field::Switch(self.settings.drawer.rules))],
-      Section::Overlays => self.overlays_page(),
-      Section::Overlay(o) => self.overlay_page(o),
+      Section::Panel(PanelId::Drawer) => vec![Setting::new("Each file's rule at the right", "", Field::Switch(st.drawer.rules))],
+      Section::Overlays => self.overlays_page(st),
+      Section::Overlay(o) => self.overlay_page(o, st),
       Section::Visuals => self.boards_page(),
       Section::Panels => {
-        let index = match self.settings.panels.overlap {
+        let index = match st.panels.overlap {
           crate::board::Overlap::Overlap => 0,
           crate::board::Overlap::GiveWay => 1,
         };
@@ -356,17 +576,85 @@ impl App {
           Field::Choice { index, options: OVERLAP_CHOICES.iter().map(|c| c.to_string()).collect() },
         )]
       }
-      Section::Panel(p) => self.instrument_page(p),
+      Section::Panel(p) => self.instrument_page(p, st),
     }
+  }
+
+  /// A setting as the program ships it. (One that follows something else, the display, follows it again.)
+  fn as_shipped(&mut self, s: Section, i: usize, was: Option<Field>) {
+    let rule = self.doc.rule.name().to_string();
+    match (s, i) {
+      (Section::Light, 2) => self.settings.light.paper = None,
+      (Section::Light, 3) => self.settings.light.peak = None,
+      (Section::Light, 7) => drop(self.settings.light.dark_states.remove(&rule)),
+      (Section::Engines, 1) => {
+        let mut to = self.settings.clone();
+        to.engines.host_memory_mb = None;
+        self.settings_given(&to);
+      }
+      _ => {
+        if let Some(v) = was.as_ref().and_then(Field::value) {
+          self.given(s, i, v);
+        }
+      }
+    }
+    self.chrome_dirty = true;
+  }
+
+  /// Every setting the settings window shows as `to` has it, and what hangs on those that are others now done, as each does it by itself
+  /// ([`App::set`]).
+  pub(super) fn settings_given(&mut self, to: &crate::settings::Settings) {
+    let was = self.settings.clone();
+    self.settings.take_declared(to);
+    let now = &self.settings;
+    if now.scale.blend != was.scale.blend {
+      self.session.set_blend(now.scale.blend);
+    }
+    if now.probe.race_pause_ms != was.probe.race_pause_ms {
+      self.session.set_race_pause(now.probe.race_pause_ms.map(|ms| Duration::from_micros((ms * 1e3).round() as u64)));
+    }
+    if now.engines.host_memory_mb != was.engines.host_memory_mb {
+      let limit = now.engines.host_memory(ghl::Config::default().host_memory_limit);
+      self.session.set_host_memory_limit(limit);
+      self.engines.host_memory_limit = limit;
+    }
+    if now.overlays != was.overlays {
+      let own = now.overlays.own.len();
+      self.overlays.list.retain(|o| !matches!(o.ov, super::overlays::Ov::Own(k) if k as usize >= own));
+      for o in &mut self.overlays.list {
+        o.strength = now.overlays.style(o.ov).fill;
+      }
+      self.overlays_changed();
+    }
+    let minutes = self.settings.vis.lengths_minutes;
+    if minutes != was.vis.lengths_minutes {
+      self.set_lengths_minutes(minutes);
+    }
+    self.pace_session();
+    self.relayout();
+    self.chrome_dirty = true;
   }
 
   /// A setting given a value; a setting that cannot change now is left as it is.
   pub fn set(&mut self, s: Section, i: usize, v: Value) {
     let Some(setting) = self.page(s).get(i).cloned() else { return };
-    if setting.enabled.is_err() {
-      self.refuse(Refusal::Value { asked: setting.name.clone(), why: setting.enabled.err().unwrap_or_default() });
+    // (one that cannot change now can still be put back)
+    if v != Value::Shipped {
+      if let Err(why) = setting.enabled {
+        self.refuse(Refusal::Value { asked: setting.name, why });
+        return;
+      }
+    }
+    // (the visuals and the frames' rate have their own way back)
+    if v == Value::Shipped && !matches!(s, Section::Frames | Section::Panel(PanelId::Vis(_))) {
+      self.as_shipped(s, i, setting.was);
       return;
     }
+    self.given(s, i, v);
+  }
+
+  /// A setting given a value of its own kind, whether a person can change it now or not.
+  fn given(&mut self, s: Section, i: usize, v: Value) {
     let num = |v: &Value| if let Value::Num(n) = v { Some(*n) } else { None };
     let on = |v: &Value| if let Value::Bool(b) = v { Some(*b) } else { None };
     self.chrome_dirty = true;

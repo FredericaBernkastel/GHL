@@ -167,7 +167,8 @@ fn the_brackets_go_on_below_one_a_second_to_a_generation_every_sixteen_seconds_a
   assert_eq!(app.asked, Asked::PerSecond(-4), "the slowest rung: [ goes no further");
   let words = app.readout_words();
   assert!(words.state.contains("1/16 gen/s asked"), "the state line says the fraction, not 0: {}", words.state);
-  assert!(words.run.iter().any(|l| l == "asked: 1/16 gen/s asked, a generation every 16 s"), "and the run's step the wait between two: {:?}", words.run);
+  let asked = |a: &ghl_ui::app::App| a.readings(ghl_ui::app::readings::Whose::Run).into_iter().find(|r| r.name == "Asked").expect("a reading").value;
+  assert_eq!(asked(&app), "a generation every 16 s", "and among the run's readings the wait between two");
   ch(&mut app, ']');
   assert_eq!(app.asked, Asked::PerSecond(-3));
   assert!(app.readout_words().state.contains("1/8 gen/s asked"));
@@ -175,7 +176,7 @@ fn the_brackets_go_on_below_one_a_second_to_a_generation_every_sixteen_seconds_a
     ch(&mut app, ']');
   }
   assert_eq!(app.asked, Asked::PerSecond(6), "back up the same rungs to 64 a second");
-  assert!(app.readout_words().run.iter().any(|l| l == "asked: 64 gen/s asked"), "no wait said at a whole number a second");
+  assert_eq!(asked(&app), "64 gen/s", "no wait said at a whole number a second");
   // a session asked for a quarter a second is told so, not a rate rounded to a whole one
   for _ in 0..8 {
     ch(&mut app, '[');
@@ -196,7 +197,7 @@ fn backslash_lets_go_of_the_ladder() {
   // pauses there: under load the rate may be read only then)
   let f = wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().rate > 1e4 || a.session.status().end).expect("every frame's time filled with generations");
   let d = app.dynamic(&f, &app.session.status());
-  assert!(d.get(ghl_ui::app::scene::Slot::Had).is_some_and(|s| s.ends_with("had")), "the dial shows the generations a second");
+  assert!(d.get(ghl_ui::app::scene::Slot::TipRate).is_some_and(|s| s.ends_with("generations a second had")), "the speed's tool says the generations a second");
   assert!(app.session.status().engine.is_some(), "and the engine");
 }
 
@@ -273,7 +274,6 @@ fn a_run_to_a_generation_stops_there_exactly() {
 /// spec: run.leave-one
 #[test]
 fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_on() {
-  use egui_kittest::kittest::Queryable;
   use ghl::live::RaisedCap;
   use ghl_ui::{
     app::{
@@ -286,10 +286,10 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
   let (mut h, rs) = common::e2e::harness(app());
   assert!(!h.state().app.settings.engines.leave_one, "off as shipped");
   assert_eq!(h.state().app.raised_cap, RaisedCap::Off, "no cap on the session as shipped");
-  // the settings window has it under Engines, with what it costs said in place
+  // the settings window has it under Run, with what it costs said in place
   h.state_mut().app.settings_at(Section::Light);
   h.run_steps(3);
-  common::e2e::click_button(&mut h, "Settings: engines");
+  common::e2e::click(&mut h, "Settings: run");
   common::e2e::snapshot(&mut h, &rs, "settings_engines");
   let page = h.state().app.page(Section::Engines);
   assert_eq!((page.len(), page[0].name.as_str(), &page[0].field), (2, LEAVE_ONE, &Field::Switch(false)));
@@ -298,8 +298,7 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
   }
   assert!(!page[0].about.contains("The one open now"), "nothing waits while the setting is what the session has");
   // a click turns it on: kept, and the pattern open goes on as it was made
-  h.get_by_role_and_label(egui::Role::CheckBox, LEAVE_ONE).click();
-  h.run_steps(3);
+  common::e2e::click(&mut h, LEAVE_ONE);
   let app = &mut h.state_mut().app;
   assert!(app.settings.engines.leave_one, "the click turned it on");
   assert_eq!(app.raised_cap, RaisedCap::Off, "the session open now was made without it");
