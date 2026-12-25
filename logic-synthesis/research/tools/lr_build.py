@@ -34,8 +34,8 @@ zb_all = json.load(io.open(os.path.join(D, "candidates-zbmath.json"), encoding="
 WEB_QUERIES = 16                      # general web search, two rounds of eight
 HAL_TITLE_PASS = 10                   # of the HAL records that no other database had returned
 HAL_INCLUDED = ["GGT24", "Gra16", "RT24a", "The21", "Oll12", "OR11"]
-ZB_FILES, ZB_RETURNED = 10, 249      # the lists that the author exported from zbMATH by hand, and their entries
-ZB_PAGES, ZB_SUMMARIES = 12, 8       # zbMATH pages of single works saved by hand, and those that carry a summary
+ZB_FILES, ZB_RETURNED = 15, 495      # the lists that the author exported from zbMATH by hand, and their entries
+ZB_PAGES, ZB_SUMMARIES = 17, 16      # zbMATH pages of single works saved by hand, and those that carry a summary
 # How the works were read that the README cites as well (the README's own note, and the readers).
 READ_OVERRIDE = {
     "MC25": "parts", "Car20": "parts", "LLS": "web page", "Ban71": "abstract", "GSW15": "abstract", "SBCC04": "abstract", "WWG18": "full text",
@@ -166,7 +166,7 @@ for k in sorted(body_keys, key=str.lower):
         entries.append(wrap_block("- [[%s]] %s Read: %s." % (k, text, how)))
         defs.append("[%s]: %s" % (k, rd_links.get(k) or link(refs[k])))
     levels["full" if how == "full text" else ("part" if how.startswith("full text of") or how == "parts" else
-                                               ("abstract" if how == "abstract" or how.startswith("summary") else ("record" if how == "record" else "web")))] += 1
+                                               ("abstract" if how == "abstract" or how.startswith("summary") or how.startswith("review") else ("record" if how == "record" else "web")))] += 1
 REFERENCES = "\n".join(entries) + "\n\n" + "\n".join(defs)
 
 # ---- counts of the search

@@ -27,17 +27,24 @@ references says for each source how much that was.
 
 - **No flow was found that takes a netlist to a pattern of a given synchronous rule with logic
   optimisation, a library of cells of different latencies, and a proof.** Most circuits in cellular
-  automata are built by hand, from von Neumann's automaton to the Turing machines of Life. One
-  series of articles compiles circuits drawn in a logic simulator into Life: it places a pattern for
-  every gate by program and, in its last part, chooses the delays on wires by solving a linear
-  system; its signals have a period of 60 generations and nothing is proved [[Car20]], [[Car22]].
-  Two projects compile programs onto one machine built by hand. One compiler is formally verified,
-  for one fixed machine in Life [[MC25]]. One thesis lays out circuits from a netlist for a cellular
-  automata machine [[Agin97]].
+  automata are built by hand, from von Neumann's automaton, for which organs of uniform size and
+  delay were specified in 1970 [[Tha70]], to the Turing machines of Life. One series of articles
+  compiles circuits drawn in a logic simulator into Life: it places a pattern for every gate by
+  program and, in its last part, chooses the delays on wires by solving a linear system; its signals
+  have a period of 60 generations and nothing is proved [[Car20]], [[Car22]]. Two projects compile
+  programs onto one machine built by hand. One compiler is formally verified, for one fixed machine
+  in Life [[MC25]]. One thesis lays out circuits from a netlist for a cellular automata machine
+  [[Agin97]].
 - **The nearest technology with a whole flow is field-coupled nanocomputing**, quantum-dot cellular
   automata among it: clocked cells, paths that must balance, placement and routing on a grid. One
   method decides logic structure, placement and routing in a single exact formulation, for functions
-  of a few gates and without loops [[WHW21]].
+  of a few gates and without loops [[WHW21]]. Its open framework was read at its source [[FIC]]:
+  logic synthesis is left to outside libraries, the checks of a layout do not accept loops, no proof
+  is written, and the method of [[WHW21]] is no longer part of it. Its scalable methods share one
+  clocking scheme, in which information flows in two directions of the grid only [[VOL06]]; the
+  README takes that discipline over as monotone layouts, in which timing does not depend on
+  placement, and for rules other than Hutton32b the removal of crossings and relaxed synchronisation
+  as well.
 - **Proofs cover the front of a flow.** Logic minimisation and the way from Verilog to a mapped
   netlist have verified tools [[AL91]], [[Loo21]]. Equivalence after combinational and after
   sequential optimisation has certificates that a second program checks [[CMBK07]], [[SS26]]. For
@@ -49,15 +56,26 @@ references says for each source how much that was.
   layouts of standard cells, by solvers modulo theories [[PLK20]], [[JK21]]. In synchronous cellular
   automata, search finds spaceships and oscillators, and evolution finds rules that carry gates.
   Exact search for logic tiles with ports and timing, with refutations, was not found.
-- **The speed of logic in a given rule: one paper may pose it, and it was not read.** Its title is
-  on the temporal complexity of realising Boolean mappings in two-dimensional homogeneous automata
-  [[Pod87]]. Apart from it, the theory of real-time cellular automata is about words of growing
-  length and about automata that may be chosen.
-- **An older literature on cellular logic arrays surfaced late**, through zbMATH: the synthesis of
-  Boolean functions in arrays of identical cells, from 1970 on. It is known here by titles alone.
+- **The speed of logic was studied in 1987, asymptotically.** [[Pod87]] takes the realisation of
+  Boolean functions in two-dimensional homogeneous structures as a problem of time, reduces it to
+  storing information so that it is read out in the least time, and gives an asymptotically optimal
+  solution; by its review, geometry is what sets the problem apart from that of ordinary networks.
+  What the README asks is narrower and exact: a given rule, single gates, generations counted. That
+  was not found. The theory of real-time cellular automata is about words of growing length and
+  about automata that may be chosen.
+- **Two older literatures surfaced late**, through zbMATH. One, on the synthesis of Boolean
+  functions in cellular arrays of logic from 1970 on, is known here by titles alone. The other is
+  the Soviet work on homogeneous structures, of which five reviews were read. An algorithm embeds
+  combinational circuits of elements with at most four inputs in planar homogeneous structures
+  [[Chi71]], and any network with n inputs and n outputs fits a planar strip of NOR elements of
+  width n + 2 [[BKC73]]; the reviews speak of no rule and of no delays. That literature has a survey
+  with a section on synthesis and one on the complexity of computations [[KP91]], and a monograph
+  [[KPB90]]. The rest of it is known by titles, and the statements of this review on what was not
+  found have to be read with that.
 - **Pairs of mapping, retiming and placement are solved together.** No work was found that solves
   all three; the nearest, [[WHW21]], joins logic structure, placement and routing at a few gates,
-  without retiming. Exact results for mapping with placement hold for trees.
+  without retiming, and its framework has since dropped it [[FIC]]. Exact results for mapping with
+  placement hold for trees.
 - **Path balancing under limits of fan-out is a mature problem in superconducting logic**, with
   exact formulations of its parts. It is mostly posed on logic levels; one recent work adds the
   length of wires and placement [[ALR26]].
@@ -115,17 +133,20 @@ not installed, so open interfaces of the databases were queried by script.
 | Semantic Scholar | works of all fields; later single lookups for abstracts | 61 | 5 | 50 |
 | HAL | the French open archive, strong on the theory of cellular automata | 30 | 30 | 70 |
 | DBLP | computer science bibliography | 52 | 0 | 0 |
-| zbMATH Open | mathematics, with reviews | 30 by script, then by hand | 0 by script; 10 lists exported by hand | 249 |
+| zbMATH Open | mathematics, with reviews | 30 by script, then by hand | 0 by script; 15 lists exported by hand | 495 |
 
 Two databases refused scripts. DBLP answered every query with a page that checks for robots, and was
 not used. zbMATH Open reset the connection; the author of the crate then searched it by hand, with
 queries in its own syntax that were prepared for the purpose
-([zbmath-queries.md](zbmath-queries.md)), and exported 10 lists of results: 249
-records, 238 of them distinct and 225 not seen before. The same person saved the
-zbMATH pages of 12 works that the review had by their records alone; 8 of these
-pages carry a summary. Not searched, for want of an open interface: IEEE Xplore, the ACM Digital
-Library, Scopus, Web of Science and Google Scholar. Their content was reached only so far as the
-databases above index it.
+([zbmath-queries.md](zbmath-queries.md)), and exported 15 lists of results: 495
+records, 415 of them distinct and 402 not seen before. The last four lists came from
+a second round, with queries for the literature around one paper that the first round had found
+([[Pod87]]). Titles that zbMATH gives in German or in transliterated Russian are rendered in English
+in the text below and left as they are in the list of references. The same person saved or copied
+the zbMATH pages of 17 works that the review had by their records alone; 16 of
+these pages carry a summary or a review. Not searched, for want of an open interface: IEEE Xplore,
+the ACM Digital Library, Scopus, Web of Science and Google Scholar. Their content was reached only
+so far as the databases above index it.
 
 A general web search, 16 queries, looked for what the indexes do not hold: projects of
 hobbyists, theses, talks. What it named, and works that the sources read name, were then looked up
@@ -154,21 +175,30 @@ flowchart TD
   B --> C["Kept by the lists of words: 960"]
   H["Returned by HAL: 61 unique, 44 not seen before"] --> T
   N["Named by sources and by the web search, found in Crossref: 15"] --> T
-  Z["Exported from zbMATH by hand: 238 distinct, 225 not seen before"] --> T
-  C --> T["Titles read: 1244"]
-  T --> U["Passed on the title: 347"]
-  U --> V["Kept: 222"]
-  V --> W["Cited in this review: 176"]
+  Z["Exported from zbMATH by hand: 415 distinct, 402 not seen before"] --> T
+  C --> T["Titles read: 1421"]
+  T --> U["Passed on the title: 384"]
+  U --> V["Kept: 245"]
+  V --> W["Cited in this review: 198"]
 ```
 
 The first filter was a list of words of the subject applied to title and abstract by script, and a
 second list that removed records of other sciences which the loose matching of Crossref had brought
 in. Titles and abstracts were then read by the assistant. The records from zbMATH came without
-abstracts; 51 passed on their titles, an abstract could be had for 5 of them, and
-those that the review cites are counted as kept. Of the 222 works kept, 176 are cited
-below; the others repeat a point that a cited work makes. The list of references has 193
-entries: these 176, and 17 that did not come through the screening, namely works that
-the README cited before, works that the readers found while reading, web pages, and [[KAH26]].
+abstracts; 88 passed on their titles, an abstract could be had for 6 of them, and
+those that the review cites are counted as kept. Of the 245 works kept, 198 are cited
+below; the others repeat a point that a cited work makes. The list of references has 228
+entries: these 198, and 30 that did not come through the screening, namely works that
+the README cited before, works that the readers found while reading, web pages, [[KAH26]], and the
+papers behind the methods of the framework `fiction`.
+
+On 2026-12-26 that framework was read as a source of methods, at the pointer of the author of the
+crate: its README, its upgrade notes, and the documentation in the source of its headers for
+synthesis, physical design and verification, through the interface of GitHub [[FIC]]. Thirteen
+papers were added with their records from Crossref and their abstracts from OpenAlex and Semantic
+Scholar: twelve of its bibliography, and one that its source names for the removal of crossings.
+What is said of a method below comes from its abstract where a paper is cited, and from the
+documentation of its implementation where [[FIC]] is. No program of the framework was run.
 
 ### 3.5 Reading
 
@@ -181,10 +211,10 @@ Each reference in [Section 8](#8-references) ends with how it was read.
 - *Full text in part*, with the part named: a section, the conference version of a journal article,
   or, as *parts*, the passages that the README cites. 5 works.
 - *Abstract*: the abstract was read, as the database or the publisher's record gives it, or the
-  summary on the work's page in zbMATH. 118 works.
+  summary on the work's page in zbMATH. 139 works.
 - *Record*: title, authors and venue alone, where no abstract could be had. Such a work is named for
-  what its title says and no more. 33 works.
-- *Web page*: read by a reader, or through a reader's account of another page about it. 5
+  what its title says and no more. 46 works.
+- *Web page*: read by a reader, or through a reader's account of another page about it. 6
   works.
 
 The bibliographic data of every reference were taken by script from Crossref, DataCite or arXiv by
@@ -220,15 +250,28 @@ that regular events can be represented in von Neumann's cellular model, and give
 a finite-state cellular automaton; its abstract names as the motive a construction of McNaughton
 from elements that are slow but well timed [[Muk68]]. Components of the 29-state automaton, the
 pulser, the decoder and the periodic pulser, have been simulated on a parallel machine [[Sig89]].
-Whole machines have been built: von Neumann's self-reproducing machine, on an extension of his rule
+Machines have been built whole: von Neumann's self-reproducing machine, on an extension of his rule
 [[Pes95]], and Codd's computer, after four errors in the design of 1968 were corrected, with a body
 of 22 254 by 55 601 cells [[Hut10]]. For the crossing of signals in the 29-state automaton three
 solutions are reported; two of them are hard to construct, and an improved technique of design is
-offered [[BM05]]. A chapter of 1970 is, by its title, on universality in von Neumann's cellular
-model [[Tha70]]. In the Game of Life there are constructions that imitate computers [[Wai74]],
-Turing machines [[Ren11]], [[Ren16]], for which the first of the two describes two patterns as the
-key to routing and synchronisation, and gates and a binary adder made of streams of gliders
-[[Renn04]].
+offered [[BM05]].
+
+**Organs of one size and one delay.** A chapter of 1970 specifies, for von Neumann's model, schemata
+of configurations that serve as organs of larger automata. By its reviewer in zbMATH, these organs
+differ from von Neumann's own mainly in being uniform in size and in delay, which simplifies their
+connection, and the designs remove some of the timing problems that von Neumann met, while the
+initial configuration stays large and the proof tedious. The chapter gives a programming language
+for a class of automata in the model, described as a finite automaton that controls a tape and a
+constructing device, designs the constructor, the tape and its control, shows the model universal
+for computation, and concludes that a self-reproducing machine exists [[Tha70]]. This is the
+earliest form found here of what the README calls a basis: a set of components made to one measure
+so that they compose. From the same volume, by their titles: an account of von Neumann's
+self-reproducing automata [[Bur70]], a companion paper on self-describing Turing machines and
+self-reproducing cellular automata [[Tha70b]], and a paper on iterative circuit computers [[Hol70]].
+
+**In the Game of Life** there are constructions that imitate computers [[Wai74]], Turing machines
+[[Ren11]], [[Ren16]], for which the first of the two describes two patterns as the key to routing
+and synchronisation, and gates and a binary adder made of streams of gliders [[Renn04]].
 
 **From a drawn circuit, in Life.** A series of five articles builds gates in Life and a program that
 turns a circuit drawn in the simulator Logisim into a pattern [[Car20]]. By the account of a reader
@@ -289,8 +332,37 @@ functions in a cellular structure [[Mon78]], a synthesis method for two-dimensio
 [[Wro83]], cellular implementations of finite-state machines that diagnose themselves [[WGT81]], and
 sequential circuits modelled with cellular automata [[ACM95]]. Whether the cells of these arrays are
 set one by one, as in a programmable array, or obey one rule, as in a cellular automaton, the titles
-do not say. This literature was not screened beyond its titles. It is the largest gap of this review
-that is known.
+do not say. This literature was not screened beyond its titles.
+
+**Homogeneous structures.** A second round in zbMATH brought the Soviet literature under this name.
+Five of its works were read in their reviews there, the rest is known by titles. A survey by two of
+its authors calls homogeneous structures a discrete model of automaton character that describes both
+the temporal and logical and the spatial side of processes, and a model of homogeneous computer
+systems; its four sections are on the analysis of the behaviour of autonomous structures, on their
+synthesis, on experiments and completeness for structures with inputs and outputs, and on the
+complexity of computations in them [[KP91]]. In this reviewer's reading, the name thus covers
+automata under one rule and, as in [[BKC73]], arrays of identical logic elements.
+
+Three papers lay circuits into such structures. An algorithm embeds, in planar homogeneous
+structures, combinational circuits of elements with at most four inputs [[Chi71]]. Any logical
+network with n inputs and n outputs can be embedded in a planar strip of width n + 2 that consists
+of NOR elements alone, and with n inputs and m outputs in one of width 2 + max(n, m); the reviewer
+notes that techniques of realisation are not discussed [[BKC73]]. The optimisation of a logical
+network in a homogeneous structure is posed as the search for a shortest connecting network, with
+lengths in units that take into account the relative positions of the nodes of the network's graph
+and its adjacencies, and necessary conditions for such a network are proved [[Ign71]]. In the second
+of these the cells of the structure are logic elements. How a cell is told what to do, by a state
+under a rule or by a setting from outside, and whether delays are counted, the reviews do not say.
+These papers are of the same years as the titles on cellular arrays of logic named above, and
+decades older than the compilers for the Game of Life.
+
+By their titles alone, from the same literature: the simplest strip structures [[BC71]]; the
+analysis of automata embedded in isotropic logical homogeneous structures [[Mel71]]; the analysis of
+the logical functions that are realised in homogeneous structures [[Abr67]]; the realisation of
+symmetric functions by homogeneous arrays [[Pet73]]; computing media with simple cells [[Fet73]]; a
+monograph on the foundations of the theory [[KPB90]]; and an earlier survey in English [[Ala74]].
+Together with the cellular arrays of logic, what is unread of this literature is the largest gap of
+this review that is known.
 
 **Without timing.** Asynchronous automata remove the question of timing: the circuits embedded in
 them work under any delays. Delay-insensitive circuits have been embedded in an automaton of 5
@@ -315,7 +387,9 @@ analysed for how they keep memory [[BH25]].
 logic optimisation, mapping onto a library whose cells differ in latency, delays chosen for the
 least latency, and a proof. The nearest are [[Car20]] and [[Car22]], automatic and without proofs;
 [[MC25]], verified and for one fixed machine; [[Agin97]]; and the two compilers of programs. The
-literature on cellular arrays of logic, named above by its titles, may hold more.
+literatures on cellular arrays of logic and on homogeneous structures may hold more. What was read
+of the second embeds circuits in planar structures of logic elements [[Chi71]], [[BKC73]]; the
+reviews speak of no rule and of no delays.
 
 ### 4.2 Field-coupled nanocomputing
 
@@ -338,6 +412,59 @@ efficient results still need refinement by an expert: a designer cut the area of
 layout of one benchmark by over 15 % in under a minute [[HWW25]]. A benchmark collection reports
 layouts smaller in area than any made before it [[HWW24b]]. The first placement at the level of
 cells dates from 2004 [[RLN04]].
+
+**The framework, read at its source.** The framework of [[WWS19]] is developed in the open [[FIC]].
+Logic synthesis is left to two outside libraries; of its own it has passes that replace fan-out by
+trees, balance a network with buffers and remove crossings. Physical design has the exact method,
+the method by orthogonal drawing, a search over partial layouts, a planar method, an assignment of
+clock numbers and passes after layout. Verification is a check of design rules and a check of
+equivalence by satisfiability. Three things stand in the source that no abstract says. The checks of
+equivalence and of throughput do not accept a layout with a loop. The method of [[WHW21]], below, is
+no longer part of the framework: its upgrade notes send those who used it to the exact method. And
+no pass writes a proof that a second program could check; the equivalence check answers that two
+designs differ, that they agree, or that they agree with different throughput, and a search of the
+repository for certificates found none.
+
+**One clocking scheme.** The scalable methods of the framework work under one scheme, called 2DDWave
+there [[FIC]]. Its authors proposed a two-dimensional scheme that uses the propagation of logic
+developed for systolic arrays [[VOL06]]; under it information flows to the east and to the south
+only [[FIC]]. The method by orthogonal drawing ends in polynomial time for networks whose nodes have
+at most three connections, with layouts far from the least area [[FIC]]. A search over partial
+layouts expands the cheapest first [[HWW24a]], [[FIC]], for cost objectives that the caller may set
+[[HWW25c]]. A planar method places every level of a balanced network on one anti-diagonal
+[[HWHW25]], [[FIC]], after crossings are removed. A method of 2007 removes all crossings of a design
+by duplicating gates, as few as it can, because coplanar crossings are held to be hard to fabricate
+[[CCH07]]; a flow of 2026 chooses, level by level, between duplicating nodes and logic that emulates
+a crossing [[HWW26]], which in the framework is three XOR gates or a deeper network of AND, OR and
+NOT [[FIC]]. An optimisation after layout moves gates against the flow and removes cuts of excess
+wire [[FIC]]: the area falls by 50.79 % and by 20.00 % on average on the layouts of two methods
+[[HWW23]], and by 45.58 % on average in a scalable form that handles more than 20 million tiles
+[[HWW25b]]; the removal of cuts lowers the number of wire segments by 20.13 % and the critical path
+by 19.84 % on average [[HWW24c]]. A router for several signals at once enumerates candidate paths,
+colours the graph of their conflicts, and reports the connections that cannot be routed [[WW22]],
+[[FIC]]. Clock numbers can be assigned by satisfiability after placement and routing, with no scheme
+given beforehand, for layouts of up to half a million tiles [[WDW24]].
+
+**Synchronisation as a choice.** That all signals of a circuit arrive together is no mandatory
+requirement of clocked field-coupled designs, and a considerable restriction for sequential and
+large ones [[STW18]]. Giving it up is reported to make designs about 70 % smaller while the
+throughput falls by a similar share, and interconnections are reported to take up to 75 % of the
+area [[STS20]]. The verification of the framework accordingly tells two equivalences apart, with
+equal and with different throughput [[WWS20b]], [[FIC]]. The README holds the period at 1, which is
+the opposite choice.
+
+**What the README takes over** is the discipline of the one scheme, as monotone layouts. In a rule
+on the von Neumann neighbourhood whose wires take a generation a step, the timing of a layout whose
+wires all run with one diagonal does not depend on where its tiles are placed: this is Proposition 7
+of the README, which is derived there and is not taken from a source. With it come the constructions
+in topological order, the routing of a window by conflicts, and compaction by moving gates and
+removing cuts. Two further things are taken over for rules other than Hutton32b, by the decision of
+the author of the crate. The removal of crossings and the planar flow, for rules whose crossing
+costs time or has to be built of gates; in Hutton32b, by the reference, a crossing costs no time.
+And relaxed synchronisation, for rules without a light-cone basis or with costly delays: the README
+gives it a proposition of its own, on inputs that are held, and keeps the period of Hutton32b at 1.
+Not taken over: the assignment of clock numbers by satisfiability, since the potentials of the
+README are a linear program, and the uniform tile, which costs latency.
 
 **Logic, placement and routing in one formulation.** [[WHW21]] decide the logic structure, the gate
 of every tile, the placement and the routing together, by SAT, for a given truth table, a given
@@ -480,33 +607,46 @@ theorem says that an automaton that recognises a language in time n + 1 + R(n) c
 another that takes n + 1 + R(n)/k, for any k: the faster automaton gathers the cells k by k and then
 computes in leaps of k steps [[MR92]]. A language is shown, by counting, not to be recognisable in
 real time by one-way automata [[Ter96]]. Signals are studied for the functions that they can
-construct, with some moves of data shown impossible [[MT99]]. By their titles alone: real-time
-computation by iterative arrays of finite-state machines in n dimensions [[Col69]], real-time
-language recognition by one-dimensional automata [[Smi72]], iterative arrays with small time bounds
-[[BKK00]], languages not recognisable in real time [[Nak08]], and a handbook chapter on language
-recognition [[Ter12]].
+construct, with some moves of data shown impossible [[MT99]]. An early paper relates one-dimensional
+cellular automata to iterative automata and to Turing machines, finds them inherently faster than
+both, and shows that nondeterministic bounded cellular automata recognise the context-free languages
+in real time; the deterministic case is left open [[Smi72]]. By their titles alone: real-time
+computation by iterative arrays of finite-state machines in n dimensions [[Col69]], iterative arrays
+with small time bounds [[BKK00]], languages not recognisable in real time [[Nak08]], and a handbook
+chapter on language recognition [[Ter12]].
 
 These results concern words of growing length, classes of automata among which one may choose, and
 remainders that a speed-up theorem shortens by building another automaton.
 
-**One title poses the README's question, or one near it.** *On the temporal complexity of Boolean
+**The question was posed in 1987, in an asymptotic form.** *On the temporal complexity of Boolean
 mappings realizations in two-dimensional homogeneous automata*, five pages in the proceedings of a
-conference held in Kazan in 1987 [[Pod87]]. zbMATH classes the paper under cellular automata and
-under switching theory. Homogeneous structures is, to this reviewer's knowledge and not from a
-source read here, the name of cellular automata in the Soviet literature; a second title of that
-kind is on the completeness of simple homogeneous structures [[BC79]]. The paper could not be
-opened: its publisher's site was out of service on the day, and no abstract is on record. Whether it
-treats a given rule or one chosen for the purpose, and what it proves, is not known here.
-
-**Not found** otherwise: the least number of generations that a given rule needs to compute a fixed
-Boolean function between ports at a given distance, which is the README's question about the speed
-of logic. A reader asked this question of nine sources on universality, on search and on real time,
-and found nothing on it in those that it could open. In [[GG19]], an earlier paper by two of the
-authors of [[GGT24]], real time is the first instant at which the output cell can have received
-every letter of the input, and it defines classes of languages over words of every length. Two leads
-were not followed to their sources: that no automaton is intrinsically universal in real time, and
-that real time plus a constant can be brought down to real time, which would be done by another
-automaton with more states and would say nothing of a given rule.
+conference held in Kazan [[Pod87]]. By its review in zbMATH: the paper considers the realisation of
+Boolean functions in two-dimensional homogeneous structures; it reduces the problem, in essence, to
+that of storing information in such a structure so that it is read out in minimal time; it shows
+that the need to take geometry into account is the main difference from the same problem for
+ordinary logical networks; and it presents an asymptotically optimal solution. The review does not
+say whether the structure is given or chosen, nor in which parameter the solution is asymptotic. The
+full text was not read: its publisher's site was out of service. zbMATH classes the paper under
+cellular automata and under switching theory. Its author wrote, with Kudryavtsev and Bolotov, the
+monograph on homogeneous structures [[KPB90]] and, with Kudryavtsev, the survey whose fourth section
+is on the complexity of computations in them [[KP91]]; earlier titles of his are on the time for
+which configurations exist in homogeneous structures [[Pod75]] and on universal homogeneous
+structures [[Pod78]]. Other titles of this literature: the complexity of parallel algorithms defined
+by homogeneous structures [[AO75]], of computations in one-dimensional iterative structures
+[[Kuz72]], of testing primality by homogeneous structures [[Ste03]], of growing figures in them
+[[Dou01]]; the completeness of simple homogeneous structures [[BC79]]; and, lately, a lower bound on
+the complexity of a cellular automaton that solves a search problem [[VG23]]. That a homogeneous
+structure can be a cellular automaton is supported by the survey's description and by how zbMATH
+classes these records, [[Pod87]] under cellular automata among them. **Not found**: the exact form
+of the question, which is the README's. The least number of generations that a given rule needs to
+compute a fixed Boolean function between ports at a given distance, gate by gate. A reader asked
+this question of nine sources on universality, on search and on real time, and found nothing on it
+in those that it could open. In [[GG19]], an earlier paper by two of the authors of [[GGT24]], real
+time is the first instant at which the output cell can have received every letter of the input, and
+it defines classes of languages over words of every length. Two leads were not followed to their
+sources: that no automaton is intrinsically universal in real time, and that real time plus a
+constant can be brought down to real time, which would be done by another automaton with more states
+and would say nothing of a given rule.
 
 ### 4.6 Mapping, retiming and placement together
 
@@ -557,8 +697,9 @@ every edge of a cut, which keeps paths balanced; the choice of the cut reduces t
 topological cut and is solved exactly in polynomial time [[ALR26]].
 
 **What was not found.** Mapping, retiming and placement all together: [[WHW21]] joins logic,
-placement and routing, without retiming. And any exact method for a medium in which wire length is
-the only source of delay and loops have to close exactly.
+placement and routing, without retiming; its framework no longer holds the method [[FIC]]. And any
+exact method for a medium in which wire length is the only source of delay and loops have to close
+exactly.
 
 ### 4.7 Paths that must balance
 
@@ -622,12 +763,13 @@ definitions, as the reader of the full text reports them, a basis in the sense o
 tiles serve every slot, is of the repeatable kind.
 
 **Small universal rules.** Two states on the von Neumann neighbourhood [[Ban71]]; rule 110
-[[Coo04]]; four states in one dimension for intrinsic universality [[OR11]]; three states on a
-hexagonal tiling, with the basic elements of digital circuits [[GG01]]. Rule 110 simulates Turing
-machines in polynomial time, so that predicting it is P-complete [[NW06]]. By their titles alone: a
-quest for small universal automata [[Oll02]], the weak universality of an automaton of five states
-on the von Neumann neighbourhood that conserves a number [[IKI22]], and the complexity of signed
-majority automata in two dimensions [[GMP18]].
+[[Coo04]]; six states in one dimension, in a paper that formalises intrinsic universality and shows
+it strictly stronger than computational universality [[Oll02]], and later four [[OR11]]; three
+states on a hexagonal tiling, with the basic elements of digital circuits [[GG01]]. Rule 110
+simulates Turing machines in polynomial time, so that predicting it is P-complete [[NW06]]. By their
+titles alone: the weak universality of an automaton of five states on the von Neumann neighbourhood
+that conserves a number [[IKI22]], and the complexity of signed majority automata in two dimensions
+[[GMP18]].
 
 **How it is proved.** By a set of gadgets. A recent technique makes such proofs modular: networks
 are glued from gadgets, which gives a short proof that networks of the rule of Life are strongly
@@ -670,15 +812,18 @@ automated: structures that replicate themselves have been discovered by search a
 |---|---|---|
 | 1. A flow that proves every stage | Verified tools for logic minimisation [[AL91]] and for Verilog to mapped netlists [[Loo21]]; certificates for combinational [[CMBK07]] and sequential optimisation [[SS26]]; verified circuits with places and delays in Life [[MC25]]; layouts placed by hand or by generators, verified in Isabelle [[Pel06]] | Certificates for mapping onto tiles, placement, routing and timing, checked against the rule |
 | 2. A library derived from the medium | Gates by model checking [[CCTP08]], by enumeration with physical simulation [[DWW23]], layouts of standard cells by solvers modulo theories [[PLK20]], [[JK21]]; rules with gates by evolution [[SB08]]; windows of netlists resynthesised by SAT [[RSS24]] | Tiles of a given synchronous rule under contracts of ports and timing, with refutations |
-| 3. The speed of logic | One title, unread: the temporal complexity of realising Boolean mappings in two-dimensional homogeneous automata [[Pod87]]. The theory of real time [[GGT24]], [[KM06]], [[MR92]] asks another question | To be said once [[Pod87]] is read |
-| 4. Space and time as one problem | Logic, placement and routing in one SAT formulation, for a few gates, clocking given, no loops [[WHW21]]; pairs of stages [[CY03]], [[LSH11]], [[MCCB07]], [[ALR26]]; delays on wires from a linear system, in Life [[Car22]]; feedback placed and routed under timing constraints [[LXM26]] | An exact method with wire length as the delay and loops that close exactly; sizes beyond a few gates |
+| 3. The speed of logic | An asymptotically optimal solution for the time of realising Boolean functions in two-dimensional homogeneous structures [[Pod87]], from a school with a monograph [[KPB90]]. The theory of real time [[GGT24]], [[KM06]], [[MR92]] asks another question | The exact question: a given rule, single gates, generations counted |
+| 4. Space and time as one problem | A logical network optimised as a shortest connecting network in a homogeneous structure [[Ign71]]; logic, placement and routing in one SAT formulation, for a few gates, clocking given, no loops [[WHW21]], since dropped by its framework [[FIC]]; pairs of stages [[CY03]], [[LSH11]], [[MCCB07]], [[ALR26]]; delays on wires from a linear system, in Life [[Car22]]; feedback placed and routed under timing constraints [[LXM26]] | An exact method with wire length as the delay and loops that close exactly; sizes beyond a few gates |
 | 5. Full pipelines | Path balancing at least cost [[LRD22]], [[TD23]], [[MD24]]; balance traded for throughput [[BD24]], [[WWG18]]; loops filled by interleaving [[LS91]], [[NK01]], [[WMPW03]] | Duty and fill as objectives of a layout in a plane, which the works read do not state |
 | 6. Universality by certificate, for many rules | The exact criterion in two dimensions [[The21]]; Life proved to simulate itself [[MC25]]; search for rules with gates, tested on one collision [[SB08]]; modular proofs [[RT24]]; necessary conditions in one dimension [[GMRT11]] | A universality proof checked by a machine, a search that yields one |
 | 7. Circuits that build circuits | Constructors as designs [[Pes95]], [[Hut10]], [[TIP06b]]; replicating structures found by search [[LN96]] | Synthesis of a constructing circuit from a description |
 
 Three aims have prior art in another medium that the README did not name: 2, 4 and 5. None was found
-reached in a synchronous cellular automaton. Aim 3 may have been posed in 1987 [[Pod87]]; of aim 7,
-only the search for replicating structures was found.
+reached in a synchronous cellular automaton. Aim 3 was posed in 1987 in an asymptotic form
+[[Pod87]]; of aim 7, only the search for replicating structures was found. The question before the
+aims, whether circuits have been laid into a plane of cells by a method, has answers of 1971 and
+1973 for homogeneous structures of logic elements [[Chi71]], [[BKC73]], long before the compilers
+for the Game of Life [[Car20]], [[MC25]].
 
 ## 6. What the review changes in the README
 
@@ -688,20 +833,32 @@ only the search for replicating structures was found.
    what was not found.
 3. Section 5.3 states the criterion of [[The21]] in place of a looser reference to [[Oll09]].
 4. Section 6.1 gains field-coupled nanocomputing as the nearest technology.
-5. Section 6.7 names under each aim the work found here, and says what the search was. Under the
-   third aim it names [[Pod87]] as a paper that may pose the question.
-6. The reference list gains the works that these changes cite.
+5. Section 3.5 names [[Tha70]] as the oldest relative of a basis.
+6. Section 6.7 names under each aim the work found here, and says what the search was. Under the
+   third aim it states what [[Pod87]] did, by its review, and what is left of the aim.
+7. Section 6.5 takes over the discipline of one clocking scheme of field-coupled nanocomputing
+   [[VOL06]] as monotone layouts, with a proposition of its own on their timing, and names the
+   constructions [[WWS19b]], [[HWW24a]], the routing by conflicts [[WW22]] and the compaction
+   [[HWW25b]], [[HWW24c]] as models. Section 4.2 cites what relaxing synchronisation is reported to
+   cost [[STS20]]. For rules other than Hutton32b, Section 6.5 adds crossings that cost, with the
+   planar flow [[CCH07]], [[HWW26]], [[HWHW25]], and Section 6.4 adds relaxed synchronisation
+   [[STW18]], with a proposition of its own on held inputs.
+8. The reference list gains the works that these changes cite.
 
 ## 7. What is left to read
 
 - [wanted-fulltexts.md](wanted-fulltexts.md): the works whose full text would settle something, with
-  the question for each. First among them [[Pod87]], then the part of [[CCTP08]] on asynchronous
-  cellular automata, [[Agin97]], [[Muk68]] and [[AL91]]. Five works with open copies were refused to
-  the readers by the repositories that hold them and are on that list too.
+  the question for each. First among them [[Pod87]] and the survey [[KP91]], of which the reviews
+  were read and the texts were not; then the part of [[CCTP08]] on asynchronous cellular automata,
+  [[Agin97]], [[Muk68]] and [[AL91]]. Five works with open copies were refused to the readers by the
+  repositories that hold them and are on that list too.
 - [zbmath-queries.md](zbmath-queries.md): the queries that were run in zbMATH by hand. Its records
-  were screened by title alone; the abstracts of the 51 that passed are still to be read, and the
-  two literatures that it revealed, homogeneous structures and cellular logic arrays, are still to
-  be searched.
+  were screened by title alone, and few have an abstract on file. The two literatures that it
+  revealed, homogeneous structures and cellular arrays of logic, are still to be read: their reviews
+  in zbMATH first.
+- The papers behind the methods taken from the framework `fiction` were read in their abstracts and
+  in the documentation of their implementations. Their full texts come next: [[HWW25b]], [[HWW24c]],
+  [[WW22]], [[HWW24a]], [[WWS19b]].
 - The databases of the publishers of design automation were not searched directly. A search there
   for placement and routing with proofs, and for retiming with wire delay, is the most likely to
   find what this one missed.
@@ -713,6 +870,9 @@ After each entry: how it was read (Section 3.5).
 - [[AB24]] R. S. Aviles, P. A. Beerel. A Joint Optimization of Buffer and Splitter Insertion for
   Phase-Skipping Adiabatic Quantum-Flux-Parametron Circuits. *IEEE 42nd International Conference on
   Computer Design (ICCD)* pp. 534-541, 2024. Read: abstract.
+- [[Abr67]] N. A. Abramova. On the analysis of logical functions being realized in homogeneous
+  structures. *Vychislitel'nye Sistemy, proceedings of a symposium, Novosibirsk 1966* pp. 172-176,
+  1967. Read: record.
 - [[ACM95]] D. Alovisio, S. Cianchini, E. Macii, M. Poncino. Modelling sequential circuits with
   cellular automata. *International Journal of Systems Science* 26 (7), pp. 1415-1428, 1995. Read:
   record.
@@ -720,9 +880,14 @@ After each entry: how it was read (Section 3.5).
   Institute of Technology*, 1997. Read: abstract.
 - [[AL91]] M. Aagaard, M. Leeser. A formally verified system for logic synthesis. *IEEE
   International Conference on Computer Design (ICCD)* pp. 346-350, 1991. Read: abstract.
+- [[Ala74]] V. Aladyev. Survey of research in the theory of homogeneous structures and their
+  applications. *Mathematical Biosciences* 22, pp. 121-154, 1974. Read: record.
 - [[ALR26]] R. S. Aviles, Z. Liu, S. Razmkhah, M. Pedram, P. A. Beerel. RIVERPlace: Repairing
   Interconnect Violations with Efficient Retiming and Incremental Placement for AQFP Circuits.
   arXiv:2608.13780, 2026. Read: full text.
+- [[AO75]] V. Alad'ev, O. Osipov. About the complexity of parallel algorithms defined by homogeneous
+  structures. *Izvestiya Akademii Nauk Èstonskoĭ SSR. Fizika. Matematika* 24, pp. 166-172, 1975.
+  Read: record.
 - [[APG]] Esolang wiki. APGsembly. *Wiki page, as it stood on 2026-12-24*. Read: web page.
 - [[ARS17]] M. Amy, M. Roetteler, K. M. Svore. Verified Compilation of Space-Efficient Reversible
   Circuits. *Computer Aided Verification (CAV 2017), Lecture Notes in Computer Science* pp. 3-21,
@@ -731,6 +896,8 @@ After each entry: how it was read (Section 3.5).
   Massachusetts Institute of Technology, January 1971. Project MAC report MAC TR-81. Read: abstract.
 - [[BC13]] T. Braibant, A. Chlipala. Formal Verification of Hardware Synthesis. *Computer Aided
   Verification (CAV 2013), Lecture Notes in Computer Science* pp. 213-228, 2013. Read: abstract.
+- [[BC71]] V. P. Bityutskij, V. P. Chistov. Einfachste Bandstrukturen. *Izvestiya Akademii Nauk
+  SSSR, Tekhnicheskaya Kibernetika 1971* (6), pp. 126-130, 1971. Read: record.
 - [[BC79]] V. P. Bityutskij, V. P. Chistov. Completeness of simple geometrically homogeneous
   structures. *Engineering Cybernetics* 17 (1), pp. 77-84, 1979. Read: record.
 - [[BCJ23]] N. Brown, C. Cheng, T. Jacobi, M. Karpovich, M. Merzenich, D. Raucci and others.
@@ -747,6 +914,9 @@ After each entry: how it was read (Section 3.5).
 - [[BH25]] C. Bohm, A. Hintze. Towards Understanding Evolved Memory Retaining Circuitry in the
   Wireworld Cellular Automaton. *IEEE Symposium on Computational Intelligence in Artificial Life and
   Cooperative Intelligent Systems (ALIFE-CIS)* pp. 1-9, 2025. Read: abstract.
+- [[BKC73]] V. P. Bityutskij, Y. V. Kovalin, V. P. Chistov. The embeddability of logical circuits in
+  planar homogeneous structures of bounded width. *Automation and Remote Control* 34, pp. 2020-2022,
+  1973. Read: review on its zbMATH page.
 - [[BKK00]] T. Buchholz, A. Klein, M. Kutrib. Iterative Arrays with Small Time Bounds. *Mathematical
   Foundations of Computer Science 2000 (MFCS), Lecture Notes in Computer Science, Springer* pp.
   243-252, 2000. Read: record.
@@ -766,12 +936,17 @@ After each entry: how it was read (Section 3.5).
 - [[BTA00]] J. Baumgartner, A. Tripp, A. Aziz, V. Singhal, F. Andersen. An abstraction algorithm for
   the verification of generalized C-slow designs. *Computer Aided Verification (CAV 2000), Lecture
   Notes in Computer Science, Springer* pp. 5-19, 2000. Read: record.
+- [[Bur70]] A. W. Burks. Von Neumann's self-reproducing automata. *A. W. Burks (ed.), Essays on
+  Cellular Automata, University of Illinois Press* pp. 3-64, 1970. Read: record.
 - [[BYD24]] R. Bairamkulov, M. Yu, G. De Micheli. Unleashing the Power of T1-cells in SFQ Arithmetic
   Circuits. *ACM/IEEE Design Automation Conference* pp. 1-6, 2024. Read: full text.
 - [[Car20]] N. Carlini. *Digital Logic Gates on Conway's Game of Life, Part 1.* 2020. Read: web
   page, the five parts of the series, by a reader.
 - [[Car22]] N. Carlini. Multiplexing Circuits on the Game of Life, Part 5. *Web page*, 2022. Read:
   web page, by a reader.
+- [[CCH07]] A. Chaudhary, D. Z. Chen, X. S. Hu, M. T. Niemier, R. Ravichandran, K. Whitton.
+  Fabricatable Interconnect and Molecular QCA Circuits. *IEEE Transactions on Computer-Aided Design
+  of Integrated Circuits and Systems* 26 (11), pp. 1978-1991, 2007. Read: abstract.
 - [[CCP26]] G. Cabodi, P. E. Camurati, M. Palena, P. Pasini. Manipulating Proof Certificate
   Invariants in the Presence of Model Transformations. *IEEE Access* 14, pp. 65572-65585, 2026.
   Read: abstract.
@@ -794,6 +969,8 @@ After each entry: how it was read (Section 3.5).
 - [[CHH17]] L. Cruz-Filipe, M. J. H. Heule, W. A. Hunt, M. Kaufmann, P. Schneider-Kamp. Efficient
   Certified RAT Verification. *Automated Deduction (CADE 26), Lecture Notes in Computer Science* pp.
   220-236, 2017. Read: full text.
+- [[Chi71]] V. P. Chistov. Embeddability of combinational circuits in planar homogeneous structures.
+  *Automation and Remote Control 1971* pp. 1108-1113, 1971. Read: summary on its zbMATH page.
 - [[CHS20]] P. Van Cleeff, S. Hougardy, J. Silvanus, T. Werner. BonnCell: Automatic Cell Layout in
   the 7-nm Era. *IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems* 39
   (10), pp. 2872-2885, 2020. Read: abstract.
@@ -818,6 +995,8 @@ After each entry: how it was read (Section 3.5).
 - [[DKP09]] S. Drzevitzky, U. Kastens, M. Platzner. Proof-Carrying Hardware: Towards Runtime
   Verification of Reconfigurable Modules. *International Conference on Reconfigurable Computing and
   FPGAs* pp. 189-194, 2009. Read: abstract.
+- [[Dou01]] A. S. Doumov. On the complexity of figure growing in homogeneous structures.
+  *Fundamental'naya i Prikladnaya Matematika* 7 (3), pp. 713-720, 2001. Read: record.
 - [[DWN26]] J. Drewniok, M. Walter, S. Sze Hang Ng, K. Walus, R. Wille. QuickCell : Fast Automatic
   Design of Standard Cells for Silicon Dangling Bond Logic. *IEEE Transactions on Computer-Aided
   Design of Integrated Circuits and Systems* 45 (4), pp. 1769-1781, 2026. Read: full text.
@@ -832,9 +1011,14 @@ After each entry: how it was read (Section 3.5).
   Science, Springer* pp. 154-169, 1995. Read: record.
 - [[Epp02]] D. Eppstein. Searching for Spaceships. *More Games of No Chance, Cambridge University
   Press* pp. 433-454, 2002. Read: full text.
+- [[Fet73]] Ja. I. Fet. Rechenmedien mit einfachen Zellen. I. *Vychislitel'nye Sistemy 54,
+  Novosibirsk* pp. 48-66, 1973. Read: record.
 - [[FFN21]] R. E. Formigoni, R. S. Ferreira, J. A. M. Nacif. Survey on Placement and Routing for
   Field-Coupled Nanocomputing. *Journal of Integrated Circuits and Systems* 16 (1), pp. 1-9, 2021.
   Read: abstract.
+- [[FIC]] Chair for Design Automation, Technical University of Munich. fiction: design automation
+  for field-coupled nanotechnologies. *GitHub repository, version 0.8.0 and the main branch as it
+  stood on 2026-12-26: README, upgrade notes, and the documentation in the source*. Read: web page.
 - [[FLH21]] L.-J. Fei, J. Lee, X. Huang, F. Peper. Effect of random fluctuations on minimizing the
   complexity of universal asynchronous cellular automata. *Physica D: Nonlinear Phenomena* 428, art.
   133052, 2021. Read: abstract.
@@ -886,6 +1070,8 @@ After each entry: how it was read (Section 3.5).
   On Computer Aided Design (ICCAD)* pp. 1-8, 2021. Read: abstract.
 - [[HKB18]] R. Hazari, S. Kundu, M. Bhardwaj, S. Das. ECA 184 can implement any logic circuits.
   *Journal of Cellular Automata* 13 (4), pp. 359-371, 2018. Read: record.
+- [[Hol70]] J. H. Holland. Iterative circuit computers. *A. W. Burks (ed.), Essays on Cellular
+  Automata, University of Illinois Press* pp. 277-296, 1970. Read: record.
 - [[HPR21]] Y. Herklotz, J. D. Pollard, N. Ramanathan, J. Wickerson. Formal verification of
   high-level synthesis. *ACM on Programming Languages* 5 (OOPSLA), pp. 1-30, 2021. Read: abstract.
 - [[HRH21]] K. Hietala, R. Rand, S.-H. Hung, X. Wu, M. Hicks. A verified optimizer for Quantum
@@ -902,18 +1088,39 @@ After each entry: how it was read (Section 3.5).
   2010. Read: abstract.
 - [[HW24]] Y. Herklotz, J. Wickerson. Hyperblock Scheduling for Verified High-Level Synthesis. *ACM
   on Programming Languages* 8 (PLDI), pp. 1929-1953, 2024. Read: abstract.
+- [[HWHW25]] B. Hien, M. Walter, S. Hofmann, R. Wille. A Fully Planar Approach to Field-Coupled
+  Nanocomputing: Scalable Placement and Routing Without Wire Crossings. *IEEE 25th International
+  Conference on Nanotechnology (NANO)* pp. 649-654, 2025. Read: abstract.
 - [[HWS24]] S. Hofmann, M. Walter, L. Servadei, R. Wille. Thinking Outside the Clock: Physical
   Design for Field-coupled Nanocomputing with Deep Reinforcement Learning. *International Symposium
   on Quality Electronic Design (ISQED)* pp. 1-8, 2024. Read: abstract.
+- [[HWW23]] S. T. Hofmann, M. Walter, R. Wille. Post-Layout Optimization for Field-coupled
+  Nanotechnologies. *ACM International Symposium on Nanoscale Architectures* pp. 1-6, 2023. Read:
+  abstract.
 - [[HWW24a]] S. Hofmann, M. Walter, R. Wille. A* is Born: Efficient and Scalable Physical Design for
   Field-coupled Nanocomputing. *IEEE 24th International Conference on Nanotechnology (NANO)* pp.
   80-85, 2024. Read: abstract.
 - [[HWW24b]] S. Hofmann, M. Walter, R. Wille. MNT Bench: Benchmarking Software and Layout Libraries
   for Field-Coupled Nanocomputing. *Design, Automation & Test in Europe Conference & Exhibition
   (DATE)* pp. 1-2, 2024. Read: abstract.
+- [[HWW24c]] S. T. Hofmann, M. Walter, R. Wille. Late Breaking Results: Wiring Reduction for
+  Field-coupled Nanotechnologies. *ACM/IEEE Design Automation Conference* pp. 1-2, 2024. Read:
+  abstract.
 - [[HWW25]] S. Hofmann, M. Walter, R. Wille. Late Breaking Results: Physical Co-Design for
   Field-Coupled Nanocomputing. *Design, Automation & Test in Europe Conference (DATE)* pp. 1-2,
   2025. Read: abstract.
+- [[HWW25b]] S. Hofmann, M. Walter, R. Wille. Efficient and Scalable Post-Layout Optimization for
+  Field-Coupled Nanotechnologies. *IEEE Transactions on Computer-Aided Design of Integrated Circuits
+  and Systems* 44 (10), pp. 3790-3803, 2025. Read: abstract.
+- [[HWW25c]] S. Hofmann, M. Walter, R. Wille. Physical Design for Field-coupled Nanocomputing with
+  Discretionary Cost Objectives. *IEEE 16th Latin America Symposium on Circuits and Systems
+  (LASCAS)* pp. 1-5, 2025. Read: abstract.
+- [[HWW26]] B. Hien, M. Walter, R. Wille. Toward Compact Planar Circuits for Atomic-Scale Computing:
+  A Hybrid Crossing Elimination Flow. *IEEE 26th International Conference on Nanotechnology (NANO)*
+  pp. 281-286, 2026. Read: abstract.
+- [[Ign71]] V. V. Ignatushchenko. Method for structural optimization of logical networks in
+  homogeneous microelectronic structures. *Automation and Remote Control 1971* pp. 763-769, 1971.
+  Read: review on its zbMATH page.
 - [[IKI22]] H. Ishizaka, G.-T. Kong, K. Imai. The Weak Universality of Two-Dimensional Five-State
   von Neumann Neighborhood Number-Conserving Cellular Automaton. *New Generation Computing* 40 (2),
   pp. 541-551, 2022. Read: record.
@@ -937,6 +1144,14 @@ After each entry: how it was read (Section 3.5).
 - [[KP18]] N. K. Katam, M. Pedram. Logic Optimization, Complex Cell Design, and Retiming of Single
   Flux Quantum Circuits. *IEEE Transactions on Applied Superconductivity* 28 (7), pp. 1-9, 2018.
   Read: abstract.
+- [[KP91]] V. B. Kudryavtsev, A. S. Podkolzin. The main trends in the theory of homogeneous
+  structures. *Discrete Mathematics and Applications* 1 (3), pp. 229-250, 1991. Read: summary on its
+  zbMATH page.
+- [[KPB90]] V. B. Kudryavtsev, A. S. Podkolzin, A. A. Bolotov. Osnovy teorii odnorodnykh struktur.
+  *Nauka, Moscow*, 1990. Read: record.
+- [[Kuz72]] O. P. Kuznetsov. Über die Kompliziertheit der Berechnungen in eindimensionalen
+  iterativen Strukturen. *Fourth All-Union conference on automatic control (Tbilisi 1968)* pp.
+  24-32, 1972. Read: record.
 - [[LAP03]] J. Lee, S. Adachi, F. Peper, K. Morita. Embedding universal delay-insensitive circuits
   in asynchronous cellular spaces. *Fundamenta Informaticae* 58 (3-4), pp. 295-320, 2003. Read:
   abstract.
@@ -990,6 +1205,8 @@ After each entry: how it was read (Section 3.5).
 - [[MD24]] D. S. Marakkalage, G. De Micheli. Fanout-Bounded Logic Synthesis for Emerging
   Technologies. *IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems* 43
   (5), pp. 1415-1428, 2024. Read: abstract.
+- [[Mel71]] V. I. Meliya. Analysis of automata embedded in isotropic logical homogeneous structures.
+  *Automation and Remote Control 1971* pp. 618-623, 1971. Read: record.
 - [[MI96]] K. Morita, K. Imai. Self-reproduction in a reversible cellular space. *Theoretical
   Computer Science* 168 (2), pp. 337-366, 1996. Read: abstract.
 - [[Mod20]] A. Modanese. Lower Bounds and Hardness Magnification for Sublinear-Time Shrinking
@@ -1034,7 +1251,7 @@ After each entry: how it was read (Section 3.5).
 - [[NW06]] T. Neary, D. Woods. P-completeness of Cellular Automaton Rule 110. *Lecture Notes in
   Computer Science, Springer* pp. 132-143, 2006. Read: summary on its zbMATH page.
 - [[Oll02]] N. Ollinger. The Quest for Small Universal Cellular Automata. *Lecture Notes in Computer
-  Science, Springer* pp. 318-329, 2002. Read: record.
+  Science, Springer* pp. 318-329, 2002. Read: summary on its zbMATH page.
 - [[Oll03]] N. Ollinger. The Intrinsic Universality Problem of One-Dimensional Cellular Automata.
   *STACS 2003*, Lecture Notes in Computer Science 2607, Springer, pp. 632-641, 2003. Read: record.
 - [[Oll08]] N. Ollinger. Universalities in cellular automata: a (short) survey. *HAL hal-00271840*
@@ -1049,15 +1266,21 @@ After each entry: how it was read (Section 3.5).
   Automated Reasoning* 37 (1-2), pp. 117-152, 2006. Read: summary on its zbMATH page.
 - [[Pes95]] U. Pesavento. An Implementation of von Neumann's Self-Reproducing Machine. *Artificial
   Life* 2 (4), pp. 337-354, 1995. Read: abstract.
+- [[Pet73]] E. I. Petrov. To the problem of realisation of symmetric functions by homogeneous
+  arrays. *Problemy Peredachi Informatsii* 9 (4), pp. 92-94, 1973. Read: record.
 - [[PLK20]] D. Park, D. Lee, I. Kang, S. Gao, B. Lin, C.-K. Cheng. SP&R: Simultaneous Placement and
   Routing framework for standard cell synthesis in sub-7nm. *Asia and South Pacific Design
   Automation Conference (ASP-DAC)* pp. 345-350, 2020. Read: abstract.
 - [[PLL24]] H. Pan, C. Lan, Y. Liu, Z. Wang, L. Shang, X. Zeng and others. Physically Aware
   Synthesis Revisited: Guiding Technology Mapping with Primitive Logic Gate Placement. *IEEE/ACM
   International Conference on Computer-Aided Design* pp. 1-9, 2024. Read: abstract.
+- [[Pod75]] A. S. Podkolzin. The existence time of configurations in homogeneous structures. *USSR
+  Computational Mathematics and Mathematical Physics* 15 (3), pp. 183-194, 1975. Read: record.
+- [[Pod78]] A. S. Podkolzin. On universal homogeneous structures. *Problemy Kibernetiki* 34, pp.
+  109-131, 1978. Read: record.
 - [[Pod87]] A. S. Podkolzin. On the temporal complexity of Boolean mappings realizations in two-
   dimensional homogeneous automata. *Fundamentals of Computation Theory (FCT 1987), Lecture Notes in
-  Computer Science 278, Springer* pp. 354-358, 1987. Read: record.
+  Computer Science 278, Springer* pp. 354-358, 1987. Read: review on its zbMATH page.
 - [[PP19]] G. Pasandi, M. Pedram. PBMap: a path balancing technology mapping algorithm for single
   flux quantum logic circuits. *IEEE Transactions on Applied Superconductivity* 29 (4), 2019. Read:
   abstract.
@@ -1110,16 +1333,25 @@ After each entry: how it was read (Section 3.5).
   Conference on Architectural Support for Programming Languages and Operating Systems, Volume 2* pp.
   416-432, 2024. Read: abstract.
 - [[Smi72]] A. R. Smith. Real-time language recognition by one-dimensional cellular automata.
-  *Journal of Computer and System Sciences* 6 (3), pp. 233-253, 1972. Read: record.
+  *Journal of Computer and System Sciences* 6 (3), pp. 233-253, 1972. Read: summary on its zbMATH
+  page.
 - [[SN24]] H. Sayama, C. L. Nehaniv. Self-Reproduction and Evolution in Cellular Automata: 25 Years
   After Evoloops. *Artificial Life* 31 (1), pp. 81-95, 2024. Read: abstract.
 - [[SOI07]] K. Slind, S. Owens, J. Iyoda, M. Gordon. Proof producing synthesis of arithmetic and
   cryptographic hardware. *Formal Aspects of Computing* 19 (3), pp. 343-362, 2007. Read: abstract.
 - [[SS26]] T. Seufert, C. Scholl. Certified Sequential Sweep Without Unrolling. arXiv:2607.27498,
   2026. Also TU Wien Academic Press, DOI 10.34727/2026/isbn.978-3-85448-093-8_51. Read: full text.
+- [[Ste03]] A. M. Stepanenkov. On the complexity of testing primality by homogeneous structures.
+  *Discrete Mathematics and Applications* 13 (4), pp. 343-354, 2003. Read: record.
 - [[STE07]] C. Soviani, O. Tardieu, S. A. Edwards. Optimizing sequential cycles through Shannon
   decomposition and retiming. *IEEE Transactions on Computer-Aided Design of Integrated Circuits and
   Systems* 26 (3), pp. 456-467, 2007. Read: full text of its conference version.
+- [[STS20]] F. Sill Torres, P. A. Silva, G. Fontes, M. Walter, J. A. M. Nacif, R. S. Ferreira and
+  others. On the impact of the synchronization constraint and interconnections in quantum-dot
+  cellular automata. *Microprocessors and Microsystems* 76, art. 103109, 2020. Read: abstract.
+- [[STW18]] F. Sill Torres, M. Walter, R. Wille, D. Große, R. Drechsler. Synchronization of Clocked
+  Field-Coupled Circuits. *IEEE 18th International Conference on Nanotechnology (IEEE-NANO)* pp.
+  1-5, 2018. Read: abstract.
 - [[TD23]] A. T. Calvino, G. De Micheli. Depth-Optimal Buffer and Splitter Insertion and
   Optimization in AQFP Circuits. *Asia and South Pacific Design Automation Conference* pp. 152-158,
   2023. Read: full text.
@@ -1131,7 +1363,11 @@ After each entry: how it was read (Section 3.5).
 - [[Ter96]] V. Terrier. Language not recognizable in real time by one-way cellular automata.
   *Theoretical Computer Science* 156 (1-2), pp. 281-287, 1996. Read: summary on its zbMATH page.
 - [[Tha70]] J. W. Thatcher. Universality in the von Neumann cellular model. *A. W. Burks (ed.),
-  Essays on Cellular Automata, University of Illinois Press* pp. 132-186, 1970. Read: record.
+  Essays on Cellular Automata, University of Illinois Press* pp. 132-186, 1970. Read: review on its
+  zbMATH page.
+- [[Tha70b]] J. W. Thatcher. Self-describing Turing machines and self-reproducing cellular automata.
+  *A. W. Burks (ed.), Essays on Cellular Automata, University of Illinois Press* pp. 103-131, 1970.
+  Read: record.
 - [[The21]] G. Theyssier. The Mirage of Universality in Cellular Automata. arXiv:2112.01090, 2021.
   Read: full text.
 - [[TIP06a]] Y. Takada, T. Isokawa, F. Peper, N. Matsui. Construction universality in purely
@@ -1151,8 +1387,16 @@ After each entry: how it was read (Section 3.5).
   2017. Read: abstract.
 - [[TTB00]] A. Tabbara, B. Tabbara, R. K. Brayton, A. Newton. Integration of retiming with
   architectural floorplanning. *Integration* 29 (1), pp. 25-43, 2000. Read: record.
+- [[VG23]] D. I. Vasilev, E. E. Gasanov. A Lower Bound on Complexity of a Locator Cellular Automaton
+  Solution for the Closest Neighbor Search Problem. *Moscow University Mathematics Bulletin* 78 (5),
+  pp. 244-252, 2023. Read: record.
+- [[VOL06]] V. Vankamamidi, M. Ottavi, F. Lombardi. Clocking and Cell Placement for QCA. *Sixth IEEE
+  Conference on Nanotechnology* 1, pp. 343-346, 2006. Read: abstract.
 - [[Wai74]] R. T. Wainwright. Life is universal! *Winter Simulation Conference (WSC '74)* pp.
   449-459, 1974. Read: abstract.
+- [[WDW24]] M. Walter, J. Drewniok, R. Wille. Ending the Tyranny of the Clock: SAT-Based Clock
+  Number Assignment for Field-Coupled Nanotechnologies. *IEEE 24th International Conference on
+  Nanotechnology (NANO)* pp. 68-73, 2024. Read: abstract.
 - [[WGT81]] S. M. Walters, F. G. Gray, R. A. Thompson. Self-Diagnosing Cellular Implementations of
   Finite-State Machines. *IEEE Transactions on Computers* C-30 (12), pp. 953-959, 1981. Read:
   record.
@@ -1170,6 +1414,9 @@ After each entry: how it was read (Section 3.5).
   Design (ICCAD)* pp. 1-9, 2023. Read: abstract.
 - [[Wro83]] E. Wrobel. A synthesis method for two-dimensional cellular arrays. *Podstawy Sterowania*
   13, pp. 107-117, 1983. Read: record.
+- [[WW22]] M. Walter, R. Wille. Efficient Multi-Path Signal Routing for Field-coupled
+  Nanotechnologies. *ACM International Symposium on Nanoscale Architectures* pp. 1-6, 2022. Read:
+  abstract.
 - [[WWG18]] M. Walter, R. Wille, D. Große, F. Sill Torres, R. Drechsler. An Exact Method for Design
   Exploration of Quantum-dot Cellular Automata. *Design, Automation and Test in Europe (DATE)*,
   2018. Read: full text.
@@ -1182,6 +1429,9 @@ After each entry: how it was read (Section 3.5).
 - [[WWS20]] M. Walter, R. Wille, F. Sill Torres, R. Drechsler. Bail on Balancing: An Alternative
   Approach to the Physical Design of Field-Coupled Nanocomputing Circuits. *IEEE Computer Society
   Annual Symposium on VLSI (ISVLSI)* pp. 66-71, 2020. Read: full text.
+- [[WWS20b]] M. Walter, R. Wille, F. Sill Torres, D. Große, R. Drechsler. Verification for
+  Field-coupled Nanocomputing Circuits. *ACM/IEEE Design Automation Conference (DAC)* pp. 1-6, 2020.
+  Read: abstract.
 - [[XLC19]] W.-L. Xu, J. Lee, H.-H. Chen, T. Isokawa. Universal Computation in a Simplified Brownian
   Cellular Automaton with von Neumann Neighborhood. *Fundamenta Informaticae* 165 (2), pp. 139-156,
   2019. Read: abstract.
@@ -1200,20 +1450,25 @@ After each entry: how it was read (Section 3.5).
   via Linear Upper Confidence Bound. arXiv:2509.01149, 2025. Read: abstract.
 
 [AB24]: https://doi.org/10.1109/iccd63220.2024.00088
+[Abr67]: https://zbmath.org/?q=an:0189.29202
 [ACM95]: https://doi.org/10.1080/00207729508929108
 [Agin97]: https://hdl.handle.net/1721.1/43474
 [AL91]: https://doi.org/10.1109/iccd.1991.139915
+[Ala74]: https://doi.org/10.1016/0025-5564(74)90088-1
 [ALR26]: https://arxiv.org/abs/2608.13780
+[AO75]: https://zbmath.org/?q=an:0308.68042
 [APG]: https://esolangs.org/wiki/APGsembly
 [ARS17]: https://doi.org/10.1007/978-3-319-63390-9_1
 [Ban71]: https://hdl.handle.net/1721.1/149397
 [BC13]: https://doi.org/10.1007/978-3-642-39799-8_14
+[BC71]: https://zbmath.org/?q=an:0244.94026
 [BC79]: https://zbmath.org/?q=an:0435.94033
 [BCJ23]: https://arxiv.org/abs/2312.02799
 [BCKL98]: https://doi.org/10.1109/92.711317
 [BD24]: https://doi.org/10.1109/asp-dac58780.2024.10473879
 [BF96]: https://doi.org/10.1007/bfb0105395
 [BH25]: https://doi.org/10.1109/alife-cis64968.2025.10979835
+[BKC73]: https://zbmath.org/?q=an:0284.94012
 [BKK00]: https://doi.org/10.1007/3-540-44612-5_20
 [BLT24]: https://doi.org/10.23919/date58400.2024.10546721
 [BM05]: https://doi.org/10.1007/11428848_53
@@ -1221,9 +1476,11 @@ After each entry: how it was read (Section 3.5).
 [Bon19]: https://hdl.handle.net/11427/31573
 [BR21]: https://doi.org/10.1007/s11047-021-09857-z
 [BTA00]: https://doi.org/10.1007/10722167_5
+[Bur70]: https://zbmath.org/?q=an:0235.94041
 [BYD24]: https://doi.org/10.1145/3649329.3658267
 [Car20]: https://nicholas.carlini.com/writing/2020/digital-logic-game-of-life.html
 [Car22]: https://nicholas.carlini.com/writing/2022/multiplexing-circuits-game-of-life.html
+[CCH07]: https://doi.org/10.1109/tcad.2007.906467
 [CCP26]: https://doi.org/10.1109/access.2026.3687715
 [CCR19]: https://doi.org/10.1109/iccd46524.2019.00067
 [CCT06]: https://doi.org/10.1109/iccad.2006.320094
@@ -1232,6 +1489,7 @@ After each entry: how it was read (Section 3.5).
 [CGL17]: https://arxiv.org/abs/1701.01045
 [Che09]: https://hdl.handle.net/1721.1/52781
 [CHH17]: https://doi.org/10.1007/978-3-319-63046-5_14
+[Chi71]: https://zbmath.org/?q=an:0235.94027
 [CHS20]: https://doi.org/10.1109/tcad.2019.2962782
 [CL04]: https://doi.org/10.1109/tcad.2004.837718
 [CM05]: https://doi.org/10.1109/tcad.2005.846371
@@ -1241,12 +1499,15 @@ After each entry: how it was read (Section 3.5).
 [CSC24]: https://doi.org/10.1145/3676536.3676784
 [CY03]: https://doi.org/10.1145/775832.775887
 [DKP09]: https://doi.org/10.1109/reconfig.2009.31
+[Dou01]: https://zbmath.org/?q=an:1050.68150
 [DWN26]: https://doi.org/10.1109/tcad.2025.3605537
 [DWW23]: https://doi.org/10.1145/3611315.3633241
 [EH08]: https://doi.org/10.1109/fccm.2008.21
 [EK95]: https://doi.org/10.1007/3-540-60275-5_63
 [Epp02]: https://doi.org/10.1017/9781316135167.031
+[Fet73]: https://zbmath.org/?q=an:0296.68071
 [FFN21]: https://doi.org/10.29292/jics.v16i1.480
+[FIC]: https://github.com/cda-tum/fiction
 [FLH21]: https://doi.org/10.1016/j.physd.2021.133052
 [FY26]: https://doi.org/10.1007/978-3-032-32589-1_17
 [FYP25]: https://doi.org/10.1007/978-3-031-98668-0_14
@@ -1267,6 +1528,7 @@ After each entry: how it was read (Section 3.5).
 [GW19]: https://arxiv.org/abs/1909.08224
 [HCT21]: https://doi.org/10.1109/iccad51958.2021.9643456
 [HKB18]: https://zbmath.org/?q=an:1467.68110
+[Hol70]: https://zbmath.org/?q=an:0229.68022
 [HPR21]: https://doi.org/10.1145/3485494
 [HRH21]: https://doi.org/10.1145/3434318
 [HSM18]: https://doi.org/10.1109/dac.2018.8465888
@@ -1274,10 +1536,17 @@ After each entry: how it was read (Section 3.5).
 [Hua71]: https://doi.org/10.1109/t-c.1971.223237
 [Hut10]: https://doi.org/10.1162/artl.2010.16.2.16200
 [HW24]: https://doi.org/10.1145/3656455
+[HWHW25]: https://doi.org/10.1109/nano63165.2025.11113822
 [HWS24]: https://doi.org/10.1109/isqed60706.2024.10528711
+[HWW23]: https://doi.org/10.1145/3611315.3633247
 [HWW24a]: https://doi.org/10.1109/nano61778.2024.10628808
 [HWW24b]: https://doi.org/10.23919/date58400.2024.10546596
+[HWW24c]: https://doi.org/10.1145/3649329.3663491
 [HWW25]: https://doi.org/10.23919/date64628.2025.10993138
+[HWW25b]: https://doi.org/10.1109/tcad.2025.3549354
+[HWW25c]: https://doi.org/10.1109/lascas64004.2025.10966234
+[HWW26]: https://doi.org/10.1109/nano67986.2026.11667543
+[Ign71]: https://zbmath.org/?q=an:0228.94021
 [IKI22]: https://doi.org/10.1007/s00354-021-00150-2
 [IPW17]: https://doi.org/10.1145/3054743
 [JA78]: https://doi.org/10.1109/tc.1978.1675205
@@ -1287,6 +1556,9 @@ After each entry: how it was read (Section 3.5).
 [KM06]: https://doi.org/10.1007/978-0-387-34735-6_15
 [KM11]: https://doi.org/10.1016/j.tcs.2011.02.026
 [KP18]: https://doi.org/10.1109/tasc.2018.2856833
+[KP91]: https://doi.org/10.1515/dma.1991.1.3.229
+[KPB90]: https://zbmath.org/?q=an:0717.68074
+[Kuz72]: https://zbmath.org/?q=an:0271.68037
 [LAP03]: https://content.iospress.com/articles/fundamenta-informaticae/fi58-3-4-07
 [LAP07]: https://doi.org/10.1162/artl.2007.13.4.397
 [LK88]: https://doi.org/10.1109/12.9735
@@ -1308,6 +1580,7 @@ After each entry: how it was read (Section 3.5).
 [MCBJ08]: https://doi.org/10.1109/ICCAD.2008.4681580
 [MCCB07]: https://doi.org/10.1109/ICCAD.2007.4397290
 [MD24]: https://doi.org/10.1109/tcad.2023.3339440
+[Mel71]: https://zbmath.org/?q=an:0229.94028
 [MI96]: https://doi.org/10.1016/s0304-3975(96)00083-7
 [Mod20]: https://arxiv.org/abs/2007.12048
 [Mon78]: https://zbmath.org/?q=an:0389.68023
@@ -1335,8 +1608,11 @@ After each entry: how it was read (Section 3.5).
 [OR11]: https://doi.org/10.1016/j.tcs.2010.08.018
 [Pel06]: https://doi.org/10.1007/s10817-006-9039-9
 [Pes95]: https://doi.org/10.1162/artl.1995.2.4.337
+[Pet73]: https://zbmath.org/?q=an:0314.94029
 [PLK20]: https://doi.org/10.1109/asp-dac47756.2020.9045729
 [PLL24]: https://doi.org/10.1145/3676536.3676676
+[Pod75]: https://doi.org/10.1016/0041-5553(75)90085-3
+[Pod78]: https://zbmath.org/?q=an:0417.68038
 [Pod87]: https://doi.org/10.1007/3-540-18740-5_77
 [PP19]: https://doi.org/10.1109/TASC.2018.2880343
 [PSP19]: https://arxiv.org/abs/1901.00894
@@ -1362,12 +1638,16 @@ After each entry: how it was read (Section 3.5).
 [SN24]: https://doi.org/10.1162/artl_a_00451
 [SOI07]: https://doi.org/10.1007/s00165-007-0028-5
 [SS26]: https://arxiv.org/abs/2607.27498
+[Ste03]: https://doi.org/10.1515/156939203322556027
 [STE07]: https://doi.org/10.1109/TCAD.2006.890583
+[STS20]: https://doi.org/10.1016/j.micpro.2020.103109
+[STW18]: https://doi.org/10.1109/nano.2018.8626294
 [TD23]: https://doi.org/10.1145/3566097.3567895
 [TD24]: https://doi.org/10.1109/asp-dac58780.2024.10473899
 [Ter12]: https://doi.org/10.1007/978-3-540-92910-9_4
 [Ter96]: https://doi.org/10.1016/0304-3975(95)00111-5
 [Tha70]: https://zbmath.org/?q=an:0235.02035
+[Tha70b]: https://zbmath.org/?q=an:0235.02034
 [The21]: https://arxiv.org/abs/2112.01090
 [TIP06a]: https://doi.org/10.1016/j.jcss.2006.04.006
 [TIP06b]: https://doi.org/10.1142/s0129183106009497
@@ -1375,17 +1655,22 @@ After each entry: how it was read (Section 3.5).
 [TSO94]: https://doi.org/10.1109/iccad.1994.629759
 [TSZ17]: https://infoscience.epfl.ch/handle/20.500.14299/143751
 [TTB00]: https://doi.org/10.1016/s0167-9260(99)00021-8
+[VG23]: https://doi.org/10.3103/s0027132223050078
+[VOL06]: https://doi.org/10.1109/nano.2006.1717097
 [Wai74]: https://doi.org/10.1145/800290.811303
+[WDW24]: https://doi.org/10.1109/nano61778.2024.10628908
 [WGT81]: https://doi.org/10.1109/tc.1981.1675734
 [WHW21]: https://doi.org/10.1145/3394885.3431607
 [WMPW03]: https://doi.org/10.1145/611817.611845
 [WNW22]: https://doi.org/10.1145/3489517.3530525
 [WRJ23]: https://doi.org/10.1109/iccad57390.2023.10323639
 [Wro83]: https://zbmath.org/?q=an:0524.94020
+[WW22]: https://doi.org/10.1145/3565478.3572539
 [WWG18]: https://doi.org/10.23919/DATE.2018.8342060
 [WWS19]: https://arxiv.org/abs/1905.02477
 [WWS19b]: https://doi.org/10.1145/3287624.3287705
 [WWS20]: https://doi.org/10.1109/isvlsi49217.2020.00022
+[WWS20b]: https://doi.org/10.1109/dac18072.2020.9218641
 [XLC19]: https://doi.org/10.3233/fi-2019-1779
 [YBH21]: https://doi.org/10.1007/978-3-030-81688-9_17
 [YFB22]: https://doi.org/10.34727/2022/isbn.978-3-85448-053-2_11

@@ -53,7 +53,7 @@ for x in pool:
         continue
     x["title_clean"] = clean(x.get("title"))
     fam = clean((x.get("author") or "").split(" and ")[0].split(",")[0])
-    if not x.get("doi"):
+    if not x.get("doi") and not x.get("no_lookup"):
         t = fetch("https://api.crossref.org/works?rows=5&select=DOI,title,author,abstract&query.bibliographic=" + urllib.parse.quote(x["title_clean"] + " " + fam))
         try:
             for m in json.loads(t)["message"]["items"]:
@@ -80,7 +80,19 @@ for x in pool:
                     x["abstract_from"] = "DataCite"
             except Exception:
                 pass
-        if not x.get("abstract"):
+        if not x.get("abstract") and not x.get("crossref_tried"):
+            x["crossref_tried"] = True
+            t = fetch("https://api.crossref.org/works/" + urllib.parse.quote(doi, safe="/"))
+            try:
+                ab = json.loads(t)["message"].get("abstract")
+                if ab:
+                    x["abstract"] = " ".join(re.sub(r"<[^>]+>", " ", ab).split())
+                    x["abstract_from"] = "Crossref"
+            except Exception:
+                pass
+            time.sleep(0.3)
+        if not x.get("abstract") and not x.get("s2_tried"):
+            x["s2_tried"] = True
             t = fetch("https://api.semanticscholar.org/graph/v1/paper/DOI:" + urllib.parse.quote(doi, safe="/") + "?fields=title,abstract,externalIds", tries=4, wait=8)
             try:
                 m = json.loads(t)
