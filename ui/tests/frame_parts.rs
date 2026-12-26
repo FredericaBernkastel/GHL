@@ -2,9 +2,12 @@
 //! time). A diagnosis run by hand where the timing run says that the interface's share grew: it asserts nothing, for
 //! its times are the machine's.
 //!
-//!     cargo test --release --offline --test alone -- frame_parts:: --ignored --nocapture
+//!     cargo test --release --offline --test alone -- frame_parts::the_parts --ignored --nocapture
+//!     cargo test --release --offline --test alone -- frame_parts::the_longest --ignored --nocapture     (`SECONDS=20`)
 //!
-//! `VIS=visrule.cells,viseng.holder` opens visuals beside the board as shipped.
+//! In the environment, for a window other than the one as shipped: `SIZE=2560x1440`; `VIS=visrule.cells,viseng.holder` opens visuals,
+//! `OPEN=Rules` panels by their names, `LARGE=Readout,Engines` opens them with room for all they show, `CLOSE=Boards` closes them;
+//! `DO=own.window` does an action.
 
 use crate::common;
 
@@ -14,28 +17,93 @@ use std::{
 };
 
 use common::e2e::*;
-use egui::vec2;
+use egui::{pos2, vec2, Rect};
 use ghl_ui::{
-  app::{probe::Presented, App, AppConfig, Command, PanelCmd},
-  board::PanelId,
+  app::{probe::Presented, App, AppConfig, Command, Hooks, PanelCmd},
+  board::{PanelId, Place, Shown},
   compose::gpu::Resources,
   vis::VisId,
 };
 
-#[test]
-#[ignore = "a diagnosis, by hand: times"]
-fn the_parts_of_a_frame_timed() {
-  const FRAMES: usize = 2500;
-  let (rs, hooks) = gpu_render_state();
-  let mut a = App::new(AppConfig { size: vec2(1920.0, 1080.0), hooks, ..Default::default() });
-  for item in std::env::var("VIS").unwrap_or_default().split(',').filter(|s| !s.is_empty()) {
-    a.apply(Command::Panel(PanelCmd::Open(PanelId::Vis(VisId::of_item(item).unwrap_or_else(|| panic!("no visual is {item}"))))));
+/// What the environment asks for under a name, with commas between.
+fn asked(name: &str) -> Vec<String> {
+  std::env::var(name).unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(str::to_string).collect()
+}
+
+fn panel(name: &str) -> PanelId {
+  PanelId::all().find(|p| p.name().eq_ignore_ascii_case(name)).unwrap_or_else(|| panic!("no panel is {name}"))
+}
+
+/// The app as the environment asks for it, playing as fast as the frames allow; and its window's size.
+fn asked_for(hooks: Hooks) -> (App, u32, u32) {
+  let size = std::env::var("SIZE").unwrap_or_else(|_| "1920x1080".into());
+  let (wide, high): (u32, u32) = size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).unwrap_or_else(|| panic!("no size is {size}"));
+  let window = vec2(wide as f32, high as f32);
+  let mut a = App::new(AppConfig { size: window, hooks, ..Default::default() });
+  for item in asked("VIS") {
+    a.apply(Command::Panel(PanelCmd::Open(PanelId::Vis(VisId::of_item(&item).unwrap_or_else(|| panic!("no visual is {item}"))))));
+  }
+  for name in asked("OPEN") {
+    a.apply(Command::Panel(PanelCmd::Open(panel(&name))));
+  }
+  for (k, name) in asked("LARGE").iter().enumerate() {
+    let p = a.settings.board.panel_mut(panel(name));
+    (p.shown, p.place) = (Shown::Open, Place::of(Rect::from_min_size(pos2(24.0 + 528.0 * k as f32, 80.0), vec2(520.0, 560.0)), window));
+  }
+  for name in asked("CLOSE") {
+    a.settings.board.panel_mut(panel(&name)).shown = Shown::Closed;
+  }
+  for action in asked("DO") {
+    a.apply(Command::act(&action));
   }
   a.apply(Command::Interval(Duration::from_millis(2)));
   a.apply(Command::act("run.max"));
   if !a.session.status().running {
     a.apply(Command::act("run.play"));
   }
+  (a, wide, high)
+}
+
+/// Every time the frames' thread would have held the app's lock for longer than a few frames last, and in what: a hitch in the picture, which the
+/// medians of the parts do not show.
+#[test]
+#[ignore = "a diagnosis, by hand: times"]
+fn the_longest_under_the_lock() {
+  const LONG: f64 = 5.0;
+  let seconds = std::env::var("SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(20.0);
+  let (_rs, hooks) = gpu_render_state();
+  let (mut a, ..) = asked_for(hooks);
+  let (t0, base) = (Instant::now(), a.now);
+  let (mut frames, mut worst) = (0u32, 0f64);
+  while t0.elapsed().as_secs_f64() < seconds {
+    let at = t0.elapsed().as_secs_f64();
+    let mut t = Instant::now();
+    let mut lap = || std::mem::replace(&mut t, Instant::now()).elapsed().as_secs_f64() * 1e3;
+    a.tick(base + at);
+    let tick = lap();
+    let (f, st) = a.frame();
+    let status = lap();
+    let d = a.dynamic(&f, &st);
+    let numbers = lap();
+    let v = (a.visual_draws(), a.reads(None), a.overlay_draws(), a.gate_mask(), a.vis_pics());
+    let visuals = lap();
+    drop((d, v));
+    let whole = tick + status + numbers + visuals;
+    if whole > LONG {
+      println!("{at:6.2} s: {whole:6.1} ms (tick {tick:.1}, status {status:.1}, numbers {numbers:.1}, visuals {visuals:.1}); {:?} holds, {:?}", st.holder, st.background);
+    }
+    (frames, worst) = (frames + 1, worst.max(whole));
+    std::thread::sleep(Duration::from_micros(1500));
+  }
+  println!("{frames} frames in {seconds} s, the longest under the lock {worst:.1} ms");
+}
+
+#[test]
+#[ignore = "a diagnosis, by hand: times"]
+fn the_parts_of_a_frame_timed() {
+  const FRAMES: usize = 2500;
+  let (rs, hooks) = gpu_render_state();
+  let (a, wide, high) = asked_for(hooks);
   // (the chrome built once: its slots and its faces)
   let (mut h, rs) = harness_on(a, rs);
   h.run_steps(5);
@@ -62,7 +130,7 @@ fn the_parts_of_a_frame_timed() {
   built.sort_by(f64::total_cmp);
   println!("the chrome built: {:.3} ms, nine in ten in {:.3}", built[150], built[270]);
   // what egui draws, sent once as the program sends a build of it, and drawn at every frame
-  let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: 1.0, size_in_pixels: [1920, 1080] };
+  let sd = egui_wgpu::ScreenDescriptor { pixels_per_point: 1.0, size_in_pixels: [wide, high] };
   let apart = h.ctx.tessellate(h.output().shapes.clone(), 1.0);
   let before = apart.len();
   let t = Instant::now();
@@ -78,7 +146,7 @@ fn the_parts_of_a_frame_timed() {
   }
   let target = rs.device.create_texture(&wgpu::TextureDescriptor {
     label: Some("the window"),
-    size: wgpu::Extent3d { width: 1920, height: 1080, depth_or_array_layers: 1 },
+    size: wgpu::Extent3d { width: wide, height: high, depth_or_array_layers: 1 },
     mip_level_count: 1,
     sample_count: 1,
     dimension: wgpu::TextureDimension::D2,
@@ -110,14 +178,14 @@ fn the_parts_of_a_frame_timed() {
     let mut res = ren.callback_resources.remove::<Resources>().expect("the program's resources");
     let clock = || t0.elapsed().as_secs_f64();
     lap(&mut parts, "(the test's own)");
-    res.upload(&rs.device, &rs.queue, &live, [1920, 1080], 1.0);
+    res.upload(&rs.device, &rs.queue, &live, [wide, high], 1.0);
     lap(&mut parts, "upload: cells, numbers, lamps");
-    let _ = res.overlays(&rs.device, &rs.queue, &live, [1920, 1080], 1.0, &clock);
+    let _ = res.overlays(&rs.device, &rs.queue, &live, [wide, high], 1.0, &clock);
     lap(&mut parts, "upload: overlays, rulers");
     let _ = res.visuals(&rs.device, &rs.queue, &live, 1.0, now, &clock);
     lap(&mut parts, "upload: visuals");
     let mut enc = rs.device.create_command_encoder(&Default::default());
-    res.frame_passes(&rs.device, &mut enc, [1920, 1080]);
+    res.frame_passes(&rs.device, &mut enc, [wide, high]);
     ren.callback_resources.insert(res);
     lap(&mut parts, "passes: cells, backdrop");
     ghl_ui::compose::gpu::chrome_halo(&mut ren, &rs.device, &rs.queue, &mut enc, &mut prims, &sd, Some(now));
@@ -145,7 +213,7 @@ fn the_parts_of_a_frame_timed() {
   let mut slow: Vec<usize> = (0..FRAMES).collect();
   slow.sort_by(|&a, &b| whole[b].total_cmp(&whole[a]));
   let slow = &slow[..FRAMES / 20];
-  println!("{:<32} median ms      p90      p99     mean  more in the slowest 5 %", "a frame of 1920 × 1080");
+  println!("{:<32} median ms      p90      p99     mean  more in the slowest 5 %", format!("a frame of {wide} × {high}"));
   for (name, v) in parts.iter().chain([(&"whole", &whole)]) {
     let mut s = v.clone();
     s.sort_by(f64::total_cmp);
