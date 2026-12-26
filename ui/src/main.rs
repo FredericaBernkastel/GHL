@@ -62,6 +62,7 @@
 mod terminal;
 mod own;
 mod platform;
+mod refresh;
 
 fn main() {
   terminal::begin();

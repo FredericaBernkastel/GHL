@@ -4,6 +4,7 @@
 
 mod common;
 
+mod frame_light;
 mod frame_parts;
 mod gallery;
 mod vis_pace;

@@ -50,7 +50,7 @@ flate2 = "1"
 # what is on screen saved as a PNG (own.shot)
 png = "0.18"
 rfd = { version = "0.17", default-features = false }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_Media", "Win32_System_Console", "Win32_Storage_FileSystem", "Win32_Security"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_Media", "Win32_System_Console", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Graphics_Gdi", "Wdk_Graphics_Direct3D"] }
 
 [dev-dependencies]
 # end-to-end tests of the chrome: controls found by their names in AccessKit's tree, clicked and

@@ -88,13 +88,13 @@ fn only_the_platform_names_the_window_and_only_files_name_the_disk() {
         let c = code(line);
         if name != "platform.rs" && name != "main.rs" {
           assert!(!c.contains("winit::") && !c.contains("rfd::"), "{}:{}: only the platform names the window", p.display(), i + 1);
-          assert!(name == "terminal.rs" || !c.contains("windows_sys"), "{}:{}: only the platform and the terminal name Windows", p.display(), i + 1);
+          assert!(name == "terminal.rs" || name == "refresh.rs" || !c.contains("windows_sys"), "{}:{}: only the platform, the terminal and the refreshes name Windows", p.display(), i + 1);
         }
         if name != "files.rs" {
           assert!(!c.contains("std::fs"), "{}:{}: only the files module names the disk", p.display(), i + 1);
         }
-        if name != "platform.rs" && name != "work.rs" {
-          assert!(!c.contains("std::thread::spawn") && !c.contains("thread::Builder"), "{}:{}: only the platform and work start threads", p.display(), i + 1);
+        if name != "platform.rs" && name != "work.rs" && name != "refresh.rs" {
+          assert!(!c.contains("std::thread::spawn") && !c.contains("thread::Builder"), "{}:{}: only the platform, the refreshes and work start threads", p.display(), i + 1);
         }
       }
     }

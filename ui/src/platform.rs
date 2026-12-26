@@ -9,6 +9,8 @@
 //! * the frame's: one frame a refresh of the display, presented in Fifo with a latency of one;
 //!   each frame takes the session's newest frame, uploads egui's last meshes once, writes the
 //!   cells and the numbers, and draws. Paused with nothing moving, it draws nothing.
+//!
+//! (And while frames are drawn, one thread a display that waits for its refreshes: `refresh.rs`.)
 
 use std::{
   collections::HashMap,
@@ -51,6 +53,8 @@ use winit::{
   keyboard::{Key as WKey, KeyCode, ModifiersState, NamedKey, PhysicalKey},
   window::{CursorIcon, ResizeDirection, Window, WindowId},
 };
+
+use crate::refresh::Refreshes;
 
 /// The command line.
 #[derive(Clone, Debug, Default)]
@@ -394,16 +398,25 @@ impl Undocked {
   /// the keyboard, which the main window has. Whether it was not so before.
   fn put_away(&mut self, away: bool) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNA};
-    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     if self.away.swap(away, Ordering::SeqCst) == away {
       return false;
     }
-    if let Ok(RawWindowHandle::Win32(h)) = self.window.window_handle().map(|h| h.as_raw()) {
+    let h = handle_of(&self.window);
+    if h != 0 {
       // SAFETY: a plain Win32 call on a window of this thread's, alive while `self.window` is
-      unsafe { ShowWindow(h.hwnd.get() as _, if away { SW_HIDE } else { SW_SHOWNA }) };
+      unsafe { ShowWindow(h as _, if away { SW_HIDE } else { SW_SHOWNA }) };
     }
     self.dirty = true;
     true
+  }
+}
+
+/// A window as Windows names it, asked on the event loop's thread, which alone is told; 0: it has no such name.
+fn handle_of(w: &Window) -> isize {
+  use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+  match w.window_handle().map(|h| h.as_raw()) {
+    Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
+    _ => 0,
   }
 }
 
@@ -1130,9 +1143,10 @@ impl Platform {
       let quit = Arc::new(AtomicBool::new(false));
       let resized = Arc::new(Mutex::new(None));
       let away = Arc::new(AtomicBool::new(false));
+      let refreshes = Refreshes::of(handle_of(&window));
       let thread = {
         let (sh, w, m, q, r, a) = (sh.clone(), window.clone(), meshes.clone(), quit.clone(), resized.clone(), away.clone());
-        std::thread::Builder::new().name(format!("frames of the {}", id.name())).spawn(move || panel_thread(sh, dev, surface, id, w, m, q, r, a)).ok()
+        std::thread::Builder::new().name(format!("frames of the {}", id.name())).spawn(move || panel_thread(sh, dev, surface, id, w, refreshes, m, q, r, a)).ok()
       };
       // (the size it was given: what its panel shows is fetched for that)
       let size = window.inner_size().to_logical::<f32>(window.scale_factor());
@@ -1967,6 +1981,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
   let mut worst_gap = 0f32;
   // `--rates`: whether the page was asked to measure
   let mut rates_asked = false;
+  let mut refreshes = Refreshes::of(sh.hwnd);
   let mut display_check = true;
   // the frame presented last, when the thread last woke from a wait with nothing new to draw
   // since, and the time waited so (`Shared::late`, `Shared::idle_us`)
@@ -2361,6 +2376,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
     }
     prof[5] = t.elapsed().as_secs_f32() * 1e3;
     let work = work_before + t_draw.elapsed();
+    refreshes.drawn();
     let t_present = Instant::now();
     gpu::present(&gpu.queue, frame);
     let presenting = t_present.elapsed();
@@ -2867,6 +2883,7 @@ fn panel_thread(
   surface: wgpu::Surface<'static>,
   id: PanelId,
   window: Arc<Window>,
+  mut refreshes: Refreshes,
   meshes: Arc<Mutex<Option<Meshes>>>,
   quit: Arc<AtomicBool>,
   resized: Arc<Mutex<Option<PhysicalSize<u32>>>>,
@@ -2953,6 +2970,7 @@ fn panel_thread(
     gpu.draw(&mut enc, &view, &post);
     cmds.push(enc.finish());
     gpu::submit(&gpu.queue, cmds);
+    refreshes.drawn();
     gpu::present(&gpu.queue, frame);
     sh.panel_frames.fetch_add(1, Ordering::Relaxed);
     for id in gpu.to_free.drain(..) {
@@ -3124,10 +3142,7 @@ impl ApplicationHandler<Wake> for Platform {
       shot: Mutex::new(None),
       reclaims_from: Mutex::new(None),
       holder_switches: AtomicU64::new(0),
-      hwnd: match winit::raw_window_handle::HasWindowHandle::window_handle(&window).map(|h| h.as_raw()) {
-        Ok(winit::raw_window_handle::RawWindowHandle::Win32(h)) => h.hwnd.get(),
-        _ => 0,
-      },
+      hwnd: handle_of(&window),
       behind_us: AtomicU64::new(0),
       frames_class: Mutex::new("highest".to_string()),
       worst_frame: Mutex::new(None),
@@ -3569,6 +3584,11 @@ impl Platform {
     match sh.behind_us.load(Ordering::Relaxed) as f64 / 1e6 {
       b if b > 0.0 => say!("ghl-ui: in front\t{:.1} of {secs:.1} s: to be timed again", secs - b),
       _ => say!("ghl-ui: in front\tall of {secs:.1} s"),
+    }
+    // (so is a run in which the display's signal was lost, for whatever reason: its frames came at the waits' time limit)
+    match crate::refresh::heard() {
+      (_, 0) => {}
+      (n, lost) => say!("ghl-ui: the display's refresh signal was lost: {lost} waits ended without it, {n} heard it: to be timed again"),
     }
     let fps = (p.len() - 1) as f64 / secs;
     let waited = sh.idle_us.load(Ordering::Relaxed) as f64 / 1e6;
