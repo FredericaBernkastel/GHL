@@ -533,7 +533,7 @@ impl CellsFetch {
       } else if r.ready() && self.beside.as_ref().is_none_or(Aside::idle) {
         let (follow, shelf) = (self.follow.clone(), self.shelf.clone());
         let beside =
-          self.beside.get_or_insert_with(|| Aside::new("visuals: the selection's cells", self.wake.clone(), move |(n, r)| Self::make(n, r, &follow, &shelf, true)));
+          self.beside.get_or_insert_with(|| Aside::new("visuals: the selection's cells", self.wake.clone(), move |(n, r), _| Self::make(n, r, &follow, &shelf, true)));
         beside.give((n, r));
         given = true;
       } else {

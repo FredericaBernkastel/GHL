@@ -173,7 +173,7 @@ struct Reader<J, R> {
 
 impl<J: Send + 'static, R: Send + Sync + 'static> Reader<J, R> {
   fn new(name: &str, wake: Wake, work: impl Fn(J) -> R + Send + 'static) -> Reader<J, R> {
-    Reader { aside: Aside::new(name, wake, work), taken: None }
+    Reader { aside: Aside::new(name, wake, move |j, _| work(j)), taken: None }
   }
   /// The newest result, once.
   fn take(&mut self) -> Option<Arc<R>> {

@@ -1109,17 +1109,14 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
     (std::sync::Arc::as_ptr(&also.unwrap().data) as *const u8 as usize, kept.map(|k| k.at), fold).hash(&mut hh);
     let glow = Ink::glow();
     let build = |pix: &mut [u8]| {
-      let (k, w, h) = (fold, mwid as u64, mhgt as u64);
+      let (k, w) = (fold, mwid as u64);
       let code = super::map_code(0, false);
       let (lit, dark) = ([60, 84, 140, code], [0, 0, 0, code]);
-      let seen_at = |e: u64| seen.get((e / 64) as usize).is_some_and(|v| v >> (e % 64) & 1 == 1);
-      for qy in 0..h {
-        for qx in 0..w {
-          let on = (0..k).any(|dy| (0..k).any(|dx| seen_at((qy * k + dy) * sx + qx * k + dx)));
-          let o = ((qy * w + qx) * 4) as usize;
-          pix[o..o + 4].copy_from_slice(&if on { lit } else { dark });
-        }
-      }
+      pix.chunks_exact_mut(4).for_each(|p| p.copy_from_slice(&dark));
+      points_seen(seen, sx, k, |x, y| {
+        let o = ((y * w + x) * 4) as usize;
+        pix[o..o + 4].copy_from_slice(&lit);
+      });
       // (an entry addressed now three entries wide where an entry is under a pixel, else one)
       let r = if px >= 3.0 { 0 } else { 1 };
       for &e in &now {
@@ -1187,6 +1184,20 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
   }
 }
 
+/// The points of a block's map, `across` entries a row and `fold × fold` of them a point, that stand for any entry of `seen`, a bit
+/// an entry. Of the million a block has few are ever addressed: those are gone through, and not the points, each with its entries,
+/// which took milliseconds of the frames' thread at every fetch.
+fn points_seen(seen: &[u64], across: u64, fold: u64, mut f: impl FnMut(u64, u64)) {
+  for (i, &word) in seen.iter().enumerate() {
+    let mut left = word;
+    while left != 0 {
+      let e = i as u64 * 64 + left.trailing_zeros() as u64;
+      left &= left - 1;
+      f(e % across / fold, e / across / fold);
+    }
+  }
+}
+
 /// The entries the word's 32 loads address and each cell's own state, for the history.
 pub(crate) fn load_entries(d: &WordData) -> Vec<(u64, u8)> {
   loads(d).iter().map(|(_, s, e, _)| (*e, s[0])).collect()
@@ -1232,4 +1243,32 @@ fn load_history(pen: &mut Pen, got: &Got, size: u64, x: f32, y: f32, w: f32, h: 
 /// The bits of an entry's index in its highest field: the blocks, as a power of two.
 fn block_bits(d: &WordData, lut: Option<&crate::vis::LutData>) -> u32 {
   lut.map_or_else(|| super::rule::planes_of(d.states), |l| l.blocks.len().trailing_zeros())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_point_of_the_tables_map_is_lit_where_any_entry_it_stands_for_was_addressed() {
+    let mut x = 0x9E37_79B9_7F4A_7C15u64;
+    let mut seen = vec![0u64; 1 << 9];
+    for _ in 0..700 {
+      x ^= x << 13;
+      x ^= x >> 7;
+      x ^= x << 17;
+      seen[(x % (1 << 9)) as usize] |= 1 << (x >> 58);
+    }
+    // (32,768 entries: 256 across, 128 down)
+    let (across, down) = (256, 128);
+    for fold in [1, 2, 4] {
+      let mut lit = std::collections::BTreeSet::new();
+      points_seen(&seen, across, fold, |x, y| _ = lit.insert((x, y)));
+      for (x, y) in (0..down / fold).flat_map(|y| (0..across / fold).map(move |x| (x, y))) {
+        let any = (0..fold * fold).map(|k| (y * fold + k / fold) * across + x * fold + k % fold).any(|e| seen[(e / 64) as usize] >> (e % 64) & 1 == 1);
+        assert_eq!(lit.remove(&(x, y)), any, "point {x}, {y}, {fold} entries a side");
+      }
+      assert!(lit.is_empty(), "points outside the map: {lit:?}");
+    }
+  }
 }

@@ -11,11 +11,13 @@ use std::{
 };
 
 use super::{
+  in_view,
   visuals::{the_same, CellsJob, ViewCells},
   App,
 };
 use crate::nodata::NoData;
 use crate::vis::{Around, RowsData, RowsTaken, VisId, WordData, CELL_KEPT};
+use crate::work::Beside;
 
 /// A hash of the few bytes of a neighbourhood: the cells in view are some hundred thousand.
 #[derive(Default)]
@@ -92,11 +94,11 @@ pub fn any_order(t: &ghl::rule::Transitions) -> bool {
 
 /// The rows the cells copied take: the different neighbourhoods among them counted, the rows shared
 /// among `threads`, and each looked up once.
-pub fn eval_rows(job: &CellsJob, threads: usize, cache: &Mutex<RowCache>) -> RowsData {
+pub fn eval_rows(job: CellsJob, beside: &Beside, threads: usize, cache: &Mutex<RowCache>) -> RowsData {
   let t0 = crate::work::Stamp::now();
-  let v = match &job.cells {
-    Ok(v) => v.as_ref(),
-    Err(why) => return RowsData { generation: job.generation, why: Some(why.clone()), ..Default::default() },
+  let v = match job {
+    Ok(read) => &read.finish(beside),
+    Err((why, generation)) => return RowsData { generation, why: Some(why), ..Default::default() },
   };
   let r = v.rect;
   let mut d = RowsData { x: r.x, y: r.y, w: r.w as usize, h: r.h as usize, generation: v.generation, ..Default::default() };
@@ -131,30 +133,25 @@ pub fn eval_rows(job: &CellsJob, threads: usize, cache: &Mutex<RowCache>) -> Row
 /// The different neighbourhoods among the cells copied, as far as their rows tell them apart ([`key`]), and how
 /// many cells have each.
 fn distinct(v: &ViewCells, t: &ghl::rule::Transitions, threads: usize) -> Met<u64> {
-  let count = |y0: usize, y1: usize| -> Met<u64> {
-    let mut m = Met::<u64>::default();
-    let mut empty = 0;
-    for y in y0 as i64..y1 as i64 {
-      for x in 0..v.rect.w as i64 {
-        let k = key(t, around(t, |dx, dy| v.at(x + dx, y + dy)));
-        // (most cells of most universes)
-        if k == Around::default() {
-          empty += 1;
-        } else {
-          *m.entry(k).or_default() += 1;
-        }
+  let (order, bits, h) = (t.order(), v.rule.planes(), v.rect.h as usize);
+  let mut all = Met::<u64>::default();
+  if in_view::fits(order.len(), bits) {
+    let count = |y0: usize, y1: usize| {
+      let mut each = in_view::Tally::default();
+      in_view::runs(v, order, bits, y0..y1, |e, n| each.add(e, n));
+      each.done()
+    };
+    for (e, n) in crate::work::in_parts(threads, h, &count).into_iter().flatten() {
+      let mut k = Around::default();
+      for (i, s) in k[..order.len()].iter_mut().enumerate() {
+        *s = (e >> (bits as usize * i) & ((1 << bits) - 1)) as u8;
       }
+      *all.entry(key(t, k)).or_default() += n;
     }
-    if empty > 0 {
-      m.insert(Around::default(), empty);
-    }
-    m
-  };
-  let mut parts = crate::work::in_parts(threads, v.rect.h as usize, &count).into_iter();
-  let mut all = parts.next().unwrap_or_default();
-  for p in parts {
-    for (k, n) in p {
-      *all.entry(k).or_default() += n;
+  } else {
+    // (nine cells of more than 128 states are no index of 64 bits)
+    for (x, y) in (0..h as i64).flat_map(|y| (0..v.rect.w as i64).map(move |x| (x, y))) {
+      *all.entry(key(t, around(t, |dx, dy| v.at(x + dx, y + dy)))).or_default() += 1;
     }
   }
   all

@@ -233,24 +233,35 @@ fn a_panel_closed_gives_its_share_back() {
   assert!(alone < both || both <= 0.0167, "{alone} s alone, {both} s beside the other");
 }
 
-/// What the panels open over a run cost it where the graphics card holds the state: generations a second with none of them, each by itself and
-/// all together, in turn, `ROUNDS` times, and how much of the session's thread their fetches took (`GHL_RATE_OF`: the pattern, else the
-/// squares; `GHL_RATE_OPEN`: visuals by their names, commas between, each with the place of its rate where it is not as shipped: `Tiles@2`;
-/// `GHL_RATE_CURSOR`: with a cell cursor placed).
-/// No window: what a frame takes to draw is not in it.
+/// What the panels open over a run cost it where the graphics card holds the state.
 ///
-///     cargo test --offline --test alone -- what_open_panels --ignored --nocapture
+///     cargo test --release --offline --test alone -- what_open_panels --ignored --nocapture
 #[test]
 #[ignore = "a diagnosis, by hand: times"]
 fn what_open_panels_cost_a_run_on_the_gpu() {
-  const ROUNDS: usize = 9;
+  what_they_cost("misc/squares.rle", &[VisId::Strips, VisId::Selection, VisId::Tiles]);
+}
+
+/// The visuals that are worked out from every cell in view, over a pattern that fills the display: on `squares.rle`, a fifth as large, nobody
+/// saw that each of them halved the run of this one (2026-12-27).
+#[test]
+#[ignore = "a diagnosis, by hand: times"]
+fn what_the_visuals_of_the_cells_in_view_cost_a_large_run() {
+  what_they_cost("32x32 movie/32x32 movie.mc", &[VisId::TableLoads, VisId::Gate, VisId::WireShare, VisId::Transitions]);
+}
+
+/// Generations a second with none of some visuals open, each by itself and all together, in turn, and how much of the session's thread
+/// their fetches took (`GHL_RATE_OF`: another pattern; `GHL_RATE_OPEN`: other visuals by their names, commas between, each with the
+/// place of its rate where it is not as shipped: `Tiles@2`; `GHL_RATE_CURSOR`: with a cell cursor placed).
+/// No window: what a frame takes to draw is not in it, and what a stall of the session's thread costs is less than half of what it is there.
+fn what_they_cost(pattern: &str, visuals: &[VisId]) {
   const SECS: f64 = 1.5;
   let _alone = alone();
   let size = vec2(2560.0, 1440.0);
   let (_rs, hooks) = gpu_render_state();
-  let path = std::env::var("GHL_RATE_OF").map_or_else(|_| hutton32("misc/squares.rle"), std::path::PathBuf::from);
+  let path = std::env::var("GHL_RATE_OF").map_or_else(|_| hutton32(pattern), std::path::PathBuf::from);
   let of: Vec<(VisId, i32)> = std::env::var("GHL_RATE_OPEN").map_or_else(
-    |_| [VisId::Strips, VisId::Selection, VisId::Tiles].map(|v| (v, ghl_ui::vis_set::RATE.shipped)).to_vec(),
+    |_| visuals.iter().map(|&v| (v, ghl_ui::vis_set::RATE.shipped)).collect(),
     |s| {
       let one = |n: &str| {
         let (name, rate) = n.trim().split_once('@').map_or((n.trim(), ghl_ui::vis_set::RATE.shipped), |(n, r)| (n, r.parse().expect("a rate's place")));
@@ -274,10 +285,12 @@ fn what_open_panels_cost_a_run_on_the_gpu() {
   let mut sets: Vec<Vec<(VisId, i32)>> = vec![Vec::new()];
   sets.extend(of.iter().map(|&v| vec![v]));
   sets.push(of.clone());
+  // (a minute and a half of it, whatever is priced)
+  let rounds = (45 / sets.len()).max(3);
   let mut rates = vec![Vec::new(); sets.len()];
   let mut shares = vec![Vec::new(); sets.len()];
   let spent = |a: &App| -> f64 { a.visuals.fetch_costs.values().map(|c| c.session.total).sum::<f64>() / 1e3 };
-  for round in 0..ROUNDS {
+  for round in 0..rounds {
     for k in 0..sets.len() {
       let k = (k + round) % sets.len();
       of.iter().for_each(|&(v, _)| a.apply(Command::Panel(PanelCmd::Button(vis(v), "close"))));

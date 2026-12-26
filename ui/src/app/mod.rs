@@ -10,6 +10,7 @@
 
 pub mod cross;
 pub mod empty;
+pub mod in_view;
 pub mod light;
 pub mod lively;
 pub mod locks;

@@ -160,6 +160,15 @@ pub fn aside_threads() -> usize {
 /// What wakes the frames' thread when a result beside the run is ready (the platform sets it).
 pub type Wake = Arc<std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>>;
 
+/// Shown to the work of an [`Aside`] by the thread it runs on, and had nowhere else: what asks for it by its signature cannot be
+/// called on the session's thread, where a few milliseconds leave the GPU without work and a run without half its generations, nor on
+/// the frames'.
+pub struct Beside(());
+
+/// How many times as long as its last job took a thread beside the run rests, before it is [free](Aside::free) for more of what
+/// comes by itself: its work is a quarter of its time at the most, however much there is to work out.
+const RESTS: u32 = 3;
+
 /// Work a fetch hands from the session's thread to a thread of its own: the newest job waits (an
 /// older one still waiting is dropped), and the newest result is what the frames carry, so the
 /// session's thread never waits for it and the visual is drawn every frame from the last result.
@@ -172,11 +181,13 @@ struct AsideState<J, R> {
   done: Option<Arc<R>>,
   busy: bool,
   quit: bool,
+  /// until when it rests from the last job
+  rests: Option<std::time::Instant>,
 }
 
 impl<J: Send + 'static, R: Send + Sync + 'static> Aside<J, R> {
-  pub fn new(name: &str, wake: Wake, work: impl Fn(J) -> R + Send + 'static) -> Aside<J, R> {
-    let shared = Arc::new((Mutex::new(AsideState { job: None, done: None, busy: false, quit: false }), std::sync::Condvar::new()));
+  pub fn new(name: &str, wake: Wake, work: impl Fn(J, &Beside) -> R + Send + 'static) -> Aside<J, R> {
+    let shared = Arc::new((Mutex::new(AsideState { job: None, done: None, busy: false, quit: false, rests: None }), std::sync::Condvar::new()));
     let s = shared.clone();
     std::thread::Builder::new()
       .name(name.into())
@@ -193,11 +204,13 @@ impl<J: Send + 'static, R: Send + Sync + 'static> Aside<J, R> {
           g.busy = true;
           g.job.take().expect("a job")
         };
-        let r = Arc::new(work(job));
+        let from = std::time::Instant::now();
+        let r = Arc::new(work(job, &Beside(())));
         {
           let mut g = s.0.lock().expect("lock poisoned");
           g.done = Some(r);
           g.busy = false;
+          g.rests = Some(std::time::Instant::now() + from.elapsed() * RESTS);
         }
         s.1.notify_all();
         if let Some(w) = wake.get() {
@@ -224,6 +237,12 @@ impl<J: Send + 'static, R: Send + Sync + 'static> Aside<J, R> {
     let g = self.shared.0.lock().expect("lock poisoned");
     !g.busy && g.job.is_none()
   }
+  /// Whether it has nothing to do and has rested from the last it did ([`RESTS`]): asked before more is fetched for it while the
+  /// universe runs, so that nothing is read that it has no time for.
+  pub fn free(&self) -> bool {
+    let g = self.shared.0.lock().expect("lock poisoned");
+    !g.busy && g.job.is_none() && g.rests.is_none_or(|t| std::time::Instant::now() >= t)
+  }
   /// The newest result.
   pub fn latest(&self) -> Option<Arc<R>> {
     self.shared.0.lock().expect("lock poisoned").done.clone()
@@ -237,5 +256,27 @@ impl<J, R> Drop for Aside<J, R> {
       g.quit = true;
     }
     cv.notify_one();
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::time::{Duration, Instant};
+
+  #[test]
+  fn a_thread_beside_the_run_is_free_again_once_it_has_rested_three_times_as_long_as_it_worked() {
+    let a = Aside::new("a test's", Wake::default(), |d: Duration, _| std::thread::sleep(d));
+    assert!(a.free(), "nothing given yet");
+    let (from, work) = (Instant::now(), Duration::from_millis(40));
+    a.give(work);
+    assert!(!a.free() && !a.idle(), "at work");
+    a.settle();
+    assert!(a.idle() && !a.free(), "done, and resting");
+    while !a.free() {
+      assert!(from.elapsed() < Duration::from_secs(5), "it rests for ever");
+      std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(from.elapsed() >= work * (1 + RESTS), "it rested {:?} for {work:?} of work", from.elapsed().saturating_sub(work));
   }
 }

@@ -588,7 +588,7 @@ impl App {
           Some(ctx) => {
             let wake = self.visuals.wake.clone();
             let t = r.thread.get_or_insert_with(|| {
-              crate::work::Aside::new("visuals: this machine's rates", wake, |(of, rule, config, ctx): (RatesOf, ghl::Rule, ghl::Config, ghl::GpuContext)| {
+              crate::work::Aside::new("visuals: this machine's rates", wake, |(of, rule, config, ctx): (RatesOf, ghl::Rule, ghl::Config, ghl::GpuContext), _| {
                 let c = ghl::gpu::measure(&ctx, &rule, &config).map_err(|e| e.to_string());
                 (of, c)
               })
