@@ -1,6 +1,6 @@
 # Literature review
 
-What has been done that bears on the programme of [the README](../README.md): circuits built or compiled in cellular automata, synthesis with proofs, cells found by search, joint optimisation of logic, place and time, and universality. The review asks of each of the seven aims of the README's Section 6.7 whether the literature already reaches it.
+What has been done that bears on the programme of [the README](../README.md): circuits built or compiled in cellular automata, synthesis with proofs, cells found by search, joint optimisation of logic, place and time, and universality. The review asks of each of the seven aims of the README's Section VIII whether the literature already reaches it.
 
 The review was compiled on 2026-12-24 and 2026-12-25 by an AI assistant (Claude), at the request of the author of this crate, who also ran the search in zbMATH by hand. The assistant searched, screened and read as described in [Section 3](#3-method). No person has yet checked the screening or the readings. Every statement about a source is bound to what was read of it, and the list of references says for each source how much that was.
 
@@ -31,7 +31,7 @@ The review was compiled on 2026-12-24 and 2026-12-25 by an AI assistant (Claude)
 
 ## 2. Questions
 
-The questions follow the aims of the README's Section 6.7, with one more in front.
+The questions follow the aims of the README's Section VIII, with one more in front.
 
 - **Q0.** Has a circuit description been turned automatically into a pattern of a cellular automaton? In which rules, with which stages automated, with what proof?
 - **Q1.** Which stages of a synthesis flow have been formally verified, or made to give a certificate with every run?
@@ -78,7 +78,7 @@ On 2026-12-26 that framework was read as a source of methods, at the pointer of 
 
 Each reference in [Section 8](#8-references) ends with how it was read.
 
-- *Full text*: read by a reader, an assistant instance given the sources and a list of neutral questions, with the instruction to report what a source does not say as carefully as what it says. The readers returned findings with the place in the text. The assistant that wrote this review did not read these texts itself, with the exceptions named in the README. «N_FULL» works.
+- *Full text*: read by a reader, an assistant instance given the sources and a list of neutral questions, with the instruction to report what a source does not say as carefully as what it says. The readers returned findings with the place in the text. The assistant that wrote this review did not read these texts itself, with the exceptions named in the README, above its list of references. «N_FULL» works.
 - *Full text in part*, with the part named: a section, the conference version of a journal article, or, as *parts*, the passages that the README cites. «N_PART» works.
 - *Abstract*: the abstract was read, as the database or the publisher's record gives it, or the summary on the work's page in zbMATH. «N_ABS» works.
 - *Record*: title, authors and venue alone, where no abstract could be had. Such a work is named for what its title says and no more. «N_REC» works.
@@ -215,7 +215,7 @@ These results concern words of growing length, classes of automata among which o
 
 **The state of it**, by a review of 2024 read in full: the tools do not yet give a comprehensive flow; placement is not part of synthesis; for sequential circuits of the second family, balance is required only modulo the number of phases, which removes most buffers [[BLT24]]. The other works on superconducting logic that were read in full, [[LRD22]], [[TD23]], [[BD24]], [[BYD24]] and [[ALR26]], each define the network as acyclic.
 
-**What this is for the project.** The padding of the README's Section 3.3 is this problem, with two differences. There it is mostly counted in logic levels, here in cells of a plane; [[ALR26]] begins to count the length of wires. And there registers are added on edges at will, where here a path has to be found for them. Duty and fill, as the README defines them, were not met as objectives in these works; the nearest is the count of buffers.
+**What this is for the project.** The padding of the README's Section IV-C is this problem, with two differences. There it is mostly counted in logic levels, here in cells of a plane; [[ALR26]] begins to count the length of wires. And there registers are added on edges at will, where here a path has to be found for them. Duty and fill, as the README defines them, were not met as objectives in these works; the nearest is the count of buffers.
 
 ### 4.8 Universality
 
@@ -235,7 +235,7 @@ Machines that construct are designs, not the output of a synthesis, as far as th
 
 ## 5. The aims against the literature
 
-| Aim of the README (6.7) | Nearest work found | What it leaves |
+| Aim of the README (Section VIII) | Nearest work found | What it leaves |
 |---|---|---|
 | 1. A flow that proves every stage | Verified tools for logic minimisation [[AL91]] and for Verilog to mapped netlists [[Loo21]]; certificates for combinational [[CMBK07]] and sequential optimisation [[SS26]]; verified circuits with places and delays in Life [[MC25]]; layouts placed by hand or by generators, verified in Isabelle [[Pel06]] | Certificates for mapping onto tiles, placement, routing and timing, checked against the rule |
 | 2. A library derived from the medium | Gates by model checking [[CCTP08]], by enumeration with physical simulation [[DWW23]], layouts of standard cells by solvers modulo theories [[PLK20]], [[JK21]]; rules with gates by evolution [[SB08]]; windows of netlists resynthesised by SAT [[RSS24]] | Tiles of a given synchronous rule under contracts of ports and timing, with refutations |
@@ -249,14 +249,16 @@ Three aims have prior art in another medium that the README did not name: 2, 4 a
 
 ## 6. What the review changes in the README
 
-1. Section 3.2 names the theorem of [[LS91]] on c-slow circuits as the classical form of Proposition 2 (c), and [[NK01]] beside it: interleaving in a cellular medium, by hand, in 2001.
-2. Section 3.5 describes the compiler of [[Car20]] and [[Car22]] as the readers found it, and says what was not found.
-3. Section 5.3 states the criterion of [[The21]] in place of a looser reference to [[Oll09]].
-4. Section 6.1 gains field-coupled nanocomputing as the nearest technology.
-5. Section 3.5 names [[Tha70]] as the oldest relative of a basis.
-6. Section 6.7 names under each aim the work found here, and says what the search was. Under the third aim it states what [[Pod87]] did, by its review, and what is left of the aim.
-7. Section 6.5 takes over the discipline of one clocking scheme of field-coupled nanocomputing [[VOL06]] as monotone layouts, with a proposition of its own on their timing, and names the constructions [[WWS19b]], [[HWW24a]], the routing by conflicts [[WW22]] and the compaction [[HWW25b]], [[HWW24c]] as models. Section 4.2 cites what relaxing synchronisation is reported to cost [[STS20]]. For rules other than Hutton32b, Section 6.5 adds crossings that cost, with the planar flow [[CCH07]], [[HWW26]], [[HWHW25]], and Section 6.4 adds relaxed synchronisation [[STW18]], with a proposition of its own on held inputs.
-8. The reference list gains the works that these changes cite.
+The sections are those of the README as it stands now, a paper with sections in Roman numerals.
+
+1. Section IV-B names the theorem of [[LS91]] on c-slow circuits as the classical form of Proposition 2 (c), and [[NK01]] beside it: interleaving in a cellular medium, by hand, in 2001.
+2. Section II-A describes the compiler of [[Car20]] and [[Car22]] as the readers found it, and says what was not found.
+3. Section VI-C states the criterion of [[The21]] in place of a looser reference to [[Oll09]].
+4. Section II-B gains field-coupled nanocomputing as the nearest technology.
+5. Section II-A names [[Tha70]] as the oldest relative of a basis.
+6. Section VIII names under each aim the work found here, and says what the search was. Under the third aim it states what [[Pod87]] did, by its review, and what is left of the aim.
+7. Section VII-C takes over the discipline of one clocking scheme of field-coupled nanocomputing [[VOL06]] as monotone layouts, with a proposition of its own on their timing, and Section VII-F names the constructions [[WWS19b]], [[HWW24a]], the routing by conflicts [[WW22]] and the compaction [[HWW25b]], [[HWW24c]] as models. Section V-B cites what relaxing synchronisation is reported to cost [[STS20]]. For rules other than Hutton32b, Section VII-F adds crossings that cost, with the planar flow [[CCH07]], [[HWW26]], [[HWHW25]], and Section VII-E adds relaxed synchronisation [[STW18]], with a proposition of its own on held inputs.
+8. The reference list gains the works that these changes cite, and marks for each how it was read.
 
 ## 7. What is left to read
 

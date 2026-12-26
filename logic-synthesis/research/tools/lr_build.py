@@ -20,7 +20,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = os.path.join(HERE, "sources", "litreview")
 src = io.open(os.path.join(HERE, "literature_src.md"), encoding="utf-8").read()
-readme = io.open(os.path.join(HERE, "..", "README.md"), encoding="utf-8").read()
+readme = io.open(os.path.join(HERE, "whitepaper_src.md"), encoding="utf-8").read()   # the source of the README: its entries by key
 refs = json.load(io.open(os.path.join(D, "refs-final.json"), encoding="utf-8"))
 pool = json.load(io.open(os.path.join(D, "screen-pool.json"), encoding="utf-8"))
 cand = json.load(io.open(os.path.join(D, "candidates.json"), encoding="utf-8"))
@@ -132,7 +132,7 @@ def link(r):
 
 # ---- the README's own entries, for keys that both documents cite
 rd_entries, rd_links = {}, {}
-h = readme.index("## 9. References")
+h = readme.index("<!-- reference data")
 for m in re.finditer(r"(?ms)^- \[\[(\w+)\]\] (.*?)(?=^- \[\[|^\[\w+\]: |\Z)", readme[h:]):
     rd_entries[m.group(1)] = " ".join(m.group(2).split())
 for m in re.finditer(r"(?m)^\[(\w+)\]: (\S+)$", readme[h:]):
