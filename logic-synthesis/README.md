@@ -65,12 +65,18 @@ This paper starts from three conjectures.
 
 > **Conjecture 2 (optimisation and proof).** The synthesised pattern can be optimised, its
 > correctness can be formally proved, and its optimality can be formally proved. The netlist form of
-> the rule makes this possible, by a proved descent (Definition 3): a cheaper pattern that is right
-> on a finite sample of the inputs is proposed, it takes the place of the present pattern only if it
-> is proved right on every input, and an input on which it fails joins the sample.
+> the rule makes this possible, by a proved descent (Definition 3).
 
 > **Conjecture 3 (universality).** Given a rule in netlist form, its Turing-completeness can be
-> proved automatically.
+> certified by a semi-decision procedure.
+
+Three terms of the conjectures are defined further on. A *proved descent* (Definition 3) is a search
+in which a cheaper pattern that is right on a finite sample of the inputs is proposed, takes the
+place of the present pattern only if it is proved right on every input, and otherwise leaves an
+input on which it fails, which joins the sample. To *certify* is to exhibit a certificate, a finite
+set of statements that a machine checks (Definition 5). A *semi-decision procedure* ends with a
+proof on every rule that has the property asked for, and is not required to end on a rule that lacks
+it (Section VI-A).
 
 The observation behind Conjecture 2: the circuits of `component-basis.rle` were made by hand and use
 16 to 24 of the 32 states of Hutton32b, whereas a synthesiser can consider every state and every
@@ -95,12 +101,14 @@ the sources read for this paper leave open (Sections VII and VIII).
   set of bounded constraints means is decidable (Proposition 3). Turing-completeness is not the
   property that synthesis uses.
 - *Correctness and optimality* (Section V): correctness is an invariant of a circuit built of copies
-  of the rule's netlist (Proposition 4); the process that Conjecture 2 names is defined as a proved
-  descent (Definition 3), which holds a proved object at every step and proves optimality when its
-  source of candidates is complete; optimality is relative to a cost and a set of candidates, with
-  three such sets and two bounds from below (Proposition 5).
-- *Universality* (Section VI): under a scheme, a certificate is a finite set of statements that a
-  machine can check, and the rules that have one are recursively enumerable (Proposition 6).
+  of the rule's netlist (Proposition 4); the proved descent of Conjecture 2 is defined (Definition
+  3), and it holds a proved object at every step and proves optimality when its source of candidates
+  is complete; optimality is relative to a cost and a set of candidates, with three such sets and
+  two bounds from below (Proposition 5).
+- *Universality* (Section VI): in one dimension no procedure decides intrinsic universality, which
+  is why Conjecture 3 asks for a semi-decision procedure; under a scheme, a certificate is a finite
+  set of statements that a machine can check (Definition 5), and the search for one is such a
+  procedure (Proposition 6).
 - *A flow* (Section VII): the stages of the design automation of circuits adapted to this medium,
   each with a certificate. Two statements are new here and were not found in the sources read: in a
   monotone layout the timing does not depend on the placement (Proposition 7), and a circuit without
@@ -626,7 +634,7 @@ cannot be met, which is more than a search that gives up.
 ## V. Correctness and Optimality
 
 Conjecture 2 asks that a synthesised pattern be optimised and that its correctness and its
-optimality be proved.
+optimality be proved, and it names the means: a proved descent.
 
 ### A. Correctness
 
@@ -659,8 +667,8 @@ Three consequences.
   is correct by Corollary 1; what remains to be checked is the placing, conditions (a) to (c), the
   timing equation (2), and the start.
 
-Conjecture 2 names a process. It is the one that made the netlist of the rule (Section III-A), and
-it is defined here for any kind of object.
+The proved descent that Conjecture 2 names is the process that made the netlist of the rule (Section
+III-A). It is defined here for any kind of object.
 
 **Definition 3 (proved descent).** Let $`Y`$ be a set of *objects* with a *cost* $`\kappa:Y\to ℕ`$,
 let $`I`$ be a set of *inputs*, and let a *specification* say of every object and every input
@@ -836,7 +844,9 @@ candidates and for nothing larger.
 
 ## VI. Universality
 
-Conjecture 3 asks for an automatic proof that a rule is Turing-complete.
+Conjecture 3 asks that the Turing-completeness of a rule be certified by a semi-decision procedure.
+This section says why no more than a semi-decision can be asked, what a certificate is, and what it
+certifies.
 
 ### A. No decision procedure
 
@@ -848,9 +858,9 @@ definition, and in one dimension its status is known. It is undecidable ([\[27\]
 since it is enough to exhibit a simulation of one fixed universal automaton [\[16\]].
 
 The sources read state no such result for two dimensions, the case of this paper, and the document
-claims none. It reads Conjecture 3 as asking for what the one-dimensional case allows at most: a
-semi-decision, a procedure that ends with a proof when it ends, and that is not required to end with
-a refutation.
+claims none. Conjecture 3 asks for what the one-dimensional case allows at most. A *semi-decision
+procedure* for a property of rules ends with a proof on every rule that has the property, and is not
+required to end, or to refute anything, on a rule that lacks it.
 
 ### B. Certificates
 
@@ -875,10 +885,19 @@ finite-state system, the machine of the pattern composed with the automata of th
 about a placing is a finite check. (b) Enumerate the sets of patterns with their data and apply (a).
 (c) The scheme derives a basis, and Proposition 2 applies.&nbsp;∎
 
-With a bound on the size of the patterns the search of (b) is finite, and the question is decided;
-without one it is the semi-decision of Section VI-A.
+These are the two words of Conjecture 3. To *certify* a rule is to exhibit a certificate, which a
+machine checks by (a). The *semi-decision procedure* is the search of (b): it ends on every rule
+that has a certificate under the scheme, and runs on without end on a rule that has none. With a
+bound on the size of the patterns the search is finite, and the question is decided within the
+bound. The property that is semi-decided is that the rule has a certificate under one scheme. A rule
+that computes by other means than those of the scheme is not found, and a search that has not ended
+says nothing.
 
 ### C. What a certificate proves
+
+Conjecture 3 speaks of Turing-completeness, for which cellular automata lack a definition that is
+precise and general (Section IV-A). What a certificate establishes, and what it does not, is the
+following.
 
 - *Circuit universality*, by Proposition 6 (c).
 - *Intrinsic universality*, by the classical construction: a block of cells computes the local
@@ -1362,13 +1381,13 @@ branch off where the steps that they need are done. The badge under a step is it
 | | As stated | What holds | Open |
 |---|---|---|---|
 | 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis of some period suffices for every specification at that period, period 1 included, and Turing-completeness is not used. Loops are closed by look-ahead, or by interleaving without added logic. Proposition 3: bounded constraints are decidable. Proposition 7: in a monotone layout the timing is settled on the netlist, before placement. Proposition 8: a circuit without state works with paths that are not balanced when its inputs are held, at a throughput divided accordingly. | A verified light-cone basis of Hutton32b. Layouts with less latency than the circuits made by hand, and with no idle cells. |
-| 2 | Optimise, prove correct, prove optimal | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Definition 3: a proved descent holds a proved pattern at every step, and ends at an optimal one if its source of candidates is complete for the set. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives and windows. Lower bounds tighter than Proposition 5. |
-| 3 | Prove Turing-completeness automatically | In one dimension intrinsic universality is undecidable and recursively enumerable. Proposition 6: under a scheme a certificate is checkable, and the rules that have one are enumerable. | The search for a basis from a netlist and a scheme. The store without bound. |
+| 2 | Optimise, prove correct, prove optimal, by a proved descent | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Definition 3: a proved descent holds a proved pattern at every step, and ends at an optimal one if its source of candidates is complete for the set. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives and windows. Lower bounds tighter than Proposition 5. |
+| 3 | Certify Turing-completeness by a semi-decision procedure | In one dimension intrinsic universality is undecidable and recursively enumerable, so a semi-decision is the most that can be asked there. Proposition 6: under a scheme a certificate is checkable, and the search for one is a semi-decision procedure, which decides within bounds on the patterns. What is certified is a basis under the scheme, and with it circuit universality. | The search for a basis from a netlist and a scheme. The store without bound. |
 
 The three conjectures share one object: a basis whose contracts a machine has checked. Conjecture 1
-composes it, Conjecture 2 proves patterns against it and searches below it, and Conjecture 3 asks to
-find it. It need not be made by hand (Section VI-E). The one that is made by hand supplies the
-contracts, and the marks to beat.
+composes it, Conjecture 2 proves patterns against it and searches below it, and Conjecture 3 asks
+for a procedure that finds it. It need not be made by hand (Section VI-E). The one that is made by
+hand supplies the contracts, and the marks to beat.
 
 ### B. Limitations
 
