@@ -65,7 +65,9 @@ This paper starts from three conjectures.
 
 > **Conjecture 2 (optimisation and proof).** The synthesised pattern can be optimised, its
 > correctness can be formally proved, and its optimality can be formally proved. The netlist form of
-> the rule makes this possible, by a process similar to that of `ruletable2netlist`.
+> the rule makes this possible, by a proved descent (Definition 3): a cheaper pattern that is right
+> on a finite sample of the inputs is proposed, it takes the place of the present pattern only if it
+> is proved right on every input, and an input on which it fails joins the sample.
 
 > **Conjecture 3 (universality).** Given a rule in netlist form, its Turing-completeness can be
 > proved automatically.
@@ -93,8 +95,10 @@ the sources read for this paper leave open (Sections VII and VIII).
   set of bounded constraints means is decidable (Proposition 3). Turing-completeness is not the
   property that synthesis uses.
 - *Correctness and optimality* (Section V): correctness is an invariant of a circuit built of copies
-  of the rule's netlist (Proposition 4); optimality is relative to a cost and a set of candidates,
-  with three such sets and two bounds from below (Proposition 5).
+  of the rule's netlist (Proposition 4); the process that Conjecture 2 names is defined as a proved
+  descent (Definition 3), which holds a proved object at every step and proves optimality when its
+  source of candidates is complete; optimality is relative to a cost and a set of candidates, with
+  three such sets and two bounds from below (Proposition 5).
 - *Universality* (Section VI): under a scheme, a certificate is a finite set of statements that a
   machine can check, and the rules that have one are recursively enumerable (Proposition 6).
 - *A flow* (Section VII): the stages of the design automation of circuits adapted to this medium,
@@ -206,9 +210,11 @@ the von Neumann neighbourhood, the Chebyshev distance for the Moore neighbourhoo
 
 Let $`B=\lceil\log_2 n\rceil`$, and let a state be written as a word of $`B`$ bits. A *netlist* of
 $`R`$ is a Boolean network $`\Phi_R`$ with $`kB`$ inputs and $`B`$ outputs that computes $`f`$ on
-these words. [`ruletable2netlist`](../ruletable2netlist) compiles a Golly rule table to such a
-network and proves it equal to the table on every neighbourhood, where the neighbourhoods can be
-enumerated. For Hutton32b ($`n=32`$, $`B=5`$, von Neumann neighbourhood) the network kept in
+these words. For a rule that is given as a Golly rule table, the program
+[`ruletable2netlist`](../ruletable2netlist) of this repository builds such a network from the
+transitions of the table and makes it smaller by a proved descent (Definition 3, Section V-A): a
+smaller network is kept only if it is proved to compute $`f`$ on every neighbourhood. For Hutton32b
+($`n=32`$, $`B=5`$, von Neumann neighbourhood) the network kept in
 [`research/bitslice/compiled`](../research/bitslice/compiled/Hutton32b.netlist) has 353 gates and is
 checked on all $`32^5=33\,554\,432`$ neighbourhoods.
 
@@ -653,12 +659,81 @@ Three consequences.
   is correct by Corollary 1; what remains to be checked is the placing, conditions (a) to (c), the
   timing equation (2), and the start.
 
-On the process "similar to that of `ruletable2netlist`": that program replaces a network by a
-smaller one and proves the two equal on every neighbourhood before it keeps the replacement. The
-discipline carries over: replace a pattern, prove its contract again, then keep it. One thing does
-not carry over. A neighbourhood is a point of a finite set that can be enumerated, and the input of
-a pattern is a stream. Except for patterns of finite memory the proof is an induction over the
-generations, not an enumeration.
+Conjecture 2 names a process. It is the one that made the netlist of the rule (Section III-A), and
+it is defined here for any kind of object.
+
+**Definition 3 (proved descent).** Let $`Y`$ be a set of *objects* with a *cost* $`\kappa:Y\to ℕ`$,
+let $`I`$ be a set of *inputs*, and let a *specification* say of every object and every input
+whether the object is *right on* the input. An object is *right* if it is right on every input. A
+*proved descent* is a sequence of pairs $`(y_i,X_i)`$, $`i=0,1,\text{…}`$, each of a right object
+$`y_i`$ and a finite set $`X_i\subseteq I`$, the *sample*. A step takes a *candidate*, an object
+$`y'`$ with $`\kappa(y')\lt\kappa(y_i)`$ that is right on every input of $`X_i`$, decides whether
+$`y'`$ is right, and sets
+
+```math
+(y_{i+1},\,X_{i+1})=\begin{cases}
+(y',\ X_i) & \text{if } y' \text{ is right,}\cr
+(y_i,\ X_i\cup\{x\}) & \text{if } y' \text{ is not right on the input } x .
+\end{cases}
+```
+
+The descent ends when no candidate is offered. How a candidate is found is left open.
+
+A step is the loop driven by counterexamples that Section V-C takes from Solar-Lezama *et al.*
+[\[22\]]: a proposal that is right on a sample, a check on all inputs, a counterexample that joins
+the sample. The definition adds a cost that falls and an object that is right throughout. Three
+things follow from it.
+
+- *What is held is proved.* Every $`y_i`$ is right by a decision over all inputs. The sample steers
+  the search and proves nothing: a candidate that is right on the sample and wrong elsewhere costs a
+  step and is not kept. Stopped after any step, the descent holds a right object.
+- *It ends.* The cost falls with every candidate that is kept, so at most $`\kappa(y_0)`$ are kept.
+  A candidate that is refused is not right on the samples that follow, so it is not a candidate
+  again, and each refusal adds an input that the sample did not hold. No more candidates are refused
+  than there are inputs, or objects, and where one of the two numbers is finite the descent ends.
+- *The end is as good as the source of candidates.* At the end no candidate is offered. What this
+  says of the objects that were never offered is the subject of Section V-C.
+
+*The netlist of a rule.* The network of Section III-A is the end of a proved descent that
+`ruletable2netlist` ran. The objects are the networks of two-input AND and XOR nodes with
+complemented edges that have the $`kB`$ bits of a neighbourhood as inputs and $`B`$ outputs. The
+cost is the number of nodes, the inputs are the $`n^k`$ neighbourhoods, and a network is right on a
+neighbourhood if its outputs there are the bits of the value of $`f`$. The first network is built
+from the transitions of the table and decided like a candidate. The first sample holds 4096
+neighbourhoods drawn at random and, for every transition, up to six that it matches, each a second
+time with one cell drawn again; for a rule of at most $`2^{12}`$ neighbourhoods it holds them all. A
+candidate comes from the present network by replacements of single nodes. A node $`t`$ gives way to
+a constant, to another node or its complement, or to a new expression over two or three nodes that
+do not depend on $`t`$, provided that the replacement agrees with $`t`$ on every neighbourhood of
+the sample on which the value of $`t`$ reaches an output, and that the network gets smaller. No
+output changes on the sample, so the candidate is right there. One candidate holds up to 64
+replacements: one at first, twice as many after every candidate that is kept, and one again after a
+refusal. Whether it is right is decided by evaluation on all $`n^k`$ neighbourhoods, which the
+program does where $`n^k\le 2^{25}`$; Hutton32b has $`32^5=2^{25}`$. A candidate that is refused is
+undone as a whole, and up to 16 of the neighbourhoods on which it failed join the sample. In three
+things the program goes beyond the definition. Between descents it changes the network at equal or
+greater cost, by replacements of equal size, by pairing the inputs of its trees of AND and of XOR
+nodes anew, and by deriving the same function again from a cover by cuts, so that other candidates
+arise; each change is decided like a candidate, and the program returns the cheapest network that it
+proved. In a last phase the cost is the number of nodes and inverters, and the network returned is
+written with AND, OR, XOR and NOT gates, which is what the 353 gates of Hutton32b count. And for a
+rule of more than $`2^{25}`$ neighbourhoods the decision is a comparison of reduced ordered binary
+decision diagrams of the network and of the table; where these outgrow their store, the program is
+no proved descent, and its [description](../ruletable2netlist/README.md) says what it does then.
+
+*Patterns.* For Conjecture 2 the objects are the patterns on a region with given ports, the cost is
+one of those of Section V-B, and the specification is Definition 1 for a machine $`M`$. An input is
+a finite run of the environment: what the input ports and the readers show, generation by
+generation. A pattern is right on a run if the error bit of $`\Pi`$ is not raised during it, so by
+Proposition 4 it is right if and only if it implements $`M`$. The netlist form of the rule enters
+twice. A candidate is right on the sample if a formula over copies of $`\Phi_R`$ holds, one copy for
+every cell of the region and every generation of every run of the sample, so a solver can propose
+candidates and an evaluation can test those of any other search. And the decision is that of
+Proposition 4: an inductive invariant if the candidate is right, and otherwise a run that raises the
+error bit, which joins the sample. One thing differs from the netlist of a rule. The neighbourhoods
+are a finite set that is enumerated, and the runs are not. Except for patterns of finite memory, for
+which the runs of $`k+1`$ generations decide, the decision is an induction over the generations, not
+an enumeration.
 
 ### B. Cost
 
@@ -668,7 +743,7 @@ throughput, and the latency $`L`$. They trade against one another: in the exact 
 *et al.* [\[12\]] (Section V-C) the constraint that signals arrive together costs area, and dropping
 it costs throughput. For that technology it is reported that giving up the agreement of arrival
 times across a circuit makes designs about 70 % smaller, while the throughput falls by a similar
-share [\[22\]]. An optimisation is therefore stated for one cost under bounds on the others.
+share [\[23\]]. An optimisation is therefore stated for one cost under bounds on the others.
 
 For the aim of Section I the period is held at 1, and the cost is the latency, then the cells, with
 duty, fill and padding (Section IV-C) telling how well the cells are used. The circuits of the
@@ -683,13 +758,19 @@ Section VII-E says how it is traded against padding.
 
 ### C. Optimality
 
-**Definition 3.** An implementation is *optimal* for a cost and a set $`S`$ of candidates if no
+**Definition 4.** An implementation is *optimal* for a cost and a set $`S`$ of candidates if no
 implementation in $`S`$ costs less.
 
 A proof of optimality consists of a proof of correctness and of a refutation of every cheaper
-candidate. `ruletable2netlist` gives no example of the second part: its optimiser is a local search,
-and its 353 gates are the best found, not a minimum. By Proposition 3 optimality is decidable
-whenever $`S`$ is finite. What can be done in practice depends on $`S`$.
+candidate. A proved descent (Definition 3) gives the first part at every step. It gives the second
+if its source of candidates is *complete* for $`S`$: whenever a member of $`S`$ costs less than
+$`y_i`$ and is right on $`X_i`$, the source offers such a member, and otherwise it proves that there
+is none. The descent then ends at an object that is optimal for $`S`$: a member of $`S`$ that is
+right is right on the last sample, and the proof that the last sample admits no cheaper member is
+the refutation that is asked for. The descent that made the netlist of Hutton32b is not of this
+kind. Its candidates change a few nodes at a time, and where it ends depends on the run: its 353
+gates are the best found, not a minimum. By Proposition 3 optimality is decidable whenever $`S`$ is
+finite. What can be done in practice depends on $`S`$.
 
 - *(S1) Layouts of the patterns of a basis on a bounded grid.* Placement, routing and the timing
   equation are written as constraints and given to a solver, for grids of increasing size. The first
@@ -698,19 +779,22 @@ whenever $`S`$ is finite. What can be done in practice depends on $`S`$.
   technology whose circuits are laid out as tiles on a clocked grid, and not a cellular automaton in
   the sense of Section III. The longest run they report, for a 4:1 multiplexer, took 5131 s. The
   method is the command `exact` of the framework `fiction`, which its authors describe as applicable
-  to rather small netlists only [\[23\]].
+  to rather small netlists only [\[24\]].
 - *(S2) All patterns on a region $`D`$.* This is the set that the observation of Section I points
   at: every state and every transition. It has $`\lvert Q\rvert^{\lvert D\rvert}`$ elements, for
   Hutton32b $`32^{9}\approx 3.5\cdot 10^{13}`$ on 3 × 3 cells and
   $`32^{16}\approx 1.2\cdot 10^{24}`$ on 4 × 4 cells. The question, whether a pattern exists that is
   right for every input, has one alternation of quantifiers. That is the form which the synthesiser
-  of Solar-Lezama *et al.* [\[24\]] solves by a loop of two solvers driven by counterexamples: one
+  of Solar-Lezama *et al.* [\[22\]] solves by a loop of two solvers driven by counterexamples: one
   proposes a pattern that is right on the inputs collected so far, here over copies of $`\Phi_R`$;
   the other checks it on all inputs, here by Proposition 4; a counterexample joins the collection.
-  This is within reach for primitives, such as a corner, a crossing, a gate or a latch, and every
-  primitive found enlarges the basis of (S1). Parts of circuits have been found by search in the
-  Game of Life: the Snark, a stable reflector, with the program Bellman [\[25\]]; Logic Life Search
-  reduces the search for a pattern to satisfiability [\[26\]].
+  With a bound on the cost that is lowered after every pattern found, the loop is a proved descent
+  whose source of candidates is complete for the patterns on $`D`$, and the last answer of the first
+  solver, that no cheaper pattern is right on the inputs collected, proves the last pattern optimal
+  for this set. This is within reach for primitives, such as a corner, a crossing, a gate or a
+  latch, and every primitive found enlarges the basis of (S1). Parts of circuits have been found by
+  search in the Game of Life: the Snark, a stable reflector, with the program Bellman [\[25\]];
+  Logic Life Search reduces the search for a pattern to satisfiability [\[26\]].
 - *(S3) A whole IP.* Decidable by Proposition 3, and out of reach. What can be stated is the gap
   between the best implementation found and a lower bound.
 
@@ -723,9 +807,10 @@ it. By Proposition 1 every pattern on $`W`$ that satisfies this contract can tak
 old one, and (S2) looks for one with fewer cells off the ground. A pattern of less latency satisfies
 the contract with other phases only: it does not go in place, and the wires around it are laid
 again. The assumption is narrower than every input, so the window has to be right only on what
-occurs, which is more freedom than equality with the old pattern leaves. This is the step of
-`ruletable2netlist` carried over. It turns a sheet made by hand from a set of patterns into a source
-of contracts.
+occurs, which is more freedom than equality with the old pattern leaves. This is a step of a proved
+descent on the patterns of $`W`$, and it carries over the freedom that the descent of Section V-A
+gives to a node of a network, which has to agree with the node it replaces only where the value
+reaches an output. It turns a sheet made by hand from a set of patterns into a source of contracts.
 
 **Proposition 5 (lower bounds).** Let $`(D,p)`$ implement $`M`$ with period $`T`$ and latency $`L`$
 under the pulse convention.
@@ -769,7 +854,7 @@ a refutation.
 
 ### B. Certificates
 
-**Definition 4.** A *scheme* is an argument that derives a basis of a given period from finitely
+**Definition 5.** A *scheme* is an argument that derives a basis of a given period from finitely
 many statements about a finite set of patterns that it leaves open. Each statement says that one of
 the patterns satisfies a contract given by finite automata, or that two of them, placed as the
 argument places them, meet the conditions of Corollary 1. A *certificate* for a rule, under a
@@ -1036,7 +1121,7 @@ Field-coupled nanocomputing knows the other choice. Signals need not arrive toge
 circuit [\[48\]]; the framework `fiction` then counts the throughput of a layout as one result in
 $`x`$ clock cycles, $`x`$ growing with the largest difference between the arrivals at a gate, and
 asks that the inputs stay constant for $`x`$ cycles [\[14\]]. For that technology the choice is
-reported to make designs about 70 % smaller at a throughput lower by a similar share [\[22\]]. It is
+reported to make designs about 70 % smaller at a throughput lower by a similar share [\[23\]]. It is
 wave pipelining (Section II-B) with a margin: several values are in the logic at once, and what
 bounds the rate is the spread of the paths and not their length. Here it takes the following form.
 
@@ -1277,7 +1362,7 @@ branch off where the steps that they need are done. The badge under a step is it
 | | As stated | What holds | Open |
 |---|---|---|---|
 | 1 | Synthesis in a Turing-complete rule | Proposition 2: a basis of some period suffices for every specification at that period, period 1 included, and Turing-completeness is not used. Loops are closed by look-ahead, or by interleaving without added logic. Proposition 3: bounded constraints are decidable. Proposition 7: in a monotone layout the timing is settled on the netlist, before placement. Proposition 8: a circuit without state works with paths that are not balanced when its inputs are held, at a throughput divided accordingly. | A verified light-cone basis of Hutton32b. Layouts with less latency than the circuits made by hand, and with no idle cells. |
-| 2 | Optimise, prove correct, prove optimal | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives and windows. Lower bounds tighter than Proposition 5. |
+| 2 | Optimise, prove correct, prove optimal | Proposition 4: correctness is an invariant of a circuit built of rule netlists. Definition 3: a proved descent holds a proved pattern at every step, and ends at an optimal one if its source of candidates is complete for the set. Optimality is relative to a cost and a set of candidates, and decidable when the set is finite. | Methods that reach beyond primitives and windows. Lower bounds tighter than Proposition 5. |
 | 3 | Prove Turing-completeness automatically | In one dimension intrinsic universality is undecidable and recursively enumerable. Proposition 6: under a scheme a certificate is checkable, and the rules that have one are enumerable. | The search for a basis from a netlist and a scheme. The store without bound. |
 
 The three conjectures share one object: a basis whose contracts a machine has checked. Conjecture 1
@@ -1334,7 +1419,7 @@ and 6).
 
 Sources marked † were read in their abstract, or in a summary or review of them, alone; sources
 marked ‡ are known by their bibliographic record alone. The others were read in full or in the parts
-cited: [\[12\]] in full and [\[3\]], [\[16\]], [\[15\]], [\[24\]], [\[23\]] and [\[2\]] in the parts
+cited: [\[12\]] in full and [\[3\]], [\[16\]], [\[15\]], [\[22\]], [\[24\]] and [\[2\]] in the parts
 cited, by the assistant that wrote this paper; the pages of LifeWiki as they stood on 2026-12-24; of
 the framework `fiction` its README, its upgrade notes and the documentation in its source, on
 2026-12-26 [\[14\]]; and the rest by readers, as [research/literature.md](research/literature.md)
@@ -1423,16 +1508,16 @@ technologies," in *Annual International Symposium on Computer Architecture (ISCA
 [21] † H.-D. Lin and D. G. Messerschmitt, "Finite state machine has unlimited concurrency," *IEEE
 Transactions on Circuits and Systems*, vol. 38, no. 5, pp. 465–475, 1991, doi: 10.1109/31.76483.
 
-[22] † F. Sill Torres, P. A. Silva, G. Fontes, M. Walter, J. A. M. Nacif, R. S. Ferreira *et al.*,
+[22] A. Solar-Lezama, L. Tancau, R. Bodík, S. Seshia, and V. Saraswat, "Combinatorial sketching for
+finite programs," in *ASPLOS XII*, ACM, pp. 404–415, 2006, doi: 10.1145/1168857.1168907.
+
+[23] † F. Sill Torres, P. A. Silva, G. Fontes, M. Walter, J. A. M. Nacif, R. S. Ferreira *et al.*,
 "On the impact of the synchronization constraint and interconnections in quantum-dot cellular
 automata," *Microprocessors and Microsystems*, vol. 76, Art. no. 103109, 2020, doi:
 10.1016/j.micpro.2020.103109.
 
-[23] M. Walter, R. Wille, F. Sill Torres, D. Große, and R. Drechsler, "fiction: An Open Source
+[24] M. Walter, R. Wille, F. Sill Torres, D. Große, and R. Drechsler, "fiction: An Open Source
 Framework for the Design of Field-coupled Nanocomputing Circuits," arXiv:1905.02477, 2019.
-
-[24] A. Solar-Lezama, L. Tancau, R. Bodík, S. Seshia, and V. Saraswat, "Combinatorial sketching for
-finite programs," in *ASPLOS XII*, ACM, pp. 404–415, 2006, doi: 10.1145/1168857.1168907.
 
 [25] LifeWiki, "Snark," as the page stood on 2026-12-24. [Online]. Available:
 https://conwaylife.njohnston.ca/wiki/Snark
