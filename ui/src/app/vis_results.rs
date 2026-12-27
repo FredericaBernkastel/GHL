@@ -13,7 +13,7 @@ use std::{
 use ghl::{live::GpuState, EngineKind};
 use serde::{Deserialize, Serialize};
 
-use super::{values::group, visuals::Fetch, App, Doc, Message, PaletteRow, Refusal, Start};
+use super::{refusal::told, values::group, visuals::Fetch, App, Doc, Message, PaletteRow, Refusal, Start};
 use crate::{
   layout::PanelId,
   nodata::{NoData, Part},
@@ -220,8 +220,8 @@ fn time(board: &Mutex<Board>, p: &crate::work::Progress, of: AgainOf) {
       (With::Gpu, Some(ctx)) => ghl::Universe::with_gpu(of.rule.clone(), ghl::Config { engines: ghl::Engines::Gpu, ..of.config.clone() }, ctx.clone()),
       (With::Gpu, None) => return Err("there is no GPU for the engines here".into()),
     };
-    let mut u = u.map_err(|e| e.to_string())?;
-    u.load(&pattern, (0, 0)).map_err(|e| e.to_string())?;
+    let mut u = u.map_err(told)?;
+    u.load(&pattern, (0, 0)).map_err(told)?;
     Ok(u)
   };
   for (i, with) in With::ALL.into_iter().enumerate() {
@@ -589,7 +589,7 @@ impl App {
             let wake = self.visuals.wake.clone();
             let t = r.thread.get_or_insert_with(|| {
               crate::work::Aside::new("visuals: this machine's rates", wake, |(of, rule, config, ctx): (RatesOf, ghl::Rule, ghl::Config, ghl::GpuContext), _| {
-                let c = ghl::gpu::measure(&ctx, &rule, &config).map_err(|e| e.to_string());
+                let c = ghl::gpu::measure(&ctx, &rule, &config).map_err(told);
                 (of, c)
               })
             });

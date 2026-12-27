@@ -17,6 +17,7 @@ use std::{
 
 use ghl::{EngineKind, Universe};
 
+use super::refusal::told;
 use crate::work::{Job, Progress, Stamp};
 
 /// The run lengths timed, log2 of generations: 2^10 to 2^20, a fourfold a step (the drawing's six).
@@ -284,7 +285,7 @@ fn run(board: &Mutex<Board>, p: &Progress, session: &ghl::live::Session, name: S
   // rule, its settings and the engines it races
   let copied = session.try_with(|u| {
     let mut text = Vec::new();
-    let saved = u.save(ghl::Format::Macrocell, &mut text).map(|_| text).map_err(|e| e.to_string());
+    let saved = u.save(ghl::Format::Macrocell, &mut text).map(|_| text).map_err(told);
     let among: Vec<EngineKind> = u.engines().into_iter().filter(|(k, ok)| ok.is_ok() && ghl::RACE_ENGINES.contains(k)).map(|(k, _)| k).collect();
     (saved, u.generation(), u.population(), u.rule(), u.config(), among)
   });
@@ -293,7 +294,7 @@ fn run(board: &Mutex<Board>, p: &Progress, session: &ghl::live::Session, name: S
     Ok((Err(e), ..)) => return fail(board, format!("the universe was not saved: {e}")),
     Err(e) => return fail(board, format!("the session stopped: {e}")),
   };
-  let pattern = match std::str::from_utf8(&text).map_err(|e| e.to_string()).and_then(|t| ghl::Macrocell::parse(t).map_err(|e| e.to_string())) {
+  let pattern = match std::str::from_utf8(&text).map_err(|e| e.to_string()).and_then(|t| ghl::Macrocell::parse(t).map_err(told)) {
     Ok(m) => ghl::Pattern::Macrocell(m),
     Err(e) => return fail(board, format!("the copy was not read: {e}")),
   };

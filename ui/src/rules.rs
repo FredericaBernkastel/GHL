@@ -10,7 +10,11 @@ use ghl::{
 };
 
 pub use crate::patterns::RuleAt;
-use crate::{app::values::group, files, patterns, vis::NetInfo};
+use crate::{
+  app::{refusal::told, values::group},
+  files, patterns,
+  vis::NetInfo,
+};
 
 /// What stands at a rule's right in the list: its circuit's gates, or the form it is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -361,7 +365,7 @@ pub fn text(at: &RuleAt) -> Result<Written, String> {
       if let Some((_, text)) = FAMILY.iter().find(|f| f.0.eq_ignore_ascii_case(name)) {
         return Ok(written(text, if text.lines().any(|l| l.starts_with("@RULE")) { "rule" } else { "table" }));
       }
-      let rule = Rule::named(name).map_err(|e| e.to_string())?;
+      let rule = Rule::named(name).map_err(told)?;
       named_counts(&rule).map(|m| notation(&rule, m)).ok_or_else(|| format!("{name} is not written anywhere here"))
     }
     RuleAt::File(p) => {
@@ -420,9 +424,9 @@ fn form_words(f: ghl::rule::Form) -> String {
 /// The rule the engine makes of what is there.
 fn load(at: &RuleAt) -> Result<Rule, String> {
   match at {
-    RuleAt::Named(name) => Rule::named(name).map_err(|e| e.to_string()),
+    RuleAt::Named(name) => Rule::named(name).map_err(told),
     // (what stopped it alone: the universe is not what is asked for here)
-    RuleAt::File(p) => patterns::rule_file(p).map_err(|r| r.stopped().trim_start_matches("rule: ").to_string()),
+    RuleAt::File(p) => patterns::rule_file(p).map_err(|r| r.stopped()),
   }
 }
 

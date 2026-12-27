@@ -10,24 +10,6 @@ use crate::{keys::Mods, patterns::Kind};
 /// How deep the library's folders are read.
 const LIBRARY_DEPTH: u32 = 5;
 
-/// The highest state a pattern's cells use.
-pub fn max_state(p: &Pattern) -> u32 {
-  match p {
-    Pattern::Cells(g) => g.cells.iter().copied().max().unwrap_or(0) as u32,
-    Pattern::Sparse(c) => c.iter().map(|c| c.1).max().unwrap_or(0) as u32,
-    Pattern::Macrocell(m) => m
-      .nodes
-      .iter()
-      .map(|n| match n {
-        ghl::io::McNode::Inner(1, s) => s.iter().copied().max().unwrap_or(0) as u32,
-        ghl::io::McNode::Inner(..) => 0,
-        ghl::io::McNode::Leaf8(b) => u32::from(*b != 0),
-      })
-      .max()
-      .unwrap_or(0),
-  }
-}
-
 impl App {
   pub(super) fn file_action(&mut self, a: &str) -> bool {
     match a {
@@ -165,18 +147,18 @@ impl App {
     };
     let read = |(b, moved): (Vec<u8>, bool)| {
       let t = String::from_utf8(b).map_err(|e| e.to_string())?;
-      let m = ghl::Macrocell::parse(&t).map_err(|e| e.to_string())?;
+      let m = ghl::Macrocell::parse(&t).map_err(refusal::told)?;
       // (cells the run has moved from the pattern's own are the run's new beginning)
       Ok::<_, String>((Pattern::Macrocell(m), moved.then(|| Start::Cells(t.into()))))
     };
-    let (pattern, start) = match saved.map_err(|e| e.to_string()).and_then(read) {
+    let (pattern, start) = match saved.map_err(refusal::told).and_then(read) {
       Ok(p) => p,
       Err(why) => {
         self.refuse(Refusal::Unavailable { asked: format!("Rule not changed to {}", rule.name()), why, next: "The universe is unchanged".into() });
         return false;
       }
     };
-    let needs = max_state(&pattern) + 1;
+    let needs = patterns::max_state(&pattern) + 1;
     if needs > rule.states() {
       self.refuse(Refusal::States { rule: rule.name().to_string(), has: rule.states(), needs });
       return false;

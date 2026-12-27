@@ -438,7 +438,7 @@ impl Start {
       Start::File(p) => patterns::open(p, rule_dirs, progress).map(|o| o.pattern).map_err(|r| r.stopped()),
       Start::Soup(size, seed) => Ok(ghl::Pattern::Cells(patterns::soup(*size, states, *seed))),
       Start::Bench(side, seed) => Ok(ghl::Pattern::Cells(crate::results::harness_soup(*side, *seed))),
-      Start::Cells(t) => ghl::Macrocell::parse(t).map(ghl::Pattern::Macrocell).map_err(|e| e.to_string()),
+      Start::Cells(t) => ghl::Macrocell::parse(t).map(ghl::Pattern::Macrocell).map_err(refusal::told),
     }
   }
 }
@@ -909,8 +909,9 @@ pub fn linear_palette_of(rule: &Rule) -> Vec<[f32; 3]> {
 }
 
 fn universe(opened: &Opened, engines: &Config) -> Result<Universe, Refusal> {
-  let mut u = Universe::new(opened.rule.clone(), engines.clone()).map_err(|e| Refusal::Unreadable { file: patterns::file_name(&opened.path), why: e.to_string() })?;
-  u.load(&opened.pattern, (0, 0)).map_err(|e| Refusal::Unreadable { file: patterns::file_name(&opened.path), why: e.to_string() })?;
+  let no = |e| Refusal::Unreadable { file: patterns::file_name(&opened.path), why: refusal::told(e) };
+  let mut u = Universe::new(opened.rule.clone(), engines.clone()).map_err(no)?;
+  u.load(&opened.pattern, (0, 0)).map_err(no)?;
   Ok(u)
 }
 

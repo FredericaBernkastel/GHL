@@ -6,7 +6,11 @@ use std::path::{Path, PathBuf};
 
 use ghl::{Grid, Macrocell, Pattern, Rule};
 
-use crate::{app::refusal::Refusal, files, work::Progress};
+use crate::{
+  app::refusal::{told, Refusal},
+  files,
+  work::Progress,
+};
 
 /// The rules the library knows by name, for completion (B/S notation besides).
 pub const NAMED: [&str; 5] = ["Hutton32", "Hutton32b", "Nobili32", "JvN29", "Life"];
@@ -118,7 +122,7 @@ pub fn rule_file(path: &Path) -> Result<Rule, Refusal> {
   let t = text(bytes).map_err(|why| Refusal::Unreadable { file: f.clone(), why })?;
   let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
   let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-  Rule::from_rule_text(&t, &stem, &ext).map_err(|e| Refusal::Unreadable { file: f, why: e.to_string() })
+  Rule::from_rule_text(&t, &stem, &ext).map_err(|e| Refusal::Unreadable { file: f, why: told(e) })
 }
 
 /// The first line that holds `needle`, counted from 1.
@@ -128,6 +132,24 @@ fn line_of(text: &str, needle: &str) -> Option<usize> {
     return None;
   }
   text.lines().position(|l| l.contains(n)).map(|i| i + 1)
+}
+
+/// The highest state a pattern's cells use.
+pub fn max_state(p: &Pattern) -> u32 {
+  match p {
+    Pattern::Cells(g) => g.cells.iter().copied().max().unwrap_or(0) as u32,
+    Pattern::Sparse(c) => c.iter().map(|c| c.1).max().unwrap_or(0) as u32,
+    Pattern::Macrocell(m) => m
+      .nodes
+      .iter()
+      .map(|n| match n {
+        ghl::io::McNode::Inner(1, s) => s.iter().copied().max().unwrap_or(0) as u32,
+        ghl::io::McNode::Inner(..) => 0,
+        ghl::io::McNode::Leaf8(b) => u32::from(*b != 0),
+      })
+      .max()
+      .unwrap_or(0),
+  }
 }
 
 /// The highest state an RLE's cells use, and the first line it is on.
@@ -282,9 +304,14 @@ pub fn rle_header(text: &str) -> (Option<String>, Option<(u64, u64)>) {
   (None, None)
 }
 
-/// The rule a macrocell file names (its `#R` line).
+/// The lines before a file's cells: its comments, and the first of a macrocell.
+fn head(text: &str) -> impl Iterator<Item = &str> {
+  text.lines().take_while(|l| l.starts_with(['#', '[']) || l.trim().is_empty())
+}
+
+/// The rule a macrocell file names (its `#R` line, however many comments come before it).
 pub fn mc_rule(text: &str) -> Option<String> {
-  text.lines().take(64).find_map(|l| l.strip_prefix("#R").map(|r| r.trim().to_string()))
+  head(text).find_map(|l| l.strip_prefix("#R").map(|r| r.trim().to_string()))
 }
 
 /// Read a pattern file: its cells and its rule, or the refusal that names the line.
@@ -333,16 +360,23 @@ pub fn open_under(path: &Path, under: Option<&str>, rule_dirs: &[PathBuf], progr
         Refusal::UnknownRule { rule, looked, .. } => Refusal::UnknownRule { file: Some(f.clone()), rule, looked },
         r => r,
       })?;
-      let m = Macrocell::parse(&t).map_err(|e| located(&f, &t, &e.to_string()))?;
-      Ok(Opened { path: path.to_path_buf(), pattern: Pattern::Macrocell(m), rule, rule_at })
+      let m = Macrocell::parse(&t).map_err(|e| located(&f, &t, told(e)))?;
+      let pattern = Pattern::Macrocell(m);
+      let max = max_state(&pattern);
+      if max >= rule.states() {
+        // (the states of single cells stand in the lines of the smallest nodes: "1 nw ne sw se")
+        let has = |l: &str| l.strip_prefix("1 ").is_some_and(|l| l.split_whitespace().any(|s| s.parse() == Ok(max)));
+        let line = t.lines().position(has).map_or(1, |i| i + 1);
+        return Err(Refusal::AtLine { file: f, line, what: format!("state {max}, and {} has {}", rule.name(), rule.states()) });
+      }
+      Ok(Opened { path: path.to_path_buf(), pattern, rule, rule_at })
     }
     _ => unreachable!(),
   }
 }
 
 /// A parser's message as a refusal at the line it quotes.
-fn located(file: &str, text: &str, msg: &str) -> Refusal {
-  let msg = msg.trim_start_matches("pattern error: ").to_string();
+fn located(file: &str, text: &str, msg: String) -> Refusal {
   let quoted = msg.rsplit_once(": ").map(|(_, q)| q.to_string()).unwrap_or_default();
   match line_of(text, &quoted) {
     Some(line) => Refusal::AtLine { file: file.to_string(), line, what: msg.rsplit_once(": ").map_or(msg.clone(), |(w, _)| w.to_string()) },

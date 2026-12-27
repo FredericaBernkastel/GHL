@@ -106,6 +106,44 @@ fn a_refusal_names_the_file_the_line_and_what_is_wrong() {
   assert!(r.sentence().contains("Nonesuch-Loops") && r.sentence().contains("beside it"), "{}", r.sentence());
 }
 
+/// A macrocell runs under the rule its file names, however long the comments before that line are: one of Golly's has it on its 70th line, and
+/// was opened under Life.
+/// spec: file.open
+#[test]
+fn a_macrocells_rule_is_found_after_any_number_of_comments() {
+  let text = format!("[M2] (x)\n{}#R B36/S23\n$$*$\n", "#C a line of a long description\n".repeat(200));
+  let a = app_with(scratch("described.mc", text.as_bytes()));
+  assert_eq!((a.doc.rule.name(), a.session.with(|u| u.population())), ("B36/S23", 1));
+  let a = app_with(golly("Self-Rep/Codd/Goucher-replicator.mc.gz"));
+  assert_eq!(a.doc.rule.name(), "Codd2");
+  assert!(a.session.with(|u| u.population()) > 0);
+}
+
+/// What stopped the engine is said as it is, without the name of its kind that the engine puts before it for a log ("pattern: ", "rule: "); and
+/// a macrocell of states its rule has not is refused as an RLE is.
+/// spec: file.refusal
+#[test]
+fn a_fault_the_engine_finds_is_told_in_its_words_alone() {
+  let mut app = app();
+  let table = "@TABLE\nn_states:3\nneighborhood:vonNeumann\nsymmetries:none\n1,0,0,0,0,2\n";
+  scratch("Three.rule", format!("@RULE Three\n{table}").as_bytes());
+  scratch("Bare.rule", b"@RULE Bare\nno table is in it\n");
+  let cases: [(&str, &str, &str); 6] = [
+    ("node.mc", "[M2] (x)\n#R B3/S23\n$$*$\n4 1 z 0 0\n", "line 4: bad macrocell line"),
+    ("forward.mc", "[M2] (x)\n#R B3/S23\n$$*$\n4 1 0 7 0\n", "line 4: macrocell node refers forward"),
+    ("empty.mc", "[M2] (x)\n#R B3/S23\n", "empty macrocell"),
+    ("states.mc", "[M2] (x)\n#R Three\n1 0 0 0 9\n2 0 0 0 1\n3 0 0 0 2\n4 0 0 0 3\n", "line 3: state 9, and Three has 3"),
+    ("bare.rle", "x = 1, y = 1, rule = Bare\no!\n", "Bare: no @TABLE or @TREE section"),
+    ("bare.mc", "[M2] (x)\n#R Bare\n$$*$\n", "Bare: no @TABLE or @TREE section"),
+  ];
+  for (name, text, why) in cases {
+    app.apply(Command::value("file.open", &scratch(name, text.as_bytes()).display().to_string()));
+    opened(&mut app);
+    let Some(Message::Refusal(r)) = &app.message else { panic!("{name} is refused: {:?}", app.message) };
+    assert_eq!(r.stopped(), why, "{name}");
+  }
+}
+
 /// spec: file.recent
 #[test]
 fn the_last_patterns_are_listed_newest_first_and_a_gone_one_says_so() {

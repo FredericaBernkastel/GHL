@@ -10,6 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 use ghl::{Config, EngineKind, Pattern, Rect, Rule, Universe};
 
 use super::{
+  refusal::told,
   values::group,
   vis_eng::{self, CellsKept, CellsRead, RunLog, RunPoint, SelHistory},
   vis_film::{Film, FilmFrame, Raster},
@@ -515,8 +516,8 @@ fn trimmed(p: Pattern) -> Result<(ghl::Grid, (i64, i64)), NotMade> {
 }
 
 fn universe(rule: &Rule, p: &Pattern, at: (i64, i64)) -> Result<Universe, NotMade> {
-  let mut u = Universe::new(rule.clone(), Config::cpu()).map_err(|e| e.to_string())?;
-  u.load(p, at).map_err(|e| e.to_string())?;
+  let mut u = Universe::new(rule.clone(), Config::cpu()).map_err(told)?;
+  u.load(p, at).map_err(told)?;
   Ok(u)
 }
 
@@ -528,7 +529,7 @@ fn plain_cells(rule: &Rule, p: &Pattern) -> Result<Universe, NotMade> {
 }
 
 fn named(rule: &str) -> Result<Rule, NotMade> {
-  Rule::named(rule).map_err(|e| e.to_string().into())
+  Rule::named(rule).map_err(|e| told(e).into())
 }
 
 /// A run to a generation in strides, how far it is told on the way.
@@ -708,7 +709,7 @@ fn every_neighbourhood(p: &Progress) -> Result<Made, NotMade> {
 fn jvn29_table() -> Result<Made, NotMade> {
   let rule = named("JvN29")?;
   let t = rule.transitions().ok_or("JvN29 has no table")?;
-  let u = Universe::new(rule.clone(), Config::cpu()).map_err(|e| e.to_string())?;
+  let u = Universe::new(rule.clone(), Config::cpu()).map_err(told)?;
   let d = visuals::fetch_word(&u, 0, 0, 0, &visuals::Nets::default());
   let n = t.rows.len();
   let taken = RowsTaken::table_alone(&rule, t);
@@ -802,7 +803,7 @@ fn workgroup(p: &Progress) -> Result<Made, NotMade> {
 /// The rates measured on the paper's machine, and the floor they put.
 fn floor() -> Result<Made, NotMade> {
   let rule = named("Hutton32")?;
-  let u = Universe::new(rule.clone(), Config::cpu()).map_err(|e| e.to_string())?;
+  let u = Universe::new(rule.clone(), Config::cpu()).map_err(told)?;
   let o = u.observer();
   let d = RatesNow { generation: 0, rule: rule.name().to_string(), cal: o.calibration(), floor: o.floor_table(), here: OwnRates::Not("they are the paper's machine's".into()) };
   Ok(Made::new("the rates of the paper's machine, for Hutton32", format!("as shipped · {}", results().machine), 0, d))

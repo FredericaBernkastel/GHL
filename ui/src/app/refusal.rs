@@ -2,6 +2,11 @@
 //! it and what can be done next (ui/spec.html, What every surface shares, Refusals). Nothing has
 //! changed when one is made; it stays in the message row until it is dismissed or replaced.
 
+/// What an engine's error tells a person: its words, without the name of its kind that it puts before them for a log ("pattern: ").
+pub fn told(e: ghl::Error) -> String {
+  e.message().to_string()
+}
+
 /// A refusal, by what refused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
