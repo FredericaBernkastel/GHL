@@ -24,6 +24,7 @@ from Golly's Rules folder: `rule_dirs()`, in that order.
 import gzip
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -118,6 +119,28 @@ def rule_file(rule):
             if os.path.exists(os.path.join(d, rule + ext)):
                 return os.path.join(d, rule + ext)
     return None
+
+
+def canon(rule):
+    """One name for a rule however a file writes it: B../S..[HV] for a Life-like rule."""
+    r = rule.strip()
+    if r.lower() in ("life", "conway's life"):
+        return "B3/S23"
+    m = re.fullmatch(r"(?i)b([0-8]*)/?s([0-8]*)([hv]?)", r)
+    if m:
+        return f"B{m.group(1)}/S{m.group(2)}{m.group(3).upper()}"
+    m = re.fullmatch(r"(?i)s([0-8]*)/?b([0-8]*)([hv]?)", r)
+    if m:
+        return f"B{m.group(2)}/S{m.group(1)}{m.group(3).upper()}"
+    m = re.fullmatch(r"([0-8]*)/([0-8]*)([hvHV]?)", r)
+    if m:
+        return f"B{m.group(2)}/S{m.group(1)}{m.group(3).upper()}"
+    return r
+
+
+def same_rule(a, b):
+    """Whether two names are one rule's, however each is written."""
+    return canon(a).lower() == canon(b).lower()
 
 
 def main():

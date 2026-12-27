@@ -67,7 +67,12 @@ otherwise, as v8-8g's 8192), and the figure is the generations reached in that t
                it draws more frames than in front. ghl-ui sees to that since 2026-12-25 and says at
                the end how long it was so (`in front`); a run that lay behind another window for any
                part of its time is made again, and not counted if that does not help. (The batches
-               before do not say: their records have no `in_front`.)
+               before do not say: their records have no `in_front`.) It says too which rule it
+               opened the pattern under, and a run under another than the case's is not counted
+               (its status: `played under B3/S23, not Codd2`), for bgolly had the case's own. The
+               batches before 2026-12-27 wrote both rules down and did not compare them, and count
+               one such run each: Goucher-replicator.mc.gz names its rule on line 70, where the
+               window looked at 64, and was played as Life. `report` and the figure leave it out.
   Golly        `bgolly -b -q -2 -M 8192`: Golly 5.1's command-line program with each algorithm that
                runs the rule (HashLife and QuickLife for a Life-like rule, JvN for the von Neumann
                family built into Golly, RuleLoader for a rule file), its steps doubling as in
@@ -216,23 +221,6 @@ def header_rule(path):
     return None
 
 
-def canon(rule):
-    """One name for a rule however a file writes it: B../S..[HV] for a Life-like rule."""
-    r = rule.strip()
-    if r.lower() in ("life", "conway's life"):
-        return "B3/S23"
-    m = re.fullmatch(r"(?i)b([0-8]*)/?s([0-8]*)([hv]?)", r)
-    if m:
-        return f"B{m.group(1)}/S{m.group(2)}{m.group(3).upper()}"
-    m = re.fullmatch(r"(?i)s([0-8]*)/?b([0-8]*)([hv]?)", r)
-    if m:
-        return f"B{m.group(2)}/S{m.group(1)}{m.group(3).upper()}"
-    m = re.fullmatch(r"([0-8]*)/([0-8]*)([hvHV]?)", r)
-    if m:
-        return f"B{m.group(2)}/S{m.group(1)}{m.group(3).upper()}"
-    return r
-
-
 def start_generation(path):
     with open(path, "r", errors="replace") as f:
         for i, line in enumerate(f):
@@ -253,7 +241,7 @@ def build_suite():
     for name, _, _ in seen.values():
         path = xl.suite_path(name)
         named = header_rule(path)
-        rule = canon(named) if named else "B3/S23"
+        rule = sources.canon(named) if named else "B3/S23"
         fam = xl.family(rule, dirs)
         if fam is not None:
             pats.append((fam, rule, os.path.getsize(path), name))
@@ -701,7 +689,7 @@ def ui_run(case, a, out_dir, card, keeper):
         holders[s["holder"]] += 1
     ready = next((g[8] for g in gauges if g[8].startswith("ready")), "")
     compiling = sum(1 for g in gauges if g[8] == "compiling")
-    res = {
+    res = fb.judged({
         "id": cid, "status": status, "rule": case["rule"], "pattern": case["name"], "opened_rule": start["rule"] if start else "",
         "viewport": start["viewport"] if start else "", "scale": start["scale"] if start else "", "bbox": start["bbox"] if start else "",
         "generations": end["generation"] - start["g0"] if start and end else 0, "seconds": end["t"] if end else 0.0, "ended_by": end["why"] if end else "",
@@ -720,7 +708,7 @@ def ui_run(case, a, out_dir, card, keeper):
         "gpu_kernels": ready, "seconds_compiling": compiling, "load_s": round(start["unix"] - t_spawn, 2) if start else "",
         "milestones": miles, "display": bad, "placed": " ".join(placed) if placed else "", "in_front": in_front or "", "behind": behind, "notes": notes[-6:],
         "started": machine._iso(start["unix"]) if start else machine._iso(t_spawn), "key": case["key"], **getattr(a, "run", {}),
-    }
+    })
     dump_atomic(os.path.join(out_dir, "cases", cid + ".json"), res)
     return res
 
@@ -877,12 +865,13 @@ def time_to(rows, g):
 
 
 def load_ui(out):
+    """id -> the window's run of each case, its JSON (as judged now: fb.judged)."""
     res = {}
     d = os.path.join(out, "cases")
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         r = load_json(os.path.join(d, name)) if name.endswith(".json") else None
         if r is not None:
-            res[r["id"]] = r
+            res[r["id"]] = fb.judged(r)
     return res
 
 
@@ -894,7 +883,7 @@ SUMMARY_COLS = ["id", "rule", "pattern", "status", "ui_generations", "ui_log2", 
 
 def summary_row(r, runs):
     """A case's row of summary.tsv: its window's run `r` (its JSON) beside the best of Golly's
-    `runs` of it."""
+    `runs` of it, and the two compared where the window's is `ok`: any other is no run of its case."""
     cid = r["id"]
     gs = [g for g in runs if g["status"] == "ok"]
     best = max(gs, key=lambda g: (g["generations"], -g["seconds"]), default=None)
@@ -910,8 +899,9 @@ def summary_row(r, runs):
     if best:
         Gg = best["generations"]
         row.update(golly_generations=Gg, golly_log2=f"{math.log2(Gg):.2f}" if Gg > 0 else "", golly_algo=best["algo"], golly_peak_ws_mb=best["peak_ws"] >> 20,
-                   golly_least_avail_mb=best["least_avail"] >> 20 if "least_avail" in best else "",
-                   ratio_generations=f"{G / Gg:.3g}" if Gg > 0 and G > 0 else "")
+                   golly_least_avail_mb=best["least_avail"] >> 20 if "least_avail" in best else "")
+    if best and r["status"] == "ok":
+        row.update(ratio_generations=f"{G / Gg:.3g}" if Gg > 0 and G > 0 else "")
         # at equal work: the largest power of two both reached (`TIME_LOG2` at the most), the
         # best of Golly's runs to it
         # (by bit_length, not by math.log2, which rounds a count just short of a power of two up to
@@ -944,7 +934,10 @@ def cmd_report(a):
     def num(l, k):
         return float(l[k])
 
-    print(f"bench-ui '{a.label}': {len(lines)} cases, {len(done)} with Golly's run beside them ({a.seconds} s, {a.memory} MB)")
+    print(f"bench-ui '{a.label}': {len(lines)} cases, {len(done)} compared with Golly's ({a.seconds} s, {a.memory} MB)")
+    for l in lines:
+        if l["status"] != "ok":
+            print(f"  not counted: {l['id']} {os.path.basename(l['pattern'])}: {l['status']}")
     for d in (log_dir(a, new=False), golly_dir(a)):
         for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
             if name.startswith("run-") and name.endswith(".json"):
@@ -973,7 +966,7 @@ def cmd_report(a):
         b = argparse.Namespace(**vars(a))
         b.label, b.batch = a.against, None
         other = {l["id"]: l for l in write_summary(b)}
-        both = [(l, other[l["id"]]) for l in lines if l["id"] in other and l["ui_generations"] and other[l["id"]]["ui_generations"]]
+        both = [(l, other[l["id"]]) for l in lines if l["id"] in other and all(x["status"] == "ok" and x["ui_generations"] for x in (l, other[l["id"]]))]
         if both:
             r = [l["ui_generations"] / o["ui_generations"] for l, o in both]
             print(f"\nagainst '{a.against}' ({len(both)} cases): further in {sum(1 for x in r if x > 1.05)}, less far in {sum(1 for x in r if x < 0.95)}, median ratio {statistics.median(r):.3g}")
@@ -1197,12 +1190,14 @@ def case_state(a, c, out, opens="ok"):
     runs = {algo: golly_result(a, c, algo) for algo in golly_algos(c)}
     j = load_json(os.path.join(out, "cases", c["id"] + ".json"))
     # a window's run counts as done where it ended well; any other (the program's exit code, no
-    # bench lines, the harness's kill, the window not wholly on the display or behind others) is
-    # made again at the batch's next start, once a session: a run cut short by a bug is measured
-    # again once it is fixed (the frames' watch ended runs at the universe's edge:
-    # research/logs/2026-12-16)
+    # bench lines, the harness's kill, the window not wholly on the display or behind others,
+    # another rule than the pattern's) is made again at the batch's next start, once a session: a
+    # run cut short by a bug is measured again once it is fixed (the frames' watch ended runs at
+    # the universe's edge: research/logs/2026-12-16)
     ok = j is not None and j["status"] == "ok"
-    point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j) if ok else None
+    # (a batch from before 2026-12-27, whose status says nothing of the rule, is not opened again for
+    # such a run, by whatever machine: the run stays done, and has no mark)
+    point = fb.case_point(summary_row(j, [r for r in runs.values() if r]), j) if ok and not fb.other_rule(j) else None
     return {"id": c["id"], "family": c["family"], "rule": c["rule"], "name": c["name"], "key": c["key"],
             "algos": list(runs), "golly_done": [k for k, r in runs.items() if r], "ui_done": ok,
             "ui_status": j["status"] if j else None, "point": point, "refused": None if opens == "ok" else opens}
@@ -1315,7 +1310,7 @@ def cmd_job(a):
           f"{row['fps']} fps; against bgolly x{row['ratio_generations'] or '-'}", flush=True)
     result({"status": r["status"], "generations": r["generations"], "seconds": r["seconds"], "fps": row["fps"],
             "ratio": row["ratio_generations"], "golly_generations": row["golly_generations"], "display": r["display"],
-            "point": fb.case_point(row, r)})
+            "point": fb.case_point(row, r) if r["status"] == "ok" else None})
 
 
 def pack(a, cases):

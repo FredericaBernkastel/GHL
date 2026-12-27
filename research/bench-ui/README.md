@@ -123,9 +123,11 @@ when nothing else is running, and while it waits, no new bgolly run starts. A ca
 waits for its bgolly runs, so every result arrives with both programs' numbers and its mark appears
 in the figure at once. A run that fails without a result is tried up to three times and is then left
 for this session; the next start tries it again. A window run that did produce a result, but not an
-`ok` one (for example a non-zero exit code, no bench lines, the harness's time limit, or a window
-not entirely on the batch's display), is kept in its log and redone at the next start. Each run's
-output is kept in `jobs/<run>.log`.
+`ok` one (for example a non-zero exit code, no bench lines, the harness's time limit, a window
+not entirely on the batch's display, or a pattern played under another rule than its own), is kept in
+its log and redone at the next start. The report compares only `ok` runs with bgolly's, and the
+figure leaves out a pattern that was played under another rule. Each run's output is kept in
+`jobs/<run>.log`.
 
 ## Interruptions
 

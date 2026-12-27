@@ -20,6 +20,9 @@ Everything is read from one batch of bench_ui.py (research/logs/2026-12-16/bench
 summary.tsv, each case's JSON and .out, and the batch's machine record); Golly's side comes from the
 same summary, which took it from bench_ui.py's runs of bgolly. The marks are Fig. 8's: the colour
 is the engine (fig_results.COLOUR), the shape the kind of rule (fig_results.SHAPES, kind_of).
+A case that GHL-UI played under another rule than its own (`other_rule`) is left out, and the figure
+says which: in that batch c250, Goucher-replicator.mc.gz. Its rule, Codd2, stands on its 70th line,
+where the window of the day looked at 64, and so it was played as Life while bgolly ran Codd2.
 
 Text turned by 45 degrees is outside ddfig's audit (it checks upright text and text turned by 90):
 this script audits it itself, as oriented boxes against every other text and every audited line,
@@ -38,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ddfig as dd  # noqa: E402
 import fig_results as fr  # noqa: E402
+import sources  # noqa: E402
 from ddfig import GREY, INK, MID, Svg  # noqa: E402
 
 RUN = os.path.join(HERE, "..", "logs", "2026-12-16", "bench-ui", "run")
@@ -102,6 +106,21 @@ def read_tsv(path):
         return list(csv.DictReader(f, delimiter="\t"))
 
 
+def other_rule(j):
+    """The rule the window played a case under where that is not the case's own (from the case's
+    JSON); None where it is, however each is written, and where the window opened nothing."""
+    ran = j.get("opened_rule")
+    return ran if ran and not sources.same_rule(j["rule"], ran) else None
+
+
+def judged(j):
+    """A case's JSON, with a status that says so where the window played it under another rule: bgolly
+    had the case's own, and the two runs do not compare. The batches before 2026-12-27 wrote both
+    rules down and called such a run `ok`."""
+    ran = other_rule(j)
+    return {**j, "status": f"played under {ran}, not {j['rule']}"} if ran and j["status"] == "ok" else j
+
+
 def case_point(r, j):
     """A case's mark, from its row of summary.tsv and its JSON (bench_ui.py writes both): the
     generations of both programs, the kind of rule (the shape) and the engine (the colour; None where
@@ -131,18 +150,22 @@ def case_point(r, j):
 
 
 def cases():
-    """Every case of the batch, checked against its own logs."""
-    out = []
+    """Every case of the batch, checked against its own logs; and beside them those left out, which
+    the window played under another rule than their own."""
+    out, left = [], []
     for r in read_tsv(os.path.join(RUN, "summary.tsv")):
         cid = r["id"]
         with open(os.path.join(RUN, "cases", cid + ".json"), encoding="utf-8") as f:
             j = json.load(f)
+        if other_rule(j):
+            left.append(dict(id=cid, pattern=os.path.basename(r["pattern"]), rule=r["rule"], ran=other_rule(j)))
+            continue
         with open(os.path.join(RUN, "cases", cid + ".out"), encoding="utf-8") as f:
             final = re.search(r"\tholder ([a-z -]+?)\t", f.read()).group(1)
         p = case_point(r, j)
         ui, go, kind, engine, capped, edge = p["ui"], p["go"], p["kind"], p["engine"], p["capped"], p["edge"]
         assert ui == j["generations"], cid
-        assert r["status"] == "ok", cid
+        assert r["status"] == "ok" and j["opened_rule"], cid
         assert j["ended_by"] in ("time", "generations", "edge"), (cid, j["ended_by"])
         # bgolly's steps double: its count is a power of two
         assert go > 0 and go & (go - 1) == 0, (cid, go)
@@ -164,7 +187,16 @@ def cases():
             assert p["t_log2"] == min(TIME_LOG2, ui.bit_length() - 1), (cid, p["t_log2"])
             c["t_ui"], c["t_go"], c["t_log2"] = p["t_ui"], p["t_go"], p["t_log2"]
         out.append(c)
-    return out
+    return out, left
+
+
+def left_out(left):
+    """The cases left out, as the figure says it: three by name at the most."""
+    if not left:
+        return ""
+    dd.entities({rule: fr.rule_colour(rule) for c in left for rule in (c["rule"], c["ran"])})
+    said = "; ".join(f"`{c['pattern']}`, played under [[{c['ran']}]], not [[{c['rule']}]]" for c in left[:3])
+    return f" ({len(left)} left out: {said}" + (f"; and {len(left) - 3} more)" if len(left) > 3 else ")")
 
 
 def machine():
@@ -412,11 +444,11 @@ def fit_para(svg, x, y, s, width_at, size=11, lead=None, fill=GREY, weight=None)
 
 
 def build():
-    C = cases()
+    C, left = cases()
     M = machine()
     SECS = f"{M['seconds']} s"                  # a run's time, as the batch's settings give it
     n = len(C)
-    rules = len({c["rule"] for c in C})
+    rules, known = len({c["rule"] for c in C}), len({c["rule"] for c in C + left})
     further = [c for c in C if c["ui"] > c["go"]]
     # the right tip: every case bgolly ran to the end of the count, by how GHL-UI's run ended
     tip = [c for c in C if c["golly_capped"]]
@@ -508,13 +540,15 @@ def build():
             f"both reached the end of the count (∞) in {len(both)}")
     cap = per_rule()
     each = "every pattern of each" if cap is None else f"at most {cap} patterns each"
-    intro = (f"A case: one pattern under its own rule; all {rules} rules of the patterns known here, {each}. "
+    shown = f"all {rules}" if rules == known else f"{rules} of the {known}"
+    intro = (f"A case: one pattern under its own rule; {shown} rules of the patterns known here, {each}. "
              f"{UI} at {M['size']} played it at full speed for {SECS} with {M['memory_gb']:.0f} GB for its memo, counting the generation "
              f"its last frame showed. `bgolly` (Golly 5.1's command line) had the same time and memory, with every algorithm that runs the rule, "
              f"steps doubling as in hyperspeed; the furthest is shown. **Turned by 45°**: `bgolly`'s generations rise along the lower left edge, "
              f"{UI}'s along the upper left; a case's height above the middle line is how many times further {UI} got, its place from left to "
              f"right how far both got. {M['machine']}" + (f"; a {M['hz']:g} Hz display" if M["hz"] else "") + f"; {M['day']}.")
-    checked = ("Checked while drawing: every count matches its case's record; every `bgolly` count is a power of two; every run to the end of "
+    checked = (f"Checked while drawing: every count matches its case's record; {UI} played every case under its own rule{left_out(left)}; "
+               "every `bgolly` count is a power of two; every run to the end of "
                f"the count{' or the edge' if edged else ''} ended with the recursion holding the universe; where `bgolly` got to the end, "
                f"{UI} did too{', stopped at its edge,' if edged else ''} or passed 2^{{{TIME_LOG2}}}.")
     Eu = math.dist(L, T)
@@ -818,7 +852,8 @@ def build():
             raise dd.LayoutError(msg)
         print(msg, file=sys.stderr)
     svg.save(OUT, height, title=f"bench-ui: GHL-UI against bgolly, {SECS} a case, as a turned scatter")
-    return dict(n=n, further=len(further), both=len(both), level=len(level), behind=len(behind), worst=(worst["pattern"], worst["ui"] / worst["go"]) if worst else None)
+    return dict(n=n, further=len(further), both=len(both), level=len(level), behind=len(behind), worst=(worst["pattern"], worst["ui"] / worst["go"]) if worst else None,
+                left_out=[f"{c['id']} {c['pattern']}: {c['ran']}, not {c['rule']}" for c in left])
 
 
 if __name__ == "__main__":
