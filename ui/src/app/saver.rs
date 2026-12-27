@@ -288,6 +288,7 @@ impl App {
     // what was asked or said over the window goes; the panels, the settings among them, are away for as long as it plays, and then as they were
     (self.palette, self.hints, self.group, self.message) = (None, None, None, None);
     (self.linking, self.help) = (false, false);
+    self.probe.race_asked = None;
     self.meanwhile = self.opening.take_if(|o| o.first);
     let before = Before {
       doc: self.doc.clone(),

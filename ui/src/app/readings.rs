@@ -214,8 +214,8 @@ impl App {
     r.put(7, "Races held", values::group(st.races.held));
     r.put(8, "Won by another", values::group(st.races.changed));
     r.put(9, "Brought back from the GPU", values::group(st.races.from_gpu));
-    let pause = self.settings.probe.race_pause_ms.map_or(String::new(), |ms| format!(", of {ms:.0} ms at the most"));
-    r.put(10, "Not held for their pause", format!("{}{pause}", values::group(st.races.not_held)));
+    let pause = self.settings.probe.race_pause_ms.map_or(String::new(), |ms| format!(", the pause {ms:.0} ms at the most"));
+    r.put(10, "Not held", format!("{}{pause}", values::group(st.races.not_held)));
     r.put(11, "Strides cut short", values::group(st.interrupts));
     let gpu = match &st.gpu {
       ghl::live::GpuState::None => "not used".into(),

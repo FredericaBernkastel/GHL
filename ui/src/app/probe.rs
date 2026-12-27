@@ -43,6 +43,8 @@ pub const PAUSES: [Option<f32>; 7] = [None, Some(2.0), Some(4.0), Some(8.0), Som
 
 /// The lines the log keeps.
 pub const LOG_LINES: usize = 2000;
+/// The generations of the shortest stride that a race of the engines is held in.
+pub const RACED: u64 = 64;
 
 /// The kinds of the engines' records, as the log names them.
 pub const KINDS: [ghl::TraceKind; 9] = [
@@ -331,6 +333,8 @@ pub struct Probe {
   /// the engines a run can be held on, as last read, and the read in flight (`probe.engine`)
   pub engines: Option<Engines>,
   pub engines_job: Option<crate::work::Job<Engines>>,
+  /// a race was asked for, and what came of it is not said yet: the number of the universe's last one as the session took the wish (`probe.race`)
+  pub race_asked: Option<Arc<std::sync::OnceLock<u64>>>,
   /// the last minute, a sample every quarter of a second, the oldest first, and when it was last sampled ([`super::readings`])
   pub minute: VecDeque<super::readings::Sample>,
   pub sampled_at: f64,
@@ -633,24 +637,67 @@ impl App {
         true
       }
       "probe.race" => {
-        // (where the universe stands for good no stride comes, and no race with it)
-        let end = (self.left() == 0).then(|| Refusal::End { asked: "Not raced".into(), left: 0 });
+        // (none comes where the universe stands for good, nor so near the end of the count that no stride is long enough)
+        let left = self.left();
+        let asked = if left == 0 { "Not raced".to_string() } else { format!("Not raced, which takes {RACED} generations") };
+        let end = (left < RACED).then_some(Refusal::End { asked, left });
         if let Some(r) = end.or_else(|| self.at_edge().map(|at| Refusal::Edge { asked: "Not raced".into(), at })) {
           self.refuse(r);
           return false;
         }
         if let Err(why) = self.can("probe.race") {
-          let next = "Give it so many generations a frame: <run.stride>, in the palette [keys.palette]".into();
-          self.refuse(Refusal::Unavailable { asked: "Not raced".into(), why, next });
+          let next = match self.session.status().held {
+            Some(_) => "Release it first: <probe.engine>, in the palette [keys.palette]",
+            None => "Take another engine into the race: its breaker on the dial",
+          };
+          self.refuse(Refusal::Unavailable { asked: "Not raced".into(), why, next: next.into() });
           return false;
         }
         // asked of the session on a thread of its own: the window waits for no stride
-        let s = self.session.clone();
-        let _ = crate::work::Job::spawn(&self.visuals.wake, "a race asked for", move |_| s.try_with(|u| u.race_again()));
-        self.message = Some(Message::Note(About::Race, "The next stride of 64 generations or more is a race of the engines, whatever it takes.".into()));
+        let (s, asked) = (self.session.clone(), Arc::new(std::sync::OnceLock::new()));
+        self.probe.race_asked = Some(asked.clone());
+        let _ = crate::work::Job::spawn(&self.visuals.wake, "a race asked for", move |_| {
+          s.try_with(move |u| {
+            let _ = asked.set(u.race_records(None).last().map_or(0, |r| r.seq));
+            u.race_again();
+          })
+        });
+        // (a run that fills the frames' time makes a stride long enough for it; one that keeps a pace has the strides of that)
+        let words = if self.asked == super::Asked::Max || self.long.is_some() {
+          "The next stride is a race of the engines.".to_string()
+        } else {
+          format!("The next stride of {RACED} generations or more is a race of the engines. At full speed [run.max] it comes at once.")
+        };
+        self.message = Some(Message::Note(About::Race, words));
         true
       }
       _ => false,
+    }
+  }
+
+  /// Whether a race asked for would come. While the run is held on one engine, or one is alone in the race, the wish would wait for that to
+  /// end, and a race come of it when nobody thinks of it any more.
+  pub(super) fn can_race(&self) -> Result<(), String> {
+    match self.session.status().held {
+      Some(k) => Err(format!("the run is held on {}", k.name())),
+      None if self.racers() < 2 => Err("one engine is alone in the race".into()),
+      None => Ok(()),
+    }
+  }
+
+  /// What came of the race that was asked for, once its record is here: said where its promise stood, and over no other message; after the
+  /// work that has the row, as a run to a generation does.
+  pub(super) fn say_the_race(&mut self) {
+    let Some(before) = self.probe.race_asked.as_ref().and_then(|a| a.get().copied()) else { return };
+    if self.long.is_some() || matches!(self.message, Some(Message::Work { .. })) {
+      return;
+    }
+    let came = self.visuals.session.races.iter().rev().take_while(|r| r.rec.seq > before).filter(|r| r.asked_for()).last().map(|r| r.went());
+    let Some(words) = came else { return };
+    self.probe.race_asked = None;
+    if matches!(self.message, None | Some(Message::Note(About::Race, _))) {
+      self.message = Some(Message::Note(About::Race, words));
+      self.chrome_dirty = true;
     }
   }
 
@@ -678,7 +725,7 @@ impl App {
         Setting::new("What it shows", "the session's numbers at the frame's generation, the engines' memory a few times a second", Field::Note).icon("cpu"),
         Setting::new(
           "How long a race may hold a frame",
-          "No race the session starts by itself holds a stride up for longer; one asked for [probe.race] is held whatever it takes. The instruments count the races not held for it",
+          "No race the session starts by itself holds a stride up for longer; one asked for [probe.race] is held whatever it takes. The instruments count the races not held",
           Field::Choice {
             index: PAUSES.iter().position(|p| *p == ps.race_pause_ms).unwrap_or(0),
             options: PAUSES.iter().map(|p| p.map_or("a frame's time, from 8 ms to 50 (as shipped)".to_string(), |ms| format!("{ms:.0} ms"))).collect(),

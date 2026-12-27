@@ -4,6 +4,7 @@
 //! data.
 
 use super::{
+  probe::RACED,
   rest::Stir,
   vis_eng::{CellsData, CellsKept, EventsData, RunLog},
   vis_film::FILM_FROM,
@@ -254,11 +255,11 @@ impl App {
     let play = (!runs && !st.end && st.edge.is_none()).then_some(Fill::Play);
     match fill {
       Fill::Play => play,
-      // a race is of a run, among two engines at the least, and of a stride long enough: a short one is one of a
-      // slower speed asked for, or of a universe so large that no speed makes it longer
+      // a race is of a run, among two engines at the least, and of a stride long enough: a run that fills the frames'
+      // time makes one for it, one that keeps a pace has the strides of that
       Fill::Race if self.racers() < 2 => None,
       Fill::Race if !runs => play,
-      Fill::Race if st.stride.0 < 64 => (self.asked != Asked::Max).then_some(Fill::Full),
+      Fill::Race if st.stride.0 < RACED && self.asked != Asked::Max && self.long.is_none() => Some(Fill::Full),
       // (a panel locked on a place does not follow the cursor; and one that is placed would be put away)
       Fill::Cursor if self.lock_of(v).is_some() => Some(Fill::Unlock),
       Fill::Cursor if self.cursor.is_some() => None,
@@ -277,7 +278,7 @@ impl App {
   }
 
   /// How many engines a race here is among.
-  fn racers(&self) -> usize {
+  pub(super) fn racers(&self) -> usize {
     let out = self.session.status().left_out;
     ghl::RACE_ENGINES.into_iter().filter(|e| !out.contains(e) && self.can_hold(*e)).count()
   }

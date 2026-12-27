@@ -1400,8 +1400,8 @@ impl App {
     self.first_rate = None;
     self.last_rate = 0.0;
     self.holders.clear();
-    // (the engines of another universe: read again; every engine races in it)
-    self.probe.engines = None;
+    // (the engines of another universe: read again; every engine races in it, and none was asked to)
+    (self.probe.engines, self.probe.race_asked) = (None, None);
     self.engines_gpu = None;
     (self.played, self.moved, self.holders_at) = (0.0, 0.0, 0.0);
     self.probe.minute.clear();
@@ -1468,9 +1468,7 @@ impl App {
       "own.reset" if !self.on_a_changed_setting() => Err("the focus is on no changed setting".into()),
       "light.hdr" if !self.display.hdr => Err("the display is not in HDR".into()),
       "light.paper-up" | "light.paper-down" | "light.peak" if !self.levels().hdr => Err("HDR output is off".into()),
-      // (strides that fill a frame's time, as these runs' are, are never looked at for a race asked for: `eng-race-asked`)
-      "probe.race" if self.long.is_some() => Err("on the way to a generation the engines are tried one at a time".into()),
-      "probe.race" if self.asked == Asked::Max => Err("at full speed the engines are tried one at a time".into()),
+      "probe.race" => self.can_race(),
       _ => Ok(()),
     }
   }
@@ -2176,6 +2174,7 @@ impl App {
     self.feed_visuals();
     self.take_visuals(&frame);
     self.session_visuals(&frame);
+    self.say_the_race();
     self.results_visuals();
     self.print_visuals();
     self.still_filled();

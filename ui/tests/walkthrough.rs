@@ -149,30 +149,26 @@ fn the_whole_job_from_nothing_with_no_pointer() {
   steps_one_to_six(&mut app);
   wait(&mut app, Duration::from_secs(60), |a, _| a.session.status().end && !a.playing).expect("the count's end, 2^62, where it pauses");
 
-  // 7 · Home, I; Ctrl+K, "per frame", Enter, 2^10, Enter; X, Space: from the start again, 1,024 generations a frame, the
-  // first stride of them a race; the instruments
+  // 7 · Home, I; X, Space: from the start again, the first stride of the run a race; the instruments
   press(&mut app, Key::Home);
   assert_eq!(generation(&mut app), 0);
   ch(&mut app, 'i');
   assert!(app.layout.panel(PanelId::Engines).is_some_and(|b| b.shown.on_screen()), "the instruments");
-  app.apply(Command::Key(Press::new(Key::Char('k'), Mods::CTRL)));
-  type_text(&mut app, "per frame");
-  press(&mut app, Key::Enter);
-  type_text(&mut app, "2^10");
-  press(&mut app, Key::Enter);
-  assert_eq!(app.asked, Asked::Stride(10));
-  let before = app.session.with(|u| u.race_records(None)).last().map(|r| r.seq);
+  assert_eq!(app.asked, Asked::Max, "at full speed since step 6");
+  let before = app.session.read(|u| u.race_records(None)).last().map(|r| r.seq);
   ch(&mut app, 'x');
   assert!(app.said().contains("is a race of the engines"), "{}", app.said());
+  // (the wish goes to the session from a thread of its own, sooner than a hand is at the next key)
+  run_for(&mut app, 0.3);
   press(&mut app, Key::Space);
-  let race = |a: &App| a.session.with(move |u| u.race_records(before)).into_iter().find(|r| r.duel);
+  let race = |a: &App| a.session.read(move |u| u.race_records(before)).into_iter().find(|r| r.duel);
   wait(&mut app, Duration::from_secs(60), |a, _| race(a).is_some()).expect("a race of the engines");
   let r = race(&app).unwrap();
-  assert!(r.held && r.winner.is_some() && r.contenders.len() >= 2, "who took part, and who has the state: {r:?}");
+  assert!(r.from == 0 && r.held && r.winner.is_some() && r.contenders.len() >= 2, "who took part, and who has the state: {r:?}");
   assert!(r.contenders.iter().all(|c| !c.ran.is_zero()), "each one's time: {r:?}");
+  wait(&mut app, Duration::from_secs(20), |a, _| a.said().starts_with("At generation 0 ")).expect("and the message row says so");
 
-  // 8 · \, then O N: at full speed again, on the recursion; the quadtree's nodes by ID, at once while that holds the state
-  ch(&mut app, '\\');
+  // 8 · O N: the quadtree's nodes by ID, at once while the recursion holds the state
   wait(&mut app, Duration::from_secs(60), |a, _| a.session.status().end && !a.playing).expect("the count's end");
   assert_eq!(app.session.status().holder, EngineKind::Host);
   ch(&mut app, 'o');

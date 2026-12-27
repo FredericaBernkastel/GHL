@@ -13,7 +13,7 @@ use super::{
 };
 use crate::app::{
   values::group,
-  vis_race::{engine_colour, engine_does, engine_name, Family, Race, SesPoint, SesData},
+  vis_race::{engine_colour, engine_does, engine_name, pace, Family, Race, SesPoint, SesData},
 };
 use crate::compose::theme::Ink;
 use crate::nodata::NoData;
@@ -322,15 +322,19 @@ fn keys_of(v: &[(Color32, String, Swatch)]) -> Vec<(Color32, &str, Swatch)> {
   v.iter().map(|(c, t, k)| (*c, t.as_str(), *k)).collect()
 }
 
-/// A race: who took the state, or kept it; when, and among whom.
+/// A race: who took the state, or kept it; when, and among whom; of one not held, why.
 fn race_reading(s: &SesData, r: &Race) -> Reading {
   let end = match r.taken() {
+    _ if !r.rec.held => "not held".to_string(),
     Some(w) => format!("{} the state", engine_does(w, "take")),
     None if r.rec.winner.is_some() => format!("{} the state", engine_does(r.rec.king, "keep")),
     None => "undecided".to_string(),
   };
   let among: Vec<&str> = r.rec.contenders.iter().map(|c| engine_name(c.engine)).collect();
   let v = Reading::of(end, format!("race {}, {} into the session, from generation {}", group(r.rec.seq), secs(s.second(r.at)), group(r.rec.from)));
+  if let Some(why) = r.unheld() {
+    return v.against(why);
+  }
   if among.is_empty() { v } else { v.against(format!("among {}; the copy took {}", among.join(", "), time_words(r.rec.copy.as_secs_f64()))) }
 }
 
@@ -412,9 +416,23 @@ fn fit_parts(pen: &Pen, words: &str, room: f32) -> String {
   words.to_string()
 }
 
-/// The races held, the newest first, as their tables have them.
-fn race_rows(s: &SesData, n: usize) -> Vec<&Race> {
+/// The races held, the newest first.
+fn races_held(s: &SesData, n: usize) -> Vec<&Race> {
   s.log.held().rev().filter(|r| r.at <= s.now + 1e-9).take(n).collect()
+}
+
+/// The races, the newest first, as Races has them in its tables: those held, and among them, greyed ([`race_row`]), those that were due or
+/// asked for and not held.
+fn race_rows(s: &SesData, n: usize) -> Vec<&Race> {
+  s.log.races.iter().rev().map(|r| &**r).filter(|r| r.at <= s.now + 1e-9).take(n).collect()
+}
+
+/// A race's row: `cells` as they are, or of one that was not held greyed, its engine without a swatch.
+fn race_row(r: &Race, cells: Vec<Td>) -> Vec<Td> {
+  if r.rec.held {
+    return cells;
+  }
+  cells.into_iter().map(|t| Td { color: Ink::ink3(), swatch: None, ..t }).collect()
 }
 
 /// An engine among a table's cells: its swatch and its name.
@@ -423,9 +441,10 @@ fn eng_td(k: EngineKind) -> Td {
 }
 
 /// Who won a race, among a table's cells: the winner, `keeps it` where it held the state already,
-/// `undecided` where the race was cut short.
+/// `undecided` where the race was cut short, `not held` where there was none.
 fn won_td(r: &Race) -> Td {
   match r.rec.winner {
+    _ if !r.rec.held => Td::dim("not held"),
     Some(w) if w == r.rec.king => Td::swatch(format!("{} · {} it", engine_name(w), if engine_name(w).ends_with('s') { "keep" } else { "keeps" }), engine_colour(w)),
     Some(w) => Td::swatch(engine_name(w), engine_colour(w)),
     None => Td::dim("undecided"),
@@ -489,7 +508,7 @@ fn holder_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
   ry += pen.h("The races so far, the newest first", rx, ry, rw) + 8.0;
   // (as many as leave the room for where the data are read from)
   let foot = if pen.on(&vis_set::TERMS) { 18.0 + super::H + 8.0 + pen.wrap(FaceId::VisBody, FaceId::VisBodyNum, crate::app::vis_race::HOLDER_READ, rw).len() as f32 * super::DD_LINE } else { 0.0 };
-  let list = race_rows(s, super::table_rows(ry, b.max.y, foot).min(16));
+  let list = races_held(s, super::table_rows(ry, b.max.y, foot).min(16));
   if list.is_empty() {
     ry += pen.note(&NoData::no_race().line(), rx, ry, rw);
   } else {
@@ -593,28 +612,24 @@ fn session_line(pen: &mut Pen, s: &SesData, x: f32, y: f32, w: f32) {
 
 /// A race's contenders side by side (`contend` in Races' drawing): a row each, its swatch and name
 /// in 92, a bar of how far it had come when the first finished (its rate against the best's), and its
-/// words after it: `first, in …` for the fastest, else the generations it made and how many times the
-/// first's time it took. The bars have what the longest of the words leaves (as drawn, all but 250);
+/// words after it: `first, in …` for the fastest (of a race cut short, where nobody was, what it made), else
+/// the generations it made and how many times the first's time it took. The bars have what the longest of the words leaves (as drawn, all but 250);
 /// where that is too little for a bar, the words say less. Its height.
 fn contenders(pen: &mut Pen, r: &Race, x: f32, y: f32, w: f32) -> f32 {
   let cs = &r.rec.contenders;
   if cs.is_empty() {
     return pen.note(&format!("no engine ran: {}", r.rec.why), x, y, w);
   }
-  let rate = |c: &ghl::Contender| {
-    let t = c.ran.as_secs_f64();
-    if t > 0.0 {
-      c.generations as f64 / t
-    } else {
-      0.0
-    }
-  };
+  let rate = pace;
   let best = cs.iter().map(rate).fold(0.0, f64::max);
   let first = |c: &ghl::Contender| best > 0.0 && rate(c) / best >= 1.0 - 1e-9;
+  let cut = r.cut_short();
   let said = |form: u32, c: &ghl::Contender| {
     let ran = time_words(c.ran.as_secs_f64());
     let times = |of: &str| format!("{:.1}×{of}", best / rate(c));
     match (first(c), rate(c) > 0.0, form) {
+      (true, _, 0) if cut => format!("{} generations in {ran}", group(c.generations)),
+      (true, ..) if cut => "the fastest".to_string(),
       (true, _, 0 | 1) => format!("first, in {ran}"),
       (true, ..) => "first".to_string(),
       (_, false, 0) => format!("no generation in {ran}"),
@@ -645,7 +660,8 @@ fn contenders(pen: &mut Pen, r: &Race, x: f32, y: f32, w: f32) -> f32 {
     let read = || {
       let v = Reading::of(format!("{} generations", group(c.generations)), format!("{} in {}", engine_name(c.engine), time_words(c.ran.as_secs_f64())));
       let first = cs.iter().max_by(|a, b| rate(a).total_cmp(&rate(b))).map_or("", |f| engine_name(f.engine));
-      if far >= 1.0 - 1e-9 { v.against("the first to finish") } else { v.against(format!("{:.1} % of the pace of {first}, the first to finish", 100.0 * far)) }
+      let what = if cut { "the fastest till the race was cut short" } else { "the first to finish" };
+      if far >= 1.0 - 1e-9 { v.against(what) } else { v.against(format!("{:.1} % of the pace of {first}, {what}", 100.0 * far)) }
     };
     let fw = (bw * far as f32).round().max(2.0);
     pen.mark_in(Rect::from_min_size(pos2(bx, yy), egui::vec2(bw, CAP_LINE)), Rect::from_min_size(pos2(bx, yy + 2.0), egui::vec2(fw, 8.0)), read, |ink| ink.fill(bx, yy + 2.0, fw, 8.0, rgba(col), 1.0));
@@ -656,15 +672,20 @@ fn contenders(pen: &mut Pen, r: &Race, x: f32, y: f32, w: f32) -> f32 {
 }
 
 /// A race in words over its contenders: its number, the generation it ran from, a duel or a trial,
-/// what the copy took, who took the state.
+/// what the copy took, who took the state; of one not held, why.
 fn race_words(s: &SesData, r: &Race) -> String {
+  let which = format!("race {} at {} · generation {}", group(r.rec.seq), secs(s.second(r.at)), group(r.rec.from));
+  if let Some(why) = r.unheld() {
+    return format!("{which} · not held · {why}");
+  }
   let kind = if r.rec.duel { "a duel" } else { "a trial" };
+  let cut = if r.cut_short() { ", cut short" } else { "" };
   let end = match r.taken() {
     Some(w) => format!("{} took the state", engine_name(w)),
     None if r.rec.winner.is_some() => format!("{} kept it", engine_name(r.rec.king)),
     None => "undecided".into(),
   };
-  format!("race {} at {} · generation {} · {kind} · the copy took {} · {end}", group(r.rec.seq), secs(s.second(r.at)), group(r.rec.from), time_words(r.rec.copy.as_secs_f64()))
+  format!("{which} · {kind}{cut} · the copy took {} · {end}", time_words(r.rec.copy.as_secs_f64()))
 }
 
 /// The stride the holder ran before a race (as the session last said it).
@@ -697,7 +718,7 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
       session_line(pen, s, x, y + CAP_LINE + 8.0, b.width());
       let ty = y + CAP_LINE + 8.0 + 44.0 + 8.0;
       let list = race_rows(s, 5);
-      let rows: Vec<Vec<Td>> = list.iter().map(|r| vec![Td::num(secs(s.second(r.at))), eng_td(r.rec.king), won_td(r)]).collect();
+      let rows: Vec<Vec<Td>> = list.iter().map(|r| race_row(r, vec![Td::num(secs(s.second(r.at))), eng_td(r.rec.king), won_td(r)])).collect();
       table_on_taken(pen, s, &["at", "held by", "won by"], &rows, &list, x, ty, b.width());
     }
     2 => {
@@ -709,7 +730,7 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
         .iter()
         .map(|r| {
           let (before, after) = s.rates_about(r);
-          vec![
+          let cells = vec![
             Td::num(secs(s.second(r.at))),
             Td::place(group(r.rec.from)),
             Td::num(stride_before(s, r).map_or("–".into(), group)),
@@ -717,11 +738,12 @@ pub fn races(pen: &mut Pen, b: Rect, step: usize, got: &Got) {
             won_td(r),
             rate_td(before),
             rate_td(after),
-          ]
+          ];
+          race_row(r, cells)
         })
         .collect();
       ty += table_on_taken(pen, s, &["at", "generation", "stride then", "held by", "won by", "rate before", "after"], &rows, &list, x, ty, b.width()) + 10.0;
-      if let Some(r) = list.first().filter(|_| pen.on(&vis_set::CONTENDERS)) {
+      if let Some(r) = races_held(s, 1).first().filter(|_| pen.on(&vis_set::CONTENDERS)) {
         ty += pen.h("The last race: its contenders side by side", x, ty, b.width()) + 8.0;
         ty += pen.note(&race_words(s, r), x, ty, b.width()) + 6.0;
         contenders(pen, r, x, ty, b.width());
@@ -777,7 +799,7 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
       .iter()
       .map(|r| {
         let (before, after) = s.rates_about(r);
-        vec![
+        let cells = vec![
           Td::num(group(r.rec.seq)),
           Td::num(secs(s.second(r.at))),
           Td::place(group(r.rec.from)),
@@ -787,7 +809,8 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
           won_td(r),
           rate_td(before),
           rate_td(after),
-        ]
+        ];
+        race_row(r, cells)
       })
       .collect();
     // (in a window too narrow for all of them, the columns that say least of a race are left out)
@@ -814,7 +837,10 @@ fn races_max(pen: &mut Pen, b: Rect, s: &SesData, now: &SesPoint) {
       }
       cy += 10.0;
       cy += pen.note(&race_words(s, r), cx, cy, cw) + 6.0;
-      cy += contenders(pen, r, cx, cy, cw);
+      // (one that was not held has no contenders to show)
+      if r.rec.held {
+        cy += contenders(pen, r, cx, cy, cw);
+      }
     }
   }
   pen.part(super::Part::Right);

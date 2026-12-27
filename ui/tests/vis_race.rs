@@ -126,7 +126,7 @@ fn holder_keeps_the_sessions_status_and_every_race_the_universe_held() {
   assert_eq!((last.holder, last.generation, last.held, last.changed), (st.holder, st.generation, st.races.held, st.races.changed), "the newest point is the status");
   assert!((log.began - a.started).abs() < 1e-9, "the session begins when its pattern was loaded");
   // every race the universe recorded, in order, placed in the app's time
-  let recs = a.session.with(|u| u.race_records(None));
+  let recs = a.session.read(|u| u.race_records(None));
   assert!(recs.iter().filter(|r| r.held).count() >= 2, "races at a second and three seconds in: {recs:?}");
   assert_eq!(log.races.iter().map(|r| r.rec.clone()).collect::<Vec<_>>(), recs, "the records as the universe keeps them");
   assert_eq!(log.last_seq, recs.last().unwrap().seq);
@@ -289,7 +289,7 @@ fn races_show_each_race_its_contenders_the_copy_and_who_took_the_state() {
   let mut a = played(4.5, 2, &[VisId::Races]);
   wait(&mut a, Duration::from_secs(30), |a, _| a.visuals.got.contains_key(&Fetch::Session)).expect("the session handed to Races");
   let d = a.visuals.got[&Fetch::Session].data.downcast_ref::<SesData>().cloned().expect("the session's data");
-  let recs = a.session.with(|u| u.race_records(None));
+  let recs = a.session.read(|u| u.race_records(None));
   let held: Vec<&RaceRecord> = recs.iter().filter(|r| r.held).collect();
   assert!(held.len() >= 2);
   // the races as the visual lists them: the held ones, the newest first, each the universe's record
@@ -359,6 +359,114 @@ fn rec(seq: u64, king: EngineKind, winner: Option<EngineKind>, with: &[EngineKin
     held: true,
     why: String::new(),
   }
+}
+
+/// A trial of `x` that was due and not held, and why.
+fn untried(seq: u64, king: EngineKind, x: EngineKind, why: &str) -> RaceRecord {
+  let contenders = vec![Contender { engine: x, generations: 0, ran: Duration::ZERO }];
+  RaceRecord { duel: false, from: 20_480, contenders, winner: Some(king), held: false, why: why.into(), ..rec(seq, king, None, &[]) }
+}
+
+/// A race that was asked for and that nobody joined: `king` ran the stride alone.
+fn alone(seq: u64, king: EngineKind, generations: u64) -> RaceRecord {
+  let contenders = vec![Contender { engine: king, generations, ran: Duration::from_millis(3) }];
+  RaceRecord { duel: false, from: 65_536, contenders, winner: Some(king), held: false, why: "not held: it ran alone".into(), ..rec(seq, king, None, &[]) }
+}
+
+/// spec: probe.race, viseng.race
+#[test]
+fn what_came_of_a_race_is_said_in_a_sentence() {
+  use EngineKind::{GpuSharedTile, Host, HostCells};
+  let race = |rec: RaceRecord| Race { at: 0.0, rec };
+  let ran = |engine, generations, us| Contender { engine, generations, ran: Duration::from_micros(us) };
+  // held: who has the state, in what time, and how many times as long the others were at it
+  let of = |king, winner| RaceRecord { from: 1024, contenders: vec![ran(Host, 4096, 3100), ran(HostCells, 1024, 3100), ran(GpuSharedTile, 0, 3100)], ..rec(7, king, winner, &[]) };
+  assert_eq!(race(of(Host, Some(Host))).went(), "At generation 1,024 recursion keeps the state, first in 3.1 ms; plain cells 4.0× the time, GPU tiles no generation.");
+  assert_eq!(race(of(HostCells, Some(Host))).went(), "At generation 1,024 recursion takes the state, first in 3.1 ms; plain cells 4.0× the time, GPU tiles no generation.");
+  assert_eq!(race(of(HostCells, None)).went(), "Cut short at generation 1,024: plain cells keep the state.");
+  // cut short by a command or a new view: nobody was first, and what ran on has the state all the same
+  let cut = race(RaceRecord { why: "cut short: an interrupt".into(), ..of(GpuSharedTile, Some(HostCells)) });
+  assert_eq!(cut.went(), "Cut short at generation 1,024: plain cells take the state.");
+  assert!(cut.cut_short() && !race(of(Host, Some(Host))).cut_short());
+  // not held: asked for, and nobody else took the state; or one the session was to start
+  let r = race(alone(8, HostCells, 1 << 20));
+  assert_eq!(r.went(), "No race at generation 65,536: plain cells run the stride's 1,048,576 generations alone; no other engine takes this state, or nothing moves in it.");
+  assert!(r.asked_for() && r.taken().is_none());
+  let r = race(untried(9, Host, GpuSharedTile, "not held: the challenger does not take a state of that size"));
+  assert_eq!(r.unheld().as_deref(), Some("GPU tiles: the challenger does not take a state of that size"));
+  assert!(!r.asked_for() && r.taken().is_none(), "the session's own");
+  assert!(race(of(Host, Some(Host))).asked_for());
+  assert!(!race(RaceRecord { duel: false, ..of(Host, Some(Host)) }).asked_for(), "a trial held is the session's own");
+}
+
+/// Races at a step of it, over the drawings' session with these races at its end: the window, the words written in it, and what its marks read.
+fn races_shown(put: &[(f64, RaceRecord)], n: usize) -> (common::vis::H, egui_wgpu::RenderState, String, Vec<String>) {
+  use common::e2e::*;
+  let mut log = (*drawings_session(45.0).log).clone();
+  let last = log.last_seq;
+  log.races.extend(put.iter().zip(1..).map(|((at, r), k)| Arc::new(Race { at: *at, rec: RaceRecord { seq: last + k, ..r.clone() } })));
+  let not_held = put.iter().filter(|(_, r)| !r.held).count() as u64;
+  let pin = Arc::new(SesData { log: Arc::new(log), not_held, ..drawings_session(45.0) });
+  let size = if n < 3 { egui::vec2(900.0, 640.0) } else { egui::vec2(2560.0, 1440.0) };
+  let mut a = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size, engines: ghl::Config::cpu(), settings: apart(size), ..Default::default() });
+  open(&mut a, VisId::Races);
+  if n < 3 {
+    place(&mut a, VisId::Races, 40.0, 80.0, VisId::Races.info().steps[n]);
+  } else {
+    a.apply(Command::Panel(PanelCmd::Button(PanelId::Vis(VisId::Races), "max")));
+  }
+  a.view.x = ghl_ui::app::view::Pos { c: -4000, f: 0.0 };
+  a.send_view();
+  a.visuals.pin = Some(20e-6);
+  a.visuals.session_pin = Some(pin);
+  wait(&mut a, Duration::from_secs(10), |a, _| a.visuals.got.contains_key(&Fetch::Session)).expect("the session handed to the visual");
+  let (mut h, rs) = harness(a);
+  h.run_steps(3);
+  let words = common::vis::written(&mut h, VisId::Races, ghl_ui::compose::vis::draw_body);
+  let d = common::vis::drawn(&h.state().app, VisId::Races).expect("drawn");
+  let marks = common::vis::with_pen(&mut h, |pen| {
+    pen.ask_beside(4096);
+    ghl_ui::compose::vis::draw_body(pen, &d);
+    pen.answers()
+  });
+  (h, rs, words, marks.iter().map(|m| m.reading.text()).collect())
+}
+
+/// Among the races held: a row as theirs, greyed, `not held` in the winner's place, and why under the pointer and among the contenders.
+/// spec: viseng.race
+#[test]
+fn a_race_not_held_is_a_greyed_row_that_says_why() {
+  let put = [(43.7, untried(0, EngineKind::HostCells, EngineKind::GpuSharedTile, "not held: the challenger does not take a state of that size")), (44.4, alone(0, EngineKind::Host, 65_536))];
+  for n in 1..4 {
+    let (mut h, rs, words, mut read) = races_shown(&put, n);
+    assert_eq!(words.matches(" | not held").count(), if n < 3 { 2 } else { 3 }, "step {n}: a row each, and at the last step their count: {words}");
+    read.retain(|t| t.starts_with("not held"));
+    assert_eq!(read.len(), 2, "step {n}: under the pointer: {read:?}");
+    assert!(read[0].contains("recursion runs the stride's 65,536 generations alone") && read[1].contains("GPU tiles: the challenger does not take a state of that size"), "{read:?}");
+    if n == 3 {
+      assert!(words.contains("not held · GPU tiles: the challenger does not take a state of that size"), "{words}");
+      assert!(words.contains("not held · recursion runs the stride's 65,536 generations alone"), "{words}");
+    }
+    if n == 2 {
+      common::e2e::snapshot_panel(&mut h, &rs, PanelId::Vis(VisId::Races), "races_not_held", true);
+    }
+  }
+}
+
+/// What ran on may have the state after a race that a command or a new view cut short, but nobody was first in it.
+/// spec: viseng.race
+#[test]
+fn a_race_cut_short_names_nobody_first() {
+  use EngineKind::{GpuSharedTile, Host, HostCells};
+  let ran = |engine, generations| Contender { engine, generations, ran: Duration::from_micros(400) };
+  let cut = |cells, winner| RaceRecord { contenders: vec![ran(GpuSharedTile, 0), ran(HostCells, cells), ran(Host, 0)], why: "cut short: an interrupt".into(), ..rec(0, GpuSharedTile, winner, &[]) };
+  let (_, _, words, read) = races_shown(&[(44.4, cut(40, Some(HostCells)))], 2);
+  assert!(words.contains("a duel, cut short · the copy took 0.500 ms · plain cells took the state"), "{words}");
+  assert!(words.contains("40 generations in 0.400 ms") && !words.contains("first, in"), "{words}");
+  let bars: Vec<&String> = read.iter().filter(|t| t.contains(" generations · ")).collect();
+  assert!(bars.len() == 3 && bars.iter().all(|t| t.contains("the fastest till the race was cut short")), "{bars:?}");
+  let (_, _, words, _) = races_shown(&[(44.4, cut(0, None))], 2);
+  assert!(words.contains("a duel, cut short · the copy took 0.500 ms · undecided") && words.contains("no generation in 0.400 ms"), "{words}");
 }
 
 #[test]

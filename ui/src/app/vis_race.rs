@@ -17,7 +17,8 @@ use std::{
 
 use ghl::{live::Status, EngineKind, RaceRecord};
 
-use super::scene::Circuit;
+use super::{scene::Circuit, values::group};
+use crate::compose::vis::race::time_words;
 
 /// The status read every this many seconds (twenty times a second, as the drawings' session was).
 pub const SES_EVERY: f64 = 0.05;
@@ -56,6 +57,70 @@ impl Race {
   /// The engine that took the state from another: the winner, where it is not the king.
   pub fn taken(&self) -> Option<EngineKind> {
     self.rec.winner.filter(|w| *w != self.rec.king)
+  }
+
+  /// The engine that was to be tried in a race not held: the session starts one of itself against one engine, which its record names. (One
+  /// that was asked for is against all there are, and its record has who ran in their place.)
+  fn untried(&self) -> Option<EngineKind> {
+    self.rec.contenders.iter().find(|c| !self.rec.held && c.engine != self.rec.king && c.generations == 0).map(|c| c.engine)
+  }
+
+  /// It is one that was asked for (`probe.race`): a duel, held or not. What the session starts of itself is a trial.
+  pub fn asked_for(&self) -> bool {
+    self.rec.duel || !self.rec.held && self.untried().is_none()
+  }
+
+  /// Why it was not held, where it was not.
+  pub fn unheld(&self) -> Option<String> {
+    let r = &self.rec;
+    if r.held {
+      return None;
+    }
+    Some(match self.untried() {
+      Some(x) => format!("{}: {}", engine_name(x), r.why.trim_start_matches("not held: ")),
+      None => {
+        let (who, n) = r.contenders.first().map_or((r.king, 0), |c| (c.engine, c.generations));
+        format!("{} the stride's {} generations alone; no other engine takes this state, or nothing moves in it", engine_does(who, "run"), group(n))
+      }
+    })
+  }
+
+  /// It ended before an engine was done, by a command or for a new view: nobody was first, though what ran on may have the state now.
+  pub fn cut_short(&self) -> bool {
+    self.rec.held && (self.rec.winner.is_none() || self.rec.why.starts_with("cut short"))
+  }
+
+  /// How it went, in a sentence: who has the state now and how long the first took, and how many times as long each other engine is at it.
+  pub fn went(&self) -> String {
+    let r = &self.rec;
+    let at = group(r.from);
+    if let Some(why) = self.unheld() {
+      return format!("No race at generation {at}: {why}.");
+    }
+    let w = r.winner.unwrap_or(r.king);
+    let has = format!("{} the state", engine_does(w, if w == r.king { "keep" } else { "take" }));
+    if self.cut_short() {
+      return format!("Cut short at generation {at}: {has}.");
+    }
+    let Some(first) = r.contenders.iter().find(|c| c.engine == w) else { return format!("At generation {at} {has}.") };
+    let others: Vec<String> = r
+      .contenders
+      .iter()
+      .filter(|c| c.engine != w)
+      .map(|c| if pace(c) > 0.0 { format!("{} {:.1}× the time", engine_name(c.engine), pace(first) / pace(c)) } else { format!("{} no generation", engine_name(c.engine)) })
+      .collect();
+    let than = if others.is_empty() { String::new() } else { format!("; {}", others.join(", ")) };
+    format!("At generation {at} {has}, first in {}{than}.", time_words(first.ran.as_secs_f64()))
+  }
+}
+
+/// Generations a second of an engine in a race.
+pub fn pace(c: &ghl::Contender) -> f64 {
+  let t = c.ran.as_secs_f64();
+  if t > 0.0 {
+    c.generations as f64 / t
+  } else {
+    0.0
   }
 }
 
@@ -290,7 +355,7 @@ pub struct SesData {
   pub lengths: Option<Arc<super::vis_lengths::LengthsView>>,
   pub circuit: Circuit,
   pub gpu: ghl::live::GpuState,
-  /// the races not held for the pause they would have taken
+  /// the races that were due, or asked for, and not held
   pub not_held: u64,
 }
 

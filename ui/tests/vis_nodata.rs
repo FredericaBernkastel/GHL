@@ -635,7 +635,9 @@ fn the_lamp_in_the_head_is_out_while_there_is_nothing_to_show() {
 /// spec: vis.nodata
 #[test]
 fn what_is_timed_raced_and_selected_by_hand_is_asked_for_in_its_empty_panel() {
-  let mut a = squares(&[VisId::RunLengths, VisId::Selection, VisId::Races]);
+  // (run on one engine at a time, and then released: a run of them all races by itself, sooner or later)
+  let mut a = squares_on_cells(&[VisId::RunLengths, VisId::Selection, VisId::Races]);
+  a.session.hold(None);
   a.cursor = None;
   a.apply(Command::Pointer(ghl_ui::app::PointerCmd::Move(None, false)));
   says(&mut a, VisId::RunLengths, Some(&NoData::not_timed()));

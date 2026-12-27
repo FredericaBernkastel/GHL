@@ -24,7 +24,9 @@ use ghl_ui::{
     readings::Whose,
     refusal::Refusal,
     scene::{ReadingScene, Slot},
-    vis_memo, App, AppConfig, Command, Message, PanelCmd, SettingCmd,
+    vis_memo,
+    vis_race::Race,
+    App, AppConfig, Command, Message, PanelCmd, SettingCmd,
   },
   compose::overlay::rects,
   keys::{Key, Mods},
@@ -972,25 +974,160 @@ fn x_races_the_engines_at_the_next_long_stride() {
     }
   }
   assert!(quiet >= 6, "guard: no race of the session's own for a second and a half");
-  let before = app.session.with(|u| u.race_records(None)).last().map(|r| r.seq);
+  let before = app.session.read(|u| u.race_records(None)).last().map(|r| r.seq);
   ch(&mut app, 'x');
   // (one in the stride, with every engine: the session tries an engine beside the run now and then, key or no key)
-  let raced = wait(&mut app, Duration::from_secs(30), |a, _| a.session.with(move |u| u.race_records(before)).iter().any(|r| r.duel));
-  assert!(raced.is_some(), "the next stride of 64 generations or more is a race: {:?}", app.session.with(move |u| u.race_records(before)));
+  let raced = wait(&mut app, Duration::from_secs(30), |a, _| a.session.read(move |u| u.race_records(before)).iter().any(|r| r.duel));
+  assert!(raced.is_some(), "the next stride of 64 generations or more is a race: {:?}", app.session.read(move |u| u.race_records(before)));
   // (the session says so of itself a moment after the race is over)
   wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().races.held > held).unwrap_or_else(|| panic!("and counted: {held} → {}", app.session.status().races.held));
   let words = app.readings(Whose::Engines).into_iter().find(|r| r.name == "Races held").unwrap().value;
   assert_eq!(words, ghl_ui::app::values::group(app.session.status().races.held), "and the instruments show it");
-  // no race would come of it at full speed, nor where no generation is left to run: said so, and none is promised
-  assert!(app.can("probe.race").is_ok());
+  came_of(&mut app, before, "at a pace");
+}
+
+/// The duel after the race numbered `before`, once it is held, and the message row says what came of it.
+fn came_of(app: &mut App, before: Option<u64>, how: &str) -> ghl::RaceRecord {
+  let duel = |a: &App| a.session.read(move |u| u.race_records(before)).into_iter().find(|r| r.duel);
+  wait(app, Duration::from_secs(30), |a, _| duel(a).is_some()).unwrap_or_else(|| panic!("{how}: a race was asked for, and none was held: {:?}", app.session.status()));
+  let r = duel(app).unwrap();
+  assert!(r.held && r.winner.is_some() && r.contenders.len() == 2, "{how}: {r:?}");
+  let went = Race { at: 0.0, rec: r.clone() }.went();
+  assert!(went.starts_with(&format!("At generation {} ", ghl_ui::app::values::group(r.from))) && went.contains(" the state, first in "), "{how}: {went}");
+  wait(app, Duration::from_secs(20), |a, _| a.said() == went).unwrap_or_else(|| panic!("{how}: {went:?} is not said: {:?}", app.said()));
+  r
+}
+
+/// The number of the universe's last race.
+fn last_race(app: &App) -> Option<u64> {
+  app.session.read(|u| u.race_records(None)).last().map(|r| r.seq)
+}
+
+/// spec: probe.race
+#[test]
+fn a_race_asked_for_comes_at_full_speed_and_on_the_way_to_a_generation() {
+  let mut app = app();
+  // at full speed, asked for over a universe that stands: the first stride of the run
   ch(&mut app, '\\');
-  assert!(app.can("probe.race").is_err_and(|why| why.contains("at full speed")), "dimmed in the palette and in the menus");
+  let before = last_race(&app);
+  assert_eq!(app.can("probe.race"), Ok(()));
   ch(&mut app, 'x');
-  assert!(matches!(&app.message, Some(Message::Refusal(Refusal::Unavailable { asked, .. })) if asked == "Not raced"), "{}", app.said());
-  assert!(app.said().contains("“Set the generations per frame”"), "{}", app.said());
-  wait(&mut app, Duration::from_secs(60), |a, _| a.session.status().end && !a.playing).expect("the count's end");
+  assert_eq!(app.said(), "The next stride is a race of the engines.");
+  run_for(&mut app, 0.3);
+  assert_eq!(last_race(&app), before, "guard: none while the universe stands");
+  press(&mut app, Key::Space);
+  assert_eq!(came_of(&mut app, before, "at full speed").from, 0);
+  // on the way to a generation, the row says how far it is; what came of the race follows, as it is there
+  if app.playing {
+    press(&mut app, Key::Space);
+  }
+  press(&mut app, Key::Home);
+  settle(&mut app);
+  let before = last_race(&app);
   ch(&mut app, 'x');
-  assert!(matches!(&app.message, Some(Message::Refusal(Refusal::End { .. }))), "{}", app.said());
+  // (the wish goes to the session from a thread of its own, sooner than a hand is at the next key)
+  run_for(&mut app, 0.3);
+  app.apply(Command::value("run.goto", "2^30"));
+  let r = came_of(&mut app, before, "on the way to a generation");
+  assert!(r.from == 0 && app.long.is_none(), "{r:?}");
+  assert_eq!(generation(&mut app), 1 << 30);
+  // and asked for while such a run is under way
+  let mut app = app_with(hutton32("misc/squares.rle"));
+  app.apply(Command::value("run.goto", "2^40"));
+  wait(&mut app, Duration::from_secs(20), |_, f| f.generation > 0).expect("under way");
+  let before = last_race(&app);
+  assert_eq!(app.can("probe.race"), Ok(()));
+  ch(&mut app, 'x');
+  let duel = |a: &App| a.session.read(move |u| u.race_records(before)).into_iter().any(|r| r.duel);
+  wait(&mut app, Duration::from_secs(30), |a, _| duel(a)).expect("a race on the way");
+  assert!(app.long.is_some(), "guard: still under way");
+}
+
+/// With the GPU among the engines, how far all three were.
+/// spec: probe.race
+#[test]
+fn a_race_asked_for_is_among_all_three_engines() {
+  let size = egui::vec2(1600.0, 900.0);
+  let (_rs, hooks) = common::e2e::gpu_render_state();
+  let mut app = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size, engines: ghl::Config::default(), settings: apart(size), hooks, ..Default::default() });
+  wait(&mut app, Duration::from_secs(120), |a, _| matches!(a.session.status().gpu, ghl::live::GpuState::Ready { .. } | ghl::live::GpuState::Failed(_))).expect("the GPU's kernels made, or refused");
+  if let ghl::live::GpuState::Failed(why) = app.session.status().gpu {
+    eprintln!("no GPU's engines here ({why}): skipped");
+    return;
+  }
+  ch(&mut app, '\\');
+  press(&mut app, Key::Space);
+  run_for(&mut app, 1.0);
+  let before = last_race(&app);
+  ch(&mut app, 'x');
+  // (nothing of the window's own cuts it short)
+  let said = wait(&mut app, Duration::from_secs(30), |a, _| a.said().contains(" the state, first in "));
+  let kept = app.session.read(move |u| u.race_records(before));
+  assert!(said.is_some(), "{:?}: {kept:?}", app.said());
+  assert!(["GPU tiles", "recursion", "plain cells"].iter().all(|e| app.said().contains(e)), "{:?}: {kept:?}", app.said());
+}
+
+/// spec: probe.race
+#[test]
+fn x_is_refused_where_no_race_can_come() {
+  use ghl_ui::app::CircuitCmd;
+  const END: u64 = 1 << 62;
+  let mut app = app();
+  let refused = |app: &mut App| {
+    ch(app, 'x');
+    assert!(matches!(&app.message, Some(Message::Refusal(_))) && app.probe.race_asked.is_none(), "{}", app.said());
+    app.said()
+  };
+  // the run held on one engine
+  hold(&mut app, EngineKind::HostCells);
+  assert_eq!(app.can("probe.race"), Err("the run is held on host cells".to_string()), "dimmed in the palette and in the menus");
+  assert_eq!(refused(&mut app), "Not raced: the run is held on host cells. Release it first: “Hold the run on one engine”, in the palette (Ctrl+K).");
+  app.apply(Command::value("probe.engine", "release"));
+  wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().held.is_none()).expect("released");
+  assert_eq!(app.can("probe.race"), Ok(()));
+  // one engine alone in the race
+  app.apply(Command::Circuit(CircuitCmd::Breaker(EngineKind::HostCells)));
+  wait(&mut app, Duration::from_secs(20), |a, _| !a.session.status().left_out.is_empty()).expect("left out");
+  assert_eq!(refused(&mut app), "Not raced: one engine is alone in the race. Take another engine into the race: its breaker on the dial.");
+  app.apply(Command::Circuit(CircuitCmd::Breaker(EngineKind::HostCells)));
+  wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().left_out.is_empty()).expect("back in it");
+  // fewer generations left than a race takes, and none; with as many as it takes there is one
+  for (left, words) in [(12, "Not raced, which takes 64 generations: the count of generations ends at 2^62, and 12 generations are left to it."), (0, "Not raced: the count of generations ends at 2^62")] {
+    app.apply(Command::value("run.goto", &(END - left).to_string()));
+    wait(&mut app, Duration::from_secs(30), |a, f| a.long.is_none() && f.generation == END - left).expect("near the end");
+    let said = refused(&mut app);
+    assert!(said.starts_with(words), "{said}");
+  }
+  app.apply(Command::value("run.goto", &(END - 64).to_string()));
+  wait(&mut app, Duration::from_secs(30), |a, f| a.long.is_none() && f.generation == END - 64).expect("64 short of the end");
+  let before = last_race(&app);
+  ch(&mut app, '\\');
+  ch(&mut app, 'x');
+  run_for(&mut app, 0.3);
+  press(&mut app, Key::Space);
+  assert_eq!(came_of(&mut app, before, "in the last 64").from, END - 64);
+}
+
+/// spec: probe.race
+#[test]
+fn a_race_that_no_other_engine_joins_is_said_to_be_none() {
+  // two gliders 2^45 cells apart: no plain cells for those
+  let mut mc = String::from("[M2] (ghl-ui tests)\n#R B3/S23\n.*$..*$***$\n");
+  for k in 4..=45 {
+    mc += &format!("{k} {} 0 0 0\n", k - 3);
+  }
+  mc += "46 43 43 0 0\n";
+  let mut app = app_with(scratch("far-apart.mc", mc.as_bytes()));
+  assert_eq!(app.session.with(|u| (u.population(), u.bounding_box().map(|b| b.w))), (10, Some((1 << 45) + 3)));
+  ch(&mut app, '\\');
+  let before = last_race(&app);
+  ch(&mut app, 'x');
+  run_for(&mut app, 0.3);
+  press(&mut app, Key::Space);
+  wait(&mut app, Duration::from_secs(30), |a, _| a.said().starts_with("No race at generation 0: ")).unwrap_or_else(|| panic!("{:?}, {:?}", app.said(), app.session.status()));
+  assert!(app.said().contains("recursion runs the stride's ") && app.said().ends_with(" generations alone; no other engine takes this state, or nothing moves in it."), "{}", app.said());
+  let r = app.session.read(move |u| u.race_records(before)).into_iter().next().expect("its record");
+  assert!(!r.held && !r.duel, "{r:?}");
 }
 
 /// spec: probe.kernels
@@ -1094,8 +1231,8 @@ fn a_races_pause_is_set_and_kept() {
   app.apply(Command::Interval(Duration::from_millis(4)));
   settle(&mut app);
   assert_eq!(app.session.with(|u| u.race_pause()), Duration::from_millis(16));
-  let races = app.readings(Whose::Engines).into_iter().find(|r| r.name == "Not held for their pause").unwrap().value;
-  assert!(races.ends_with(", of 16 ms at the most"), "{races}");
+  let races = app.readings(Whose::Engines).into_iter().find(|r| r.name == "Not held").unwrap().value;
+  assert!(races.ends_with(", the pause 16 ms at the most"), "{races}");
 }
 
 /// spec: probe.frames, overlay.legend
