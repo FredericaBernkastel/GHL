@@ -82,7 +82,7 @@ Eight rules hold from the first step on.
 | The reference | [component basis reference](https://fredericabernkastel.github.io/Hutton32-Computer/component-basis.html); its sources in `doc/wiki` of the repository Hutton32-Computer | 52 components of the sheet `component-basis.rle` as data (`IP`: region, ports, function, timing), with 429 experiments that GHL runs. |
 | The models | `models/*.py` and `hdl/src/*.spade`, in the same folder | 51 components as synchronous logic (`Model`: inputs, registers, delay lines, logic), printed as Spade. The compiled text reproduces 339 of the experiments. |
 | Systems made by hand | the repository Hutton32-Computer, beside the sheet | An 8-bit decimal counter with a seven-segment output, a converter from binary to decimal digits, displays of 16 × 16 and of 32 × 32 points, the second with a serial interface, a read-only memory with its address decoder, a demultiplexer. They are patterns without contracts or models, and nothing of them is measured here yet. |
-| The statements | [README.md](README.md) | Definitions 1 to 4, Corollary 1 and Propositions 1 to 8, with proofs or outlines of proofs written by hand. No machine has checked one of them. |
+| The statements | [README.md](README.md) | Definitions 1 to 5, Lemma 1, Corollary 1 and Propositions 1 to 8, with proofs or outlines of proofs written by hand. No machine has checked one of them. |
 | The literature | [research/literature.md](research/literature.md) | A review of 228 references on the seven aims, with how each was read, and lists of what is left to read. |
 | This crate | [`src/sat.rs`](src/sat.rs) | A solver for satisfiability by conflict-driven clause learning: deterministic, no dependencies, clauses can be added between two calls. Nothing else yet. |
 
@@ -296,7 +296,7 @@ Hutton32b: a verified light-cone basis.
   Section III as `certify` reads them, and `certify`.
 - *Faults.* Every pass and every certificate is changed on purpose, one fault at a time, and
   `certify` has to reject each. The checker is tested as hard as what it checks.
-- *Mechanisation,* the open end of this step, is track 1.
+- *Mechanisation,* in Lean 4, is the open end of this step: track 1.
 
 **Leaves behind** the certificate of Section VI-B for Hutton32b, and for every component of the
 reference one of three verdicts: proved against its contract, refuted with a stream that GHL
@@ -687,7 +687,7 @@ VI-C of the README).
 | tested | 1 | Run in GHL against experiments. |
 | certified | 1 | A certificate that `certify` accepts. |
 | certified least | 2 | A certificate, and refutations of everything cheaper within bounds that are stated. |
-| mechanised | 3 | The statement, and the soundness of the check, proved in a proof assistant. |
+| mechanised | 3 | The statement, and the soundness of the check, proved in Lean 4. |
 
 Every result of the crate names its level (rule 3).
 
@@ -720,8 +720,10 @@ every stage leaves a proof.
 
 **Method.** A format of certificate for each kind of pass. Dual solutions for every optimum that a
 linear program gives. Logs of learnt clauses for every refutation. Faults put in on purpose (step
-3). The definitions of Section III and Corollary 1, Propositions 1, 2 (a), 4 and 7 written in a
-proof assistant ([open decision 6](#11-open-decisions)), and `certify` proved sound against them.
+3). The README in Lean 4 ([Section 12](#the-proof-assistant)): its definitions, Lemma 1, Corollary 1
+and Propositions 1 to 8, in the order in which the flow leans on them, so the definitions of Section
+III, Corollary 1 and Propositions 1, 2 (a), 4 and 7 first. `certify` proved sound against the
+definitions, in Rust and through hax ([Section 12](#the-proof-of-the-checker)).
 
 **A result is** for every pass the size of its certificates, the time of the check and the share of
 the faults that were caught; the pass that resists, if one does; the trusted base in lines. At the
@@ -1104,17 +1106,15 @@ hypothesis of [Section 6](#6-research-tracks) holds.
    outside the workspace, and a tile grid of one delay, which is what this project sets out to do
    without. The flow held to tiles on a grid (step 8) gives a comparison of the same kind without
    it.
-6. **The proof assistant** for the mechanisation of track 1, and how much of the README is written
-   in it.
-7. **The processor** of tier 5: what the one written for the purpose has to be able to do, and which
+6. **The processor** of tier 5: what the one written for the purpose has to be able to do, and which
    core from outside follows it.
-8. **Where long searches run.** The atlas and the census of rules may take more than one machine
+7. **Where long searches run.** The atlas and the census of rules may take more than one machine
    gives in a reasonable time. Whether they run here over weeks, or elsewhere.
-9. **The rule as a variable** ([Section 7](#7-directions-without-an-end)): whether changes to
+8. **The rule as a variable** ([Section 7](#7-directions-without-an-end)): whether changes to
    Hutton32b are in the scope of this project at all, or stay with the rule's author as a separate
    work that this project feeds.
-10. **The form of the public data:** the formats of atlas, census and certificates, and where they
-    are deposited.
+9. **The form of the public data:** the formats of atlas, census and certificates, and where they
+   are deposited.
 
 ## 12. Settled decisions
 
@@ -1189,3 +1189,49 @@ From the framework `fiction`, read at its source (Section 4.2 of the review):
   WebAssembly is not known.
 - *Weight.* The solver, the netlists and the timing need `ca-rule` alone. Should a use outside GHL
   ask for them, the dependency can go behind a feature of the crate.
+
+### The proof assistant
+
+**Lean 4, throughout:** for every definition and statement of the README, and for the soundness of
+`certify`. No part of the mechanisation is written in another system. What follows:
+
+- *The level "mechanised"* of [Section 5](#5-targets-at-scale) means a theorem of Lean 4. What is
+  trusted at that level is Lean's kernel, the definitions of Section III as they are written in
+  Lean, and the rule's netlist as it is given to Lean.
+- *Refutations.* Lean 4 has a checker of refutations in the LRAT form with a soundness proof in
+  Lean, on which its tactic `bv_decide` rests; a proof made by that tactic adds Lean's compiler to
+  what is trusted ([its
+  documentation](https://lean-lang.org/doc/api/Lean/Elab/Tactic/BVDecide.html), read on 2026-12-27).
+  A refutation of this crate in that form could become a theorem. The log of the solver (step 3)
+  then has to name, for every learnt clause, the clauses it follows from. Whether that checker takes
+  formulas from outside the tactic is to be tried.
+- *The checker* stays in Rust and is carried into Lean ([below](#the-proof-of-the-checker)).
+- *The tools.* Lean is needed to check the mechanised proofs and for nothing else. The crate does
+  not depend on it (rule 5), and `certify` checks a certificate without it.
+- *The nearest work.* The verified compiler for the Game of Life is written in HOL4 (Section II-A of
+  the README). Its proofs can be read and not reused.
+
+### The proof of the checker
+
+**`certify` is written in Rust and proved in Lean 4 through hax.** Its contracts stand on its
+functions, as the attributes `requires` and `ensures` of `hax-lib`.
+[hax](https://github.com/pereq-dev/hax) carries code and contracts into Lean, by Charon and Aeneas,
+and states every contract as a theorem to prove. The proofs are written in Lean, against the
+definitions of Section III. What follows:
+
+- *The Rust of `certify`* is the Rust hax takes: safe and without threads, and, as Aeneas reads it,
+  without a `break` to an outer loop, a `return` inside nested loops, or a generic type instantiated
+  with a mutable reference. `certify` is a crate of its own, kept small.
+- *What is trusted,* besides the base of the level "mechanised": the Rust compiler; Charon and
+  Aeneas, which are not proved; and the models hax gives of Rust's `core`, `alloc` and `std`. A
+  proof holds for the code that was extracted, and what is left out of extraction is not covered.
+- *Proofs that are not checked.* A contract without its theorem, a theorem in a file that nothing
+  imports, a `sorry`: each passes a build. The build of the proofs therefore lists the axioms of
+  every theorem and fails on one that is not expected, and it names every contract of `certify` with
+  its theorem.
+- *Shared code.* What `certify` shares with the crate, the netlist type of `ca-rule` among it,
+  passes through hax as well or is written a second time for `certify`. Which of the two is to be
+  found out.
+- *The tools.* hax runs on Linux and macOS, on Windows under WSL, and marks its Lean backend as in
+  active development (its README and manual, read on 2026-12-27 and 2026-12-28). It is needed for
+  the proof alone: `certify` is built and run with Rust and nothing else.
