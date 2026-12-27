@@ -84,6 +84,7 @@ Eight rules hold from the first step on.
 | Systems made by hand | the repository Hutton32-Computer, beside the sheet | An 8-bit decimal counter with a seven-segment output, a converter from binary to decimal digits, displays of 16 × 16 and of 32 × 32 points, the second with a serial interface, a read-only memory with its address decoder, a demultiplexer. They are patterns without contracts or models, and nothing of them is measured here yet. |
 | The statements | [README.md](README.md) | Definitions 1 to 5, Lemma 1, Corollary 1 and Propositions 1 to 8, with proofs or outlines of proofs written by hand. No machine has checked one of them. |
 | The literature | [research/literature.md](research/literature.md) | A review of 228 references on the seven aims, with how each was read, and lists of what is left to read. |
+| The count of the proofs of the code | [`tools/lean_coverage.py`](../tools/lean_coverage.py), with [its page](../tools/lean-coverage/README.md) | The functions of the workspace's Rust code, and the share of their lines that is proved in Lean: the Lean coverage. No function carries a contract yet. |
 | This crate | [`src/sat.rs`](src/sat.rs) | A solver for satisfiability by conflict-driven clause learning: deterministic, no dependencies, clauses can be added between two calls. Nothing else yet. |
 
 ## 3. Three horizons
@@ -145,6 +146,10 @@ files and the stepping of a universe are GHL's and are not built again (rule 5).
 - The crate, and with it GHL without its GPU engines, joins the suites of
   `.github/workflows/all-targets.yml` on the targets GHL builds on. Today that is x86-64 alone
   ([Section 12](#12-settled-decisions)).
+- *The proof build:* a workflow that runs hax and Lean on the workspace, and lists every contract
+  with its theorem and the axioms that the theorem rests on. The count of the Lean coverage reads
+  that listing ([Section 12](#the-proofs-of-the-rust-code)). `ca-rule` goes through it first, and
+  shows what hax takes of code that was not written for it.
 
 **At scale.**
 
@@ -157,9 +162,10 @@ files and the stepping of a universe are GHL's and are not built again (rule 5).
   contract of a pattern lies in a file beside it and not in its comments.
 
 **Done when** the machine agrees with GHL on every box of the sheet over the length of its
-experiments, and the workflow tests the crate on every target GHL builds on. **Full when** the same
-holds for a second rule and for a layout of a million cells, and GHL builds on every target of the
-rule crates.
+experiments, the workflow tests the crate on every target GHL builds on, and the proof build has
+checked a first contract of `ca-rule`. **Full when** the same holds for a second rule and for a
+layout of a million cells, GHL builds on every target of the rule crates, and `ca-rule` is proved
+whole.
 
 ### Step 1. Census
 
@@ -717,21 +723,25 @@ every stage leaves a proof.
   few thousand lines.
 - *H1.3.* Proving costs less than doing: to check all certificates of a design takes less time than
   to make the design.
+- *H1.4.* The programs can be proved, and not only what they return: every function of the
+  workspace's Rust code, the engines of GHL among them, has a contract that Lean checks.
 
 **Method.** A format of certificate for each kind of pass. Dual solutions for every optimum that a
 linear program gives. Logs of learnt clauses for every refutation. Faults put in on purpose (step
 3). The README in Lean 4 ([Section 12](#the-proof-assistant)): its definitions, Lemma 1, Corollary 1
 and Propositions 1 to 8, in the order in which the flow leans on them, so the definitions of Section
 III, Corollary 1 and Propositions 1, 2 (a), 4 and 7 first. `certify` proved sound against the
-definitions, in Rust and through hax ([Section 12](#the-proof-of-the-checker)).
+definitions, in Rust and through hax ([Section 12](#the-proof-of-the-checker)). After it the Rust
+code of the workspace, crate by crate ([Section 12](#the-proofs-of-the-rust-code)).
 
 **A result is** for every pass the size of its certificates, the time of the check and the share of
-the faults that were caught; the pass that resists, if one does; the trusted base in lines. At the
-open end: a theorem that a machine has checked, for one synthesised circuit, that this pattern
-implements this machine under this rule.
+the faults that were caught; the pass that resists, if one does; the trusted base in lines; the
+Lean coverage of every crate, with what its proofs assume. At the open end: a theorem that a machine
+has checked, for one synthesised circuit, that this pattern implements this machine under this rule.
 
 **Needs** step 3 and the passes of step 4. **Open.** A checker that is itself verified. A theorem
-that reaches from the meaning of a description in an HDL to the rule.
+that reaches from the meaning of a description in an HDL to the rule. Proofs of code that is unsafe,
+that runs in threads, or that runs on a GPU: hax reads none of the three today.
 
 ### Track 2. What is the best library of a rule?
 
@@ -1057,6 +1067,7 @@ What the programme itself is measured by:
 | Measure | Of what | Where |
 |---|---|---|
 | The trusted base, in lines | the proofs | track 1 |
+| Lean coverage: the lines of the functions proved in Lean, of all | the Rust code of the workspace | [Section 12](#the-proofs-of-the-rust-code) |
 | Size of the certificates and time of the check, beside the time of the run | every pass | track 1 |
 | Share of the faults put in that the checker rejects | `certify` | step 3 |
 | Functions, arrangements and sizes of region that the atlas covers | the library | step 5 |
@@ -1115,6 +1126,12 @@ hypothesis of [Section 6](#6-research-tracks) holds.
    work that this project feeds.
 9. **The form of the public data:** the formats of atlas, census and certificates, and where they
    are deposited.
+10. **What a proof may assume.** Whether a function counts for the Lean coverage when its proof
+    rests on a contract that is assumed and not proved: that of a vector instruction, of a call into
+    another crate, of a lock. If it counts, 100 % can be reached with hax as it is, and the list of
+    what is assumed belongs to the number. If it does not, the number is plain, and `ghl` stays
+    below 100 % for as long as hax takes no unsafe code and no threads
+    ([Section 12](#the-proofs-of-the-rust-code)).
 
 ## 12. Settled decisions
 
@@ -1230,8 +1247,64 @@ definitions of Section III. What follows:
   every theorem and fails on one that is not expected, and it names every contract of `certify` with
   its theorem.
 - *Shared code.* What `certify` shares with the crate, the netlist type of `ca-rule` among it,
-  passes through hax as well or is written a second time for `certify`. Which of the two is to be
-  found out.
+  passes through hax with the rest of the workspace ([below](#the-proofs-of-the-rust-code)).
 - *The tools.* hax runs on Linux and macOS, on Windows under WSL, and marks its Lean backend as in
   active development (its README and manual, read on 2026-12-27 and 2026-12-28). It is needed for
   the proof alone: `certify` is built and run with Rust and nothing else.
+
+### The proofs of the Rust code
+
+**All Rust code of the workspace is proved in Lean 4 through hax:** `ca-rule`, `ruletable2netlist`,
+`logic-synthesis`, `certify` and `ghl`. Contracts stand on the functions and Lean checks the theorem
+of each, as for `certify` ([above](#the-proof-of-the-checker)). The measure is the *Lean coverage*:
+the lines of the functions that are proved, over the lines of all functions of these crates.
+[`tools/lean_coverage.py`](../tools/lean_coverage.py) counts it,
+[its page](../tools/lean-coverage/README.md) gives the table by crate, and the README of the
+repository shows it as a badge. What follows:
+
+- *Where it stands.* On 2026-12-28 the coverage is 0.0 % of 45 702 lines in 2 132 functions: no
+  function carries a contract, and `certify` is not written. 76.1 % of the lines lie in functions
+  that are safe and name neither a thread nor the GPU. That is the most that hax could take of the
+  code as it is written, and a bound only: what its Lean backend takes of this code is known when it
+  has run on it. 2.9 % lie in unsafe functions, 8.6 % in functions that name threads, locks or
+  atomics, and 12.4 % in the GPU engines.
+- *The order.* `ca-rule` first: 641 lines of functions and no dependency, and every other crate
+  builds on it, `certify` among them. Then `certify` and `logic-synthesis`, whose new code is
+  written with its contracts, in the Rust hax takes. Then `ruletable2netlist`. `ghl` last: it has
+  more than four fifths of the lines, and all of the unsafe code and of the GPU engines.
+- *The statements that carry the weight.* The coverage says that what the contracts state is proved,
+  and not that they state enough. In each crate one statement is what the others are for:
+  - `ca-rule`: a netlist evaluated on machine words gives, bit for bit, what its gates give one case
+    at a time; a table gives the next state that Golly's format defines.
+  - `ruletable2netlist`: the netlist it returns equals the table on every neighbourhood. Today a
+    run checks this rule by rule: on every neighbourhood where they can be enumerated, on a fixed
+    set of them otherwise.
+  - `ghl`: a universe stepped by $`n`$ generations is the rule applied $`n`$ times, whichever engine
+    steps it; a pattern that is written and read again is the same pattern.
+  - `certify`: what it accepts holds by the definitions of Section III.
+  - `logic-synthesis`: a pattern it returns has been accepted by `certify`. With the line before,
+    every pattern of the flow implements its netlist, and not only those that were checked.
+- *What stands outside hax,* which takes safe Rust without threads, and for a call into another
+  crate needs a model of it (its manual and the README of Aeneas, read on 2026-12-27 and
+  2026-12-28). Three kinds of code, each an open end of
+  [track 1](#track-1-can-every-stage-of-a-flow-be-proved):
+  - *Unsafe code,* all of it in `ghl`: vector instructions, raw pointers into memory that worker
+    threads share, indexing without a check, and calls of the operating system.
+  - *Threads,* in `ghl` and in `ruletable2netlist`: workers, locks, atomics, and the race in which
+    engines run beside one another.
+  - *The GPU engines.* Their kernels are shaders in WGSL, which is not Rust, and the Rust around
+    them calls `wgpu`. A proof needs a meaning of the shader language and a model of that crate.
+
+  Whether such code is reached by hax as it grows, by models written here, or by keeping it small
+  behind contracts that are assumed, is not known. What an assumed contract counts for is
+  [open decision 10](#11-open-decisions).
+- *The generated circuits.* A quarter of all lines, 11 297 in `ghl`, are gate networks that scripts
+  write from netlists, a function for a rule with an entry for each word type. The contract of each
+  is that it equals the evaluation of its netlist. These proofs are of one form, and whether they
+  can be written out with the code is to be tried.
+- *What is not counted:* the functions that a macro writes, the text of the shaders, and the
+  interface (`ui/`), which is a workspace of its own and not among the crates above.
+- *The count and the build.* The count reads the sources and runs on any machine. Which contracts
+  are proved it takes from the proof build (step 0), which runs where hax runs. Until it is given
+  that listing the count stops at the first contract it meets and draws no badge, so the badge
+  cannot differ from what is proved without notice. A contract that is assumed is not coverage.
