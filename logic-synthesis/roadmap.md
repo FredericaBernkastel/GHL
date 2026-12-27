@@ -75,7 +75,7 @@ Eight rules hold from the first step on.
 
 | What | Where | What it gives |
 |---|---|---|
-| The rule as a netlist | [`Hutton32b.netlist`](../research/bitslice/compiled/Hutton32b.netlist) | 353 gates (AND 155, OR 97, XOR 64, NOT 37), depth 69, checked against the rule table on all 33 554 432 neighbourhoods. `Hutton32.netlist`, 344 gates, lies beside it. |
+| The rule as a netlist | [`hutton32b.netlist`](../ghl/src/rule/generated/hutton32b.netlist), which GHL carries | 317 gates (AND 133, OR 91, XOR 60, NOT 33), depth 55, checked against the rule table on all 33 554 432 neighbourhoods. `hutton32.netlist`, 342 gates, lies beside it. |
 | The netlist type | [`ca-rule`](../ca-rule) | `Netlist`: its text form, and evaluation on machine words, 64 cases at once. `Table`: a Golly rule table and the next state of a neighbourhood. |
 | The compiler | [`ruletable2netlist`](../ruletable2netlist) | Any rule table that Golly reads, as a netlist that is checked against the table. It holds a module for binary decision diagrams. |
 | Patterns and simulation | GHL ([`ghl`](../ghl)), a library; `basis-probe`, in the folder of the reference, is built on it | Patterns as grids and as macrocells, read from Golly's RLE and macrocell files, packed ones included, and written to them. Rules by name or from a file. A universe stepped by any number of generations, where cells are set and rectangles read. `basis-probe` sets cells at given generations, watches cells, and writes the states of a rectangle in every generation. |
@@ -137,10 +137,12 @@ files and the stepping of a universe are GHL's and are not built again (rule 5).
 - *Regions.* A finite set of cells of a pattern, with its borders $`\partial^{+}D`$ and
   $`\partial^{-}D`$ for a neighbourhood.
 - *The machine $`ℳ(D,p)`$:* one generation of a region from the rule's netlist, the border being
-  given from outside. Evaluation is bit-sliced, as in `ca-rule`: 64 environments of one region in a
-  machine word. GHL does not give this: it steps one universe, with ground around the pattern, one
-  environment a run. The same copies of the netlist, written as clauses, are the formulas of steps
-  3 and 5.
+  given from outside. One walk over the netlist, cell by cell, does two things. On machine words, as
+  in `ca-rule`, it steps 64 environments of one region at once. On literals of the solver it writes
+  the clauses that are the formulas of steps 3 and 5. GHL gives the first and not the second: its
+  stepper of plain cells (`Leaf`, on a `PlaneGrid`) can step many environments of a rectangle side
+  by side, each in a ring of border cells that the caller writes before every generation, but it
+  returns cells and no clauses.
 - *A test against GHL,* in the crate: every box of the sheet stepped by both and compared cell by
   cell, the machine taking its border from GHL's run.
 - The crate, and with it GHL without its GPU engines, joins the suites of
@@ -273,8 +275,8 @@ Hutton32b: a verified light-cone basis.
   (step 4d).
 - *Assembled patterns.* Extraction (step 2), joins, the timing equation and the start give the
   netlist that a pattern computes. Its equality with the specification is a question about two
-  netlists, not about cells. A gate network of Hutton32b costs 353 gates a cell, for the frame of
-  the serial adder about 157 000 gates a generation, which is why a pattern of that size is proved
+  netlists, not about cells. A gate network of Hutton32b costs 317 gates a cell, for the frame of
+  the serial adder about 141 000 gates a generation, which is why a pattern of that size is proved
   from its tiles and not as a whole.
 - *Patterns with state.* The product circuit of Proposition 4, and a search for an inductive
   invariant: by induction over a few generations first, by stronger methods where that fails.
@@ -1189,8 +1191,9 @@ From the framework `fiction`, read at its source (Section 4.2 of the review):
 - Patterns, their files, rules and the stepping of a universe exist in GHL and are tested there. A
   second copy would have to be kept equal to the first.
 - The crate's one user in view, GHL-UI, links GHL already.
-- What the crate needs and GHL has not is small: a region with its border as input (step 0),
-  evaluated in 64 environments at once and written as clauses. It is built on `ca-rule`.
+- What the crate needs and GHL has not is small: a region of any shape, with its border as input,
+  written as clauses (step 0). It is built on `ca-rule`. The walk that writes the clauses also
+  evaluates the region, so that simulation and proof rest on one definition of the machine.
 
 **The price.**
 

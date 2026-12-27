@@ -167,10 +167,12 @@ and no margin to keep: its timing is equation (2) on every edge. Four technologi
   agree [\[11\]]. It has an exact method of placement and routing, for some tens of gates [\[12\]],
   and one that decides the logic with them, for a few [\[13\]]. Its open framework, `fiction`, lays
   circuits out mostly under one clocking scheme, where information flows in only two directions of
-  the grid; Section VII-C adopts this discipline. The framework checks a layout against a netlist
-  together with its throughput, and these checks do not accept a layout with a loop [\[14\]]. Its
-  clock is a scheme of zones given from outside, where here the only clock is the generation; its
-  cells are devices, where here they are states of a rule.
+  the grid. Section VII-C takes this as a discipline a layout may follow, not as a limit of the
+  medium: no scheme is imposed here, and the wires that close a loop run back against it. The
+  framework checks a layout against a netlist together with its throughput, and these checks do not
+  accept a layout with a loop [\[14\]]. Its clock is a scheme of zones given from outside, where
+  here the only clock is the generation; its cells are devices, where here they are states of a
+  rule.
 
 Three things together distinguish this medium from these four, as far as the sources read show.
 There is no fabric: the plane is free, and the cell library is not given by a maker but must be
@@ -214,11 +216,11 @@ Neumann neighbourhood, Chebyshev distance for the Moore neighbourhood.
 Let $`B=\lceil\log_2 n\rceil`$, and write a state as a word of $`B`$ bits. A *netlist* of $`R`$ is a
 Boolean network $`\Phi_R`$ with $`kB`$ inputs and $`B`$ outputs computing $`f`$ on these words. For
 a rule given as a Golly rule table, the program [`ruletable2netlist`](../ruletable2netlist) of this
-repository builds such a network from the table's transitions and shrinks it by a proved descent
-(Definition 3, Section V-A): a smaller network is kept only if proved to compute $`f`$ on every
-neighbourhood. For Hutton32b ($`n=32`$, $`B=5`$, von Neumann neighbourhood) the network kept in
-[`research/bitslice/compiled`](../research/bitslice/compiled/Hutton32b.netlist) has 353 gates and is
-checked on all $`32^5=33\,554\,432`$ neighbourhoods.
+repository builds such a network from the table's transitions, or takes one it is given, and shrinks
+it by a proved descent (Definition 3, Section V-A): a smaller network is kept only if proved to
+compute $`f`$ on every neighbourhood. For Hutton32b ($`n=32`$, $`B=5`$, von Neumann neighbourhood)
+the network that GHL carries, [`hutton32b.netlist`](../ghl/src/rule/generated/hutton32b.netlist),
+has 317 gates and is checked on all $`32^5=33\,554\,432`$ neighbourhoods.
 
 ### B. A region is a finite-state machine
 
@@ -638,7 +640,7 @@ Three consequences.
   the unsatisfiability of a propositional formula, and its refutation can be recorded and rechecked
   by an independent program.
 - *The part of the netlist form.* It sets the size of these formulas. One generation of the region
-  is $`\lvert D\rvert`$ copies of $`\Phi_R`$, 353 gates a cell for Hutton32b, where the expanded
+  is $`\lvert D\rvert`$ copies of $`\Phi_R`$, 317 gates a cell for Hutton32b, where the expanded
   table has $`32^5`$ rows a cell.
 - *Two cases without a search for an invariant.* At period 1, say that a pattern has *memory* $`k`$
   if, from generation $`k`$ on, its state is a function of what its inputs and readers showed in the
@@ -690,27 +692,28 @@ definition adds a falling cost and an object that is right throughout. Three thi
 edges, with the $`kB`$ bits of a neighbourhood as inputs and $`B`$ outputs. The cost is the number
 of nodes, the inputs are the $`n^k`$ neighbourhoods, and a network is right on a neighbourhood if
 its outputs there are the bits of the value of $`f`$. The first network is built from the table's
-transitions and decided like a candidate. The first sample holds 4096 neighbourhoods drawn at random
-and, for every transition, up to six that it matches, each a second time with one cell drawn again;
-for a rule of at most $`2^{12}`$ neighbourhoods it holds them all. A candidate comes from the
-present network by replacing single nodes. A node $`t`$ gives way to a constant, to another node or
-its complement, or to a new expression over two or three nodes that do not depend on $`t`$, provided
-the replacement agrees with $`t`$ on every sample neighbourhood on which the value of $`t`$ reaches
-an output, and the network gets smaller. No output changes on the sample, so the candidate is right
-there. One candidate holds up to 64 replacements: one at first, twice as many after every candidate
-kept, and one again after a refusal. Whether it is right is decided by evaluation on all $`n^k`$
-neighbourhoods, which the program does where $`n^k\le 2^{25}`$; Hutton32b has $`32^5=2^{25}`$. A
-refused candidate is undone as a whole, and up to 16 of the neighbourhoods on which it failed join
-the sample. In three things the program goes beyond the definition. Between descents it changes the
-network at equal or greater cost, by replacements of equal size, by pairing the inputs of its trees
-of AND and of XOR nodes anew, and by deriving the same function again from a cover by cuts, so other
-candidates arise; each change is decided like a candidate, and the program returns the cheapest
-network it proved. In a last phase the cost is the number of nodes and inverters, and the network
-returned is written with AND, OR, XOR and NOT gates, which is what the 353 gates of Hutton32b count.
-And for a rule of more than $`2^{25}`$ neighbourhoods the decision is a comparison of reduced
-ordered binary decision diagrams of the network and the table; where these outgrow their store, the
-program is no proved descent, and its [description](../ruletable2netlist/README.md) says what it
-does then.
+transitions or given, and decided like a candidate; for Hutton32b it was given, a network structured
+by hand and shrunk to 367 gates by other programs. The first sample holds 4096 neighbourhoods drawn
+at random and, for every transition, up to six that it matches, each a second time with one cell
+drawn again; for a rule of at most $`2^{12}`$ neighbourhoods it holds them all. A candidate comes
+from the present network by replacing single nodes. A node $`t`$ gives way to a constant, to another
+node or its complement, or to a new expression over two or three nodes that do not depend on $`t`$,
+provided the replacement agrees with $`t`$ on every sample neighbourhood on which the value of $`t`$
+reaches an output, and the network gets smaller. No output changes on the sample, so the candidate
+is right there. One candidate holds up to 64 replacements: one at first, twice as many after every
+candidate kept, and one again after a refusal. Whether it is right is decided by evaluation on all
+$`n^k`$ neighbourhoods, which the program does where $`n^k\le 2^{25}`$; Hutton32b has
+$`32^5=2^{25}`$. A refused candidate is undone as a whole, and up to 16 of the neighbourhoods on
+which it failed join the sample. In three things the program goes beyond the definition. Between
+descents it changes the network at equal or greater cost, by replacements of equal size, by pairing
+the inputs of its trees of AND and of XOR nodes anew, and by deriving the same function again from a
+cover by cuts, so other candidates arise; each change is decided like a candidate, and the program
+returns the cheapest network it proved. In a last phase the cost is the number of nodes and
+inverters, and the network returned is written with AND, OR, XOR and NOT gates, which is what the
+317 gates of Hutton32b count. And for a rule of more than $`2^{25}`$ neighbourhoods the decision is
+a comparison of reduced ordered binary decision diagrams of the network and the table; where these
+outgrow their store, the program is no proved descent, and its
+[description](../ruletable2netlist/README.md) says what it does then.
 
 *Patterns.* For Conjecture 2 the objects are the patterns on a region with given ports, the cost is
 one of those of Section V-B, and the specification is Definition 1 for a machine $`M`$. An input is
@@ -758,7 +761,7 @@ $`y_i`$ and is right on $`X_i`$, the source offers such a member, and otherwise 
 is none. The descent then ends at an object optimal for $`S`$: a right member of $`S`$ is right on
 the last sample, and the proof that the last sample admits no cheaper member is the refutation asked
 for. The descent that made the netlist of Hutton32b is not of this kind. Its candidates change a few
-nodes at a time, and where it ends depends on the run: its 353 gates are the best found, not a
+nodes at a time, and where it ends depends on the run: its 317 gates are the best found, not a
 minimum. By Proposition 3 optimality is decidable whenever $`S`$ is finite. What can be done in
 practice depends on $`S`$.
 
