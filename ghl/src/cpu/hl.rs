@@ -2844,6 +2844,47 @@ impl Engine {
     self.intern(l, out)
   }
 
+  /// The node without its cells from `(x0, y0)` to before `(x1, y1)`, node coordinates within its
+  /// square. A node cut the same way in several places is cut once, so a universe that repeats
+  /// along the rectangle's sides costs what is distinct there.
+  pub fn clear_rect(&mut self, id: u32, l: usize, (x0, y0, x1, y1): (u64, u64, u64, u64)) -> u32 {
+    self.empty(l);
+    self.cut(id, l, (x0, y0, x1, y1), &mut FxHashMap::default())
+  }
+
+  #[expect(clippy::type_complexity, reason = "a node and what is cut out of it")]
+  fn cut(&mut self, id: u32, l: usize, r: (u64, u64, u64, u64), memo: &mut FxHashMap<(usize, u32, (u64, u64, u64, u64)), u32>) -> u32 {
+    let (x0, y0, x1, y1) = r;
+    if x0 >= x1 || y0 >= y1 || self.is_empty(l, id) {
+      return id;
+    }
+    let side = 1u64 << l;
+    if (x0, y0) == (0, 0) && x1 >= side && y1 >= side {
+      return self.empty(l);
+    }
+    if let Some(&to) = memo.get(&(l, id, r)) {
+      return to;
+    }
+    let to = if l == self.a {
+      let mut cells = Vec::with_capacity(((x1 - x0) * (y1 - y0)) as usize);
+      for y in y0..y1 {
+        cells.extend((x0..x1).map(|x| ((x, y), 0u8)));
+      }
+      self.set_cells(id, l, &cells)
+    } else {
+      let h = side / 2;
+      let mut ch = self.ch(l, id);
+      for (q, c) in ch.iter_mut().enumerate() {
+        let (ox, oy) = ((q as u64 & 1) * h, (q as u64 >> 1) * h);
+        let part = |a: u64, o: u64| a.saturating_sub(o).min(h);
+        *c = self.cut(*c, l - 1, (part(x0, ox), part(y0, oy), part(x1, ox), part(y1, oy)), memo);
+      }
+      self.intern(l, ch)
+    };
+    memo.insert((l, id, r), to);
+    to
+  }
+
   /// Golly's macrocell (`[M2]`) of the node: the two-state flavour (8×8 leaves) for two-state rules,
   /// the multistate one otherwise.
   pub fn write_macrocell(&self, id: u32, l: usize, rule: &str, generation: Option<u64>) -> String {

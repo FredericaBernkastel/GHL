@@ -392,11 +392,15 @@ pub struct Memory {
   /// section 6): 1/8. A reclaim that keeps the results and leaves less drops the results; one
   /// that leaves less without them lets the memo run over the limit by this share
   pub least_room: f64,
+  /// the states kept for a front end outside the quadtree ([`crate::live::Session::keep`]) take
+  /// this share of the memory limit at most, beside the limit: 1/4. Beyond it the oldest are let
+  /// go of
+  pub kept_share: f64,
 }
 
 impl Default for Memory {
   fn default() -> Self {
-    Memory { node_share: 1.0 / 48.0, unbudgeted_k: 10, threads_after: 200_000, threads_spread: 16, least_room: 1.0 / 8.0 }
+    Memory { node_share: 1.0 / 48.0, unbudgeted_k: 10, threads_after: 200_000, threads_spread: 16, least_room: 1.0 / 8.0, kept_share: 0.25 }
   }
 }
 
@@ -477,8 +481,8 @@ impl Tuning {
       return bad("tiles: base tiles of 2x2 to 64x64 cells (log2 1 to 6), network range in order");
     }
     let m = &self.memory;
-    if !share(m.node_share) {
-      return bad("memory: node_share within (0, 1]");
+    if !share(m.node_share) || !share(m.kept_share) {
+      return bad("memory: node_share and kept_share within (0, 1]");
     }
     if !(m.least_room > 0.0 && m.least_room <= 0.25) {
       return bad("memory: least_room within (0, 1/4]");

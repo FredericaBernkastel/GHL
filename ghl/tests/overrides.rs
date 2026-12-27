@@ -152,7 +152,7 @@ fn every_knob_set_otherwise_keeps_the_state() {
     plain: tuning::Plain { census_places: 1 << 16, distinct: (128, 0.5), start_share: 0.1, give_up_share: 0.2, events_cells: (1 << 22, 1 << 24), par_min: 64 },
     lookups: tuning::Lookups { floor_lut: 1 << 10, events_lut: 1 << 12 },
     tiles: tuning::Tiles { network: (4, 5), lookups: 2 },
-    memory: tuning::Memory { node_share: 1.0 / 64.0, unbudgeted_k: 8, threads_after: 100_000, threads_spread: 8, least_room: 0.1 },
+    memory: tuning::Memory { node_share: 1.0 / 64.0, unbudgeted_k: 8, threads_after: 100_000, threads_spread: 8, least_room: 0.1, kept_share: 0.1 },
     costs: tuning::Costs { rates: None, gpu_cycle_tiles: Some(1 << 12), cycle_states: Some(1 << 10), racer_backoff: Some((1, 64)) },
   };
   other.validate().unwrap();

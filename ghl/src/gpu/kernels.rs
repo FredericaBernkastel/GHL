@@ -384,6 +384,23 @@ pub fn scatter_tiles() -> String {
   .to_string()
 }
 
+/// An edit in a dense grid: `n` of its words, each its place, the bits that stay and the bits set. No
+/// word comes twice.
+pub fn patch() -> String {
+  "struct Q { n: u32, across: u32, pad0: u32, pad1: u32 };
+@group(0) @binding(0) var<uniform> q: Q;
+@group(0) @binding(1) var<storage, read> edits: array<vec3<u32>>;
+@group(0) @binding(2) var<storage, read_write> grid: array<u32>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+  let i = id.y * q.across * 64u + id.x;
+  if (i >= q.n) { return; }
+  let e = edits[i];
+  grid[e.x] = (grid[e.x] & e.y) | e.z;
+}
+"
+  .to_string()
+}
+
 /// The gather of a dense grid's live blocks: one invocation per block of 64×64 cells (two groups
 /// by 64 rows) of `nbx` by `nby` blocks from group `g0`, row `r0` of the interior (either may lie
 /// before it, by a block's part: what lies outside the interior reads as dead). A block with a

@@ -29,6 +29,7 @@ use crate::{
 #[path = "race.rs"]
 mod race;
 pub use race::{RACE_RECORDS, RACE_SLICE};
+pub(crate) use race::{Frozen, FrozenBuffers};
 
 /// Which engines a universe may use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -902,8 +903,18 @@ impl Universe {
     }
   }
 
-  /// Empty the rectangle.
+  /// Empty the rectangle, of whatever size: a small one costs the cells in it and is an edit
+  /// like any other ([`Universe::set_cells`]); a larger one is cut out of the quadtree, at the
+  /// cost of what lies along its sides.
   pub fn clear_rect(&mut self, rect: Rect) {
+    const SMALL: u128 = 1 << 20;
+    if rect.w as u128 * rect.h as u128 > SMALL {
+      let hub = self.hub.clone();
+      let mut c = self.core_mut();
+      c.clear_rect(rect);
+      c.after_edit(&hub);
+      return;
+    }
     let mut live = vec![0u8; rect.area() as usize];
     self.read_region(rect, &mut live);
     let cells: Vec<((i64, i64), u8)> = live.iter().enumerate().filter(|(_, &s)| s != 0).map(|(i, _)| ((rect.x + (i as u64 % rect.w) as i64, rect.y + (i as u64 / rect.w) as i64), 0)).collect();
@@ -1352,19 +1363,110 @@ impl Universe {
   pub fn snapshot(&mut self) -> Snapshot {
     let mut c = self.core_mut();
     c.sync_host();
-    c.mark_serial += 1;
-    let mark = Mark { root: c.root, generation: c.generation, serial: c.mark_serial };
-    let slot = match c.marks.iter().position(|m| m.is_none()) {
-      Some(i) => {
-        c.marks[i] = Some(mark);
-        i
+    let root = c.root;
+    c.mark(root)
+  }
+
+  /// The state to be kept for a front end, from whoever holds it and without bringing it to the
+  /// quadtree ([`crate::kept`]): the quadtree's root where it is current, else a copy of plain
+  /// cells' live tiles, or the GPU's live blocks on their way. A grid the GPU does not hand out
+  /// block by block (its memo's, one beyond a binding) comes to the quadtree, the GPU keeping
+  /// the state.
+  pub(crate) fn keep_state(&mut self) -> crate::kept::Taken {
+    let mut c = self.core_mut();
+    if let Some(raw) = c.raw_copy() {
+      return crate::kept::Taken::Raw(raw);
+    }
+    #[cfg(feature = "gpu")]
+    if c.gpu.as_ref().is_some_and(|g| g.holds_state()) {
+      if c.host_out() {
+        c.race_home();
       }
-      None => {
-        c.marks.push(Some(mark));
-        c.marks.len() - 1
+      let align = c.config.align_log2 as usize;
+      let c = &mut *c;
+      if let Some(Ok(r)) = c.gpu.as_mut().map(|g| g.copy_to_host(&mut c.host, align)) {
+        let root = c.normalise(r);
+        return crate::kept::Taken::Tree(c.mark(root));
       }
+    }
+    // (a failed read-back is met here again: the GPU is given up, and the host's state kept)
+    c.sync_host();
+    let root = c.root;
+    crate::kept::Taken::Tree(c.mark(root))
+  }
+
+  /// A recursion in flight with the state comes home: the generation it stands at.
+  pub(crate) fn land(&mut self) -> u64 {
+    self.core_mut().generation
+  }
+
+  /// The recursion's engine is here: a kept state is let go of without bringing it home.
+  pub(crate) fn host_home(&self) -> bool {
+    !self.peek().host_out()
+  }
+
+  /// The last reclaim could not free the room it has to leave ([`crate::tuning::Memory::least_room`]),
+  /// the results dropped as well: the reclaims so far, which tell one such from the next.
+  pub(crate) fn crowded(&self) -> Option<u64> {
+    let c = self.peek();
+    race::crowded(c.config.host_memory_limit, c.held_after_reclaim, c.config.tuning.memory.least_room).then_some(c.reclaims)
+  }
+
+  /// Go to a state kept as blocks, of `generation`, as [`Universe::restore`] goes to a snapshot.
+  pub(crate) fn go_to_packed(&mut self, state: &crate::kept::Packed, generation: u64) {
+    let hub = self.hub.clone();
+    let mut c = self.core_mut();
+    c.race_stop();
+    let root = c.packed_root(state);
+    // whatever holds a newer state drops it
+    c.tiles_ahead = false;
+    c.root = root;
+    c.generation = generation;
+    c.after_edit(&hub);
+    drop(c);
+    self.ran = Duration::ZERO;
+  }
+
+  /// The recursion's engine comes home from wherever it is, a king with the state or a challenger.
+  pub(crate) fn bring_home(&mut self) {
+    let mut c = self.core_mut();
+    if c.host_out() {
+      c.race_home();
+    }
+  }
+
+  /// Read the nodes of a snapshot out of the quadtree until `until` ([`crate::kept::Copying`]),
+  /// going on with `work`; the recursion's engine is home ([`Universe::host_home`]). `None`: the
+  /// snapshot was released.
+  pub(crate) fn copy_turn(&self, snapshot: &Snapshot, work: Option<Box<crate::kept::Copying>>, until: Option<Instant>) -> Option<std::result::Result<crate::kept::Nodes, Box<crate::kept::Copying>>> {
+    let c = self.peek();
+    let mark = c.marks.get(snapshot.slot as usize).copied().flatten().filter(|m| m.serial == snapshot.serial)?;
+    let work = work.filter(|w| w.epoch == c.host.reclaim_epoch()).unwrap_or_else(|| crate::kept::Copying::new(&c.host, mark.root));
+    Some(work.turn(&c.host, until))
+  }
+
+  /// A universe of `rule` on the host's engines with a kept state's cells and generation. `None`:
+  /// the state came to nothing (a GPU lost before it had come from there).
+  pub(crate) fn of_kept(rule: Rule, align_log2: u32, state: crate::kept::Copied, generation: u64) -> Result<Option<Universe>> {
+    use crate::kept::Copied;
+    let base = if let Copied::Nodes(n) = &state { Some(n.base as u32) } else { None };
+    let mut u = Universe::new(rule, Config { base_tile_log2: base, align_log2, ..Config::cpu() })?;
+    let hub = u.hub.clone();
+    let mut c = u.core_mut();
+    c.root = match state {
+      Copied::Nodes(n) => {
+        let root = n.into_engine(&mut c.host);
+        c.normalise(root)
+      }
+      Copied::Packed(p) => match p.wait() {
+        Some(p) => c.packed_root(&p),
+        None => return Ok(None),
+      },
     };
-    Snapshot { slot: slot as u32, serial: mark.serial, generation: mark.generation }
+    c.generation = generation;
+    c.after_edit(&hub);
+    drop(c);
+    Ok(Some(u))
   }
 
   /// Go back (or forward) to a kept state and its generation. The memo stays: a run from there
@@ -2254,6 +2356,46 @@ impl Core {
     back
   }
 
+  /// Keep the quadtree under `root` as the state of this generation.
+  fn mark(&mut self, root: Root) -> Snapshot {
+    self.mark_serial += 1;
+    let mark = Mark { root, generation: self.generation, serial: self.mark_serial };
+    let slot = self.marks.iter().position(|m| m.is_none()).unwrap_or_else(|| {
+      self.marks.push(None);
+      self.marks.len() - 1
+    });
+    self.marks[slot] = Some(mark);
+    Snapshot { slot: slot as u32, serial: mark.serial, generation: mark.generation }
+  }
+
+  /// The quadtree of a state kept as blocks.
+  fn packed_root(&mut self, state: &crate::kept::Packed) -> Root {
+    let nodes = state.in_order().into_iter().map(|(p, rows)| (p, self.host.node_from_rows(rows))).collect();
+    let (id, level, x, y) = self.host.root_from_blocks(nodes, self.config.align_log2 as usize);
+    self.normalise(Root { id, level, x, y })
+  }
+
+  /// The state as plain cells or the GPU hold it, copied for a front end to keep
+  /// ([`Universe::keep_state`]); `None` where the quadtree holds it, or it cannot be had as
+  /// blocks of 64×64 cells.
+  fn raw_copy(&mut self) -> Option<crate::kept::Raw> {
+    if self.host.a > 6 {
+      return None;
+    }
+    #[cfg(target_arch = "x86_64")]
+    if self.tiles_ahead {
+      let t = Instant::now();
+      let copy = self.plain_copy();
+      crate::trace::part(crate::trace::Part::Copy, t.elapsed());
+      return Some(crate::kept::Raw::Plain(copy, self.race.buffers.clone()));
+    }
+    #[cfg(feature = "gpu")]
+    if let Some(g) = self.gpu.as_mut().filter(|g| g.holds_state()) {
+      return g.keep_start().map(|k| crate::kept::Raw::Gpu(Box::new(k)));
+    }
+    None
+  }
+
   /// Grow a root to at least the minimum level, keeping its corner.
   fn normalise(&mut self, mut r: Root) -> Root {
     let min = self.min_level();
@@ -2284,6 +2426,12 @@ impl Core {
     } else {
       cells
     };
+    self.edge_nears(cells);
+    #[cfg(feature = "gpu")]
+    if cells.len() <= 1 << 16 && self.gpu_edit(cells) {
+      self.after_small_edit();
+      return;
+    }
     #[cfg(target_arch = "x86_64")]
     {
       let small = cells.len() <= 1 << 16;
@@ -2319,6 +2467,63 @@ impl Core {
       self.set_cells(cells);
     }
     self.after_edit(hub);
+  }
+
+  /// Set cells in the GPU's grid where the GPU holds the state: it stays there, and nothing waits
+  /// for it to come down. `false`: the quadtree is to take them (a cell so far out that the grid
+  /// would grow too large, the GPU's memo, a device lost meanwhile).
+  #[cfg(feature = "gpu")]
+  fn gpu_edit(&mut self, cells: &[((i64, i64), u8)]) -> bool {
+    if !self.gpu_holds_dense() || self.host_out() {
+      return false;
+    }
+    match self.gpu.as_mut().map(|g| g.set_cells(cells)) {
+      Some(Ok(true)) => {
+        // the state the host goes back to when the device is lost, where it is of this very
+        // generation, takes them as well: "nothing was lost" is said of it
+        if let Some(m) = self.anchor().filter(|m| m.generation == self.generation) {
+          self.root = m.root;
+          self.set_cells(cells);
+          self.note_host();
+        }
+        true
+      }
+      Some(Err(e)) => {
+        self.gpu_failed(&e);
+        false
+      }
+      _ => false,
+    }
+  }
+
+  /// The room reckoned to the universe's edge ([`Core::edge_room`]) with these cells live as well.
+  fn edge_nears(&mut self, cells: &[((i64, i64), u8)]) {
+    let Some((_, until, e)) = self.edge_until else { return };
+    let left = until.saturating_sub(self.generation) as i128;
+    let (x0, y0) = (e.x as i128, e.y as i128);
+    let (x1, y1) = (x0 + e.w as i128, y0 + e.h as i128);
+    let near = |&((x, y), s): &((i64, i64), u8)| {
+      let (x, y) = (x as i128, y as i128);
+      s != 0 && (x - x0).min(x1 - x - 1).min(y - y0).min(y1 - y - 1) < left
+    };
+    if cells.iter().any(near) {
+      self.edge_until = None;
+    }
+  }
+
+  /// Cut the rectangle out of the quadtree, the state brought there first ([`Universe::clear_rect`]).
+  fn clear_rect(&mut self, rect: Rect) {
+    self.race_stop();
+    self.sync_host();
+    let r = self.root;
+    // the rectangle from the root's corner, as far as it lies within the root's square
+    let side = 1i128 << r.level;
+    let within = |at: i64, len: u64, from: i64| {
+      let a = at as i128 - from as i128;
+      (a.clamp(0, side) as u64, (a + len as i128).clamp(0, side) as u64)
+    };
+    let ((x0, x1), (y0, y1)) = (within(rect.x, rect.w, r.x), within(rect.y, rect.h, r.y));
+    self.root.id = self.host.clear_rect(r.id, r.level, (x0, y0, x1, y1));
   }
 
   /// Whether the engine of plain cells can hold these cells: the tiles always can; the events'

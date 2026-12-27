@@ -41,6 +41,7 @@ use std::{
 
 use crate::{
   io::Pattern,
+  kept::{Copied, Copying, Held, Kept, Shelf},
   query::{EngineKind, Rect, StepReport},
   universe::{Interrupt, Snapshot, Universe},
 };
@@ -548,6 +549,12 @@ enum Cmd {
   Clear,
   Rewind,
   SetOrigin,
+  Keep(Kept),
+  GoTo(Kept),
+  /// a kept state for a universe of its own ([`Session::copy_of`])
+  CopyOf(Kept, mpsc::Sender<CopiedState>),
+  /// the last clone of the handle with this number was dropped ([`Kept`])
+  LetGo(u64),
   Overlays(Vec<Overlay>),
   Palette(Option<Vec<[f32; 3]>>),
   Blend(bool),
@@ -564,6 +571,24 @@ enum Cmd {
 }
 
 type FrameHook = Arc<dyn Fn() + Send + Sync>;
+
+/// A kept state as the session's thread hands it out: the rule, the lattice its quadtree is on, the
+/// state and its generation.
+type CopiedState = (crate::Rule, u32, Copied, u64);
+
+/// A state in the quadtree whose nodes are read out between the strides ([`Session::copy_of`]).
+struct CopyOut {
+  of: Snapshot,
+  work: Option<Box<Copying>>,
+  asked: Instant,
+  to: mpsc::Sender<CopiedState>,
+}
+
+/// How long the nodes of a kept state are read out in turns, and waited for while the recursion is
+/// out with them, before they are read in one go.
+const COPY_PATIENCE: Duration = Duration::from_secs(1);
+/// Such a turn between two strides of a run.
+const COPY_TURN: Duration = Duration::from_micros(500);
 
 struct Shared {
   queue: Mutex<VecDeque<Cmd>>,
@@ -896,6 +921,53 @@ impl Session {
   pub fn set_origin(&self) {
     self.send(Cmd::SetOrigin, true);
   }
+  /// Keep the state as it stands when this command's turn comes, for [`Session::go_to`]: the way
+  /// back from the edits sent after it, and with one more after them the way forward again. The
+  /// call returns at once, and the run goes on: where plain cells or the GPU hold the state, it
+  /// is copied as it is and made ready on another thread ([`crate::kept`]). Two kept with nothing
+  /// changed between them are one.
+  ///
+  /// The state is let go of with the last clone of the handle. Hundreds can be kept: they share
+  /// what is the same in them. What they take is bounded all the same ([`Kept::is_gone`]).
+  pub fn keep(&self) -> Kept {
+    let shared = Arc::downgrade(&self.shared);
+    let kept = Kept::new(Box::new(move |id| {
+      if let Some(s) = shared.upgrade() {
+        s.send(Cmd::LetGo(id), false);
+      }
+    }));
+    self.send(Cmd::Keep(kept.clone()), false);
+    kept
+  }
+  /// Go to a kept state and its generation, playing or paused as before; steps asked for before
+  /// are dropped. What the engines learned stays. It counts as an edit: at the generation a
+  /// rewind goes to, it changes what a rewind brings back. A state of another session, or one
+  /// that is gone ([`Kept::is_gone`]), changes nothing. The call returns at once.
+  pub fn go_to(&self, kept: &Kept) {
+    self.send(Cmd::GoTo(kept.clone()), true);
+  }
+  /// A universe of its own with the cells and the generation of a kept state, under the same rule
+  /// and on the host's engines ([`crate::Config::cpu`]): to save it, to measure it, to run it
+  /// elsewhere. The session's universe, its origin and its steps stay as they are.
+  ///
+  /// It is made on the caller's thread, which waits for it: a front end calls it on a thread that
+  /// draws nothing. The run goes on meanwhile. A state kept as blocks costs the session's thread
+  /// nothing; one in the quadtree is read out half a millisecond at a time between the strides, and
+  /// what is left of it after a second at once.
+  ///
+  /// # Errors
+  ///
+  /// The state is gone ([`Kept::is_gone`]) or another session's, or the session's thread stopped.
+  pub fn copy_of(&self, kept: &Kept) -> crate::Result<Universe> {
+    let gone = || crate::Error::Config("the kept state is gone, or is another session's".into());
+    let (tx, rx) = mpsc::channel();
+    self.send(Cmd::CopyOf(kept.clone(), tx), false);
+    let Ok((rule, align, state, generation)) = rx.recv() else {
+      // (no answer: the session has no such state, or no thread)
+      return Err(self.stopped().map_or_else(gone, |why| crate::Error::Config(Stopped(why).to_string())));
+    };
+    Universe::of_kept(rule, align, state, generation)?.ok_or_else(gone)
+  }
   pub fn set_overlays(&self, overlays: Vec<Overlay>) {
     self.send(Cmd::Overlays(overlays), false);
   }
@@ -1098,6 +1170,13 @@ struct Sim {
   origin: Snapshot,
   origin_gen: u64,
   origin_dirty: bool,
+  /// the states kept for the front end ([`Session::keep`]), the snapshots of those let go of that
+  /// wait for the recursion to be home, and the reclaim for which some were let go of last
+  shelf: Shelf,
+  released: Vec<Snapshot>,
+  thinned: Option<u64>,
+  /// states being read out for universes of their own ([`Session::copy_of`]), the first first
+  copies: VecDeque<CopyOut>,
   /// the generations of the steps asked for that are left, and the generation they end at
   /// (while any are left): the count follows from where the universe stands, since a read
   /// between two strides can bring the recursion home with generations no stride reported
@@ -1178,6 +1257,10 @@ impl Sim {
       origin_gen: origin.generation,
       origin,
       origin_dirty: false,
+      shelf: Shelf::default(),
+      released: Vec::new(),
+      thinned: None,
+      copies: VecDeque::new(),
       u,
       sh,
       running: false,
@@ -1260,6 +1343,8 @@ impl Sim {
         }
       }
       self.reads_home();
+      self.tend_kept();
+      self.copy_out();
       if self.stands() && !self.waiters.is_empty() && self.u.chasing() {
         // (who waits for the session to settle sees a universe at rest)
         self.rest();
@@ -1278,7 +1363,62 @@ impl Sim {
     for f in std::mem::take(&mut self.reads) {
       f(&self.u);
     }
+    // (the universe goes back to its owner without the states kept here)
+    self.released.append(&mut self.shelf.clear());
+    for s in std::mem::take(&mut self.released) {
+      self.u.release(s);
+    }
     self.u
+  }
+
+  /// A turn of reading a kept state out of the quadtree ([`Session::copy_of`]), where the
+  /// recursion's engine is home. After a second of turns, or of waiting for it, it is brought home
+  /// and the rest is read at once: a run of the recursion at full speed has it out for as long as
+  /// its steps take.
+  fn copy_out(&mut self) {
+    let Some(c) = self.copies.front_mut() else { return };
+    let late = c.asked.elapsed() >= COPY_PATIENCE;
+    if late && !self.u.host_home() {
+      let before = self.u.generation();
+      self.u.bring_home();
+      if self.u.generation() != before {
+        self.dirty = true;
+        self.count_generations();
+      }
+    }
+    if !self.u.host_home() {
+      return;
+    }
+    let Some(c) = self.copies.front_mut() else { return };
+    let until = (!late).then(|| Instant::now() + COPY_TURN);
+    match self.u.copy_turn(&c.of, c.work.take(), until) {
+      Some(Err(work)) => c.work = Some(work),
+      Some(Ok(nodes)) => {
+        let state = (self.u.rule(), self.u.config().align_log2, Copied::Nodes(nodes), c.of.generation);
+        // (who asked may have gone)
+        let _ = c.to.send(state);
+        self.copies.pop_front();
+      }
+      // (let go of meanwhile: the answer's channel closes)
+      None => {
+        self.copies.pop_front();
+      }
+    }
+  }
+
+  /// The states kept for the front end: the older ones are let go of where the memo has no room
+  /// beside them, and the quadtree's nodes of those let go of are freed once the recursion is home
+  /// (it holds the kept states while it is out, and is not brought home for this).
+  fn tend_kept(&mut self) {
+    if let Some(at) = self.u.crowded().filter(|&at| self.thinned != Some(at)) {
+      self.thinned = Some(at);
+      self.released.append(&mut self.shelf.thin());
+    }
+    if !self.released.is_empty() && self.u.host_home() {
+      for s in std::mem::take(&mut self.released) {
+        self.u.release(s);
+      }
+    }
   }
 
   /// The looks that waited for the recursion to be home, once it is: after a frame that showed
@@ -1382,7 +1522,8 @@ impl Sim {
         }
         Cmd::Edit(cells) => {
           self.u.set_cells(&cells);
-          self.edited();
+          self.shelf.edited(&cells);
+          self.touched();
         }
         Cmd::Paste(p, origin) => {
           // a pattern the rule cannot hold is not pasted; the universe is as it was
@@ -1396,6 +1537,7 @@ impl Sim {
         }
         Cmd::Clear => {
           self.u.clear();
+          self.shelf.changed();
           self.changes += 1;
           self.origin_gen = 0;
           self.origin_dirty = true;
@@ -1405,6 +1547,7 @@ impl Sim {
         }
         Cmd::Rewind => {
           self.edge = None;
+          self.shelf.changed();
           self.changes += 1;
           // edits made at the origin and not yet kept are the origin: nothing to go back from
           if !(self.origin_dirty && self.u.generation() == self.origin_gen) {
@@ -1420,6 +1563,25 @@ impl Sim {
           self.origin_dirty = true;
           self.keep_origin();
         }
+        Cmd::Keep(kept) => {
+          let before = self.u.generation();
+          self.shelf.keep(&mut self.u, &kept);
+          if self.u.generation() != before {
+            // (a recursion in flight came home for it, at a landing)
+            self.dirty = true;
+            self.count_generations();
+          }
+        }
+        Cmd::GoTo(kept) => self.go_to(&kept),
+        Cmd::CopyOf(kept, to) => match (self.shelf.get(&kept), kept.generation()) {
+          (Some(Held::Packed(p)), Some(generation)) => {
+            let _ = to.send((self.u.rule(), self.u.config().align_log2, Copied::Packed(p), generation));
+          }
+          (Some(Held::Tree(of)), _) => self.copies.push_back(CopyOut { of, work: None, asked: Instant::now(), to }),
+          // (none: the answer's channel closes)
+          _ => {}
+        },
+        Cmd::LetGo(id) => self.released.extend(self.shelf.let_go(id, false)),
         Cmd::Overlays(o) => {
           self.overlays = o;
           self.dirty = true;
@@ -1469,7 +1631,34 @@ impl Sim {
     }
   }
 
+  /// To a kept state ([`Session::go_to`]).
+  fn go_to(&mut self, kept: &Kept) {
+    let (Some(held), Some(generation)) = (self.shelf.get(kept), kept.generation()) else { return };
+    match &held {
+      Held::Tree(s) => self.u.restore(s).expect("a kept state"),
+      Held::Packed(p) => match p.wait() {
+        Some(state) => self.u.go_to_packed(&state, generation),
+        None => {
+          // (a GPU that was lost before the state had come from it)
+          self.shelf.let_go(kept.0.id, true);
+          return;
+        }
+      },
+    }
+    self.edited();
+    self.shelf.went_to(held, generation);
+    self.pending = 0;
+    self.cold = true;
+  }
+
+  /// The universe was changed, by whatever.
   fn edited(&mut self) {
+    self.shelf.changed();
+    self.touched();
+  }
+
+  /// What a change of the state asks of the session.
+  fn touched(&mut self) {
     self.dirty = true;
     self.changes += 1;
     // (an edit may take the cell at the edge back)
@@ -1672,6 +1861,10 @@ impl Sim {
   /// Nothing ran: sleep until the next stride or frame is due, or a command comes.
   fn idle(&mut self) {
     if !self.waiters.is_empty() && !self.dirty {
+      return;
+    }
+    if !self.copies.is_empty() && self.u.host_home() {
+      // (a state is being read out: the next turn at once)
       return;
     }
     if !self.running && self.pending == 0 && !self.dirty {

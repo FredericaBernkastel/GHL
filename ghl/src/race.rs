@@ -87,8 +87,9 @@ impl Rows {
   }
 }
 
-/// The state as it was copied, before it is made [`Rows`] on the challenger's thread.
-enum Frozen {
+/// The state as it was copied, before it is made [`Rows`] on the challenger's thread (or packed on
+/// the thread that keeps states for a front end: [`crate::kept`]).
+pub(crate) enum Frozen {
   Rows(Rows),
   /// the events' live blocks: block `s` at `pos[s]` (in blocks of 64), its 64×64 cells from
   /// `cells[4096 s]`, row by row, a state each
@@ -98,6 +99,18 @@ enum Frozen {
 }
 
 impl Frozen {
+  /// `f` of the blocks' places and their rows (blocks without a live cell among them), the buffers
+  /// then handed back.
+  pub(crate) fn packed<R>(self, planes: usize, keep: &Mutex<Buffers>, f: impl FnOnce(&[(i32, i32)], &[u64]) -> R) -> R {
+    let r = match self {
+      Frozen::Rows(r) => r,
+      other => other.into_rows(planes, keep),
+    };
+    let out = f(&r.pos, &r.rows);
+    keep.lock().unwrap().keep_rows(r.rows);
+    out
+  }
+
   fn into_rows(self, planes: usize, keep: &Mutex<Buffers>) -> Rows {
     match self {
       Frozen::Rows(r) => r.compact(),
@@ -168,6 +181,9 @@ pub(crate) struct Buffers {
   /// a thread of the pool makes them ready ([`Core::race_prepare`])
   preparing: bool,
 }
+
+/// The buffers as whoever copies hands them on.
+pub(crate) type FrozenBuffers = Arc<Mutex<Buffers>>;
 
 impl Default for Buffers {
   fn default() -> Self {
@@ -1827,7 +1843,7 @@ pub(crate) struct Race {
   /// what stands in for the recursion's engine while it is out
   spare: Option<Box<Engine>>,
   pool: Pool,
-  buffers: Arc<Mutex<Buffers>>,
+  pub(super) buffers: FrozenBuffers,
   /// observers read the quadtree between strides: the recursion does not leave
   pub(crate) observed: bool,
   /// the stride (log2) of a linear king in a run within a time budget, and its seconds a
@@ -2438,7 +2454,7 @@ impl Core {
   /// The state plain cells hold, copied as it is, at memory speed, into the buffer of the last
   /// copy where it is back: the rows of their tiles but those counted empty since they last
   /// changed, or the events' live blocks of 64×64 cells.
-  fn plain_copy(&mut self) -> Frozen {
+  pub(super) fn plain_copy(&mut self) -> Frozen {
     let planes = self.rule.planes() as usize;
     if let Some(t) = self.tiles.as_ref() {
       let live: Vec<u32> = (0..t.len() as u32).filter(|&i| t.tile_population_counted(i) != Some(0)).collect();

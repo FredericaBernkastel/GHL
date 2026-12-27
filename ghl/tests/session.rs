@@ -1390,3 +1390,305 @@ fn plain_cells_out_on_a_trial_can_be_held() {
   u.race_among(&[EngineKind::HostCells]).expect("a race among plain cells out on a trial");
   held_by_plain_cells(&mut u, &mut reference, "racing among plain cells alone");
 }
+
+/// The engines a session's run can be held on here, by the universe itself.
+fn holdable(rule: &Rule, config: &Config) -> Vec<EngineKind> {
+  let mut u = Universe::new(rule.clone(), config.clone()).unwrap();
+  [EngineKind::Host, EngineKind::HostCells, EngineKind::GpuSharedTile, EngineKind::GpuPlain, EngineKind::GpuMemo].into_iter().filter(|&e| u.hold(Some(e)).is_ok()).collect()
+}
+
+/// The reference goes back (or forward) to a state of its own, by the recursion's snapshots.
+fn back(reference: &mut Reference, to: &ghl::Snapshot) {
+  reference.u.restore(to).unwrap();
+}
+
+/// A session with a GPU where there is one.
+fn gpu_config() -> Config {
+  #[cfg(feature = "gpu")]
+  if ghl::GpuContext::new().is_ok() {
+    return Config { engines: ghl::Engines::Gpu, calibrate: false, ..Config::default() };
+  }
+  Config::cpu()
+}
+
+/// Strokes made while the universe plays, each between two kept states, and every one of the
+/// states come back to afterwards, backwards and forwards and then in no order, whichever engine
+/// holds the state: the frame after each is the reference's at the state's generation, with the
+/// edits made before it and none made after.
+#[test]
+fn kept_states_come_back_whoever_holds_the_state() {
+  let config = gpu_config();
+  for (rule, g) in rules() {
+    for engine in holdable(&rule, &config) {
+      let what = format!("{} on {engine:?}", rule.name());
+      let view = View { x: -40, y: -40, w: 260, h: 220, level: 0 };
+      let s = Session::new(universe(&rule, &g, config.clone()), SessionConfig { view, frame_interval: Duration::from_millis(4), ..Default::default() });
+      s.hold(Some(engine));
+      let mut reference = Reference::new(&rule, &g);
+      // (a kept state, and the reference's own)
+      let mut kept: Vec<(ghl::Kept, ghl::Snapshot)> = Vec::new();
+      let states = rule.states() as u8;
+      s.play();
+      for stroke in 0..4i64 {
+        // (on from the generation of the last stroke)
+        let (from, t) = (s.status().generation, Instant::now());
+        while s.status().generation < from + 20 && t.elapsed() < Duration::from_secs(5) {
+          std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(s.status().generation > from, "{what}: the session stands at {from}");
+        let before = s.keep();
+        // two parts of a stroke, at whatever generations the session has come to; the second sets a
+        // cell of the first again, and one far from the rest
+        let first: Cells = (0..9).map(|i| ((30 + 7 * i, 20 + 11 * stroke), 1 + (i as u8 + stroke as u8) % (states - 1))).collect();
+        let second: Cells = vec![((30, 20 + 11 * stroke), 0), ((-300 - stroke, 7), states - 1), ((31, 21 + 11 * stroke), 1)];
+        let mut at = [0; 2];
+        for (k, cells) in [&first, &second].into_iter().enumerate() {
+          let cells = cells.clone();
+          at[k] = s.with(move |u| {
+            u.set_cells(&cells);
+            u.generation()
+          });
+        }
+        let after = s.keep();
+        s.pause();
+        s.settle();
+        for (k, edits) in [(before, [(at[0], first), (at[1], second)]), (after, Default::default())] {
+          reference.at(k.generation().unwrap());
+          kept.push((k, reference.u.snapshot()));
+          for (at, cells) in edits.into_iter().filter(|e| !e.1.is_empty()) {
+            reference.at(at);
+            reference.u.set_cells(&cells);
+          }
+        }
+        check(&settled(&s), &mut reference, &format!("{what}, after stroke {stroke}"));
+        s.play();
+      }
+      s.pause();
+      s.settle();
+      let n = kept.len();
+      let order: Vec<usize> = (0..n).rev().chain(0..n).chain([3, 7, 0, 5, 5, 2]).collect();
+      for i in order {
+        let (k, state) = &kept[i];
+        s.go_to(k);
+        let f = settled(&s);
+        assert_eq!(Some(f.generation), k.generation(), "{what}: state {i}");
+        assert!(!k.is_gone());
+        back(&mut reference, state);
+        check(&f, &mut reference, &format!("{what}, back at state {i}"));
+        // and on from there
+        s.step(7);
+        check(&settled(&s), &mut reference, &format!("{what}, on from state {i}"));
+      }
+    }
+  }
+}
+
+/// Edits of a paused universe through the session's own command, kept between: each state is the
+/// one before it with its edits; two kept with nothing between are one; and an edit undone at the
+/// generation a rewind goes to is undone for the rewind too.
+#[test]
+fn kept_states_of_a_paused_session() {
+  let config = gpu_config();
+  let (rule, g) = rules().remove(1);
+  for engine in holdable(&rule, &config) {
+    let what = format!("{} on {engine:?}", rule.name());
+    let view = View { x: -40, y: -40, w: 260, h: 220, level: 0 };
+    let s = Session::new(universe(&rule, &g, config.clone()), SessionConfig { view, ..Default::default() });
+    s.hold(Some(engine));
+    s.step(64);
+    s.settle();
+    s.set_origin();
+    let mut reference = Reference::new(&rule, &g);
+    reference.at(64);
+    let mut kept = vec![(s.keep(), reference.u.snapshot())];
+    for i in 0..5i64 {
+      let cells: Cells = vec![((i * 13, 9), 1), ((i * 13 + 1, 9), 1), ((i * 13, 9), (i % 2) as u8), ((-9, i), 200)];
+      s.edit(cells.clone());
+      let clean: Cells = cells.into_iter().map(|(p, v)| (p, if v == 200 { 0 } else { v })).collect();
+      reference.u.set_cells(&clean);
+      kept.push((s.keep(), reference.u.snapshot()));
+      kept.push((s.keep(), reference.u.snapshot()));
+    }
+    let order: Vec<usize> = (0..kept.len()).rev().chain(0..kept.len()).collect();
+    for i in order {
+      s.go_to(&kept[i].0);
+      back(&mut reference, &kept[i].1);
+      check(&settled(&s), &mut reference, &format!("{what}, state {i}"));
+      // (the state gone to is what the rewind brings back)
+      s.step(5);
+      s.settle();
+      s.rewind();
+      let f = settled(&s);
+      assert_eq!(f.generation, 64);
+      check(&f, &mut reference, &format!("{what}, rewound to state {i}"));
+    }
+    // a handle dropped, and one of another session, which this one does not know
+    let last = kept.pop().unwrap().0;
+    kept.clear();
+    let other = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig::default());
+    other.go_to(&last);
+    other.settle();
+    assert_eq!(other.status().generation, 0);
+    s.go_to(&last);
+    s.settle();
+    assert_eq!(s.status().generation, 64);
+  }
+}
+
+/// States kept as fast as a front end can ask for them while the engines race for a universe at
+/// full speed, some let go of at once: `keep` never waits, each state that is left comes back as
+/// the reference has it, and with room for a few only the oldest are gone and say so.
+#[test]
+fn kept_states_of_a_race_within_their_room() {
+  let base = gpu_config();
+  let roomy = ghl::Tuning::default().memory.kept_share;
+  // (the engine held, the memory of the universe, the share of it for what is kept)
+  let cases = [(None, 1u64 << 30, roomy, false), (Some(EngineKind::HostCells), 64 << 20, 0.004, true), (Some(EngineKind::Host), 3 << 18, roomy, true)];
+  for (engine, limit, share, tight) in cases {
+    let what = format!("{engine:?} within {limit} bytes");
+    let rule = Rule::named("B3/S23").unwrap();
+    let g = soup(260, 220, 2, 35, 77);
+    let mut config = Config { host_memory_limit: limit, ..base.clone() };
+    config.tuning.memory.kept_share = share;
+    let view = View { x: -100, y: -100, w: 460, h: 420, level: 0 };
+    let s = Session::new(universe(&rule, &g, config), SessionConfig { view, frame_interval: Duration::from_millis(2), ..Default::default() });
+    s.hold(engine);
+    s.set_speed(Speed::PerSecond(3000.0));
+    s.play();
+    let mut kept = Vec::new();
+    let mut slowest = Duration::ZERO;
+    for i in 0..90 {
+      std::thread::sleep(Duration::from_millis(6));
+      let t = Instant::now();
+      let k = s.keep();
+      slowest = slowest.max(t.elapsed());
+      if i % 5 != 4 {
+        kept.push(k);
+      }
+    }
+    s.pause();
+    s.settle();
+    assert!(slowest < Duration::from_millis(50), "{what}: a call to keep took {slowest:?}");
+    let mut reference = Reference::new(&rule, &g);
+    let mut gone = 0;
+    for (i, k) in kept.iter().enumerate() {
+      let at = k.generation().expect("its turn has come");
+      let before = s.status().generation;
+      s.go_to(k);
+      let f = settled(&s);
+      if k.is_gone() {
+        assert_eq!(f.generation, before, "{what}: state {i} is gone and nothing changes");
+        gone += 1;
+      } else {
+        assert_eq!(f.generation, at, "{what}: state {i}");
+        check(&f, &mut reference, &format!("{what}: state {i}"));
+      }
+    }
+    assert!(!kept[kept.len() - 1].is_gone(), "{what}: the newest");
+    assert_eq!(gone > 0, tight, "{what}: {gone} gone");
+    // (the oldest go first)
+    let first = kept.iter().position(|k| !k.is_gone()).unwrap();
+    assert!(kept[first..].iter().filter(|k| k.is_gone()).count() == 0 || engine == Some(EngineKind::Host), "{what}");
+  }
+}
+
+/// A kept state as a universe of its own, asked for on another thread while the session plays,
+/// steps and stands, whichever engine holds the state: it is the reference's at that generation, it
+/// runs on and is saved by itself, and the session goes on as if nobody had asked.
+#[test]
+fn a_kept_state_becomes_a_universe_of_its_own() {
+  let config = gpu_config();
+  for (rule, g) in rules().into_iter().take(2) {
+    let engines: Vec<Option<EngineKind>> = holdable(&rule, &config).into_iter().map(Some).chain([None]).collect();
+    for engine in engines {
+      let what = format!("{} on {engine:?}", rule.name());
+      let s = Session::new(universe(&rule, &g, config.clone()), SessionConfig { frame_interval: Duration::from_millis(2), ..Default::default() });
+      s.hold(engine);
+      let mut reference = Reference::new(&rule, &g);
+      let mut look = |s: &Session, k: &ghl::Kept, when: &str| {
+        let mut u = s.copy_of(k).unwrap();
+        assert_eq!(Some(u.generation()), k.generation(), "{what}, {when}");
+        let r = reference.at(u.generation());
+        assert_eq!((u.fingerprint(), u.population(), u.bounding_box()), (r.fingerprint(), r.population(), r.bounding_box()), "{what}, {when}: the copy");
+        assert_eq!(u.rule(), rule);
+        let mut text = Vec::new();
+        u.save(ghl::Format::Macrocell, &mut text).unwrap();
+        assert!(text.starts_with(b"[M2]"));
+        let at = u.generation();
+        u.step(17);
+        assert_eq!(u.fingerprint(), reference.at(at + 17).fingerprint(), "{what}, {when}: the copy runs on");
+      };
+      let start = s.keep();
+      look(&s, &start, "at the start");
+      s.play();
+      while s.status().generation < 30 {
+        std::thread::sleep(Duration::from_millis(1));
+      }
+      let mid = s.keep();
+      let t = Instant::now();
+      look(&s, &mid, "while it plays");
+      assert!(t.elapsed() < Duration::from_secs(20), "{what}: {:?}", t.elapsed());
+      s.pause();
+      s.settle();
+      // (steps asked for are run to their end, whoever asks for a copy meanwhile)
+      let from = s.status().generation;
+      s.step(3000);
+      let k = s.keep();
+      look(&s, &k, "while it steps");
+      s.settle();
+      let st = s.status();
+      assert_eq!((st.generation, st.origin, st.running, st.pending_steps), (from + 3000, 0, false, 0), "{what}");
+      let last = s.keep();
+      let copy = s.copy_of(&last).unwrap();
+      assert_eq!(s.read(|u| u.fingerprint()), copy.fingerprint(), "{what}, at rest");
+      // a rewind and a state gone to are the session's own, not the copy's
+      s.go_to(&mid);
+      s.settle();
+      assert_eq!(copy.generation(), from + 3000);
+      let other = Session::new(universe(&rule, &g, Config::cpu()), SessionConfig::default());
+      assert!(other.copy_of(&mid).is_err_and(|e| e.to_string().contains("gone")), "{what}: another session's");
+    }
+  }
+}
+
+/// A state of a universe far too large for its cells to be written out, in the quadtree: its nodes
+/// are what is copied. And a memo that is reclaimed again and again while a state is read out of it.
+#[test]
+fn a_copy_of_a_state_is_its_nodes() {
+  let mc = "[M2] (golly)\n#R B3/S23\n$..**$..**$\n".to_string() + &(1..50).map(|l| format!("{} {l} {l} {l} {l}\n", l + 3)).collect::<String>();
+  let mut u = Universe::new(Rule::named("B3/S23").unwrap(), Config::cpu()).unwrap();
+  u.load(&Pattern::Macrocell(ghl::Macrocell::parse(&mc).unwrap()), (0, 0)).unwrap();
+  // (told by the file it is saved as: a fingerprint goes through its cells)
+  let saved = |u: &Universe| {
+    let mut text = Vec::new();
+    u.save(ghl::Format::Macrocell, &mut text).unwrap();
+    text
+  };
+  let want = (saved(&u), u.population(), u.bounding_box());
+  let s = Session::new(u, SessionConfig::default());
+  let k = s.keep();
+  let t = Instant::now();
+  let copy = s.copy_of(&k).unwrap();
+  assert!((saved(&copy), copy.population(), copy.bounding_box()) == want);
+  assert_eq!(copy.population(), 4u128 << (2 * 49));
+  assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+
+  // (large enough to be read out over several strides, in a memory that a few of them fill)
+  let g = soup(900, 900, 2, 35, 5);
+  let rule = Rule::named("B3/S23").unwrap();
+  let config = Config { host_memory_limit: 24 << 20, ..Config::cpu() };
+  let s = Session::new(universe(&rule, &g, config), SessionConfig { frame_interval: Duration::from_millis(2), ..Default::default() });
+  s.hold(Some(EngineKind::Host));
+  s.play();
+  let mut reference = Reference::new(&rule, &g);
+  for _ in 0..4 {
+    let (from, t) = (s.status().generation, Instant::now());
+    while s.status().generation < from + 64 && t.elapsed() < Duration::from_secs(3) {
+      std::thread::sleep(Duration::from_millis(1));
+    }
+    let k = s.keep();
+    let copy = s.copy_of(&k).unwrap();
+    assert_eq!(copy.fingerprint(), reference.at(copy.generation()).fingerprint(), "at generation {}", copy.generation());
+  }
+  assert!(s.read(|u| u.stats().reclaims) > 0);
+}

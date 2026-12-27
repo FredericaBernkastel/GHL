@@ -22,9 +22,10 @@ type Make<T> = Box<dyn FnOnce(Vec<u8>) -> T + Send>;
 /// sent to another thread and taken there.
 ///
 /// Taking it is work for the thread that does it: the cells are unpacked there, and what is made of
-/// them is made there (some 10 ms for four million cells; done four times a second on a session's
-/// thread that cost a run on the GPU 4 % of its generations, 2026-12-23). A front end that reads
-/// often takes it on a thread of its own, once [`Later::is_ready`] says that the cells came
+/// them is made there (some 10 ms for four million cells). On a session's thread it costs a run on the
+/// GPU far more than its own time, for the card has nothing to do meanwhile: four times a second
+/// 4 % of the generations (2026-12-23), 3 ms thirty times a second half of them (2026-12-27). A front
+/// end that reads often takes it on a thread of its own, once [`Later::is_ready`] says that the cells came
 /// ([`Later::wait`] before that, on a thread that sent nothing to the GPU's queue itself, waits for
 /// everything that is on it).
 ///

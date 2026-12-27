@@ -93,6 +93,13 @@ promise:
   and the whole steps it had made (a run that its memory limit cut into shorter steps stops
   between two of them), plain cells stop after the generation they are in. A rewind sets the root
   back to a kept one (`Universe::snapshot`, `restore`), which costs nothing and drops nothing.
+* **An edit costs the cells it sets, and its way back a copy.** Cells are set where the state is: in
+  the tiles of plain cells, in the GPU's grid (0.1 ms, and the state stays there), else in the
+  quadtree. `keep` keeps the state for `go_to` without bringing it to the quadtree: a copy of the
+  live tiles at memory speed or of the GPU's live blocks on the device, packed on another thread,
+  where hundreds of states share the blocks that are the same in them (`src/kept.rs`). `copy_of`
+  makes a universe of its own from a kept state, on the thread that asks, while the run goes on: a
+  file is saved from that.
 * **A long step is no mode.** A `step` runs in strides that fill a frame, as at full speed
   (`Universe::step_within`, capped at what is left; its strides grow beyond full speed's 2^30
   generations up to that, so a step far ahead is crossed in strides the recursion makes as long as
@@ -194,7 +201,7 @@ promise:
 
 A front end that owns the thread itself uses the same pieces on `Universe`: `step` for a few
 generations, `advance` for a stride, `step_for` for a frame's time, `interrupt`, `set_cells`,
-`snapshot` and `restore`, `read_region`, `coverage`, `colours`, `blend_begin` and `blend_take`,
+`clear_rect`, `snapshot` and `restore`, `read_region`, `coverage`, `colours`, `blend_begin` and `blend_take`,
 `holder`.
 
 `cargo run --release -p ghl --example uibench -- <pattern>` times all of this for a pattern the way

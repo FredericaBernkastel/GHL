@@ -90,6 +90,7 @@ pub fn rule(v: Variant) -> Rule {
           Variant::Hutton32b => HUTTON32B_RULE,
         })),
         rows: Default::default(),
+        turns: Default::default(),
       }))
     })
     .clone()

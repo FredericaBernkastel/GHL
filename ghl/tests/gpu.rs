@@ -1040,3 +1040,166 @@ fn rates_are_measured_without_a_universe() {
   assert!(c.rates.measured && c.r_b.len() == 2);
   assert_eq!((c.base_tile, 1 << u.base_tile_log2()), (1 << c.rates.base_tile_log2().clamp(3, 6), c.base_tile), "{c:?}");
 }
+
+/// Edits while the GPU runs the universe: made in its grid, which keeps the state, whatever they
+/// name (cells of the pattern, empty ones, one cell twice, cells beyond the grid, the last ones
+/// erased), after strides whose epochs run ahead of their records as after single generations; and
+/// the cells after each, and after the generations that follow, are the host's.
+#[test]
+fn edits_are_made_in_the_gpus_grid() {
+  if !has_gpu() {
+    return;
+  }
+  for (rule, seed) in [("B3/S23", 3u32), ("Hutton32b", 5), ("B2/S34H", 7), ("B03/S23", 9)] {
+    let rule = Rule::named(rule).unwrap();
+    let g = random(120, 90, rule.states(), seed);
+    let mut u = Universe::new(rule.clone(), Config { engines: Engines::Gpu, calibrate: false, detect_cycles: false, ..Config::default() }).unwrap();
+    let mut host = Universe::new(rule.clone(), Config::cpu()).unwrap();
+    for u in [&mut u, &mut host] {
+      u.load(&Pattern::Cells(g.clone()), (-50, 20)).unwrap();
+    }
+    u.hold(Some(ghl::EngineKind::GpuSharedTile)).unwrap();
+    let mut r = seed;
+    let mut next = |n: u32| {
+      r ^= r << 13;
+      r ^= r >> 17;
+      r ^= r << 5;
+      r % n
+    };
+    for round in 0..18 {
+      match round % 3 {
+        // (few enough generations that a rule that fills the plane stays small for the host)
+        0 => u.step_within(std::time::Duration::from_millis(3), 64),
+        1 => u.step(1 + next(40) as u64),
+        _ => u.step_within(std::time::Duration::from_millis(2), 33),
+      };
+      // (the odd generation of an alternating rule may be the host's: the edit is made there then)
+      let held = u.holder().on_gpu();
+      assert!(held || rule.alternates(), "{}: {:?} holds the state in round {round}", rule.name(), u.holder());
+      let at = u.generation();
+      host.step(at - host.generation());
+      // (a rule of alternating generations keeps its cells inverted at odd ones: an edit names what is kept)
+      let mut cells: Vec<((i64, i64), u8)> = (0..1 + next(60)).map(|_| ((next(160) as i64 - 70, next(130) as i64), next(rule.states()) as u8)).collect();
+      cells.push(cells[0]);
+      cells.push((cells[0].0, (cells[0].1 + 1) % rule.states() as u8));
+      if round % 4 == 1 {
+        // beyond the grid: a live one makes it larger, a dead one does not
+        cells.push(((2600 + 90 * round as i64, -1500), 1));
+        cells.push(((-1 << 40, 1 << 41), 0));
+      }
+      u.set_cells(&cells);
+      host.set_cells(&cells);
+      assert_eq!(u.holder().on_gpu(), held, "{}: the edit of round {round} brought the state down to {:?}", rule.name(), u.holder());
+      assert_eq!(u.generation(), at);
+      assert_eq!(u.population(), host.population(), "{}: population after the edit of round {round}", rule.name());
+      assert_eq!(u.bounding_box(), host.bounding_box(), "{}: box after the edit of round {round}", rule.name());
+      let look = Rect::new(-300, -200, 700, 600);
+      let (mut a, mut b) = (vec![0u8; look.area() as usize], vec![0u8; look.area() as usize]);
+      u.read_region(look, &mut a);
+      host.read_region(look, &mut b);
+      assert!(a == b, "{}: cells after the edit of round {round}", rule.name());
+    }
+    // every cell erased, in edits small enough for the grid
+    // (from an odd generation of an alternating rule the first is the host's)
+    u.step(4 - u.generation() % 2);
+    let b = u.bounding_box().unwrap();
+    let mut live = Vec::new();
+    for y in (b.y..b.y1()).step_by(512) {
+      for x in (b.x..b.x1()).step_by(512) {
+        let part = Rect::new(x, y, 512, 512);
+        let mut cells = vec![0u8; 512 * 512];
+        u.read_region(part, &mut cells);
+        live.extend(cells.iter().enumerate().filter(|c| *c.1 != 0).map(|(i, _)| ((x + (i % 512) as i64, y + (i / 512) as i64), 0u8)));
+      }
+    }
+    for part in live.chunks(1 << 15) {
+      u.set_cells(part);
+    }
+    assert!(u.holder().on_gpu(), "{}: {:?}", rule.name(), u.holder());
+    assert_eq!((u.population(), u.bounding_box()), (0, None));
+    // and a glider's worth of cells into the empty grid
+    let cells = [((5, 5), 1), ((6, 5), 1), ((7, 5), 1), ((7, 4), 1), ((6, 3), 1)];
+    u.set_cells(&cells);
+    let mut fresh = Universe::new(rule.clone(), Config::cpu()).unwrap();
+    fresh.set_cells(&cells);
+    u.step(200);
+    fresh.step(200);
+    assert_eq!(u.fingerprint(), fresh.fingerprint(), "{}: from an empty grid", rule.name());
+  }
+}
+
+/// The device lost right after an edit in the GPU's grid, at the generation the host's state is
+/// of: the universe goes on from there with the edit.
+#[test]
+fn an_edit_in_the_grid_outlives_the_device() {
+  let Ok(ctx) = ghl::GpuContext::new() else { return };
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(100, 100, 2, 11);
+  let mut u = Universe::new(rule.clone(), Config::cpu()).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.attach_gpu(ghl::GpuCore::new(ctx.clone(), &rule, &Config::default()).unwrap());
+  u.hold(Some(ghl::EngineKind::GpuSharedTile)).unwrap();
+  u.step(64);
+  // (a read of the whole state brings a copy to the host at this generation)
+  u.fingerprint();
+  u.step(16);
+  let cells = [((300, 300), 1u8), ((301, 300), 1), ((302, 300), 1), ((50, 50), 0)];
+  u.set_cells(&cells);
+  let at = u.generation();
+  let mut host = Universe::new(rule, Config::cpu()).unwrap();
+  host.load(&Pattern::Cells(g), (0, 0)).unwrap();
+  host.step(at);
+  host.set_cells(&cells);
+  assert_eq!(u.fingerprint(), host.fingerprint());
+  ctx.set_lost();
+  let back = u.generation();
+  // (gone back to a generation the host held: with the edit where it is this one)
+  if back == at {
+    assert_eq!(u.fingerprint(), host.fingerprint());
+  }
+  u.step(30);
+  assert_eq!(u.generation(), back + 30);
+}
+
+/// The device lost with kept states of its grid on their way: each comes back as it was or is
+/// gone, and says which; none is waited for in vain.
+#[test]
+fn states_kept_on_a_device_that_is_lost() {
+  use ghl::live::{Session, SessionConfig};
+  let Ok(ctx) = ghl::GpuContext::new() else { return };
+  let rule = Rule::named("B3/S23").unwrap();
+  let g = random(400, 300, 2, 21);
+  let mut u = Universe::new(rule.clone(), Config::cpu()).unwrap();
+  u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+  u.attach_gpu(ghl::GpuCore::new(ctx.clone(), &rule, &Config::default()).unwrap());
+  u.hold(Some(ghl::EngineKind::GpuSharedTile)).unwrap();
+  let s = Session::new(u, SessionConfig::default());
+  s.step(96);
+  s.settle();
+  assert!(s.status().holder.on_gpu());
+  let mut kept = vec![s.keep()];
+  s.step(32);
+  s.settle();
+  kept.push(s.keep());
+  s.read(|_| ());
+  // (as wgpu loses it: every mapping fails from here on)
+  ctx.device.destroy();
+  s.step(5);
+  s.settle();
+  let mut host = Universe::new(rule, Config::cpu()).unwrap();
+  host.load(&Pattern::Cells(g), (0, 0)).unwrap();
+  for k in &kept {
+    let before = s.status().generation;
+    s.go_to(k);
+    s.settle();
+    let at = s.status().generation;
+    if k.is_gone() {
+      assert_eq!(at, before);
+    } else {
+      assert_eq!(Some(at), k.generation());
+      host.step(at - host.generation());
+      let print = s.read(|u| u.fingerprint());
+      assert_eq!(print, host.fingerprint());
+    }
+  }
+}

@@ -501,6 +501,35 @@ impl GpuCore {
     self.snap = None;
     out
   }
+  /// The state of the dense grid the GPU holds, for a front end to keep ([`crate::kept`]): its
+  /// live blocks on their way to the host as with [`GpuCore::snap_start`], but whoever waits for
+  /// them ([`Keeping::wait`]) gets the state of this generation for certain, so there is room for
+  /// every block of the box of live cells. `None` where the GPU holds no dense grid that the host can
+  /// take block by block, or one whose box is beyond [`KEEP_WORDS`].
+  pub(crate) fn keep_start(&mut self) -> Option<Keeping> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
+    let _part = crate::trace::timed(crate::trace::Part::Copy);
+    if self.lent.is_some() || self.ctx.is_lost() {
+      return None;
+    }
+    let State::Dense(d) = &self.state else { return None };
+    if !(self.a <= 6 && d.x0.rem_euclid(32) == 0) {
+      return None;
+    }
+    let (cw, ch) = d.cells();
+    let planes = d.b as usize;
+    let inner = d.live_box().map(|(x0, y0, x1, y1)| Rect::new(d.x0, d.y0, cw, ch).intersect(&Rect::from_corners(x0, y0, x1, y1)));
+    let Some(inner) = inner.filter(|r| !r.is_empty()) else { return Some(Keeping { gather: None, ctx: self.ctx.clone(), planes }) };
+    let across = |a: i64, b: i64| ((b - 1).div_euclid(64) - a.div_euclid(64) + 1) as u64;
+    let blocks = across(inner.x, inner.x1()) * across(inner.y, inner.y1());
+    if blocks * 128 * planes as u64 > KEEP_WORDS.min(self.ctx.max_binding() / 4) {
+      return None;
+    }
+    let w = self.ctx.watch();
+    let gather = d.gather_submit(&self.ctx, &self.kernels, &mut self.gather, &inner, blocks);
+    w.end().ok()?;
+    Some(Keeping { gather: Some(gather), ctx: self.ctx.clone(), planes })
+  }
   /// A dense grid of the blocks of 64×64 cells given as rows (block `s` at `pos[s]` on the
   /// lattice of 64 cells, its rows at `rows[s * planes * 64..]`, 64 per plane, bit `x` of a row
   /// the cell at `x`), as the state of `generation`: the GPU holds it from here on. `false` where
@@ -531,6 +560,42 @@ impl GpuCore {
     })?;
     self.lent = None;
     Ok(ok)
+  }
+
+  /// Set cells in the dense grid the GPU holds, between two epochs. Where live ones lie beyond the
+  /// grid, it is made larger first (a copy on the GPU), up to what a run of strides keeps there
+  /// ([`STRIDE_WORDS`]). `false`, and nothing is done: the GPU holds no such grid, or it would be larger.
+  pub(crate) fn set_cells(&mut self, cells: &[((i64, i64), u8)]) -> Result<bool> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
+    if self.lent.is_some() {
+      return Ok(false);
+    }
+    let State::Dense(d) = &mut self.state else { return Ok(false) };
+    let grid = d.rect();
+    let mut beyond: Option<(i64, i64, i64, i64)> = None;
+    for &((x, y), _) in cells.iter().filter(|c| c.1 != 0 && !grid.contains(c.0 .0, c.0 .1)) {
+      let b = beyond.unwrap_or((x, y, x + 1, y + 1));
+      beyond = Some((b.0.min(x), b.1.min(y), b.2.max(x + 1), b.3.max(y + 1)));
+    }
+    const ROOM: i64 = 256;
+    if let Some(b) = beyond {
+      // (the larger grid holds the one there is and the cells, with room about them)
+      let side = |a: i64, b: i64, o: i64, len: u64| ((b + ROOM).max(o + len as i64) as i128 - (a - ROOM).min(o) as i128).min(1 << 40);
+      let (w, h) = (side(b.0, b.2, grid.x, grid.w), side(b.1, b.3, grid.y, grid.h));
+      if w * h * d.b as i128 / 32 > STRIDE_WORDS as i128 {
+        return Ok(false);
+      }
+    }
+    self.ctx.check()?;
+    let w = self.ctx.watch();
+    let done = beyond.map_or(Ok(()), |b| {
+      d.reach(&self.ctx, b);
+      d.grown(&self.ctx, &self.kernels, ROOM).map(|larger| *d = larger)
+    });
+    if done.is_ok() {
+      d.set_cells(&self.ctx, &self.kernels, cells);
+    }
+    w.end().and(done).map(|()| true)
   }
 
   /// The host's state is the truth again (an edit): forget the GPU's grid, keep the memo.
@@ -1520,6 +1585,40 @@ enum Snap {
   Gathering(brute::PendingGather),
   /// the grid held no live cell
   Empty,
+}
+
+/// The words a state kept for a front end takes at most on its way from the GPU (64 MiB: four times
+/// a grid of [`STRIDE_WORDS`]). Its buffer has room for every block of the box, live or not.
+const KEEP_WORDS: u64 = 16 << 20;
+
+/// A state on its way from the GPU to be kept ([`GpuCore::keep_start`]).
+pub(crate) struct Keeping {
+  /// `None`: the grid held no live cell
+  gather: Option<brute::PendingGather>,
+  ctx: GpuContext,
+  planes: usize,
+}
+
+impl Keeping {
+  /// Wait for the blocks, on a thread nobody waits for: `None` where the device was lost.
+  ///
+  /// It asks and sleeps, where [`GpuContext::map_read`] would wait in the device's poll: the
+  /// universe's thread submits meanwhile.
+  pub(crate) fn wait(self) -> Option<Blocks> {
+    let _for = crate::link::purpose(crate::link::Purpose::State);
+    let planes = self.planes;
+    let Some(g) = self.gather else { return Some(Blocks { planes, pos: Vec::new(), words: Vec::new() }) };
+    let t = Instant::now();
+    loop {
+      match self.ctx.quietly(Some(Err(0)), || g.poll(&self.ctx)) {
+        Some(Ok((pos, words))) => return Some(Blocks { planes, pos, words }),
+        Some(Err(_)) => return None,
+        // (a device that never answers counts as lost: `context::mapped`)
+        None if t.elapsed().as_secs() >= 60 => return None,
+        None => std::thread::sleep(Duration::from_micros(500)),
+      }
+    }
+  }
 }
 
 /// What became of a copy of the GPU's grid ([`GpuCore::snap_poll`]).

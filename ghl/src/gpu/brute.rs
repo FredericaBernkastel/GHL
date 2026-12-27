@@ -33,6 +33,8 @@ pub struct DenseKernels {
   pub scatter: wgpu::ComputePipeline,
   /// a grid's live blocks into a buffer as large as they are (`kernels::gather_blocks`)
   pub gather: wgpu::ComputePipeline,
+  /// an edit of a grid's words (`kernels::patch`)
+  pub patch: wgpu::ComputePipeline,
   pub extra: Option<wgpu::Buffer>,
   /// the active-tile kernel's bindings: its uniform is one record of many, chosen per dispatch
   tile_layout: wgpu::BindGroupLayout,
@@ -168,9 +170,10 @@ impl DenseKernels {
     let blit = ctx.pipeline("blit", &kernels::blit(b), "main", true)?;
     let scatter = ctx.pipeline("scatter", &kernels::scatter_tiles(), "main", true)?;
     let gather = ctx.pipeline("gather", &kernels::gather_blocks(), "main", true)?;
+    let patch = ctx.pipeline("patch", &kernels::patch(), "main", true)?;
     let extra = src.extra.as_ref().map(|w| ctx.storage_init("rule", w));
     let list_from = tuning.list_from.or_else(|| std::env::var("GHL_LIST_FROM").ok().and_then(|v| v.parse().ok())).unwrap_or(LIST_FROM);
-    Ok(DenseKernels { src, plain, tiles, tile_ks, plain_region, plain_layout, tile_shape, census, bound, blit, scatter, gather, extra, tile_layout, scan, scan_layout, max_dispatches: tuning.max_dispatches, list_from })
+    Ok(DenseKernels { src, plain, tiles, tile_ks, plain_region, plain_layout, tile_shape, census, bound, blit, scatter, gather, patch, extra, tile_layout, scan, scan_layout, max_dispatches: tuning.max_dispatches, list_from })
   }
   pub fn name(&self) -> String {
     self.src.name.clone()
@@ -701,6 +704,70 @@ impl DenseGrid {
   pub fn write_rows(&mut self, ctx: &GpuContext, row0: u32, words: &[u32], live: Option<(i64, i64, i64, i64)>) {
     ctx.write(&self.bufs[self.cur], row0 as u64 * self.ww as u64 * self.b as u64, words);
     self.live = live;
+    *self.census.get_mut().unwrap() = None;
+    self.exact = None;
+    self.force = true;
+  }
+
+  /// The grid's cells.
+  pub fn rect(&self) -> Rect {
+    let (w, h) = self.cells();
+    Rect::new(self.x0, self.y0, w, h)
+  }
+
+  /// Cells of `b` may be live from here on: the grid grown next has room about them
+  /// ([`DenseGrid::grown`]).
+  pub fn reach(&mut self, ctx: &GpuContext, b: (i64, i64, i64, i64)) {
+    self.settle(ctx, 0);
+    self.live = union(self.live, Some(b));
+  }
+
+  /// Set cells of the current generation; of two that name one cell the later counts. Every live
+  /// one lies in the grid ([`DenseGrid::rect`]); a dead one beyond it is dead there already. The epochs submitted come before it on the queue, those
+  /// to come after it; nothing is read back but the records of epochs ahead, whose boxes do not
+  /// know the cells. The next dispatch steps every tile of its rectangle, as after an upload: the
+  /// flags say nothing about the tiles written.
+  pub fn set_cells(&mut self, ctx: &GpuContext, k: &DenseKernels, cells: &[((i64, i64), u8)]) {
+    if cells.is_empty() {
+      return;
+    }
+    self.settle(ctx, 0);
+    // word by word: the bits that stay, and those set
+    let mut words: rustc_hash::FxHashMap<u32, (u32, u32)> = Default::default();
+    let mut edited = None;
+    let grid = self.rect();
+    for &((x, y), s) in cells.iter().filter(|c| grid.contains(c.0 .0, c.0 .1)) {
+      let (dx, dy) = ((x - self.x0) as u32, (y - self.y0) as u32);
+      let at = ((dy + 1) * self.ww + dx / 32 + 1) * self.b;
+      let bit = 1u32 << (dx % 32);
+      for plane in 0..self.b {
+        let w = words.entry(at + plane).or_insert((u32::MAX, 0));
+        w.0 &= !bit;
+        w.1 = w.1 & !bit | if s >> plane & 1 == 1 { bit } else { 0 };
+      }
+      if s != 0 {
+        edited = union(edited, Some((x, y, x + 1, y + 1)));
+      }
+    }
+    if words.is_empty() {
+      return;
+    }
+    // (four words an edit: the kernel's vectors of three are that far apart)
+    let edits: Vec<u32> = words.iter().flat_map(|(&at, &(stay, set))| [at, stay, set, 0]).collect();
+    let n = words.len() as u32;
+    let groups = n.div_ceil(64);
+    let across = groups.min(ctx.max_groups());
+    let q = ctx.uniform("patch", &[n, across, 0, 0]);
+    let bg = ctx.bind(&k.patch, &[&q, &ctx.storage_init("edits", &edits), &self.bufs[self.cur]]);
+    let mut enc = ctx.device.create_command_encoder(&Default::default());
+    {
+      let mut pass = enc.begin_compute_pass(&Default::default());
+      pass.set_pipeline(&k.patch);
+      pass.set_bind_group(0, &bg, &[]);
+      pass.dispatch_workgroups(across, groups.div_ceil(across), 1);
+    }
+    ctx.submit(Some(enc.finish()));
+    self.live = union(self.live, edited);
     *self.census.get_mut().unwrap() = None;
     self.exact = None;
     self.force = true;

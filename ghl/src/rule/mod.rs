@@ -34,6 +34,7 @@ mod table;
 #[path = "generated/tables.rs"]
 mod tables;
 mod tree;
+mod turn;
 pub use hutton::{HUTTON32B_NETLIST, HUTTON32B_RULE, HUTTON32_COLORS, HUTTON32_NETLIST, HUTTON32_TABLE, JVN29_NETLIST, JVN29_TABLE, NOBILI32_NETLIST, NOBILI32_TABLE};
 pub use network::{Kind as NetworkKind, Platforms};
 pub(crate) use network::Use;
@@ -44,6 +45,7 @@ pub use bs::parse_bs;
 pub use icons::{IconSet, Icons, Shape as IconShape, ICON_SIZES};
 pub use network::{Gate, Netlist, Network, Op as GateOp, Signal};
 pub use tree::RuleTree;
+pub use turn::{Turn, Turned};
 
 use crate::{Error, Result};
 
@@ -165,6 +167,8 @@ struct Inner {
   /// ([`Rule::transitions`])
   rows_text: Option<Arc<str>>,
   rows: std::sync::OnceLock<Option<Arc<Transitions>>>,
+  /// what the turns do to the states, once asked for ([`Rule::turned`])
+  turns: turn::Turns,
 }
 
 /// A rule file's icons and state names.
@@ -222,6 +226,12 @@ pub fn planes_for(states: u32) -> u32 {
 }
 
 impl Rule {
+  /// The two are the same rule in memory: one is a clone of the other. Quicker than `==`, which
+  /// compares two tables entry by entry where they are not.
+  pub fn same(&self, other: &Rule) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
+
   // ---- construction ---------------------------------------------------------------------------
 
   /// A rule by name: `Life`, B/S notation (`B3/S23`, `b36s23`, `B2/S34H`, `B2/SV`, `23/3`), or one of
@@ -302,6 +312,7 @@ impl Rule {
       rows_text: None,
 
       rows: Default::default(),
+      turns: Default::default(),
     }));
     // an embedded network of these B and S sets, where it outran the adder tree or the LUT
     if nbhd == Neighbourhood::Moore {
@@ -344,6 +355,7 @@ impl Rule {
       rows_text: None,
 
       rows: Default::default(),
+      turns: Default::default(),
     })))
   }
 
@@ -379,6 +391,7 @@ impl Rule {
       rows_text: None,
 
       rows: Default::default(),
+      turns: Default::default(),
     })))
   }
 
@@ -407,6 +420,7 @@ impl Rule {
       rows_text: self.0.rows_text.clone(),
 
       rows: self.0.rows.clone(),
+      turns: self.0.turns.clone(),
     };
     inner.source = if inner.source == Source::Canonical { Source::Canonical } else { inner.source };
     Ok(Rule(Arc::new(inner)))
@@ -693,6 +707,7 @@ impl Rule {
       rows_text: self.0.rows_text.clone(),
 
       rows: self.0.rows.clone(),
+      turns: self.0.turns.clone(),
     };
     for (slot, f) in inner.forced.iter_mut().zip(forced) {
       if f.is_some() {

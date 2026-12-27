@@ -286,3 +286,76 @@ fn a_word_of_a_rule_too_wide_for_a_table() {
   u.read_region(Rect::new(x, y, 32, 1), &mut row);
   assert_eq!(w.next, row, "the word's next states are the next generation's");
 }
+
+/// A rectangle of any size is emptied and nothing beside it changes, whoever holds the state: small
+/// ones, ones that cut through tiles, ones that hold the universe, are empty, lie beside it or
+/// reach farther than any universe does.
+#[test]
+fn a_rectangle_of_any_size_is_cleared() {
+  let mut rand = 0x2545_F491_4F6C_DD1Du64;
+  let mut next = |n: u64| {
+    rand ^= rand << 13;
+    rand ^= rand >> 7;
+    rand ^= rand << 17;
+    rand % n
+  };
+  for name in ["B3/S23", "Hutton32b"] {
+    let rule = Rule::named(name).unwrap();
+    let states = rule.states() as u64;
+    let mut g = ghl::Grid::new(900, 700);
+    for c in g.cells.iter_mut() {
+      *c = if next(4) == 0 { next(states) as u8 } else { 0 };
+    }
+    let whole = Rect::new(-1000, -900, 2600, 2300);
+    for round in 0..24u64 {
+      let mut u = Universe::new(rule.clone(), Config::cpu()).unwrap();
+      u.load(&Pattern::Cells(g.clone()), (-333, -100)).unwrap();
+      if round % 3 == 1 {
+        // (plain cells hold it)
+        u.step(1);
+      }
+      let mut want = vec![0u8; whole.area() as usize];
+      u.read_region(whole, &mut want);
+      let r = match round % 6 {
+        0 => Rect::new(-400 + next(300) as i64, -200 + next(300) as i64, 1 + next(40), 1 + next(40)),
+        1 | 2 => Rect::new(-400 + next(900) as i64, -200 + next(700) as i64, 1025 + next(900), 1025 + next(900)),
+        3 => Rect::new(-50_000 + next(900) as i64, -50_000, 100_000, 50_000 + next(500)),
+        4 => Rect::new(-(1 << 61), next(500) as i64, 1 << 62, 1 << 60),
+        _ => [Rect::new(i64::MIN, i64::MIN, u64::MAX, u64::MAX), Rect::new(5000, 5000, 1 << 40, 1 << 40), Rect::new(0, 0, 0, 1 << 50), Rect::new(10, 10, 1 << 50, 1)][round as usize / 6],
+      };
+      u.clear_rect(r);
+      let inside = |x: i64, y: i64| {
+        let (dx, dy) = (x as i128 - r.x as i128, y as i128 - r.y as i128);
+        dx >= 0 && dy >= 0 && dx < r.w as i128 && dy < r.h as i128
+      };
+      for (i, c) in want.iter_mut().enumerate() {
+        if inside(whole.x + (i as u64 % whole.w) as i64, whole.y + (i as u64 / whole.w) as i64) {
+          *c = 0;
+        }
+      }
+      let mut got = vec![0u8; whole.area() as usize];
+      u.read_region(whole, &mut got);
+      assert!(got == want, "{name}: round {round}, {r:?}");
+      assert_eq!(u.population(), want.iter().filter(|&&c| c != 0).count() as u128, "{name}: round {round}, {r:?}");
+      // (and it runs on)
+      u.step(3);
+    }
+  }
+}
+
+/// Half of a universe that fills 2^40 cells a side by repeating itself is cut out at the cost of what
+/// is distinct along the cut.
+#[test]
+fn a_rectangle_is_cut_out_of_a_universe_that_repeats() {
+  let mc = "[M2] (golly)\n#R B3/S23\n$..**$..**$\n".to_string() + &(1..38).map(|l| format!("{} {l} {l} {l} {l}\n", l + 3)).collect::<String>();
+  let p = Pattern::Macrocell(ghl::Macrocell::parse(&mc).unwrap());
+  let mut u = Universe::new(Rule::named("B3/S23").unwrap(), Config::cpu()).unwrap();
+  u.load(&p, (0, 0)).unwrap();
+  let before = u.population();
+  assert_eq!(before, 4u128 << (2 * 37));
+  let b = u.bounding_box().unwrap();
+  let t = std::time::Instant::now();
+  u.clear_rect(Rect::new(b.x - 2, b.y - 10, 1 << 39, 1 << 41));
+  assert_eq!(u.population(), before / 2);
+  assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
