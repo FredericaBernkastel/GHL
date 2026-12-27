@@ -155,6 +155,9 @@ __SWITCH_CSS__
 .k-chip{position:relative;display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:30px;height:34px;font:400 11px/1 var(--c-num);color:var(--c-ink3)}
 .k-chip::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--st,#000) 55%,var(--k-chrome2));opacity:.55;-webkit-mask:__HEXRING30__ 0 0/100% 100% no-repeat;mask:__HEXRING30__ 0 0/100% 100% no-repeat}
 .k-chip>i{display:none} .k-chip>*{position:relative}
+/* of states to choose from: the one in hand between the corners of a target, one whose colour is a person's own with the mark of what is changed */
+.k-chip.is-changed>b::after{content:"";position:absolute;right:-9px;top:-9px;width:6px;height:6px;rotate:45deg;background:var(--c-hot);box-shadow:0 0 0 1px var(--c-bg)}
+.k-chip.is-hand{z-index:2} .k-comb.is-keyed{--hand:var(--c-accent)} .k-chip.is-hand>b::before{content:"";position:absolute;left:50%;top:50%;width:35px;height:37px;translate:-50% -50%;--e:var(--hand,var(--c-glow));background:linear-gradient(var(--e),var(--e)) 0 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/1px 7px no-repeat}
 .k-chip.is-on{color:var(--ink,#fff)} .k-chip.is-on::before{opacity:1;background:color-mix(in srgb,var(--st,#000) 80%,#fff)}
 .k-chip.is-on::after{content:"";position:absolute;inset:3px;z-index:0;background:var(--st,#000);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)} .k-chip>b{z-index:1;font-weight:400}
 .k-chip.is-off{opacity:.35}
@@ -292,15 +295,16 @@ def on_colour(c):
     return "#04121a" if .2126 * r ** 2.2 + .7152 * g ** 2.2 + .0722 * b ** 2.2 > .22 else "#fff"
 
 
-def comb(pal, on, off=(), attrs="", per=16, first=0):
-    """The states of a rule as a honeycomb: its colours, which are on, which cannot be turned."""
+def comb(pal, on, off=(), attrs="", per=16, first=0, hand=None, changed=(), focus=False):
+    """The states of a rule as a honeycomb: its colours, which are on, which cannot be turned; where one is chosen from them, the one in hand, and
+    those whose colour is changed; `focus`: the keys are on it."""
     n = len(pal)
     out = []
     for i, c in enumerate(pal):
         r, k = divmod(i, per)
-        out.append(f'<span class="k-chip{" is-on" if i in on else ""}{" is-off" if i in off else ""}" style="--st:{c};--ink:{on_colour(c)};left:{k * 30 + (r % 2) * 15}px;top:{r * 26}px"><b>{i + first}</b></span>')
+        out.append(f'<span class="k-chip{" is-on" if i in on else ""}{" is-off" if i in off else ""}{" is-hand" if i == hand else ""}{" is-changed" if i in changed else ""}" style="--st:{c};--ink:{on_colour(c)};left:{k * 30 + (r % 2) * 15}px;top:{r * 26}px"><b>{i + first}</b></span>')
     rows = (n + per - 1) // per
-    return f'<span class="k-comb" style="width:{min(n, per) * 30 + (15 if rows > 1 else 0)}px;height:{(rows - 1) * 26 + 34}px"{attrs}>' + "".join(out) + "</span>"
+    return f'<span class="k-comb{" is-keyed" if focus else ""}" style="width:{min(n, per) * 30 + (15 if rows > 1 else 0)}px;height:{(rows - 1) * 26 + 34}px"{attrs}>' + "".join(out) + "</span>"
 
 
 # ---- shadcn/ui's components, where each starts and what it is in the kit ----------------------------------------------

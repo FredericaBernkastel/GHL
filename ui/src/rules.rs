@@ -74,6 +74,11 @@ fn title(dir: &std::path::Path) -> String {
   last.into_iter().rev().collect::<Vec<_>>().join("/")
 }
 
+/// The files of rules a folder holds.
+pub fn in_folder(dir: &std::path::Path) -> Vec<PathBuf> {
+  files::list(dir).into_iter().filter(|e| !e.dir && patterns::kind(&e.path).0 == patterns::Kind::Rule).map(|e| e.path).collect()
+}
+
 /// Every rule: those ghl knows by name, with the one that runs among them where it is written in B/S notation;
 /// then each folder's, in the order the library looks in them, by name; a rule once, where it is found first. A
 /// rule that runs from a file no folder of the library's holds (beside its pattern, or dropped on the window)
@@ -98,8 +103,7 @@ pub fn library(dirs: &[PathBuf], running: &RuleAt) -> Vec<Folder> {
   }
   out.push(Folder { title: BY_NAME.into(), rules: named });
   for d in dirs {
-    let mut rows: Vec<Row> =
-      files::list(d).into_iter().filter(|e| !e.dir && patterns::kind(&e.path).0 == patterns::Kind::Rule).map(|e| Row { name: stem(&e.path), at: RuleAt::File(e.path) }).collect();
+    let mut rows: Vec<Row> = in_folder(d).into_iter().map(|p| Row { name: stem(&p), at: RuleAt::File(p) }).collect();
     rows.sort_by_key(|r| r.name.to_lowercase());
     // (the running rule's own file is in the list whatever else has its name)
     rows.retain(|r| seen.insert(r.name.to_lowercase()) || r.at == *running);

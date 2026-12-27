@@ -133,7 +133,7 @@ pub struct Picked {
 }
 
 /// A colour's picker, opened (`.k-colours`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Colours<'a> {
   name: &'a str,
   now: Hsv,
@@ -145,15 +145,39 @@ pub struct Colours<'a> {
   wrong: bool,
   /// the field has the keys
   typing: bool,
+  /// the colour with a meaning that one would come too near to, where it would; and whether words can be read in one
+  taken: Option<&'a dyn Fn(Color32) -> Option<Color32>>,
+  read: Option<&'a dyn Fn(Color32) -> bool>,
+  held: &'a [Held<'a>],
+}
+
+/// A line under a picker (`.is-held`): what is held of the colour chosen, how it stands to that, and what it is measured against.
+#[derive(Clone, Copy, Debug)]
+pub struct Held<'a> {
+  /// the colour it is about
+  pub of: Option<Color32>,
+  pub words: &'a str,
+  pub figure: &'a str,
+  pub rest: &'a str,
+  /// it is not as it has to be
+  pub wrong: bool,
+}
+
+impl std::fmt::Debug for Colours<'_> {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Colours").field("name", &self.name).field("now", &self.now).finish_non_exhaustive()
+  }
 }
 
 impl<'a> Colours<'a> {
   pub const SIZE: Vec2 = vec2(348.0, 212.0);
+  /// What the lines under it take, the first of them with the hairline over it, and each one more.
+  const HELD: (f32, f32) = (36.0, 16.0);
   const RING: f32 = 92.0;
   const PLANE: f32 = 104.0;
 
   pub fn new(name: &'a str, now: Hsv, shipped: Color32, text: &'a Edit) -> Self {
-    Colours { name, now, shipped, of: "", text, wrong: false, typing: false }
+    Colours { name, now, shipped, of: "", text, wrong: false, typing: false, taken: None, read: None, held: &[] }
   }
   /// What is written in its cells: the state it is of.
   pub fn of(mut self, of: &'a str) -> Self {
@@ -168,16 +192,38 @@ impl<'a> Colours<'a> {
     self.typing = typing;
     self
   }
+  /// The colour with a meaning that a colour comes too near to: each hue at which the one chosen would is marked in that one's colour.
+  pub fn taken(mut self, taken: &'a dyn Fn(Color32) -> Option<Color32>) -> Self {
+    self.taken = Some(taken);
+    self
+  }
+  /// Whether words can be read in a colour: where they no longer can, a line runs through the plane.
+  pub fn read(mut self, read: &'a dyn Fn(Color32) -> bool) -> Self {
+    self.read = Some(read);
+    self
+  }
+  /// What is held of the colour chosen, a line each under it.
+  pub fn held(mut self, held: &'a [Held<'a>]) -> Self {
+    self.held = held;
+    self
+  }
+
+  pub fn size(&self) -> Vec2 {
+    let (first, more) = Self::HELD;
+    let under = if self.held.is_empty() { 0.0 } else { first + more * (self.held.len() - 1) as f32 };
+    Self::SIZE + vec2(0.0, under)
+  }
 
   /// It, its upper left corner at `at`.
   pub fn at(self, ui: &mut Ui, icons: &mut Icons, at: Pos2) -> Picked {
+    let plate = Rect::from_min_size(at, self.size());
     let r = Rect::from_min_size(at, Self::SIZE);
     let pen = Pen::on(ui.painter().clone(), draw::pop());
-    pen.p.add(egui::epaint::Shadow { offset: [0, 10], blur: 44, spread: 0, color: Color32::from_black_alpha(230) }.as_shape(r.shrink(6.0), 0.0));
-    pen.rect(r, pen.on);
+    pen.p.add(egui::epaint::Shadow { offset: [0, 10], blur: 44, spread: 0, color: Color32::from_black_alpha(230) }.as_shape(plate.shrink(6.0), 0.0));
+    pen.rect(plate, pen.on);
     let id = id_of(ui, self.name);
-    ui.interact(r, id.with("plate"), Sense::click_and_drag());
-    pen.edge(r, Cut::NONE, pen.mix(Ink::chrome2(), 0.38));
+    ui.interact(plate, id.with("plate"), Sense::click_and_drag());
+    pen.edge(plate, Cut::NONE, pen.mix(Ink::chrome2(), 0.38));
     let wire = pen.mix(Ink::chrome2(), 0.6);
     pen.ticks(r.min.x, r.max.x, r.min.y + 1.0, 8.0, 3.0, wire);
     pen.h(r.min.x, r.max.x, r.min.y, Ink::glow());
@@ -195,6 +241,15 @@ impl<'a> Colours<'a> {
     for k in 0..36 {
       let a = 10.0 * k as f32;
       pen.line(polar(87.0, a), polar(if k % 3 == 0 { 93.0 } else { 91.0 }, a), wire);
+    }
+    // (the hues at which the colour, as strong and as bright as it is, would be taken for another)
+    if let Some(taken) = self.taken {
+      for k in 0..120 {
+        let a = 3.0 * k as f32;
+        if let Some(of) = taken(Hsv { h: a, ..now }.colour()) {
+          pen.poly(vec![polar(85.0, a - 1.6), polar(89.0, a - 1.6), polar(89.0, a + 1.6), polar(85.0, a + 1.6)], of);
+        }
+      }
     }
     let plane = Rect::from_center_size(c, Vec2::splat(Self::PLANE));
     let whole = Rect::from_center_size(c, Vec2::splat(2.0 * Self::RING));
@@ -218,6 +273,28 @@ impl<'a> Colours<'a> {
     if let Some(q) = sv.interact_pointer_pos().filter(|_| sv.is_pointer_button_down_on() || sv.dragged() || sv.clicked()) {
       let k = (q - plane.min) / Self::PLANE;
       to = Some(Hsv { h: now.h, s: k.x.clamp(0.0, 1.0), v: 1.0 - k.y.clamp(0.0, 1.0) });
+    }
+    if let Some(read) = self.read {
+      let edge: Vec<Pos2> = (0..53)
+        .map(|i| {
+          let s = i as f32 / 52.0;
+          // (the brighter, the better it is read: half way, again and again, to the least that is)
+          let (mut lo, mut hi) = (0.0f32, 1.0f32);
+          if !read(Hsv { h: now.h, s, v: 1.0 }.colour()) {
+            lo = 1.0;
+          }
+          for _ in 0..8 {
+            let v = (lo + hi) / 2.0;
+            if read(Hsv { h: now.h, s, v }.colour()) {
+              hi = v;
+            } else {
+              lo = v;
+            }
+          }
+          plane.min + vec2(s, 1.0 - hi) * Self::PLANE
+        })
+        .collect();
+      pen.p.extend(Shape::dashed_line(&edge, Stroke::new(1.0, Color32::from_white_alpha(179)), 3.0, 3.0));
     }
     let at = plane.min + vec2(now.s, 1.0 - now.v) * Self::PLANE;
     let faint = Color32::from_white_alpha(115);
@@ -253,7 +330,25 @@ impl<'a> Colours<'a> {
         to = Some(Hsv::of(Color32::from_rgb(a[0], a[1], a[2]), now));
       }
     }
-    let mut below = ui.new_child(egui::UiBuilder::new().max_rect(r));
+    // what is held of it
+    if !self.held.is_empty() {
+      pen.h(r.min.x + 16.0, r.max.x - 16.0, r.max.y + 3.0, pen.mix(Ink::chrome2(), 0.3));
+      for (i, h) in self.held.iter().enumerate() {
+        let mid = r.max.y + 3.0 + 9.0 + 6.0 + Self::HELD.1 * i as f32;
+        let ink = if h.wrong { Ink::warn() } else { Ink::ink3() };
+        let mut x = r.min.x + 16.0;
+        if let Some(of) = h.of {
+          pen.rect(Rect::from_min_size(pos2(x, (mid - 4.5).round()), Vec2::splat(9.0)), of);
+          x += 15.0;
+        }
+        let mut job = theme::piece(&format!("{} ", h.words), face::cap500(), ink);
+        crate::append(&mut job, theme::piece(h.figure, face::cap(), if h.wrong { Ink::warn() } else { Ink::ink() }));
+        crate::append(&mut job, theme::piece(h.rest, face::cap500(), ink));
+        let at = pen.text_in(x, Align::Min, (mid, 12.0), job, r.max.x - 16.0 - x).0;
+        crate::said(ui, at, &format!("{} {}{}", h.words, h.figure, h.rest));
+      }
+    }
+    let mut below = ui.new_child(egui::UiBuilder::new().max_rect(plate));
     draw::stand_on(&mut below, pen.on);
     let field = format!("{}, as it is written", self.name);
     let typed = Field::new(&field, self.text).digits().wrong(self.wrong).stand(Stand::default().focus(self.typing)).show(
@@ -261,7 +356,7 @@ impl<'a> Colours<'a> {
       icons,
       Rect::from_min_size(pos2(x0, r.max.y - 14.0 - 23.0 - 14.0 - 23.0), vec2(116.0, 23.0)),
     );
-    let back = format!("Put back: {}", self.name);
+    let back = format!("{}: put back", self.name);
     let same = (col == self.shipped).then_some("it is as shipped");
     let back =
       Button::new(&back, "Put back").small().stand(Stand::default().off(same)).show(&below, icons, Rect::from_min_size(pos2(x0, r.max.y - 14.0 - 23.0), vec2(116.0, 23.0)));

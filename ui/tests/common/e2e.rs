@@ -50,6 +50,8 @@ pub struct World {
   pub scene: Option<SceneFn>,
   /// the window is an undocked panel's, and not the main one
   pub window: Option<ghl_ui::board::PanelId>,
+  /// the dust is drawn (`own.dressing`): where a mote is follows from the seconds the universe has played, which no two runs of a test have alike
+  pub dust: bool,
   /// [`ProgramRenderer`]'s
   pub sent: Arc<std::sync::Mutex<ghl_ui::compose::textures::Sent>>,
 }
@@ -127,7 +129,7 @@ fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Opti
   // (the app's clock goes on from where the test left it, and never back: not after the test has run it on
   // between two passes either)
   let t = app.now;
-  let world = World { app, chrome, out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), gaps: Vec::new(), wires: Default::default(), term: None, t, pinned: Vec::new(), swatch: None, dial: None, dial_scene: None, scene: None, window, sent: Default::default() };
+  let world = World { app, chrome, out_slots: Vec::new(), faces: Vec::new(), lit_edges: None, lamps: Vec::new(), gaps: Vec::new(), wires: Default::default(), term: None, t, pinned: Vec::new(), swatch: None, dial: None, dial_scene: None, scene: None, window, dust: false, sent: Default::default() };
   // (as the window's own thread says it of the window's scene)
   let linear = rs.target_format == wgpu::TextureFormat::Rgba16Float;
   let h = Harness::builder().with_size(size).with_pixels_per_point(ppp).renderer(ProgramRenderer { rs: rs.clone(), sent: world.sent.clone() }).build_ui_state(
@@ -152,6 +154,7 @@ fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Opti
         }
         None => w.chrome.ui(ui, &scene),
       };
+      every_key_is_printed(ui.ctx());
       w.app.controls = out.controls;
       w.out_slots = out.slots;
       if w.app.wants_faces() {
@@ -162,6 +165,7 @@ fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Opti
       w.lamps = out.lamps;
       w.gaps = out.gaps;
       w.app.page_wired(w.window, !out.wires.dashes.is_empty());
+      w.app.page_per(w.window, out.per);
       w.wires = out.wires;
       w.term = out.term;
       w.app.chrome_dirty = false;
@@ -172,6 +176,29 @@ fn harness_by(chrome: Chrome, app: App, rs: egui_wgpu::RenderState, window: Opti
     world,
   );
   (h, rs)
+}
+
+/// A sentence that names a command between brackets has the command's key in their place where it is shown ([`ghl_ui::keys::Printed::said`]).
+/// Nothing drawn has the brackets: `Open a pattern [file.open]`.
+fn every_key_is_printed(ctx: &egui::Context) {
+  fn texts(s: &egui::Shape, f: &mut dyn FnMut(&str)) {
+    match s {
+      egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, f)),
+      egui::Shape::Text(t) => f(t.galley.text()),
+      _ => {}
+    }
+  }
+  let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+  let names = |t: &str| {
+    t.match_indices(['[', '<']).any(|(i, _)| t[i + 1..].split([']', '>', ',']).next().and_then(|n| n.split_once('.')).is_some_and(|(a, b)| word(a) && word(b)))
+  };
+  for layer in ctx.memory(|m| m.layer_ids().collect::<Vec<_>>()) {
+    ctx.graphics(|g| {
+      for s in g.get(layer).iter().flat_map(|l| l.all_entries()) {
+        texts(&s.shape, &mut |t| assert!(!names(t), "drawn with a command's name for its key: {t:?}"));
+      }
+    });
+  }
 }
 
 /// The window drawn as the program draws it: kittest's own renderer, with the chrome's halo made
@@ -374,7 +401,8 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
   st.frame_rate = 0.0;
   let gain = w.app.update_gain(&frame);
   // (a panel in a window of its own is lit as the program lights that)
-  let light = if w.window.is_some() { w.app.panel_lighting() } else { w.app.lighting(gain) };
+  let mut light = if w.window.is_some() { w.app.panel_lighting() } else { w.app.lighting(gain) };
+  light.dust = light.dust.filter(|_| w.dust);
   let pics = w.app.vis_pics();
   let palette = w.app.palette();
   let vis_light = w.app.vis_light(&light.levels);

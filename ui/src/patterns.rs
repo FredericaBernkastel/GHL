@@ -121,9 +121,19 @@ pub fn find_rule(name: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<
   Err(Refusal::UnknownRule { file: None, rule: name.to_string(), looked })
 }
 
+/// A rule as a person names one: by its file, else as [`find_rule`] finds one.
+pub fn rule_by(text: &str, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<(Rule, RuleAt), Refusal> {
+  let path = files::expand(text);
+  match kind(&path).0 {
+    Kind::Rule => rule_file(&path).map(|r| (r, RuleAt::File(path))),
+    _ => find_rule(text, beside, dirs),
+  }
+}
+
 /// The rule a pattern is opened under in place of the one its file names.
 #[derive(Clone, Debug)]
 pub enum Under {
+  /// by its name, or its file
   Named(String),
   /// one that is at hand
   This(Rule, RuleAt),
@@ -133,7 +143,7 @@ pub enum Under {
 fn rule_of(under: Option<&Under>, named: Option<&str>, beside: Option<&Path>, dirs: &[PathBuf]) -> Result<(Rule, RuleAt), Refusal> {
   match under {
     Some(Under::This(rule, at)) => Ok((rule.clone(), at.clone())),
-    Some(Under::Named(n)) => find_rule(n, beside, dirs),
+    Some(Under::Named(n)) => rule_by(n, beside, dirs),
     None => find_rule(named.unwrap_or(""), beside, dirs),
   }
 }

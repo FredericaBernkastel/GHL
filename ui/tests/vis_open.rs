@@ -172,9 +172,7 @@ fn f_and_a_digit_brings_back_a_board_its_visuals_their_places_and_their_sizes() 
   assert_eq!(rect(&a, VisId::Word), place.rect(a.size), "in its place, at its size");
   assert_eq!(a.layout.panel(PanelId::Vis(VisId::GateRows)).unwrap().shown, Shown::Max, "and maximized as it was");
   // a board in the settings, kept with the rest of them
-  let text = serde_json::to_string(&a.settings).expect("the settings saved");
-  let back: ghl_ui::settings::Settings = serde_json::from_str(&text).expect("and read");
-  assert_eq!(back.vis.boards, a.settings.vis.boards);
+  assert_eq!(common::reopened(&a.settings).vis.boards, a.settings.vis.boards);
 }
 
 /// spec: vis.boards
@@ -383,7 +381,7 @@ fn the_boards_made_larger_as_their_drawing_has_them() {
 /// spec: vis.boards, frame.start
 #[test]
 fn a_board_kept_from_before_gains_the_panel_of_boards_where_it_has_room() {
-  use ghl_ui::{board::Board, settings::Settings};
+  use ghl_ui::board::Board;
   let size = egui::vec2(2560.0, 1440.0);
   let started = |crowded: bool| {
     let mut s = settings();
@@ -396,7 +394,7 @@ fn a_board_kept_from_before_gains_the_panel_of_boards_where_it_has_room() {
       (p.shown, p.place) = (Shown::Open, place);
     }
     s.board.panels.retain(|p| p.id != PanelId::Boards);
-    let settings = Settings::from_json(&s.to_json());
+    let settings = common::reopened(&s);
     App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: ghl::Config::cpu(), settings, ..Default::default() })
   };
   let a = started(false);

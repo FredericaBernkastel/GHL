@@ -157,6 +157,9 @@ fn rings() -> [Ring; 3] {
   ]
 }
 
+/// How long the ticks are that mark the focus where the reticle has no rings, in points.
+const TICK: f32 = 8.0;
+
 /// How much larger than drawn the reticle is about a cell `cell` device pixels a side: as large as
 /// `f` has it while its inner ring clears the cell's corners by 8 points (by as much less where it
 /// is smaller), else as much larger as it takes (at 64 pixels a cell the drawing's rings would lie
@@ -173,9 +176,21 @@ pub fn reach(cell: f32, ppp: f32) -> f32 {
 /// The reticle, every pixel its rings cross at the share of it they cover.
 fn reticle(out: &mut Vec<Rect4>, r: &Reticle, f: &Field) {
   let Field { size, ppp, .. } = *f;
-  let Reticle { at: [cx, cy], cell, turn } = *r;
+  let Reticle { at: [cx, cy], cell, rings: ringed, turn } = *r;
   let rings = rings();
   let g = grown(cell, f);
+  if !ringed {
+    // four ticks from where the inner ring would be, inwards
+    let (far, t) = ((rings[0].r * g * ppp).round(), ppp.round().max(1.0));
+    let long = (TICK * ppp).round();
+    let (x, y) = ((cx - t / 2.0).round(), (cy - t / 2.0).round());
+    let c = rings[0].rgba;
+    fill(out, x - far, y, x - far + long, y + t, c);
+    fill(out, x + t + far - long, y, x + t + far, y + t, c);
+    fill(out, x, y - far, x + t, y - far + long, c);
+    fill(out, x, y + t + far - long, x + t, y + t + far, c);
+    return;
+  }
   let reach = (RETICLE * g + 1.0) * ppp + 1.0;
   let (x0, x1) = ((cx - reach).floor().max(0.0) as i32, ((cx + reach).ceil() as i32).min(size[0] as i32));
   let (y0, y1) = ((cy - reach).floor().max(0.0) as i32, ((cy + reach).ceil() as i32).min(size[1] as i32));

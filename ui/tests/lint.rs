@@ -219,6 +219,79 @@ fn the_chrome_paints_nothing_half_transparent_by_itself() {
   assert!(seen >= 10, "guard: {seen} sources of the chrome");
 }
 
+/// The colours a person gave a rule's states are the ones wherever its cells are drawn: a rule's own are asked for in one place, which puts the given
+/// ones over them.
+/// spec: own.colours
+#[test]
+fn a_rules_own_colours_are_read_in_one_place() {
+  let mut asked = 0;
+  for (_, path, text) in everything().iter().filter(|s| !s.0) {
+    let name = path.to_string_lossy().replace('\\', "/");
+    for (n, c) in lines(text) {
+      for (at, _) in c.match_indices(".palette()") {
+        let of = c[..at].rsplit(|x: char| !(x.is_alphanumeric() || x == '_' || x == ')' || x == '(')).next().unwrap_or("");
+        // (`a` is the app, whose palette is the one with the given colours; `b` the chrome being built, whose palette is that of the commands)
+        if !["a", "b", "self"].contains(&of) {
+          assert!(name.ends_with("app/colours.rs"), "{name}:{n}: a rule's own colours: `App::palette`, or `Palettes::of`");
+          asked += 1;
+        }
+      }
+    }
+  }
+  assert_eq!(asked, 1, "guard: the one place is found");
+}
+
+/// The visuals and the rulers draw their words with a face of their own, made of the signs they write: one that is not among them is a question
+/// mark on screen.
+/// spec: vis.terms
+#[test]
+fn the_visuals_write_no_sign_their_face_lacks() {
+  // (a digit over the line is one of the line's, drawn smaller and higher)
+  let has = |c: char| c.is_ascii() || ghl_ui::compose::chrome::VIS_CHARSET.contains(c) || "⁰¹²³⁴⁵⁶⁷⁸⁹⁻".contains(c);
+  let mut signs = 0;
+  for (_, path, text) in &everything() {
+    let name = path.to_string_lossy().replace('\\', "/");
+    if !["src/compose/vis/", "src/compose/vis.rs", "src/app/vis", "src/vis", "src/nodata.rs"].iter().any(|p| name.contains(p)) {
+      continue;
+    }
+    for (n, c) in lines(text) {
+      let written = c.split("\\u{").skip(1).filter_map(|e| char::from_u32(u32::from_str_radix(e.split_once('}')?.0, 16).ok()?));
+      for s in c.chars().chain(written).filter(|s| !s.is_ascii()) {
+        assert!(has(s), "{name}:{n}: {s:?} is not in VIS_CHARSET");
+        signs += 1;
+      }
+    }
+  }
+  assert!(signs > 100, "guard: their signs are found: {signs}");
+}
+
+/// A test starts the program as nobody (`common::starts`, and `unseen`): started plainly it finds the settings of whoever runs the tests, and as it
+/// ends it keeps what it has.
+/// spec: own.settings
+#[test]
+fn no_test_starts_the_program_with_a_persons_settings() {
+  let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+  let (mut dirs, mut starts) = (vec![tests], 0);
+  while let Some(d) = dirs.pop() {
+    for e in std::fs::read_dir(&d).expect("the tests").flatten() {
+      let name = e.path().to_string_lossy().replace('\\', "/");
+      if e.path().is_dir() {
+        dirs.push(e.path());
+      } else if name.ends_with(".rs") && !name.ends_with("common/mod.rs") && !name.ends_with("lint.rs") {
+        for (n, c) in lines(&std::fs::read_to_string(e.path()).expect("a test's source")) {
+          assert!(!c.contains("CARGO_BIN_EXE"), "{name}:{n}: the program is `common::GHL_UI`");
+          // (python, and Golly's own program)
+          let other = |of: &str| of.starts_with("\"python\"") || of.starts_with("PROGRAM)");
+          assert!(c.split("Command::new(").skip(1).all(other), "{name}:{n}: the program is started by `common::starts`");
+          assert!(!c.contains("CreateProcessW(") || name.ends_with("unseen.rs"), "{name}:{n}: the program is started by `common::starts`");
+          starts += usize::from(c.contains("starts(GHL_UI)") || c.contains("starts(exe())"));
+        }
+      }
+    }
+  }
+  assert!(starts >= 4, "guard: the starts are found: {starts}");
+}
+
 /// `Cargo.toml` turns cargo's own search for test programs off: a file here runs only where a program's root names it.
 #[test]
 fn every_file_of_tests_is_a_module_of_one_of_the_two_programs() {
@@ -231,4 +304,94 @@ fn every_file_of_tests_is_a_module_of_one_of_the_two_programs() {
       assert_eq!(named.iter().filter(|n| **n == m).count(), 1, "tests/{file} is named once, in tests/all.rs or in tests/alone.rs");
     }
   }
+}
+
+/// The words between quotes in a source, each with its line: what stands in comments and single characters left out.
+fn literals(text: &str) -> Vec<(usize, String)> {
+  let c: Vec<char> = text.chars().collect();
+  let (mut v, mut i, mut line) = (Vec::new(), 0, 1);
+  let is = |i: usize, w: char| c.get(i) == Some(&w);
+  while i < c.len() {
+    match c[i] {
+      '\n' => line += 1,
+      '/' if is(i + 1, '/') => {
+        while i + 1 < c.len() && !is(i + 1, '\n') {
+          i += 1;
+        }
+      }
+      // (a character; else it is a lifetime)
+      '\'' if is(i + 1, '\\') => {
+        i += 3;
+        while i < c.len() && !is(i, '\'') {
+          i += 1;
+        }
+      }
+      '\'' if is(i + 2, '\'') => i += 2,
+      '"' => {
+        // (one begun with `r#` ends with as many `#`)
+        let raw = c[..i].iter().rev().take_while(|h| **h == '#').count();
+        let raw = (i > raw && c[i - raw - 1] == 'r').then_some(raw);
+        let (from, mut words) = (line, String::new());
+        i += 1;
+        while i < c.len() && !(is(i, '"') && (0..raw.unwrap_or(0)).all(|k| is(i + 1 + k, '#'))) {
+          if raw.is_none() && is(i, '\\') {
+            i += 1;
+          }
+          line += usize::from(is(i, '\n'));
+          words.extend(c.get(i));
+          i += 1;
+        }
+        v.push((from, words));
+      }
+      _ => {}
+    }
+    i += 1;
+  }
+  v
+}
+
+/// Whether a sentence has a key in it: a chord, one after a group's letter, or one in brackets after what it does.
+fn names_a_key(words: &str, keys: &[String]) -> bool {
+  let c: Vec<char> = words.chars().collect();
+  let chord = ["Ctrl+", "Alt+", "Shift+"].iter().any(|m| words.split(m).skip(1).any(|rest| !rest.is_empty()));
+  let group = c.windows(3).enumerate().any(|(i, w)| {
+    let ends = |k: Option<&char>| k.is_none_or(|c| !c.is_alphanumeric());
+    "OFLP".contains(w[0]) && w[1] == ' ' && (w[2].is_ascii_uppercase() || "\u{2190}\u{2191}\u{2192}\u{2193}".contains(w[2])) && ends(i.checked_sub(1).map(|k| &c[k])) && ends(c.get(i + 3))
+  });
+  chord || group || keys.iter().any(|k| words.contains(&format!("({k})")))
+}
+
+/// A key is a person's to change: no sentence of the program has one written in it. Each names the command, and has the key that is on as it is said
+/// ([`keys::Printed::said`]). What nobody changes may be written: a field's own keys, Esc and Enter, and the digits after a group's letter.
+/// spec: own.keys
+#[test]
+fn no_key_is_written_among_the_programs_words() {
+  let table = ghl_ui::keys::Keymap::from_json(ghl_ui::keys::TABLE).expect("the table");
+  // (a digit in brackets is a number, as of a part of the paper's figures)
+  let written = |k: &String| ["Esc", "Enter"].contains(&k.as_str()) || k.chars().all(|c| c.is_ascii_digit());
+  let keys: Vec<String> = table.rows.iter().filter_map(|r| r.key.clone()).filter(|k| !written(k)).collect();
+  assert!(keys.len() > 60 && names_a_key("Leave it first (Home)", &keys) && names_a_key("F H lets them go on", &keys) && names_a_key("Ctrl+O opens one", &keys), "guard");
+  assert!(!names_a_key("F 1 to F 6", &keys) && !names_a_key("Shift+", &keys) && !names_a_key("Leave it first (Esc)", &keys) && !names_a_key("UP TO", &keys), "guard");
+  // (the table itself; the command line's help, which is of the program as it is shipped)
+  let whole = ["src/keys.rs", "src/start.rs"];
+  // a field's own
+  let fields = [("compose/chrome/rules.rs", "Ctrl+Enter"), ("compose/chrome/settings.rs", "Shift+Enter")];
+  let mut seen = 0;
+  for (_, path, text) in everything() {
+    let name = path.to_string_lossy().replace('\\', "/");
+    if whole.iter().any(|w| name.ends_with(w)) {
+      continue;
+    }
+    let own = text.find("\n#[cfg(test)]\nmod tests").unwrap_or(text.len());
+    for (n, words) in literals(&text[..own]) {
+      // (a program of the graphics card's)
+      if words.contains('\n') && words.contains("fn ") && words.contains(';') {
+        continue;
+      }
+      seen += 1;
+      let field = fields.iter().any(|(f, k)| name.ends_with(f) && words == *k);
+      assert!(field || !names_a_key(&words, &keys), "{name}:{n}: name the command, `[action]`, and it is said with its key: {words}");
+    }
+  }
+  assert!(seen > 2000, "guard: {seen} words between quotes");
 }

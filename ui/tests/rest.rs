@@ -10,6 +10,7 @@ use std::{
 
 use egui_kittest::kittest::Queryable;
 use ghl::EngineKind;
+use ghl_ui::app::saver::By;
 use ghl_ui::{
   app::{
     light::{Display, LightStats},
@@ -800,7 +801,7 @@ fn what_goes_on_is_looked_at_till_it_is_over() {
   wait(&mut a, Duration::from_secs(10), |a, _| a.session.status().pending_steps == 0).expect("stopped");
   l.asleep(&mut a, 30.0, 0.3).expect("asleep");
   // the screensaver
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   assert!(lasts(&a), "the screensaver");
   a.stop_saver();
   l.asleep(&mut a, 60.0, 0.3).expect("asleep after the screensaver");

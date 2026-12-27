@@ -26,7 +26,7 @@ const WORD_AT: (i64, i64) = (544, 300);
 fn soup(rule: &str) -> App {
   let mut a = App::new(AppConfig { size: vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings: apart(vec2(1920.0, 1080.0)), ..Default::default() });
   a.apply(Command::value("file.soup", &format!("64 {rule} 7")));
-  assert_eq!(a.doc.rule.name(), rule, "{:?}", a.message.as_ref().map(|m| m.text()));
+  assert_eq!(a.doc.rule.name(), rule, "{:?}", a.said());
   a
 }
 
@@ -143,7 +143,7 @@ fn a_table_of_neighbours_in_any_order_gives_each_cell_the_row_it_has_as_it_lies(
   let path = scratch("any-order.rle", format!("x = 64, y = 64, rule = AnyOrder\n{cells}!\n").as_bytes());
   let size = vec2(1920.0, 1080.0);
   let mut a = App::new(AppConfig { open: Some(path), size, engines: ghl::Config::cpu(), settings: apart(size), ..Default::default() });
-  assert_eq!(a.doc.rule.name(), "AnyOrder", "{:?}", a.message.as_ref().map(|m| m.text()));
+  assert_eq!(a.doc.rule.name(), "AnyOrder", "{:?}", a.said());
   let kinds = rows_are_the_engines(&mut a, "AnyOrder", Some(8));
   // (five states of the cell, and 495 sets of eight neighbours of five)
   assert!(kinds > 100 && kinds <= 5 * 495, "{kinds} told apart");

@@ -21,7 +21,7 @@ const POINT_EVERY: f64 = 0.012;
 const UNDER_EVERY: f64 = 0.05;
 const _: () = assert!(HOLD < super::rest::ATTENTION && UNDER_EVERY < super::rest::ATTENTION && POINT_EVERY < super::rest::ATTENTION);
 /// The highest rung of the ladder: 2^62 generations a second.
-const TOP_RUNG: i32 = 62;
+pub(super) const TOP_RUNG: i32 = 62;
 
 /// The live place nearest to `mid` of those `alive` within `across` and `down`: looked for a row at a time from the
 /// middle out, each from its middle out, and no further than the nearest found.
@@ -461,10 +461,9 @@ impl App {
 
   fn keep_view(&mut self, d: u8) {
     let Some(k) = self.notes_key() else { return };
-    let v = self.window_view();
-    let kept = crate::settings::Kept { cx: v.x.c, cy: v.y.c, fx: v.x.f, fy: v.y.f, scale: v.scale.code(), cursor: self.cursor };
+    let kept = begin::kept(self.window_view(), self.cursor);
     self.settings.notes_mut(&k).kept.insert(d, kept);
-    self.message = Some(Message::Note(About::Kept, format!("View kept as {d}; ' {d} comes back to it.")));
+    self.message = Some(Message::Note(About::Kept, format!("View kept as {d}; {} comes back to it.", Group::Recall.digit(d.into()))));
   }
 
   pub(super) fn recall_view(&mut self, d: u8) -> bool {
@@ -474,7 +473,7 @@ impl App {
       return false;
     };
     self.follow_off();
-    self.set_window_view(ViewState { x: view::Pos { c: k.cx, f: k.fx }, y: view::Pos { c: k.cy, f: k.fy }, scale: Scale::from_code(k.scale) });
+    self.set_window_view(begin::seen_as(k));
     self.cursor = k.cursor;
     self.moved_by_hand();
     true

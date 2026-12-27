@@ -83,7 +83,7 @@ fn a_number_of_generations_then_paused_again_and_a_pause_stops_a_long_step() {
   }
   let f = wait(&mut sq, Duration::from_secs(10), |a, f| a.long.is_none() && f.generation == 67).expect("the step ends past its generation");
   assert_eq!(f.generation, 67);
-  assert!(!matches!(sq.message, Some(Message::Work { .. })), "no note of a step in flight: {:?}", sq.message.as_ref().map(|m| m.text()));
+  assert!(!matches!(sq.message, Some(Message::Work { .. })), "no note of a step in flight: {:?}", sq.said());
 
   // a long step: how far it is in the message row, and the pause stops it where it is
   let mut soup = app_with(scratch("soup.rle", soup_rle(512).as_bytes()));
@@ -93,7 +93,7 @@ fn a_number_of_generations_then_paused_again_and_a_pause_stops_a_long_step() {
   let shown =
     wait(&mut soup, Duration::from_secs(10), |a, f| f.generation > 0 && matches!(a.message, Some(Message::Work { done, .. }) if done > 0)).expect("how far it is, while it runs");
   assert!(shown.generation > 0, "frames come during the step");
-  let text = soup.message.as_ref().unwrap().text();
+  let text = soup.said();
   assert!(text.contains(" of 1,099,511,627,776") && text.contains("Esc stops it"), "{text}");
   press(&mut soup, Key::Space);
   let g = generation(&mut soup);
@@ -280,7 +280,6 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
       pages::{Field, Section, Value, LEAVE_ONE},
       App, AppConfig, SettingCmd,
     },
-    settings::Settings,
   };
   // as shipped it is off, and the session's engines have every processor
   let (mut h, rs) = common::e2e::harness(app());
@@ -310,11 +309,9 @@ fn one_processor_is_left_for_drawing_from_the_next_pattern_once_the_setting_is_o
   ch(app, '.');
   assert_eq!(settle(app).generation, 1, "the session with the cap steps");
   // it is kept with the other settings, and a file from before it has it off
-  let kept = Settings::from_json(&app.settings.to_json());
+  let kept = common::reopened(&app.settings);
   assert!(kept.engines.leave_one, "kept in the settings' file");
-  let mut old: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).expect("the settings as JSON");
-  assert!(old.as_object_mut().expect("an object").remove("engines").is_some());
-  assert_eq!(Settings::from_json(&old.to_string()).engines, Default::default(), "a file without it: off");
+  assert_eq!(common::read_settings("version = 2").engines, Default::default(), "a file without it: off");
   // turned off again: the pattern open keeps its cap until one is opened
   app.apply(Command::Setting(SettingCmd::Set(Section::Engines, 0, Value::Bool(false))));
   assert_eq!(app.raised_cap, RaisedCap::LeaveOne);
@@ -334,7 +331,6 @@ fn the_memory_for_the_engines_results_is_chosen_in_the_settings_and_holds_at_onc
       pages::{Field, Section, Value, HOST_MEMORY},
       App, AppConfig, SettingCmd,
     },
-    settings::Settings,
   };
   let limit = |app: &App| app.session.with(|u| u.config().host_memory_limit);
   // under Engines, the library's own as shipped, Golly's among the choices, what it costs said in place
@@ -358,13 +354,11 @@ fn the_memory_for_the_engines_results_is_chosen_in_the_settings_and_holds_at_onc
   assert_eq!(settle(&mut app).generation, 1, "and steps");
   // kept with the other settings: a program started with it has it from its first universe, and a
   // file from before it has the library's own
-  let kept = Settings::from_json(&app.settings.to_json());
+  let kept = common::reopened(&app.settings);
   assert_eq!(kept.engines.host_memory_mb, Some(1024), "kept in the settings' file");
   let started = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size: egui::vec2(640.0, 360.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
   assert_eq!(limit(&started), 1 << 30, "from the first universe of a program started with it");
-  let mut old: serde_json::Value = serde_json::from_str(&Settings::default().to_json()).expect("the settings as JSON");
-  assert!(old["engines"].as_object_mut().expect("the engines' settings").remove("host_memory_mb").is_some());
-  assert_eq!(Settings::from_json(&old.to_string()).engines.host_memory_mb, None, "a file without it: as shipped");
+  assert_eq!(common::read_settings("version = 2\n[engines]\nleave_one = true").engines.host_memory_mb, None, "a file without it: as shipped");
 }
 
 /// A soup of Life as RLE, `side` cells a side.
@@ -413,7 +407,7 @@ fn the_count_ends_at_2_62_where_the_readout_says_infinity_and_nothing_runs_past_
         assert!(s.starts_with(&format!("{asked}: the count of generations ends at 2^62 (∞ in the readout)")), "{s}");
         assert!(s.contains("Rewind (Home)"), "what can be done next: {s}");
       }
-      m => panic!("{what}: {:?}", m.as_ref().map(|m| m.text())),
+      m => panic!("{what}: {m:?}"),
     }
   }
   app.apply(Command::value("run.step-n", "1"));
@@ -430,7 +424,7 @@ fn the_count_ends_at_2_62_where_the_readout_says_infinity_and_nothing_runs_past_
   app.apply(Command::value("run.step-n", "1000"));
   match &app.message {
     Some(Message::Refusal(r @ Refusal::End { left: 12, .. })) => assert_eq!(r.stopped(), "the count of generations ends at 2^62, and 12 generations are left to it"),
-    m => panic!("{:?}", m.as_ref().map(|m| m.text())),
+    m => panic!("{m:?}"),
   }
   assert_eq!(settle(&mut app).generation, END - 12, "nothing ran");
   app.apply(Command::value("run.step-n", "12"));

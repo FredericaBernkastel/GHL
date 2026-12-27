@@ -1368,7 +1368,7 @@ impl App {
       if !self.playing && !self.run_action("run.play", Arg::None) {
         // (it can go no further, and the message row says why)
         self.go_back(before);
-        self.unmeasured = Some((self.rate_in_force(), format!("{} stands where it can run no further: rewind it (Home) to measure what a frame costs it", self.doc.name)));
+        self.unmeasured = Some((self.rate_in_force(), format!("{} stands where it can run no further: rewind it [run.rewind] to measure what a frame costs it", self.doc.name)));
         return;
       }
     }
@@ -1453,6 +1453,7 @@ impl App {
     } else {
       self.settings.frame_costs.with(new);
     }
+    self.keep_soon();
   }
 
   /// The rates' measurement a look further: begun by itself for the rate in force while the settings show the rates over a run

@@ -36,7 +36,7 @@ const UPDATES: (&str, &str) = (
 );
 const THIS_RUN: (&str, &str) =
   ("This run", "The universe on screen since it was opened or taken back to its start: its generations over the time its strides took, pauses left out.");
-const TIMED_HERE: (&str, &str) = ("Timed here", "F B runs this pattern 65,536 generations on a copy, with the CPU alone and with the GPU in the race, as the benchmark did.");
+const TIMED_HERE: (&str, &str) = ("Timed here", "This pattern run 65,536 generations on a copy, with the CPU alone and with the GPU in the race, as the benchmark did: by the command “Time this pattern as the benchmark does”.");
 
 /// How many times faster, as the paper prints it: `0.97`, `1.25`, `3.5`, `14`, `2,042`.
 pub fn ratio_words(x: f64) -> String {
@@ -791,7 +791,7 @@ fn here_rows(d: &LogData, h: &Here) -> Vec<KvRow<'static>> {
       v.push(KvRow::Row("on", m.date.clone(), None));
       v.push(KvRow::Row("CPU alone, with the GPU", format!("{}, {}", t(m.cpu), t(m.gpu)), None));
     }
-    None => v.push(KvRow::Row("F B times this pattern", dash(), None)),
+    None => v.push(KvRow::Row("not timed yet", dash(), None)),
   }
   v.extend(median_rows());
   v

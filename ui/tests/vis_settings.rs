@@ -24,7 +24,6 @@ use ghl_ui::{
   board::PanelId,
   compose::vis::{self, marks::Thing},
   keys::Key,
-  settings::Settings,
   vis::{VisId, WordData, DRAWN},
   vis_set::{self, Decl, Kind},
 };
@@ -167,7 +166,7 @@ fn filled(h: &mut H, v: VisId) -> VisDraw {
       let c = ghl_ui::results::results().xl.iter().find(|c| c.cpu.is_some() && c.gpu.is_some() && c.golly.is_some() && c.boxed.is_some()).expect("a case both ran");
       let b = c.boxed.as_ref().unwrap();
       let run = |r: &ghl_ui::results::Run| Some((1.5 * r.0, r.1));
-      a.settings.measured = vec![Measured {
+      a.settings.here.measured = vec![Measured {
         date: "2026-12-23".into(),
         name: c.name.clone(),
         file: Some(c.file.clone()),
@@ -328,9 +327,9 @@ fn a_change_is_drawn_with_the_next_frame_kept_on_every_board_and_taken_back_by_c
   assert!(!words(&mut h).contains("newest on top"), "and on the board under 1");
   // the file has it, by the visual's own name and the setting's, and nothing of what is as shipped
   let a = &h.state().app;
-  let json = a.settings.to_json();
-  assert!(json.contains("\"visrule.cells\"") && json.contains("\"history\": 0"), "{}", &json[..400]);
-  assert_eq!(Settings::from_json(&json).vis, a.settings.vis);
+  let text = ghl_ui::keep::settings_text(&a.settings, &ghl_ui::keep::Roots::here()).unwrap();
+  assert!(text.contains("[vis.own]\n\"visrule.cells\" = { history = 0 }\n"), "{text}");
+  assert_eq!(common::read_settings(&text).vis, a.settings.vis);
   // changed again while the settings are open, and cancelled: as it was when they opened
   let a = &mut h.state_mut().app;
   a.apply(Command::Setting(SettingCmd::Section(section(VisId::Word))));

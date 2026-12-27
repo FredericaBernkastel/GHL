@@ -624,7 +624,7 @@ impl App {
   fn log_data(&mut self) -> Arc<LogData> {
     let again = self.visuals.again.as_ref().map(|a| a.view()).filter(|v| !matches!(v.phase, Phase::Done));
     let kept = self.visuals.logs.as_ref().filter(|_| self.visuals.logs_of == self.epoch);
-    if let Some(d) = kept.filter(|d| d.again == again && d.measured.iter().map(|m| &m.0).eq(&self.settings.measured)) {
+    if let Some(d) = kept.filter(|d| d.again == again && d.measured.iter().map(|m| &m.0).eq(&self.settings.here.measured)) {
       return d.clone();
     }
     let (name, cases, rule) = match kept {
@@ -636,7 +636,7 @@ impl App {
         (self.doc.name.clone(), cases, RuleNow { name: r.name().to_string(), kind: Kind::of(r), states: r.states(), cells: r.neighbourhood().fields().len(), network })
       }
     };
-    let measured = self.settings.measured.iter().map(|m| (m.clone(), m.case())).collect();
+    let measured = self.settings.here.measured.iter().map(|m| (m.clone(), m.case())).collect();
     let d = Arc::new(LogData { name, cases, measured, again, rule });
     (self.visuals.logs, self.visuals.logs_of) = (Some(d.clone()), self.epoch);
     d
@@ -686,7 +686,7 @@ impl App {
     // session's has half of what that may hold)
     let config = ghl::Config { host_memory_limit: self.engines.host_memory_limit / 2, ..Default::default() };
     let gpu = self.hooks.gpu.as_ref().and_then(|h| h());
-    self.visuals.again = Some(Again::start(&self.visuals.wake, AgainOf { what, start: d.start.clone(), rule: d.rule.clone(), config, gpu, rule_dirs: self.settings.rule_folders.clone() }));
+    self.visuals.again = Some(Again::start(&self.visuals.wake, AgainOf { what, start: d.start.clone(), rule: d.rule.clone(), config, gpu, rule_dirs: self.settings.folders.rules.clone() }));
     // where it is drawn, where neither plot is open
     if ![VisId::XlRate, VisId::XlRatio].iter().any(|&v| self.vis_on(v)) {
       self.open_panel(PanelId::Vis(VisId::XlRate));
@@ -700,7 +700,7 @@ impl App {
     self.chrome_dirty = true;
     let m = v.what;
     if let Some(why) = v.failed {
-      self.refuse(Refusal::Unavailable { asked: format!("Not timed: {}", m.name), why, next: "Open the pattern again (Ctrl+R)".into() });
+      self.refuse(Refusal::Unavailable { asked: format!("Not timed: {}", m.name), why, next: "Open the pattern again [file.reload]".into() });
       return;
     }
     let time = |t: Option<(f64, First)>, why: &Option<String>| match (t, why) {
@@ -720,11 +720,12 @@ impl App {
     if m.cpu.is_none() && m.gpu.is_none() {
       return;
     }
-    let kept = &mut self.settings.measured;
+    let kept = &mut self.settings.here.measured;
     kept.retain(|o| !o.same(&m));
     kept.push(m);
     let over = kept.len().saturating_sub(MEASURED_KEPT);
     kept.drain(..over);
+    self.keep_soon();
   }
 
   /// Whether a timing is in flight: its lamp is lit.
@@ -742,7 +743,7 @@ impl App {
     self.marks.picks.case = Some(id);
     let ran = format!("a case of the paper's: {} generations under {}", group(c.gens), c.rule);
     if let Some((side, seed)) = c.soup() {
-      let rule = match crate::patterns::find_rule(&c.rule, None, &self.settings.rule_folders) {
+      let rule = match crate::patterns::find_rule(&c.rule, None, &self.settings.folders.rules) {
         Ok(r) => r,
         Err(r) => {
           self.refuse(r);
@@ -751,7 +752,7 @@ impl App {
       };
       let note = Some(format!("{}, a soup of {side} × {side} cells: {ran}.", c.name));
       let pattern = ghl::Pattern::Cells(results::harness_soup(side, seed));
-      let doc = Doc { path: None, name: c.name.clone(), rule: rule.0, rule_at: rule.1, size: (0, 0), tick: None, soup: None, start: Start::Bench(side, seed) };
+      let doc = Doc::bench(c.name.clone(), side, seed, rule);
       return self.once_saved(super::save::Next::Make(Box::new(super::save::ToMake { doc, pattern, at: (0, 0), note })));
     }
     match c.found() {

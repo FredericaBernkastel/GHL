@@ -443,7 +443,7 @@ fn a_click_on_a_breaker_leaves_its_engine_out_of_the_race_and_another_takes_it_b
   app.apply(Command::Circuit(CircuitCmd::Breaker(runs[0])));
   let c = circuit(&mut app);
   assert!(c.engines.iter().find(|e| e.kind == runs[0]).is_some_and(|e| e.member), "the last stays in");
-  assert!(app.message.as_ref().is_some_and(|m| m.text().contains("stays in the race")), "and says so: {:?}", app.message);
+  assert!(app.said().contains("stays in the race"), "and says so: {:?}", app.message);
 }
 
 /// A light is on the dashes it has come to and on no other, on the pixels they have, wherever it is and at every scale of the display: along the bus and

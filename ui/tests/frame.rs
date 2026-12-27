@@ -133,16 +133,16 @@ fn the_board_as_shipped_is_the_main_windows_drawing_and_a_smaller_window_keeps_i
 /// spec: frame.start
 #[test]
 fn a_board_kept_from_before_the_board_as_shipped_is_laid_out_as_shipped_once_and_the_rest_is_kept() {
-  use ghl_ui::{board::Board, settings::Settings};
+  use ghl_ui::board::Board;
   // a file kept before: Frames closed, the drawer moved, the pointer turned off, and no word of
   // which board as shipped its board began from
   let mut kept = settings();
   kept.board.close(PanelId::Frames);
   kept.board.panels.iter_mut().find(|p| p.id == PanelId::Drawer).unwrap().place.dx = 500.0;
   kept.pointer_off = true;
-  let mut json: serde_json::Value = serde_json::from_str(&kept.to_json()).unwrap();
-  json.as_object_mut().unwrap().remove("board_as_shipped").expect("guard: the field is written");
-  let read = Settings::from_json(&json.to_string());
+  let text = ghl_ui::keep::settings_text(&kept, &ghl_ui::keep::Roots::here()).unwrap();
+  assert!(!text.contains("board_as_shipped"), "guard: no word of it");
+  let read = common::read_settings(&text);
   assert!(read.pointer_off && read.board.panel(PanelId::Frames).shown != Shown::Open, "guard: read as kept");
   let size = vec2(1920.0, 1080.0);
   let app = ghl_ui::app::App::new(ghl_ui::app::AppConfig {
@@ -166,7 +166,7 @@ fn a_board_kept_from_before_the_board_as_shipped_is_laid_out_as_shipped_once_and
     open: Some(ghl_ui::patterns::counter()),
     size,
     engines: ghl::Config::cpu(),
-    settings: Settings::from_json(&mine.to_json()),
+    settings: common::reopened(&mine),
     ..Default::default()
   });
   assert_ne!(again.settings.board.panel(PanelId::Frames).shown, Shown::Open, "kept closed");
@@ -195,7 +195,7 @@ fn a_board_laid_out_from_the_one_shipped_before_gains_the_link_once_where_the_dr
     }
     s.board_as_shipped = 1;
     f(&mut s.board);
-    Settings::from_json(&s.to_json())
+    common::reopened(&s)
   };
   let rects = |b: &Board| -> Vec<egui::Rect> { PanelId::all().map(|id| b.panel(id).place.rect(size)).collect() };
   // nothing of it touched, but for a panel elsewhere: linked, and no panel moved
@@ -208,7 +208,7 @@ fn a_board_laid_out_from_the_one_shipped_before_gains_the_link_once_where_the_dr
   // once: unlinked by the person, they stay so
   let mut mine = app.settings.clone();
   mine.board.set_link(drawer, tiles, false);
-  assert!(!started(Settings::from_json(&mine.to_json())).settings.board.linked(drawer, tiles), "unlinked since");
+  assert!(!started(common::reopened(&mine)).settings.board.linked(drawer, tiles), "unlinked since");
   // what a person has made of the two is theirs: moved apart, one of them closed, one linked to another
   let moved = |b: &mut Board| b.panel_mut(drawer).place.dx += 60.0;
   let closed = |b: &mut Board| b.close(tiles);
@@ -242,7 +242,7 @@ fn a_resized_window_keeps_the_cell_at_its_centre_and_the_scale() {
 fn the_drawer_goes_away_and_comes_back_as_it_was() {
   let mut app = app();
   let folder = ghl_ui::files::repo().join("research").join("patterns");
-  app.settings.open_folders.push(folder.clone());
+  app.settings.here.open_folders.push(folder.clone());
   let centre = {
     let (w, h) = app.viewport_px();
     app.view.cell_at(w, h, w / 2.0, h / 2.0)
@@ -257,7 +257,7 @@ fn the_drawer_goes_away_and_comes_back_as_it_was() {
   click_button(&mut hh, "Grip: the drawer of patterns");
   let a = &hh.state().app;
   assert_eq!(a.layout.panel(PanelId::Drawer).unwrap().shown, Shown::Open, "the grip brings it back");
-  assert!(a.settings.open_folders.contains(&folder), "with its folders open as they were");
+  assert!(a.settings.here.open_folders.contains(&folder), "with its folders open as they were");
 }
 
 /// spec: frame.toolbar
@@ -989,7 +989,7 @@ fn a_refusal_is_one_sentence_of_three_parts_until_replaced() {
   }
   let mut glider = app_with(scratch("refusal-glider.rle", GLIDER.as_bytes()));
   ch(&mut glider, 't');
-  let text = glider.message.as_ref().unwrap().text();
+  let text = glider.said();
   assert_eq!(text, "Not stepped by a tick: the pattern has no tick. Set it with Set the pattern's tick, in the palette (Ctrl+K).");
   ch(&mut glider, '.');
   assert!(matches!(glider.message, Some(Message::Refusal(_))), "it stays until dismissed or replaced");
@@ -1044,7 +1044,7 @@ fn a_quit_leaves_no_stride_in_flight_and_the_kernels_in_the_cache() {
   let t = Instant::now();
   let settings = app.close();
   assert!(t.elapsed() < Duration::from_millis(500), "the session's thread is joined at once: {:?}", t.elapsed());
-  assert!(!settings.recent.is_empty(), "what the next start needs is handed back");
+  assert!(!settings.here.recent.is_empty(), "what the next start needs is handed back");
   // the kernels: a context made twice on the same machine loads them from its cache
   let Ok(ctx) = ghl::GpuContext::new() else { return };
   let rule = ghl::Rule::named("Hutton32b").unwrap();

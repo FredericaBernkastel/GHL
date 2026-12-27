@@ -53,6 +53,10 @@ pub enum Ask {
   Save,
   /// the rule of a new universe
   New,
+  /// a name to keep what is on screen under
+  Arrangement,
+  /// the name of an arrangement to bring back
+  Arranged,
 }
 
 impl Ask {
@@ -62,7 +66,7 @@ impl Ask {
       Ask::Stride => "generations a frame, a power of two: 4096, 2^12",
       Ask::Cell => "a cell: x,y (1024,-7, 2^40,0)",
       Ask::Rule => "a rule: B3/S23, a name, or a path to a .rule, .table or .tree file",
-      Ask::Path => "a pattern: a path, completed from the disk (Ctrl+O again: Windows' dialog)",
+      Ask::Path => "a pattern: a path, completed from the disk (<file.open> again: Windows' dialog)",
       Ask::Soup => "side, rule, seed: 512, 512 B3/S23, 512 B3/S23 7",
       Ask::Recent => "a recent pattern, newest first",
       Ask::Nits => "nits: 600, 1000",
@@ -74,8 +78,10 @@ impl Ask {
       Ask::Visual => "by its name or what it shows; Enter opens it, or closes one that is open",
       Ask::Case => "a case of the paper's by its pattern, its rule or its run length: squares hutton32 65536",
       Ask::State => "its number, a part of its name, or the arrows",
-      Ask::Save => "a file: .rle or .mc, either with .gz (Ctrl+S again: Windows' dialog)",
+      Ask::Save => "a file: .rle or .mc, either with .gz (<file.save> again: Windows' dialog)",
       Ask::New => "the rule it has: B3/S23, a name, or a path to a .rule, .table or .tree file",
+      Ask::Arrangement => "a name: the panels, the visuals and the overlays on screen are kept under it",
+      Ask::Arranged => "by its name: the panels, the visuals and the overlays stand as it has them",
     }
   }
 }
@@ -233,7 +239,7 @@ impl CombScene {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaletteScene {
   /// the command whose value is asked for, and what it takes
-  pub ask: Option<(String, &'static str)>,
+  pub ask: Option<(String, String)>,
   pub text: Edit,
   pub rows: Vec<PaletteRow>,
   pub selected: usize,
@@ -258,6 +264,8 @@ impl Ask {
       Ask::Save => ("file or folder", "files and folders", "save it"),
       Ask::New => ("rule", "rules", "make it"),
       Ask::State => ("", "", "draw with it"),
+      Ask::Arrangement => ("arrangement", "arrangements", "keep it"),
+      Ask::Arranged => ("arrangement", "arrangements", "bring it back"),
       _ => ("", "", "give it"),
     }
   }

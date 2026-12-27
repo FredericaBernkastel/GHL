@@ -291,7 +291,7 @@ fn undocked_visuals_as_drawn() {
     let (mut h, rs) = harness_window(a, vis(v), size);
     snapshot(&mut h, &rs, name);
     // (the chrome's halo is the main window's: nothing of it is made here, where nobody would see it)
-    assert!(h.state().app.settings.light.halo);
+    assert!(h.state().app.settings.theme.halo);
     let r = rs.renderer.read();
     assert!(!r.callback_resources.get::<ghl_ui::compose::gpu::Resources>().expect("the window's drawing").halo.drawn, "{name}");
   }

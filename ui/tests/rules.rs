@@ -563,7 +563,7 @@ fn a_rule_that_is_no_files_of_the_librarys_is_in_the_list_while_it_runs_and_a_fi
   std::fs::write(odd.join("empty.rule"), "").unwrap();
   std::fs::write(odd.join("gone.rule"), rule).unwrap();
   std::fs::write(odd.join("not one.txt"), "words").unwrap();
-  a.settings.rule_folders = vec![odd.clone(), dir.join("no such folder")];
+  a.settings.folders.rules = vec![odd.clone(), dir.join("no such folder")];
   a.apply(Command::act("rules.open"));
   wait(&mut a, Duration::from_secs(30), |a, _| a.rule_rows().len() == 2 + 6 + 5).unwrap_or_else(|| panic!("{:#?}", a.rule_rows()));
   std::fs::remove_file(odd.join("gone.rule")).unwrap();
@@ -592,7 +592,7 @@ fn a_rule_that_is_no_files_of_the_librarys_is_in_the_list_while_it_runs_and_a_fi
   // with no folder at all, ghl's own are there
   let a = &mut h.state_mut().app;
   press(a, Key::Escape);
-  a.settings.rule_folders.clear();
+  a.settings.folders.rules.clear();
   a.apply(Command::act("rules.open"));
   wait(a, Duration::from_secs(30), |a, _| a.rule_rows().len() == 2 + 6).expect("ghl's five and the one that runs");
 }

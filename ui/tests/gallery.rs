@@ -221,7 +221,7 @@ fn gallery() {
         // the audit: a visual's marks against its body
         if let PanelId::Vis(v) = id {
           if let Some(d) = w.app.visual_draws().into_iter().find(|d| d.id == v) {
-            let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+            let palette = w.app.settings.palettes.of(&w.app.doc.rule);
             let pics = w.app.visuals.pics.as_ref().map(|p| p.1.clone());
             let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, 0.0, &palette);
             ghl_ui::compose::vis::draw(&mut pen, &d);
@@ -387,7 +387,7 @@ fn the_chromes_own_surfaces() {
   });
   one("settings_ask", &|h| {
     let app = &mut h.state_mut().app;
-    app.settings.light.halo = !app.settings.light.halo;
+    app.settings.theme.halo = !app.settings.theme.halo;
     apply(h, Command::act("own.window"));
     h.run_steps(3);
     apply(h, Command::Setting(ghl_ui::app::SettingCmd::AskAll));

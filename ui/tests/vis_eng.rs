@@ -471,7 +471,7 @@ fn fits_maximized(v: VisId, data: fn(&mut App)) {
     assert_eq!(d.step, 3, "{at}: maximized");
     let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
     assert!(window.contains_rect(d.rect), "{at}: the panel {:?} inside the window", d.rect);
-    let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+    let palette = w.app.settings.palettes.of(&w.app.doc.rule);
     let ppp = w.app.scale;
     let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, 0.0, &palette);
     ghl_ui::compose::vis::draw(&mut pen, &d);
@@ -1411,7 +1411,7 @@ fn the_fibres_of_a_fan_are_no_brighter_where_they_run_together_on_either_target(
     h.state_mut().app.settings.vis.set(VisId::Tiles, &ghl_ui::vis_set::FIBRES, 0);
     h.run_steps(4);
     let without = picture(&mut h);
-    let palette = ghl_ui::app::palette_of(&h.state().app.doc.rule);
+    let palette = h.state().app.settings.palettes.of(&h.state().app.doc.rule);
     let mut pen = ghl_ui::compose::vis::Pen::new(&[], 1.0, [1024.0, 1024.0], None, ghl_ui::compose::vis::Light { lit: 1.0, peak: 1.0, fall: 0.1 }, d.got.as_ref().unwrap().at + 10.0, &palette);
     ghl_ui::compose::vis::draw(&mut pen, &d);
     let nr = pen.net().expect("its vector marks");
@@ -1749,7 +1749,7 @@ fn maximized_lanes_fit_their_middle_between_their_sides() {
     let at = format!("Lanes at {} × {}", size.x, size.y);
     let d = w.app.visual_draws().into_iter().find(|d| d.id == VisId::Lanes).expect("drawn");
     assert_eq!(d.step, 3, "{at}: maximized");
-    let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+    let palette = w.app.settings.palettes.of(&w.app.doc.rule);
     let ppp = w.app.scale;
     let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, 0.0, &palette);
     ghl_ui::compose::vis::draw(&mut pen, &d);

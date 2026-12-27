@@ -7,10 +7,10 @@ use std::{
   time::{Duration, Instant},
 };
 
-use crate::common::scratch;
+use crate::common::{nobodys, scratch, starts, GHL_UI};
 
 fn program() -> Command {
-  Command::new(env!("CARGO_BIN_EXE_ghl-ui"))
+  starts(GHL_UI)
 }
 
 /// The program run to its end, which is not a minute away: a box that waits to be closed would keep it.
@@ -32,7 +32,7 @@ fn ended(cmd: &mut Command) -> ExitStatus {
 /// spec: frame.no-console
 #[test]
 fn the_program_is_a_window_to_windows_which_opens_no_console_for_it() {
-  let b = std::fs::read(env!("CARGO_BIN_EXE_ghl-ui")).expect("the program");
+  let b = std::fs::read(GHL_UI).expect("the program");
   let number = |at: usize, bytes: usize| b[at..at + bytes].iter().rev().fold(0usize, |n, x| (n << 8) | *x as usize);
   let head = number(0x3c, 4);
   assert_eq!(&b[head..head + 4], b"PE\0\0", "guard: a program of Windows'");
@@ -63,4 +63,52 @@ fn a_script_has_the_programs_words_in_the_pipe_or_the_file_it_gave_for_them() {
 fn words_thrown_away_come_up_in_no_box() {
   let code = ended(program().args(["--display", "nowhere"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).code();
   assert_eq!(code, Some(2));
+}
+
+/// spec: own.start
+#[test]
+fn wrong_words_start_nothing_and_are_answered_with_the_right_ones() {
+  let settings = scratch("wrong-words.toml", b"").with_file_name("none-yet.toml");
+  let _ = std::fs::remove_file(&settings);
+  let keeps = ["--settings".to_string(), settings.display().to_string()];
+  for (words, says) in [
+    (vec!["--speed", "fast"], "--speed takes 64/s, 2^12/frame or max"),
+    (vec!["--rule", "nonesuch"], "nonesuch"),
+    (vec!["--hdr", "maybe"], "--hdr takes on or off"),
+    (vec!["--wide"], "--wide"),
+    // (what Windows' settings pass, for a window that is gone)
+    (vec!["/p", "3"], "3"),
+  ] {
+    let out = program().args(&keeps).args(&words).output().expect("the program runs");
+    let said = String::from_utf8(out.stderr).expect("words");
+    assert_eq!(out.status.code(), Some(6), "{words:?}: {said}");
+    assert!(said.starts_with("ghl-ui: ") && said.contains(says) && said.trim_end().lines().count() == 1, "{words:?}: one sentence: {said}");
+    assert!(out.stdout.is_empty() && !settings.exists(), "{words:?}: and nothing is written");
+  }
+}
+
+/// A start that comes to nothing does nothing to a person's settings: also where they are of the version before, which this one reads once.
+/// spec: own.start, own.settings
+#[test]
+fn a_start_that_is_refused_leaves_the_settings_as_they_were() {
+  let mine = nobodys().join("ghl");
+  let _ = std::fs::remove_dir_all(&mine);
+  std::fs::create_dir_all(&mine).unwrap();
+  let before = r#"{ "version": 1, "pointer_off": true }"#;
+  std::fs::write(mine.join("settings.json"), before).unwrap();
+  for (words, code) in [(vec!["--rule", "nonesuch"], 6), (vec!["--display", "nowhere"], 2), (vec!["/p", "3"], 6), (vec!["--opens", "nothing-there.rle"], 0), (vec!["--displays"], 0), (vec!["--help"], 0)] {
+    let out = program().args(&words).output().expect("the program runs");
+    assert_eq!(out.status.code(), Some(code), "{words:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let there: Vec<String> = std::fs::read_dir(&mine).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+    assert_eq!(there, ["settings.json"], "{words:?}");
+  }
+  assert_eq!(std::fs::read_to_string(mine.join("settings.json")).unwrap(), before);
+}
+
+/// spec: own.start
+#[test]
+fn it_says_what_it_can_be_started_with() {
+  let out = program().arg("--help").output().expect("the program runs");
+  let said = String::from_utf8(out.stdout).expect("words").replace("\r\n", "\n");
+  assert_eq!((out.status.code(), said.trim_end()), (Some(0), ghl_ui::start::HELP));
 }

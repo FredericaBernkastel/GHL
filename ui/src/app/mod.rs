@@ -8,13 +8,19 @@
 //! ([`Hooks::session`]), and what only the platform can do (Windows' dialog, the window's own
 //! buttons) goes out as [`Request`]s.
 
+pub mod arrangements;
+pub mod arrangements_page;
+mod begin;
+pub mod colours;
 pub mod cross;
 pub mod edit;
 pub mod empty;
+pub mod files_page;
 pub mod in_view;
 pub mod light;
 pub mod lively;
 pub mod locks;
+mod look_page;
 pub mod marks;
 pub mod overlays;
 pub mod pace;
@@ -27,6 +33,7 @@ pub mod refusal;
 pub mod rest;
 pub mod save;
 pub mod saver;
+pub mod saver_dialog;
 pub mod scene;
 pub mod show;
 pub mod steps;
@@ -50,6 +57,8 @@ pub mod vis_table;
 pub mod visuals;
 
 mod input;
+pub mod keeping;
+pub mod keys_page;
 pub mod message;
 mod middle;
 mod open;
@@ -74,9 +83,13 @@ use ghl::{
 };
 
 pub use crate::gesture::Snapping;
+use begin::Seen;
+use settings_tree::Spot;
+
 use crate::{
   gesture::Gesture,
-  keys::{Arg, Dir, Group, Key, Keymap, Mods, Press},
+  keep::Keeper,
+  keys::{Arg, Dir, Group, Key, Keymap, Mods, Press, Printed},
   layout::{self, Board, Edges, Layout, PanelId, Shown},
   patterns::{self, Folder, Header, Opened, RuleAt},
   settings::Settings,
@@ -111,14 +124,19 @@ pub type SessionHook = Arc<dyn Fn(&Session) + Send + Sync>;
 /// the session's (the copies Run lengths times).
 pub type GpuHook = Arc<dyn Fn() -> Option<ghl::GpuContext> + Send + Sync>;
 
-/// A pattern being read, where it is read from, and whether the view stays as it is (a reload).
+/// A pattern being read, where it is read from, and what the view of it is.
 struct Opening {
   job: Job<Result<Opened, Refusal>>,
-  keep_view: bool,
+  of: PathBuf,
+  seen: Seen,
   /// said once it is open
   note: Option<String>,
   /// under another rule than the file's own
   other_rule: bool,
+  /// it is what the program was started with: an empty universe stands in for it
+  first: bool,
+  /// and it plays from its first frame
+  play: bool,
 }
 
 /// What the library's headers job hands back: each file and what its header says.
@@ -130,8 +148,21 @@ type Watch = (Option<(Option<ghl::Rect>, (u64, u128))>, Option<((i64, i64), u8)>
 
 /// How the app starts.
 pub struct AppConfig {
-  /// a pattern named on the command line; else the default preset
+  /// a pattern named on the command line; else the one of the last run ([`crate::settings::Here::last`]), else the default preset
   pub open: Option<PathBuf>,
+  /// the rule it runs under in place of its own, by its name or its file; the speed, in place of the last run's (`own.start`)
+  pub rule: Option<String>,
+  pub speed: Option<Asked>,
+  /// it plays from the first frame; the window is fullscreen; nothing is there but the universe
+  pub play: bool,
+  pub fullscreen: bool,
+  pub clean: bool,
+  /// the program is the screensaver's settings and nothing else ([`saver_dialog`])
+  pub dialog: bool,
+  /// the longest the start waits for its pattern to be read: a larger one is read on with the window open (`None`: as long as it takes)
+  pub waits: Option<Duration>,
+  /// what keeps the settings (`None`: nothing does)
+  pub keep: Option<Keeper>,
   pub settings: Settings,
   /// the window in points, and pixels a point
   pub size: Vec2,
@@ -156,6 +187,14 @@ impl Default for AppConfig {
   fn default() -> Self {
     AppConfig {
       open: None,
+      rule: None,
+      speed: None,
+      play: false,
+      fullscreen: false,
+      clean: false,
+      dialog: false,
+      waits: None,
+      keep: None,
       settings: Settings::default(),
       size: vec2(1920.0, 1080.0),
       scale: 1.0,
@@ -218,12 +257,18 @@ pub enum Command {
   Dialog(Option<PathBuf>),
   /// and the one that asks where the pattern is to be saved
   SaveTo(Option<PathBuf>),
+  /// the program was copied to be Windows' screensaver, and Windows told of it; or why not
+  Installed(Result<(), String>),
+  /// and the one for a folder
+  Folder(files_page::Of, Option<PathBuf>),
   /// a button of the question that is up, by its rank among them (`edit.unsaved`)
   Answer(usize),
   /// the graphics device was lost and made again
   DeviceLost(String),
   /// the display's refresh interval
   Interval(Duration),
+  /// Windows' animation effects are on, or off: then nothing of the program's own moves by itself
+  Motion(bool),
   /// the main window is minimized, or back
   Minimized(bool),
   /// the window is as large as its display, or not
@@ -274,10 +319,10 @@ impl Command {
     use Command::*;
     match self {
       Act(..) | Value(..) | Key(_) | Typed(..) | KeyUp(_) | Text(_) | Mods(_) | Pointer(_) | Drawer(_) | Rules(_) | PaletteRow(_) | PaletteAlong(_) | PaletteOff => true,
-      Caret(_) | Control(_) | Setting(_) | Drop(_) | Dialog(_) | SaveTo(_) | Answer(_) | Window(_) | Menu(_) | Overlay(_) | Copied | Paste(_) | Circuit(_) | Ask(_) => true,
+      Caret(_) | Control(_) | Setting(_) | Drop(_) | Dialog(_) | SaveTo(_) | Folder(..) | Answer(_) | Window(_) | Menu(_) | Overlay(_) | Copied | Paste(_) | Circuit(_) | Ask(_) => true,
       // (what is under the pointer as the chrome was built last, and what a window of a panel's own says of itself)
       Panel(p) => !matches!(p, PanelCmd::Read(_) | PanelCmd::Window(..) | PanelCmd::Maximized(..)),
-      KeysUp | KeysHere | Resize(..) | DeviceLost(_) | Interval(_) | Minimized(_) | Maximized(_) | Display(_) => false,
+      KeysUp | KeysHere | Resize(..) | DeviceLost(_) | Interval(_) | Motion(_) | Minimized(_) | Maximized(_) | Display(_) | Installed(_) => false,
       Stats(_) | Presented(_) | Kernels(_) | OverlayDrawn(_) | VisDrawn(_) => false,
     }
   }
@@ -286,10 +331,22 @@ impl Command {
   fn while_asked(&self) -> bool {
     use Command::*;
     match self {
-      Key(_) | Typed(..) | KeyUp(_) | Mods(_) | Answer(_) | Window(_) | Drop(_) | Dialog(_) | SaveTo(_) => true,
+      Key(_) | Typed(..) | KeyUp(_) | Mods(_) | Answer(_) | Window(_) | Drop(_) | Dialog(_) | SaveTo(_) | Folder(..) => true,
       Pointer(p) => !matches!(p, PointerCmd::Press(_) | PointerCmd::Held(_) | PointerCmd::Click(_) | PointerCmd::Right(_)),
       Panel(p) => matches!(p, PanelCmd::To(..) | PanelCmd::End | PanelCmd::AimTo(..) | PanelCmd::AimEnd | PanelCmd::AimOff | PanelCmd::Over(..)) || !self.by_a_person(),
       _ => !self.by_a_person(),
+    }
+  }
+  /// Whether it goes to the screensaver's settings where they are all the program is ([`saver_dialog`]): a key, what is typed, a setting, and what
+  /// the window says of itself.
+  fn of_the_dialog(&self) -> bool {
+    use Command::*;
+    match self {
+      Act(a, _) => matches!(a.as_str(), "own.ok" | "own.cancel" | "frame.quit"),
+      Key(_) | Typed(..) | KeyUp(_) | KeysUp | KeysHere | Text(_) | Mods(_) | Paste(_) | Copied | Setting(_) | Answer(_) | Window(_) => true,
+      Resize(..) | DeviceLost(_) | Interval(_) | Motion(_) | Minimized(_) | Maximized(_) | Display(_) | Stats(_) | Presented(_) | Kernels(_) | OverlayDrawn(_) | VisDrawn(_) => true,
+      Value(..) | Pointer(_) | Drawer(_) | Rules(_) | PaletteRow(_) | PaletteAlong(_) | PaletteOff | Caret(_) | Control(_) | Panel(_) => false,
+      Drop(_) | Dialog(_) | SaveTo(_) | Installed(_) | Folder(..) | Menu(_) | Overlay(_) | Circuit(_) | Ask(_) => false,
     }
   }
   pub fn act(a: &str) -> Command {
@@ -410,6 +467,12 @@ pub enum Request {
   FileDialog(Option<PathBuf>),
   /// and for where to save one: the path proposed
   SaveDialog(PathBuf),
+  /// and for a folder that patterns or rules are looked for in (`own.settings`)
+  FolderDialog(files_page::Of),
+  /// a file or a folder shown where it is, in Windows' Explorer
+  Show(PathBuf),
+  /// the program made Windows' screensaver, and Windows' own settings of them opened; [`Command::Installed`] says how that went
+  Install,
   Fullscreen(bool),
   Minimize,
   MaximizeToggle,
@@ -497,6 +560,64 @@ impl Asked {
       Asked::Stride(k) => Speed::Stride(k),
     }
   }
+
+  /// The speed of so many generations a second, down to the ladder's slowest rung, as the brackets go (`run.slow`).
+  pub fn per_second(g: f64) -> Asked {
+    let slowest = SLOWEST as f64;
+    Asked::PerSecond(g.max(slowest.exp2()).log2().round().clamp(slowest, run::TOP_RUNG as f64) as i32)
+  }
+
+  /// The speed a text asks for, as the playlist and the command line take one: `4,096`, `64 a second` or `64/s`, `1/4`, `16 ticks` where the pattern
+  /// has a tick (`tick`), `2^10 a frame` or `2^10/frame`, `max`. None where it is empty; and why it is no speed, where it is none.
+  pub fn typed(text: &str, tick: Option<u64>) -> Result<Option<Asked>, String> {
+    Asked::read(text, tick).map(|a| a.map(|a| a.0))
+  }
+
+  /// The same of a text that has to name one of the ladder's speeds: with one between two of them, both are named.
+  pub fn exactly(text: &str) -> Result<Option<Asked>, String> {
+    let asked = Asked::read(text, None)?;
+    if let Some((Asked::PerSecond(e), Some(g))) = asked {
+      let of = |e: i32| Asked::PerSecond(e).written();
+      let (slowest, fastest) = (SLOWEST, run::TOP_RUNG);
+      let at = g.log2();
+      if g != 2f64.powi(e) {
+        return Err(match () {
+          _ if at < slowest as f64 => format!("the slowest speed is {}", of(slowest)),
+          _ if at > fastest as f64 => format!("the fastest speed is {}", of(fastest)),
+          _ => format!("a speed is a power of two: {} or {}", of(at.floor() as i32), of(at.ceil() as i32)),
+        });
+      }
+    }
+    Ok(asked.map(|a| a.0))
+  }
+
+  /// The speed a text asks for, and of one of so many generations a second how many it asks for.
+  fn read(text: &str, tick: Option<u64>) -> Result<Option<(Asked, Option<f64>)>, String> {
+    let t = text.trim().to_lowercase();
+    if t.is_empty() {
+      return Ok(None);
+    }
+    if t == "max" {
+      return Ok(Some((Asked::Max, None)));
+    }
+    let of = |every: &[&str]| every.iter().find_map(|e| t.strip_suffix(e)).map(str::trim);
+    if let Some(k) = of(&["a frame", "/frame", "/ frame"]) {
+      return values::power_of_two(k).map(|k| Some((Asked::Stride(k), None)));
+    }
+    let g = of(&["gen/s", "a second", "/second", "/ second", "/s", "/ s"]).unwrap_or(&t);
+    let g = if let Some(g) = values::fraction(g) { g } else { values::count(g, tick)? as f64 };
+    Ok(Some((Asked::per_second(g), Some(g))))
+  }
+
+  /// The speed as [`Asked::typed`] reads it again.
+  pub fn written(self) -> String {
+    match self {
+      Asked::Max => "max".into(),
+      Asked::Stride(k) => format!("2^{k} a frame"),
+      Asked::PerSecond(e) if e < 0 => format!("1/{} a second", 1u64 << -e),
+      Asked::PerSecond(e) => format!("{} a second", values::group(1u64 << e)),
+    }
+  }
 }
 
 /// A run to a generation in flight, or a step of many.
@@ -552,13 +673,17 @@ pub struct DrawerRow {
 
 /// The interface.
 pub struct App {
+  /// what each key does, a person's own keys among them; and the keys as they are printed, wherever one is
   pub keymap: Keymap,
+  pub printed: Arc<Printed>,
   pub session: Arc<Session>,
   pub doc: Doc,
   pub view: ViewState,
-  /// the window, in points, and pixels a point
+  /// the window, in points, and pixels a point: both as large as the chrome is drawn (`own.look`)
   pub size: Vec2,
   pub scale: f32,
+  /// and as Windows has it: its size in points at the display's own scale, and that
+  window: (Vec2, f32),
   pub layout: Layout,
   pub asked: Asked,
   pub playing: bool,
@@ -594,8 +719,22 @@ pub struct App {
   pub follow: Option<Follow>,
   pub last: Option<Command>,
   pub settings: Settings,
+  /// what keeps them, and what stands in its way
+  pub keeping: keeping::Keeping,
+  /// the board as the program laid it out for this window: a person has made nothing of it
+  board_laid: Option<Board>,
+  /// the reading of a start's own universe, while the screensaver plays: it goes on after it
+  meanwhile: Option<Opening>,
+  /// the universe is the preset in place of one that could not be had again: that one is still the last a person had open ([`App::last_open`])
+  stands_in: bool,
+  /// what was on screen before the last arrangement was brought back, where nothing keeps it
+  arranged_from: Option<crate::settings::Arrangement>,
   pub library: Library,
   pub settings_window: Option<SettingsWindow>,
+  /// the program is the screensaver's settings alone, as Windows asks for them
+  pub dialog: Option<Box<saver_dialog::Dialog>>,
+  /// the program is being copied to be Windows' screensaver
+  installs: bool,
   /// how the settings window's tree and pages were left
   pub settings_folds: settings_window::Folds,
   /// the settings as the program ships them
@@ -624,6 +763,11 @@ pub struct App {
   person_at: f64,
   /// whether a wire that carries is drawn under the settings' page ([`App::page_wired`])
   wired: settings_window::Wired,
+  /// how many places a row of what stands side by side on the settings' page has ([`App::page_per`])
+  per_row: usize,
+  /// the arrangements of its page as small windows; and what is in the folders its page names
+  minis: arrangements_page::Minis,
+  folders_seen: files_page::Seen,
   /// Selection's leads and the word's as the chrome last drew them
   leads_shown: (Option<scene::SelLead>, Option<scene::WordLead>),
   pub quit: bool,
@@ -727,10 +871,14 @@ pub struct App {
   holders_at: f64,
   /// what of the dial stands, as the chrome last drew it: drawn again when it changes
   dial_seen: Option<scene::DialScene>,
-  /// the rule's colours, and the universe they are of ([`App::palette`])
+  /// the colours of the open rule's states, and the universe they are of ([`App::palette`])
   colours: Option<(u64, Arc<Vec<[u8; 4]>>)>,
-  /// the seconds the universe has played: what turns while it plays, and stands while it stands (the reticle's rings)
+  /// the seconds the universe has played
   pub played: f64,
+  /// Windows' animation effects are on; and the seconds the universe has played with them on: what turns and drifts while it plays, and stands
+  /// while it stands (the reticle's rings, the dust)
+  motion: bool,
+  pub moved: f64,
   /// the degrees the dial's ring has turned, at its speed of the rate had (`scene::dial_turn_speed`)
   pub dial_turned: f64,
   /// where the session's GPU stood when the engines were last read: read again when it moves
@@ -790,138 +938,134 @@ pub struct App {
   pub edge: Option<u64>,
 }
 
-/// An action of the key table, and whether this release does it.
-pub struct ActionInfo {
-  pub action: &'static str,
-  /// `None`: built; else what it comes with
-  pub later: Option<&'static str>,
-}
-
-const P6: &str = "phase 6, Making it one's own";
-
 /// Every action the program has: one for every row of the key table, and no other.
-pub const ACTIONS: &[(&str, Option<&str>)] = &[
-  ("run.play", None),
-  ("run.step", None),
-  ("run.tick", None),
-  ("run.set-tick", None),
-  ("run.step-n", None),
-  ("run.slower", None),
-  ("run.faster", None),
-  ("run.max", None),
-  ("run.stride", None),
-  ("run.rewind", None),
-  ("run.origin", None),
-  ("run.goto", None),
-  ("view.pan", None),
-  ("view.page", None),
-  ("view.zoom-in", None),
-  ("view.zoom-out", None),
-  ("view.fit", None),
-  ("view.one", None),
-  ("view.cursor", None),
-  ("view.follow", None),
-  ("view.goto", None),
-  ("view.keep", None),
-  ("view.recall", None),
-  ("view.scale", None),
-  ("view.frames", None),
-  ("keys.palette", None),
-  ("keys.help", None),
-  ("keys.hints", None),
-  ("keys.repeat", None),
-  ("keys.pointer", None),
-  ("own.dressing", Some(P6)),
-  ("frame.next", None),
-  ("frame.prev", None),
-  ("frame.left", None),
-  ("full.toggle", None),
-  ("full.clean", None),
-  ("full.saver", None),
-  ("frame.quit", None),
-  ("file.open", None),
-  ("file.reload", None),
-  ("file.recent", None),
-  ("file.library", None),
-  ("file.rule", None),
-  ("file.soup", None),
-  ("rules.open", None),
-  ("file.new", None),
-  ("file.save", None),
-  ("overlay.bbox", None),
-  ("overlay.tiles", None),
-  ("overlay.events", None),
-  ("overlay.nodes", None),
-  ("overlay.gpu", None),
-  ("overlay.outcomes", None),
-  ("overlay.changed", None),
-  ("overlay.legend", None),
-  ("overlay.set", None),
-  ("overlay.none", None),
-  ("vis.find", None),
-  ("vis.mark", None),
-  ("vis.turn", None),
-  ("vis.pick", None),
-  ("vis.board", None),
-  ("vis.hold", None),
-  ("vis.paper", None),
-  ("vis.middle", None),
-  ("vis.none", None),
-  ("vis.lock-all", None),
-  ("vis.time", None),
-  ("vis.again", None),
-  ("vis.case", None),
-  ("vis.level-up", None),
-  ("vis.level-down", None),
-  ("light.hdr", None),
-  ("light.paper-up", None),
-  ("light.paper-down", None),
-  ("light.peak", None),
-  ("light.activity", None),
-  ("light.glow", None),
-  ("light.sparks", None),
-  ("light.card", None),
-  ("light.states", None),
-  ("light.limit", None),
-  ("light.flash", None),
-  ("probe.hud", None),
-  ("probe.frames", None),
-  ("probe.dial", None),
-  ("probe.race", None),
-  ("probe.engine", None),
-  ("probe.log", None),
-  ("probe.copy", None),
-  ("edit.draw", None),
-  ("edit.state", None),
-  ("edit.take", None),
-  ("edit.set", None),
-  ("edit.stroke", None),
-  ("edit.select", None),
-  ("edit.all", None),
-  ("edit.clear", None),
-  ("edit.copy", None),
-  ("edit.paste", None),
-  ("edit.turn-right", None),
-  ("edit.turn-left", None),
-  ("edit.mirror-x", None),
-  ("edit.mirror-y", None),
-  ("edit.undo", None),
-  ("edit.redo", None),
-  ("own.shot", None),
-  ("own.window", None),
-  ("own.find", None),
-  ("own.ok", None),
-  ("own.cancel", None),
-  ("own.reset", None),
-  ("panel.settings", None),
-  ("panel.min", None),
-  ("panel.max", None),
-  ("panel.undock", None),
-  ("panel.close", None),
-  ("panel.move", None),
-  ("panel.link", None),
-  ("panel.lock", None),
-  ("panel.goto", None),
+pub const ACTIONS: &[&str] = &[
+  "run.play",
+  "run.step",
+  "run.tick",
+  "run.set-tick",
+  "run.step-n",
+  "run.slower",
+  "run.faster",
+  "run.max",
+  "run.stride",
+  "run.rewind",
+  "run.origin",
+  "run.goto",
+  "view.pan",
+  "view.page",
+  "view.zoom-in",
+  "view.zoom-out",
+  "view.fit",
+  "view.one",
+  "view.cursor",
+  "view.follow",
+  "view.goto",
+  "view.keep",
+  "view.recall",
+  "view.scale",
+  "view.frames",
+  "keys.palette",
+  "keys.help",
+  "keys.hints",
+  "keys.repeat",
+  "keys.pointer",
+  "own.layout",
+  "own.arrange",
+  "own.keys",
+  "own.look",
+  "own.dressing",
+  "own.colours",
+  "frame.next",
+  "frame.prev",
+  "frame.left",
+  "full.toggle",
+  "full.clean",
+  "full.saver",
+  "frame.quit",
+  "file.open",
+  "file.reload",
+  "file.recent",
+  "file.library",
+  "file.rule",
+  "file.soup",
+  "rules.open",
+  "file.new",
+  "file.save",
+  "overlay.bbox",
+  "overlay.tiles",
+  "overlay.events",
+  "overlay.nodes",
+  "overlay.gpu",
+  "overlay.outcomes",
+  "overlay.changed",
+  "overlay.legend",
+  "overlay.set",
+  "overlay.none",
+  "vis.find",
+  "vis.mark",
+  "vis.turn",
+  "vis.pick",
+  "vis.board",
+  "vis.hold",
+  "vis.paper",
+  "vis.middle",
+  "vis.none",
+  "vis.lock-all",
+  "vis.time",
+  "vis.again",
+  "vis.case",
+  "vis.level-up",
+  "vis.level-down",
+  "light.hdr",
+  "light.paper-up",
+  "light.paper-down",
+  "light.peak",
+  "light.activity",
+  "light.glow",
+  "light.sparks",
+  "light.card",
+  "light.states",
+  "light.limit",
+  "light.flash",
+  "probe.hud",
+  "probe.frames",
+  "probe.dial",
+  "probe.race",
+  "probe.engine",
+  "probe.log",
+  "probe.copy",
+  "edit.draw",
+  "edit.state",
+  "edit.take",
+  "edit.set",
+  "edit.stroke",
+  "edit.select",
+  "edit.all",
+  "edit.clear",
+  "edit.copy",
+  "edit.paste",
+  "edit.turn-right",
+  "edit.turn-left",
+  "edit.mirror-x",
+  "edit.mirror-y",
+  "edit.undo",
+  "edit.redo",
+  "own.shot",
+  "own.window",
+  "own.find",
+  "own.ok",
+  "own.cancel",
+  "own.reset",
+  "panel.settings",
+  "panel.min",
+  "panel.max",
+  "panel.undock",
+  "panel.close",
+  "panel.move",
+  "panel.link",
+  "panel.lock",
+  "panel.goto",
 ];
 
 /// The default preset's starting speed: 64 generations a second.
@@ -930,33 +1074,6 @@ pub const START: Asked = Asked::PerSecond(6);
 /// paces slower still; below this a person steps by hand, and a window in which nothing moves
 /// for longer reads as stopped.
 pub const SLOWEST: i32 = -4;
-
-/// The colour of each state, in sRGB: the rule's palette, state 0 the dark of the universe.
-pub fn palette_of(rule: &Rule) -> Vec<[u8; 4]> {
-  (0..256)
-    .map(|s| {
-      if s == 0 {
-        [0, 0, 0, 255]
-      } else {
-        let c = rule.palette().get(s).copied().unwrap_or([255, 255, 255]);
-        [c[0], c[1], c[2], 255]
-      }
-    })
-    .collect()
-}
-
-/// The colours of a rule's states in linear light, as the engines average them.
-pub fn linear_palette_of(rule: &Rule) -> Vec<[f32; 3]> {
-  let lin = |u: u8| {
-    let c = u as f32 / 255.0;
-    if c <= 0.04045 {
-      c / 12.92
-    } else {
-      ((c + 0.055) / 1.055).powf(2.4)
-    }
-  };
-  palette_of(rule).iter().take(rule.states().min(256) as usize).map(|c| [lin(c[0]), lin(c[1]), lin(c[2])]).collect()
-}
 
 fn universe(opened: &Opened, engines: &Config) -> Result<Universe, Refusal> {
   let no = |e| Refusal::Unreadable { file: patterns::file_name(&opened.path), why: refusal::told(e) };
@@ -974,63 +1091,56 @@ pub fn opens(path: &std::path::Path, rule_dirs: &[PathBuf], engines: &Config) ->
 }
 
 impl App {
-  /// The interface at its start: the pattern named, or the default preset, at generation 0,
-  /// paused, fitted. Nothing waits for the GPU: the hook attaches it on a thread of its own.
-  pub fn new(mut cfg: AppConfig) -> App {
-    let keymap = Keymap::default();
-    let mut settings = cfg.settings;
+  /// The interface at its start: the pattern named, the universe of the last run, or the default preset (`begin`), at generation 0,
+  /// paused. Nothing waits for the GPU: the hook attaches it on a thread of its own.
+  pub fn new(cfg: AppConfig) -> App {
+    App::begin(cfg).0
+  }
+
+  /// [`App::new`], and why what was to be opened was not, where it was not.
+  pub fn begin(mut cfg: AppConfig) -> (App, Option<Refusal>) {
+    let begun = cfg.dialog.then(|| cfg.settings.clone());
+    let keymap = Keymap::with(&cfg.settings.keys).unwrap_or_default();
     // a board not yet laid out for a window (a first start, or one kept from before there was a board as
     // shipped) is laid out as shipped for this one, and one from an older board as shipped gains what
     // this one has; the rest of the settings are kept
-    if settings.board_as_shipped < crate::board::SHIPPED {
-      settings.board.bring_up(settings.board_as_shipped, cfg.size);
-      settings.board_as_shipped = crate::board::SHIPPED;
+    let laid = cfg.settings.board_as_shipped == 0;
+    if cfg.settings.board_as_shipped < crate::board::SHIPPED {
+      cfg.settings.board.bring_up(cfg.settings.board_as_shipped, cfg.size / look_page::chrome_size(cfg.size, cfg.settings.theme.size));
+      cfg.settings.board_as_shipped = crate::board::SHIPPED;
     }
     // a board kept by an earlier release gains this one's panels
-    settings.board.complete();
-    let path = cfg.open.clone().unwrap_or_else(patterns::preset);
-    let rule_dirs = settings.rule_folders.clone();
-    let progress = crate::work::Progress::default();
-    let (opened, refusal) = match patterns::open(&path, &rule_dirs, &progress) {
-      Ok(o) => (o, None),
-      Err(r) => {
-        // the preset, then an empty Life universe: a window always opens
-        let fallback = patterns::open(&patterns::preset(), &rule_dirs, &progress).unwrap_or_else(|_| Opened {
-          path: PathBuf::from("empty"),
-          pattern: Pattern::Cells(patterns::nothing()),
-          rule: Rule::named("B3/S23").unwrap(),
-          rule_at: RuleAt::Named("B3/S23".into()),
-          at: (0, 0),
-        });
-        (fallback, Some(r))
-      }
-    };
+    cfg.settings.board.complete();
+    let board_laid = laid.then(|| cfg.settings.board.clone());
     // the memo's limit as the settings have it (`run.memory`), else as the engines were given it
-    cfg.engines.host_memory_limit = settings.engines.host_memory(cfg.engines.host_memory_limit);
-    let u = universe(&opened, &cfg.engines).unwrap_or_else(|_| Universe::new(Rule::named("B3/S23").unwrap(), Config::cpu()).unwrap());
+    cfg.engines.host_memory_limit = cfg.settings.engines.host_memory(cfg.engines.host_memory_limit);
+    let visuals = visuals::Visuals::default();
+    let begin::First { u, doc, other_rule, seen, asked, opening, refused } = begin::first(&cfg, &visuals.wake);
+    let settings = cfg.settings;
     let menu_names: Vec<&str> = keymap.menus().iter().map(|m| m.0).collect();
     let layout = layout::layout(cfg.size, cfg.scale, &settings.board, &menu_names, settings.panels.overlap);
     let bb = u.bounding_box();
-    let doc =
-      Doc { name: patterns::file_name(&opened.path), rule: opened.rule.clone(), rule_at: opened.rule_at.clone(), size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup: None, path: Some(opened.path.clone()), start: Start::File(opened.path.clone()) };
+    let doc = Doc { size: bb.map_or((0, 0), |b| (b.w, b.h)), ..doc };
     let forms = scene::forms_words(&u.rule());
     let raised_cap = settings.engines.raised_cap();
     // (whether the driver can show more frames than the display has refreshes is known once the window is there)
     let cut = rate::Paced::by(settings.frames, cfg.frame_interval, false).every(cfg.frame_interval);
     let session = Arc::new(Session::new(
       u,
-      SessionConfig { speed: START.speed(), frame_interval: cut, raised_cap, blocks_on_device: cfg.blocks_on_device, ..Default::default() },
+      SessionConfig { speed: asked.speed(), frame_interval: cut, raised_cap, blocks_on_device: cfg.blocks_on_device, ..Default::default() },
     ));
     let mut app = App {
       forms,
+      printed: Arc::new(keymap.printed()),
       keymap,
       session,
       doc,
       view: ViewState::centred(0, 0, Scale::Px(1)),
       size: cfg.size,
       scale: cfg.scale,
+      window: (cfg.size, cfg.scale),
       layout,
-      asked: START,
+      asked,
       playing: false,
       long: None,
       focus: Focus::Universe,
@@ -1039,7 +1149,7 @@ impl App {
       group: None,
       linking: false,
       moving: None,
-      message: refusal.map(Message::Refusal),
+      message: opening.as_ref().map(|o| Message::Work { what: format!("Reading {}", patterns::file_name(&o.of)), done: 0, total: 0 }),
       work_said: (None, f64::NEG_INFINITY),
       hints: None,
       controls: Vec::new(),
@@ -1054,8 +1164,15 @@ impl App {
       follow: None,
       last: None,
       settings,
+      keeping: keeping::Keeping::of(cfg.keep),
+      board_laid,
+      meanwhile: None,
+      stands_in: refused.is_some(),
+      arranged_from: None,
       library: Library::default(),
       settings_window: None,
+      dialog: None,
+      installs: false,
       settings_folds: Default::default(),
       shipped: Settings::default(),
       drag: None,
@@ -1064,20 +1181,23 @@ impl App {
       windows_max: Vec::new(),
       hovered: HashMap::new(),
       requests: Vec::new(),
-      fullscreen: false,
+      fullscreen: cfg.fullscreen,
       maximized: false,
       chrome_dirty: true,
       lights: Default::default(),
       light_due: None,
       person_at: f64::NEG_INFINITY,
       wired: Default::default(),
+      per_row: 1,
+      minis: Default::default(),
+      folders_seen: Default::default(),
       leads_shown: (None, None),
       quit: false,
       bbox: Some((bb, cfg.now)),
       now: cfg.now,
       started: cfg.now,
       held: HashMap::new(),
-      opening: None,
+      opening,
       scanning: None,
       heading: None,
       bbox_job: None,
@@ -1131,6 +1251,8 @@ impl App {
       dial_seen: None,
       colours: None,
       played: 0.0,
+      motion: true,
+      moved: 0.0,
       dial_turned: 0.0,
       engines_gpu: None,
       changed_at: (0, cfg.now),
@@ -1139,7 +1261,7 @@ impl App {
       overlays: overlays::Overlays { built: cfg.own_overlays, ..Default::default() },
       probe: probe::Probe::default(),
       rows_were: Vec::new(),
-      visuals: visuals::Visuals::default(),
+      visuals,
       board_last: None,
       awaits: Vec::new(),
       down: Vec::new(),
@@ -1159,21 +1281,41 @@ impl App {
       stopped: None,
       edge: None,
     };
-    app.doc.tick = app.tick_of(&opened.path);
-    app.settings.opened(opened.path.clone(), opened.rule.name().to_string());
-    app.locks_opened();
-    // (a visual kept in the middle has the universe in its corner from the start)
-    app.relayout();
-    app.fit_now(bb);
+    if let Some(begun) = begun {
+      app.dialog_begun(begun);
+      if !app.sized() {
+        app.relayout();
+      }
+      app.session_started();
+      return (app, None);
+    }
+    app.overlays.list = app.settings.overlays_on.iter().copied().filter(|o| app.has_overlay(o.ov)).collect();
+    app.saving.other_rule = other_rule && app.opening.is_none();
+    if app.opening.is_none() {
+      if let Some(p) = app.doc.path.clone() {
+        app.settings.here.opened(p, app.doc.rule.name().to_string());
+      }
+      app.locks_opened();
+    }
+    // (a visual kept in the middle has the universe in its corner from the start; and a chrome that is not of its own size has other points)
+    if !app.sized() {
+      app.relayout();
+    }
+    if cfg.clean {
+      app.set_clean(true);
+    }
+    app.see(if app.opening.is_some() { Seen::Whole } else { seen }, bb);
     app.session_started();
     app.scan_library();
-    app
-  }
-
-  /// The pattern's tick: what the person set for its path, or the counter's own.
-  fn tick_of(&self, path: &std::path::Path) -> Option<u64> {
-    let key = path.display().to_string();
-    self.settings.notes(&key).and_then(|n| n.tick).or_else(|| (path == patterns::counter()).then_some(patterns::COUNTER_TICK))
+    if let Some(r) = refused.clone() {
+      app.refuse(r);
+    }
+    app.say_unread();
+    app.say_gave_way();
+    if cfg.play && app.opening.is_none() {
+      app.act("run.play", Arg::None);
+    }
+    (app, refused)
   }
 
   /// A new session: the view and the speed given, the hook run; a rule of more than two states
@@ -1261,13 +1403,15 @@ impl App {
     // (the engines of another universe: read again; every engine races in it)
     self.probe.engines = None;
     self.engines_gpu = None;
-    (self.played, self.holders_at) = (0.0, 0.0);
+    (self.played, self.moved, self.holders_at) = (0.0, 0.0, 0.0);
     self.probe.minute.clear();
     self.rows_were.clear();
     self.said_of.clear();
     self.gain = 0;
+    self.stands_in = false;
     self.session_started();
     self.chrome_dirty = true;
+    self.keep_soon();
   }
 
   pub fn menu_names(&self) -> Vec<&str> {
@@ -1302,17 +1446,9 @@ impl App {
     self.session.set_view(v);
   }
 
-  /// Whether an action of the key table is done by this release, and if not what it comes with.
-  pub fn later(action: &str) -> Option<&'static str> {
-    ACTIONS.iter().find(|(a, _)| *a == action).and_then(|(_, l)| *l)
-  }
-
   /// Whether an action can run now, and if not why (the menus and the palette dim it with the
   /// reason in its row).
   pub fn can(&self, action: &str) -> Result<(), String> {
-    if let Some(w) = Self::later(action) {
-      return Err(format!("comes with {w}"));
-    }
     match action {
       "run.tick" if self.doc.tick.is_none() => Err("the pattern has no tick".into()),
       a if a.starts_with("edit.") => self.can_edit(a),
@@ -1332,6 +1468,9 @@ impl App {
       "own.reset" if !self.on_a_changed_setting() => Err("the focus is on no changed setting".into()),
       "light.hdr" if !self.display.hdr => Err("the display is not in HDR".into()),
       "light.paper-up" | "light.paper-down" | "light.peak" if !self.levels().hdr => Err("HDR output is off".into()),
+      // (strides that fill a frame's time, as these runs' are, are never looked at for a race asked for: `eng-race-asked`)
+      "probe.race" if self.long.is_some() => Err("on the way to a generation the engines are tried one at a time".into()),
+      "probe.race" if self.asked == Asked::Max => Err("at full speed the engines are tried one at a time".into()),
       _ => Ok(()),
     }
   }
@@ -1350,8 +1489,9 @@ impl App {
   pub fn apply(&mut self, cmd: Command) {
     if cmd.by_a_person() {
       self.person_at = self.now;
+      self.keep_soon();
     }
-    if self.question.is_some() && !cmd.while_asked() {
+    if self.question.is_some() && !cmd.while_asked() || self.dialog.is_some() && !cmd.of_the_dialog() {
       return;
     }
     match cmd {
@@ -1448,8 +1588,18 @@ impl App {
       Command::Dialog(Some(path)) => self.open_path(path),
       Command::Dialog(None) => {}
       Command::SaveTo(path) => self.dialog_saves(path),
+      Command::Installed(done) => self.installed(done),
+      Command::Folder(of, Some(at)) => self.folder_chosen(of, at),
+      Command::Folder(_, None) => {}
       Command::Answer(i) => self.answer(i),
       Command::DeviceLost(why) => self.device_lost(&why),
+      Command::Motion(on) => {
+        self.chrome_dirty |= on != self.motion;
+        self.motion = on;
+        if !on {
+          self.lights.clear();
+        }
+      }
       Command::Interval(i) => {
         self.frame_interval = i;
         self.pace_session();
@@ -1526,11 +1676,6 @@ impl App {
 
   /// An action with what its key gave it. `false` where it was refused.
   pub fn act(&mut self, action: &str, arg: Arg) -> bool {
-    if let Some(w) = Self::later(action) {
-      let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
-      self.refuse(Refusal::Later { action: label, waits: w.to_string() });
-      return false;
-    }
     // with the session's thread stopped, nothing that runs the universe or waits for it: such a
     // command would wait for a thread that is gone
     if let Some(why) = &self.stopped {
@@ -1667,6 +1812,19 @@ impl App {
         true
       }
       "own.reset" => self.on_a_changed_setting() && self.setting_as_shipped(),
+      // (each page of the settings that a person looks for by what it does)
+      "own.keys" => self.settings_open_at(Spot::Page(pages::Section::Keys)),
+      "own.look" => self.settings_open_at(Spot::Group(pages::Section::Look, look_page::CHROME)),
+      "own.dressing" => self.settings_open_at(Spot::Group(pages::Section::Look, look_page::DRESSING)),
+      "own.colours" => self.settings_open_at(Spot::Page(pages::Section::Colours)),
+      "own.layout" => {
+        self.ask(action, palette::Ask::Arrangement);
+        true
+      }
+      "own.arrange" => {
+        self.ask(action, palette::Ask::Arranged);
+        true
+      }
       "vis.time" => self.time_lengths(),
       "vis.level-up" => self.level_by(1),
       "vis.level-down" => self.level_by(-1),
@@ -1733,6 +1891,14 @@ impl App {
         Some(v) => self.toggle_visual(v),
         None => {
           self.refuse(bad("there is no visual of that name".into()));
+          false
+        }
+      },
+      "own.layout" => self.keep_arrangement(text),
+      "own.arrange" => match self.arrangement_named(text.trim()) {
+        Some(k) => self.arrange(&k),
+        None => {
+          self.refuse(bad("no arrangement is kept under that name".into()));
           false
         }
       },
@@ -1862,16 +2028,24 @@ impl App {
 
   /// The window's size changed: the cell at the viewport's centre stays there, at the same scale.
   pub fn resize(&mut self, size: Vec2, scale: f32) {
-    let size = vec2(size.x.max(1.0), size.y.max(1.0));
-    if size == self.size && scale == self.scale {
-      return;
+    self.window = (vec2(size.x.max(1.0), size.y.max(1.0)), scale);
+    if self.sized() {
+      // (by a person's hand on its border, it may be: it is drawn at every refresh meanwhile)
+      self.moved_by_hand();
     }
-    self.size = size;
-    self.scale = scale;
+  }
+
+  /// The window in the points the chrome is laid out in, as large as that is drawn ([`App::magnified`]): whether they are others.
+  pub(super) fn sized(&mut self) -> bool {
+    let ((size, scale), k) = (self.window, self.magnified());
+    let (size, scale) = (size / k, scale * k);
+    if size == self.size && scale == self.scale {
+      return false;
+    }
+    (self.size, self.scale) = (size, scale);
     self.relayout();
     self.show_resized();
-    // (by a person's hand on its border, it may be: it is drawn at every refresh meanwhile)
-    self.moved_by_hand();
+    true
   }
 
   /// Done every frame: held arrows, following, work in flight, the hover's time.
@@ -1889,7 +2063,10 @@ impl App {
     self.poll_library();
     self.poll_rules();
     self.poll_settings();
+    self.poll_minis();
+    self.poll_folders();
     self.poll_playlist();
+    self.poll_keeping();
     self.poll_bbox(now);
     self.poll_probe(now);
     self.poll_stats(now);
@@ -1947,6 +2124,7 @@ impl App {
     }
     if rest::Stir::runs(&st).is_some() {
       self.played += dt;
+      self.moved += if self.motion { dt } else { 0.0 };
     }
     if self.played - self.holders_at >= 1.0 {
       self.holders_at = self.played;
@@ -1957,7 +2135,7 @@ impl App {
     }
     self.light_leaves(&st, now);
     // the dial's ring turns at the speed of the rate had (still while paused)
-    self.dial_turned = (self.dial_turned + dt * scene::dial_turn_speed(if st.running { st.rate } else { 0.0 })).rem_euclid(360.0);
+    self.dial_turned = (self.dial_turned + dt * scene::dial_turn_speed(if st.running && self.motion { st.rate } else { 0.0 })).rem_euclid(360.0);
     // the dial's circuit and the Engines panel's rows say which engines the rule or the machine
     // leaves out: read once a pattern is open, and again when the GPU's kernels are ready or fail
     let shown = |id: PanelId| self.layout.there().iter().any(|b| b.id == id && b.seen());
@@ -2051,17 +2229,6 @@ impl App {
       self.chrome_dirty = true;
     }
     let _ = dt;
-  }
-
-  /// The rule's colours as the renderer takes them, one list for as long as the universe is the one opened. A rule is
-  /// not known by its name: its file read again may have others, and two files may have one name.
-  pub fn palette(&mut self) -> Arc<Vec<[u8; 4]>> {
-    if let Some((_, p)) = self.colours.as_ref().filter(|c| c.0 == self.epoch) {
-      return p.clone();
-    }
-    let p = Arc::new(palette_of(&self.doc.rule));
-    self.colours = Some((self.epoch, p.clone()));
-    p
   }
 
   /// How many draws the renderer takes to send one frame: a zoomed-out frame of a block a pixel

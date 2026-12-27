@@ -34,6 +34,10 @@ pub enum About {
   Redone,
   Turned,
   Saved,
+  /// what is on screen, brought back or kept under a name
+  Arranged,
+  /// the settings' own file
+  Settings,
 }
 
 impl About {
@@ -62,6 +66,8 @@ impl About {
       About::Redone => ("redone", "redo-2"),
       About::Turned => ("turned", "rotate-cw-square"),
       About::Saved => ("saved", "floppy-disk"),
+      About::Arranged => ("arranged", "layout-dashboard"),
+      About::Settings => ("settings", "settings"),
     }
   }
 }
@@ -114,13 +120,21 @@ fn stop(t: &str) -> String {
   }
 }
 
+impl App {
+  /// All that the message row says; nothing, where there is no message.
+  pub fn said(&self) -> String {
+    self.message.as_ref().map(|m| m.text(&self.printed)).unwrap_or_default()
+  }
+}
+
 impl Message {
-  pub fn text(&self) -> String {
+  /// All it says, with the keys as they are now.
+  pub fn text(&self, keys: &Printed) -> String {
     match self {
-      Message::Refusal(r) => r.sentence(),
+      Message::Refusal(r) => r.with(keys),
       Message::Work { what, done, total } if *total > 0 => format!("{what}: {} of {}. Esc stops it.", values::group(*done), values::group(*total)),
       Message::Work { what, .. } => format!("{what}. Esc stops it."),
-      Message::Note(_, s) => values::one(s).into_owned(),
+      Message::Note(_, s) => keys.said(&values::one(s)).into_owned(),
     }
   }
 
@@ -132,8 +146,8 @@ impl Message {
     }
   }
 
-  pub fn scene(&self) -> MessageScene {
-    let text = self.text();
+  pub fn scene(&self, keys: &Printed) -> MessageScene {
+    let text = self.text(keys);
     match self {
       Message::Note(about, _) => {
         let (tag, icon) = about.tag();
@@ -168,7 +182,7 @@ impl Message {
           icon: "triangle-exclamation-point",
           bold,
           words: stop(&r.stopped()),
-          then: stop(&r.next()),
+          then: stop(&keys.said(&r.next())),
           key: Some("Esc"),
           done: None,
           text,
@@ -184,14 +198,16 @@ mod tests {
 
   #[test]
   fn a_refusal_has_its_three_parts_under_a_tag_that_says_what_it_refused() {
+    let keys = Keymap::default().printed();
     for r in Refusal::examples() {
-      let m = Message::Refusal(r.clone()).scene();
+      let m = Message::Refusal(r.clone()).scene(&keys);
       assert!(!m.tag.is_empty() && !m.words.is_empty() && !m.then.is_empty(), "{r:?}: {m:?}");
       assert!(!m.bold.to_lowercase().starts_with(&m.tag.to_lowercase()), "{r:?}: the tag is not said again: {m:?}");
       assert_eq!(m.text, r.sentence());
+      assert!(!m.text.contains(['[', '<']), "a key of no action: {m:?}");
     }
     let r = Refusal::AtLine { file: "counter.rle".into(), line: 14, what: "state 33, and Hutton32b has 32".into() };
-    let m = Message::Refusal(r).scene();
+    let m = Message::Refusal(r).scene(&keys);
     assert_eq!(
       (m.tag.as_str(), m.bold.as_str(), m.words.as_str(), m.then.as_str()),
       ("Not opened", "counter.rle:", "line 14: state 33, and Hutton32b has 32.", "The universe on screen is unchanged.")
@@ -200,11 +216,12 @@ mod tests {
 
   #[test]
   fn work_says_how_much_of_it_is_done_and_a_note_what_it_is_about() {
-    let m = Message::Work { what: "Reading metapixel-galaxy.mc.gz".into(), done: 12_288, total: 33_554 }.scene();
+    let keys = Printed::default();
+    let m = Message::Work { what: "Reading metapixel-galaxy.mc.gz".into(), done: 12_288, total: 33_554 }.scene(&keys);
     assert_eq!((m.tag.as_str(), m.words.as_str(), m.then.as_str()), ("reading", "metapixel-galaxy.mc.gz", "12,288 of 33,554"));
     assert!((m.done.unwrap() - 0.366).abs() < 1e-3);
-    assert_eq!(Message::Work { what: "Reading a.rle".into(), done: 0, total: 0 }.scene().done, None);
-    let m = Message::Note(About::Copied, "Copied: state 9 …".into()).scene();
+    assert_eq!(Message::Work { what: "Reading a.rle".into(), done: 0, total: 0 }.scene(&keys).done, None);
+    let m = Message::Note(About::Copied, "Copied: state 9 …".into()).scene(&keys);
     assert_eq!((m.tag.as_str(), m.words.as_str(), m.text.as_str()), ("copied", "state 9 …", "Copied: state 9 …"));
   }
 }

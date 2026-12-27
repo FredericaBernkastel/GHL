@@ -255,7 +255,7 @@ impl App {
     if let Some(n) = self.state_name(s) {
       r.put(0, "Its state", n);
     }
-    let c = super::palette_of(&self.doc.rule)[s as usize];
+    let c = self.colour_of(s);
     r.put(8, "Its colour", format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
     r.put(5, "Held by", st.holder.name());
     let Some(t) = &self.probe.tile else { return r.v };

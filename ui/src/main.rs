@@ -1,9 +1,18 @@
 //! The program: the window and its threads (the platform), around the interface (`ghl_ui`).
 //!
-//!     ghl-ui [PATTERN] [--fullscreen] [--size WxH] [--display NAME] [--measure SECONDS --log PATH]
-//!            [--settle-at-most SECONDS] [--zoom-plan SECONDS:K,...] [--bench SECONDS]
-//!            [--soup N|WxH] [--one] [--memory MB] [--recursion] [--leave-one] [--frames N] [--rates] [--frames-highest]
-//!            [--frames-mmcss-priority low|normal|high|critical]
+//!     ghl-ui [PATTERN] [--rule RULE] [--speed SPEED] [--play] [--fullscreen] [--clean] [--display N] [--hdr on|off]
+//!            [--saver] [--settings FILE] [--displays] [--help]
+//!     ghl-ui /s | /p HWND | /c[:HWND]
+//!
+//! `--help` says what each does (`ghl_ui::start`). The second line is how Windows starts the program as its screensaver, under the name `GHL.scr`:
+//! to play, to be seen in the small window of Windows' settings, and to be set. Such a run writes nothing of a person's but the playlist, and that
+//! once they say OK.
+//!
+//! The rest is for the tools that time it:
+//!
+//!     ghl-ui [PATTERN] [--size WxH] [--measure SECONDS --log PATH] [--settle-at-most SECONDS] [--zoom-plan SECONDS:K,...]
+//!            [--bench SECONDS] [--soup N|WxH] [--one] [--memory MB] [--recursion] [--leave-one] [--frames N] [--rates]
+//!            [--frames-highest] [--frames-mmcss-priority low|normal|high|critical]
 //!
 //! `--bench SECONDS` is the run research/tools/bench_ui.py makes of every pattern of its suite: a
 //! timing run without a warm-up, its seconds counted from the moment of play, that ends after
@@ -15,7 +24,7 @@
 //! other panel is closed, and the visuals with them, which would ask the engines for their data
 //! between strides (`--panels` and `--overlays` add to that, for a diagnostic run).
 //!
-//! `--size WxH` puts the window wholly on one display, centred: the one `--display` names (by its
+//! `--size WxH` puts the window wholly on one display, centred: the one `--display` names (by its number or its
 //! name as `ghl-ui --displays` lists the displays, or `primary`), else the primary one. A window
 //! the system places may lie across two displays, and its frames then follow the timing of either.
 //! A timing run says where its window lies (`ghl-ui: placed NAME whole|across`), and why where
@@ -25,7 +34,7 @@
 //! `ghl-ui --opens FILE...` opens each file as the window would, prints `opens FILE ok` or the
 //! refusal, and leaves: research/tools/bench_ui.py schedules only what opens.
 //!
-//! A pattern named opens in place of the default preset. `--measure` is the timing run of the
+//! `--measure` is the timing run of the
 //! specification (How it is built and held: the instruments): the universe plays as fast as the
 //! frames allow, and once it has settled (a second of play and generation 2^31 or more, a minute at
 //! the most, or `--settle-at-most`'s seconds) every frame's time is kept for that long, and a
@@ -50,7 +59,6 @@
 //! the frames' thread at the highest priority alone, out of the multimedia class scheduler's task
 //! "Games" it joins by default (`--frames-mmcss`, the default, is taken as well);
 //! `--frames-mmcss-priority` sets its priority within that task, the task's own by default.
-
 //!
 //! It is a window, and opens no console beside it. Its lines go to the pipe or the file it was given for them, else to the terminal it
 //! was started from, which does not wait for it: `ghl-ui --displays | cat` does. (`GHL_TRACE`'s lines are the engine's own, and are had
@@ -67,7 +75,7 @@ mod refresh;
 fn main() {
   terminal::begin();
   // (a panic of this thread; what ends the frames' thread the platform tells)
-  if std::panic::catch_unwind(|| platform::run(platform::Args::parse())).is_err() {
+  if std::panic::catch_unwind(platform::run).is_err() {
     terminal::ends("the program ends", "GHL has stopped at a fault of its own.", terminal::fault());
     std::process::exit(EXIT_PANICKED);
   }

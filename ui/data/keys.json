@@ -262,12 +262,52 @@
   "icon": "mouse-pointer-ban"
  },
  {
+  "action": "own.layout",
+  "label": "Keep the arrangement as…",
+  "where": "palette",
+  "group": "Window",
+  "item": "own.layout",
+  "icon": "layout-dashboard"
+ },
+ {
+  "action": "own.arrange",
+  "label": "Bring an arrangement back…",
+  "where": "palette",
+  "group": "Window",
+  "item": "own.layout",
+  "icon": "layout-dashboard"
+ },
+ {
+  "action": "own.keys",
+  "label": "Change a key…",
+  "where": "palette",
+  "group": "Window",
+  "item": "own.keys",
+  "icon": "keyboard"
+ },
+ {
+  "action": "own.look",
+  "label": "Change the look…",
+  "where": "palette",
+  "group": "Window",
+  "item": "own.look",
+  "icon": "palette"
+ },
+ {
   "action": "own.dressing",
   "label": "Choose the dressing…",
   "where": "palette",
   "group": "Window",
   "item": "own.dressing",
   "icon": "wand-sparkles"
+ },
+ {
+  "action": "own.colours",
+  "label": "Change the rule's colours…",
+  "where": "palette",
+  "group": "Window",
+  "item": "own.colours",
+  "icon": "swatch-book"
  },
  {
   "action": "frame.next",
@@ -816,8 +856,8 @@
   "label": "Draw with the state under the cursor",
   "key": "Shift+E",
   "where": "viewport",
-  "item": "edit.state",
   "group": "Edit",
+  "item": "edit.state",
   "icon": "pipette"
  },
  {
@@ -825,8 +865,8 @@
   "label": "Set down what is in hand",
   "key": "Enter",
   "where": "a tool in hand",
-  "item": "edit.draw",
   "group": "Edit",
+  "item": "edit.draw",
   "icon": "stamp"
  },
  {
@@ -834,8 +874,8 @@
   "label": "Draw while moving",
   "key": "Shift+← ↑ ↓ →",
   "where": "a tool in hand",
-  "item": "edit.draw",
   "group": "Edit",
+  "item": "edit.draw",
   "icon": "pencil-line"
  },
  {
@@ -852,8 +892,8 @@
   "label": "Select the pattern",
   "key": "Ctrl+A",
   "where": "viewport",
-  "item": "edit.select",
   "group": "Edit",
+  "item": "edit.select",
   "icon": "group"
  },
  {
@@ -888,8 +928,8 @@
   "label": "Turn right",
   "key": "R",
   "where": "viewport",
-  "item": "edit.turn",
   "group": "Edit",
+  "item": "edit.turn",
   "icon": "rotate-cw-square"
  },
  {
@@ -897,8 +937,8 @@
   "label": "Turn left",
   "key": "Shift+R",
   "where": "viewport",
-  "item": "edit.turn",
   "group": "Edit",
+  "item": "edit.turn",
   "icon": "rotate-ccw-square"
  },
  {
@@ -906,8 +946,8 @@
   "label": "Mirror left and right",
   "key": "Shift+H",
   "where": "viewport",
-  "item": "edit.turn",
   "group": "Edit",
+  "item": "edit.turn",
   "icon": "carets-to-axis-dashed-vertical"
  },
  {
@@ -915,8 +955,8 @@
   "label": "Mirror top and bottom",
   "key": "Shift+V",
   "where": "viewport",
-  "item": "edit.turn",
   "group": "Edit",
+  "item": "edit.turn",
   "icon": "carets-to-axis-dashed-horizontal"
  },
  {

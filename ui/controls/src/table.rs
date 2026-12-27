@@ -1,5 +1,7 @@
 //! What is read, not set: a table, readings, records, and words as they were written.
 
+use std::ops::Range;
+
 use egui::{pos2, text::LayoutJob, vec2, Align, Color32, Pos2, Rect, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::{
@@ -27,7 +29,14 @@ pub enum Cell<'a> {
   Dim(&'a str),
   /// an icon and its words
   Named(&'a str, &'a str),
+  /// the same, what a search found in the words lit
+  Found(&'a str, &'a str, &'a [Range<usize>]),
   Num(&'a str),
+  /// a file's name, or a path, in the letters those are in (`.k-file`); and one that is not there
+  File(&'a str),
+  NoFile(&'a str),
+  /// words that cannot be taken
+  Wrong(&'a str),
   /// a key, drawn as its caps
   Key(Keycap<'a>),
   /// a share, in marks
@@ -41,7 +50,10 @@ pub struct Table<'a> {
   name: &'a str,
   of: &'a [Column<'a>],
   works: bool,
+  sorts: bool,
   sorted: Option<usize>,
+  line: Option<f32>,
+  keys: bool,
 }
 
 impl<'a> Table<'a> {
@@ -49,16 +61,40 @@ impl<'a> Table<'a> {
   const LEFT: f32 = 18.0;
 
   pub fn new(name: &'a str, of: &'a [Column<'a>]) -> Self {
-    Table { name, of, works: false, sorted: None }
+    Table { name, of, works: false, sorts: false, sorted: None, line: None, keys: true }
   }
   /// One a person works, sorted by a column.
   pub fn sorted(mut self, by: Option<usize>) -> Self {
-    self.works = true;
+    (self.works, self.sorts) = (true, true);
     self.sorted = by;
+    self
+  }
+  /// One whose rows are pressed, and stand in an order of their own.
+  pub fn worked(mut self) -> Self {
+    self.works = true;
+    self
+  }
+  /// Whether the keys are on its rows: the one in hand has its marks then, and is no more than lit while they are elsewhere.
+  pub fn keys(mut self, on: bool) -> Self {
+    self.keys = on;
+    self
+  }
+  /// Its cells stand in the first `high` of a row, which has more under them.
+  pub fn line(mut self, high: f32) -> Self {
+    self.line = Some(high);
     self
   }
   pub fn wide(&self) -> f32 {
     self.of.iter().map(|c| c.wide).sum()
+  }
+  pub fn columns(&self) -> usize {
+    self.of.len()
+  }
+  /// Where what is in the column `i` of a row that begins at `x` lies: from, and to.
+  pub fn column(&self, x: f32, i: usize) -> (f32, f32) {
+    let x0 = x + self.of.iter().take(i).map(|c| c.wide).sum::<f32>();
+    let (l, r) = self.pad(i);
+    (x0 + l, x0 + self.of[i].wide - r)
   }
 
   fn pad(&self, i: usize) -> (f32, f32) {
@@ -80,7 +116,7 @@ impl<'a> Table<'a> {
       let zone = Rect::from_min_size(pos2(x, r.min.y), vec2(c.wide, Self::HEADS));
       let on = self.sorted == Some(i);
       let mut ink = if on { Ink::ink() } else { Ink::ink3() };
-      if self.works && !c.head.is_empty() {
+      if self.sorts && !c.head.is_empty() {
         let (resp, under) = touch(ui, zone, id.with(("head", i)), Sense::click(), &Stand::default());
         let name = format!("{}: sort by {}", self.name, c.head);
         resp.widget_info(|| WidgetInfo::selected(Role::ColumnHeader, true, on, &name));
@@ -117,7 +153,9 @@ impl<'a> Table<'a> {
     if on {
       let fill = pen.mix(Ink::chrome(), 0.24);
       pen.rect(r, fill);
-      pen.brackets(r, 5.0, Ink::glow());
+      if self.keys {
+        pen.brackets(r, 5.0, Ink::glow());
+      }
       pen.on = fill;
     } else {
       if self.works && under != Under::Rest {
@@ -130,7 +168,7 @@ impl<'a> Table<'a> {
     if changed {
       pen.rect(Rect::from_min_size(r.min, vec2(2.0, r.height())), Ink::hot());
     }
-    let mid = r.center().y;
+    let mid = r.min.y + self.line.unwrap_or(r.height()) / 2.0;
     let mut x = r.min.x;
     for (i, (c, cell)) in self.of.iter().zip(cells).enumerate() {
       let (l, right) = self.pad(i);
@@ -143,11 +181,21 @@ impl<'a> Table<'a> {
         Cell::Words(t) => words(t, Ink::ink()),
         Cell::Dim(t) if c.num => drop(pen.text(x1, Align::Max, (mid, 12.0), face::plain(t, face::num(12.0), Ink::ink3()))),
         Cell::Dim(t) => words(t, Ink::ink3()),
-        Cell::Named(icon, t) => {
+        Cell::Named(icon, t) | Cell::Found(icon, t, _) => {
           pen.icon(icons, icon, pos2(x0, (mid - 8.0).round()), 16.0, Ink::holo2());
-          pen.text_in(x0 + 25.0, Align::Min, (mid, 13.8), theme::job(t, face::body(), Ink::ink()), x1 - x0 - 29.0);
+          let found = if let Cell::Found(.., f) = cell { *f } else { &[] };
+          crate::found_text(&pen, x0 + 25.0, (mid, 13.8), t, face::body(), Ink::ink(), found, x1 - x0 - 29.0);
         }
         Cell::Num(t) => drop(pen.text(x1, Align::Max, (mid, 12.0), face::plain(t, face::num(12.0), Ink::ink()))),
+        Cell::File(t) | Cell::NoFile(t) => {
+          let ink = match cell {
+            Cell::NoFile(_) => Ink::warn(),
+            _ if on => Ink::ink(),
+            _ => Ink::holo2(),
+          };
+          pen.text_in(x0, Align::Min, (mid, 13.8), face::plain(t, face::mono(), ink), x1 - x0 - 4.0);
+        }
+        Cell::Wrong(t) => words(t, Ink::warn()),
         Cell::Key(k) => {
           let s = k.size(&pen.p);
           k.draw(&pen, pos2(x0, (mid - s.y / 2.0).round()));
@@ -433,27 +481,57 @@ impl<'a> Code<'a> {
   }
 }
 
-/// A stretch of time in its parts (`.k-lanes`), one after another across `r`, each as long as it lasts: its number, and the one that is on.
-pub fn lanes(pen: &Pen, r: Rect, of: &[f32], on: Option<usize>) {
-  let whole: f32 = of.iter().sum();
-  if whole <= 0.0 {
-    return;
+/// The least a part of [`lanes`] is wide, as far as there is room: it can be pressed.
+const LANE: f32 = 12.0;
+
+/// How wide each of `of` is, together `wide`: by what it is of them all, and none under [`LANE`], or under an even share where that is less.
+fn shares(of: &[f32], wide: f32) -> Vec<f32> {
+  let least = LANE.min(wide / of.len().max(1) as f32);
+  let mut narrow = vec![false; of.len()];
+  loop {
+    let rest: f32 = of.iter().zip(&narrow).filter(|n| !n.1).map(|n| n.0.max(0.0)).sum();
+    let left = wide - least * narrow.iter().filter(|n| **n).count() as f32;
+    let share = |n: f32| if rest > 0.0 { left * n.max(0.0) / rest } else { least };
+    let more: Vec<usize> = (0..of.len()).filter(|&i| !narrow[i] && share(of[i]) < least).collect();
+    if more.is_empty() {
+      return of.iter().zip(&narrow).map(|(n, narrow)| if *narrow { least } else { share(*n) }).collect();
+    }
+    more.into_iter().for_each(|i| narrow[i] = true);
   }
-  let gaps = 2.0 * (of.len() - 1) as f32;
+}
+
+/// A stretch of time in its parts (`.k-lanes`), one after another across `r`, each by its name and as long as it lasts: its number where there is
+/// room for it, and the one that is on. Each is pressed.
+pub fn lanes(ui: &Ui, r: Rect, of: &[(&str, f32)], on: Option<usize>) -> Vec<Response> {
+  let pen = &Pen::of(ui);
+  let n = of.len().max(1) as f32;
+  let gap = 2.0f32.min(r.width() / n / 4.0);
   let mut x = r.min.x;
-  for (i, n) in of.iter().enumerate() {
-    let w = (r.width() - gaps) * n / whole;
+  let mut out = Vec::with_capacity(of.len());
+  let lasts: Vec<f32> = of.iter().map(|o| o.1).collect();
+  for (i, w) in shares(&lasts, r.width() - gap * (n - 1.0)).into_iter().enumerate() {
     let (l, t, b) = (x, r.min.y, r.max.y);
     let e = x + w;
     let mid = r.center().y;
-    let fill = if on == Some(i) { pen.ink(Ink::hot()) } else { pen.mix(Ink::chrome(), 0.34) };
-    // (a part is an arrow: the notch at its start as deep as the one before is pointed; not convex, so in its two halves)
-    pen.poly(vec![pos2(l, t), pos2(e - 5.0, t), pos2(e, mid), pos2(l + 5.0, mid)], fill);
-    pen.poly(vec![pos2(l + 5.0, mid), pos2(e, mid), pos2(e - 5.0, b), pos2(l, b)], fill);
+    let tip = 5.0f32.min(w / 3.0);
+    let (resp, under) = touch(ui, Rect::from_min_max(pos2(l, t), pos2(e, b)), id_of(ui, "lanes").with(i), Sense::click(), &Stand::default());
+    resp.widget_info(|| WidgetInfo::selected(Role::Tab, true, on == Some(i), of[i].0));
+    let fill = match on == Some(i) {
+      true => pen.ink(Ink::hot()),
+      false => pen.mix(Ink::chrome(), if under == Under::Rest { 0.34 } else { 0.5 }),
+    };
+    // (a part is an arrow: the notch at its start as deep as the one before is pointed. It is not convex, but filled from its first corner out,
+    // and all of it is seen from the notch)
+    pen.poly(vec![pos2(l + tip, mid), pos2(l, t), pos2(e - tip, t), pos2(e, mid), pos2(e - tip, b), pos2(l, b)], fill);
     let ink = if on == Some(i) { Ink::bg() } else { Ink::ink2() };
-    pen.over(fill).text(l + 7.0, Align::Min, (mid, 11.0), face::plain(&(i + 1).to_string(), face::num(11.0), ink));
-    x = e + 2.0;
+    let job = face::plain(&(i + 1).to_string(), face::num(11.0), ink);
+    if line::width(&pen.p, &job) + 12.0 <= w {
+      pen.over(fill).text(l + 7.0, Align::Min, (mid, 11.0), job);
+    }
+    out.push(resp);
+    x = e + gap;
   }
+  out
 }
 
 /// A box something is drawn in: a fill and a hairline.
@@ -467,6 +545,18 @@ pub fn well(pen: &Pen, r: Rect) -> Color32 {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_parts_of_a_stretch_of_time_are_as_long_as_they_last_and_never_too_narrow_to_press() {
+    let near = |a: Vec<f32>, b: &[f32]| assert!(a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3), "{a:?}, not {b:?}");
+    near(shares(&[10.0, 10.0, 10.0, 10.0, 5.0], 450.0), &[100.0, 100.0, 100.0, 100.0, 50.0]);
+    near(shares(&[240.0, 1.0, 1.0], 200.0), &[176.0, 12.0, 12.0]);
+    // (one that is wide enough by itself is not once the narrow ones have theirs)
+    near(shares(&[1.0, 7.0, 100.0], 175.0), &[12.0, 12.0, 151.0]);
+    near(shares(&[10.0; 100], 200.0), &[2.0; 100]);
+    near(shares(&[0.0, 0.0], 100.0), &[12.0, 12.0]);
+    assert!(shares(&[], 100.0).is_empty());
+  }
 
   #[test]
   fn a_records_time_stands_a_third_further_for_ten_times_as_long() {

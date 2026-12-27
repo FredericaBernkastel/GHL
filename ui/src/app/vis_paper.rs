@@ -10,6 +10,7 @@ use std::{collections::HashMap, sync::Arc};
 use ghl::{Config, EngineKind, Pattern, Rect, Rule, Universe};
 
 use super::{
+  colours::Palettes,
   refusal::told,
   values::group,
   vis_eng::{self, CellsKept, CellsRead, RunLog, RunPoint, SelHistory},
@@ -80,9 +81,8 @@ pub struct Printed {
   pub got: Got,
   pub also: Option<Got>,
   pub taken: Option<Arc<RowsTaken>>,
-  /// the rule its cells are of, and that rule's colours
+  /// the rule its cells are of
   pub rule: Option<Rule>,
-  pub palette: Option<Arc<Vec<[u8; 4]>>>,
 }
 
 /// How the states of a printed visual's rule are drawn: their colours, and their icons on the visuals'
@@ -182,7 +182,6 @@ impl Made {
       got: got(self.data, self.derived),
       also: self.also.map(|(d, k)| got(d, k)),
       taken: self.taken,
-      palette: self.rule.as_ref().map(|r| Arc::new(super::palette_of(r))),
       rule: self.rule,
     }
   }
@@ -219,9 +218,9 @@ impl App {
     let figure = figure_of(v)?;
     Some(match self.visuals.prints.0.get(&v) {
       Some(Print::Ready(p)) => {
-        let other = p.rule.as_ref().zip(p.palette.clone()).filter(|(r, _)| !visuals::the_same(r, &self.doc.rule));
+        let other = p.rule.as_ref().filter(|r| !visuals::the_same(r, &self.doc.rule));
         let icons = |r: &Rule| self.visuals.pics.as_ref().and_then(|(_, p)| p.others.iter().find(|o| o.0 == r.name()).map(|o| o.1)).filter(|i| i.any());
-        PrintDraw { figure, of: p.of.clone(), from: p.from.clone(), states: other.map(|(r, palette)| States { icons: icons(r), palette }), wait: false }
+        PrintDraw { figure, of: p.of.clone(), from: p.from.clone(), states: other.map(|r| States { icons: icons(r), palette: Arc::new(self.settings.palettes.of(r)) }), wait: false }
       }
       _ => {
         PrintDraw { figure, of: String::new(), from: String::new(), states: None, wait: true }
@@ -275,7 +274,7 @@ impl App {
     match self.visual_meant() {
       Ok(v) => self.toggle_paper(v),
       Err(why) => {
-        self.refuse(Refusal::Unavailable { asked, why, next: "Tab goes to a visual that is open, a click on one does too, and F F opens one by name".into() });
+        self.refuse(Refusal::Unavailable { asked, why, next: "Go to a visual that is open [frame.next] or click on one, or open one by its name [vis.find]".into() });
         false
       }
     }
@@ -314,7 +313,7 @@ impl App {
     let on = !self.settings.board.panel(PanelId::Vis(v)).paper;
     self.settings.board.panel_mut(PanelId::Vis(v)).paper = on;
     self.message =
-      Some(Message::Note(super::About::Paper, if on { format!("{} as printed: the paper's {figure}. F P brings the live one back.", v.name()) } else { format!("{} is live again.", v.name()) }));
+      Some(Message::Note(super::About::Paper, if on { format!("{} as printed: the paper's {figure}. The same command brings the live one back [vis.paper].", v.name()) } else { format!("{} is live again.", v.name()) }));
     // (its pattern may have come into the library since)
     if matches!(self.visuals.prints.0.get(&v), Some(Print::Missing(_))) {
       self.visuals.prints.0.remove(&v);
@@ -337,10 +336,14 @@ impl App {
     let want: Vec<VisId> = self.open_visuals().into_iter().filter(|&v| self.printed(v)).collect();
     let wake = self.visuals.wake.clone();
     for v in want {
+      let colours = &self.settings.palettes;
       let now = self.now;
       let slot = self.visuals.prints.0.entry(v).or_insert_with(|| match at_once(v) {
         Some(m) => Print::Ready(Arc::new(m.printed(v, now))),
-        None => Print::Making(Job::spawn(&wake, format!("{} as printed", v.name()), move |p| make(v, p))),
+        None => Print::Making(Job::spawn(&wake, format!("{} as printed", v.name()), {
+          let colours = colours.clone();
+          move |p| make(v, &colours, p)
+        })),
       });
       let Print::Making(j) = slot else { continue };
       match j.poll() {
@@ -356,6 +359,13 @@ impl App {
     }
     // (their rules' icons on the sheet, before they are drawn)
     self.vis_pics();
+  }
+
+  /// The colours of the rules are others: a printed visual with a picture in the old ones is made again.
+  pub(super) fn prints_recoloured(&mut self) {
+    if self.visuals.prints.0.remove(&VisId::Events).is_some() {
+      self.print_visuals();
+    }
   }
 
   /// A printed visual that could not be made: why, and the live one again.
@@ -480,14 +490,14 @@ fn race_session() -> super::vis_race::SesData {
 
 // ---- what is made on a thread: the universes -----------------------------------------------------------
 
-fn make(v: VisId, p: &Progress) -> Result<Made, NotMade> {
+fn make(v: VisId, colours: &Palettes, p: &Progress) -> Result<Made, NotMade> {
   match v {
     VisId::Word | VisId::Paths | VisId::GateRows | VisId::TableLoads => counters_word(v),
     VisId::Network => squares_word(p),
     VisId::WireShare => every_neighbourhood(p),
     VisId::Transitions => jvn29_table(),
     VisId::Selection => soups_tile(p),
-    VisId::Events => turmite(p),
+    VisId::Events => turmite(colours, p),
     VisId::Lanes => workgroup(p),
     VisId::MemoEntry | VisId::MemoTable | VisId::Floor => squares_memo(v, p),
     VisId::WhyFloor => floor(),
@@ -753,7 +763,7 @@ fn soups_tile(p: &Progress) -> Result<Made, NotMade> {
 }
 
 /// The turmite of Fig. 4 below, on the events, through its 65,536 generations.
-fn turmite(p: &Progress) -> Result<Made, NotMade> {
+fn turmite(colours: &Palettes, p: &Progress) -> Result<Made, NotMade> {
   const FILE: &str = "Turmites/Highway2074575.rle";
   let (pat, rule) = pattern(FILE)?;
   let mut u = plain_cells(&rule, &pat)?;
@@ -771,8 +781,7 @@ fn turmite(p: &Progress) -> Result<Made, NotMade> {
     p.set(u.generation(), RUN);
   }
   let grid = u.events_grid().ok_or("the events keep no grid of it")?;
-  let palette = super::linear_palette_of(&rule);
-  let d = vis_eng::events_read(&mut u, "Highway2074575.rle", grid, vis_eng::EVENTS_ROOM[1], &palette);
+  let d = vis_eng::events_read(&mut u, "Highway2074575.rle", grid, vis_eng::EVENTS_ROOM[1], &colours.linear(&rule));
   let mut m = Made::new(format!("Highway2074575.rle at generation {}", group(RUN)), COUNTED, RUN, d).rule(&rule);
   m.derived = Some(Arc::new(run));
   Ok(m)

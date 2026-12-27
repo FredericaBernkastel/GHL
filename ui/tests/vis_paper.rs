@@ -12,6 +12,7 @@ use common::{
   *,
 };
 use egui::vec2;
+use ghl_ui::app::saver::By;
 use ghl_ui::{
   app::{
     vis_eng::{CellsData, EventsData},
@@ -338,12 +339,12 @@ fn the_same_key_brings_the_live_one_back() {
   let mut a = squares(&[VisId::Word]);
   a.focus = Focus::Panel(vis_id(VisId::Word));
   assert_eq!(shows(&a, VisId::Word), Some(WORD));
-  let sentence = |a: &App| match &a.message {
-    Some(Message::Note(_, t)) => t.clone(),
-    m => panic!("{m:?}"),
+  let sentence = |a: &App| {
+    assert!(matches!(&a.message, Some(Message::Note(..))), "{:?}", a.message);
+    a.said()
   };
   keys(&mut a, "fp");
-  assert_eq!(sentence(&a), "Word as printed: the paper's Fig. 2, above. F P brings the live one back.");
+  assert_eq!(sentence(&a), "Word as printed: the paper's Fig. 2, above. The same command brings the live one back (F P).");
   printed(&mut a, VisId::Word);
   let before: WordData = data(&a, VisId::Word);
   let d = drawn(&a, VisId::Word).unwrap();
@@ -352,7 +353,7 @@ fn the_same_key_brings_the_live_one_back() {
   // (the counter's rule is another than the squares': its own colours and its own icons)
   let s = p.states.expect("its own states");
   assert!(s.icons.is_some_and(|i| i.any()));
-  assert_eq!(s.palette.as_slice(), ghl_ui::app::palette_of(&ghl::Rule::named("Hutton32b").unwrap()).as_slice());
+  assert_eq!(s.palette.as_slice(), ghl_ui::app::colours::Palettes::default().of(&ghl::Rule::named("Hutton32b").unwrap()).as_slice());
   // nothing of the universe is fetched for it, and it stays as the universe runs
   assert!(!a.visuals.fetching.contains(&Fetch::Word), "{:?}", a.visuals.fetching);
   for _ in 0..3 {
@@ -498,13 +499,13 @@ fn a_board_keeps_what_is_printed_and_the_screensaver_prints_nothing() {
   assert!(!a.printed(VisId::Word));
   keys(&mut a, "f7");
   assert_eq!([VisId::Word, VisId::Paths].map(|v| a.printed(v)), [true, false], "brought back as it was kept");
-  let back = ghl_ui::settings::Settings::from_json(&a.settings.to_json());
+  let back = common::reopened(&a.settings);
   let mut b = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size: a.size, engines: ghl::Config::cpu(), settings: back, ..Default::default() });
   printed(&mut b, VisId::Word);
   // (the counter's rule is the one running: the running rule's icons serve)
   assert!(drawn(&b, VisId::Word).unwrap().print.unwrap().states.is_none());
   // the screensaver
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   assert!(!a.printed(VisId::Word));
   assert!(!a.toggle_paper(VisId::Paths) && said(&a).contains("the screensaver plays"), "{}", said(&a));
   a.stop_saver();

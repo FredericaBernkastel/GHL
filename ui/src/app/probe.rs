@@ -12,6 +12,8 @@ use super::*;
 /// How long the log keeps a frame, in seconds: the longest a person may have its numbers of.
 const KEPT: f64 = STRIP_MOST as f64;
 const STRIP_MOST: f32 = 60.0;
+/// The seconds the frame strip's numbers can be of.
+pub const STRIP_SECS: (f32, f32) = (2.0, STRIP_MOST);
 /// How often the probe's reads are asked of the session at the most, in seconds: the tile and the
 /// node under the cursor, the engines' memory.
 pub const PROBE_EVERY: f64 = 0.25;
@@ -523,7 +525,7 @@ impl App {
     match self.under_cursor {
       Some(((x, y), s)) => {
         let name = self.state_name(s);
-        let c = super::palette_of(&self.doc.rule)[s as usize];
+        let c = self.colour_of(s);
         v.push(("Cell".into(), format!("({x}, {y}): state {s}{}, colour #{:02X}{:02X}{:02X}", name.map_or(String::new(), |n| format!(" ({n})")), c[0], c[1], c[2])));
       }
       None => v.push(("Cell".into(), "no cursor".into())),
@@ -631,6 +633,17 @@ impl App {
         true
       }
       "probe.race" => {
+        // (where the universe stands for good no stride comes, and no race with it)
+        let end = (self.left() == 0).then(|| Refusal::End { asked: "Not raced".into(), left: 0 });
+        if let Some(r) = end.or_else(|| self.at_edge().map(|at| Refusal::Edge { asked: "Not raced".into(), at })) {
+          self.refuse(r);
+          return false;
+        }
+        if let Err(why) = self.can("probe.race") {
+          let next = "Give it so many generations a frame: <run.stride>, in the palette [keys.palette]".into();
+          self.refuse(Refusal::Unavailable { asked: "Not raced".into(), why, next });
+          return false;
+        }
         // asked of the session on a thread of its own: the window waits for no stride
         let s = self.session.clone();
         let _ = crate::work::Job::spawn(&self.visuals.wake, "a race asked for", move |_| s.try_with(|u| u.race_again()));
@@ -650,7 +663,7 @@ impl App {
         Setting::new(
           "The seconds its numbers are of",
           "The median, the 99th percentile, the worst and the late frames are of this many seconds",
-          Field::Number { value: ps.strip_secs, min: 2.0, max: STRIP_MOST, step: 1.0, unit: "s" },
+          Field::Number { value: ps.strip_secs, min: STRIP_SECS.0, max: STRIP_SECS.1, step: 1.0, unit: "s" },
         ),
         // (with a cap in force a frame's time is counted from when it was due)
         Setting::new(
@@ -665,7 +678,7 @@ impl App {
         Setting::new("What it shows", "the session's numbers at the frame's generation, the engines' memory a few times a second", Field::Note).icon("cpu"),
         Setting::new(
           "How long a race may hold a frame",
-          "No race the session starts by itself holds a stride up for longer; one asked for (X) is held whatever it takes. The instruments count the races not held for it",
+          "No race the session starts by itself holds a stride up for longer; one asked for [probe.race] is held whatever it takes. The instruments count the races not held for it",
           Field::Choice {
             index: PAUSES.iter().position(|p| *p == ps.race_pause_ms).unwrap_or(0),
             options: PAUSES.iter().map(|p| p.map_or("a frame's time, from 8 ms to 50 (as shipped)".to_string(), |ms| format!("{ms:.0} ms"))).collect(),
@@ -689,7 +702,7 @@ impl App {
 
   pub fn set_instrument_page(&mut self, p: PanelId, i: usize, v: pages::Value) {
     match (p, i, v) {
-      (PanelId::Frames, 0, pages::Value::Num(n)) => self.settings.probe.strip_secs = n.round().clamp(2.0, 60.0),
+      (PanelId::Frames, 0, pages::Value::Num(n)) => self.settings.probe.strip_secs = n.round().clamp(STRIP_SECS.0, STRIP_SECS.1),
       (PanelId::Frames, 2, pages::Value::Press) => self.open_settings(pages::Section::Frames),
       (PanelId::Dial, 0, pages::Value::Bool(on)) => self.settings.dial.needle_glows = on,
       (PanelId::Vis(v), i, value) => self.set_vis_page(v, i, value),
@@ -862,7 +875,7 @@ impl App {
       }
       super::CircuitCmd::Hold(Some(k)) => {
         if let Err(why) = self.hold_value(k.name()) {
-          self.message = Some(Message::Refusal(super::refusal::Refusal::Value { asked: format!("hold the run on {}", k.name()), why }));
+          self.refuse(Refusal::not_held(k.name(), why));
         }
       }
       super::CircuitCmd::Breaker(k) => {
@@ -872,8 +885,8 @@ impl App {
         if let Some(i) = set.iter().position(|e| *e == k) {
           set.remove(i);
           if !c.engines.iter().any(|e| e.off.is_none() && set.contains(&e.kind)) {
-            let why = "the last engine that can run here stays in the race: close another's breaker first".to_string();
-            self.message = Some(Message::Refusal(super::refusal::Refusal::Value { asked: format!("leave {} out of the race", k.name()), why }));
+            let why = "the last engine that can run here stays in the race".into();
+            self.refuse(Refusal::NotDone { tag: "Not left out", what: k.name().into(), why, next: "Close another's breaker first".into() });
             return;
           }
         } else {
@@ -916,8 +929,7 @@ impl App {
     let dash = || "–".to_string();
     let c = |n: i64| values::near_power(n as i128, '-').unwrap_or_else(|| values::group_signed(n));
     let (at, state, swatch) = self.under_cursor.map_or((dash(), dash(), None), |((x, y), st)| {
-      let p = super::palette_of(&self.doc.rule)[st as usize];
-      (format!("{}, {}", c(x), c(y)), st.to_string(), Some([p[0], p[1], p[2]]))
+      (format!("{}, {}", c(x), c(y)), st.to_string(), Some(self.colour_of(st)))
     });
     let (tile, strips) = self.probe.tile.as_ref().map_or((dash(), String::new()), |t| {
       let strips = match (t.held, t.stepped) {

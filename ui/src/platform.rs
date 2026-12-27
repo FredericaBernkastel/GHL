@@ -31,10 +31,11 @@ use ghl_ui::{
     pages::Section,
     rate::{Due, Paced},
     rest::{Looks, Next, Renders, Wakes, Watched, LOOK},
+    saver::{By, Ends, Heard, Whose},
     App, AppConfig, Command, Hooks, OwnWindow, PanelCmd, Request,
   },
   compose::{
-    chrome::{Chrome, Face, SlotPlace},
+    chrome::{saver_dialog, Chrome, Face, SlotPlace},
     gpu::{self, Live, Resources},
     join,
     post::{self, Post, PostParams},
@@ -42,8 +43,11 @@ use ghl_ui::{
   },
   files,
   keys::{Key, Mods, Press},
+  keep::{Keeper, Places},
   layout::{PanelId, Shown},
-  settings::{Entry, Fps, FrameCap, Settings},
+  look,
+  settings::Settings,
+  start::{self, Args, FramesFault, Step},
 };
 use winit::{
   application::ApplicationHandler,
@@ -51,263 +55,11 @@ use winit::{
   event::{ElementState, MouseButton, WindowEvent},
   event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
   keyboard::{Key as WKey, KeyCode, ModifiersState, NamedKey, PhysicalKey},
-  window::{CursorIcon, ResizeDirection, Window, WindowId},
+  monitor::MonitorHandle,
+  window::{CursorIcon, Fullscreen, ResizeDirection, Window, WindowId, WindowLevel},
 };
 
 use crate::refresh::Refreshes;
-
-/// The command line.
-#[derive(Clone, Debug, Default)]
-pub struct Args {
-  pub open: Option<PathBuf>,
-  pub fullscreen: bool,
-  pub size: Option<(u32, u32)>,
-  /// `--display NAME`: the display the window is put on, by its name as `--displays` lists it, or
-  /// `primary`. A window of `--size` lies wholly on one display, this one or else the primary one
-  pub display: Option<String>,
-  /// `--displays`: list the displays, a line each, and leave
-  pub list_displays: bool,
-  /// `--opens FILE...`: whether each file opens as the window would open it, a line each, and
-  /// leave (every argument after it is a file)
-  pub opens: Vec<PathBuf>,
-  pub measure: Option<f64>,
-  /// the timing run's longest warm-up, in seconds, in place of [`SETTLE_AT_MOST`]
-  /// (`--settle-at-most`): for a universe that does not reach generation 2^31 in a minute
-  pub settle_at_most: Option<f64>,
-  /// the timing run's zoom plan (`--zoom-plan 0:0,10:1,20:0`): at each step's seconds into the
-  /// measured stretch, the scale of `2^k` cells a pixel (`k` below 0: `2^-k` pixels a cell); a
-  /// run with a plan also writes a line a second
-  pub zoom_plan: Vec<(f64, i32)>,
-  /// `--bench SECONDS`: a timing run without a warm-up, its seconds counted from the moment of
-  /// play, which is the first frame presented half a second after the window's first one
-  /// (`BENCH_LEAD`), for research/tools/bench_ui.py: a line
-  /// a second to standard error (the generation
-  /// shown, the frames, their latest (`Shared::late`) and the longest still, who holds the
-  /// universe, the scale, the background's line and the ms waited with nothing new to draw), one
-  /// a second of the session's and the engines' figures, and one for every power of two the
-  /// generations run reach. Its window shows the readout alone: every other panel closed, and the
-  /// visuals with them
-  pub bench: bool,
-  pub log: Option<PathBuf>,
-  /// destroy the device this many seconds in, as a driver reset would (`frame.lost`)
-  pub lose_after: Option<f64>,
-  /// the frame's thread panics (`panic`) or stops drawing for good (`stall`) this many seconds
-  /// in, as the test of `frame.stopped` makes it: `--frames-fault KIND SECONDS`
-  pub frames_fault: Option<(FramesFault, f64)>,
-  /// the drawer undocked into a window of its own from the start
-  pub undock: bool,
-  /// `--rest SECONDS`: the window left alone, and how many frames it presents in that time (`frame.rest`), after what
-  /// `--hand STEPS` does in it first: actions by their names, with a value after `=`, keys typed after a colon, and numbers,
-  /// the seconds to wait between them (`--hand "run.play 2 run.play :f1 :^s"`: a key after `^` has Ctrl held). With the settings as shipped, and a person's left as they are
-  pub rest: Option<f64>,
-  pub hand: Vec<Step>,
-  /// `--overlays LETTERS`: a timing run with these overlays on, by their second keys (b t e n g h
-  /// d), so that a run measures what they cost
-  pub overlays: String,
-  /// `--panels NAMES`: a timing run with these panels open as well (frames, engines, probe, log,
-  /// console), or `none`: every panel but the readout closed
-  pub panels: String,
-  /// the timing run at one cell a pixel
-  pub one: bool,
-  /// the timing run on a soup of Life: `N` cells a side, or `WxH`
-  pub soup: Option<String>,
-  /// the engines' memory limit, in MB, in place of the library's default
-  pub memory: Option<u64>,
-  /// the host's recursion alone, in place of the engine the library chooses
-  pub recursion: bool,
-  /// zoomed-out frames cut on the host as before, not reduced on the device
-  /// (`--blocks-on-host`): the comparison for the timing runs of `scale.device`
-  pub blocks_on_host: bool,
-  /// a timing run with one processor left for drawing (`--leave-one`): the setting of that name,
-  /// which a timing run otherwise has as shipped, off
-  pub leave_one: bool,
-  /// a timing run with at most so many frames a second (`--frames N`, `view.cap`), fewer than the display shows or more, in
-  /// place of one a refresh
-  pub frames: FrameCap,
-  /// a timing run in which the settings' page of the frames measures what each rate costs, as a person asks it to: each cost a
-  /// line on standard error, and the run over with them (`--rates`, `view.cap-cost`)
-  pub rates: bool,
-  /// the frames' thread at the highest priority alone (`--frames-highest`), not in the
-  /// multimedia class scheduler's task "Games" as well: the comparison for its timing runs
-  /// (`--frames-mmcss` asks for the default)
-  pub frames_highest: bool,
-  /// the frames' thread's priority within MMCSS's task, where not the task's own
-  /// (`--frames-mmcss-priority low|normal|high|critical`, `AvSetMmThreadPriority`)
-  pub frames_mmcss_priority: Option<(i32, &'static str)>,
-  /// the timing run at 2^k generations a frame, in place of as fast as the frames allow
-  pub stride: Option<u32>,
-  /// the screensaver from the start (`--saver`), or as Windows starts one (`/s`): any input
-  /// ends it, and the program with it
-  pub saver: bool,
-  pub os_saver: bool,
-  /// Windows asks for the screensaver's settings (`/c`)
-  pub configure: bool,
-  /// Windows asks for the screensaver in its settings' little window (`/p HWND`)
-  pub preview: Option<isize>,
-  /// a timing run without HDR output, or without the instruments' glow
-  pub no_hdr: bool,
-  pub no_glow: bool,
-  /// a timing run without the chrome's halo, the kit's ground (black instead) or the lattice
-  /// between cells (`--no-halo`, `--no-ground`, `--no-grid`): what each costs, against the run
-  /// with it
-  pub no_halo: bool,
-  pub no_ground: bool,
-  pub no_grid: bool,
-  /// a timing run's playlist with every entry this many minutes, and where a picture of each
-  /// entry is put
-  pub minutes: Option<u32>,
-  pub shots: Option<PathBuf>,
-}
-
-impl Args {
-  pub fn parse() -> Args {
-    let mut a = Args::default();
-    let v: Vec<String> = std::env::args().skip(1).collect();
-    let mut i = 0;
-    while i < v.len() {
-      match v[i].as_str() {
-        "--fullscreen" => a.fullscreen = true,
-        "--display" => {
-          i += 1;
-          a.display = v.get(i).cloned();
-        }
-        "--displays" => a.list_displays = true,
-        "--opens" => {
-          a.opens = v[i + 1..].iter().map(PathBuf::from).collect();
-          i = v.len();
-          continue;
-        }
-        "--size" => {
-          i += 1;
-          a.size = v.get(i).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-        }
-        "--measure" => {
-          i += 1;
-          a.measure = v.get(i).and_then(|s| s.parse().ok());
-        }
-        "--zoom-plan" => {
-          i += 1;
-          match v.get(i).map(|s| zoom_plan(s)) {
-            Some(Some(plan)) => a.zoom_plan = plan,
-            _ => say!("ghl-ui: --zoom-plan takes steps of SECONDS:K with commas between, K the log2 of the cells a pixel (below 0, of the pixels a cell): 0:0,10:1,20:0"),
-          }
-        }
-        "--bench" => {
-          i += 1;
-          a.measure = v.get(i).and_then(|s| s.parse().ok());
-          a.settle_at_most = Some(0.0);
-          a.bench = true;
-        }
-        "--settle-at-most" => {
-          i += 1;
-          a.settle_at_most = v.get(i).and_then(|s| s.parse().ok()).filter(|&t: &f64| t >= 0.0);
-        }
-        "--log" => {
-          i += 1;
-          a.log = v.get(i).map(PathBuf::from);
-        }
-        "--undock" => a.undock = true,
-        "--rest" => {
-          i += 1;
-          a.rest = v.get(i).and_then(|s| s.parse().ok());
-        }
-        "--hand" => {
-          i += 1;
-          a.hand = v.get(i).map(|s| s.split_whitespace().map(Step::of).collect()).unwrap_or_default();
-        }
-        "--overlays" => {
-          i += 1;
-          a.overlays = v.get(i).cloned().unwrap_or_default();
-        }
-        "--panels" => {
-          i += 1;
-          a.panels = v.get(i).cloned().unwrap_or_default();
-        }
-        "--one" => a.one = true,
-        "--soup" => {
-          i += 1;
-          a.soup = v.get(i).cloned();
-        }
-        "--memory" => {
-          i += 1;
-          a.memory = v.get(i).and_then(|s| s.parse().ok());
-        }
-        "--recursion" => a.recursion = true,
-        "--leave-one" => a.leave_one = true,
-        "--frames" => {
-          i += 1;
-          match v.get(i).and_then(|s| s.parse().ok()) {
-            Some(n) => a.frames = FrameCap::At(Fps::new(n)),
-            None => say!("ghl-ui: --frames takes how many frames a second a run is drawn with at most, {} to {}", Fps::LEAST.get(), Fps::MOST.get()),
-          }
-        }
-        "--blocks-on-host" => a.blocks_on_host = true,
-        "--rates" => a.rates = true,
-        "--frames-highest" => a.frames_highest = true,
-        "--frames-mmcss" => a.frames_highest = false,
-        "--frames-mmcss-priority" => {
-          i += 1;
-          a.frames_mmcss_priority = v.get(i).and_then(|s| mmcss_priority(s));
-          if a.frames_mmcss_priority.is_none() {
-            say!("ghl-ui: --frames-mmcss-priority takes low, normal, high or critical; the task's own is kept");
-          }
-        }
-        "--stride" => {
-          i += 1;
-          a.stride = v.get(i).and_then(|s| s.parse().ok());
-        }
-        "--lose-after" => {
-          i += 1;
-          a.lose_after = v.get(i).and_then(|s| s.parse().ok());
-        }
-        "--frames-fault" => {
-          let kind = match v.get(i + 1).map(String::as_str) {
-            Some("panic") => Some(FramesFault::Panic),
-            Some("stall") => Some(FramesFault::Stall),
-            _ => None,
-          };
-          let at = v.get(i + 2).and_then(|s| s.parse().ok());
-          i += 2;
-          a.frames_fault = kind.zip(at);
-        }
-        "--saver" => a.saver = true,
-        "--no-hdr" => a.no_hdr = true,
-        "--no-glow" => a.no_glow = true,
-        "--no-halo" => a.no_halo = true,
-        "--no-ground" => a.no_ground = true,
-        "--no-grid" => a.no_grid = true,
-        "--minutes" => {
-          i += 1;
-          a.minutes = v.get(i).and_then(|s| s.parse().ok());
-        }
-        "--shots" => {
-          i += 1;
-          a.shots = v.get(i).map(PathBuf::from);
-        }
-        s if s.eq_ignore_ascii_case("/s") => {
-          a.saver = true;
-          a.os_saver = true;
-        }
-        s if s.to_ascii_lowercase().starts_with("/c") => a.configure = true,
-        s if s.to_ascii_lowercase().starts_with("/p") => {
-          // "/p 1234" or "/p:1234"
-          let inline = s.get(3..).filter(|t| !t.is_empty()).map(str::to_string);
-          let h = match inline {
-            Some(t) => Some(t),
-            None => {
-              i += 1;
-              v.get(i).cloned()
-            }
-          };
-          a.preview = h.and_then(|t| t.trim().parse().ok());
-        }
-        s => a.open = Some(PathBuf::from(s)),
-      }
-      i += 1;
-    }
-    a
-  }
-}
 
 /// What the other threads send the event loop.
 enum Wake {
@@ -320,6 +72,10 @@ enum Wake {
   Dialog(Option<PathBuf>),
   /// and the one that asks where a pattern is to be saved
   SaveTo(Option<PathBuf>),
+  /// the program is Windows' screensaver, or why not
+  Installed(Result<(), String>),
+  /// and the one for a folder of patterns, or of rules
+  Folder(app::files_page::Of, Option<PathBuf>),
   /// the device was lost: the frame's thread made another
   Lost(String),
   /// the frame's thread took the spare surface after a loss, or found none: another is made
@@ -387,6 +143,8 @@ struct Undocked {
   /// the window is away while the screensaver plays: nothing is drawn into it
   away: Arc<AtomicBool>,
   thread: Option<std::thread::JoinHandle<()>>,
+  /// how many times its own size the chrome is drawn (`App::magnified`), for which its least size is
+  large: f32,
   dirty: bool,
   /// when its egui asked to be built again
   next_build: Option<Instant>,
@@ -481,6 +239,8 @@ struct Shared {
   /// engine holding the universe changed in it
   reclaims_from: Mutex<Option<u64>>,
   holder_switches: AtomicU64,
+  /// a universe that plays fullscreen keeps the display on: but for the screensaver that Windows started, whose display goes off when Windows has it to
+  keeps_display: bool,
   /// the main window as Windows names it, and for how much of the timing run's measured stretch another had the foreground
   hwnd: isize,
   behind_us: AtomicU64,
@@ -521,39 +281,45 @@ impl Shared {
   }
 }
 
-pub fn run(args: Args) {
+pub fn run() {
+  let mut words = std::env::args();
+  let program = PathBuf::from(words.next().unwrap_or_default());
+  let args = match Args::parse(&program, &words.collect::<Vec<_>>()) {
+    Ok(a) => a,
+    Err(why) => refused(&why),
+  };
+  if args.help {
+    answer!("{}", start::HELP);
+    return;
+  }
   if !args.opens.is_empty() {
     opens(&args);
     return;
   }
-  // the event loop's thread takes the app's lock the frame's thread takes every frame: below the
-  // engines' threads it could be put off while it holds it, and the frame with it
-  above_normal();
-  // a timing run starts from the board as shipped and leaves a person's settings alone
-  let settings = if args.measure.is_some() || args.rest.is_some() {
-    let mut s = Settings::default();
-    s.light.hdr = !args.no_hdr;
-    if args.no_glow {
-      s.light.glow = 0.0;
-    }
-    s.light.halo &= !args.no_halo;
-    s.light.ground &= !args.no_ground;
-    s.scale.grid &= !args.no_grid;
-    s.engines.leave_one = args.leave_one;
-    s.frames = args.frames;
-    if let Some(m) = args.minutes {
-      s.screen.playlist = s.screen.entries().into_iter().map(|e| Entry { minutes: m, ..e }).collect();
-    }
-    s
+  let by = args.saver_by();
+  if matches!(by, Some(By::Windows | By::Preview)) {
+    crate::terminal::unseen();
+    no_input_method();
+  }
+  if by == Some(By::Preview) {
+    // (a person is at Windows' settings: a picture there does not get in their way)
+    below_normal();
   } else {
-    files::read(&files::settings_path()).ok().and_then(|b| String::from_utf8(b).ok()).map_or_else(Settings::default, |t| Settings::from_json(&t))
-  };
+    // the event loop's thread takes the app's lock the frame's thread takes every frame: below the
+    // engines' threads it could be put off while it holds it, and the frame with it
+    above_normal();
+  }
+  // a timing run starts from the board as shipped and leaves a person's settings alone
+  let start = args.begun(Places::own());
+  if let Err(why) = args.rule_known(&start.0) {
+    refused(&why);
+  }
   let event_loop = EventLoop::<Wake>::with_user_event().build().expect("an event loop");
   event_loop.set_control_flow(ControlFlow::Wait);
   let proxy = event_loop.create_proxy();
   let mut p = Platform {
     args,
-    settings: Some(settings),
+    start: Some(start),
     proxy,
     window: None,
     shared: None,
@@ -569,7 +335,9 @@ pub fn run(args: Args) {
     frame_thread: None,
     undocked: HashMap::new(),
     reset: false,
-    saver_pointer: None,
+    ends: Ends::default(),
+    keyless: false,
+    dark: Vec::new(),
     place: None,
   };
   event_loop.run_app(&mut p).expect("the event loop");
@@ -577,7 +345,8 @@ pub fn run(args: Args) {
 
 struct Platform {
   args: Args,
-  settings: Option<Settings>,
+  /// the settings the program starts with, and what keeps them
+  start: Option<(Settings, Option<Keeper>)>,
   proxy: EventLoopProxy<Wake>,
   window: Option<Arc<Window>>,
   shared: Option<Arc<Shared>>,
@@ -597,9 +366,13 @@ struct Platform {
   undocked: HashMap<PanelId, Undocked>,
   /// the next build gives egui's textures to a device made anew
   reset: bool,
-  /// where the pointer first was, in a screensaver Windows started
-  saver_pointer: Option<PhysicalPosition<f64>>,
-  /// the window's place, its size and whether it was maximized, as last seen while it was not minimized ([`Platform::note_place`])
+  /// a screensaver that Windows started: what its windows heard, and those of them that are over the displays it does not play on, black
+  ends: Ends,
+  /// its window has lost the keyboard, and to whom is not known yet
+  keyless: bool,
+  dark: Vec<Window>,
+  /// the window's place, its size and whether it was maximized, as last seen while it was neither minimized nor fullscreen
+  /// ([`Platform::note_place`])
   place: Option<(i32, i32, u32, u32, bool)>,
 }
 
@@ -713,13 +486,70 @@ fn prof_line() -> String {
   out + &gpu
 }
 
-/// The display a window is on, and every display, by name.
+/// A file shown where it is, in Windows' Explorer; or a folder, opened. (On a thread of its own: a program takes a moment to be started.)
+fn show(at: PathBuf) {
+  use std::os::windows::process::CommandExt;
+  std::thread::spawn(move || {
+    // (Explorer takes the path after `/select,` in quotes of its own, and no other way; no path has one in it)
+    let of = if at.is_dir() { format!("\"{}\"", at.display()) } else { format!("/select,\"{}\"", at.display()) };
+    if let Err(e) = std::process::Command::new("explorer.exe").raw_arg(of).spawn() {
+      say!("ghl-ui: Explorer did not start: {e}");
+    }
+  });
+}
+
+/// The program given to Windows as its screensaver: copied to a file Windows takes for one, and Windows' own settings of them opened at that.
+/// (Some 30 MB are written: not on the window's thread.)
+fn install() -> Result<(), String> {
+  use std::os::windows::process::CommandExt;
+  let (own, scr) = (std::env::current_exe().map_err(|e| e.to_string())?, files::screensaver());
+  if own != scr {
+    files::copy(&own, &scr)?;
+  }
+  let (program, words) = files::installs(&scr);
+  std::process::Command::new(program).raw_arg(words).spawn().map(|_| ()).map_err(|e| format!("Windows' own program for it did not start: {e}"))
+}
+
+/// Whether Windows' animation effects are on (Settings, Accessibility, Visual effects). They are where it does not say.
+fn animates() -> bool {
+  use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION};
+  let mut on = 1i32;
+  // SAFETY: it writes a BOOL where it is told to, which is there for as long as the call
+  let told = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+  told == 0 || on != 0
+}
+
+/// The rectangle a maximized window has when it is not (`GetWindowPlacement`).
+fn restored(w: &Window) -> Option<(i32, i32, u32, u32)> {
+  use windows_sys::Win32::{
+    Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST},
+    UI::WindowsAndMessaging::{GetWindowPlacement, WINDOWPLACEMENT},
+  };
+  let h = handle_of(w);
+  // SAFETY: each fills the struct it is given, which says its size, for a window of this program's
+  let (placed, of) = unsafe {
+    let mut placed: WINDOWPLACEMENT = std::mem::zeroed();
+    placed.length = size_of::<WINDOWPLACEMENT>() as u32;
+    let mut of: MONITORINFO = std::mem::zeroed();
+    of.cbSize = size_of::<MONITORINFO>() as u32;
+    if h == 0 || GetWindowPlacement(h as _, &mut placed) == 0 || GetMonitorInfoW(MonitorFromWindow(h as _, MONITOR_DEFAULTTONEAREST), &mut of) == 0 {
+      return None;
+    }
+    (placed.rcNormalPosition, of)
+  };
+  // (it is told from the corner of what the taskbar leaves of the display, and not of the display)
+  let (dx, dy) = (of.rcWork.left - of.rcMonitor.left, of.rcWork.top - of.rcMonitor.top);
+  let (wide, high) = (u32::try_from(placed.right - placed.left).ok()?, u32::try_from(placed.bottom - placed.top).ok()?);
+  (wide > 0 && high > 0).then_some((placed.left + dx, placed.top + dy, wide, high))
+}
+
 /// Whether enough of a window kept at `(x, y)` with this size lies on a display at `at` for a person to take hold of it.
 fn on_display((x, y, w, h): (i32, i32, u32, u32), at: PhysicalPosition<i32>, size: PhysicalSize<u32>) -> bool {
   let over = |a: i32, len: u32, b: i32, of: u32| (a as i64 + len as i64).min(b as i64 + of as i64) - (a as i64).max(b as i64);
   over(x, w, at.x, size.width) >= 64 && over(y, h, at.y, size.height) >= 32
 }
 
+/// The display a window is on, and every display, by name.
 fn monitors_of(w: &Window) -> (String, Vec<String>) {
   let name = w.current_monitor().and_then(|m| m.name()).unwrap_or_default();
   let all = w.available_monitors().filter_map(|m| m.name()).collect();
@@ -953,11 +783,22 @@ impl Platform {
             let _ = proxy.send_event(Wake::SaveTo(d.save_file()));
           });
         }
+        Request::FolderDialog(of) => {
+          let proxy = self.proxy.clone();
+          let w2 = w.clone();
+          std::thread::spawn(move || {
+            let _ = proxy.send_event(Wake::Folder(of, rfd::FileDialog::new().set_parent(&*w2).pick_folder()));
+          });
+        }
+        Request::Show(at) => show(at),
+        Request::Install => {
+          let proxy = self.proxy.clone();
+          std::thread::spawn(move || drop(proxy.send_event(Wake::Installed(install()))));
+        }
         Request::Fullscreen(on) => {
           // on the display the settings name, else the one the window is on
-          let named = sh.app.lock().expect("lock poisoned").settings.screen.display.clone();
-          let monitor = named.and_then(|n| el.available_monitors().find(|m| m.name().as_deref() == Some(n.as_str())));
-          w.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(monitor)));
+          let monitor = display_named(el, &sh.app.lock().expect("lock poisoned").settings);
+          w.set_fullscreen(on.then_some(Fullscreen::Borderless(monitor)));
         }
         Request::Pointer(shown) => w.set_cursor_visible(shown),
         Request::Shot(path) => {
@@ -1021,10 +862,13 @@ impl Platform {
   /// Leave: no window is left behind by a stride in flight; the settings are written and the
   /// compiled kernels kept for the next start.
   fn quit(&mut self, el: &ActiveEventLoop) {
+    // (first of all: once hidden, a window that Windows minimized does not say so any more, and its place would be that of its icon)
+    self.note_place();
     let sh = self.shared().clone();
-    if let Some(w) = &self.window {
+    for w in self.window.iter().map(|w| &**w).chain(&self.dark) {
       w.set_visible(false);
     }
+    self.dark.clear();
     sh.quit.store(true, Ordering::SeqCst);
     sh.kick("the end");
     if let Some(t) = self.frame_thread.take() {
@@ -1040,24 +884,26 @@ impl Platform {
     if let Some(g) = sh.gpu.lock().expect("lock poisoned").as_ref() {
       let _ = g.save_kernels();
     }
-    let mut s = sh.app.lock().expect("lock poisoned").settings.clone();
-    self.note_place();
-    s.window = self.place.or(s.window);
-    // a timing run and a screensaver Windows started leave a person's settings as they were
-    if self.args.measure.is_none() && self.args.rest.is_none() && !self.args.os_saver && self.args.preview.is_none() {
-      let _ = files::write(&files::settings_path(), s.to_json().as_bytes());
-    }
+    sh.app.lock().expect("lock poisoned").keep_last();
     keep_display(false);
     hold_timer(false);
     el.exit();
   }
 
-  /// Where the window is now, for the next start. A minimized one is off every display, a few pixels large and not said to be maximized: it
-  /// keeps the place it had.
+  /// Where the window is now, for the next start: but not where the command line put it. A minimized one is off every display, a few pixels large and
+  /// not said to be maximized: it keeps the place it had; and so does one that is fullscreen, and goes back to it. One as large as its display is
+  /// told by the size it has otherwise, on that display.
   fn note_place(&mut self) {
-    if let Some(w) = self.window.as_ref().filter(|w| w.is_minimized() != Some(true)) {
-      let (p, s) = (w.outer_position().unwrap_or_default(), w.inner_size());
-      self.place = Some((p.x, p.y, s.width, s.height, w.is_maximized()));
+    let own = self.args.size.is_none() && self.args.display.is_none() && !self.args.configure;
+    let Some(w) = self.window.as_ref().filter(|w| own && w.is_minimized() != Some(true) && w.fullscreen().is_none()) else { return };
+    let (p, s) = (w.outer_position().unwrap_or_default(), w.inner_size());
+    let whole = w.is_maximized();
+    let (x, y, wide, high) = if whole { restored(w).unwrap_or((p.x, p.y, s.width, s.height)) } else { (p.x, p.y, s.width, s.height) };
+    let now = Some((x, y, wide, high, whole));
+    if std::mem::replace(&mut self.place, now) != now {
+      if let (Some(sh), Some(now)) = (&self.shared, now) {
+        sh.app.lock().expect("lock poisoned").placed_at(now);
+      }
     }
   }
 
@@ -1075,7 +921,11 @@ impl Platform {
     let (Some(w), Some(state)) = (self.window.clone(), self.state.as_mut()) else { return };
     let mut raw = state.take_egui_input(&w);
     raw.time = Some(sh.now());
-    let scene = sh.app.lock().expect("lock poisoned").build();
+    let (scene, large) = {
+      let mut a = sh.app.lock().expect("lock poisoned");
+      (a.build(), a.magnified())
+    };
+    look::magnify(&mut raw, large);
     self.dirty = false;
     self.next_build = None;
     sh.egui_busy.store(true, Ordering::Release);
@@ -1091,6 +941,7 @@ impl Platform {
       u.next_build = None;
       let mut raw = u.state.take_egui_input(&u.window);
       raw.time = Some(sh.now());
+      look::magnify(&mut raw, large);
       u.dirty = false;
       u.busy.store(true, Ordering::Release);
       if let Some(j) = &self.jobs {
@@ -1108,10 +959,15 @@ impl Platform {
   /// plays they are away, and no new one is made (one that Windows started never has any).
   fn sync_undocked(&mut self, el: &ActiveEventLoop) {
     let Some(sh) = self.shared.clone() else { return };
-    let (board, away) = {
+    let (board, away, large) = {
       let a = sh.app.lock().expect("lock poisoned");
-      (a.settings.board.clone(), a.saver.is_some())
+      (a.settings.board.clone(), a.saver.is_some(), a.magnified())
     };
+    // (its head is drawn here, as the main window's strip is: Windows' own has no part in it; and it is no smaller than on the board: what a
+    // panel holds is laid out for its least size)
+    let head = controls::TitleBar::HIGH;
+    let least_of = |id: PanelId| id.min_size().max(vec2(240.0, 120.0));
+    let logical = |s: egui::Vec2| LogicalSize::new((s.x * large) as f64, ((s.y + head) * large) as f64);
     // (one given the middle of the main window is there the while)
     let want: Vec<PanelId> = board.panels.iter().filter(|p| p.shown == Shown::Undocked && board.in_middle() != Some(p.id)).map(|p| p.id).collect();
     let gone: Vec<PanelId> = self.undocked.keys().copied().filter(|id| !want.contains(id)).collect();
@@ -1126,9 +982,12 @@ impl Platform {
         }
       }
     }
-    for u in self.undocked.values_mut() {
+    for (id, u) in self.undocked.iter_mut() {
       if u.put_away(away) {
         sh.wakes.ring();
+      }
+      if std::mem::replace(&mut u.large, large) != large {
+        u.window.set_min_inner_size(Some(logical(least_of(*id))));
       }
     }
     if away {
@@ -1140,15 +999,12 @@ impl Platform {
       }
       let Some(dev) = sh.device.lock().expect("lock poisoned").clone() else { return };
       let place = board.panel(id).place;
-      // (its head is drawn here, as the main window's strip is: Windows' own has no part in it)
-      let head = controls::TitleBar::HIGH as f64;
-      // (no smaller than on the board: what a panel holds is laid out for its least size)
-      let least = id.min_size().max(vec2(240.0, 120.0));
+      let least = least_of(id);
       let attrs = Window::default_attributes()
         .with_title(format!("GHL: {}", id.name()))
         .with_decorations(false)
-        .with_min_inner_size(LogicalSize::new(least.x as f64, least.y as f64 + head))
-        .with_inner_size(LogicalSize::new(place.w.max(least.x) as f64, place.h.max(least.y) as f64 + head));
+        .with_min_inner_size(logical(least))
+        .with_inner_size(logical(vec2(place.w, place.h).max(least)));
       let window = match el.create_window(attrs) {
         Ok(w) => w,
         Err(e) => {
@@ -1180,7 +1036,7 @@ impl Platform {
       // (the size it was given: what its panel shows is fetched for that)
       let size = window.inner_size().to_logical::<f32>(window.scale_factor());
       self.apply(Command::Panel(PanelCmd::Window(id, vec2(size.width, size.height))));
-      self.undocked.insert(id, Undocked { window, ctx, state, meshes, busy: Arc::new(AtomicBool::new(false)), quit, resized, away, thread, dirty: true, next_build: None, cursor: None, on_border: false });
+      self.undocked.insert(id, Undocked { window, ctx, state, meshes, busy: Arc::new(AtomicBool::new(false)), quit, resized, away, thread, large, dirty: true, next_build: None, cursor: None, on_border: false });
       self.dirty = true;
     }
   }
@@ -1190,12 +1046,13 @@ impl Platform {
   fn in_main(&self, id: PanelId, at: egui::Pos2) -> Option<(egui::Pos2, bool)> {
     let (u, w) = (&self.undocked.get(&id)?.window, self.window.as_ref()?);
     let (from, to) = (u.inner_position().ok()?, w.inner_position().ok()?);
-    let (x, y) = (from.x as f64 + at.x as f64 * u.scale_factor(), from.y as f64 + at.y as f64 * u.scale_factor());
+    let large = self.undocked.get(&id)?.large as f64;
+    let (x, y) = (from.x as f64 + at.x as f64 * large * u.scale_factor(), from.y as f64 + at.y as f64 * large * u.scale_factor());
     let covered = self.undocked.values().any(|o| {
       let s = o.window.inner_size();
       o.window.inner_position().is_ok_and(|p| (p.x as f64..(p.x as f64 + s.width as f64)).contains(&x) && (p.y as f64..(p.y as f64 + s.height as f64)).contains(&y))
     });
-    let s = w.scale_factor();
+    let s = w.scale_factor() * large;
     Some((egui::pos2(((x - to.x as f64) / s) as f32, ((y - to.y as f64) / s) as f32), !covered))
   }
 
@@ -1208,7 +1065,7 @@ impl Platform {
 /// The edge of `w` the pointer at `cursor` is on, where the window has no frame of Windows' own to be sized by.
 fn edge(w: &Window, cursor: Option<PhysicalPosition<f64>>) -> Option<ResizeDirection> {
   let p = cursor?;
-  if w.is_maximized() || w.fullscreen().is_some() {
+  if w.is_maximized() || w.fullscreen().is_some() || !w.is_resizable() {
     return None;
   }
   let s = w.inner_size();
@@ -1266,6 +1123,7 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
         a.take_faces(&out.faces);
       }
       a.page_wired(key, !out.wires.dashes.is_empty());
+      a.page_per(key, out.per);
     }
     let (mut textures, mut whole) = (full.textures_delta, job.reset);
     if key.is_none() {
@@ -1714,17 +1572,30 @@ struct Faults {
   frames: Option<(FramesFault, f64)>,
 }
 
-/// How the frame's thread fails when a test asks it to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum FramesFault {
-  /// it panics
-  Panic,
-  /// it stops drawing and never returns
-  Stall,
+/// The whole program below normal priority: whatever else is at work goes first.
+fn below_normal() {
+  use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS};
+  // SAFETY: the program's own pseudo-handle and a priority; a failure leaves it as it was
+  unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) };
+}
+
+/// No method of input comes with a window of the program's: a screensaver takes no words, and on the desktop of its own that Windows gives one
+/// which asks for a password after it, the mark of such a method would stand over the picture.
+fn no_input_method() {
+  // SAFETY: it takes a number, here that of every thread of the program, and is called before there is a window; a failure leaves it as it was
+  unsafe { windows_sys::Win32::UI::Input::Ime::ImmDisableIME(u32::MAX) };
+}
+
+/// The program does not start: what it was started with is wrong, and `why` is a sentence without its full stop.
+fn refused(why: &str) -> ! {
+  crate::terminal::ends(why, &format!("GHL has not started. {why}."), None);
+  std::process::exit(EXIT_REFUSED);
 }
 
 /// The exit code of a program asked for a display there is not.
 const EXIT_NO_DISPLAY: i32 = 2;
+/// Of one started with arguments that are wrong.
+const EXIT_REFUSED: i32 = 6;
 /// The exit code of a program whose frame's thread ended while it was not leaving, and how that ended where it was a fault.
 const EXIT_FRAMES_GONE: i32 = 3;
 const PANICKED: &str = "panicked";
@@ -1753,27 +1624,6 @@ impl Drop for FramesGone {
     if !self.sh.quit.load(Ordering::SeqCst) {
       let how = if std::thread::panicking() { PANICKED } else { "returned" };
       let _ = self.proxy.send_event(Wake::FramesGone(how.to_string()));
-    }
-  }
-}
-
-/// What a person's hand does in the window (`--hand`).
-#[derive(Clone, Debug)]
-pub enum Step {
-  Wait(f64),
-  Do(String, Option<String>),
-  Keys(String),
-}
-
-impl Step {
-  fn of(s: &str) -> Step {
-    if let Some(k) = s.strip_prefix(':') {
-      return Step::Keys(k.into());
-    }
-    match (s.parse(), s.split_once('=')) {
-      (Ok(t), _) => Step::Wait(t),
-      (_, Some((a, v))) => Step::Do(a.into(), Some(v.into())),
-      _ => Step::Do(s.into(), None),
     }
   }
 }
@@ -1866,29 +1716,16 @@ struct FramesPlace {
   priority: Option<(i32, &'static str)>,
 }
 
-/// A zoom plan from its text, `SECONDS:K` steps with commas between, in the order of their seconds.
-fn zoom_plan(text: &str) -> Option<Vec<(f64, i32)>> {
-  let mut plan = Vec::new();
-  for step in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-    let (t, k) = step.split_once(':')?;
-    let t: f64 = t.trim().parse().ok().filter(|t: &f64| *t >= 0.0)?;
-    let k: i32 = k.trim().parse().ok().filter(|k: &i32| (-6..=62).contains(k))?;
-    plan.push((t, k));
-  }
-  plan.sort_by(|a, b| a.0.total_cmp(&b.0));
-  (!plan.is_empty()).then_some(plan)
-}
-
 /// A priority within an MMCSS task by its name (`AVRT_PRIORITY`).
-fn mmcss_priority(name: &str) -> Option<(i32, &'static str)> {
+fn mmcss_priority(name: &'static str) -> (i32, &'static str) {
   use windows_sys::Win32::System::Threading::{AVRT_PRIORITY_CRITICAL, AVRT_PRIORITY_HIGH, AVRT_PRIORITY_LOW, AVRT_PRIORITY_NORMAL};
-  match name {
-    "low" => Some((AVRT_PRIORITY_LOW, "low")),
-    "normal" => Some((AVRT_PRIORITY_NORMAL, "normal")),
-    "high" => Some((AVRT_PRIORITY_HIGH, "high")),
-    "critical" => Some((AVRT_PRIORITY_CRITICAL, "critical")),
-    _ => None,
-  }
+  let at = match name {
+    "low" => AVRT_PRIORITY_LOW,
+    "high" => AVRT_PRIORITY_HIGH,
+    "critical" => AVRT_PRIORITY_CRITICAL,
+    _ => AVRT_PRIORITY_NORMAL,
+  };
+  (at, name)
 }
 
 /// The calling thread in the multimedia class scheduler's task "Games" while this lives
@@ -2129,7 +1966,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         a.hand(sh.now(), Command::DeviceLost(why.clone()));
         let _ = a.session.try_settle();
         if let Some(m) = &a.message {
-          say!("ghl-ui: {}", m.text());
+          say!("ghl-ui: {}", m.text(&a.printed));
         }
       }
       let _ = proxy.send_event(Wake::Lost(format!("{why}; drawing again after {:.0} ms", t.elapsed().as_secs_f64() * 1e3)));
@@ -2264,7 +2101,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
       let _ = proxy.send_event(Wake::Scene);
     }
     // the display stays awake while a universe plays fullscreen; the timer is held while one plays
-    let awake = running && window.fullscreen().is_some();
+    let awake = running && window.fullscreen().is_some() && sh.keeps_display;
     if awake != display {
       display = awake;
       keep_display(display);
@@ -2713,8 +2550,111 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
 /// script or a test, Windows leaves behind the windows there are: its frames then go by way of the compositor, and what is in front has
 /// the longer turns on the processors.
 fn in_front(w: &Window) {
-  w.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
+  w.set_window_level(WindowLevel::AlwaysOnTop);
   w.focus_window();
+}
+
+/// The window takes the keyboard, where Windows lets it. (winit presses and lets go of Alt to be let, and a screensaver would hear that as a key.)
+fn take_keyboard(w: &Window) {
+  // SAFETY: a window of this thread's; one that may not have the foreground is left without it
+  unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(handle_of(w) as _) };
+}
+
+/// How large the inside of another program's window is, in pixels; `None`: there is no such window.
+fn room_in(window: isize) -> Option<PhysicalSize<u32>> {
+  let mut r = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };
+  // SAFETY: it fills the rectangle it is given, for a window that Windows named; one that is gone is said to be none
+  let there = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(window as _, &mut r) } != 0;
+  there.then(|| PhysicalSize::new((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32))
+}
+
+/// The window that asked for the screensaver's settings, or the one it is a part of: where it is, and how large, in pixels; `None`: there is no such
+/// window.
+fn asking(window: isize) -> Option<(isize, PhysicalPosition<i32>, PhysicalSize<u32>)> {
+  use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor, GetWindowRect, GA_ROOT};
+  let mut r = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };
+  // SAFETY: both are asked of a window that Windows named, and say so where it is gone; the rectangle is filled by the call
+  let whole = unsafe { GetAncestor(window as _, GA_ROOT) };
+  // SAFETY: as above
+  let there = !whole.is_null() && unsafe { GetWindowRect(whole, &mut r) } != 0;
+  there.then(|| (whole as isize, PhysicalPosition::new(r.left, r.top), PhysicalSize::new((r.right - r.left).max(0) as u32, (r.bottom - r.top).max(0) as u32)))
+}
+
+/// Where the window of the screensaver's settings goes, and how large it is, in pixels: in the middle of the window that asked for them, else of
+/// `display`; and all of it on one display.
+fn dialog_place(el: &ActiveEventLoop, over: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>, display: Option<&MonitorHandle>, s: &Settings) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
+  let middle = |p: PhysicalPosition<i32>, s: PhysicalSize<u32>| (p.x + s.width as i32 / 2, p.y + s.height as i32 / 2);
+  let within = |m: &MonitorHandle, at: (i32, i32)| {
+    let (p, s) = (m.position(), m.size());
+    (p.x..p.x + s.width as i32).contains(&at.0) && (p.y..p.y + s.height as i32).contains(&at.1)
+  };
+  let asked = over.map(|(p, s)| middle(p, s)).and_then(|at| el.available_monitors().find(|m| within(m, at)).map(|m| (m, at)));
+  let (m, at) = asked.or_else(|| display.map(|m| (m.clone(), middle(m.position(), m.size()))))?;
+  let (from, all, scale) = (m.position(), m.size(), m.scale_factor() as f32);
+  // (nine tenths of the display: Windows' taskbar is on it too)
+  let room = vec2(all.width as f32, all.height as f32) / scale * 0.9;
+  let size = saver_dialog::fits(s.screen.entries().len(), s.theme.size, room) * scale;
+  let size = PhysicalSize::new(size.x.round() as u32, size.y.round() as u32);
+  let on = |at: i32, size: u32, from: i32, all: u32| (at - size as i32 / 2).min(from + all as i32 - size as i32).max(from);
+  Some((PhysicalPosition::new(on(at.0, size.width, from.x, all.width), on(at.1, size.height, from.y, all.height)), size))
+}
+
+/// A window over all of the display `m`, which is black: the screensaver plays on another. It never has the keyboard, and is shown with the
+/// window that plays.
+fn dark(el: &ActiveEventLoop, m: &MonitorHandle) -> Option<Window> {
+  use winit::platform::windows::WindowAttributesExtWindows;
+  let of = Window::default_attributes().with_title("GHL").with_decorations(false).with_resizable(false).with_window_level(WindowLevel::AlwaysOnTop);
+  let w = el.create_window(of.with_skip_taskbar(true).with_active(false).with_visible(false).with_position(m.position()).with_inner_size(m.size())).ok()?;
+  w.set_cursor_visible(false);
+  Some(w)
+}
+
+/// All of a window painted black.
+fn blacken(w: &Window) {
+  use windows_sys::Win32::Graphics::Gdi::{GetDC, PatBlt, ReleaseDC, BLACKNESS};
+  let (h, size) = (handle_of(w), w.inner_size());
+  // SAFETY: a window of this thread's, alive while `w` is; what is drawn on is given back
+  unsafe {
+    let on = GetDC(h as _);
+    if !on.is_null() {
+      PatBlt(on, 0, 0, size.width as i32, size.height as i32, BLACKNESS);
+      ReleaseDC(h as _, on);
+    }
+  }
+}
+
+/// What a screensaver hears of an event of its window `w`, where that is anything to it.
+fn heard(w: &Window, e: &WindowEvent) -> Option<Heard> {
+  Some(match e {
+    WindowEvent::KeyboardInput { event: k, is_synthetic, .. } => Heard::Key { down: k.state == ElementState::Pressed, again: k.repeat, made_up: *is_synthetic },
+    WindowEvent::MouseInput { state, .. } => Heard::Button { down: *state == ElementState::Pressed },
+    WindowEvent::MouseWheel { .. } => Heard::Wheel,
+    WindowEvent::Touch(_) => Heard::Touch,
+    WindowEvent::CursorMoved { position, .. } => {
+      let at = w.inner_position().unwrap_or_default();
+      Heard::Pointer(at.x as f64 + position.x, at.y as f64 + position.y)
+    }
+    WindowEvent::Focused(true) => Heard::Keyboard(Whose::Ours),
+    // (that it is gone does not say where to: `Platform::whose_keyboard` asks)
+    _ => return None,
+  })
+}
+
+/// Whose window has the foreground, and the keyboard with it.
+fn whose() -> Whose {
+  use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+  let front = foreground();
+  if front == 0 {
+    return Whose::Nobodys;
+  }
+  let mut pid = 0;
+  // SAFETY: it fills the number it is given; of a window that is gone by now it leaves 0, which is no program of a person's
+  unsafe { GetWindowThreadProcessId(front as _, &mut pid) };
+  match pid {
+    0 => Whose::Nobodys,
+    p if p == std::process::id() => Whose::Ours,
+    _ => Whose::Anothers,
+  }
 }
 
 /// The window that has the foreground, as Windows names it; 0 for the moment in which it goes from one to another. (Asked of Windows: a
@@ -2738,7 +2678,7 @@ fn readout_alone(a: &mut ghl_ui::app::App) {
 /// refusal the window would show, opened as a timing run opens it (the settings as shipped, the
 /// engines' memory as `--memory` gives it).
 fn opens(args: &Args) {
-  let dirs = Settings::default().rule_folders;
+  let dirs = Settings::default().folders.rules;
   let mut engines = ghl::Config::default();
   if let Some(mb) = args.memory {
     engines.host_memory_limit = mb << 20;
@@ -2752,13 +2692,19 @@ fn opens(args: &Args) {
   }
 }
 
-/// The display a window is put on: the one named (as `--displays` lists it, or `primary`), else
+/// The display a window is put on: the one named (as `--displays` lists it, by its place in that list, or `primary`), else
 /// the primary one (where the system names none, the first). Err where none has that name.
-fn chosen_display(el: &ActiveEventLoop, named: Option<&str>) -> Result<Option<winit::monitor::MonitorHandle>, String> {
-  match named {
-    None | Some("primary") => Ok(el.primary_monitor().or_else(|| el.available_monitors().next())),
-    Some(n) => el.available_monitors().find(|m| m.name().as_deref() == Some(n)).map(Some).ok_or_else(|| format!("no display {n:?}: `ghl-ui --displays` lists them")),
-  }
+fn chosen_display(el: &ActiveEventLoop, named: Option<&str>) -> Result<Option<MonitorHandle>, String> {
+  let Some(n) = named.filter(|n| *n != "primary") else { return Ok(el.primary_monitor().or_else(|| el.available_monitors().next())) };
+  let nth = n.parse::<usize>().ok().and_then(|n| el.available_monitors().nth(n.checked_sub(1)?));
+  nth.or_else(|| el.available_monitors().find(|m| m.name().as_deref() == Some(n))).map(Some).ok_or_else(|| format!("no display {n:?}: `ghl-ui --displays` lists them"))
+}
+
+/// The display that fullscreen and the screensaver open on, as the settings name it (`full.display`): `None` where they name none, or one that
+/// is not there.
+fn display_named(el: &ActiveEventLoop, s: &Settings) -> Option<MonitorHandle> {
+  let named = s.screen.display.as_deref()?;
+  el.available_monitors().find(|m| m.name().as_deref() == Some(named))
 }
 
 /// `--displays`: every display, a line each on standard output, tab-separated after `display`:
@@ -3040,9 +2986,31 @@ impl ApplicationHandler<Wake> for Platform {
         std::process::exit(EXIT_NO_DISPLAY);
       }
     };
-    let settings = self.settings.take().unwrap_or_default();
+    let start = self.start.take().unwrap_or_default();
+    // Windows' settings ask for the screensaver in their little window: a child of it, its size
+    let by = self.args.saver_by();
+    let little = self.args.preview.map(|of| match (std::num::NonZeroIsize::new(of), room_in(of)) {
+      (Some(parent), Some(room)) => (parent, room),
+      _ => refused(&format!("there is no window {of} to draw the screensaver in")),
+    });
+    // the display that is covered whole: the one named on the command line, else the one the settings name
+    let whole = self.args.display.as_ref().and(display.clone()).or_else(|| display_named(el, &start.0));
     let mut attrs = Window::default_attributes().with_title("GHL").with_decorations(false).with_min_inner_size(LogicalSize::new(640.0, 360.0)).with_visible(false);
-    match (self.args.size, settings.window) {
+    match (self.args.size, start.0.here.window) {
+      // (over whatever there is, the taskbar among it)
+      _ if by == Some(By::Windows) => attrs = attrs.with_window_level(WindowLevel::AlwaysOnTop),
+      _ if self.args.configure => {
+        use winit::platform::windows::WindowAttributesExtWindows;
+        attrs = attrs.with_title("GHL screensaver").with_resizable(false).with_min_inner_size(PhysicalSize::new(1, 1));
+        let over = self.args.over.and_then(asking);
+        if let Some((at, size)) = dialog_place(el, over.map(|o| (o.1, o.2)), display.as_ref(), &start.0) {
+          attrs = attrs.with_position(at).with_inner_size(size);
+        }
+        // (in front of the one that asked for it, for as long as both are there)
+        if let Some((of, ..)) = over {
+          attrs = attrs.with_owner_window(of);
+        }
+      }
       (Some((w, h)), _) => {
         attrs = attrs.with_inner_size(PhysicalSize::new(w, h));
         // wholly on one display, centred on it: where the system puts a window, it may lie across
@@ -3060,7 +3028,7 @@ impl ApplicationHandler<Wake> for Platform {
       }
       // (one kept for a display that is gone is none)
       (None, Some((x, y, w, h, max))) if self.args.display.is_none() && el.available_monitors().any(|m| on_display((x, y, w, h), m.position(), m.size())) => {
-        attrs = attrs.with_position(winit::dpi::PhysicalPosition::new(x, y)).with_inner_size(PhysicalSize::new(w, h)).with_maximized(max)
+        attrs = attrs.with_position(PhysicalPosition::new(x, y)).with_inner_size(PhysicalSize::new(w, h)).with_maximized(max)
       }
       (None, _) => {
         attrs = attrs.with_maximized(true);
@@ -3070,27 +3038,31 @@ impl ApplicationHandler<Wake> for Platform {
         }
       }
     }
-    if self.args.fullscreen {
-      let on = self.args.display.as_ref().and(display.clone());
-      attrs = attrs.with_fullscreen(Some(winit::window::Fullscreen::Borderless(on)));
+    if self.args.fullscreen && by != Some(By::Windows) {
+      attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(whole.clone())));
     }
-    // Windows' settings ask for the screensaver in their little window: a child of it, its size
-    if let Some(parent) = self.args.preview.and_then(std::num::NonZeroIsize::new) {
-      let mut r = windows_sys::Win32::Foundation::RECT { left: 0, top: 0, right: 0, bottom: 0 };
-      // SAFETY: GetClientRect fills the rectangle it is given for a window handle Windows gave us
-      unsafe {
-        windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(parent.get() as _, &mut r);
-      }
+    if let Some((parent, room)) = little {
       let handle = winit::raw_window_handle::RawWindowHandle::Win32(winit::raw_window_handle::Win32WindowHandle::new(parent));
       // SAFETY: the parent is the settings' preview window, which outlives ours (closing it
       // destroys ours with it)
       attrs = unsafe { attrs.with_parent_window(Some(handle)) }
-        .with_inner_size(PhysicalSize::new((r.right - r.left).max(1) as u32, (r.bottom - r.top).max(1) as u32))
-        .with_position(winit::dpi::PhysicalPosition::new(0, 0))
+        .with_inner_size(room)
+        .with_position(PhysicalPosition::new(0, 0))
         .with_maximized(false)
         .with_min_inner_size(PhysicalSize::new(1, 1));
     }
     let window = Arc::new(el.create_window(attrs).expect("a window"));
+    if let Some(room) = little.and_then(|l| room_in(l.0.get())) {
+      // (Windows gives a window in another program's the way that program has of counting pixels: what was measured before may be another size)
+      let _ = window.request_inner_size(room);
+    }
+    if by == Some(By::Windows) {
+      let on = whole.or(display);
+      // (now, while it is hidden, and not as it is made: see `take_keyboard`)
+      window.set_fullscreen(Some(Fullscreen::Borderless(on.clone())));
+      window.set_cursor_visible(false);
+      self.dark = el.available_monitors().filter(|m| Some(m) != on.as_ref()).filter_map(|m| dark(el, &m)).collect();
+    }
     let (instance, surface, adapter, device, queue) = device(window.clone());
     let spare = instance.create_surface(window.clone()).map_err(|e| say!("ghl-ui: no spare surface for a loss of the device: {e}")).ok();
     let info = adapter.get_info();
@@ -3133,9 +3105,7 @@ impl ApplicationHandler<Wake> for Platform {
     };
     let started = Instant::now();
     let pts = vec2(size.width as f32 / scale, size.height as f32 / scale);
-    let app = App::new(AppConfig {
-      open: self.args.open.clone(),
-      settings,
+    let (app, wrong) = App::begin(AppConfig {
       size: pts,
       scale,
       frame_interval: interval,
@@ -3154,11 +3124,15 @@ impl ApplicationHandler<Wake> for Platform {
         }
         c
       },
+      ..self.args.app(start)
     });
-    // a timing run says why the pattern named did not open (the window then runs its preset)
-    if self.args.measure.is_some() {
-      if let Some(ghl_ui::app::Message::Refusal(r)) = &app.message {
+    // a timing run says why the pattern named did not open (the window then runs its preset); any other start with one that does not is none
+    if let Some(r) = wrong {
+      if self.args.timed() {
         say!("ghl-ui: refused\t{}", r.sentence().replace(['\t', '\n'], " "));
+      } else if self.args.open.is_some() || self.args.rule.is_some() {
+        drop((app, window));
+        refused(&start::unstarted(&r));
       }
     }
     let shared = Arc::new(Shared {
@@ -3187,6 +3161,7 @@ impl ApplicationHandler<Wake> for Platform {
       shot: Mutex::new(None),
       reclaims_from: Mutex::new(None),
       holder_switches: AtomicU64::new(0),
+      keeps_display: by != Some(By::Windows),
       hwnd: handle_of(&window),
       behind_us: AtomicU64::new(0),
       frames_class: Mutex::new("highest".to_string()),
@@ -3235,12 +3210,10 @@ impl ApplicationHandler<Wake> for Platform {
     {
       let mut a = shared.app.lock().expect("lock poisoned");
       a.apply(Command::Maximized(window.is_maximized()));
-      if self.args.saver || self.args.preview.is_some() {
+      a.apply(Command::Motion(animates()));
+      if let Some(by) = by {
         a.saver_shots = self.args.shots.clone().filter(|_| self.args.measure.is_some());
-        a.start_saver(self.args.os_saver && self.args.preview.is_none());
-      }
-      if self.args.configure {
-        a.settings_at(Section::Screen);
+        a.start_saver(by);
       }
     }
     // `--bench`: the readout alone, every other panel closed and with them the visuals, whose
@@ -3298,7 +3271,7 @@ impl ApplicationHandler<Wake> for Platform {
     let gpu = Gpu::new(surface, &adapter, device, queue, size);
     {
       let (sh, w, p, m) = (shared.clone(), window.clone(), self.proxy.clone(), self.args.measure);
-      let g = FramesPlace { mmcss: !self.args.frames_highest, priority: self.args.frames_mmcss_priority };
+      let g = FramesPlace { mmcss: !self.args.frames_highest && by != Some(By::Preview), priority: self.args.frames_mmcss_priority.map(mmcss_priority) };
       let l = Faults { lose_after: self.args.lose_after, frames: self.args.frames_fault };
       self.frame_thread = Some(std::thread::Builder::new().name("frames".into()).spawn(move || frame_thread(sh, gpu, w, p, m, l, g)).expect("the frame's thread"));
     }
@@ -3309,6 +3282,12 @@ impl ApplicationHandler<Wake> for Platform {
     window.set_visible(true);
     if self.args.measure.is_some() {
       in_front(&window);
+    }
+    if by == Some(By::Windows) {
+      self.dark.iter().for_each(|w| w.set_visible(true));
+      take_keyboard(&window);
+      // (that it has it a window is told only where it was shown before)
+      self.keyless = true;
     }
     self.window = Some(window);
     self.shared = Some(shared);
@@ -3381,6 +3360,8 @@ impl ApplicationHandler<Wake> for Platform {
       Wake::Scene => {}
       Wake::Dialog(p) => self.apply(Command::Dialog(p)),
       Wake::SaveTo(p) => self.apply(Command::SaveTo(p)),
+      Wake::Installed(done) => self.apply(Command::Installed(done)),
+      Wake::Folder(of, p) => self.apply(Command::Folder(of, p)),
       Wake::Lost(why) => {
         // the undocked panels' windows drew on the lost device: they come back to the board
         let ids: Vec<PanelId> = self.undocked.keys().copied().collect();
@@ -3425,13 +3406,32 @@ impl ApplicationHandler<Wake> for Platform {
 
   fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
     let Some(w) = self.window.clone() else { return };
+    match self.args.saver_by() {
+      // a picture in the settings' little window: what is done there is nothing to it
+      Some(By::Preview) if !matches!(event, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } | WindowEvent::CloseRequested | WindowEvent::Destroyed) => return,
+      // started by Windows: the first input ends it, and does nothing else
+      Some(By::Windows) => {
+        let dark = self.dark.iter().find(|d| d.id() == id);
+        if dark.is_some() && event == WindowEvent::RedrawRequested {
+          dark.into_iter().for_each(blacken);
+        }
+        let closed = dark.is_some() && event == WindowEvent::CloseRequested;
+        if event == WindowEvent::Focused(false) {
+          self.keyless = true;
+        }
+        let ended = heard(dark.unwrap_or(&w), &event).filter(|&h| self.ends.at(h));
+        if closed || ended.is_some() {
+          self.end_saver(el, ended);
+          return;
+        }
+        if dark.is_some() {
+          return;
+        }
+      }
+      _ => {}
+    }
     if id != w.id() {
       self.panel_window_event(el, id, event);
-      return;
-    }
-    // started by Windows as its screensaver: the first input ends it, and does nothing else
-    if self.args.os_saver && self.args.preview.is_none() && self.ends_saver(&event) {
-      self.quit(el);
       return;
     }
     // (winit presses anew, for a window that gains the keyboard, every key that is held: the one that closed a panel's own window did what it does)
@@ -3497,6 +3497,10 @@ impl ApplicationHandler<Wake> for Platform {
         }
         // (a key let go of from now on is not told to it)
         self.apply(if f { Command::KeysHere } else { Command::KeysUp });
+        // (Windows' own settings had the keyboard while they were changed)
+        if f {
+          self.apply(Command::Motion(animates()));
+        }
       }
       WindowEvent::CursorMoved { position, .. } => {
         self.cursor = Some(position);
@@ -3533,8 +3537,9 @@ impl ApplicationHandler<Wake> for Platform {
     self.sync_undocked(el);
     self.requests(el);
     self.maybe_build();
+    let again = self.whose_keyboard(el);
     // (until an event: input, or what the other threads have for this one to do, `Wake`; or until a build egui asked for)
-    el.set_control_flow(match self.next_ask() {
+    el.set_control_flow(match self.next_ask().into_iter().chain(again).min() {
       Some(t) => ControlFlow::WaitUntil(t.max(Instant::now() + Duration::from_millis(1))),
       None => ControlFlow::Wait,
     });
@@ -3542,6 +3547,30 @@ impl ApplicationHandler<Wake> for Platform {
 }
 
 impl Platform {
+  /// A screensaver that Windows started has lost the keyboard: it ends where another program has it, and not where Windows took it for a moment, or
+  /// for good, as on the desktop of its own it has where a password is asked for after it. When to look again, while nobody has it.
+  fn whose_keyboard(&mut self, el: &ActiveEventLoop) -> Option<Instant> {
+    if !self.keyless {
+      return None;
+    }
+    let of = whose();
+    if of == Whose::Nobodys {
+      return Some(Instant::now() + Duration::from_millis(100));
+    }
+    self.keyless = false;
+    let h = Heard::Keyboard(of);
+    if self.ends.at(h) {
+      self.end_saver(el, Some(h));
+    }
+    None
+  }
+
+  /// The screensaver that Windows started is over: by what its windows `heard`, else because one was closed.
+  fn end_saver(&mut self, el: &ActiveEventLoop, heard: Option<Heard>) {
+    say!("ghl-ui: the screensaver is ended: {}", heard.map_or("its window was closed".into(), |h| format!("{h:?}")));
+    self.quit(el);
+  }
+
   /// An event of an undocked panel's window: egui's, a resize, the keys as in the main window,
   /// and closing it docks the panel again.
   fn panel_window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -3598,22 +3627,6 @@ impl Platform {
     }
     self.requests(el);
     self.maybe_build();
-  }
-
-  /// Whether an event is input that ends a screensaver Windows started: a key, a button, the
-  /// wheel, or the pointer moved more than a few pixels from where it first was.
-  fn ends_saver(&mut self, e: &WindowEvent) -> bool {
-    match e {
-      WindowEvent::KeyboardInput { .. } | WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } => true,
-      WindowEvent::CursorMoved { position, .. } => match self.saver_pointer {
-        None => {
-          self.saver_pointer = Some(*position);
-          false
-        }
-        Some(p0) => (position.x - p0.x).abs() + (position.y - p0.y).abs() > 6.0,
-      },
-      _ => false,
-    }
   }
 
   /// The timing run's summary: frames a second, each frame's lateness (`Shared::late`: the time
@@ -3879,15 +3892,6 @@ mod tests {
   }
 
   #[test]
-  fn a_zoom_plan_is_read_in_the_order_of_its_seconds() {
-    assert_eq!(super::zoom_plan("0:0, 20:0,10:1"), Some(vec![(0.0, 0), (10.0, 1), (20.0, 0)]));
-    assert_eq!(super::zoom_plan("5:-2"), Some(vec![(5.0, -2)]), "four pixels a cell");
-    for bad in ["", "10", "a:1", "1:x", "-1:0", "0:63", "0:-7"] {
-      assert_eq!(super::zoom_plan(bad), None, "{bad:?} is no plan");
-    }
-  }
-
-  #[test]
   fn a_thread_joins_mmcss_games_and_leaves_it() {
     // the scheduler needs no rights; it refuses only where its service is not running
     let joined = super::Games::join();
@@ -3900,11 +3904,10 @@ mod tests {
   #[test]
   fn a_thread_in_mmcss_games_takes_each_priority_within_it() {
     let g = super::Games::join().expect("MMCSS took the thread");
-    for name in ["high", "critical", "low", "normal"] {
-      let (priority, said) = super::mmcss_priority(name).expect("a priority by its name");
+    for name in ghl_ui::start::MMCSS {
+      let (priority, said) = super::mmcss_priority(name);
       assert_eq!(said, name);
       g.set_priority(priority).unwrap_or_else(|e| panic!("the priority {name}: {e}"));
     }
-    assert!(super::mmcss_priority("realtime").is_none(), "only AVRT_PRIORITY's names");
   }
 }

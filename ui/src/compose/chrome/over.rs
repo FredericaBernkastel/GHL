@@ -66,7 +66,11 @@ impl Build<'_> {
   /// What of the window there is for what hangs from a control: under the strip, or a panel's own window's head, four from its edges.
   pub(super) fn within(&self) -> Rect {
     let w = self.window();
-    let head = if self.own { controls::TitleBar::HIGH } else { STRIP };
+    let head = match self.scene.dialog {
+      Some(_) => controls::Dialog::HEAD,
+      None if self.own => controls::TitleBar::HIGH,
+      None => STRIP,
+    };
     Rect::from_min_max(pos2(w.min.x + 4.0, w.min.y + head + 4.0), pos2(w.max.x - 4.0, w.max.y - 4.0))
   }
 
@@ -148,7 +152,7 @@ impl Build<'_> {
   pub(super) fn question(&mut self) {
     let s = self.scene;
     let Some(q) = &s.question else { return };
-    let ask = Ask { icon: q.icon, title: &q.title, bold: &q.bold, words: &q.words, warn: false, more: 0.0 };
+    let ask = Ask { icon: q.icon, title: &q.title, bold: &q.bold, words: &q.words, warn: false, more: 0.0, then: &[] };
     let window = self.window();
     let w = QUESTION.min(window.width() - 16.0);
     let top = if s.clean { 0.0 } else { STRIP };

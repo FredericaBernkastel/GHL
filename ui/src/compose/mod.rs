@@ -6,6 +6,7 @@ pub mod chrome;
 pub mod circuit;
 pub mod cover;
 pub mod dial;
+pub mod dust;
 pub mod gate;
 pub mod gpu;
 pub mod halo;

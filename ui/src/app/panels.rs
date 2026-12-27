@@ -63,23 +63,9 @@ impl App {
     self.keep_touching_links();
   }
 
-  /// A link holds while its two panels touch: one that comes back to its place (opened, put
-  /// back from maximized or undocked) where the group has moved away from it is no longer
-  /// linked. A minimized panel touches by its place, not by its head.
+  /// A link holds while its two panels touch.
   pub(super) fn keep_touching_links(&mut self) {
-    let (size, board) = (self.size, &self.settings.board);
-    let under = egui::Rect::from_min_max(pos2(0.0, layout::STRIP), pos2(size.x, size.y));
-    let apart: Vec<(PanelId, PanelId)> = board
-      .links
-      .iter()
-      .copied()
-      .filter(|&(a, b)| board.panel(a).shown.in_place() && board.panel(b).shown.in_place())
-      .filter(|&(a, b)| layout::touching(layout::in_place(board, a, size, under), layout::in_place(board, b, size, under)).is_none())
-      .collect();
-    if !apart.is_empty() {
-      for (a, b) in apart {
-        self.settings.board.set_link(a, b, false);
-      }
+    if self.settings.board.unlink_apart(self.size) {
       self.relayout();
     }
   }

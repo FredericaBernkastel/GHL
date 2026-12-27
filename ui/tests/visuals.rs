@@ -108,7 +108,7 @@ fn the_word_under_the_cursor_and_its_next_generation_are_the_engines() {
 /// The quads a visual draws, with no faces: its marks and its pictures, no words.
 fn marks(a: &mut App, d: &VisDraw, light: Light, now: f64) -> Vec<ghl_ui::compose::vis::VQuad> {
   let pics = a.vis_pics();
-  let palette = ghl_ui::app::palette_of(&a.doc.rule);
+  let palette = a.settings.palettes.of(&a.doc.rule);
   let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), light, now, &palette);
   ghl_ui::compose::vis::draw(&mut pen, d);
   pen.drawn().q
@@ -708,7 +708,7 @@ fn each_gate_is_lit_by_how_many_of_the_words_cells_give_a_one_and_a_band_that_mo
   let n = d.net.clone().unwrap();
   let draw = a.visual_draws().into_iter().find(|v| v.id == VisId::Network).expect("drawn");
   let pics = a.vis_pics();
-  let palette = ghl_ui::app::palette_of(&a.doc.rule);
+  let palette = a.settings.palettes.of(&a.doc.rule);
   let hdr = Light { lit: 3.0, peak: 5.0, fall: 0.1 };
   let mut pen = Pen::new(&[], 1.0, [1024.0, 1024.0], pics.as_deref(), hdr, draw.got.as_ref().unwrap().at, &palette);
   ghl_ui::compose::vis::draw(&mut pen, &draw);
@@ -938,7 +938,7 @@ fn maximized_each_visual_fits_its_middle_between_its_sides_and_stays_in_the_wind
       assert_eq!(d.step, 3, "{at}: maximized");
       let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
       assert!(window.contains_rect(d.rect), "{at}: the panel {:?} inside the window", d.rect);
-      let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+      let palette = w.app.settings.palettes.of(&w.app.doc.rule);
       let ppp = w.app.scale;
       let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, 0.0, &palette);
       ghl_ui::compose::vis::draw(&mut pen, &d);

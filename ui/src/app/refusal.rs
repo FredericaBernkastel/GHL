@@ -2,6 +2,8 @@
 //! it and what can be done next (ui/spec.html, What every surface shares, Refusals). Nothing has
 //! changed when one is made; it stays in the message row until it is dismissed or replaced.
 
+use crate::keys::{Keymap, Printed};
+
 /// What an engine's error tells a person: its words, without the name of its kind that it puts before them for a log ("pattern: ").
 pub fn told(e: ghl::Error) -> String {
   e.message().to_string()
@@ -24,8 +26,6 @@ pub enum Refusal {
   NotAPattern { file: String },
   /// cells in states the rule asked for does not have
   States { rule: String, has: u32, needs: u32 },
-  /// an action whose surface is not built in this release of the program
-  Later { action: String, waits: String },
   /// run to a generation before the start
   BeforeOrigin { asked: u64, origin: u64 },
   /// a universe with no live cell asked to be fitted or found
@@ -52,6 +52,11 @@ pub enum Refusal {
 }
 
 impl Refusal {
+  /// The run is not held on an engine that cannot have it.
+  pub fn not_held(engine: &str, why: String) -> Refusal {
+    Refusal::NotDone { tag: "Not held", what: format!("the run on {engine}"), why, next: "Hold it on another engine, or on none".into() }
+  }
+
   /// What it did not do, in a word or two: its tag in the message row.
   pub fn tag(&self) -> &'static str {
     match self {
@@ -59,7 +64,6 @@ impl Refusal {
       Refusal::Value { .. } | Refusal::BeforeOrigin { .. } => "Not run",
       Refusal::Unreadable { .. } | Refusal::AtLine { .. } | Refusal::NotAPattern { .. } | Refusal::UnknownRule { file: Some(_), .. } | Refusal::Gone { .. } => "Not opened",
       Refusal::UnknownRule { file: None, .. } | Refusal::States { .. } => "Rule not changed",
-      Refusal::Later { .. } => "Not yet",
       Refusal::Empty { .. } => "Nothing there",
       Refusal::NoPanel { .. } => "No panel",
       Refusal::NoNeighbour { .. } => "Not linked",
@@ -81,7 +85,6 @@ impl Refusal {
       Refusal::UnknownRule { file: Some(f), .. } => format!("Not opened: {f}"),
       Refusal::UnknownRule { file: None, rule, .. } => format!("Rule not changed to {rule}"),
       Refusal::States { rule, .. } => format!("Rule not changed to {rule}"),
-      Refusal::Later { action, .. } => action.clone(),
       Refusal::BeforeOrigin { asked, .. } => format!("Not run to generation {}", super::values::group(*asked)),
       Refusal::Empty { asked } => asked.clone(),
       Refusal::Gone { file } => format!("Not opened: {file}"),
@@ -109,7 +112,6 @@ impl Refusal {
       Refusal::UnknownRule { file: None, rule, looked } => format!("no rule is named {rule}, and no file of that name{}", folders(looked, "")),
       Refusal::NotAPattern { .. } => "it is neither a pattern (RLE, macrocell, gzipped or not) nor a rule (.rule, .table, .tree)".into(),
       Refusal::States { rule, has, needs } => format!("the cells use {needs} states, and {rule} has {has}"),
-      Refusal::Later { waits, .. } => format!("this program does not do it yet: it comes with {waits}"),
       Refusal::BeforeOrigin { origin, .. } => format!("the run starts at generation {}", super::values::group(*origin)),
       Refusal::Empty { .. } => "the universe has no live cell".into(),
       Refusal::Gone { .. } => "the file is no longer on the disk".into(),
@@ -133,32 +135,35 @@ impl Refusal {
     }
   }
 
-  /// What can be done next.
+  /// What can be done next, the keys of it by their actions ([`Printed::said`]).
   pub fn next(&self) -> String {
     match self {
-      Refusal::NoTick => "Set it with Set the pattern's tick, in the palette (Ctrl+K)".into(),
+      Refusal::NoTick => "Set it with Set the pattern's tick, in the palette [keys.palette]".into(),
       Refusal::Value { .. } => "Type it again".into(),
       Refusal::Unreadable { .. } | Refusal::AtLine { .. } => "The universe on screen is unchanged".into(),
       Refusal::UnknownRule { .. } => "Add the rule's folder in the settings, or choose a rule by name (Choose the rule…)".into(),
       Refusal::NotAPattern { .. } => "Open a pattern or a rule file".into(),
       Refusal::States { .. } => "Choose a rule with as many states; the universe is unchanged".into(),
-      Refusal::Later { .. } => "Every command of this release is in the palette (Ctrl+K)".into(),
-      Refusal::BeforeOrigin { .. } => "Rewind (Home), or make an earlier generation the start".into(),
-      Refusal::Empty { .. } => "Open a pattern (Ctrl+O) or draw some cells".into(),
+      Refusal::BeforeOrigin { .. } => "Rewind [run.rewind], or make an earlier generation the start".into(),
+      Refusal::Empty { .. } => "Open a pattern [file.open] or draw some cells [edit.draw]".into(),
       Refusal::Gone { .. } => "It stays in the list, marked; open another".into(),
-      Refusal::NoPanel { .. } => "Tab to a panel first".into(),
-      Refusal::NoNeighbour { .. } => "Snap a panel to it first (P M, then the arrows)".into(),
-      Refusal::NoView { .. } => "Keep one with M and a digit".into(),
+      Refusal::NoPanel { .. } => "Go to a panel first [frame.next]".into(),
+      Refusal::NoNeighbour { .. } => "Snap a panel to it first [panel.move, then the arrows]".into(),
+      Refusal::NoView { .. } => "Keep one first [view.keep]".into(),
       Refusal::Unavailable { next, .. } | Refusal::NotDone { next, .. } => next.clone(),
-      Refusal::Stopped { .. } => "The last frame stays on screen; reload the pattern (Ctrl+R) or open another to run again".into(),
-      Refusal::End { .. } => "Rewind (Home), or run to an earlier generation from the palette (Ctrl+K)".into(),
-      Refusal::Edge { .. } => "The universe stays as it is there; rewind (Home), or run to an earlier generation from the palette (Ctrl+K)".into(),
+      Refusal::Stopped { .. } => "The last frame stays on screen; reload the pattern [file.reload] or open another to run again".into(),
+      Refusal::End { .. } => "Rewind [run.rewind], or run to an earlier generation from the palette [keys.palette]".into(),
+      Refusal::Edge { .. } => "The universe stays as it is there; rewind [run.rewind], or run to an earlier generation from the palette [keys.palette]".into(),
     }
   }
 
-  /// The one sentence the message row shows.
+  /// The one sentence the message row shows, with the keys as they are now.
+  pub fn with(&self, keys: &Printed) -> String {
+    keys.said(&format!("{}: {}. {}.", self.asked(), self.stopped(), self.next())).into_owned()
+  }
+  /// The same with the keys the program ships.
   pub fn sentence(&self) -> String {
-    format!("{}: {}. {}.", self.asked(), self.stopped(), self.next())
+    self.with(&Keymap::default().printed())
   }
 
   /// One refusal of every kind, for the test that walks the type.
@@ -173,16 +178,15 @@ impl Refusal {
       Refusal::UnknownRule { file: None, rule: s("Nonesuch"), looked: vec![] },
       Refusal::NotAPattern { file: s("notes.txt") },
       Refusal::States { rule: s("B3/S23"), has: 2, needs: 32 },
-      Refusal::Later { action: s("Light what changed"), waits: s("phase 2, Light and scale") },
       Refusal::BeforeOrigin { asked: 5, origin: 272 },
       Refusal::Empty { asked: s("Not fitted") },
       Refusal::Gone { file: s("old.rle") },
       Refusal::NoPanel { asked: s("Panel not minimized") },
       Refusal::NoNeighbour { side: s("left") },
       Refusal::NoView { slot: 3 },
-      Refusal::Unavailable { asked: s("Not reloaded"), why: s("the pattern came from no file"), next: s("Open a pattern (Ctrl+O)") },
+      Refusal::Unavailable { asked: s("Not reloaded"), why: s("the pattern came from no file"), next: s("Open a pattern [file.open]") },
       Refusal::NotDone { tag: "Not pasted", what: String::new(), why: s("the clipboard holds no text"), next: s("Copy a pattern as RLE, here or in Golly, and paste it again") },
-      Refusal::NotDone { tag: "Not saved", what: s("glider.rle"), why: s("access is denied"), next: s("Save it under another name (Ctrl+S)") },
+      Refusal::NotDone { tag: "Not saved", what: s("glider.rle"), why: s("access is denied"), next: s("Save it under another name [file.save]") },
       Refusal::Stopped { asked: s("Not run"), why: s("index out of bounds") },
       Refusal::End { asked: s("Not played"), left: 0 },
       Refusal::End { asked: s("Not run: Step 1,000"), left: 12 },

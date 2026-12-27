@@ -89,7 +89,7 @@ fn a_universe_filled_to_its_edge_stops_there_says_so_and_fits() {
       let s = r.sentence();
       assert!(s.starts_with(&format!("Stopped at generation {}: a live cell reached the universe's edge", ghl_ui::app::values::group(at))), "{s}");
     }
-    m => panic!("{:?}", m.as_ref().map(|m| m.text())),
+    m => panic!("{m:?}"),
   }
   // a play from there is refused, and says why
   press(&mut app, ghl_ui::keys::Key::Space);

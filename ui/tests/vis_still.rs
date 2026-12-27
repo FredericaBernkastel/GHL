@@ -7,6 +7,7 @@ use crate::common;
 use std::{sync::Arc, time::Duration};
 
 use common::{e2e::*, vis::*, *};
+use ghl_ui::app::saver::By;
 use ghl_ui::{
   app::{
     view::{Scale, ViewState},
@@ -408,7 +409,7 @@ fn another_pattern_lets_the_visuals_go_and_with_none_open_there_is_nothing_to_ho
   // the screensaver has a universe of its own as well
   keys(&mut a, "fh");
   a.settings.screen.playlist = vec![ghl_ui::settings::Entry { pattern: "soup 128 B3/S23 5".into(), ..Default::default() }];
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   wait(&mut a, Duration::from_secs(20), |a, _| a.doc.soup.is_some() && a.saver.as_ref().is_some_and(|s| s.applied)).expect("the soup playing");
   assert_eq!(a.switch("vis.hold"), Some(false));
   a.stop_saver();

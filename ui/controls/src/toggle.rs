@@ -533,14 +533,21 @@ impl<'a> Taps<'a> {
   }
 }
 
-/// Two things that want one (`.k-over`): a change-over switch, its blade in the hole of the one that has it. From where the thing they want ends
-/// to the end of its words, 58 high about `mid`.
+/// Two things that want one (`.k-over`): a change-over switch, its blade in the hole of the one that has it, the way it would go to the other in
+/// dashes. From where the thing they want ends to the end of its words, 58 high about `mid`.
 pub fn change_over(pen: &Pen, x: f32, mid: f32, has: &str, wants: &str) {
   let (hot, idle) = (Ink::hot(), pen.mix(Ink::chrome2(), 0.9));
   let mid = mid.floor() + 0.5;
   let (a, up, low) = (pos2(x.floor() + 33.5, mid), pos2(x.floor() + 76.5, mid - 16.0), pos2(x.floor() + 76.5, mid + 16.0));
   hidden(pen, &[pos2(x, mid), pos2(a.x - EDGE, mid)], Goes::On, Goes::Up, hot);
   Board::PAGE.hole(pen, low, idle);
+  let (way, u) = (a.distance(low) - 2.0 * (EDGE + 1.0), (low - a).normalized());
+  let mut at = 0.0;
+  while at < way {
+    let q = |k: f32| a + u * (EDGE + 1.0 + k);
+    pen.line(q(at), q((at + 2.0).min(way)), pen.mix(hot, 0.75));
+    at += 5.0;
+  }
   Board::PAGE.breaker(pen, a, up, Blade::Closed, hot);
   for (q, wire, ink, words) in [(up, hot, Ink::ink(), has), (low, Ink::chrome2(), Ink::ink2(), wants)] {
     hidden(pen, &[pos2(q.x + EDGE, q.y), pos2(q.x + EDGE + 18.0, q.y)], Goes::Up, Goes::Down, wire);

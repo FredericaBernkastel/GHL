@@ -469,6 +469,8 @@ pub struct Ask<'a> {
   pub warn: bool,
   /// more to be seen between the words and the answers, so high
   pub more: f32,
+  /// what comes of each answer, said under them; `(true, …)` a part of it that is stronger
+  pub then: &'a [(bool, &'a str)],
 }
 
 /// Where the parts of a question lie.
@@ -482,6 +484,8 @@ pub struct AskParts {
 
 impl Ask<'_> {
   const LEFT: f32 = 30.0 + 46.0 + 16.0;
+  /// a line of what comes of the answers
+  const THEN: f32 = 13.0;
 
   fn job(&self) -> LayoutJob {
     let mut job = theme::piece(self.bold, face::body600(), Ink::ink());
@@ -490,10 +494,22 @@ impl Ask<'_> {
     job
   }
 
+  fn after(&self) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    for &(strong, t) in self.then {
+      crate::append(&mut job, theme::piece(t, face::cap(), if strong { Ink::ink2() } else { Ink::ink3() }));
+    }
+    job
+  }
+
+  fn then_high(&self, p: &Painter, w: f32) -> f32 {
+    if self.then.is_empty() { 0.0 } else { 10.0 + line::wrap(p, Self::THEN, self.after(), w - Self::LEFT - 20.0, 4).1 }
+  }
+
   pub fn high(&self, p: &Painter, w: f32) -> f32 {
     let words = if self.words.is_empty() && self.bold.is_empty() { 0.0 } else { 6.0 + line::wrap(p, 16.8, self.job(), w - Self::LEFT - 20.0, 6).1 };
     let more = if self.more > 0.0 { 12.0 + self.more } else { 0.0 };
-    (18.0 + 23.0 + words + more + 14.0 + 28.0 + 18.0).max(88.0).ceil()
+    (18.0 + 23.0 + words + more + 14.0 + 28.0 + self.then_high(p, w) + 18.0).max(88.0).ceil()
   }
 
   pub fn show(&self, ui: &Ui, icons: &mut Icons, r: Rect) -> AskParts {
@@ -514,10 +530,15 @@ impl Ask<'_> {
     if !(self.words.is_empty() && self.bold.is_empty()) {
       y += 6.0 + pen.words(pos2(x, y + 6.0), 16.8, self.job(), r.max.x - 20.0 - x, 6);
     }
-    let said = [self.title, self.bold, self.words].join(" ");
+    let then: String = self.then.iter().map(|t| t.1).collect();
+    let said = [self.title, self.bold, self.words, &then].join(" ");
     crate::said(ui, Rect::from_min_max(r.min, pos2(r.max.x, y)), said.trim());
+    let under = self.then_high(&pen.p, r.width());
+    if under > 0.0 {
+      pen.words(pos2(x, r.max.y - 18.0 - under + 10.0), Self::THEN, self.after(), r.max.x - 20.0 - x, 4);
+    }
     let more = Rect::from_min_size(pos2(x, y + 12.0), vec2(r.max.x - 20.0 - x, self.more));
-    let answers = Rect::from_min_size(pos2(x, r.max.y - 18.0 - 28.0), vec2(r.max.x - 20.0 - x, 28.0));
+    let answers = Rect::from_min_size(pos2(x, r.max.y - 18.0 - under - 28.0), vec2(r.max.x - 20.0 - x, 28.0));
     AskParts { on: pen.on, more, answers }
   }
 }

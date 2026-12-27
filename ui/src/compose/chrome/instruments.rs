@@ -200,7 +200,7 @@ impl Build<'_> {
       self.minutes(ui, Rect::from_min_max(pos2(room.min.x, room.min.y + high), room.max), &[(Minute::Speed, "Generations a second"), (Minute::Frames, "Frames a second")]);
     }
     let y = inner.max.y - 23.0;
-    let race = Button::new("Race the engines now", "Race now").icon("flag").key(Some("X")).small().at(ui, self.icons, pos2(inner.min.x, y));
+    let race = Button::new("Race the engines now", "Race now").icon("flag").key(self.keys.of("probe.race")).small().at(ui, self.icons, pos2(inner.min.x, y));
     self.given(&race, "Race the engines now", Command::act("probe.race"));
     self.copy_button(ui, pos2(race.rect.max.x + 8.0, y));
   }
@@ -275,7 +275,7 @@ impl Build<'_> {
 
   /// A button that hands the reading on screen to the clipboard (`probe.copy`).
   pub(super) fn copy_button(&mut self, ui: &Ui, at: Pos2) -> Rect {
-    let r = Button::new("Copy the reading", "Copy").icon("copy").key(Some("Ctrl+C")).small().at(ui, self.icons, at);
+    let r = Button::new("Copy the reading", "Copy").icon("copy").key(self.keys.of("probe.copy")).small().at(ui, self.icons, at);
     self.given(&r, "Copy the reading", Command::act("probe.copy"));
     r.rect
   }

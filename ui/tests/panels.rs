@@ -685,7 +685,7 @@ fn the_drawer_and_tiles_are_shipped_linked_their_chain_lit_at_all_times_and_a_cl
   }
   // the board kept and read back: linked, in their places, the chain lit
   let again = |h: &H| {
-    let settings = ghl_ui::settings::Settings::from_json(&h.state().app.settings.to_json());
+    let settings = common::reopened(&h.state().app.settings);
     let (mut g, _rs) = harness(ghl_ui::app::App::new(ghl_ui::app::AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(2560.0, 1440.0), engines: ghl::Config::cpu(), settings, ..Default::default() }));
     g.run_steps(3);
     g

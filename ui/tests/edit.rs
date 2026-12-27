@@ -260,7 +260,7 @@ fn the_state_chosen_is_what_the_next_cell_takes() {
   let shown = |a: &mut App| a.build().palette.clone().and_then(|p| p.comb).expect("the rule's states");
   let c = shown(&mut a);
   assert_eq!((c.colours.len(), c.drawn, c.at, c.unknown), (32, 1, 1, false));
-  assert_eq!(c.colours[9], ghl_ui::app::palette_of(&a.doc.rule)[9][..3], "each in the colour it has in the universe");
+  assert_eq!(c.colours[9], a.settings.palettes.of(&a.doc.rule)[9][..3], "each in the colour it has in the universe");
   // by its number
   type_text(&mut a, "12");
   assert_eq!((shown(&mut a).at, shown(&mut a).drawn), (12, 1));
@@ -1094,14 +1094,22 @@ fn nothing_of_a_persons_settings_is_in_a_file_saved() {
     a.apply(Command::value("run.set-tick", "98765"));
     ch(a, 'm');
     ch(a, '3');
-    a.settings.rule_folders.push(std::env::temp_dir());
+    a.settings.folders.rules.push(std::env::temp_dir());
     let notes = a.settings.patterns.values().next().expect("something is kept of the pattern");
     assert!(notes.tick == Some(98765) && notes.kept.len() == 1, "guard: {notes:?}");
+    // a colour of a state, of the program's own, an arrangement with a name, a key
+    let (rule, odd) = (a.doc.rule.clone(), ghl_ui::settings::Rgb([0x12, 0xab, 0x9c]));
+    a.settings.palettes.give(&rule, 1, odd);
+    a.settings.theme.accent = Some(odd);
+    assert!(a.keep_arrangement("Of my own"));
+    a.settings.keys.insert("run.step".into(), "Ctrl+9".into());
+    assert_eq!(a.settings.palettes.one(&rule, 1), [0x12, 0xab, 0x9c, 255], "guard: the state is drawn in it");
   });
   assert_eq!(plain, own);
   for t in &own {
     let person = files::home().file_name().expect("a folder of a person's own").to_string_lossy().into_owned();
     assert!(!t.contains(&person) && !t.contains('\\') && !t.contains("98765"), "{t}");
+    assert!(!t.to_lowercase().contains("12ab9c") && !t.contains("Of my own"), "{t}");
   }
 }
 

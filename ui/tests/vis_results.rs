@@ -699,7 +699,7 @@ fn this_run_is_a_mark_that_moves_as_it_runs() {
 #[test]
 fn a_pattern_is_timed_on_a_copy_as_the_benchmark_times_it_and_joins_the_plots() {
   let mut settings = apart(vec2(1920.0, 1080.0));
-  settings.measured.clear();
+  settings.here.measured.clear();
   let hooks = ghl_ui::app::Hooks { today: Some(Arc::new(|| "2026-12-23".to_string())), ..Default::default() };
   let mut a = App::new(AppConfig { open: Some(hutton32("misc/chaotic.rle")), size: vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings, hooks, ..Default::default() });
   a.apply(Command::value("run.step-n", "100"));
@@ -710,7 +710,7 @@ fn a_pattern_is_timed_on_a_copy_as_the_benchmark_times_it_and_joins_the_plots() 
   wait(&mut a, Duration::from_secs(120), |a, _| !a.timing_as_benchmark()).expect("timed");
   run_for(&mut a, 0.2);
   assert_eq!(a.session.status().generation, 100, "the universe on screen is as it was");
-  let m = a.settings.measured.last().cloned().expect("kept");
+  let m = a.settings.here.measured.last().cloned().expect("kept");
   assert_eq!((m.name.as_str(), m.rule.as_str(), m.gens, m.date.as_str()), ("chaotic.rle", "Hutton32b", 65_536, "2026-12-23"));
   assert_eq!(m.boxed, (151, 132), "the pattern as it is opened, not as it had run");
   let (t, first) = m.cpu.expect("with the CPU alone");
@@ -741,26 +741,16 @@ fn a_pattern_is_timed_on_a_copy_as_the_benchmark_times_it_and_joins_the_plots() 
   }
   // timed again, the newer takes the older's place; stopped, nothing is lost
   let a = &mut h.state_mut().app;
-  let n = a.settings.measured.len();
+  let n = a.settings.here.measured.len();
   keys(a, "fb");
   assert!(a.timing_as_benchmark());
   keys(a, "fb");
   wait(a, Duration::from_secs(30), |a, _| !a.timing_as_benchmark()).expect("stopped");
   run_for(a, 0.1);
-  assert_eq!(a.settings.measured.len(), n);
-  assert!(a.settings.measured.last().unwrap().cpu.is_some());
+  assert_eq!(a.settings.here.measured.len(), n);
+  assert!(a.settings.here.measured.last().unwrap().cpu.is_some());
   // and kept with the settings
-  let again = ghl_ui::settings::Settings::from_json(&a.settings.to_json());
-  // (a time read back is as it was written to a part in 10^12: JSON's digits are not all of a number's)
-  let of = |m: &[ghl_ui::app::vis_results::Measured]| -> Vec<ghl_ui::app::vis_results::Measured> {
-    let near = |t: f64| (t * 1e12).round() / 1e12;
-    m.iter().cloned().map(|mut m| {
-      m.cpu = m.cpu.map(|(t, k)| (near(t), k));
-      m.gpu = m.gpu.map(|(t, k)| (near(t), k));
-      m
-    }).collect()
-  };
-  assert_eq!(of(&again.measured), of(&a.settings.measured));
+  assert_eq!(common::reopened(&a.settings).here.measured, a.settings.here.measured);
 }
 
 /// spec: visres.case
@@ -788,7 +778,7 @@ fn on_the_gpu(path: std::path::PathBuf, g: u64) -> Option<(App, egui_wgpu::Rende
   let (rs, mut hooks) = gpu_render_state();
   hooks.today = Some(Arc::new(|| "2026-12-23".to_string()));
   let mut settings = apart(size);
-  settings.measured.clear();
+  settings.here.measured.clear();
   let mut a = App::new(AppConfig { open: Some(path), size, engines: ghl::Config::default(), settings, hooks, ..Default::default() });
   wait(&mut a, Duration::from_secs(120), |a, _| matches!(a.session.status().gpu, ghl::live::GpuState::Ready { .. } | ghl::live::GpuState::Failed(_)))
     .expect("the GPU's kernels made, or refused");
@@ -973,7 +963,7 @@ fn a_pattern_is_timed_with_the_gpu_in_the_race_too() {
   wait(&mut a, Duration::from_secs(300), |a, _| !a.timing_as_benchmark()).expect("timed");
   run_for(&mut a, 0.2);
   assert_eq!(a.session.status().generation, 128, "the universe on screen is as it was");
-  let m = a.settings.measured.last().cloned().expect("kept");
+  let m = a.settings.here.measured.last().cloned().expect("kept");
   let ((cpu, first), (gpu, _)) = (m.cpu.expect("with the CPU alone"), m.gpu.expect("with the GPU"));
   assert!(cpu > 0.0 && gpu > 0.0 && first != First::Gpu, "{m:?}");
   wait(&mut a, Duration::from_secs(10), |a, _| drawn(a, VisId::XlRate).is_some_and(|d| d.got.is_some())).expect("its data");

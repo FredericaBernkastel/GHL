@@ -154,9 +154,9 @@ fn the_last_patterns_are_listed_newest_first_and_a_gone_one_says_so() {
     app.apply(Command::value("file.open", &p.display().to_string()));
     opened(&mut app);
   }
-  assert_eq!(app.settings.recent[0].path, b, "newest first");
-  assert_eq!(app.settings.recent[1].path, a);
-  assert_eq!(app.settings.recent[0].rule, "B3/S23", "with its rule");
+  assert_eq!(app.settings.here.recent[0].path, b, "newest first");
+  assert_eq!(app.settings.here.recent[1].path, a);
+  assert_eq!(app.settings.here.recent[0].rule, "B3/S23", "with its rule");
   std::fs::remove_file(&a).expect("the file goes");
   app.apply(Command::act("file.recent"));
   let rows = app.palette_rows();

@@ -56,7 +56,7 @@ pub fn taken_words(s: &SesData) -> String {
 /// will take (`cost` in the drawing); at the first step only the seconds.
 pub fn cost_words(s: &SesData, step: usize) -> String {
   let t = match s.lengths.as_deref() {
-    None => "not started: F T times it".to_string(),
+    None => "not started yet".to_string(),
     Some(v) => match (v.phase, v.left) {
       (Phase::Timing | Phase::Copying, Some(left)) => format!("{} s of {} s", secs(v.spent, 1, 1), secs(v.spent + left, 1, 1)),
       (Phase::Timing | Phase::Copying, None) => format!("{} s so far", secs(v.spent, 1, 1)),

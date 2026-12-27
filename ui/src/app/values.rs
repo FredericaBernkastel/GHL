@@ -63,8 +63,6 @@ fn factor(s: &str) -> Result<u128, Why> {
   digits(s)
 }
 
-/// A count of generations: `65536`, `2^16`, `1e6`, `272*16`, `16 ticks` (with the pattern's
-/// tick). A fraction, a negative, anything over 2^62 is refused.
 /// A speed of `2^e` generations a second as the readout says it: `64 gen/s`, and below one a
 /// second its fraction, `1/4 gen/s`, never a rate rounded to 0.
 pub fn per_second(e: i32) -> String {
@@ -92,6 +90,8 @@ pub fn fraction(text: &str) -> Option<f64> {
   (g > 0.0 && g.is_finite()).then_some(g)
 }
 
+/// A count of generations: `65536`, `2^16`, `1e6`, `272*16`, `16 ticks` (with the pattern's
+/// tick). A fraction, a negative, anything over 2^62 is refused.
 pub fn count(text: &str, tick: Option<u64>) -> Result<u64, Why> {
   let mut t = text.trim().to_ascii_lowercase();
   let mut ticks = false;

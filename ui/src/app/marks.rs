@@ -149,7 +149,7 @@ impl App {
   fn ask_visual(&mut self, d: &VisDraw, ask: Ask) -> Option<Mark> {
     let (_, faces) = self.marks.faces.clone()?;
     let pics = self.vis_pics();
-    let palette = super::palette_of(&self.doc.rule);
+    let palette = self.palette_now();
     let mut pen = Pen::new(&faces, self.scale, [1024.0, 1024.0], pics.as_deref(), Light::NONE, self.now, &palette);
     self.marks.asks += 1;
     vis::asked(&mut pen, d, ask)
@@ -253,7 +253,7 @@ impl App {
     }
     let Some((_, faces)) = self.marks.faces.clone() else { return };
     let pics = self.vis_pics();
-    let palette = super::palette_of(&self.doc.rule);
+    let palette = self.palette_now();
     let mut pen = Pen::new(&faces, self.scale, [1024.0, 1024.0], pics.as_deref(), Light::NONE, self.now, &palette);
     pen.ask(Ask::At(pos2(-1e6, -1e6)));
     vis::draw_body(&mut pen, &d);
@@ -411,7 +411,7 @@ impl App {
       self.refuse(Refusal::Unavailable {
         asked: format!("Not picked in {}", v.name()),
         why: format!("{what}, not in the one on screen"),
-        next: "F P brings the live visual back, whose marks can be picked".into(),
+        next: "Bring the live visual back [vis.paper]: its marks can be picked".into(),
       });
       return;
     }

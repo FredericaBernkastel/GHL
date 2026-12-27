@@ -254,7 +254,7 @@ fn a_lamp_whose_overlay_this_universe_cannot_show_is_disabled_and_its_key_refuse
   assert!(disabled(&app, Ov::Tiles).is_none(), "its plain cells have tiles");
   key(&mut app, 'e');
   assert!(!app.overlays.on(Ov::Events), "its key is refused");
-  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  let said = app.said();
   assert!(said.contains("gate network"), "with the lamp's words: {said}");
   // the ant's rule has none: its plain cells are stepped by events, with no tiles
   let app = app_with(golly("Other-Rules/Langtons-Ant.rle"));
@@ -307,7 +307,8 @@ fn nodes_are_tinted_by_their_id_and_equal_content_looks_equal() {
   assert!(!live.is_empty());
   for a in &live {
     for b in &live {
-      let (ta, tb) = (ghl_ui::app::overlays::id_tint(a.value), ghl_ui::app::overlays::id_tint(b.value));
+      let of = |m: &Mark| ghl_ui::app::overlays::id_tint(m.value, ghl_ui::app::overlays::accent_hue());
+      let (ta, tb) = (of(a), of(b));
       if a.value == b.value {
         assert_eq!(ta, tb);
       }
@@ -321,7 +322,7 @@ fn nodes_are_tinted_by_their_id_and_equal_content_looks_equal() {
   // measured on a thread of its own, the window waiting for nothing; then on
   assert!(!app.overlays.on(Ov::Nodes) && app.probe.quadtree_cost.is_some(), "being measured first");
   wait(&mut app, Duration::from_secs(10), |a, _| a.overlays.on(Ov::Nodes)).expect("on once measured");
-  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  let said = app.said();
   assert!(said.contains("ms a frame") && said.contains("holds the state"), "what it costs a frame, said as it is turned on: {said}");
 }
 
@@ -434,15 +435,13 @@ fn a_set_of_overlays_comes_back_under_its_digit() {
   app.set(Section::Overlay(Ov::Bbox), 1, Value::Num(0.4));
   let kept = app.overlays.list.clone();
   key(&mut app, '1');
-  assert!(app.message.as_ref().is_some_and(|m| m.text().contains("Kept as overlay set 1")), "an empty digit keeps the overlays shown");
+  assert!(app.said().contains("Kept as overlay set 1"), "an empty digit keeps the overlays shown");
   key(&mut app, '0');
   assert!(app.overlays.list.is_empty(), "O 0: no overlays");
   key(&mut app, '1');
   assert_eq!(app.overlays.list, kept, "O 1: the overlays, their order and their strengths as they were kept");
   // and the set is the person's: it is in the settings' file
-  let text = app.settings.to_json();
-  let back = ghl_ui::settings::Settings::from_json(&text);
-  assert_eq!(back.overlays.sets[0].as_deref(), Some(&kept[..]));
+  assert_eq!(common::reopened(&app.settings).overlays.sets.get(&1), Some(&kept));
 }
 
 /// spec: overlay.settings
@@ -523,7 +522,7 @@ fn an_overlay_says_what_it_costs_and_one_too_dear_waits_for_a_pause() {
   wait(&mut app, Duration::from_secs(30), |a, _| a.session.status().running).expect("playing");
   key(&mut app, 'n');
   assert!(!app.overlays.on(Ov::Nodes), "refused while the universe plays");
-  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  let said = app.said();
   assert!(said.contains("ms a frame") && said.contains("paused"), "with its time: {said}");
   app.apply(Command::act("run.play"));
   wait(&mut app, Duration::from_secs(30), |a, _| !a.session.status().running).expect("paused");
@@ -591,7 +590,7 @@ fn a_command_that_finds_the_thread_stopped_before_the_tick_does_says_so_and_retu
   // a fit reads the universe: it finds the thread gone, says so once, and returns (it panicked)
   app.apply(Command::act("view.fit"));
   assert!(app.stopped.is_some(), "the stop is known");
-  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  let said = app.said();
   assert!(said.starts_with("The engines stopped: the engines' thread stopped (") && said.contains("a fault of the overlay's own"), "{said}");
   // and from there on every command that waits for the thread is refused, as when a tick found it
   app.apply(Command::act("view.fit"));
@@ -617,14 +616,14 @@ fn a_session_whose_thread_stopped_is_said_and_waited_for_by_nothing() {
   app.apply(Command::value("run.step-n", "8"));
   wait(&mut app, Duration::from_secs(10), |a, _| a.stopped.is_some()).expect("the stop seen");
   // said once, in the message row, with the thread's own message
-  let said = app.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  let said = app.said();
   assert!(said.starts_with("The engines stopped: the engines' thread stopped (") && said.contains("a fault of the overlay's own"), "{said}");
   assert!(said.contains("reload the pattern"), "what can be done next: {said}");
   assert!(app.long.is_none() && !app.playing, "nothing in flight");
   // a command that would wait for the thread is refused, and returns
   for c in ['.', ' '] {
     ch(&mut app, c);
-    assert!(matches!(&app.message, Some(Message::Refusal(Refusal::Stopped { .. }))), "{c:?}: {:?}", app.message.as_ref().map(|m| m.text()));
+    assert!(matches!(&app.message, Some(Message::Refusal(Refusal::Stopped { .. }))), "{c:?}: {:?}", app.said());
   }
   app.apply(Command::act("view.fit"));
   assert!(matches!(&app.message, Some(Message::Refusal(Refusal::Stopped { .. }))));
@@ -721,7 +720,7 @@ fn the_cell_under_the_cursor_is_read_with_its_place_state_and_colour() {
   wait(&mut app, Duration::from_secs(30), |a, _| a.under_cursor.is_some_and(|u| u.0 == at)).expect("read");
   let lines = app.probe_lines();
   let cell = &lines.iter().find(|(k, _)| k == "Cell").expect("a cell line").1;
-  let c = ghl_ui::app::palette_of(&app.doc.rule)[want as usize];
+  let c = app.settings.palettes.of(&app.doc.rule)[want as usize];
   assert!(cell.starts_with(&format!("({}, {}): state {want}", at.0, at.1)), "{cell}");
   assert!(cell.ends_with(&format!("colour #{:02X}{:02X}{:02X}", c[0], c[1], c[2])), "{cell}");
 }
@@ -982,6 +981,16 @@ fn x_races_the_engines_at_the_next_long_stride() {
   wait(&mut app, Duration::from_secs(20), |a, _| a.session.status().races.held > held).unwrap_or_else(|| panic!("and counted: {held} → {}", app.session.status().races.held));
   let words = app.readings(Whose::Engines).into_iter().find(|r| r.name == "Races held").unwrap().value;
   assert_eq!(words, ghl_ui::app::values::group(app.session.status().races.held), "and the instruments show it");
+  // no race would come of it at full speed, nor where no generation is left to run: said so, and none is promised
+  assert!(app.can("probe.race").is_ok());
+  ch(&mut app, '\\');
+  assert!(app.can("probe.race").is_err_and(|why| why.contains("at full speed")), "dimmed in the palette and in the menus");
+  ch(&mut app, 'x');
+  assert!(matches!(&app.message, Some(Message::Refusal(Refusal::Unavailable { asked, .. })) if asked == "Not raced"), "{}", app.said());
+  assert!(app.said().contains("“Set the generations per frame”"), "{}", app.said());
+  wait(&mut app, Duration::from_secs(60), |a, _| a.session.status().end && !a.playing).expect("the count's end");
+  ch(&mut app, 'x');
+  assert!(matches!(&app.message, Some(Message::Refusal(Refusal::End { .. }))), "{}", app.said());
 }
 
 /// spec: probe.kernels
@@ -1004,7 +1013,7 @@ fn ctrl_c_on_a_panel_of_readings_copies_the_reading_with_its_units() {
   let t = app.copy.clone().expect("a reading to copy");
   assert!(t.contains("Generations a second:") && t.contains("at generation"), "{t}");
   app.apply(Command::Copied);
-  assert!(app.copy.is_none() && app.message.as_ref().is_some_and(|m| m.text().starts_with("Copied: ")));
+  assert!(app.copy.is_none() && app.said().starts_with("Copied: "));
   // a panel's place on the board is its own
   assert_eq!(app.settings.board.panel(PanelId::Engines).shown, Shown::Open);
 }
@@ -1158,7 +1167,7 @@ fn the_run_is_held_on_one_engine_until_released() {
   assert!(w.held.as_ref().is_some_and(|h| h.0.starts_with("held on host recursion")));
   // refused, with why: an engine the universe does not have (as the palette read them)
   app.apply(Command::value("probe.engine", "shared-tile kernel"));
-  assert!(app.message.as_ref().is_some_and(|m| m.text().contains("shared-tile kernel")), "{:?}", app.message.as_ref().map(|m| m.text()));
+  assert!(app.said().contains("shared-tile kernel"), "{:?}", app.said());
   // released
   app.apply(Command::value("probe.engine", "release"));
   settle(&mut app);
@@ -1599,7 +1608,7 @@ fn the_instruments_have_the_drawings_colours_in_a_window_in_hdr_too() {
     }
     // (away from the pattern: a box over the cells shows them through)
     a.apply(Command::value("view.goto", "-9000,-9000"));
-    a.settings.light.halo = false;
+    a.settings.theme.halo = false;
     a
   };
   let pin = |h: &mut egui_kittest::Harness<'static, World>| {

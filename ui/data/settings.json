@@ -3,8 +3,8 @@
     "changed": 2,
     "find": "glow",
     "found": [
-      4,
-      4
+      6,
+      6
     ],
     "made": 0,
     "page": {
@@ -22,8 +22,10 @@
             {
               "about": "How a wire that carries a one for no cell is drawn.",
               "control": "seg",
+              "empty": "(as shipped)",
               "ends": null,
               "found": "not",
+              "i": 3,
               "icon": null,
               "is": {
                 "index": 0,
@@ -38,6 +40,7 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "index": 0,
                 "options": [
@@ -45,13 +48,16 @@
                   "hidden"
                 ]
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "It carries no meaning: a gate's kind is its shape, and how many cells it is one for its strength.",
               "control": "selector",
+              "empty": "(as shipped)",
               "ends": null,
               "found": "not",
+              "i": 4,
               "icon": null,
               "is": {
                 "index": 0,
@@ -68,6 +74,7 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "index": 0,
                 "options": [
@@ -77,13 +84,16 @@
                   "blue"
                 ]
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "Lit past paper white where the display is in HDR.",
               "control": "selector",
+              "empty": "(as shipped)",
               "ends": null,
               "found": "this",
+              "i": 5,
               "icon": null,
               "is": {
                 "index": 0,
@@ -104,6 +114,7 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "index": 0,
                 "options": [
@@ -112,15 +123,18 @@
                   "none"
                 ]
               },
-              "why": null
+              "why": null,
+              "wrong": null
             }
           ]
         }
       ],
+      "holds": "3 settings",
       "icon": "chart-network",
       "of": [
+        "of the visual ",
         "Network",
-        "watch the network compute the 32 cells under the cursor"
+        ": watch the network compute the 32 cells under the cursor"
       ],
       "path": [
         "Visuals",
@@ -134,7 +148,7 @@
         "can": true,
         "depth": 0,
         "end": {
-          "found": 2
+          "found": 4
         },
         "icon": "sliders-horizontal",
         "lit": [],
@@ -146,7 +160,7 @@
         "can": true,
         "depth": 1,
         "end": {
-          "found": 2
+          "found": 1
         },
         "icon": "sun",
         "lit": [],
@@ -167,6 +181,42 @@
         "open": false
       },
       {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "found": 2
+        },
+        "icon": "keyboard",
+        "lit": [],
+        "name": "Keys",
+        "on": false,
+        "open": true
+      },
+      {
+        "can": false,
+        "depth": 2,
+        "end": {
+          "found": 2
+        },
+        "icon": null,
+        "lit": [],
+        "name": "Light",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "found": 1
+        },
+        "icon": "wand-sparkles",
+        "lit": [],
+        "name": "Look and dressing",
+        "on": false,
+        "open": true
+      },
+      {
         "can": false,
         "depth": 2,
         "end": {
@@ -174,7 +224,7 @@
         },
         "icon": null,
         "lit": [],
-        "name": "The instruments",
+        "name": "Its light",
         "on": false,
         "open": false
       },
@@ -272,8 +322,10 @@
             {
               "about": "Every frame takes time from the engines: at full speed (max) fewer frames make a faster run; at a speed it keeps they cost nothing. Past the display's rate each refresh shows a newer generation, and the frames between are drawn for nothing. Panning, zooming or dragging a panel gets every refresh whatever is chosen.",
               "control": "rate",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 0,
               "icon": null,
               "is": {
                 "beside": "",
@@ -391,6 +443,7 @@
               "press": "",
               "said": false,
               "shipped": "the display's own, 500",
+              "warns": false,
               "was": {
                 "beside": "",
                 "cost": "3 % slower",
@@ -501,13 +554,16 @@
                   ]
                 ]
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 1,
               "icon": "activity",
               "is": null,
               "lit": [],
@@ -516,14 +572,18 @@
               "press": "",
               "said": true,
               "shipped": null,
+              "warns": false,
               "was": null,
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "By turns on this universe, in 22 s; it is then at its start again",
               "control": "press",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 2,
               "icon": null,
               "is": null,
               "lit": [],
@@ -532,14 +592,18 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": null,
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 3,
               "icon": "gauge",
               "is": null,
               "lit": [],
@@ -548,12 +612,15 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": null,
-              "why": null
+              "why": null,
+              "wrong": null
             }
           ]
         }
       ],
+      "holds": "2 settings",
       "icon": "activity",
       "of": null,
       "path": [
@@ -607,11 +674,21 @@
         "can": true,
         "depth": 1,
         "end": {
-          "holds": 4
+          "holds": 3
         },
         "icon": "sun",
         "lit": [],
         "name": "Light",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": "swatch-book",
+        "lit": [],
+        "name": "Colours",
         "on": false,
         "open": false
       },
@@ -629,11 +706,57 @@
         "can": true,
         "depth": 1,
         "end": {
-          "holds": 7
+          "holds": 8
         },
         "icon": null,
         "lit": [],
         "name": "Fullscreen and screensaver",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 11
+        },
+        "icon": "keyboard",
+        "lit": [],
+        "name": "Keys",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 3
+        },
+        "icon": "wand-sparkles",
+        "lit": [],
+        "name": "Look and dressing",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": "layout-dashboard",
+        "lit": [],
+        "name": "Arrangements",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 3
+        },
+        "icon": "folder",
+        "lit": [],
+        "name": "Files and folders",
         "on": false,
         "open": false
       },
@@ -682,7 +805,7 @@
     "made": 0,
     "page": {
       "counts": [
-        13,
+        10,
         2,
         0
       ],
@@ -695,8 +818,10 @@
             {
               "about": "in HDR, a peak of 1038 nits (329 over the whole frame), SDR white 280 nits, 10 bits a colour",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 0,
               "icon": "sun",
               "is": null,
               "lit": [],
@@ -705,8 +830,10 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": null,
-              "why": null
+              "why": null,
+              "wrong": null
             }
           ]
         },
@@ -718,8 +845,10 @@
             {
               "about": "Which swapchain the window has; nothing at or under paper white changes appearance",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 1,
               "icon": "sun",
               "is": {
                 "on": true
@@ -730,16 +859,20 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "on": true
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "Everything that is not lit, together",
               "control": "number",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 2,
               "icon": "sunrise",
               "is": {
                 "max": 400.0,
@@ -754,6 +887,7 @@
               "press": "",
               "said": false,
               "shipped": "280 nits, Windows' SDR white here",
+              "warns": false,
               "was": {
                 "max": 400.0,
                 "min": 80.0,
@@ -761,16 +895,19 @@
                 "unit": "nits",
                 "value": 280.0
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "The ceiling of every lit thing",
               "control": "number",
+              "empty": "(as shipped)",
               "ends": [
                 "paper white",
                 ""
               ],
               "found": null,
+              "i": 3,
               "icon": "arrow-up-to-line",
               "is": {
                 "max": 1000.0,
@@ -785,6 +922,7 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "max": 1000.0,
                 "min": 280.0,
@@ -792,13 +930,16 @@
                 "unit": "nits",
                 "value": 1000.0
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "The scale applied to a frame that is bright all over",
               "control": "number",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 4,
               "icon": "thermometer-sun",
               "is": {
                 "max": 1000.0,
@@ -813,6 +954,7 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "max": 1000.0,
                 "min": 100.0,
@@ -820,20 +962,23 @@
                 "unit": "nits",
                 "value": 250.0
               },
-              "why": null
+              "why": null,
+              "wrong": null
             }
           ]
         },
         {
-          "count": 3,
+          "count": 5,
           "name": "What changed",
           "open": true,
           "rows": [
             {
               "about": "A cell glows five times as bright in the frame it changed",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 5,
               "icon": "lightbulb",
               "is": {
                 "on": true
@@ -844,16 +989,20 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "on": true
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "How long a cell that changed takes to fall back to paper white",
               "control": "number",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 6,
               "icon": null,
               "is": {
                 "max": 1.0,
@@ -868,6 +1017,7 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "max": 1.0,
                 "min": 0.05,
@@ -875,13 +1025,16 @@
                 "unit": "s",
                 "value": 0.1
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "Whether a cell that changes into a state glows",
               "control": "states",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 7,
               "icon": "list-checks",
               "is": {
                 "states": [
@@ -925,6 +1078,7 @@
               "press": "",
               "said": false,
               "shipped": "every state, as shipped",
+              "warns": false,
               "was": {
                 "states": [
                   true,
@@ -961,91 +1115,16 @@
                   true
                 ]
               },
-              "why": null
-            }
-          ]
-        },
-        {
-          "count": 5,
-          "name": "The instruments",
-          "open": true,
-          "rows": [
-            {
-              "about": "Line work, plates and numbers spread light onto what is around them; the cells never",
-              "control": "number",
-              "ends": [
-                "none",
-                "the reference's"
-              ],
-              "found": null,
-              "icon": "sun-dim",
-              "is": {
-                "max": 3.4,
-                "min": 0.0,
-                "step": 0.2,
-                "unit": "×",
-                "value": 1.0
-              },
-              "lit": [],
-              "name": "Glow",
-              "needs": null,
-              "press": "",
-              "said": false,
-              "shipped": null,
-              "was": {
-                "max": 3.4,
-                "min": 0.0,
-                "step": 0.2,
-                "unit": "×",
-                "value": 1.0
-              },
-              "why": null
-            },
-            {
-              "about": "A soft light of the holo blue around the line work, plates, words and numbers; the cells never",
-              "control": "switch",
-              "ends": null,
-              "found": null,
-              "icon": null,
-              "is": {
-                "on": true
-              },
-              "lit": [],
-              "name": "Halo",
-              "needs": null,
-              "press": "",
-              "said": false,
-              "shipped": null,
-              "was": {
-                "on": true
-              },
-              "why": null
-            },
-            {
-              "about": "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black",
-              "control": "switch",
-              "ends": null,
-              "found": null,
-              "icon": null,
-              "is": {
-                "on": true
-              },
-              "lit": [],
-              "name": "Ground",
-              "needs": null,
-              "press": "",
-              "said": false,
-              "shipped": null,
-              "was": {
-                "on": true
-              },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "A cell that changed gives off a spark that drifts off it and fades",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 8,
               "icon": "star-north",
               "is": {
                 "on": false
@@ -1056,16 +1135,20 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "on": false
               },
-              "why": null
+              "why": null,
+              "wrong": null
             },
             {
               "about": "Where a quarter of the viewport would flash more than three times a second, what changed is drawn at its own light",
               "control": "switch",
+              "empty": "(as shipped)",
               "ends": null,
               "found": null,
+              "i": 9,
               "icon": "zap-off",
               "is": {
                 "on": true
@@ -1076,20 +1159,48 @@
               "press": "",
               "said": false,
               "shipped": null,
+              "warns": false,
               "was": {
                 "on": true
               },
-              "why": null
+              "why": null,
+              "wrong": null
             }
           ]
         },
         {
           "count": 1,
           "name": "The test card",
-          "open": false,
-          "rows": []
+          "open": true,
+          "rows": [
+            {
+              "about": "Steps from 100 to 1000 nits, and where the display clips",
+              "control": "switch",
+              "empty": "(as shipped)",
+              "ends": null,
+              "found": null,
+              "i": 10,
+              "icon": "monitor-check",
+              "is": {
+                "on": false
+              },
+              "lit": [],
+              "name": "Test card",
+              "needs": null,
+              "press": "",
+              "said": false,
+              "shipped": null,
+              "warns": false,
+              "was": {
+                "on": false
+              },
+              "why": null,
+              "wrong": null
+            }
+          ]
         }
       ],
+      "holds": "10 settings",
       "icon": "sun",
       "of": null,
       "path": [
@@ -1166,17 +1277,17 @@
         "end": null,
         "icon": null,
         "lit": [],
-        "name": "The instruments",
+        "name": "The test card",
         "on": false,
         "open": false
       },
       {
         "can": false,
-        "depth": 2,
+        "depth": 1,
         "end": null,
-        "icon": null,
+        "icon": "swatch-book",
         "lit": [],
-        "name": "The test card",
+        "name": "Colours",
         "on": false,
         "open": false
       },
@@ -1194,11 +1305,57 @@
         "can": true,
         "depth": 1,
         "end": {
-          "holds": 7
+          "holds": 8
         },
         "icon": null,
         "lit": [],
         "name": "Fullscreen and screensaver",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 11
+        },
+        "icon": "keyboard",
+        "lit": [],
+        "name": "Keys",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 3
+        },
+        "icon": "wand-sparkles",
+        "lit": [],
+        "name": "Look and dressing",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": false,
+        "depth": 1,
+        "end": null,
+        "icon": "layout-dashboard",
+        "lit": [],
+        "name": "Arrangements",
+        "on": false,
+        "open": false
+      },
+      {
+        "can": true,
+        "depth": 1,
+        "end": {
+          "holds": 3
+        },
+        "icon": "folder",
+        "lit": [],
+        "name": "Files and folders",
         "on": false,
         "open": false
       },

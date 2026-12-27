@@ -124,6 +124,7 @@ pub struct Bind<'a> {
   key: &'a str,
   of: Of,
   waiting: bool,
+  after: Option<&'a str>,
   stand: Stand<'a>,
 }
 
@@ -132,7 +133,7 @@ impl<'a> Bind<'a> {
 
   /// `key`: the one the action has, empty where it has none.
   pub fn new(name: &'a str, key: &'a str) -> Self {
-    Bind { name, key, of: Of::Plain, waiting: false, stand: Stand::default() }
+    Bind { name, key, of: Of::Plain, waiting: false, after: None, stand: Stand::default() }
   }
   pub fn of(mut self, of: Of) -> Self {
     self.of = of;
@@ -142,6 +143,11 @@ impl<'a> Bind<'a> {
     self.waiting = waiting;
     self
   }
+  /// It waits, and the first of two keys was pressed: that one's cap, and the second is waited for.
+  pub fn after(mut self, first: Option<&'a str>) -> Self {
+    self.after = first;
+    self
+  }
   pub fn stand(mut self, stand: Stand<'a>) -> Self {
     self.stand = stand;
     self
@@ -149,15 +155,21 @@ impl<'a> Bind<'a> {
 
   fn words(&self) -> Option<&'static str> {
     match (self.waiting, self.key.is_empty()) {
+      (true, _) if self.after.is_some() => Some("then a key"),
       (true, _) => Some("press a key"),
       (false, true) => Some("none"),
       _ => None,
     }
   }
 
+  /// How much of it the first key of two takes, with the space after it.
+  fn first(&self, p: &Painter) -> f32 {
+    self.after.map_or(0.0, |k| Keycap::new(k).size(p).x + 7.0)
+  }
+
   pub fn size(&self, p: &Painter) -> Vec2 {
     let w = match self.words() {
-      Some(t) if self.waiting => line::width(p, &face::plain(t, face::body(), Ink::ink())) + 24.0 + 8.0,
+      Some(t) if self.waiting => self.first(p) + line::width(p, &face::plain(t, face::body(), Ink::ink())) + 24.0 + 8.0,
       Some(t) => line::width(p, &face::plain(t, face::body(), Ink::ink())) + 12.0,
       None => Keycap::new(self.key).size(p).x + 12.0,
     };
@@ -176,7 +188,11 @@ impl<'a> Bind<'a> {
       pen.rect(r, fill);
       pen.marks(r, Cut::NONE, 7.0, accent);
       let over = pen.over(fill);
-      let end = over.text(r.min.x + 12.0, Align::Min, (mid, 12.0), face::plain("press a key", face::body(), Ink::ink())).max.x;
+      if let Some(k) = self.after {
+        Keycap::new(k).draw(&over, pos2(r.min.x + 12.0, mid - HIGH / 2.0));
+      }
+      let words = self.words().unwrap_or_default();
+      let end = over.text(r.min.x + 12.0 + self.first(&pen.p), Align::Min, (mid, 12.0), face::plain(words, face::body(), Ink::ink())).max.x;
       crate::caret(&over, end + 7.0, mid, 14.0);
       return resp;
     }

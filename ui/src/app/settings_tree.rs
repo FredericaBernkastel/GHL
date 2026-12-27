@@ -49,6 +49,19 @@ pub struct Leaf {
   pub changed: bool,
   /// it can be set: a line that only says something cannot
   pub sets: bool,
+  /// the key it is, by which a search finds it as well
+  pub key: Option<String>,
+  /// what else it is called: what a rule calls a state
+  pub also: String,
+}
+
+impl Leaf {
+  /// Whether the words of a search are in its name, or it is the key they write.
+  fn has(&self, words: &str) -> bool {
+    let words = words.trim();
+    let is = |k: &String| k.eq_ignore_ascii_case(words) || words.len() > 1 && k.to_lowercase().contains(&words.to_lowercase());
+    found_in(&self.title, words).is_some() || found_in(&self.also, words).is_some() || self.key.as_ref().is_some_and(is)
+  }
 }
 
 /// A setting that has the words of a search in its name: its node, its section and its place in that.
@@ -76,7 +89,18 @@ fn sections() -> Vec<Node> {
   let mut put = |spot: Spot, name: &'static str, icon: Option<&'static str>, depth: usize| v.push(Node { spot, name, icon, depth });
   let page = |s: Section| (Spot::Page(s), s.name());
   put(Spot::Head("The program"), "The program", Some("sliders-horizontal"), 0);
-  for (s, icon) in [(Section::Engines, None), (Section::Frames, None), (Section::Light, Some("sun")), (Section::Scale, None), (Section::Screen, None)] {
+  for (s, icon) in [
+    (Section::Engines, None),
+    (Section::Frames, None),
+    (Section::Light, Some("sun")),
+    (Section::Colours, Some("swatch-book")),
+    (Section::Scale, None),
+    (Section::Screen, None),
+    (Section::Keys, Some("keyboard")),
+    (Section::Look, Some("wand-sparkles")),
+    (Section::Arrangements, Some("layout-dashboard")),
+    (Section::Files, Some("folder")),
+  ] {
     let (spot, name) = page(s);
     if s == Section::Frames {
       put(Spot::Head("View"), "View", None, 1);
@@ -248,7 +272,7 @@ impl Tree {
     for n in &self.nodes {
       let Spot::Page(section) = n.spot else { continue };
       for (i, l) in self.leaves(section).iter().enumerate() {
-        if l.sets && (l.changed || !only_changed) && found_in(&l.title, words).is_some() {
+        if l.sets && (l.changed || !only_changed) && l.has(words) {
           let node = self.place(self.spot_of(section, i)).expect("a section's place in the tree");
           v.push(Match { node, section, i });
         }
@@ -264,7 +288,12 @@ impl App {
   /// The tree with what stands in it now.
   pub fn settings_tree(&self) -> Tree {
     Tree::of(sections(), |s| {
-      let leaf = |s: Setting| Leaf { title: s.title().to_string(), group: s.group, changed: s.shipped.is_some(), sets: s.field != Field::Note };
+      let leaf = |s: Setting| {
+        let key = if let Field::Key(k) = &s.field { Some(k.key.clone()).filter(|k| !k.is_empty()) } else { None };
+        let (sets, changed) = (s.sets(), s.shipped.is_some());
+        let also = if matches!(s.field, Field::Colour(_)) && s.group.is_empty() { s.about.clone() } else { String::new() };
+        Leaf { title: s.title().to_string(), group: s.group, changed, sets, key, also }
+      };
       self.page(s).into_iter().map(leaf).collect()
     })
   }
@@ -290,7 +319,7 @@ mod tests {
       node(Spot::Page(Section::Panels), "Panels", 0),
       node(Spot::Page(Section::Panel(PanelId::Dial)), "Dial", 1),
     ];
-    let leaf = |title: &str, group, changed| Leaf { title: title.into(), group, changed, sets: true };
+    let leaf = |title: &str, group, changed| Leaf { title: title.into(), group, changed, sets: true, key: None, also: String::new() };
     Tree::of(sections, |s| match s {
       Section::Light => vec![leaf("Which states glow", "What changed", true), leaf("Glow", "The instruments", false)],
       Section::Scale => vec![leaf("The lattice", "", false)],

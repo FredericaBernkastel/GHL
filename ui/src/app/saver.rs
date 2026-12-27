@@ -30,7 +30,7 @@ type Seen = (u128, Option<(i64, i64, u64, u64)>);
 pub struct Before {
   pub doc: Doc,
   /// under another rule than its file's own
-  other_rule: bool,
+  pub(super) other_rule: bool,
   pub view: ViewState,
   pub asked: Asked,
   pub playing: bool,
@@ -41,6 +41,74 @@ pub struct Before {
   /// the cell cursor, and the cells selected: what the visuals beside the universe would follow
   pub cursor: Option<(i64, i64)>,
   pub selected: Option<ghl::Rect>,
+}
+
+/// Who started the screensaver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum By {
+  /// a person, from the window: what was open before is open again after it
+  Hand,
+  /// Windows (`/s`): the first input ends it ([`Ends`]), and the program with it
+  Windows,
+  /// Windows' settings, for the little window they show it in (`/p`): a picture there, which hears nothing
+  Preview,
+}
+
+/// What the windows of a screensaver that Windows started hear.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Heard {
+  /// a key went down or came up; one that is held is told `again` and again, and one that was held before the window was there is `made_up`
+  Key { down: bool, again: bool, made_up: bool },
+  Button { down: bool },
+  Wheel,
+  Touch,
+  /// where the pointer is, in pixels of all the displays together
+  Pointer(f64, f64),
+  /// who has the keyboard, once the window has had it given or taken
+  Keyboard(Whose),
+}
+
+/// Whose window has the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whose {
+  /// one of this program's: the screensaver's, or one that Windows puts beside it for its own use
+  Ours,
+  /// another program's
+  Anothers,
+  /// none has it: it is on its way from one to the next, or the desktop with the screensaver on it is not the one the keys go to
+  Nobodys,
+}
+
+/// What ends a screensaver that Windows started: a key or a button pressed, the wheel, a finger, the pointer moved more than a few pixels, or
+/// another program's window that took the keyboard. Not a key or a button let go of: with that one it was started, from the settings of Windows.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Ends {
+  /// where the pointer was first
+  from: Option<(f64, f64)>,
+  /// it has had the keyboard
+  had: bool,
+}
+
+impl Ends {
+  /// How many pixels a pointer goes without a hand on it: a table that shakes moves a mouse by one or two.
+  pub const STILL: f64 = 6.0;
+
+  /// Whether that ends it.
+  pub fn at(&mut self, heard: Heard) -> bool {
+    match heard {
+      Heard::Key { down, again, made_up } => down && !again && !made_up,
+      Heard::Button { down } => down,
+      Heard::Wheel | Heard::Touch => true,
+      Heard::Pointer(x, y) => {
+        let (x0, y0) = *self.from.get_or_insert((x, y));
+        (x - x0).hypot(y - y0) > Self::STILL
+      }
+      Heard::Keyboard(of) => {
+        self.had |= of == Whose::Ours;
+        self.had && of == Whose::Anothers
+      }
+    }
+  }
 }
 
 /// The screensaver, playing.
@@ -58,8 +126,7 @@ pub struct Saver {
   pub last_new: f64,
   last_sample: f64,
   pub before: Before,
-  /// started by Windows: any input ends the program
-  pub os: bool,
+  pub by: By,
   /// why the last entry was left: its minutes, or that it settled
   pub left: Vec<(usize, &'static str)>,
   /// every entry played, in turn: what opened, and for how long
@@ -102,33 +169,9 @@ pub fn entry_name(e: &Entry) -> String {
   }
 }
 
-/// The speed of so many generations a second, down to the ladder's slowest rung, as the brackets go (`run.slow`).
-fn per_second(g: f64) -> Asked {
-  let slowest = super::SLOWEST as f64;
-  Asked::PerSecond(g.max(slowest.exp2()).log2().round().clamp(slowest, 30.0) as i32)
-}
-
-/// The speed an entry's text asks for: none where it is empty; and why it is no speed, where it is none.
-fn speed_typed(text: &str, tick: Option<u64>) -> Result<Option<Asked>, String> {
-  let t = text.trim().to_lowercase();
-  if t.is_empty() {
-    return Ok(None);
-  }
-  if t == "max" {
-    return Ok(Some(Asked::Max));
-  }
-  if let Some(k) = t.strip_suffix("a frame") {
-    return values::power_of_two(k.trim()).map(|k| Some(Asked::Stride(k)));
-  }
-  if let Some(g) = values::fraction(&t) {
-    return Ok(Some(per_second(g)));
-  }
-  values::count(&t, tick).map(|n| Some(per_second(n as f64)))
-}
-
 /// Why an entry's speed is none, where it is none. (Which pattern its ticks are of is known once that is open.)
 pub(super) fn speed_wrong(text: &str) -> Option<String> {
-  speed_typed(text, Some(1)).err()
+  Asked::typed(text, Some(1)).err()
 }
 
 /// What an entry's pattern is, by its words.
@@ -201,6 +244,21 @@ impl App {
     self.playlist_files.looking.is_none() && self.playlist_unread().is_empty()
   }
 
+  /// The program was given to Windows as its screensaver, or why it was not. (Windows' own settings of them are in front then.)
+  pub(super) fn installed(&mut self, done: Result<(), String>) {
+    self.installs = false;
+    self.chrome_dirty = true;
+    match done {
+      Ok(()) => self.message = Some(Message::Note(About::Settings, "GHL is Windows' screensaver. How soon it starts is set in Windows' settings, which are open.".into())),
+      Err(why) => self.refuse(Refusal::NotDone {
+        tag: "Not installed",
+        what: "GHL.scr".into(),
+        why,
+        next: "Where Windows shows it, close that, and install it again".into(),
+      }),
+    }
+  }
+
   /// The clean view on or off: nothing but the universe, and no pointer.
   pub fn set_clean(&mut self, on: bool) {
     if self.clean == on {
@@ -214,8 +272,8 @@ impl App {
     self.relayout();
   }
 
-  /// F9: the playlist, fullscreen and clean, from its first entry (shuffled where it is set so).
-  pub fn start_saver(&mut self, os: bool) {
+  /// The playlist (F9), fullscreen and clean, from its first entry (shuffled where it is set so).
+  pub fn start_saver(&mut self, by: By) {
     self.stop_measuring();
     let entries = self.settings.screen.entries();
     let mut order: Vec<usize> = (0..entries.len()).collect();
@@ -230,6 +288,7 @@ impl App {
     // what was asked or said over the window goes; the panels, the settings among them, are away for as long as it plays, and then as they were
     (self.palette, self.hints, self.group, self.message) = (None, None, None, None);
     (self.linking, self.help) = (false, false);
+    self.meanwhile = self.opening.take_if(|o| o.first);
     let before = Before {
       doc: self.doc.clone(),
       other_rule: self.saving.other_rule,
@@ -242,11 +301,17 @@ impl App {
       cursor: self.cursor.take(),
       selected: self.selected.take(),
     };
-    if !self.fullscreen {
-      self.fullscreen = true;
-      self.requests.push(Request::Fullscreen(true));
+    if by == By::Preview {
+      // (it covers nothing, and the pointer over it is that of the settings)
+      self.clean = true;
+      self.relayout();
+    } else {
+      if !self.fullscreen {
+        self.fullscreen = true;
+        self.requests.push(Request::Fullscreen(true));
+      }
+      self.set_clean(true);
     }
-    self.set_clean(true);
     self.saver = Some(Saver {
       entries,
       order,
@@ -257,7 +322,7 @@ impl App {
       last_new: self.now,
       last_sample: 0.0,
       before,
-      os,
+      by,
       left: Vec::new(),
       played: Vec::new(),
       shot: false,
@@ -270,7 +335,7 @@ impl App {
   pub fn stop_saver(&mut self) {
     self.show_over();
     let Some(s) = self.saver.take() else { return };
-    if s.os {
+    if s.by != By::Hand {
       self.quit = true;
       self.requests.push(Request::Quit);
       return;
@@ -290,6 +355,10 @@ impl App {
     self.playing = b.playing;
     self.follow = None;
     self.window_back(&b);
+    if let Some(o) = self.meanwhile.take() {
+      self.message = Some(Message::Work { what: format!("Reading {}", patterns::file_name(&o.of)), done: 0, total: 0 });
+      self.opening = Some(o);
+    }
     self.send_view();
   }
 
@@ -303,20 +372,20 @@ impl App {
       (s, ..) => s.clone(),
     };
     match start {
-      // (the screensaver played the same)
-      Start::File(p) if self.doc.path.as_ref() == Some(&p) && self.doc.rule_at == d.rule_at => {}
+      // (the screensaver played the same, and is somewhere in its run)
+      Start::File(p) if self.doc.path.as_ref() == Some(&p) && self.doc.rule_at == d.rule_at => self.session.rewind(),
       // (its view is the one from before, not fitted anew once it is read)
       Start::File(path) => {
         let under = b.other_rule.then(|| Under::This(d.rule.clone(), d.rule_at.clone()));
         self.read_file(ToOpen { path, under, keep_view: true, note: None });
       }
-      start => match start.pattern(d.rule.states(), &self.settings.rule_folders, &Default::default()) {
+      start => match start.pattern(d.rule.states(), &self.settings.folders.rules, &Default::default()) {
         Ok(pattern) => {
           let at = if let Start::Cells(_, at) = start { at } else { (0, 0) };
           self.make(ToMake { doc: Doc { start, ..d.clone() }, pattern, at, note: None });
           self.saving.other_rule = b.other_rule;
         }
-        Err(why) => self.refuse(Refusal::Unavailable { asked: format!("{} not opened again", d.name), why, next: "Open it from the drawer (Ctrl+1)".into() }),
+        Err(why) => self.refuse(Refusal::Unavailable { asked: format!("{} not opened again", d.name), why, next: "Open it from the drawer [frame.left]".into() }),
       },
     }
   }
@@ -335,11 +404,11 @@ impl App {
   }
 
   /// The engines stopped, and with them the screensaver: one that Windows started ends the program,
-  /// any other leaves the window as it was before it.
+  /// a person's leaves the window as it was before it.
   pub(super) fn saver_lost(&mut self) {
     self.show_over();
     let Some(s) = self.saver.take() else { return };
-    if s.os {
+    if s.by != By::Hand {
       self.quit = true;
       self.requests.push(Request::Quit);
       return;
@@ -385,9 +454,9 @@ impl App {
   /// The entry's speed: as it says, else the pattern's tick sixteen times a second, else 64
   /// generations a second.
   fn entry_speed(&self, e: &Entry) -> Asked {
-    match (speed_typed(&e.speed, self.doc.tick), self.doc.tick) {
+    match (Asked::typed(&e.speed, self.doc.tick), self.doc.tick) {
       (Ok(Some(asked)), _) => asked,
-      (_, Some(tick)) => per_second(tick as f64 * 16.0),
+      (_, Some(tick)) => Asked::per_second(tick as f64 * 16.0),
       _ => START,
     }
   }
@@ -419,7 +488,8 @@ impl App {
       // (no cursor: neither the one a kept view brings back, nor one placed while the entry before
       // played)
       self.cursor = None;
-      let names = self.visuals_named(&e.visuals).of;
+      // (no room beside it in a little window)
+      let names = if self.saver.as_ref().is_some_and(|s| s.by == By::Preview) { Vec::new() } else { self.visuals_named(&e.visuals).of };
       self.show_begun(names, b.filter(|_| !kept));
       if !kept {
         self.fit_now(b);
@@ -498,7 +568,7 @@ impl App {
   pub fn saver_name(&self) -> Option<(String, f32)> {
     let s = self.saver.as_ref()?;
     let t = self.now - s.started;
-    if !s.applied || t >= NAME_SHOWN {
+    if !s.applied || t >= NAME_SHOWN || s.by == By::Preview {
       return None;
     }
     Some((entry_name(s.entry()), ((NAME_SHOWN - t) as f32).clamp(0.0, 1.0)))

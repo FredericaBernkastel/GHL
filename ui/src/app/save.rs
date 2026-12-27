@@ -210,7 +210,7 @@ impl App {
       }
       Next::Make(m) => self.make(*m),
       Next::Saver => {
-        self.start_saver(false);
+        self.start_saver(super::saver::By::Hand);
         true
       }
       Next::Quit => {
@@ -298,7 +298,7 @@ impl App {
       return false;
     }
     if let Err(why) = self.can("file.save") {
-      self.refuse(Refusal::NotDone { tag: "Not saved", what: self.doc.name.clone(), why, next: "Save it once that is done (Ctrl+S)".into() });
+      self.refuse(Refusal::NotDone { tag: "Not saved", what: self.doc.name.clone(), why, next: "Save it once that is done [file.save]".into() });
       return false;
     }
     let held = self.hold();
@@ -338,7 +338,7 @@ impl App {
   /// Where a file goes whose folder is not named.
   fn saving_folder(&self) -> PathBuf {
     let own = self.doc.path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
-    own.or_else(|| self.settings.last_folder.clone()).filter(|d| files::is_dir(d)).unwrap_or_else(files::home)
+    own.or_else(|| self.settings.here.last_folder.clone()).filter(|d| files::is_dir(d)).unwrap_or_else(files::home)
   }
 
   /// The file a name typed stands for: in the folder it names or the pattern's, of the kind it says or the one proposed.
@@ -405,7 +405,7 @@ impl App {
   pub(super) fn save_as(&mut self, text: &str) -> bool {
     match self.file_meant(text) {
       Err(why) => {
-        let next = "Press Ctrl+S and give another name";
+        let next = "Press <file.save> and give another name";
         self.refuse(Refusal::NotDone { tag: "Not saved", what: patterns::file_name(Path::new(text.trim())), why, next: next.into() });
         self.forget_saving();
         false
@@ -439,7 +439,7 @@ impl App {
     let Some(p) = path else { return self.forget_saving() };
     if !asked {
       let why = "the universe it was asked for is no longer on screen".into();
-      self.refuse(Refusal::NotDone { tag: "Not saved", what: patterns::file_name(&p), why, next: "Save the one that is (Ctrl+S)".into() });
+      self.refuse(Refusal::NotDone { tag: "Not saved", what: patterns::file_name(&p), why, next: "Save the one that is [file.save]".into() });
       return;
     }
     match self.file_meant(&p.display().to_string()) {
@@ -474,14 +474,14 @@ impl App {
     // (one at a time: a name given in Windows' dialog may come while another is written)
     if let Some(w) = &self.saving.writing {
       let why = format!("{} is still being written", patterns::file_name(&w.path));
-      self.refuse(Refusal::NotDone { tag: "Not saved", what: patterns::file_name(&path), why, next: "Save it once that is done (Ctrl+S)".into() });
+      self.refuse(Refusal::NotDone { tag: "Not saved", what: patterns::file_name(&path), why, next: "Save it once that is done [file.save]".into() });
       return self.forget_saving();
     }
     let held = match self.saving.held.take() {
       Some(h) => h,
       None => self.hold(),
     };
-    let (s, state, to, dirs) = (self.session.clone(), held.state, path.clone(), self.settings.rule_folders.clone());
+    let (s, state, to, dirs) = (self.session.clone(), held.state, path.clone(), self.settings.folders.rules.clone());
     let (rule, from) = (self.rule_in_files(), self.doc.path.clone());
     let name = patterns::file_name(&path);
     let what = name.clone();
@@ -489,18 +489,18 @@ impl App {
       let no = |why: String, next: &str| Refusal::NotDone { tag: "Not saved", what: what.clone(), why, next: next.into() };
       let u = s.copy_of(&state).map_err(|e| {
         let why = if state.is_gone() { "what there was as saving was asked for took more memory than is kept for it".into() } else { told(e) };
-        no(why, "The universe is as it was; save it again (Ctrl+S)")
+        no(why, "The universe is as it was; save it again [file.save]")
       })?;
       if u.rule().alternates() && u.generation() % 2 == 1 {
         let why = format!("the generations of {} alternate, and a file begins with an even one: this is generation {}", u.rule().name(), values::group(u.generation()));
-        return Err(no(why, "Step one generation (.) and save it again"));
+        return Err(no(why, "Step one generation [run.step] and save it again"));
       }
       let remarks = from.and_then(|f| files::read(&f).ok().and_then(|b| patterns::text(b).ok()).map(|t| Remarks::of(&t, kind(&f).0))).unwrap_or_default();
       let bytes = Writes { of: &u, rule: &rule, remarks: &remarks }.bytes(kind(&to)).map_err(|why| no(why, "Give it a name that ends in .mc: macrocell has room for it"))?;
       if p.stopped() {
         return Ok(None);
       }
-      files::write(&to, &bytes).map_err(|why| no(why, "What was there is as it was; save it under another name (Ctrl+S)"))?;
+      files::write(&to, &bytes).map_err(|why| no(why, "What was there is as it was; save it under another name [file.save]"))?;
       let rule_at = patterns::find_rule(&rule, to.parent(), &dirs).ok().map(|r| r.1);
       Ok(Some(Saved { generation: u.generation(), population: u.population(), size: u.bounding_box().map_or((0, 0), |b| (b.w, b.h)), rule_at }))
     });
@@ -542,7 +542,7 @@ impl App {
         tag: "Not saved",
         what: patterns::file_name(path),
         why: "writing it ended with a fault of the program".into(),
-        next: "Save it again (Ctrl+S)".into(),
+        next: "Save it again [file.save]".into(),
       };
       job.poll().or_else(|| job.lost().then(|| Err(gone())))
     };
@@ -602,14 +602,14 @@ impl App {
         if notes != Default::default() {
           *self.settings.notes_mut(&key) = notes;
         }
-        if self.settings.locks_of.as_ref() == Some(&was) {
-          self.settings.locks_of = Some(key);
+        if self.settings.here.locks_of.as_ref() == Some(&was) {
+          self.settings.here.locks_of = Some(key);
         }
       }
-      self.settings.opened(w.path.clone(), self.doc.rule.name().to_string());
-      self.settings.last_folder = w.path.parent().map(Path::to_path_buf);
+      self.settings.here.opened(w.path.clone(), self.doc.rule.name().to_string());
+      self.settings.here.last_folder = w.path.parent().map(Path::to_path_buf);
     }
-    if self.settings.drawer.folders.iter().any(|d| w.path.starts_with(d)) {
+    if self.settings.folders.patterns.iter().any(|d| w.path.starts_with(d)) {
       self.scan_library();
     }
     self.message = Some(Message::Note(About::Saved, said));
@@ -660,10 +660,7 @@ impl App {
     let (rule, rule_at) = if t.is_empty() || t == self.rule_name_now() {
       (self.doc.rule.clone(), self.doc.rule_at.clone())
     } else {
-      let as_path = files::expand(t);
-      let found =
-        if kind(&as_path).0 == Kind::Rule { patterns::rule_file(&as_path).map(|r| (r, RuleAt::File(as_path))) } else { patterns::find_rule(t, None, &self.settings.rule_folders) };
-      match found {
+      match patterns::rule_by(t, None, &self.settings.folders.rules) {
         Ok(r) => r,
         Err(r) => {
           self.refuse(r);
@@ -671,8 +668,7 @@ impl App {
         }
       }
     };
-    let doc = Doc { path: None, name: "untitled".into(), rule, rule_at, size: (0, 0), tick: None, soup: None, start: Start::Empty };
-    self.once_saved(Next::Make(Box::new(ToMake { doc, pattern: Pattern::Cells(patterns::nothing()), at: (0, 0), note: None })))
+    self.made(Doc::untitled((rule, rule_at)), patterns::nothing())
   }
 
   /// The view of a universe with nothing in it: the cells about the origin, large enough to be drawn.

@@ -227,8 +227,9 @@ impl App {
     };
     self.layout = made;
     // an undocked panel fills the window it has, under the window's head
+    let large = self.magnified();
     for b in self.layout.panels.iter_mut().filter(|b| b.shown == Shown::Undocked) {
-      if let Some(&s) = self.windows.get(&b.id) {
+      if let Some(s) = self.windows.get(&b.id).map(|s| *s / large) {
         b.rect = layout::in_own_window(s);
         b.step = layout::step_for(b.id, b.rect.size());
       }
@@ -294,7 +295,7 @@ impl App {
         self.refuse(Refusal::Unavailable {
           asked: "Not given the middle".into(),
           why,
-          next: "Tab goes to a visual that is open, a click on one does too, and F F opens one by name".into(),
+          next: "Go to a visual that is open [frame.next] or click on one, or open one by its name [vis.find]".into(),
         });
         return false;
       }

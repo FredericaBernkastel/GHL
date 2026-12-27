@@ -3,11 +3,14 @@
 //! 9, `vis.boards`), and every one closed (F 0). A visual that cannot be shown for the universe
 //! open, or on this machine, says why in its row and at its lamp, and cannot be chosen.
 
+use std::collections::BTreeMap;
+
 use egui::{pos2, Rect};
 
 use super::{overlays::Ov, pages, palette, App, Message, PaletteRow, Refusal};
 use crate::{
   board::{vis_board, BoardVis, PanelId, Place, Shown, VisBoard, VIS_BOARDS},
+  keys::Group,
   layout::{pack, STRIP},
   vis::VisId,
 };
@@ -86,7 +89,7 @@ pub struct Named {
 /// The visuals `text` names: names set apart by commas (or "and"), each a visual's, or a board's:
 /// `board 3`, `kept` or as shipped, or one as shipped by its own name (`plain cells`). Capitals,
 /// spaces and hyphens are as one likes, and as much of a name is enough as no other begins with.
-pub fn visuals_named(kept: &[Option<VisBoard>], text: &str) -> Named {
+pub fn visuals_named(kept: &BTreeMap<u8, VisBoard>, text: &str) -> Named {
   enum Of {
     Vis(VisId),
     Board(u8, VisBoard),
@@ -300,7 +303,7 @@ impl App {
     let next = match v {
       Some(VisId::Events) => "Open a pattern of a rule without a gate network (a turmite, a loop)",
       Some(VisId::Strips | VisId::Tiles) => "Events shows what such a rule's plain cells step",
-      _ => "The finder (F F) lists every visual",
+      _ => "The finder [vis.find] lists every visual",
     };
     let asked = format!("Not opened: {}", v.map_or("the visual", |v| v.name()));
     self.refuse(Refusal::Unavailable { asked, why, next: next.into() });
@@ -328,12 +331,12 @@ impl App {
         self.refuse(Refusal::Unavailable {
           asked: format!("Board {d} not shown"),
           why: "nothing is kept under it, and no visual is open to keep".into(),
-          next: format!("Open some (F F), then F {d} keeps them there"),
+          next: format!("Open some [vis.find], then {} keeps them there", Group::Visuals.digit(d.into())),
         });
         return false;
       }
       self.keep_board(d);
-      self.message = Some(Message::Note(super::About::Kept, format!("Kept as board {d}: {}. F {d} brings them back.", names(&on))));
+      self.message = Some(Message::Note(super::About::Kept, format!("Kept as board {d}: {}. {} brings them back.", names(&on), Group::Visuals.digit(d.into()))));
       return true;
     };
     let named = b.name.clone().map_or(String::new(), |n| format!(", {n}"));
@@ -341,7 +344,7 @@ impl App {
       self.refuse(Refusal::Unavailable {
         asked: format!("Board {d}{named} not shown"),
         why: "the program does not draw its visuals yet".into(),
-        next: "The finder (F F) lists every visual".into(),
+        next: "The finder [vis.find] lists every visual".into(),
       });
       return false;
     }
@@ -434,7 +437,9 @@ impl App {
 
   /// The visuals open kept as the board under `d`, in place of what it held, each where it stands.
   pub fn keep_board(&mut self, d: u8) {
-    let Some(i) = (d as usize).checked_sub(1).filter(|&i| i < VIS_BOARDS) else { return };
+    if !(1..=VIS_BOARDS as u8).contains(&d) {
+      return;
+    }
     let visuals = self
       .visuals_on()
       .into_iter()
@@ -445,9 +450,7 @@ impl App {
       })
       .collect();
     self.board_last = Some(d);
-    let kept = &mut self.settings.vis.boards;
-    kept.resize(VIS_BOARDS, None);
-    kept[i] = Some(VisBoard { name: None, visuals });
+    self.settings.vis.boards.insert(d, VisBoard { name: None, visuals });
     self.chrome_dirty = true;
   }
 
@@ -459,7 +462,8 @@ impl App {
     let open = !self.visuals_on().is_empty();
     let mut v = Vec::new();
     for d in 1..=VIS_BOARDS as u8 {
-      let own = kept.get(d as usize - 1).is_some_and(|b| b.is_some());
+      let own = kept.contains_key(&d);
+      let key = Group::Visuals.digit(d.into());
       let about = match vis_board(kept, d) {
         Some(b) => {
           let of: Vec<VisId> = b.visuals.iter().map(|e| e.vis).collect();
@@ -468,13 +472,13 @@ impl App {
             (Some(n), false) => format!("{n}: {}", names(&of)),
             (None, _) => names(&of),
           };
-          format!("{what}. F {d} brings it back; pressed, it holds the visuals open now{}", if own { "" } else { " (as shipped)" })
+          format!("{what}. {key} brings it back; pressed, it holds the visuals open now{}", if own { "" } else { " (as shipped)" })
         }
-        None => format!("Nothing yet. Pressed, it holds the visuals open now; F {d} brings them back"),
+        None => format!("Nothing yet. Pressed, it holds the visuals open now; {key} brings them back"),
       };
       v.push(Setting::new(format!("Board {d}"), about, Field::Button).press("Keep those open").unless((!open).then_some("no visual is open to keep")));
     }
-    let any = kept.iter().any(|b| b.is_some());
+    let any = !kept.is_empty();
     v.push(
       Setting::new("The boards as shipped", "Every board kept in place of a shipped one, or under an empty digit, given up", Field::Button)
         .press("Put them back")
@@ -491,7 +495,7 @@ impl App {
     if i < VIS_BOARDS {
       self.keep_board(i as u8 + 1);
     } else {
-      self.settings.vis.boards = Vec::new();
+      self.settings.vis.boards.clear();
     }
     self.chrome_dirty = true;
   }

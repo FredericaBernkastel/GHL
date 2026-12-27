@@ -18,7 +18,7 @@ use ghl_ui::{
     App, Asked, Command, PointerCmd, SettingCmd,
   },
   keys::Key,
-  settings::{Fps, FrameCap, Settings},
+  settings::{Fps, FrameCap},
 };
 
 /// The page's settings: the rates on their scale, what the one in force costs, and the button that measures them.
@@ -323,19 +323,17 @@ fn the_rate_is_chosen_by_the_keys_put_back_by_delete_and_kept() {
   assert_eq!(focused(&a), Some(MEASURES));
   press(&mut a, Key::Up);
   assert_eq!(focused(&a), Some(RATES));
-  // kept with the other settings, one outside of what may be asked brought in, and a file from before it as shipped
+  // kept with the other settings, one outside of what may be asked refused, and a file without it as shipped
   a.settings.frames = at(144);
-  let kept = Settings::from_json(&a.settings.to_json());
-  assert_eq!(kept.frames, at(144));
-  let mut file: serde_json::Value = serde_json::from_str(&a.settings.to_json()).expect("the settings as JSON");
-  for (n, want) in [(serde_json::json!(7), 30), (serde_json::json!(59.94), 60), (serde_json::json!(-1), 30), (serde_json::json!(5e9), 2000)] {
-    file["frames"] = serde_json::json!({ "At": n });
-    let read = Settings::from_json(&file.to_string());
-    assert_eq!((read.frames, &read.recent), (at(want), &a.settings.recent), "{n}");
+  assert_eq!(common::reopened(&a.settings).frames, at(144));
+  let read = |frames: &str| ghl_ui::keep::settings_of(&format!("version = 2\n{frames}\n"), &ghl_ui::keep::Roots::here());
+  for n in ["7", "59.94", "-1", "5_000_000_000", "\"often\""] {
+    let (line, why) = read(&format!("frames = {n}")).expect_err(n);
+    let n = n.replace(['_', '"'], "");
+    assert_eq!((line, why.replace('"', "")), (Some(2), format!("frames is {n}, and has to be display, or a number from 30 to 2000")));
   }
-  let o = file.as_object_mut().expect("an object");
-  assert!(o.remove("frames").is_some() && o.remove("frame_costs").is_some());
-  let old = Settings::from_json(&file.to_string());
+  assert_eq!(read("frames = \"display\"").unwrap().0.frames, FrameCap::Display);
+  let old = read("").unwrap().0;
   assert_eq!((old.frames, old.frame_costs.costs.len()), (FrameCap::Display, 0));
   // Cancel: as it was when the settings opened
   a.apply(Command::Setting(SettingCmd::Close(true)));
@@ -567,7 +565,7 @@ fn what_a_person_does_with_the_universe_meanwhile_is_done_with_it_as_it_was() {
   };
   measuring(&mut a);
   a.apply(Command::value("file.rule", "Hutton32"));
-  assert!(a.turns.is_none() && a.doc.rule.name() == "Hutton32", "{:?}", a.message.as_ref().map(|m| m.text()));
+  assert!(a.turns.is_none() && a.doc.rule.name() == "Hutton32", "{:?}", a.said());
   let (_, now) = {
     let f = settle(&mut a);
     frame_and_universe(&a, &f)
@@ -620,7 +618,7 @@ fn a_rate_typed_in_the_palette_is_in_force_and_one_that_cannot_be_is_refused_wit
   press(&mut a, Key::Enter);
   assert_eq!((a.settings.frames, a.palette.is_none()), (at(144), true));
   assert_eq!(scale(&a).fps, 144, "it has its place on the page");
-  let said = a.message.as_ref().map(|m| m.text()).unwrap_or_default();
+  let said = a.said();
   assert!(said.starts_with("At most 144 frames a second while a universe plays") && said.contains("Frame rate"), "{said}");
   for (typed, first, want) in [("24", "240 a second", at(240)), ("75", "75 a second", at(75)), ("dis", "500 a second, the display's", FrameCap::Display)] {
     a.apply(Command::act("view.frames"));
@@ -638,7 +636,7 @@ fn a_rate_typed_in_the_palette_is_in_force_and_one_that_cannot_be_is_refused_wit
     [("7", "from 30 to 2,000"), ("5000", "from 30 to 2,000"), ("fast", "from 30 to 2,000"), ("", "from 30 to 2,000"), ("1,000", "no more frames than the display has")]
   {
     a.apply(Command::value("view.frames", typed));
-    let said = a.message.as_ref().map(|m| m.text()).unwrap_or_default();
+    let said = a.said();
     assert!(said.contains(why), "{typed:?}: {said}");
     assert_eq!(a.settings.frames, at(60), "{typed:?} changes nothing");
   }

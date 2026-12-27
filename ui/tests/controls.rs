@@ -249,7 +249,8 @@ fn dialog(ui: &mut Ui, icons: &mut Icons) {
   let (on, _) = d.show(ui, icons, r);
   controls::draw::stand_on(ui, on);
   let b = Dialog::body(r);
-  lanes(&Pen::of(ui), Rect::from_min_size(b.min, vec2(b.width(), 20.0)), &[10.0, 10.0, 10.0, 10.0, 5.0], Some(1));
+  let round = [("Entry 1", 10.0), ("Entry 2", 10.0), ("Entry 3", 10.0), ("Entry 4", 10.0), ("Entry 5", 5.0)];
+  lanes(ui, Rect::from_min_size(b.min, vec2(b.width(), 20.0)), &round, Some(1));
   Switch::new("Shuffle", false).at(ui, pos2(b.min.x, b.max.y - 20.0));
   let f = r.max.y - Dialog::FOOT + 11.0;
   let c = Button::new("Cancel", "Cancel").least(96.0).up_to(ui, icons, pos2(r.max.x - 24.0, f));
@@ -265,6 +266,7 @@ fn ask(ui: &mut Ui, icons: &mut Icons) {
     words: "go to what the program ships. Until the window is closed, Cancel takes this back too.",
     warn: true,
     more: 0.0,
+    then: &[],
   };
   let h = a.high(ui.painter(), w);
   let p = a.show(ui, icons, Rect::from_min_size(AT, vec2(w, h)));
@@ -276,14 +278,15 @@ fn ask(ui: &mut Ui, icons: &mut Icons) {
   let u = inner(ui);
   let b = Button::new("Put all of them back", "Put all of them back").kind(Kind::Warn).at(&u, icons, p.answers.min);
   Button::new("Keep them", "Keep them").kind(Kind::Quiet).at(&u, icons, pos2(b.rect.max.x + 8.0, p.answers.min.y));
-  let a = Ask { icon: "keyboard", title: "G is taken in the viewport", bold: "", words: "", warn: false, more: 58.0 };
+  let then = [(false, "Changed over, "), (true, "Follow what moves"), (false, " has no key. Swapped, it has "), (true, "C"), (false, ".")];
+  let a = Ask { icon: "keyboard", title: "G is taken in the viewport", bold: "", words: "", warn: false, more: 58.0, then: &then };
   let at = AT + vec2(0.0, h + 18.0);
   let p = a.show(ui, icons, Rect::from_min_size(at, vec2(w, a.high(ui.painter(), w))));
   let u = inner(ui);
   let pen = Pen::of(&u);
   let cap = Keycap::new("G").large().draw(&pen, p.more.min + vec2(0.0, 9.0));
   change_over(&pen, cap.max.x, cap.center().y, "Follow what moves", "Cell cursor on or off");
-  let b = Button::new("Change over", "Change over").at(&u, icons, p.answers.min);
+  let b = Button::new("Change over", "Change over").kind(Kind::Main).at(&u, icons, p.answers.min);
   let b = Button::new("Swap the two", "Swap the two").at(&u, icons, pos2(b.rect.max.x + 8.0, p.answers.min.y));
   Button::new("Leave it", "Leave it").kind(Kind::Quiet).at(&u, icons, pos2(b.rect.max.x + 8.0, p.answers.min.y));
 }
@@ -791,7 +794,7 @@ fn whatever_can_be_pressed_answers_the_pointer() {
     (
       "the question",
       Box::new(|a: &mut App| {
-        a.settings.light.halo = !a.settings.light.halo;
+        a.settings.theme.halo = !a.settings.theme.halo;
         a.settings_at(Section::Light);
         a.apply(Command::Setting(SettingCmd::AskAll));
       }),

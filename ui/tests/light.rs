@@ -123,7 +123,7 @@ fn paper_white_moves_everything_not_lit_between_80_and_400_nits() {
 fn glider_lit() -> (App, Offscreen) {
   let mut app = hdr_app(&scratch("lit-glider.rle", GLIDER.as_bytes()), 320.0, 180.0);
   // no lattice: every pixel of a dead cell that never changed is dark
-  app.settings.scale.grid = false;
+  undressed(&mut app.settings);
   at(&mut app, 8, 1, 1);
   app.tick(1.0);
   let mut off = Offscreen::new(&app, F16);
@@ -232,7 +232,7 @@ fn in_a_rule_of_many_states_a_changed_cell_glows_in_its_own_colour() {
   app.tick(2.0);
   let after = read(&app);
   let pic = off.render(&mut app);
-  let pal = ghl_ui::app::palette_of(&app.doc.rule);
+  let pal = app.settings.palettes.of(&app.doc.rule);
   let lin = |u: u8| {
     let c = u as f32 / 255.0;
     if c <= 0.04045 {
@@ -407,7 +407,7 @@ fn a_changed_cell_gives_off_sparks_that_drift_off_and_fade_within_half_a_second(
   // a still life gives off none
   let mut block = hdr_app(&filled(2, 2), 320.0, 180.0);
   block.apply(Command::act("light.sparks"));
-  block.settings.scale.grid = false;
+  undressed(&mut block.settings);
   at(&mut block, 8, 1, 1);
   let mut off = Offscreen::new(&block, F16);
   block.tick(1.0);
@@ -594,14 +594,25 @@ fn the_settings_windows_light_page_has_every_level_and_switch() {
   common::e2e::snapshot(&mut h, &rs, "settings_light");
   assert_eq!(h.state().app.settings.light, ghl_ui::settings::LightSettings::default(), "drawing the page changes no setting");
   let page: Vec<String> = h.state().app.page(Section::Light).iter().map(|s| s.name.clone()).collect();
-  for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Glow", "Halo", "Ground", "Sparks", "Keep large areas from flashing", "Test card"] {
+  for name in ["HDR output", "Paper white", "Peak", "Mean limit", "Light what changed", "Fall", "Sparks", "Keep large areas from flashing", "Test card"] {
     assert!(page.iter().any(|n| n == name), "{name} on the page: {page:?}");
+  }
+  // (the chrome's own light is a matter of its look)
+  let look: Vec<String> = h.state().app.page(Section::Look).iter().map(|s| s.name.clone()).collect();
+  for name in ["Glow", "Halo", "Ground"] {
+    assert!(look.iter().any(|n| n == name) && !page.iter().any(|n| n == name), "{name} on the page of the look alone: {look:?}");
   }
   // (a switch is called by its setting's name, an amount is a scale and a figure)
   for label in ["HDR output", "Paper white, its scale", "Peak, its scale", "Mean limit, its scale", "Light what changed", "Fall, its scale"] {
     assert!(common::e2e::has(&h, label), "{label} in view");
   }
-  // the keys walk it: down to paper white, a step right raises it; and the last of it is brought into view
+  // the keys walk it: down to paper white, a step right raises it; and the last of it is brought into view, in a window that is less high
+  let mut low = app();
+  low.apply(Command::Resize(egui::vec2(1280.0, 640.0), 1.0));
+  low.apply(Command::Display(Display::hdr(1037.0, 280.0)));
+  low.settings_at(Section::Light);
+  let (mut h, _rs) = common::e2e::harness(low);
+  h.run_steps(3);
   press(&mut h.state_mut().app, Key::Down);
   press(&mut h.state_mut().app, Key::Right);
   assert_eq!(h.state().app.paper(), 300.0);
@@ -638,7 +649,7 @@ fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_fir
   // the ground's own pixels: from four pixels a cell the lattice lies on the cells' first pixels
   // (`scale.grid`), and while the universe has the focus its reticle over them
   let mut a = app();
-  a.settings.scale.grid = false;
+  undressed(&mut a.settings);
   a.focus = ghl_ui::app::Focus::Panel(PanelId::Readout);
   let (mut h, rs) = harness(a);
   h.run_steps(4);
@@ -647,7 +658,7 @@ fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_fir
     h.render().expect("a render")
   };
   let on = shot(&mut h);
-  assert!(h.state().app.settings.light.ground, "on as shipped");
+  assert!(h.state().app.settings.theme.ground, "on as shipped");
   // places of the universe whose cell is empty, away from the strip, the rulers and every panel
   // (and the halo around them)
   let (wf, hf) = h.state().app.viewport_px();
@@ -684,10 +695,10 @@ fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_fir
     blue = blue.max(got[2] as f32);
   }
   assert!(blue >= 20.0, "guard: places where the ramp is well above black, its deepest blue {blue}");
-  // switched off on the Light page: pure black there at the next frame
-  let i = h.state().app.page(Section::Light).iter().position(|s| s.name == "Ground").expect("the ground's switch on the Light page");
-  h.state_mut().app.set(Section::Light, i, Value::Bool(false));
-  assert!(!h.state().app.settings.light.ground, "the switch sets it");
+  // switched off on the page of the look: pure black there at the next frame
+  let i = h.state().app.page(Section::Look).iter().position(|s| s.name == "Ground").expect("the ground's switch on the page of the look");
+  h.state_mut().app.set(Section::Look, i, Value::Bool(false));
+  assert!(!h.state().app.settings.theme.ground, "the switch sets it");
   h.run_steps(2);
   let off = shot(&mut h);
   for &(x, y) in &places {
@@ -707,12 +718,12 @@ fn the_chrome_has_a_halo_of_the_holo_blue_and_the_settings_turn_it_off() {
     h.render().expect("a render")
   };
   let on = shot(&mut h);
-  assert!(h.state().app.settings.light.halo, "on as shipped");
-  // switched off on the Light page
-  let i = h.state().app.page(Section::Light).iter().position(|s| s.name == "Halo").expect("the halo's switch on the Light page");
-  assert!(matches!(h.state().app.page(Section::Light)[i].field, Field::Switch(true)));
-  h.state_mut().app.set(Section::Light, i, Value::Bool(false));
-  assert!(!h.state().app.settings.light.halo, "the switch sets it");
+  assert!(h.state().app.settings.theme.halo, "on as shipped");
+  // switched off on the page of the look
+  let i = h.state().app.page(Section::Look).iter().position(|s| s.name == "Halo").expect("the halo's switch on the page of the look");
+  assert!(matches!(h.state().app.page(Section::Look)[i].field, Field::Switch(true)));
+  h.state_mut().app.set(Section::Look, i, Value::Bool(false));
+  assert!(!h.state().app.settings.theme.halo, "the switch sets it");
   h.run_steps(2);
   let off = shot(&mut h);
   let px = |img: &image::RgbaImage, x: f32, y: f32| img.get_pixel(x as u32, y as u32).0.map(|c| c as i32);
@@ -764,10 +775,10 @@ fn the_halo_is_made_again_with_each_build_of_egui_and_between_builds_at_most_a_f
   let t = t + EVERY / 4.0;
   assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made at once with egui's new build");
   // switched off: none kept, and made at once when on again
-  app.settings.light.halo = false;
+  app.settings.theme.halo = false;
   let t = t + EVERY / 4.0;
   assert_eq!(made(t, &mut app, &mut off).0, None, "none while off");
-  app.settings.light.halo = true;
+  app.settings.theme.halo = true;
   let t = t + EVERY / 4.0;
   assert_eq!(made(t, &mut app, &mut off).0, Some(t), "made at once when on again");
   // and round the chrome of that build, wherever that of the one before stood: a square at the left, then one at the right
@@ -782,7 +793,7 @@ fn the_halo_is_made_again_with_each_build_of_egui_and_between_builds_at_most_a_f
     off.painted().expect("the drawing").builds += 1;
     off.paint_chrome(&mut app, square(x))
   });
-  app.settings.light.halo = false;
+  app.settings.theme.halo = false;
   let bare = at.map(|x| off.paint_chrome(&mut app, square(x)));
   for (k, x) in at.into_iter().enumerate() {
     let beside = (62..98).filter(|&y| lit[k].at(x as u32 - 4, y) != bare[k].at(x as u32 - 4, y) && lit[k].at(x as u32 + 44, y) != bare[k].at(x as u32 + 44, y)).count();
@@ -825,7 +836,7 @@ fn through_the_chrome_the_halo_in_linear_light_is_as_the_drawing_composites_it_o
   // on the kit's ground and on black: the same chrome on a target that keeps sRGB values, as the
   // drawing composites, and on the window's, in linear light (1.0 = 80 nits)
   for ground in [true, false] {
-    app.settings.light.ground = ground;
+    app.settings.theme.ground = ground;
     let mut srgb = Offscreen::new(&app, wgpu::TextureFormat::Rgba8Unorm);
     let bare = srgb.paint_chrome(&mut app, Vec::new());
     let drawn = srgb.paint_chrome(&mut app, shapes());
@@ -881,7 +892,7 @@ fn a_window_opened_over_the_chrome_has_no_halo_and_the_chrome_it_covers_keeps_it
     h.run_steps(4);
     let shots = |h: &mut egui_kittest::Harness<'static, World>| {
       [true, false].map(|halo| {
-        h.state_mut().app.settings.light.halo = halo;
+        h.state_mut().app.settings.theme.halo = halo;
         prepare(h, &rs);
         drawn_again(h, &rs)
       })
@@ -926,8 +937,8 @@ fn the_plate_of_a_window_that_stands_apart_is_as_drawn_in_linear_light_too() {
   use ghl_ui::compose::{gpu::apart, kit};
   // live cells under the plate's middle, its ends over the ground alone
   let mut app = hdr_app(&filled(12, 12), 320.0, 180.0);
-  app.settings.light.ground = true;
-  app.settings.scale.grid = false;
+  app.settings.theme.ground = true;
+  undressed(&mut app.settings);
   at(&mut app, 8, 6, 6);
   let plate = egui::Rect::from_min_max(egui::pos2(16.0, 50.0), egui::pos2(304.0, 130.0));
   // the shapes as egui makes them of the plate, and of one that is the main window's chrome
@@ -1015,8 +1026,8 @@ fn the_renderer_sees_whether_any_cell_in_the_window_lives() {
 fn what_a_plate_covers_is_not_seen_through_it_on_either_target() {
   use ghl_ui::compose::kit;
   let mut app = hdr_app(&filled(12, 12), 320.0, 180.0);
-  app.settings.light.ground = true;
-  app.settings.scale.grid = false;
+  app.settings.theme.ground = true;
+  undressed(&mut app.settings);
   at(&mut app, 8, 6, 6);
   let plate = egui::Rect::from_min_max(egui::pos2(16.0, 40.0), egui::pos2(304.0, 140.0));
   let shapes = |covers: bool| {

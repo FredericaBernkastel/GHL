@@ -1390,10 +1390,11 @@ def main():
     assert block.rstrip().endswith("}")
     block = block.rstrip()[:-1].rstrip() + "\n" + KIT_TOKENS + "\n}"
     s = s[:m.start(2)] + block + s[m.end(2):]
+    html = page(block)
     section = SECTION.replace("__XC__", f"{TIMES['chrome']:g}").replace("__XL__", f"{TIMES['lit']:g}").replace("__XP__", f"{TIMES['peak']:g}")
     cm = controls.counts()
     mrows, orows = controls.map_rows()
-    section = (section.replace("__NMAP__", str(len(controls.MAP))).replace("__NDRAWN__", str(cm.get("drawn", 0))).replace("__NKIT__", str(cm.get("kit", 0)))
+    section = (section.replace("__NREST__", str(html.count('<figure id="r-'))).replace("__NMAP__", str(len(controls.MAP))).replace("__NDRAWN__", str(cm.get("drawn", 0))).replace("__NKIT__", str(cm.get("kit", 0)))
                .replace("__NTODRAW__", str(cm.get("to draw", 0))).replace("__NNO__", str(cm.get("no", 0)))
                .replace("__MAPROWS__", mrows.replace("</tr><tr", "</tr>\n<tr")).replace("__OURROWS__", orows.replace("</tr><tr", "</tr>\n<tr")))
     k = re.search(r'<section id="kit"[^>]*>.*?</section>\n', s, flags=re.S)
@@ -1420,7 +1421,6 @@ def main():
            "   product-tokens block); the classes are the kit's own and all begin with k-. */\n" + faces + "\n\n" + block.strip() + "\n" + CSS)
     os.makedirs(KIT, exist_ok=True)
     open(os.path.join(KIT, "kit.css"), "w", encoding="utf-8", newline="\n").write(css)
-    html = page(block)
     open(os.path.join(KIT, "index.html"), "w", encoding="utf-8", newline="\n").write(html)
     print("kit.css", len(css), "bytes;", len(re.findall(r"\.k-[a-z0-9-]+", CSS)), "class uses,", len(set(re.findall(r"\.k-[a-z0-9-]+", CSS))), "classes; index.html", len(html), "bytes")
 
@@ -1460,7 +1460,7 @@ to the measures in the table.</p>
 <tr><td>Input, figure, select, list</td><td><code>.k-input</code>, <code>.k-number</code>, <code>.k-select</code>, <code>.k-list</code></td><td>A name, a path, a search; an amount with its unit; one of many, and the list it opens</td><td>The field's 23 at 15 %, one corner cut; 32 for a place's way in; rows of 24 tapped from a bus</td></tr>
 <tr><td>Switch, check, selector, slider, choices, rates, state</td><td><code>.k-switch</code>, <code>.k-check</code>, <code>.k-selector</code>, <code>.k-slider</code>, <code>.k-seg</code>, <code>.k-rate</code>, <code>.k-chip</code></td><td>On or off; one of several; an amount in a range with the shipped value marked on its track; a few choices side by side; a rate of the frames with what it costs a run; a state of the rule to switch</td><td>On is a blade in both its holes, warm, its wires dashed under the page; one of several is one wire in one of as many pairs of holes; a check a cell of the honeycomb; the slider the dial's scale unrolled, its needle 2 × 20</td></tr>
 <tr><td>Button, badge, changed</td><td><code>.k-btn</code>, <code>.k-badge</code>, <code>.k-mod</code>, <code>.k-reset</code></td><td>An action, the one a place asks for warm; a count or a kind; a value that is not the shipped one, and the way back to it</td><td>28 high at 30 %; 16 high; a warm diamond of 7</td></tr>
-<tr><td>Menu, palette, table, readings, records, question, message, colour, key, hint</td><td><code>.k-list.is-menu</code>, <code>.k-table</code>, <code>.k-facts</code>, <code>.k-log</code>, <code>.k-ask</code>, <code>.k-toast</code>, <code>.k-colours</code>, <code>.k-bind</code>, <code>.k-hint</code>, …</td><td>What the program's surfaces are made of beside the settings: twenty-five pieces, each in its states, on <a href="kit/index.html#controls-rest">the kit's page</a></td><td>Buses and taps, rulers, the honeycomb's cells, a target's marks</td></tr>
+<tr><td>Menu, palette, table, readings, records, question, message, colour, arrangement, key, hint</td><td><code>.k-list.is-menu</code>, <code>.k-table</code>, <code>.k-facts</code>, <code>.k-log</code>, <code>.k-ask</code>, <code>.k-toast</code>, <code>.k-colours</code>, <code>.k-minis</code>, <code>.k-bind</code>, <code>.k-hint</code>, …</td><td>What the program's surfaces are made of beside the settings: __NREST__ pieces, each in its states, on <a href="kit/index.html#controls-rest">the kit's page</a></td><td>Buses and taps, rulers, the honeycomb's cells, a target's marks</td></tr>
 <tr><td>Setting, crumbs, fold, tabs, found, note, nothing</td><td><code>.k-set</code>, <code>.k-crumbs</code>, <code>.k-fold</code>, <code>.k-tabs</code>, <code>.k-hl</code>, <code>.k-note</code>, <code>.k-empty</code></td><td>The settings window's rows and their groups; where a page stands; what a search found, in teal</td><td>Ours, after IntelliJ IDEA's settings and Zed's</td></tr>
 </table></div>
 <h3>Controls, and where they come from</h3>

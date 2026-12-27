@@ -236,7 +236,7 @@ fn pictured(k: usize) -> (Pictured, Vec<u8>) {
   u.load(&pattern, (0, 0)).unwrap();
   let b = u.bounding_box().expect("something lives");
   let side = PICTURE as usize;
-  let palette = ghl_ui::app::linear_palette_of(&rule);
+  let palette = ghl_ui::app::colours::Palettes::default().linear(&rule);
   // (a machine with a long tape would be a line: the end of it with more live cells, a third wider than tall)
   let (r, part) = if b.w > 6 * b.h {
     let (w, h) = ((b.h.max(72) * 4).div_ceil(3), b.h.max(72));
@@ -362,7 +362,7 @@ fn strips_of(name: &str, gens: u64) -> StripRun {
 /// The universe of Fig. 6 at its run lengths, each fitted into the film's side.
 fn filmed(lengths: &[u64], engines: ghl::Engines) -> Vec<(Filmed, Vec<u8>)> {
   let (rule, pattern) = paper_pattern("squares");
-  let palette = ghl_ui::app::linear_palette_of(&rule);
+  let palette = ghl_ui::app::colours::Palettes::default().linear(&rule);
   let mut u = ghl::Universe::new(rule, ghl::Config { engines, ..Default::default() }).unwrap();
   u.load(&pattern, (0, 0)).unwrap();
   lengths

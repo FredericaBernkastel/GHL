@@ -159,7 +159,7 @@ fn read_at(h: &mut H, v: VisId, at: egui::Pos2) -> Option<Mark> {
   let pics = h.state_mut().app.vis_pics();
   let w = h.state();
   let d = drawn(&w.app, v).expect("drawn");
-  let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+  let palette = w.app.settings.palettes.of(&w.app.doc.rule);
   let mut pen = Pen::new(&w.faces, w.app.scale, [1024.0, 1024.0], pics.as_deref(), Light::NONE, w.app.now, &palette);
   vis::asked(&mut pen, &d, Ask::At(at))
 }

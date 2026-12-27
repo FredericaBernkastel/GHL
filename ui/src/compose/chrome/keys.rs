@@ -50,10 +50,10 @@ impl Build<'_> {
 
       let y = at.y + Keyboard::size(unit).y + 12.0;
       let (label, words, key, icon, command) = match k.group {
-        Some(_) => ("Close the group of keys", "Close the group", "Esc", "x", Command::key(crate::keys::Key::Escape)),
-        None => ("Every action by its name", "Every action by its name", "Ctrl+K", "search", Command::act("keys.palette")),
+        Some(_) => ("Close the group of keys", "Close the group", Some("Esc"), "x", Command::key(crate::keys::Key::Escape)),
+        None => ("Every action by its name", "Every action by its name", b.keys.of("keys.palette"), "search", Command::act("keys.palette")),
       };
-      let more = Button::new(label, words).icon(icon).key(Some(key)).kind(Kind::Quiet).up_to(ui, b.icons, pos2(inner.max.x + 16.0, y));
+      let more = Button::new(label, words).icon(icon).key(key).kind(Kind::Quiet).up_to(ui, b.icons, pos2(inner.max.x + 16.0, y));
       b.given(&more, label, command);
       let mut left = more.rect.min.x;
       if k.stays {

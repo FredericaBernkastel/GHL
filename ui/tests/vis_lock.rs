@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use common::{e2e::*, vis::*, *};
 use egui::pos2;
+use ghl_ui::app::saver::By;
 use ghl_ui::{
   app::{
     locks::place_words,
@@ -221,8 +222,7 @@ fn a_board_keeps_its_panels_locks_and_another_pattern_opens_them_all() {
   assert_eq!((a.lock_of(VisId::Word), a.lock_of(VisId::BitPlanes)), (Some(WORD), None));
   until(&mut a, VisId::Word, WORD);
   // kept with the settings, for the next start with the same pattern
-  let json = a.settings.to_json();
-  let back = ghl_ui::settings::Settings::from_json(&json);
+  let back = common::reopened(&a.settings);
   assert_eq!(back.board.panel(vis(VisId::Word)).lock, Some(WORD));
   let size = a.size;
   let start = |pattern: std::path::PathBuf| App::new(AppConfig { open: Some(pattern), size, engines: ghl::Config::cpu(), settings: back.clone(), ..Default::default() });
@@ -230,7 +230,7 @@ fn a_board_keeps_its_panels_locks_and_another_pattern_opens_them_all() {
   assert_eq!(b.lock_of(VisId::Word), Some(WORD), "opened again, locked still");
   let c = start(ghl_ui::patterns::counter());
   assert_eq!(c.lock_of(VisId::Word), None, "started with another pattern, open");
-  assert!(c.settings.vis.boards.iter().flatten().flat_map(|b| &b.visuals).all(|e| e.lock.is_none()), "and those of its boards");
+  assert!(c.settings.vis.boards.values().flat_map(|b| &b.visuals).all(|e| e.lock.is_none()), "and those of its boards");
   // the same cells again are the same places: read anew from the file, or back at the start
   a.apply(Command::act("file.reload"));
   wait(&mut a, Duration::from_secs(20), |a, f| f.generation == 0 && a.message.is_none()).expect("read again");
@@ -246,7 +246,7 @@ fn a_board_keeps_its_panels_locks_and_another_pattern_opens_them_all() {
   wait(&mut a, Duration::from_secs(20), |a, _| a.doc.name.contains("counter") && a.message.is_none()).expect("the counter open");
   assert_eq!(a.lock_of(VisId::Word), None);
   assert!(a.settings.board.panels.iter().all(|p| p.lock.is_none()));
-  assert!(a.settings.vis.boards.iter().flatten().flat_map(|b| &b.visuals).all(|e| e.lock.is_none()));
+  assert!(a.settings.vis.boards.values().flat_map(|b| &b.visuals).all(|e| e.lock.is_none()));
   // and coming back does not lock them again
   a.apply(Command::value("file.open", &hutton32("misc/squares.rle").display().to_string()));
   wait(&mut a, Duration::from_secs(20), |a, _| a.doc.name.contains("squares") && a.message.is_none()).expect("the squares open");
@@ -260,24 +260,21 @@ fn settings_written_before_there_were_locks_are_read_with_every_panel_following(
   let mut a = squares(&[VisId::Word]);
   a.apply(Command::Panel(PanelCmd::Lock(vis(VisId::Word))));
   a.keep_board(7);
-  let mut j: serde_json::Value = serde_json::from_str(&a.settings.to_json()).unwrap();
+  let text = ghl_ui::keep::settings_text(&a.settings, &ghl_ui::keep::Roots::here()).unwrap();
   // (no key of a lock anywhere in them)
-  fn strip(v: &mut serde_json::Value) -> usize {
-    match v {
-      serde_json::Value::Object(m) => {
-        let n = m.remove("lock").is_some() as usize + m.remove("locks_of").is_some() as usize;
-        n + m.values_mut().map(strip).sum::<usize>()
-      }
-      serde_json::Value::Array(l) => l.iter_mut().map(strip).sum(),
-      _ => 0,
-    }
+  let mut had = 0;
+  let mut parts = text.split(", lock = {");
+  let mut bare = parts.next().unwrap().to_string();
+  for p in parts {
+    had += 1;
+    bare += p.split_once(" }").expect("a lock is in braces of its own").1;
   }
-  assert!(strip(&mut j) > 2, "guard: they had some");
-  let back = ghl_ui::settings::Settings::from_json(&j.to_string());
+  assert_eq!(had, 2, "guard: they had some\n{text}");
+  let back = common::read_settings(&bare);
   assert_eq!(back.board.panel(vis(VisId::Word)).shown, ghl_ui::layout::Shown::Open, "guard: the rest of them is read");
   let b = App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size: a.size, engines: ghl::Config::cpu(), settings: back, ..Default::default() });
   assert_eq!(b.lock_of(VisId::Word), None);
-  assert_eq!(b.settings.vis.boards[6].as_ref().map(|k| (k.visuals.len(), k.visuals[0].lock)), Some((1, None)));
+  assert_eq!(b.settings.vis.boards.get(&7).map(|k| (k.visuals.len(), k.visuals[0].lock)), Some((1, None)));
 }
 
 /// spec: vis.lock
@@ -286,7 +283,7 @@ fn the_screensaver_leaves_the_locks_to_the_pattern_it_comes_back_to() {
   let mut a = squares(&[VisId::Word]);
   a.settings.screen.playlist = vec![ghl_ui::settings::Entry { pattern: "soup 128 B3/S23 5".into(), ..Default::default() }];
   a.apply(Command::Panel(PanelCmd::Lock(vis(VisId::Word))));
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   wait(&mut a, Duration::from_secs(20), |a, _| a.doc.soup.is_some() && a.saver.as_ref().is_some_and(|s| s.applied)).expect("the soup playing");
   assert_eq!(a.lock_of(VisId::Word), None, "a lock is not of the screensaver's universe");
   a.stop_saver();

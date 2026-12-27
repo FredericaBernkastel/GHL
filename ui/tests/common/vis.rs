@@ -221,7 +221,7 @@ pub fn written(h: &mut H, v: VisId, draw: impl Fn(&mut Pen, &VisDraw)) -> String
 pub fn written_of(h: &mut H, d: &VisDraw, draw: impl Fn(&mut Pen, &VisDraw)) -> String {
   let pics = h.state_mut().app.vis_pics();
   let w = h.state();
-  let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+  let palette = w.app.settings.palettes.of(&w.app.doc.rule);
   let mut pen = Pen::new(&w.faces, w.app.scale, [1024.0, 1024.0], pics.as_deref(), Light::NONE, w.app.now, &palette);
   pen.words = Some(Vec::new());
   draw(&mut pen, d);
@@ -256,7 +256,7 @@ pub fn made(h: &mut H, v: VisId) -> Made {
   let w = h.state();
   let gap = w.gaps.iter().find(|g| g.0 == v).map(|g| g.1).filter(|_| empty);
   let draw = drawn(&w.app, v).unwrap_or_else(|| panic!("{} is drawn", v.name()));
-  let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+  let palette = w.app.settings.palettes.of(&w.app.doc.rule);
   let ppp = w.app.scale;
   let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 1.0, peak: 1.0, fall: 0.1 }, w.app.now, &palette);
   pen.gap = gap;
@@ -294,7 +294,7 @@ pub fn foot(h: &mut H, v: VisId) -> String {
 pub fn with_pen<T>(h: &mut H, draw: impl FnOnce(&mut ghl_ui::compose::vis::Pen) -> T) -> T {
   let pics = h.state_mut().app.vis_pics();
   let w = h.state();
-  let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+  let palette = w.app.settings.palettes.of(&w.app.doc.rule);
   let mut pen =
     ghl_ui::compose::vis::Pen::new(&w.faces, w.app.scale, [1024.0, 1024.0], pics.as_deref(), ghl_ui::compose::vis::Light { lit: 3.0, peak: 5.0, fall: 0.1 }, w.app.now, &palette);
   draw(&mut pen)

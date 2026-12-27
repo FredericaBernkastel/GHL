@@ -24,6 +24,7 @@ use crate::{
     scene::{DrawerLine, Scene, Slot},
     Command, Control, DrawerCmd, Focus, OwnWindow, PanelCmd, PointerCmd, Request, Snapping,
   },
+  keys::{Arg, Group, Printed},
   layout::{Edges, PanelBox, PanelId, Shown, HEAD, RIGHT_W, SEP_W, STRIP, TOOL_GAP, TOOL_W},
 };
 
@@ -34,7 +35,11 @@ mod keys;
 mod nodata;
 mod over;
 mod rules;
+pub mod saver_dialog;
 mod settings;
+mod settings_colours;
+mod settings_keys;
+mod settings_tiles;
 mod strip;
 
 use over::plate_under;
@@ -293,6 +298,8 @@ pub struct Out {
   pub term: Option<(&'static str, Rect)>,
   /// the wires under a page of settings that carry, for the renderer to have light run along ([`Slot::Wires`])
   pub wires: controls::wire::Feed,
+  /// how many places a row has of what stands side by side on a page of settings ([`crate::app::App::page_per`])
+  pub per: Option<usize>,
 }
 
 /// The chrome's own state between builds.
@@ -311,8 +318,8 @@ pub struct Chrome {
 
 /// What the visuals and the rulers write: the letters, the figures and the signs of their words
 /// (Rajdhani has no spinner's quarter circles, which the chrome's numbers' faces draw from
-/// Cascadia Mono).
-const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−—≈…";
+/// Cascadia Mono). A command without a key is told by its name between quotes ([`crate::keys::Printed::said`]).
+pub const VIS_CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·–−—≈…“”‘’";
 
 /// What the generation's own face writes: a number, the end of the count, and what stands for a
 /// sign it lacks (a glyph of 100 points is not made for every letter).
@@ -456,7 +463,8 @@ impl Chrome {
   pub fn panel_window(&mut self, ui: &mut Ui, scene: &Scene, id: PanelId) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false, halo: false, own: true };
+    theme::set_accent(scene.accent);
+    let mut b = Build { ctx: ctx.clone(), scene, keys: &scene.keys, out: Out::default(), icons: &mut self.icons, field: None, plated: false, halo: false, own: true };
     b.out.faces = faces(ui, &scene.letters);
     // (its window's own head, then the panel as the board has it, on the ground's colour)
     ui.painter().rect_filled(ui.max_rect(), 0.0, Ink::bg());
@@ -501,8 +509,13 @@ impl Chrome {
   pub fn ui(&mut self, ui: &mut Ui, scene: &Scene) -> Out {
     let ctx = ui.ctx().clone();
     self.install(&ctx);
-    let mut b = Build { ctx: ctx.clone(), scene, out: Out::default(), icons: &mut self.icons, field: None, plated: false, halo: scene.halo, own: false };
+    theme::set_accent(scene.accent);
+    let mut b = Build { ctx: ctx.clone(), scene, keys: &scene.keys, out: Out::default(), icons: &mut self.icons, field: None, plated: false, halo: scene.halo, own: false };
     b.out.faces = faces(ui, &scene.letters);
+    if let Some(d) = &scene.dialog {
+      b.saver_dialog(d);
+      return b.out;
+    }
     b.universe(ui);
     b.card();
     if scene.clean {
@@ -590,15 +603,18 @@ impl Chrome {
 }
 
 impl Build<'_> {
+  /// A panel's picture: a visual's is its lamp's pictogram, as its head has it.
+  fn pic_of(&self, id: PanelId) -> controls::Pic<'static> {
+    let lamp = crate::compose::kit::hive().lamps.iter().find(|l| crate::vis::VisId::of_item(&l.key).is_some_and(|v| id == PanelId::Vis(v)));
+    lamp.map_or(controls::Pic::Icon(id.icon()), |l| controls::Pic::Svg(&l.key, &l.svg))
+  }
+
   /// The head of the window of its own a panel has (`.k-titlebar`): dragged, it moves the window; pressed twice, the window is as large as its
   /// display, or as it was; the way back onto the board, which closing the window is too (`frame.panel-undock`).
   fn title_bar(&mut self, ui: &mut Ui, r: Rect, id: PanelId) {
     let back = format!("Put the {} back onto the board", id.name().to_lowercase());
     let maximized = self.scene.windows_max.contains(&id);
-    // (a visual's by its lamp's pictogram, as its head has it)
-    let lamp = crate::compose::kit::hive().lamps.iter().find(|l| crate::vis::VisId::of_item(&l.key).is_some_and(|v| id == PanelId::Vis(v)));
-    let pic = lamp.map_or(controls::Pic::Icon(id.icon()), |l| controls::Pic::Svg(&l.key, &l.svg));
-    let t = controls::TitleBar { pic, title: id.name(), back: &back, maximized, stand: Stand::default() }.show(ui, self.icons, r);
+    let t = controls::TitleBar { pic: self.pic_of(id), title: id.name(), back: &back, maximized, stand: Stand::default() }.show(ui, self.icons, r);
     let of = |w: OwnWindow| Command::Window(Request::Of(id, w));
     if t.bar.drag_started() {
       self.out.intents.push(of(OwnWindow::Drag));
@@ -608,7 +624,7 @@ impl Build<'_> {
     let dock = Command::Panel(PanelCmd::Button(id, "undock"));
     let size = if maximized { "Restore the window" } else { "Maximize the window" };
     for (b, label, key, command) in [
-      (&t.back, back.as_str(), Some("P U"), dock.clone()),
+      (&t.back, back.as_str(), self.keys.of("panel.undock"), dock.clone()),
       (&t.minimize, "Minimize the window", None, of(OwnWindow::Minimize)),
       (&t.maximize, size, None, of(OwnWindow::MaximizeToggle)),
       (&t.close, "Close the window: its panel goes back onto the board", None, dock),
@@ -788,6 +804,8 @@ struct LampLook<'a> {
 struct Build<'a> {
   ctx: egui::Context,
   scene: &'a Scene,
+  /// the keys as they are printed now: no key but a field's own (Enter, Esc, the arrows) is written in the chrome's code
+  keys: &'a Printed,
   out: Out,
   icons: &'a mut Icons,
   /// the palette's field as the strip drew it: its list drops from it
@@ -863,7 +881,7 @@ impl Build<'_> {
     let b = crate::compose::vis::corner_button(c.head);
     let label = format!("Put {} and the universe back", p.id.name());
     let resp = Ctl::new(&label, "focus").at(ui, self.icons, b.min);
-    self.tells(&resp, &Tip::new(&label).key(Some("F M")), None);
+    self.tells(&resp, &Tip::new(&label).key(self.keys.of("vis.middle")), None);
     self.given(&resp, &label, Command::Panel(PanelCmd::Back(p.id)));
   }
 
@@ -1679,20 +1697,20 @@ impl Build<'_> {
   fn buttons(&mut self, ui: &mut Ui, p: &PanelBox) {
     use crate::layout::{CTL, CTL_GAP};
     let names: [(&str, &str, &'static str, &str); 5] = [
-      ("settings", "The panel's settings", "settings", "P S"),
-      ("external-link", "Undock the panel into a window of its own, or dock it", "undock", "P U"),
-      ("minus", "Minimize the panel to its head, or open it", "min", "P ↓"),
-      ("square", "Maximize the panel, or put it back", "max", "P ↑"),
-      ("x", "Close the panel", "close", "P X"),
+      ("settings", "The panel's settings", "settings", "panel.settings"),
+      ("external-link", "Undock the panel into a window of its own, or dock it", "undock", "panel.undock"),
+      ("minus", "Minimize the panel to its head, or open it", "min", "panel.min"),
+      ("square", "Maximize the panel, or put it back", "max", "panel.max"),
+      ("x", "Close the panel", "close", "panel.close"),
     ];
     // (a window opened for a while has no settings)
     let names = &names[p.id.is_window() as usize..];
     let row = Self::buttons_row(p, names.len(), self.plated);
-    for (i, &(icon, label, which, key)) in names.iter().enumerate() {
+    for (i, &(icon, label, which, action)) in names.iter().enumerate() {
       let id = p.id;
       let label = format!("{label} ({})", id.name());
       let resp = Ctl::new(&label, icon).at(ui, self.icons, pos2(row.min.x + i as f32 * (CTL + CTL_GAP), row.min.y));
-      self.tells(&resp, &Tip::new(&label).key(Some(key)), None);
+      self.tells(&resp, &Tip::new(&label).key(self.keys.of(action)), None);
       self.given(&resp, &label, Command::Panel(PanelCmd::Button(id, which)));
     }
   }
@@ -1722,7 +1740,7 @@ impl Build<'_> {
     let seen = if aimed { Seen::Over } else { Seen::Live };
     let icon = if l.place.is_some() { "lock" } else { "lock-open" };
     let resp = Ctl::new(&label, icon).hot(l.place.is_some()).dragged(!s.pointer_off).stand(Stand::default().seen(seen)).at(ui, self.icons, b.min);
-    self.tells(&resp, &Tip::new(&label).key(Some("P K")).body(Some("Drag it onto the cells to lock the panel there")), None);
+    self.tells(&resp, &Tip::new(&label).key(self.keys.of("panel.lock")).body(Some("Drag it onto the cells to lock the panel there")), None);
     self.given(&resp, &label, Command::Panel(PanelCmd::Lock(p.id)));
     // the place, up to six before the padlock (and before the snowflake of a panel held still, left
     // of it): a way there
@@ -1738,7 +1756,7 @@ impl Build<'_> {
         if over {
           ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        self.tells(&go, &Tip::new(&words).key(Some("P G")), None);
+        self.tells(&go, &Tip::new(&words).key(self.keys.of("panel.goto")), None);
         let top = css_top(&g, b.center().y, theme::size("--k-t-cap"));
         ui.painter().galley_with_override_text_color(pos2(r.min.x, top), g, ink);
         self.given(&go, &words, Command::Panel(PanelCmd::Goto(p.id)));
@@ -1786,7 +1804,7 @@ impl Build<'_> {
     };
     // (thirteen points: of an odd size, its level arm is one row of pixels and not two half ones)
     let resp = Ctl::new(&label, "snowflake").hot(true).icon_side(13.0).at(ui, self.icons, b.min);
-    self.tells(&resp, &Tip::new(&label).key(Some("F H")), None);
+    self.tells(&resp, &Tip::new(&label).key(self.keys.of("vis.hold")), None);
     self.given(&resp, &label, Command::act("vis.hold"));
   }
 
@@ -1798,7 +1816,7 @@ impl Build<'_> {
     let [b, _] = super::vis::head_marks(p);
     let label = format!("As the paper printed it, {}: bring the live one back ({})", m.figure, p.id.name());
     let resp = Ctl::new(&label, "file-chart-column").hot(true).at(ui, self.icons, b.min);
-    self.tells(&resp, &Tip::new(&label).key(Some("F P")), None);
+    self.tells(&resp, &Tip::new(&label).key(self.keys.of("vis.paper")), None);
     self.given(&resp, &label, Command::Panel(PanelCmd::Paper(p.id)));
     let g = ui.painter().layout_no_wrap(m.figure.to_string(), egui::FontId::new(theme::size("--k-t-cap"), theme::semibold()), Ink::hot());
     let left = b.min.x - 6.0 - g.size().x;
@@ -1870,7 +1888,7 @@ impl Build<'_> {
         controls::draw::stand_on(ui, self.under());
         let label = format!("Link {} and {}", a.name(), b.name());
         let resp = Ctl::new(&label, "link").hot(linked).strong().at(ui, self.icons, min);
-        self.tells(&resp, &Tip::new(&label).key(Some("P L")), None);
+        self.tells(&resp, &Tip::new(&label).key(self.keys.of("panel.link")), None);
         self.given(&resp, &label, Command::Panel(PanelCmd::Chain(a, b)));
       });
     }

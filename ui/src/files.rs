@@ -44,15 +44,20 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
   if let Some(d) = path.parent() {
     std::fs::create_dir_all(d).map_err(|e| why(&e))?;
   }
-  // written beside, under a name nobody else gives, then moved over: a crash leaves the old file whole
-  let mut name = path.file_name().unwrap_or_default().to_os_string();
-  name.push(".ghl-new");
-  let new = path.with_file_name(name);
+  // written beside, then moved over: a crash leaves the old file whole
+  let new = beside(path);
   let done = std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, path));
   done.map_err(|e| {
     let _ = std::fs::remove_file(&new);
     why(&e)
   })
+}
+
+/// A name beside a file that nobody else gives, for one that is to take its place.
+fn beside(path: &Path) -> PathBuf {
+  let mut name = path.file_name().unwrap_or_default().to_os_string();
+  name.push(".ghl-new");
+  path.with_file_name(name)
 }
 
 /// A folder for a test's files, gone with it.
@@ -153,9 +158,63 @@ pub struct Completed {
   pub size: u64,
 }
 
-/// Where the program keeps a person's settings: `%APPDATA%\GHL\settings.json`.
-pub fn settings_path() -> PathBuf {
-  std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("GHL").join("settings.json")
+/// Where the program keeps what is a person's (`crate::keep`): `%APPDATA%\ghl`.
+pub fn data_folder() -> PathBuf {
+  std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("ghl")
+}
+
+/// Where the program is copied to as Windows' screensaver: `%LOCALAPPDATA%\ghl\GHL.scr`.
+pub fn screensaver() -> PathBuf {
+  std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("ghl").join("GHL.scr")
+}
+
+/// What has Windows take the file `scr` for its screensaver and open its own settings of them at it: the program that does, and the words after its
+/// name, as they are written. (The path has no quotes, whatever is in it: all that follows the first word is the path, and quotes would be part of
+/// it. It is what Windows' own command "Install" of such a file does.)
+pub fn installs(scr: &Path) -> (PathBuf, String) {
+  let windows = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+  (windows.join("System32").join("rundll32.exe"), format!("desk.cpl,InstallScreenSaver {}", scr.display()))
+}
+
+/// The file `from` copied to `to`, whose folder is made where there is none: whether it had to be. One there already that is as long and was written
+/// at the same time is the same, and stays: it may be running.
+pub fn copy(from: &Path, to: &Path) -> Result<bool, String> {
+  let of = |p: &Path| std::fs::metadata(p).ok().and_then(|m| Some((m.len(), m.modified().ok()?)));
+  if of(from).is_some_and(|f| of(to) == Some(f)) {
+    return Ok(false);
+  }
+  if let Some(d) = to.parent() {
+    std::fs::create_dir_all(d).map_err(|e| why(&e))?;
+  }
+  let new = beside(to);
+  let done = std::fs::copy(from, &new).and_then(|_| std::fs::rename(&new, to));
+  done.map(|()| true).map_err(|e| {
+    let _ = std::fs::remove_file(&new);
+    why(&e)
+  })
+}
+
+/// A path as a person reads it: the folder of their programs' data as Windows names it, their own as `~`.
+pub fn shown(path: &Path) -> String {
+  let data = std::env::var_os("APPDATA").map(PathBuf::from).and_then(|d| Some(path.strip_prefix(d).ok()?.display().to_string()));
+  data.map_or_else(|| from_home(path), |rest| format!("%APPDATA%\\{rest}"))
+}
+
+/// A path as it can be typed ([`expand`]): one in a person's own folder from `~`.
+pub fn from_home(path: &Path) -> String {
+  match path.strip_prefix(home()) {
+    Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+    Ok(rest) => format!("~\\{}", rest.display()),
+    Err(_) => path.display().to_string(),
+  }
+}
+
+/// A file that cannot be read, put aside under a name beside it that nothing has yet: `settings-unread.toml`, then `settings-unread-2.toml`.
+pub fn set_aside(path: &Path) -> Result<PathBuf, String> {
+  let (stem, ext) = (path.file_stem().unwrap_or_default().to_string_lossy(), path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
+  let to = (1..).map(|n| path.with_file_name(if n == 1 { format!("{stem}-unread{ext}") } else { format!("{stem}-unread-{n}{ext}") })).find(|p| !p.exists()).expect("a name that is free");
+  std::fs::rename(path, &to).map_err(|e| why(&e))?;
+  Ok(to)
 }
 
 /// The repository the program was built in: its patterns and rules are the library's first
@@ -224,5 +283,42 @@ fn why(e: &std::io::Error) -> String {
     std::io::ErrorKind::NotFound => "no such file".into(),
     std::io::ErrorKind::PermissionDenied => "access is denied".into(),
     _ => e.to_string(),
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_file_is_copied_once_and_again_only_where_it_is_another() {
+    let dir = Scratch::new("copied");
+    let (from, to) = (dir.at("ghl-ui.exe"), dir.at("a folder/GHL.scr"));
+    write(&from, b"one").unwrap();
+    assert_eq!(copy(&from, &to), Ok(true));
+    assert_eq!(std::fs::read(&to).unwrap(), b"one");
+    assert_eq!(copy(&from, &to), Ok(false), "the same, and it may be running");
+    write(&from, b"another").unwrap();
+    assert_eq!(copy(&from, &to), Ok(true));
+    assert_eq!(std::fs::read(&to).unwrap(), b"another");
+    let left: Vec<String> = list(to.parent().unwrap()).into_iter().map(|e| e.name).collect();
+    assert_eq!(left, ["GHL.scr"], "nothing is left beside it");
+    // one that is held is not copied over, and stays whole
+    use std::os::windows::fs::OpenOptionsExt;
+    let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&to).unwrap();
+    write(&from, b"one more").unwrap();
+    assert!(copy(&from, &to).is_err());
+    drop(held);
+    assert_eq!(std::fs::read(&to).unwrap(), b"another");
+    assert_eq!(list(to.parent().unwrap()).len(), 1);
+    assert_eq!(copy(&dir.at("none.exe"), &to), Err("no such file".into()));
+  }
+
+  #[test]
+  fn windows_is_told_of_a_screensaver_by_its_path_as_it_is() {
+    let (program, words) = installs(Path::new("C:\\Users\\Some One\\ghl\\GHL.scr"));
+    assert!(program.ends_with("System32\\rundll32.exe") && program.is_absolute(), "{}", program.display());
+    assert_eq!(words, "desk.cpl,InstallScreenSaver C:\\Users\\Some One\\ghl\\GHL.scr");
+    assert!(screensaver().ends_with("ghl\\GHL.scr"));
   }
 }

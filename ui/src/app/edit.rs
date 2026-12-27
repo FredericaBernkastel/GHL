@@ -218,7 +218,7 @@ pub(super) fn pattern_of(text: &str, rule: &str, states: u32) -> Result<Grid, Re
   let needs = rle.cells.iter().map(|c| c.2 as u32).max().unwrap_or(0) + 1;
   if needs > states {
     let of = patterns::rle_header(text).0.filter(|r| r != rule).map_or(String::new(), |r| format!(" of {r}"));
-    return Err(no(format!("its cells use {needs} states{of}, and {rule} has {states}"), "Choose a rule that has them, or a new universe of its own (Ctrl+N)"));
+    return Err(no(format!("its cells use {needs} states{of}, and {rule} has {states}"), "Choose a rule that has them, or a new universe of its own [file.new]"));
   }
   if rle.cells.is_empty() {
     return Err(no("no cell of the clipboard's pattern lives".into(), copy));
@@ -262,12 +262,12 @@ impl App {
   pub(super) fn edit_action(&mut self, a: &str, arg: Arg) -> bool {
     if let Err(why) = self.can_edit(a) {
       let (tag, next) = match a {
-        "edit.copy" => ("Not copied", "Select a rectangle first (S, then the arrows), or the whole pattern (Ctrl+A)"),
-        "edit.clear" => ("Not cleared", "Select a rectangle first (S, then the arrows), or the whole pattern (Ctrl+A)"),
+        "edit.copy" => ("Not copied", "Select a rectangle first [edit.select, then the arrows], or the whole pattern [edit.all]"),
+        "edit.clear" => ("Not cleared", "Select a rectangle first [edit.select, then the arrows], or the whole pattern [edit.all]"),
         "edit.undo" => ("Not undone", "The view, the speed and the settings are no part of it"),
         "edit.redo" => ("Not done again", "What was undone can be done again until the next edit"),
-        "edit.set" | "edit.stroke" => ("Not set down", "Take the pencil (D), or paste a pattern (Ctrl+V)"),
-        _ if turn::of_action(a).is_some() => ("Not turned", "Select a rectangle first (S, then the arrows), or paste a pattern (Ctrl+V)"),
+        "edit.set" | "edit.stroke" => ("Not set down", "Take the pencil [edit.draw], or paste a pattern [edit.paste]"),
+        _ if turn::of_action(a).is_some() => ("Not turned", "Select a rectangle first [edit.select, then the arrows], or paste a pattern [edit.paste]"),
         _ => ("Not now", "Leave it first (Esc)"),
       };
       let next = if self.opening.is_some() || self.saver.is_some() { "Leave that first (Esc)" } else { next };
@@ -368,8 +368,7 @@ impl App {
     let then = if self.edit.said_start { "edits the start" } else { "edits this run" };
     Some(match self.edit.tool.as_ref()? {
       Tool::Draw => {
-        let c = palette_of(&self.doc.rule)[self.edit.state as usize];
-        HandWords { mode: "draw", colour: Some([c[0], c[1], c[2]]), figure: self.edit.state.to_string(), then }
+        HandWords { mode: "draw", colour: Some(self.colour_of(self.edit.state)), figure: self.edit.state.to_string(), then }
       }
       Tool::Select { .. } => {
         let r = self.selected.unwrap_or(Rect::new(0, 0, 1, 1));
@@ -456,7 +455,7 @@ impl App {
   /// The state under the cursor is the one in hand.
   fn take_state(&mut self) -> bool {
     let Some((x, y)) = self.cursor_cell() else {
-      self.refuse(Refusal::NotDone { tag: "Not taken", what: String::new(), why: "no cell is under the cursor".into(), next: "Put the cell cursor on one (C)".into() });
+      self.refuse(Refusal::NotDone { tag: "Not taken", what: String::new(), why: "no cell is under the cursor".into(), next: "Put the cell cursor on one [view.cursor]".into() });
       return false;
     };
     // (one no frame shows is read: a single cell, once)
@@ -517,7 +516,7 @@ impl App {
   pub(super) fn comb_scene(&self, p: &Palette) -> palette::CombScene {
     let n = self.doc.rule.states().min(256) as usize;
     palette::CombScene {
-      colours: palette_of(&self.doc.rule).iter().take(n).map(|c| [c[0], c[1], c[2]]).collect(),
+      colours: self.palette_now().iter().take(n).map(|c| [c[0], c[1], c[2]]).collect(),
       pictures: self.pictures(),
       drawn: self.edit.state as usize,
       at: p.selected.min(n.saturating_sub(1)),
@@ -718,7 +717,7 @@ impl App {
     let many = r.w.checked_mul(r.h).is_none_or(|n| n > MOST_CELLS);
     if many {
       let why = format!("the selection is {} cells, and {} are read at the most", size_words(r.w, r.h), values::group(MOST_CELLS));
-      self.refuse(Refusal::NotDone { tag, what: String::new(), why, next: "Select less, or save the pattern as a file (Ctrl+S)".into() });
+      self.refuse(Refusal::NotDone { tag, what: String::new(), why, next: "Select less, or save the pattern as a file [file.save]".into() });
     }
     many
   }

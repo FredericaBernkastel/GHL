@@ -543,9 +543,9 @@ pub struct BoardVis {
 pub const VIS_BOARDS: usize = 9;
 
 /// The board under `d` (1 to 9): the one kept there, else the one shipped (`None`: neither).
-pub fn vis_board(kept: &[Option<VisBoard>], d: u8) -> Option<VisBoard> {
+pub fn vis_board(kept: &std::collections::BTreeMap<u8, VisBoard>, d: u8) -> Option<VisBoard> {
   let i = (d as usize).checked_sub(1)?;
-  kept.get(i).cloned().flatten().or_else(|| VisBoard::shipped().get(i).cloned().flatten())
+  kept.get(&d).cloned().or_else(|| VisBoard::shipped().get(i).cloned().flatten())
 }
 
 impl VisBoard {
@@ -570,17 +570,16 @@ impl VisBoard {
 
 /// A board: the panels with their places, and which are linked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Board {
   pub panels: Vec<Panel>,
   /// pairs of linked panels, the lower id first
   pub links: Vec<(PanelId, PanelId)>,
   /// the panel opened over a small window, where every panel but the readout is closed to its
   /// lamp and one is open at a time
-  #[serde(default)]
   pub called: Option<PanelId>,
   /// the visual that has the middle of the window (`vis.middle`), the universe a small view in its
   /// corner; its panel is on the board as it was, to be put back so
-  #[serde(default)]
   pub middle: Option<crate::vis::VisId>,
 }
 
@@ -713,6 +712,24 @@ impl Board {
         let p = self.panel_mut(PanelId::Boards);
         (p.place, p.shown) = (new.place, Shown::Open);
       }
+    }
+  }
+
+  /// The links of panels that do not touch in a window of this size, gone: a link holds while they do. One that comes back to its place (opened, put
+  /// back from maximized or undocked, brought into a smaller window) where the group has moved away from it is no longer linked. A minimized panel
+  /// touches by its place, not by its head. Whether there were any.
+  pub fn unlink_apart(&mut self, window: Vec2) -> bool {
+    let under = Rect::from_min_max(pos2(0.0, STRIP), pos2(window.x, window.y));
+    let was = self.links.len();
+    // (a group that lost one keeps inside the window by itself: another of its links may not hold then)
+    loop {
+      let there = |id: PanelId| self.panel(id).shown.in_place();
+      let at = |id| crate::layout::in_place(self, id, window, under);
+      let apart: Vec<_> = self.links.iter().copied().filter(|&(a, b)| there(a) && there(b) && crate::layout::touching(at(a), at(b)).is_none()).collect();
+      if apart.is_empty() {
+        return self.links.len() < was;
+      }
+      self.links.retain(|l| !apart.contains(l));
     }
   }
 

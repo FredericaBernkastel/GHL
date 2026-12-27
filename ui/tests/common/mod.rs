@@ -82,6 +82,22 @@ pub fn settings() -> Settings {
   Settings::default()
 }
 
+/// The settings as the next start has them: both their files written, and read again.
+pub fn reopened(s: &Settings) -> Settings {
+  let roots = ghl_ui::keep::Roots::here();
+  let mut back = read_settings(&ghl_ui::keep::settings_text(s, &roots).expect("the settings as text"));
+  let here = ghl_ui::keep::here_text(&s.here).expect("what the machine remembers as text");
+  back.here = ghl_ui::keep::here_of(&here).unwrap_or_else(|(line, why)| panic!("line {line:?}: {why}\n{here}"));
+  back
+}
+
+/// The settings a file with this text has: every line of it is one.
+pub fn read_settings(text: &str) -> Settings {
+  let (s, strangers) = ghl_ui::keep::settings_of(text, &ghl_ui::keep::Roots::here()).unwrap_or_else(|(line, why)| panic!("line {line:?}: {why}\n{text}"));
+  assert_eq!(strangers, [], "{text}");
+  s
+}
+
 /// The Vulkan layers other programs put into every process (RivaTuner's overlay, OBS's capture) left
 /// out of this one: they fall over devices made and let go on several threads at once, as a test
 /// program makes them and the program does not. Before the first device, whoever makes it: the driver
@@ -105,8 +121,15 @@ pub fn no_layers() {
 #[allow(dead_code)]
 pub fn on_black() -> Settings {
   let mut s = settings();
-  s.light.ground = false;
+  s.theme.ground = false;
+  (s.dressing.dust, s.dressing.corners) = (false, false);
   s
+}
+
+/// Nothing on the universe's ground but its cells: no lattice (`scale.grid`), and none of the dressing that lies there (`own.dressing`).
+pub fn undressed(s: &mut Settings) {
+  s.scale.grid = false;
+  (s.dressing.dust, s.dressing.floor, s.dressing.corners) = (false, false, false);
 }
 
 /// A key pressed, with the letters it types, as the platform gives them.
@@ -189,6 +212,24 @@ pub fn hutton32(rel: &str) -> PathBuf {
 /// Golly's collection of patterns, as the repository holds it (the submodule `research/golly`).
 pub fn golly(rel: &str) -> PathBuf {
   ghl_ui::files::repo().join("research").join("golly").join("Patterns").join(rel)
+}
+
+/// The program itself, as cargo built it for the tests.
+pub const GHL_UI: &str = env!("CARGO_BIN_EXE_ghl-ui");
+
+/// A folder of the test's own in the place of the one with the settings of whoever runs the tests: what a start of the program has for `APPDATA`.
+pub fn nobodys() -> PathBuf {
+  let d = scratch("nobody", b"").with_file_name("appdata");
+  std::fs::create_dir_all(&d).expect("a scratch folder");
+  d
+}
+
+/// A start of the program `exe`, by nobody: it neither reads the settings of whoever runs the tests nor writes any there. (Every start in a test is
+/// one of these: `lint::no_test_starts_the_program_with_a_persons_settings`.)
+pub fn starts(exe: impl AsRef<std::path::Path>) -> std::process::Command {
+  let mut c = std::process::Command::new(exe.as_ref());
+  c.env("APPDATA", nobodys());
+  c
 }
 
 /// A file in a folder of the test's own (each has a thread of its own: two that write a glider do not write the same one).

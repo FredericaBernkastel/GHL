@@ -11,6 +11,7 @@ use ghl_ui::app::Command;
 fn the_window_at_its_start() {
   // as the program opens with nothing named: squares.rle on the whole board as shipped
   let (mut h, rs) = harness(app_default());
+  h.state_mut().dust = true;
   snapshot(&mut h, &rs, "start_1920x1080");
   let a = &h.state().app;
   assert_eq!(a.session.frame().generation, 0);

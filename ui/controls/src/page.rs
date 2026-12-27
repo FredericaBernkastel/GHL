@@ -170,6 +170,20 @@ pub struct SettingRow<'a> {
   pub wide: bool,
   /// not the first of its group: a hairline parts it from the one before
   pub after: bool,
+  /// in a window that stands alone (`.k-dialog`): no room for an icon before its name, nor for a way back at its end
+  pub alone: bool,
+}
+
+/// The measures of a row: its pads, over and under it, at its left and at its right; the room of its icon; between its name and what it changes;
+/// between two columns; and the column of its way back.
+struct Measures {
+  pad: f32,
+  left: f32,
+  right: f32,
+  icon: f32,
+  under: f32,
+  gap: f32,
+  back: f32,
 }
 
 /// Where the parts of a setting's row lie.
@@ -183,21 +197,33 @@ impl SettingRow<'_> {
   /// The columns of the control and of the way back, and what lies between two columns.
   pub const CONTROL: f32 = 300.0;
   pub const BACK: f32 = 156.0;
-  const GAP: f32 = 22.0;
-  const PAD: (f32, f32, f32) = (6.0, 16.0, 12.0);
+  const PAGE: Measures = Measures { pad: 6.0, left: 16.0, right: 12.0, icon: 24.0, under: 3.0, gap: 22.0, back: Self::BACK + 22.0 };
+  /// The control of a row in a window that stands alone.
+  pub const ALONE: f32 = 270.0;
+  const IN_IT: Measures = Measures { pad: 5.0, left: 4.0, right: 14.0, icon: 0.0, under: 0.0, gap: 14.0, back: 0.0 };
+
+  fn measures(&self) -> Measures {
+    if self.alone {
+      Self::IN_IT
+    } else {
+      Self::PAGE
+    }
+  }
 
   /// The name's column in a row `w` wide.
   fn words_wide(&self, w: f32) -> f32 {
-    let (_, l, r) = Self::PAD;
-    let rest = if self.wide { Self::BACK + Self::GAP } else { Self::room(w) + Self::BACK + 2.0 * Self::GAP };
-    (w - l - r - rest - 24.0).max(80.0)
+    let m = self.measures();
+    let control = if self.alone { Self::ALONE } else { Self::room(w) };
+    let rest = m.back + if self.wide { 0.0 } else { control + m.gap };
+    (w - m.left - m.right - rest - m.icon).max(80.0)
   }
-  /// Where the control beside the name goes in a row `r`.
+  /// Where the control beside the name goes in a row `r` of a page.
   pub fn beside(r: Rect) -> Rect {
-    let (pad, _, right) = Self::PAD;
-    let cw = Self::room(r.width());
-    let cx = r.max.x - right - Self::BACK - Self::GAP - cw;
-    Rect::from_min_max(pos2(cx, r.min.y + pad), pos2(cx + cw, r.max.y - pad))
+    Self::column(r, Self::room(r.width()), &Self::PAGE)
+  }
+  fn column(r: Rect, wide: f32, m: &Measures) -> Rect {
+    let x = r.max.x - m.right - m.back - wide;
+    Rect::from_min_max(pos2(x, r.min.y + m.pad), pos2(x + wide, r.max.y - m.pad))
   }
   /// The room a control beside the name has in a row `w` wide: its column gives way in a narrow one.
   pub fn room(w: f32) -> f32 {
@@ -208,7 +234,7 @@ impl SettingRow<'_> {
     if self.about.is_empty() {
       0.0
     } else {
-      3.0 + line::wrap(p, 15.6, theme::job(self.about, face::body(), Color32::WHITE), self.words_wide(w), 12).1
+      self.measures().under + line::wrap(p, 15.6, theme::job(self.about, face::body(), Color32::WHITE), self.words_wide(w), 12).1
     }
   }
 
@@ -216,7 +242,7 @@ impl SettingRow<'_> {
   pub fn high(&self, p: &Painter, w: f32, control: f32) -> f32 {
     let words = 17.25 + self.about_high(p, w);
     let h = if self.wide { words + 8.0 + 4.0 + control } else { words.max(control) };
-    (h + 2.0 * Self::PAD.0).ceil()
+    (h + 2.0 * self.measures().pad).ceil()
   }
 
   /// The ground of a row that a search has found, in `r`: before the wires that run under the rows, and before any of them is drawn.
@@ -246,7 +272,8 @@ impl SettingRow<'_> {
     if self.shipped.is_some() {
       pen.rect(Rect::from_min_max(pos2(r.min.x, r.min.y + 9.0), pos2(r.min.x + 2.0, r.max.y - 9.0)), pen.ink(Ink::hot()));
     }
-    let (pad, l, right) = Self::PAD;
+    let m = self.measures();
+    let pad = m.pad;
     let w = r.width();
     let words_w = self.words_wide(w);
     let about = self.about_high(&pen.p, w);
@@ -254,24 +281,28 @@ impl SettingRow<'_> {
     // (the name stands in the middle of what the row's first line is high, beside its control)
     let room = if self.wide { words_h } else { r.height() - 2.0 * pad };
     let y = (r.min.y + pad + (room - words_h) / 2.0).round();
-    let x = r.min.x + l;
-    if let Some(i) = self.icon {
+    let x = r.min.x + m.left;
+    if let Some(i) = self.icon.filter(|_| m.icon > 0.0) {
       pen.icon(icons, i, pos2(x, y - 1.0), 16.0, Ink::holo2());
     }
-    let x = x + 24.0;
+    let x = x + m.icon;
     found_text(&pen, x, (y + 8.6, 17.25), self.name, face::label600(), Ink::ink(), self.lit, words_w);
     if !self.about.is_empty() {
-      pen.words(pos2(x, y + 17.25 + 3.0), 15.6, theme::job(self.about, face::body(), Ink::ink3()), words_w, 12);
+      pen.words(pos2(x, y + 17.25 + m.under), 15.6, theme::job(self.about, face::body(), Ink::ink3()), words_w, 12);
     }
     crate::said(ui, Rect::from_min_size(pos2(x, y), vec2(words_w, words_h)), format!("{}: {}", self.name, self.about).trim_end_matches(": "));
-    let control = if self.wide { Rect::from_min_max(pos2(x, r.min.y + pad + words_h + 12.0), pos2(r.max.x - right, r.max.y - pad)) } else { Self::beside(r) };
+    let control = match (self.wide, self.alone) {
+      (true, _) => Rect::from_min_max(pos2(x, r.min.y + pad + words_h + 12.0), pos2(r.max.x - m.right, r.max.y - pad)),
+      (_, true) => Self::column(r, Self::ALONE, &m),
+      _ => Self::beside(r),
+    };
     RowParts { control }
   }
 
   /// The way back (`.k-reset`): the shipped value, and the button that puts it back, at the right of the row `r`; `name` the button's.
   pub fn back(&self, ui: &Ui, icons: &mut Icons, r: Rect, name: &str) -> Option<Response> {
     let was = self.shipped?;
-    let (pad, _, right) = Self::PAD;
+    let Measures { pad, right, .. } = Self::PAGE;
     let x1 = r.max.x - right;
     let mid = if self.wide { r.min.y + pad + 10.0 } else { r.center().y };
     let b = Button::new(name, "Put back").low();
@@ -343,8 +374,26 @@ pub struct Fold<'a> {
   stand: Stand<'a>,
 }
 
+/// The head of a group that cannot be folded: a [`Fold`]'s without its chevron, in `r`; `of` how many it is among how many, in small after its name.
+pub fn fold_head(ui: &Ui, r: Rect, name: &str, of: &str) {
+  let pen = Pen::of(ui);
+  let mid = r.center().y;
+  let x = pen.text(r.min.x + 4.0, Align::Min, (mid, 15.0), theme::job(name, face::label600(), Ink::glow())).max.x + 8.0;
+  let x = pen.text(x, Align::Min, (mid, 10.0), theme::job(of, face::cap(), Ink::ink3())).max.x + 8.0;
+  Fold::wire(&pen, x, r.max.x, mid);
+  ui.interact(r, id_of(ui, name), Sense::hover()).widget_info(|| WidgetInfo::labeled(Role::Heading, true, format!("{name} {of}")));
+}
+
 impl<'a> Fold<'a> {
   pub const HIGH: f32 = 26.0;
+
+  /// The hairline from a head's name to the end of its row, and the mark it ends at.
+  fn wire(pen: &Pen, from: f32, to: f32, mid: f32) {
+    let wire = pen.mix(Ink::chrome2(), 0.42);
+    let y = (mid - 0.5).round();
+    pen.h(from.round(), to, y, wire);
+    pen.v(to - 1.0, y - 3.0, y + 4.0, wire);
+  }
 
   pub fn new(name: &'a str, words: &'a str, count: usize, open: bool) -> Self {
     Fold { name, words, count, open, stand: Stand::default() }
@@ -363,10 +412,7 @@ impl<'a> Fold<'a> {
     pen.icon(icons, if self.open { "chevron-down" } else { "chevron-right" }, pos2(r.min.x, mid - 6.0), 12.0, if under == Under::Rest { Ink::ink3() } else { Ink::ink() });
     let mut x = pen.text(r.min.x + 20.0, Align::Min, (mid, 15.0), theme::job(self.words, face::label600(), Ink::glow())).max.x + 8.0;
     x = pen.text(x, Align::Min, (mid, 10.0), theme::job(&self.count.to_string(), face::cap(), Ink::ink3())).max.x + 8.0;
-    let wire = pen.mix(Ink::chrome2(), 0.42);
-    let y = (mid - 0.5).round();
-    pen.h(x.round(), r.max.x, y, wire);
-    pen.v(r.max.x - 1.0, y - 3.0, y + 4.0, wire);
+    Self::wire(&pen, x, r.max.x, mid);
     if self.stand.focus {
       crate::focus_ring(&pen, r, Cut::NONE);
     }

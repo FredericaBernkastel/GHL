@@ -95,6 +95,8 @@ pub struct Levels {
   pub ground: bool,
   /// the instruments' glow, 0 to 3.4
   pub glow: f32,
+  /// the colour of what has the focus, where that is a person's own (`own.look`)
+  pub accent: Option<egui::Color32>,
   /// the test card is shown in place of the universe
   pub card: bool,
   /// Windows' SDR white as a value of an scRGB swapchain, where the display is in HDR (else 1):
@@ -162,6 +164,17 @@ pub const TILE_LEAST: f64 = 64.0;
 pub const CROSS_CLEAR: f32 = 8.0;
 pub const CROSS_RULERS: f32 = 20.0;
 
+/// The dust behind the cells (`own.dressing`): how far each of its two layers has gone from where its motes were strewn, across and down, in device
+/// pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Dust {
+  pub gone: [[f32; 2]; 2],
+}
+
+/// How far a layer goes to and fro, in points; and the seconds each takes one way.
+pub const DUST_GOES: [f32; 2] = [16.0, -10.0];
+const DUST_TAKES: [f64; 2] = [27.0, 43.0];
+
 /// Everything the renderer needs to light a frame, besides the frame and the palette.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lighting {
@@ -180,6 +193,8 @@ pub struct Lighting {
   pub grid: bool,
   /// and where the cells are smaller, the crosses at the tiles' corners
   pub crosses: Option<Crosses>,
+  /// the motes on the ground
+  pub dust: Option<Dust>,
   /// the test card's patches, in device pixels
   pub card: Vec<Patch>,
 }
@@ -198,6 +213,7 @@ impl Default for Lighting {
         halo: true,
         ground: true,
         glow: 0.0,
+        accent: None,
         card: false,
         sdr_value: 1.0,
       },
@@ -208,6 +224,7 @@ impl Default for Lighting {
       now: 0.0,
       grid: true,
       crosses: None,
+      dust: None,
       card: Vec::new(),
     }
   }
@@ -381,7 +398,7 @@ fn nits_of(text: &str) -> Result<f32, String> {
 impl App {
   /// The levels in force now.
   pub fn levels(&self) -> Levels {
-    let l = &self.settings.light;
+    let (l, theme) = (&self.settings.light, &self.settings.theme);
     let d = &self.display;
     let hdr = l.hdr && d.hdr;
     let paper = self.paper();
@@ -396,9 +413,10 @@ impl App {
       afterglow: hdr && l.afterglow && !guard,
       fall: l.fall,
       sparks: l.sparks,
-      halo: l.halo,
-      ground: l.ground,
-      glow: l.glow,
+      halo: theme.halo,
+      ground: theme.ground,
+      glow: theme.glow,
+      accent: theme.accent.map(crate::settings::Rgb::ink),
       card: self.card,
       sdr_value,
     }
@@ -434,12 +452,6 @@ impl App {
     Some(IconUpload { key: self.icons_key(cell_px)?, size, multicolour: icons.multicolour(), pixels })
   }
 
-  /// The rule's colours in linear light, for the engine's zoomed-out frames of a rule of more
-  /// than two states.
-  pub fn linear_palette(&self) -> Vec<[f32; 3]> {
-    linear_palette_of(&self.doc.rule)
-  }
-
   /// What the renderer lights the frame with now; `gain` from [`App::update_gain`].
   pub fn lighting(&self, gain: f32) -> Lighting {
     let levels = self.levels();
@@ -462,6 +474,7 @@ impl App {
       now: self.now,
       grid: self.settings.scale.grid,
       crosses: self.crosses(),
+      dust: self.dust(),
       card,
     }
   }
@@ -473,7 +486,24 @@ impl App {
     l
   }
 
-  /// The crosses at the tiles' corners. There are none with the lattice switched off, none in the clean view,
+  /// Whether what is the program's own, and no reading, is drawn on and round the universe: not in the clean view, which is the universe and
+  /// nothing else, and not where the test card or a visual has the window.
+  pub(super) fn dressed(&self) -> bool {
+    !(self.clean || self.card || self.layout.corner.is_some())
+  }
+
+  /// The dust: it moves with the seconds the universe has played, and stands while that stands, or where Windows has nothing move by itself.
+  fn dust(&self) -> Option<Dust> {
+    let at = |k: usize| {
+      let there = 0.5 - 0.5 * (std::f64::consts::PI * self.moved / DUST_TAKES[k]).cos();
+      // (the second layer comes as the first goes)
+      let there = if k == 1 { 1.0 - there } else { there } as f32;
+      DUST_GOES.map(|far| far * there * self.scale)
+    };
+    (self.settings.dressing.dust && self.dressed()).then(|| Dust { gone: [at(0), at(1)] })
+  }
+
+  /// The crosses at the tiles' corners. There are none where the dressing leaves them out (`own.dressing`), none in the clean view,
   /// which is the universe and nothing of the program's own, and none where the test card or a visual has
   /// the window: there are no rulers then either.
   fn crosses(&self) -> Option<Crosses> {
@@ -482,7 +512,7 @@ impl App {
       vis::BELOW,
     };
     use egui::{pos2, Rect};
-    if !self.settings.scale.grid || self.clean || self.card || self.layout.corner.is_some() {
+    if !self.settings.dressing.floor || !self.dressed() {
       return None;
     }
     let s = self.scale;
@@ -573,7 +603,8 @@ impl App {
     match a {
       "light.hdr" => {
         if !self.display.hdr {
-          self.refuse(Refusal::Value { asked: "HDR output".into(), why: "the display is not in HDR".into() });
+          let next = "Turn HDR on in Windows' settings of the display first".into();
+          self.refuse(Refusal::NotDone { tag: "Not switched", what: "HDR output".into(), why: "the display is not in HDR".into(), next });
           return false;
         }
         self.settings.light.hdr = !self.settings.light.hdr;
@@ -633,7 +664,7 @@ impl App {
         if !(0.0..=GLOW_MAX).contains(&g) {
           return Err(format!("the glow is between none and the reference's {GLOW_MAX}"));
         }
-        self.settings.light.glow = g;
+        self.settings.theme.glow = g;
       }
       "light.states" => {
         let n = self.doc.rule.states();

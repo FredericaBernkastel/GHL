@@ -144,8 +144,8 @@ __SWITCH_OVER__
 .k-table th{height:26px;padding:0 0 7px 18px;font:600 var(--k-t-cap)/1 var(--c-font);letter-spacing:.06em;text-transform:uppercase;text-align:left;vertical-align:bottom;color:var(--c-ink3);white-space:nowrap;
   background:linear-gradient(var(--w),var(--w)) 0 100%/100% 1px no-repeat,repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 8px) 0 calc(100% - 1px)/100% 3px no-repeat,linear-gradient(var(--c-glow),var(--c-glow)) 0 100%/1px 7px no-repeat}
 .k-table th>.k-icon{width:10px;height:10px;margin-left:4px;vertical-align:-1px} .k-table th.is-on{color:var(--c-ink)} .k-table.is-data th:is(:hover,.is-over){color:var(--c-ink2)}
-.k-table td{height:24px;padding:0 0 0 18px;white-space:nowrap;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-chrome2) 32%,transparent) 0 1px,transparent 1px 4px) 0 100%/100% 1px no-repeat}
-.k-table :is(th,td):first-child{padding-left:10px} .k-table :is(th,td):last-child{padding-right:12px}
+.k-table td{height:24px;padding:0 0 0 18px;white-space:nowrap;vertical-align:middle;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-chrome2) 32%,transparent) 0 1px,transparent 1px 4px) 0 100%/100% 1px no-repeat}
+.k-table :is(th,td){border:0} .k-table :is(th,td):first-child{padding-left:10px} .k-table :is(th,td):last-child{padding-right:12px}
 .k-table .is-num{text-align:right} .k-table td.is-num{font:400 var(--k-t-body)/1 var(--c-num)} .k-table td.is-dim{color:var(--c-ink3)} .k-table td>.k-icon{width:16px;height:16px;margin-right:9px;vertical-align:-4px;color:var(--c-holo2)}
 .k-table tr.is-on>td{--e:var(--c-glow);background:linear-gradient(var(--e),var(--e)) 0 0/var(--r,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/var(--r,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/var(--r1,0px) 100% no-repeat,
   linear-gradient(var(--e),var(--e)) 100% 0/var(--q,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/var(--q,0px) 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/var(--q1,0px) 100% no-repeat,color-mix(in srgb,var(--k-chrome) 24%,transparent)}
@@ -196,6 +196,7 @@ __SWITCH_OVER__
 .k-ask>.k-hex{grid-row:1/span 3;align-self:start;color:var(--bar);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--bar) 55%,transparent))} .k-hex{position:relative;display:grid;place-items:center;width:46px;height:52px} .k-hex>svg:first-child{position:absolute;inset:0;width:46px;height:52px;fill:none;stroke:currentColor} .k-hex>.k-icon{width:20px;height:20px}
 .k-ask>b{font:500 var(--k-t-num)/1.15 var(--c-font);color:var(--c-ink)} .k-ask>p{margin:6px 0 0;font:500 var(--k-t-body)/1.4 var(--c-font);color:var(--c-ink2)} .k-ask>p b{font-weight:600;color:var(--c-ink)}
 .k-ask>span:not(.k-hex){display:flex;gap:8px;margin-top:14px} .k-ask>.k-over{grid-column:1/-1;margin:0 0 12px}
+.k-ask>small{grid-column:2;margin-top:10px;font:500 var(--k-t-cap)/1.3 var(--c-font);color:var(--c-ink3)} .k-ask>small b{font-weight:600;color:var(--c-ink2)}
 /* two things that want one: a change-over switch, the one that has it on the closed contact */
 .k-over{display:block;overflow:visible;fill:none} .k-over text{font:600 12px var(--c-font);fill:var(--c-ink)} .k-over .is-wire{fill:none;stroke:var(--c-hot);stroke-width:1} .k-over .is-idle{fill:none;stroke:var(--k-chrome2);stroke-width:1;stroke-opacity:.8} .k-over text.is-idle{stroke:none;fill:var(--c-ink2)}
 
@@ -224,11 +225,20 @@ __SWITCH_OVER__
    the lines that cross where the colour is, its three parts on their scales, and the shipped one beside it */
 .k-colour{position:relative;display:inline-flex;align-items:center;gap:7px;box-sizing:border-box;height:var(--k-field);padding:0 11px 0 6px;--ctr:6px;background:color-mix(in srgb,var(--k-chrome) var(--k-s3),transparent);
   clip-path:polygon(0 0,calc(100% - var(--ctr)) 0,100% var(--ctr),100% 100%,0 100%);font:400 var(--k-t-body)/1 var(--c-num);color:var(--c-ink)}
-.k-colour>i{width:14px;height:16px;background:var(--st,#000);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.k-colour>i{width:14px;height:16px;background:var(--st,#000);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)} .k-colour.is-mod{color:var(--c-hot)}
 .k-colours{position:relative;box-sizing:border-box;display:grid;grid-template-columns:auto 116px;gap:16px;padding:14px 16px;--w:color-mix(in srgb,var(--k-chrome2) 60%,transparent);background:repeating-linear-gradient(90deg,var(--w) 0 1px,transparent 1px 8px) 0 1px/100% 3px no-repeat,var(--k-pop);outline:1px solid color-mix(in srgb,var(--k-chrome2) 38%,transparent);outline-offset:-1px;filter:drop-shadow(0 10px 22px #000)}
 .k-colours::before{content:"";position:absolute;left:0;top:0;right:0;height:1px;background:var(--c-glow)}
 .k-colours>.is-ring{position:relative;width:184px;height:184px} .is-ring>svg{position:absolute;inset:0;overflow:visible} .is-ring>.is-plane{position:absolute;left:40px;top:40px;width:104px;height:104px;background:linear-gradient(transparent,#000),linear-gradient(90deg,#fff,var(--hue))}
-.k-colours>div:last-child{display:grid;align-content:space-between;justify-items:stretch} .k-part{display:grid;grid-template-columns:10px 1fr 24px;gap:7px;align-items:center;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)} .k-part>.k-meter{width:auto} .k-part>b{font:400 12px/1 var(--c-num);color:var(--c-ink);text-align:right}
+.k-colours>div:nth-child(2){display:grid;align-content:space-between;justify-items:stretch} .k-part{display:grid;grid-template-columns:10px 1fr 24px;gap:7px;align-items:center;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-ink3)} .k-part>.k-meter{width:auto} .k-part>b{font:400 12px/1 var(--c-num);color:var(--c-ink);text-align:right}
+/* what is held of a colour while it is chosen, a line each: what it is measured in, how it comes out, and the least it may be */
+.k-colours>.k-least{grid-column:1/-1;display:grid;justify-items:start;gap:4px;padding-top:9px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 30%,transparent);font:500 var(--k-t-cap)/1.2 var(--c-font);color:var(--c-ink3)}
+.k-least>span{display:flex;align-items:center;gap:6px} .k-least b{font-weight:600;color:var(--c-ink)} .k-least i{width:9px;height:9px} .k-least .is-wrong,.k-least .is-wrong b{color:var(--c-warn)}
+/* arrangements to choose from: each a small window, its panels where they stand, with its name and what it holds; the one in hand between corners */
+.k-minis{display:flex;flex-wrap:wrap;gap:16px 14px} .k-minis>div{display:grid;gap:5px;font:500 var(--k-t-cap)/1.2 var(--c-font);color:var(--c-ink3)}
+.k-minis b{display:flex;align-items:center;font:600 var(--k-t-label)/1.2 var(--c-font);color:var(--c-ink2)} .k-minis .is-on b{color:var(--c-ink)}
+.k-minis b>small{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font:600 var(--k-t-cap)/1 var(--c-font);color:var(--c-glow)} .k-minis b .k-icon{width:11px;height:11px}
+.k-mini{display:block;background:#000;outline:1px solid color-mix(in srgb,var(--k-chrome2) 45%,transparent);outline-offset:0} .k-mini.is-more{outline:0;background:none}
+.k-minis.is-keyed{--hand:var(--c-accent)} .is-on>.k-mini{--e:var(--hand,var(--c-glow));outline:0;background:linear-gradient(var(--e),var(--e)) 0 0/9px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px 9px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/9px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 100%/1px 9px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/9px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/1px 9px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/9px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 100%/1px 9px no-repeat,#000}
 /* a key to bind: the caps of the key an action has; pressed, it waits for another between the marks of a target; one that is taken here is shown with what has it */
 .k-bind{position:relative;display:inline-flex;align-items:center;box-sizing:border-box;min-width:64px;height:27px;padding:0 6px;font:500 var(--k-t-body)/1 var(--c-font);color:var(--c-ink2)}
 .k-bind.is-waiting{--e:var(--c-accent);padding:0 12px;color:var(--c-ink);background:linear-gradient(var(--e),var(--e)) 0 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 0 0/1px 7px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/7px 1px no-repeat,linear-gradient(var(--e),var(--e)) 100% 0/1px 7px no-repeat,
@@ -263,6 +273,17 @@ KIND_INK = {"late frames": "--c-warn", "slow work": "--c-hot", "races": "--c-hol
 LOG_KINDS = (("strides", False), ("races", True), ("trials", True), ("the recursion's flight", True), ("reclaims", True), ("the GPU", False), ("slow work", True), ("late frames", True), ("warnings", True))
 SAVER = (("the 8-bit counter", "its tick, 16 a second", 10), ("32x32 movie/32x32 movie.mc", "max", 10), ("HashLife/Metacell/metapixel-galaxy.mc.gz", "4,096", 10),
          ("16x16 movie/16x16 movie.mc", "max", 10), ("soup 1440 B3/S23", "1,024", 5))
+
+
+# the colours that mean something, and the plate words stand on (ui/src/look.rs, `meanings` and `PLATE`)
+def meanings():
+    tok = {k: v for block in json.load(open(os.path.join(ROOT, "ui", "data", "tokens.json"), encoding="utf-8")).values() for k, v in block.items()}
+    s = open(os.path.join(ROOT, "ui", "src", "look.rs"), encoding="utf-8").read()
+    body = s[s.index("pub fn meanings()"):]
+    of = re.findall(r'\("([a-z A-Z]+)", Ink::(\w+)\((?:"(\w+)")?\)\)', body[:body.index("\n}")])
+    assert len(of) == 9, of
+    plate = re.search(r"PLATE: Color32 = Color32::from_rgb\(0x(\w\w), 0x(\w\w), 0x(\w\w)\)", s)
+    return tuple((name, tok[f"--c-eng-{eng}" if eng else f"--c-{ink}"]) for name, ink, eng in of), "#" + "".join(plate.groups())
 
 
 def score(q, label):
@@ -432,6 +453,7 @@ def figures(ic, pal, keys):
     """The specimens: (id, name, class, what is said of it, how many of the page's twelve columns it has, its markup). `ic` an
     icon, `pal` Hutton32's colours, `keys` the key table's rows."""
     import controls
+    import pieces
     K = {k["action"]: k for k in keys}
     key = lambda a: f'<i class="k-key">{esc(K[a]["key"])}</i>'  # noqa: E731
     menu_of = lambda k: k["group"].split(" (")[0]  # noqa: E731
@@ -513,7 +535,7 @@ def figures(ic, pal, keys):
     kinds = "".join(f'<span class="k-pick{" is-on" if on else ""}"><i class="k-check{" is-on" if on else ""}"></i>{esc(n)}</span>' for n, on in LOG_KINDS)
     add("log", "Records, and which kinds of them", ".k-log, .k-pick, .k-check", "On a wire, a junction each in the colour of its kind; what it took in marks, ten times as long a third further. Over it a cell a kind, lit where it is shown.", 7,
         f'<div style="display:grid;gap:13px;width:620px"><div class="k-picks">{kinds}</div><div class="k-log">{logs}<i class="k-scroll" style="top:62%;height:38%;right:0"></i></div></div>')
-    hexa = lambda icon: f'<span class="k-hex"><svg viewBox="0 0 46 52"><path d="M23,1L45,13.6V38.4L23,51L1,38.4V13.6z"/><path d="M23,5.5L41,15.8V36.2L23,46.5L5,36.2V15.8z" stroke-opacity=".35"/></svg>{ic(icon)}</span>'  # noqa: E731
+    hexa = pieces.hexa
     means = lambda act, name, parts, now, e: (f'<div style="--e:var({e})">{hexa(K[act]["icon"])}<b>{name}</b><ul>' + "".join(f"<li>{x}</li>" for x in parts) + f"</ul><small>{now}</small></div>")  # noqa: E731
     add("legend", "What the colours mean", ".k-legend, .k-hex", "The overlay’s lamp made larger, in its cell; its name; what each of its marks stands for, a tap a part; and what the engine says of it at this generation.", 5,
         '<div class="k-legend" style="width:400px">'
@@ -525,38 +547,41 @@ def figures(ic, pal, keys):
     total = sum(m for *_, m in SAVER)
     entries = "".join(f'<tr{" class=is-on" if i == 1 else ""}><td class="is-num is-dim">{i + 1}</td><td><span class="k-file"{" style=color:var(--c-ink)" if i == 1 else ""}>{esc(p)}</span></td><td>{esc(s)}</td><td class="is-num">{m} min</td></tr>' for i, (p, s, m) in enumerate(SAVER))
     lanes = "".join(f'<i style="--n:{m}"{" class=is-on" if i == 1 else ""}>{i + 1}</i>' for i, (_, _, m) in enumerate(SAVER))
+    holds = ((ic("file") + "a file of the library", f'<span class="k-file">{esc(SAVER[1][0])}</span>', "max"), (ic("file") + "one that is not there", '<span class="k-file" style="color:var(--c-warn)">no such file.rle</span>', "4,096"),
+             (ic("file") + "words that say nothing", f'<span class="k-file">{esc(SAVER[3][0])}</span>', '<span style="color:var(--c-warn)">fast</span>'))
+    add("cells", "What a cell of a table holds", ".k-table.is-data .k-file", "A file is written as files are, in the colour of what is there; one that is not, and words that cannot be taken, in the colour of what is wrong.", 5,
+        '<table class="k-table is-data" style="width:480px"><tr><th></th><th>pattern</th><th>speed</th></tr>' + "".join(f"<tr><td class=is-dim>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in holds) + "</table>")
     add("dialog", "A window that stands alone", ".k-dialog, .k-lanes", "Its corners framed, a ruler under its head: here the screensaver’s settings as Windows asks for them, the round it plays drawn as long as its parts last.", 7,
         f'<div class="k-dialog" style="width:620px"><header><p class="k-head">{ic("monitor-play")}Screensaver</p><span class="k-badge">{len(SAVER)} entries</span><span class="k-badge">{total} min a round</span><span class="k-ctl"><i>{ic("x")}</i></span></header>'
         f'<div style="display:grid;gap:14px"><div class="k-lanes">{lanes}</div><table class="k-table is-data" style="width:100%"><tr><th class="is-num" style="width:16px"></th><th>pattern</th><th>speed</th><th class="is-num">plays for</th></tr>{entries}</table>'
         '<div style="display:flex;align-items:center;gap:11px"><span class="k-switch"></span><span class="k-body">Shuffle: the entries play in an order of chance</span></div></div>'
-        '<footer><span class="k-body">Every change is in force at once.</span><span class="k-btn is-main">OK</span><span class="k-btn">Cancel</span></footer></div>')
-    over = ('<svg class="k-over" width="330" height="58" viewBox="0 0 330 58">' + wires.hidden([(44, 29.5), (77.5 - wires.EDGE, 29.5)], wires.ON, wires.UP, "var(--c-hot)")
-            + wires.hole(120.5, 45.5, "color-mix(in srgb,var(--k-chrome2) 90%,transparent)") + wires.breaker(77.5, 29.5, 120.5, 13.5, None, "var(--c-hot)")
-            + wires.hidden([(124, 13.5), (142, 13.5)], wires.UP, wires.DOWN, "var(--c-hot)") + wires.hidden([(124, 45.5), (142, 45.5)], wires.UP, wires.DOWN, "var(--k-chrome2)")
-            + '<text x="149" y="17">Follow what moves</text><text class="is-idle" x="149" y="49">Cell cursor on or off</text></svg>')
-    add("ask", "A question that cannot wait", ".k-ask, .k-over", "Striped as a warning is, its mark in a cell; what is asked, what comes of yes, an answer a button. Two that want one key are drawn as what they are: a change-over switch.", 5,
-        f'<div style="display:grid;gap:18px;width:410px"><div class="k-ask is-warn">{hexa("rotate-ccw")}<b>Put every setting back?</b><p><b>7 settings</b> go to what the program ships. Until the window is closed, Cancel takes this back too.</p>'
+        '<footer><span class="k-body">When Windows starts it, and after how long, stays in its own settings.</span><span class="k-btn is-main">OK</span><span class="k-btn">Cancel</span></footer></div>')
+    has, wants = K["view.cursor"]["label"], K["view.follow"]["label"]
+    asked = pieces.key_wanted("C is taken in the viewport", "C", has, wants, ("Change over", "Swap the two", "Leave it"),
+                              ((0, "Changed over, "), (1, has), (0, " has no key. Swapped, it has "), (1, K["view.follow"]["key"]), (0, ".")))
+    add("ask", "A question that cannot wait", ".k-ask, .k-over", "Striped as a warning is, its mark in a cell; what is asked, what comes of yes, an answer a button. Two that want one key are drawn as what they are: a change-over switch, the way it can be thrown dashed, and under the answers what comes of each.", 6,
+        f'<div style="display:grid;gap:18px;width:470px"><div class="k-ask is-warn" style="width:410px">{hexa("rotate-ccw")}<b>Put every setting back?</b><p><b>7 settings</b> go to what the program ships. Until the window is closed, Cancel takes this back too.</p>'
         '<span><span class="k-btn is-warn">Put all of them back</span><span class="k-btn is-quiet">Keep them</span></span></div>'
-        f'<div class="k-ask">{hexa("keyboard")}<b>G is taken in the viewport</b><p style="margin-top:12px;position:relative;height:58px"><span class="k-keycap is-large" style="position:absolute;left:0;top:9px">G</span>{over}</p>'
-        '<span><span class="k-btn">Change over</span><span class="k-btn">Swap the two</span><span class="k-btn is-quiet">Leave it</span></span></div></div>')
+        f'{asked}</div>')
     add("toast", "The message row", ".k-toast", "Let down from the strip while there is something to say: a word of the program’s, work in flight, a refusal in its three parts.", 6,
         f'<div style="display:grid;gap:16px;width:520px"><div class="k-drop"><div class="k-toast"><span class="k-tag">{ic("bookmark-plus")}kept</span><span>View 2; ’ 2 comes back to it.</span></div></div>'
         f'<div class="k-toast is-work"><span class="k-tag"><i class="k-spin"></i>reading</span><span>metapixel-galaxy.mc.gz <small>12,288 of 33,554 KB</small></span><span class="k-percent">37 %</span><div class="k-prog" style="--v:37%"><i><i></i></i></div></div>'
         f'<div class="k-toast is-warn"><span class="k-tag">{ic("triangle-exclamation-point")}not opened</span><span><b>counter.rle, line 14:</b> state 33, and Hutton32b has 32. <small>The universe on screen is unchanged.</small></span><i class="k-key">Esc</i></div></div>')
     c9 = pal[9]
-    r, g, b = (int(c9[i:i + 2], 16) for i in (1, 3, 5))
-    hi, lo = max(r, g, b), min(r, g, b)
-    sat, val, hue = (hi - lo) / hi, hi / 255, 240
-    cross = f'<path d="M{40 + 104 * sat:.1f},40V144M40,{40 + 104 * (1 - val):.1f}H144" fill="none" stroke="#fff" stroke-opacity=".45"/><rect x="{40 + 104 * sat - 4.5:.1f}" y="{40 + 104 * (1 - val) - 4.5:.1f}" width="9" height="9" fill="none" stroke="#fff"/>'
-    parts = "".join(f'<span class="k-part"><span>{n}</span><i class="k-meter" style="--v:{100 * v / 255:.0f}%;--e:{e}"></i><b>{v}</b></span>' for n, v, e in (("R", r, "#ff5a5a"), ("G", g, "#46e08a"), ("B", b, "#6f8dff")))
-    add("colour", "A colour", ".k-colour, .k-colours", "Its cell and how it is written; pressed, the hues as a ring with a needle, as the dial is, the plane of the one chosen inside it, its three parts on scales, the shipped one beside it.", 6,
-        f'<div style="display:grid;gap:7px;justify-items:start"><span style="display:flex;gap:10px;align-items:center"><span class="k-colour is-over" style="--st:{c9}"><i></i>{c9.upper()}</span><span class="k-body">state 9</span></span>'
-        f'<div class="k-colours" style="--hue:hsl({hue} 100% 50%)"><div class="is-ring"><div class="is-plane"></div><svg width="184" height="184" viewBox="0 0 184 184">{hue_ring(hue)}{cross}</svg></div>'
-        f'<div><span style="display:flex;gap:4px;justify-content:center"><span class="k-chip is-on" style="--st:{c9};--ink:#fff"><b>9</b></span><span class="k-chip is-on" style="--st:#8a8aff;--ink:#fff;opacity:.55"><b>9</b></span></span>{parts}'
-        f'<span class="k-input"><span class="k-n" style="font-size:12px">{c9.upper()}</span></span><span class="k-btn k-small">Put back</span></div></div></div>')
+    violet, teal = "#8F7BFF", "#45E6D6"
+    MEANINGS, PLATE = meanings()
+    d, nearest, by = min((math.dist(pieces.oklab(violet), pieces.oklab(c)), n, c) for n, c in MEANINGS)
+    held = ((None, "words", f"{pieces.contrast(violet, PLATE):.1f} to 1", ", of 4.5 at the least", False), (by, f"nearest: {nearest}", f"{d:.2f}", ", of 0.10 at the least", False))
+    add("colour", "A colour", ".k-colour, .k-colours, .k-least", "Its cell and how it is written; pressed, the hues as a ring with a needle, as the dial is, the plane of the one chosen inside it, its three parts on scales, the shipped one beside it. Of one that is to be read and to mean one thing it says how it stands: under the dashed line words in it cannot be read, and at the hues marked outside the ring it could be taken for another.", 7,
+        f'<div style="display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap"><div style="display:grid;gap:7px;justify-items:start"><span style="display:flex;gap:10px;align-items:center"><span class="k-colour is-over" style="--st:{c9}"><i></i>{c9.upper()}</span><span class="k-body">state 9</span></span>'
+        f'{pieces.picker(c9, "#8a8aff", "9")}</div><div style="display:grid;gap:7px;justify-items:start"><span style="display:flex;gap:10px;align-items:center"><span class="k-colour is-over" style="--st:{violet}"><i></i>{violet}</span><span class="k-body">the accent</span></span>'
+        f'{pieces.picker(violet, teal, "", MEANINGS, PLATE, (4.5, .10), held)}</div></div>')
+    add("minis", "Arrangements", ".k-minis, .k-mini", "Each as a small window, its panels where they stand with their pictures, a visual in the holo blue; its name and what it holds. The one in hand has the corners of a target; what is on screen now says so; the last place is for one more.", 8,
+        pieces.arrangements(json.load(open(os.path.join(ROOT, "ui", "data", "own.json"), encoding="utf-8"))["arrangements"]))
     add("bind", "A key to bind", ".k-bind", "The caps of the key an action has; pressed, it waits for another between the marks of a target; one that is taken here is shown with what has it.", 6,
         f'<div style="display:grid;grid-template-columns:auto 1fr;gap:11px 18px;align-items:center"><span class="k-bind">{caps("Shift+I")}</span><span class="k-body">at rest</span>'
         '<span class="k-bind is-waiting">press a key<i class="k-caret" style="margin-left:6px"></i></span><span class="k-body">waiting: Esc leaves it as it was, Delete takes it away</span>'
+        f'<span class="k-bind is-waiting">{caps("F")}<span style="margin-left:7px">then a key</span><i class="k-caret" style="margin-left:6px"></i></span><span class="k-body">the first key of a group’s pressed: its second is waited for</span>'
         '<span class="k-bind"><span class="k-keycap is-mod">G</span></span><span class="k-reset" style="justify-content:flex-start">W as shipped <span class="k-btn k-small">Put back</span></span>'
         f'<span class="k-bind"><span class="k-keycap is-wrong">C</span></span><span class="k-why" style="margin:0">{ic("triangle-exclamation-point")}Cell cursor on or off has it here</span></div>')
 
@@ -589,8 +614,8 @@ def figures(ic, pal, keys):
         '<span class="k-number is-mod"><b>240</b><small>nits</small><i></i></span></div>'
         '<div style="display:flex;align-items:center;gap:16px"><span class="k-range"><span class="k-slider" style="--v:16.7%;--s:16.7%"><i></i><b></b><u></u></span><span><small>100</small><small>1,000</small></span></span>'
         '<span class="k-number"><b>250</b><small>nits</small><i></i></span></div></div>')
-    add("comb", "The states of a rule", ".k-comb, .k-chip", "A cell of the honeycomb a state, in its own colour: full where it glows as a cell changes into it, its outline alone where it does not. Hutton32’s thirty-two.", 6,
-        controls.comb(pal, set(range(32)) - {0, 13, 14, 15, 16}, (0,)))
+    add("comb", "The states of a rule", ".k-comb, .k-chip", "A cell of the honeycomb a state, in its own colour: full where it glows as a cell changes into it, its outline alone where it does not. Where one is chosen of them, the one in hand has the corners of a target, and one whose colour is a person’s own the mark of what is changed. Hutton32’s thirty-two.", 6,
+        '<div style="display:grid;gap:18px">' + controls.comb(pal, set(range(32)) - {0, 13, 14, 15, 16}, (0,)) + controls.comb(pal[:9] + ["#2E6BFF"] + pal[10:], range(32), (0,), hand=9, changed=(9,)) + "</div>")
 
     # ---- every control in every state
     states = ("at rest", "pointer over", "pressed", "keyboard’s focus", "changed", "cannot now")

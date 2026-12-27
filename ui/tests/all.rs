@@ -9,20 +9,26 @@
 
 mod common;
 
+mod arrangements_page;
+mod colours_page;
 mod controls;
-
 mod dial;
 mod drawn;
+mod dressing;
 mod e2e;
 mod edit;
 mod files;
+mod files_page;
 mod frame;
 mod instruments;
 mod keys;
+mod keys_page;
 mod layout;
 mod light;
 mod limits;
 mod lint;
+mod look_page;
+mod own;
 mod panel_pointer;
 mod panels;
 mod rate;
@@ -31,6 +37,7 @@ mod rest;
 mod results;
 mod reticle;
 mod rules;
+mod saver_dialog;
 mod scale;
 mod screen;
 mod settings;
@@ -38,6 +45,7 @@ mod spec;
 mod start;
 mod terms;
 mod transport;
+mod unseen;
 mod viewport;
 mod vis_catalogue;
 mod vis_detail;

@@ -2,8 +2,9 @@
 //! declared, not drawn): each setting a name, what it changes, a kind of field and its value. The
 //! window's sections, its keys and the tests are made from the declarations.
 
+pub use super::{arrangements_page::Tile, keys_page::KeyField};
 use super::*;
-use crate::settings::{Entry, EntryView};
+use crate::settings::{Entry, EntryView, Rgb};
 
 /// The setting of what two panels do where they come to overlap, and its choices.
 pub const OVERLAP: &str = "Where panels overlap";
@@ -16,10 +17,20 @@ const HDR: &str = "HDR output";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
   Light,
+  /// the colours of the open rule's states (`own.colours`)
+  Colours,
   Scale,
   /// how many frames a second a run is drawn with, and what they cost it
   Frames,
   Screen,
+  /// every command with its key (`own.keys`)
+  Keys,
+  /// the chrome's accent, its size and its light, and its dressing (`own.look`, `own.dressing`)
+  Look,
+  /// what is on screen kept under names (`own.layout`)
+  Arrangements,
+  /// the settings' file, and where patterns and rules are looked for (`own.settings`)
+  Files,
   Engines,
   /// the overlays together: the legend, the sets, one's own
   Overlays,
@@ -41,10 +52,17 @@ impl App {
         let none = !text.trim().is_empty() && text.replace(',', "").trim().parse::<f32>().is_err();
         none.then(|| format!("no number; {} to {} {unit}", super::values::decimal(min as f64, 2), super::values::decimal(max as f64, 2)).trim_end().to_string())
       }
-      Field::Text(_) if s == Section::Screen => match (i - SCREEN_FIRST) % ENTRY_FIELDS {
+      Field::Text(_) if s == Section::Screen => match of_entry(i)?.1 {
         0 => self.pattern_wrong(text),
         1 => super::saver::speed_wrong(text),
         _ => self.show_wrong(text),
+      },
+      Field::Text(_) if s == Section::Files => self.folder_wrong(text),
+      Field::Text(_) if s == Section::Arrangements => self.arrangement_name_wrong(text),
+      Field::Colour(_) => match controls::read(text) {
+        Err(why) => Some(why),
+        Ok(c) if s == Section::Look => crate::look::accent_wrong(Rgb([c.r(), c.g(), c.b()])),
+        Ok(_) => None,
       },
       _ => None,
     }
@@ -56,9 +74,14 @@ impl Section {
   pub fn icon(self) -> Option<&'static str> {
     match self {
       Section::Light => Some("sun"),
+      Section::Colours => Some("swatch-book"),
       Section::Scale => Some("scaling"),
       Section::Frames => Some("activity"),
       Section::Screen => Some("monitor-play"),
+      Section::Keys => Some("keyboard"),
+      Section::Look => Some("wand-sparkles"),
+      Section::Arrangements => Some("layout-dashboard"),
+      Section::Files => Some("folder"),
       Section::Engines => Some("cpu"),
       Section::Panel(p) if !matches!(p, PanelId::Vis(_)) => Some(p.icon()),
       _ => None,
@@ -79,11 +102,16 @@ impl Section {
     }
     v
   }
-  pub const ALL: [Section; 23] = [
+  pub const ALL: [Section; 28] = [
     Section::Light,
+    Section::Colours,
     Section::Scale,
     Section::Frames,
     Section::Screen,
+    Section::Keys,
+    Section::Look,
+    Section::Arrangements,
+    Section::Files,
     Section::Engines,
     Section::Overlays,
     Section::Overlay(super::overlays::Ov::Bbox),
@@ -115,9 +143,14 @@ impl Section {
   pub fn name(self) -> &'static str {
     match self {
       Section::Light => "Light",
+      Section::Colours => "Colours",
       Section::Scale => "Scale",
       Section::Frames => "Frame rate",
       Section::Screen => "Fullscreen and screensaver",
+      Section::Keys => "Keys",
+      Section::Look => "Look and dressing",
+      Section::Arrangements => "Arrangements",
+      Section::Files => "Files and folders",
       Section::Engines => "Run",
       Section::Overlays => "Overlays",
       Section::Overlay(o) => o.builtin_name(),
@@ -151,7 +184,14 @@ pub enum Field {
   /// the frames a second on a scale of equal ratios, with what they cost along it (`view.cap`, `view.cap-cost`); its value, the
   /// place on the scale
   Rate(rate::RateScale),
+  /// the key a command is on (`own.keys`)
+  Key(KeyField),
+  Colour(Rgb),
+  /// an arrangement as a small window, or the place for one more (`own.layout`)
+  Tile(Tile),
   Text(String),
+  /// words that are read and not set
+  Words(String),
   Button,
   /// a line that says something and changes nothing
   Note,
@@ -184,13 +224,17 @@ pub struct Setting {
   pub press: &'static str,
   /// of a line of words: it says what came of the settings, not what there is to know of the place
   pub said: bool,
+  /// of a line of words: it says what stands in the way
+  pub warns: bool,
+  /// it is set as the hand lets go of it: it moves what the hand is on
+  pub let_go: bool,
   /// the switch of its page it hangs on, by its name: with that one off it cannot be set, and a wire under the page says so
   pub needs: Option<&'static str>,
 }
 
 impl Setting {
   pub(crate) fn new(name: impl Into<String>, about: impl Into<String>, field: Field) -> Setting {
-    Setting { name: name.into(), about: about.into(), field, enabled: Ok(()), empty: "(as shipped)", group: "", shipped: None, was: None, icon: None, ends: None, short: None, press: "", said: false, needs: None }
+    Setting { name: name.into(), about: about.into(), field, enabled: Ok(()), empty: "(as shipped)", group: "", shipped: None, was: None, icon: None, ends: None, short: None, press: "", said: false, warns: false, let_go: false, needs: None }
   }
   /// What it is called on its page.
   pub fn title(&self) -> &str {
@@ -207,6 +251,18 @@ impl Setting {
   pub(crate) fn said(mut self) -> Setting {
     self.said = true;
     self
+  }
+  pub(crate) fn warns(mut self) -> Setting {
+    self.warns = true;
+    self
+  }
+  pub(crate) fn let_go(mut self) -> Setting {
+    self.let_go = true;
+    self
+  }
+  /// Whether it is set here, and not only read.
+  pub fn sets(&self) -> bool {
+    !matches!(self.field, Field::Note | Field::Words(_))
   }
   pub(crate) fn icon(mut self, icon: &'static str) -> Setting {
     self.icon = Some(icon);
@@ -290,7 +346,11 @@ impl Field {
       Field::Text(t) if t.is_empty() => empty.trim_matches(['(', ')']).to_string(),
       Field::Text(t) => t.clone(),
       Field::Rate(r) => r.name.clone(),
-      Field::Button | Field::Note => String::new(),
+      Field::Key(k) if k.key.is_empty() => "none".into(),
+      Field::Key(k) => k.key.clone(),
+      Field::Colour(c) => c.to_string(),
+      Field::Words(w) => w.clone(),
+      Field::Button | Field::Note | Field::Tile(_) => String::new(),
     }
   }
 
@@ -301,6 +361,8 @@ impl Field {
       Field::Number { value, .. } => Value::Num(*value),
       Field::Choice { index, .. } => Value::Index(*index),
       Field::Text(t) => Value::Text(t.clone()),
+      Field::Key(k) => Value::Key(k.key.clone()),
+      Field::Colour(c) => Value::Colour(*c),
       _ => return None,
     })
   }
@@ -311,7 +373,8 @@ impl Field {
       (Field::Number { value: a, .. }, Field::Number { value: b, .. }) => (a - b).abs() <= 1e-4 * a.abs().max(1.0),
       (Field::Choice { index: a, .. }, Field::Choice { index: b, .. }) => a == b,
       (Field::Rate(a), Field::Rate(b)) => a.fps == b.fps,
-      (Field::Button | Field::Note, _) => true,
+      (Field::Key(a), Field::Key(b)) => a.key == b.key,
+      (Field::Button | Field::Note | Field::Words(_), _) => true,
       (a, b) => a == b,
     }
   }
@@ -324,6 +387,9 @@ pub enum Value {
   Num(f32),
   Index(usize),
   Text(String),
+  /// a key as the key table writes one, or none (`""`)
+  Key(String),
+  Colour(Rgb),
   /// a state's switch turned over
   Toggle(u8),
   /// a button pressed
@@ -358,23 +424,39 @@ pub(super) fn numbered(what: &'static str, n: usize) -> &'static str {
   }
 }
 
-/// The fields an entry of the playlist has, and the first of the entries.
-const ENTRY_FIELDS: usize = 6;
+/// On the screensaver's page: the order of chance; the first of the entries, the fields each of them has, and which of those takes it out.
+pub(super) const SHUFFLE: usize = 1;
 const SCREEN_FIRST: usize = 2;
+const ENTRY_FIELDS: usize = 6;
+pub(super) const OUT: usize = ENTRY_FIELDS - 1;
+
+/// The first field of the `k`th entry on the screensaver's page, its pattern; after the last entry, one more.
+pub(super) fn entry_at(k: usize) -> usize {
+  SCREEN_FIRST + k * ENTRY_FIELDS
+}
+
+/// Which entry the `i`th setting of that page is of, and which of its fields.
+pub(super) fn of_entry(i: usize) -> Option<(usize, usize)> {
+  i.checked_sub(SCREEN_FIRST).map(|k| (k / ENTRY_FIELDS, k % ENTRY_FIELDS))
+}
 
 /// Whether the `i`th setting of the screensaver's page is an entry's pattern.
 pub(super) fn names_a_pattern(i: usize) -> bool {
-  i.checked_sub(SCREEN_FIRST).is_some_and(|k| k.is_multiple_of(ENTRY_FIELDS))
+  of_entry(i).is_some_and(|(_, f)| f == 0)
 }
 
 impl App {
   /// A section's settings, as they are now, each marked where it is not as the program ships it.
   pub fn page(&self, s: Section) -> Vec<Setting> {
     let mut page = self.page_of(s, &self.settings);
+    // (what a person kept under a name is nothing the program ships another of; and a list of folders has one way back, at its end)
+    if matches!(s, Section::Arrangements | Section::Files) {
+      return page;
+    }
     let shipped = self.page_of(s, &self.shipped);
     for (i, st) in page.iter_mut().enumerate() {
       // (a list a person adds to is longer than the one shipped: of what is not in that, nothing was shipped)
-      let Some(w) = shipped.get(i).filter(|w| w.name == st.name && !matches!(w.field, Field::Button | Field::Note)) else { continue };
+      let Some(w) = shipped.get(i).filter(|w| w.name == st.name && w.sets() && w.field != Field::Button) else { continue };
       if st.shipped.is_none() && !st.field.same(&w.field) {
         st.shipped = Some(self.shipped_words(s, i, w));
       }
@@ -403,7 +485,7 @@ impl App {
         let hdr = l.hdr && self.display.hdr;
         let states = self.doc.rule.states() as usize;
         let (paper, peak) = (self.paper_of(l), self.peak_of(l));
-        let (display, changed, instruments) = ("The display", "What changed", "The instruments");
+        let (display, changed) = ("The display", "What changed");
         vec![
           Setting::new("This display", self.display.describe(), Field::Note).icon("sun"),
           Setting::new(HDR, "Which swapchain the window has; nothing at or under paper white changes appearance", Field::Switch(hdr))
@@ -440,29 +522,19 @@ impl App {
           Setting::new("Which states glow", "Whether a cell that changes into a state glows", Field::States((0..states.min(256)).map(|s| self.glows_in(l, s as u8)).collect()))
             .icon("list-checks")
             .in_group(changed),
-          Setting::new(
-            "Glow",
-            "Line work, plates and numbers spread light onto what is around them; the cells never",
-            Field::Number { value: l.glow, min: 0.0, max: light::GLOW_MAX, step: 0.2, unit: "×" },
-          )
-          .icon("sun-dim")
-          .ends("none", "the reference's")
-          .in_group(instruments),
-          Setting::new("Halo", "A soft light of the holo blue around the line work, plates, words and numbers; the cells never", Field::Switch(l.halo)).in_group(instruments),
-          Setting::new("Ground", "Empty cells and the space past the pattern on a ramp of deep navy, as the drawings have it; off, pure black", Field::Switch(l.ground)).in_group(instruments),
-          Setting::new("Sparks", "A cell that changed gives off a spark that drifts off it and fades", Field::Switch(l.sparks)).icon("star-north").in_group(instruments),
+          Setting::new("Sparks", "A cell that changed gives off a spark that drifts off it and fades", Field::Switch(l.sparks)).icon("star-north").in_group(changed),
           Setting::new(
             "Keep large areas from flashing",
             "Where a quarter of the viewport would flash more than three times a second, what changed is drawn at its own light",
             Field::Switch(l.flash_guard),
           )
           .icon("zap-off")
-          .in_group(instruments),
+          .in_group(changed),
           Setting::new("Test card", "Steps from 100 to 1000 nits, and where the display clips", Field::Switch(self.card)).icon("monitor-check").in_group("The test card"),
         ]
       }
       Section::Scale => vec![
-        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid; under that, a cross at the corners of the tiles", Field::Switch(st.scale.grid)),
+        Setting::new("The lattice", "Lines between the cells from four pixels a cell, heavier every ten, as Golly draws its grid", Field::Switch(st.scale.grid)),
         Setting::new("Each state's icon", "From sixteen pixels a cell, a cell of a rule that has icons is drawn with its state's icon", Field::Switch(st.scale.icons)),
         Setting::new(
           "Blend the generations within a frame",
@@ -471,6 +543,11 @@ impl App {
         ),
       ],
       Section::Frames => self.rates_page(),
+      Section::Colours => self.colours_page(st),
+      Section::Keys => self.keys_page(st),
+      Section::Look => self.look_page(st),
+      Section::Arrangements => self.arrangements_page(st),
+      Section::Files => self.files_page(st),
       Section::Screen => {
         let sc = &st.screen;
         let mut options = vec!["the one the window is on".to_string()];
@@ -527,6 +604,13 @@ impl App {
             .press("Add it")
             .icon("bookmark-plus")
             .in_group("Another entry"),
+        );
+        v.push(
+          Setting::new("Windows' own screensaver", "The program copied to %LOCALAPPDATA%\\ghl as GHL.scr, and Windows' settings opened at it: how soon it starts is set there", Field::Button)
+            .press("Install it")
+            .icon("monitor-check")
+            .in_group("Windows")
+            .unless(self.installs.then_some("it is being copied")),
         );
         v
       }
@@ -587,6 +671,7 @@ impl App {
       (Section::Light, 2) => self.settings.light.paper = None,
       (Section::Light, 3) => self.settings.light.peak = None,
       (Section::Light, 7) => drop(self.settings.light.dark_states.remove(&rule)),
+      (Section::Files, _) => self.folders_as_shipped(i),
       (Section::Engines, 1) => {
         let mut to = self.settings.clone();
         to.engines.host_memory_mb = None;
@@ -610,6 +695,19 @@ impl App {
     if now.scale.blend != was.scale.blend {
       self.session.set_blend(now.scale.blend);
     }
+    if now.keys != was.keys {
+      self.keys_changed();
+    }
+    if self.settings.palettes != was.palettes {
+      self.colours_changed();
+    }
+    if self.settings.folders != was.folders {
+      self.folders_changed(&was.folders);
+    }
+    if self.settings.theme.size != was.theme.size {
+      self.sized();
+    }
+    let now = &self.settings;
     if now.probe.race_pause_ms != was.probe.race_pause_ms {
       self.session.set_race_pause(now.probe.race_pause_ms.map(|ms| Duration::from_micros((ms * 1e3).round() as u64)));
     }
@@ -641,7 +739,7 @@ impl App {
     // (one that cannot change now can still be put back)
     if v != Value::Shipped {
       if let Err(why) = setting.enabled {
-        self.refuse(Refusal::Value { asked: setting.name, why });
+        self.refuse(Refusal::NotDone { tag: "Not changed", what: setting.name, why, next: "See to that first".into() });
         return;
       }
     }
@@ -706,31 +804,16 @@ impl App {
             }
           }
           (8, _) => {
-            if let Some(n) = num(&v) {
-              l.glow = ((n * 10.0).round() / 10.0).clamp(0.0, light::GLOW_MAX);
-            }
-          }
-          (9, _) => {
-            if let Some(b) = on(&v) {
-              l.halo = b;
-            }
-          }
-          (10, _) => {
-            if let Some(b) = on(&v) {
-              l.ground = b;
-            }
-          }
-          (11, _) => {
             if let Some(b) = on(&v) {
               l.sparks = b;
             }
           }
-          (12, _) => {
+          (9, _) => {
             if let Some(b) = on(&v) {
               l.flash_guard = b;
             }
           }
-          (13, _) => {
+          (10, _) => {
             if let Some(b) = on(&v) {
               self.show_card(b);
             }
@@ -748,6 +831,19 @@ impl App {
         _ => {}
       },
       Section::Frames => self.set_rates_page(i, v),
+      Section::Keys => {
+        if let Value::Key(k) = v {
+          self.give_key(i, &k);
+        }
+      }
+      Section::Colours => {
+        if let Value::Colour(c) = v {
+          self.give_colour((i + 1) as u8, c);
+        }
+      }
+      Section::Look => self.set_look_page(i, v),
+      Section::Arrangements => self.set_arrangements_page(i, v),
+      Section::Files => self.set_files_page(i, v),
       Section::Screen => self.set_screen(i, v),
       Section::Engines => {
         match (i, &v) {
@@ -790,21 +886,27 @@ impl App {
   }
 
   fn set_screen(&mut self, i: usize, v: Value) {
-    let page_len = self.page(Section::Screen).len();
     let sc = &mut self.settings.screen;
+    let n = sc.entries().len();
     if i == 0 {
       if let Value::Index(k) = v {
         sc.display = if k == 0 { None } else { self.display.all.get(k - 1).cloned() };
       }
       return;
     }
-    if i == 1 {
+    if i == SHUFFLE {
       if let Value::Bool(b) = v {
         sc.shuffle = b;
       }
       return;
     }
-    if i + 1 == page_len {
+    if i == entry_at(n) + 1 {
+      // the program made Windows' screensaver
+      self.installs = true;
+      self.requests.push(Request::Install);
+      return;
+    }
+    if i == entry_at(n) {
       // the open pattern, as an entry
       if sc.playlist.is_empty() {
         sc.playlist = sc.entries();
@@ -823,11 +925,11 @@ impl App {
       sc.playlist.push(Entry { pattern, speed, ..Entry::default() });
       return;
     }
-    let (k, f) = ((i - SCREEN_FIRST) / ENTRY_FIELDS, (i - SCREEN_FIRST) % ENTRY_FIELDS);
+    let Some((k, f)) = of_entry(i) else { return };
     if sc.playlist.is_empty() {
       sc.playlist = sc.entries();
     }
-    if f == 5 {
+    if f == OUT {
       if sc.playlist.len() > 1 && k < sc.playlist.len() {
         sc.playlist.remove(k);
       }

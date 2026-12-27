@@ -4,7 +4,10 @@
 //! frame's layers back with the frame; the changed cells are the renderer's own, from the two
 //! frames it has. A set of the list is kept under a digit.
 
-use std::sync::{Arc, Mutex};
+use std::{
+  collections::BTreeMap,
+  sync::{Arc, Mutex},
+};
 
 use ghl::live::{Layer, Mark, Overlay, View};
 use serde::{Deserialize, Serialize};
@@ -259,12 +262,15 @@ impl Ramp {
       Ramp::Engines => "pink to orange",
     }
   }
-  /// The colour at `t` in 0..=1, sRGB.
+  /// The colour at `t` in 0..=1, sRGB, in what is being drawn: the accent is that one's.
   pub fn at(self, t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
     let mix = |a: [u8; 3], b: [u8; 3], t: f32| [0, 1, 2].map(|k| (a[k] as f32 + (b[k] as f32 - a[k] as f32) * t).round() as u8);
     match self {
-      Ramp::Accent => mix([0x0F, 0x23, 0x30], [0x45, 0xE6, 0xD6], t),
+      Ramp::Accent => {
+        let a = crate::compose::theme::Ink::accent();
+        mix([0x0F, 0x23, 0x30], [a.r(), a.g(), a.b()], t)
+      }
       Ramp::Diverging => {
         if t < 0.5 {
           mix([0x56, 0xB4, 0xE9], [0x8F, 0xA9, 0xC9], t * 2.0)
@@ -293,7 +299,7 @@ pub struct OwnOverlay {
 pub struct OverlaySettings {
   pub styles: Vec<(Ov, Style)>,
   /// the sets, under the digits 1 to 9
-  pub sets: Vec<Option<Vec<On>>>,
+  pub sets: BTreeMap<u8, Vec<On>>,
   pub own: Vec<OwnOverlay>,
   /// the level of the nodes the nodes' overlay outlines, as a power of two of cells a side
   pub nodes_level: u32,
@@ -303,7 +309,7 @@ pub struct OverlaySettings {
 
 impl Default for OverlaySettings {
   fn default() -> Self {
-    OverlaySettings { styles: Vec::new(), sets: vec![None; SETS], own: Vec::new(), nodes_level: 5, legend: false }
+    OverlaySettings { styles: Vec::new(), sets: BTreeMap::new(), own: Vec::new(), nodes_level: 5, legend: false }
   }
 }
 
@@ -440,17 +446,22 @@ impl Overlays {
   }
 }
 
+/// The hue of the accent in what is being drawn, in degrees.
+pub fn accent_hue() -> f32 {
+  controls::Hsv::of(crate::compose::theme::Ink::accent(), Default::default()).h
+}
+
 /// A tint for an ID, the same all run long and anywhere: a hue from the ID's hash, kept away from
-/// the four engines' hues and the accent's (ui/spec.html, Overlays: a tint for an ID), sRGB.
-pub fn id_tint(id: u64) -> [u8; 3] {
+/// the four engines' hues and the accent's, which is `accent` (ui/spec.html, Overlays: a tint for an ID), sRGB.
+pub fn id_tint(id: u64, accent: f32) -> [u8; 3] {
   let mut h = id.wrapping_mul(0x9E37_79B9_7F4A_7C15);
   h ^= h >> 29;
   // hues kept clear: the GPU's vermilion (22°), the tiles' orange (41°), the events' blue (202°),
-  // the recursion's pink (326°), the accent (174°): thirty degrees around each
-  const CLEAR: [f32; 5] = [22.0, 41.0, 202.0, 326.0, 174.0];
+  // the recursion's pink (326°), the accent (as shipped 174°): thirty degrees around each
+  let clear = [22.0, 41.0, 202.0, 326.0, accent];
   let mut hue = (h % 3600) as f32 / 10.0;
   for _ in 0..8 {
-    let near = CLEAR.iter().any(|&c| {
+    let near = clear.iter().any(|&c| {
       let d = (hue - c).abs();
       d.min(360.0 - d) < 15.0
     });
@@ -654,7 +665,8 @@ impl App {
     let to = level.saturating_add_signed(by);
     let end = if by > 0 { root.filter(|&r| level >= r).map(|_| "it is the root, the whole of what the quadtree holds") } else { base.filter(|&b| level <= b).map(|_| "it is the base tile, the smallest square of the quadtree") };
     if let Some(why) = end.or((!LEVELS.contains(&to)).then_some("it is the last there is")) {
-      self.refuse(Refusal::Value { asked: format!("nodes of {} cells a side", side_text(to)), why: format!("the level is that of the nodes of {}: {why}", side_text(level)) });
+      let next = if by > 0 { "Go a level down [vis.level-down]" } else { "Go a level up [vis.level-up]" };
+      self.refuse(Refusal::NotDone { tag: "Level not changed", what: String::new(), why: format!("the nodes are those of {} cells a side: {why}", side_text(level)), next: next.into() });
       return false;
     }
     self.level_to(to);
@@ -682,7 +694,8 @@ impl App {
       return true;
     }
     if let Err(why) = self.overlay_refusal(ov) {
-      self.refuse(Refusal::Value { asked: ov_name(self, ov), why });
+      let next = if self.overlay_disabled(ov).is_some() { "Show another" } else { "Pause first [run.play]" };
+      self.refuse(Refusal::NotDone { tag: "Not shown", what: ov_name(self, ov), why, next: next.into() });
       return false;
     }
     // the nodes, or the hits, while another engine than the recursion holds the state: the state
@@ -775,9 +788,11 @@ impl App {
     self.overlays.cost_mut(ov).add_session(ms);
     let frame_ms = self.frame_time().as_secs_f64() * 1e3;
     if self.session.status().running && ms > frame_ms {
-      self.refuse(Refusal::Value {
-        asked: ov_name(self, ov),
+      self.refuse(Refusal::NotDone {
+        tag: "Not shown",
+        what: ov_name(self, ov),
         why: format!("while {} holds the state it costs {ms:.1} ms a frame, more than a frame's {frame_ms:.1} ms: it is offered while the universe is paused", holder.name()),
+        next: "Pause first [run.play]".into(),
       });
       return;
     }
@@ -815,25 +830,23 @@ impl App {
   /// O and a digit: the set kept under it brought back, its overlays, their order and strengths;
   /// under a digit with no set, the overlays shown are kept there.
   pub fn overlay_set(&mut self, d: u8) -> bool {
-    let i = (d as usize).saturating_sub(1);
-    if i >= SETS {
+    if !(1..=SETS as u8).contains(&d) {
       return false;
     }
-    let sets = &mut self.settings.overlays.sets;
-    sets.resize(SETS, None);
-    match sets[i].clone() {
+    match self.settings.overlays.sets.get(&d).cloned() {
       Some(set) => {
         self.overlays.list = set;
         self.message = Some(Message::Note(About::Overlays, format!("Overlay set {d}: {}.", overlay_words(self))));
         self.overlays_changed();
       }
       None if self.overlays.list.is_empty() => {
-        self.refuse(Refusal::Value { asked: format!("overlay set {d}"), why: "nothing is kept under it, and no overlay is shown to keep".into() });
+        let next = "Show some overlays first, and the same keys keep them".into();
+        self.refuse(Refusal::NotDone { tag: "Not shown", what: format!("overlay set {d}"), why: "nothing is kept under it, and no overlay is shown to keep".into(), next });
         return false;
       }
       None => {
-        sets[i] = Some(self.overlays.list.clone());
-        self.message = Some(Message::Note(About::Kept, format!("Kept as overlay set {d}: {}. O {d} brings them back.", overlay_words(self))));
+        self.settings.overlays.sets.insert(d, self.overlays.list.clone());
+        self.message = Some(Message::Note(About::Kept, format!("Kept as overlay set {d}: {}. {} brings them back.", overlay_words(self), Group::Overlays.digit(d.into()))));
         self.chrome_dirty = true;
       }
     }
@@ -842,9 +855,12 @@ impl App {
 
   /// Keep the overlays shown as the set under `d`, in place of what it had.
   pub fn keep_overlay_set(&mut self, d: u8) {
-    let i = (d as usize).saturating_sub(1).min(SETS - 1);
-    self.settings.overlays.sets.resize(SETS, None);
-    self.settings.overlays.sets[i] = (!self.overlays.list.is_empty()).then(|| self.overlays.list.clone());
+    let d = d.clamp(1, SETS as u8);
+    if self.overlays.list.is_empty() {
+      self.settings.overlays.sets.remove(&d);
+    } else {
+      self.settings.overlays.sets.insert(d, self.overlays.list.clone());
+    }
     self.chrome_dirty = true;
   }
 
@@ -922,13 +938,13 @@ impl App {
           if l.text.is_empty() {
             w
           } else {
-            format!("{w}; {}", l.text.join("; "))
+            format!("{w}; {}", self.printed.said(&l.text.join("; ")))
           }
         }),
         _ => None,
       };
       // (the engine's words have a letter for the sign: "191 x 197 cells")
-      v.push(why.unwrap_or_else(|| l.text.join("; ").replace(" x ", " × ")));
+      v.push(why.unwrap_or_else(|| self.printed.said(&l.text.join("; ")).replace(" x ", " × ")));
     } else if ov == Ov::Changed {
       v.push("compared on the GPU, from the two frames it has".to_string());
     } else if self.overlays.on(ov) {
@@ -974,7 +990,9 @@ pub fn scale_words(k: i32) -> String {
 }
 
 /// The scales offered for an overlay: from 64 pixels a cell to 2^24 cells a pixel.
-const LEAST: std::ops::RangeInclusive<i32> = -6..=24;
+pub const LEAST: std::ops::RangeInclusive<i32> = -6..=24;
+/// The widths its lines can have, in pixels.
+pub const LINES: (f32, f32) = (1.0, 4.0);
 
 impl App {
   /// The overlays' section: the legend, the sets, one's own.
@@ -983,15 +1001,16 @@ impl App {
     let os = &st.overlays;
     let mut v = vec![Setting::new(
       "The legend beside the lamps",
-      "Under the console's lamps, a line for each overlay shown saying what its colours and marks stand for (O L)",
+      "Under the console's lamps, a line for each overlay shown saying what its colours and marks stand for [overlay.legend]",
       Field::Switch(os.legend),
     )
     .in_group("The legend")];
-    for d in 1..=SETS {
-      let kept = os.sets.get(d - 1).cloned().flatten();
-      let about = match &kept {
-        Some(set) => format!("Holds {}. O {d} brings it back; pressed, it holds the overlays shown now", set.iter().map(|o| ov_name(self, o.ov)).collect::<Vec<_>>().join(", ")),
-        None => format!("Nothing yet. Pressed, it holds the overlays shown now; O {d} brings them back"),
+    for d in 1..=SETS as u8 {
+      let kept = os.sets.get(&d);
+      let key = Group::Overlays.digit(d.into());
+      let about = match kept {
+        Some(set) => format!("Holds {}. {key} brings it back; pressed, it holds the overlays shown now", set.iter().map(|o| ov_name(self, o.ov)).collect::<Vec<_>>().join(", ")),
+        None => format!("Nothing yet. Pressed, it holds the overlays shown now; {key} brings them back"),
       };
       v.push(
         Setting::new(format!("Set {d}"), about, Field::Button)
@@ -1113,7 +1132,7 @@ impl App {
         "Over the cells, never instead of them: the fills of every overlay together keep half of a cell's light",
         Field::Number { value: st.fill, min: 0.0, max: 1.0, step: 0.05, unit: "" },
       ),
-      Setting::new("Width of its lines", "In pixels of the display", Field::Number { value: st.line, min: 1.0, max: 4.0, step: 1.0, unit: "px" }),
+      Setting::new("Width of its lines", "In pixels of the display", Field::Number { value: st.line, min: LINES.0, max: LINES.1, step: 1.0, unit: "px" }),
       Setting::new(
         "Drawn up to",
         "The farthest zoomed out its marks are drawn one by one; further out they are averaged into the pixels they fall in",
@@ -1124,7 +1143,7 @@ impl App {
     if ov == Ov::Nodes {
       v.push(Setting::new(
         "Level of the nodes",
-        "Their side, as a power of two of cells: the memo's visuals look at the same (F = and F -)",
+        "Their side, as a power of two of cells: the memo's visuals look at the same, a level up [vis.level-up] or down [vis.level-down]",
         Field::Number { value: settings.overlays.nodes_level as f32, min: *LEVELS.start() as f32, max: *LEVELS.end() as f32, step: 1.0, unit: "" },
       ));
     }
@@ -1158,7 +1177,7 @@ impl App {
           }
         }
       }
-      (2, Value::Num(n)) => self.settings.overlays.style_mut(ov).line = n.round().clamp(1.0, 4.0),
+      (2, Value::Num(n)) => self.settings.overlays.style_mut(ov).line = n.round().clamp(LINES.0, LINES.1),
       (3, Value::Index(k)) => self.settings.overlays.style_mut(ov).least = LEAST.clone().nth(k).unwrap_or(12),
       (4, Value::Bool(b)) => self.settings.overlays.style_mut(ov).marks = b,
       (5, Value::Num(n)) if nodes => self.set_nodes_level(n.round() as u32),

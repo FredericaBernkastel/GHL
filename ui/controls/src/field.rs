@@ -366,6 +366,11 @@ fn pressed(ui: &Ui, resp: &Response, place: impl Fn(Pos2) -> usize) -> Option<At
   }
 }
 
+/// How wide [`wrong`] is, in so much room.
+pub fn wrong_wide(p: &egui::Painter, why: &str, room: f32) -> f32 {
+  (18.0 + crate::line::width(p, &theme::job(why, face::cap500(), Ink::warn()))).ceil().min(room)
+}
+
 /// What is wrong with a field's words, under it (`.k-why`): its line's height.
 pub fn wrong(ui: &Ui, icons: &mut Icons, at: Pos2, why: &str, w: f32) -> f32 {
   let pen = Pen::of(ui);

@@ -25,6 +25,9 @@ pub struct Comb<'a> {
   fixed: &'a [usize],
   /// the one the keys are on
   at: Option<usize>,
+  /// they are chosen among, not turned: the one in hand, and those that are changed
+  hand: Option<usize>,
+  changed: &'a [usize],
   stand: Stand<'a>,
 }
 
@@ -33,7 +36,7 @@ impl<'a> Comb<'a> {
   const DOWN: f32 = 26.0;
 
   pub fn new(name: &'a str, colours: &'a [Color32], on: &'a [bool]) -> Self {
-    Comb { name, colours, on, fixed: &[], at: None, stand: Stand::default() }
+    Comb { name, colours, on, fixed: &[], at: None, hand: None, changed: &[], stand: Stand::default() }
   }
   pub fn fixed(mut self, fixed: &'a [usize]) -> Self {
     self.fixed = fixed;
@@ -41,6 +44,16 @@ impl<'a> Comb<'a> {
   }
   pub fn keys_on(mut self, at: Option<usize>) -> Self {
     self.at = at;
+    self
+  }
+  /// They are chosen among: the one in hand stands between brackets.
+  pub fn hand(mut self, hand: usize) -> Self {
+    self.hand = Some(hand);
+    self
+  }
+  /// The states whose colour is not as shipped: each has the warm mark.
+  pub fn changed(mut self, changed: &'a [usize]) -> Self {
+    self.changed = changed;
     self
   }
   pub fn stand(mut self, stand: Stand<'a>) -> Self {
@@ -80,7 +93,8 @@ impl<'a> Comb<'a> {
       let zone = Rect::from_min_max(r.min + vec2(0.0, 5.0), r.max - vec2(0.0, 5.0));
       let (resp, under) = touch(ui, zone, id.with(i), Sense::click(), &stand);
       let (name, able) = (format!("{}: state {i}", self.name), stand.off.is_none());
-      resp.widget_info(|| WidgetInfo::selected(Role::CheckBox, able, on, &name));
+      let (role, chosen) = self.hand.map_or((Role::CheckBox, on), |h| (Role::RadioButton, h == i));
+      resp.widget_info(|| WidgetInfo::selected(role, able, chosen, &name));
       let pen = if fixed && self.stand.off.is_none() { pen.clone().faded(0.35) } else { pen.clone() };
       let over = under != Under::Rest;
       let ring = match (on, over) {
@@ -102,7 +116,17 @@ impl<'a> Comb<'a> {
       within.text(r.center().x, Align::Center, (r.center().y, 11.0), face::plain(&i.to_string(), face::num(11.0), ink));
       out.push(resp);
     }
-    if let Some(i) = self.at.filter(|_| self.stand.focus).filter(|i| *i < self.colours.len()) {
+    // (over all the cells: they reach into those beside them)
+    for &i in self.changed.iter().filter(|i| **i < self.colours.len()) {
+      let mid = place(i).center() + vec2(9.0, -12.0);
+      pen.poly(vec![mid + vec2(0.0, -5.7), mid + vec2(5.7, 0.0), mid + vec2(0.0, 5.7), mid + vec2(-5.7, 0.0)], Ink::bg());
+      pen.poly(vec![mid + vec2(0.0, -4.25), mid + vec2(4.25, 0.0), mid + vec2(0.0, 4.25), mid + vec2(-4.25, 0.0)], pen.ink(Ink::hot()));
+    }
+    if let Some(i) = self.hand.filter(|i| *i < self.colours.len()) {
+      let r = Rect::from_center_size(place(i).center(), vec2(35.0, 37.0));
+      let r = Rect::from_min_size(r.min.floor(), r.size());
+      pen.marks(r, crate::Cut::NONE, 7.0, if self.stand.focus { Ink::accent() } else { Ink::glow() });
+    } else if let Some(i) = self.at.filter(|_| self.stand.focus).filter(|i| *i < self.colours.len()) {
       pen.hex_line(place(i).expand(2.0), 0.0, 1.5, pen.ink(Ink::accent()));
     } else if self.stand.focus {
       focus_round(&pen, Rect::from_min_size(at, Self::size(self.colours.len(), per)), 3.0);

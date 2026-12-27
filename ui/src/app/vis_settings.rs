@@ -58,7 +58,7 @@ impl App {
           let m = st.vis.lengths_minutes;
           Setting::new(
             "Stop the timing after",
-            "All of it, every engine and the race at every run length; what was timed by then is kept. Started again (F T), it times the universe as it then is.",
+            "All of it, every engine and the race at every run length; what was timed by then is kept. Started again [vis.time], it times the universe as it then is.",
             Field::Choice { index: LIMITS.iter().position(|&l| l == m).unwrap_or(0), options: LIMITS.iter().map(|&l| limit_words(l)).collect() },
           )
           .in_group(Group::Rate.name())

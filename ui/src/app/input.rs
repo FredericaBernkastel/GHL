@@ -52,6 +52,10 @@ impl App {
       self.question_key(p);
       return;
     }
+    if self.dialog.is_some() {
+      self.dialog_key(p);
+      return;
+    }
     if p.key == Key::Escape && p.mods == Mods::NONE {
       // (held, it backs out of one thing, not of all there is)
       if !p.repeat {
@@ -238,8 +242,7 @@ impl App {
       self.narrowed();
     } else if self.library.typing {
       self.library.filter.insert(&t);
-      self.library.selected = 0;
-      self.chrome_dirty = true;
+      self.drawer_narrowed();
     } else if self.settings_typing() {
       self.settings_text(&t);
     } else if self.rules_typing() {
@@ -334,6 +337,8 @@ impl App {
       "edit.state" => Ask::State,
       "file.save" => Ask::Save,
       "file.new" => Ask::New,
+      "own.layout" => Ask::Arrangement,
+      "own.arrange" => Ask::Arranged,
       _ => return None,
     })
   }
@@ -366,6 +371,8 @@ impl App {
       palette::Mode::Value { ask: Ask::State, .. } => self.state_rows(),
       palette::Mode::Value { ask: Ask::Save, .. } => self.save_rows(&p.text),
       palette::Mode::Value { ask: Ask::New, .. } => self.new_rows(&p.text),
+      palette::Mode::Value { ask: Ask::Arrangement, .. } => self.arrangement_names(&p.text),
+      palette::Mode::Value { ask: Ask::Arranged, .. } => self.arrangement_rows(&p.text),
       palette::Mode::Value { ask, .. } => self.completions(*ask, &p.text),
     }
   }
@@ -383,8 +390,8 @@ impl App {
         // (the name as it is typed is none of those that are there)
         let n = n - usize::from(as_typed(&rows));
         let what = if many.is_empty() { String::new() } else { format!("{} {}", values::group(n as u64), if n == 1 { one } else { many }) };
-        let takes_a_row = matches!(ask, Ask::Recent | Ask::Engine | Ask::Visual | Ask::Save);
-        (Some((label, ask.prompt())), what, (!rows.is_empty() || !takes_a_row).then_some(enter))
+        let takes_a_row = matches!(ask, Ask::Recent | Ask::Engine | Ask::Visual | Ask::Save | Ask::Arrangement | Ask::Arranged);
+        (Some((label, self.printed.said(ask.prompt()).into_owned())), what, (!rows.is_empty() || !takes_a_row).then_some(enter))
       }
     };
     let comb = matches!(p.mode, palette::Mode::Value { ask: Ask::State, .. }).then(|| self.comb_scene(p));
@@ -396,7 +403,7 @@ impl App {
   pub(super) fn rules_named(&self, text: &str) -> Vec<PaletteRow> {
     let t = text.trim().to_lowercase();
     let mut v: Vec<String> = patterns::NAMED.iter().map(|s| s.to_string()).collect();
-    for d in &self.settings.rule_folders {
+    for d in &self.settings.folders.rules {
       for e in crate::files::list(d) {
         if matches!(patterns::kind(&e.path).0, patterns::Kind::Rule) {
           if let Some(stem) = e.path.file_stem() {
@@ -423,6 +430,7 @@ impl App {
       Ask::Rule => self.rules_named(text),
       Ask::Recent => self
         .settings
+        .here
         .recent
         .iter()
         .enumerate()
@@ -456,7 +464,7 @@ impl App {
       return;
     }
     let text = match ask {
-      Ask::Path => self.settings.last_folder.as_ref().map(|f| format!("{}\\", f.display())).unwrap_or_default(),
+      Ask::Path => self.settings.here.last_folder.as_ref().map(|f| format!("{}\\", f.display())).unwrap_or_default(),
       _ => String::new(),
     };
     let selected = if ask == Ask::State { self.edit.state as usize } else { 0 };
@@ -506,7 +514,7 @@ impl App {
       (Key::Char('o'), true) if asks(Ask::Path) => {
         if !p.repeat {
           self.palette = None;
-          self.requests.push(Request::FileDialog(self.settings.last_folder.clone()));
+          self.requests.push(Request::FileDialog(self.settings.here.last_folder.clone()));
         }
       }
       (Key::Char('s'), true) if asks(Ask::Save) => {
@@ -536,7 +544,7 @@ impl App {
         let action = row.action.unwrap_or_default();
         self.palette = None;
         match Self::asks(&action) {
-          Some(ask) if Self::later(&action).is_none() => self.ask(&action, ask),
+          Some(ask) => self.ask(&action, ask),
           _ => self.apply(Command::Act(action, Arg::None)),
         }
       }
@@ -568,7 +576,7 @@ impl App {
             Some(r) if r.enabled.is_ok() => chosen.unwrap_or_default(),
             Some(r) => {
               let why = r.enabled.clone().err().unwrap_or_default();
-              self.refuse(Refusal::Value { asked: format!("hold the run on {}", r.label), why });
+              self.refuse(Refusal::not_held(&r.label, why));
               return;
             }
             None => return,
@@ -610,6 +618,15 @@ impl App {
             }
             t
           }
+          // (a name that none can have stays to be changed)
+          Ask::Arrangement | Ask::Arranged => match rows.get(pal.selected) {
+            Some(r) if r.enabled.is_ok() => chosen.unwrap_or_default(),
+            Some(r) => {
+              self.refuse(Refusal::NotDone { tag: "Not kept", what: r.label.clone(), why: r.enabled.clone().err().unwrap_or_default(), next: "Give it another name".into() });
+              return;
+            }
+            None => return,
+          },
           Ask::New if !pressed && pal.selected == 0 && names_a_rule(&pal.text, &rows) => pal.text.to_string(),
           Ask::New => chosen.unwrap_or(pal.text.to_string()),
           // (a number of frames typed has a row of its own)

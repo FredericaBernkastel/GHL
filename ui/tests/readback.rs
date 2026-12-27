@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::{e2e::*, *};
 use ghl::Rect;
-use ghl_ui::app::{palette_of, Command};
+use ghl_ui::app::Command;
 
 /// The pixels where no chrome lies over the universe and no ruler, every seventh.
 fn sample(app: &ghl_ui::app::App) -> Vec<(u32, u32)> {
@@ -30,9 +30,9 @@ fn check(device_frames: bool) {
   // the chrome's halo lies over the cells near it (`light.halo`), the empty ones stand on the kit's
   // ground (`light.ground`), and from four pixels a cell the lattice lies on their first pixels
   // (`scale.grid`): the cells' own colours are read without any of them
-  app.settings.light.halo = false;
-  app.settings.light.ground = false;
-  app.settings.scale.grid = false;
+  app.settings.theme.halo = false;
+  app.settings.theme.ground = false;
+  undressed(&mut app.settings);
   // (and the reticle, which the universe wears while it has the focus)
   app.focus = ghl_ui::app::Focus::Panel(ghl_ui::board::PanelId::Readout);
   let (mut h, rs) = harness(app);
@@ -64,7 +64,7 @@ fn check(device_frames: bool) {
     u.read_region(rect, &mut out);
     out
   });
-  let palette = palette_of(&a.doc.rule);
+  let palette = a.settings.palettes.of(&a.doc.rule);
   let mut checked = 0;
   for (x, y) in sample(a) {
     let i = ((x as f64 + 0.5 - p.px0) / p.cell_px).floor();
@@ -127,10 +127,10 @@ fn the_halo_and_the_backdrop_made_where_they_are_seen_are_those_made_over_the_wh
     layout::{PanelId, Shown},
   };
   let halo_is_there = |a: &image::RgbaImage, h: &mut egui_kittest::Harness<'static, World>, rs: &egui_wgpu::RenderState| {
-    h.state_mut().app.settings.light.halo = false;
+    h.state_mut().app.settings.theme.halo = false;
     prepare(h, rs);
     let without = drawn_again(h, rs);
-    h.state_mut().app.settings.light.halo = true;
+    h.state_mut().app.settings.theme.halo = true;
     a.pixels().zip(without.pixels()).filter(|(a, b)| a != b).count()
   };
   // the board as shipped, at two sizes and at a display's scale of 150 %
@@ -406,7 +406,7 @@ fn a_frame_that_was_never_shown_leaves_nothing_behind() {
   let changes: [Change; 7] = [
     ("nothing", |_| {}),
     ("a generation on", |a| {
-      let g = a.session.status().generation + 16;
+      let g = generation(a) + 16;
       a.apply(Command::value("run.step-n", "16"));
       wait(a, Duration::from_secs(20), |a, f| a.long.is_none() && f.generation == g).expect("stepped");
     }),
@@ -615,7 +615,7 @@ fn cells_left_as_they_stand_are_lit_as_if_each_was_lit_anew() {
     whole.res.whole = true;
     let changes: [Change; 15] = [
       ("nothing", |_| {}),
-      ("the kit's ground", |a| a.settings.light.ground = true),
+      ("the kit's ground", |a| a.settings.theme.ground = true),
       ("a longer fall", |a| a.settings.light.fall = 0.4),
       ("a lower peak", |a| a.settings.light.peak = Some(500.0)),
       ("a higher paper white", |a| a.settings.light.paper = Some(300.0)),

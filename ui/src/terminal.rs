@@ -10,7 +10,10 @@ use std::{
   io::Write,
   panic::PanicHookInfo,
   ptr::{null, null_mut},
-  sync::{Mutex, OnceLock, PoisonError},
+  sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex, OnceLock, PoisonError,
+  },
 };
 
 use windows_sys::Win32::{
@@ -153,10 +156,18 @@ pub fn line(to: Stream, words: &str) -> bool {
   true
 }
 
+/// Nobody sits before the program: Windows started it as its screensaver, or for a picture of that in its settings.
+static UNSEEN: AtomicBool = AtomicBool::new(false);
+
+/// No box of the program's from now on: it would wait on a screen that nobody is at.
+pub fn unseen() {
+  UNSEEN.store(true, Ordering::Relaxed);
+}
+
 /// What ends the program: `words` on standard error; and where nobody has them, `why` in a box, for whoever sees the window go or never
 /// come, with the fault that `of` the program itself it was, if it was one. The box waits to be closed. (On the thread the windows are of.)
 pub fn ends(words: &str, why: &str, of: Option<String>) {
-  if line(Stream::Err, &format!("ghl-ui: {words}")) {
+  if line(Stream::Err, &format!("ghl-ui: {words}")) || UNSEEN.load(Ordering::Relaxed) {
     return;
   }
   let wide = |t: &str| t.encode_utf16().chain([0]).collect::<Vec<u16>>();

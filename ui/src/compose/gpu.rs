@@ -152,9 +152,9 @@ fn ground_lin(q: vec2f, size: vec2f) -> vec3f {{ return srgb_to_lin(ground_srgb(
   )
 }
 
-/// What every shader of the cells reads: one uniform, these and then the crosses' ([`super::lattice::FIELDS`]).
+/// What every shader of the cells reads: one uniform, these, then the crosses' ([`super::lattice::FIELDS`]) and the dust's.
 fn p_wgsl() -> String {
-  format!("struct P {{{P_FIELDS}{}}}\n", super::lattice::FIELDS)
+  format!("struct P {{{P_FIELDS}{}{}}}\n", super::lattice::FIELDS, super::dust::FIELDS)
 }
 
 const P_FIELDS: &str = r#"
@@ -670,10 +670,13 @@ fn shade(pos: vec2f) -> vec4f {
   } else {
     // a pixel that stands for a fraction of a cell or of a block, or for several: the mean of
     // what it covers, by area
-    let a = (pos.x - 0.5 - p.px0) / p.cell;
-    let b = (pos.x + 0.5 - p.px0) / p.cell;
-    let c = (pos.y - 0.5 - p.py0) / p.cell;
-    let d = (pos.y + 0.5 - p.py0) / p.cell;
+    // (the frame before, under a view gone far out, until the next has come: many of its entries in a
+    // pixel, of which the two a side about its middle stand for all)
+    let half = min(0.5, p.cell);
+    let a = (pos.x - half - p.px0) / p.cell;
+    let b = (pos.x + half - p.px0) / p.cell;
+    let c = (pos.y - half - p.py0) / p.cell;
+    let d = (pos.y + half - p.py0) / p.cell;
     // a pixel covers at most three entries a side (a block is at least 0.7 pixels): each of
     // the nine is weighed by how much of it the pixel covers
     let i0 = floor(a);
@@ -1006,7 +1009,7 @@ impl Quad {
   }
 }
 
-fn bytes<T: Copy>(v: &[T]) -> &[u8] {
+pub(super) fn bytes<T: Copy>(v: &[T]) -> &[u8] {
   // SAFETY: `T` is a #[repr(C)] struct of f32 or a plain number with no padding, and the slice
   // is borrowed for the returned lifetime
   unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) }
@@ -1021,15 +1024,16 @@ fn srgb_to_linear(u: u8) -> f32 {
   }
 }
 
-/// The uniform of the cells' shaders, as [`p_wgsl`] lays it out: 56 words, then the crosses'.
+/// The uniform of the cells' shaders, as [`p_wgsl`] lays it out: 56 words, then the crosses' and the dust's.
 #[derive(Clone, Copy)]
 struct Params {
-  w: [u32; 56 + super::lattice::WORDS],
+  w: [u32; DUST_AT + super::dust::WORDS],
 }
+const DUST_AT: usize = 56 + super::lattice::WORDS;
 
 impl Default for Params {
   fn default() -> Self {
-    Params { w: [0; 56 + super::lattice::WORDS] }
+    Params { w: [0; DUST_AT + super::dust::WORDS] }
   }
 }
 
@@ -1426,6 +1430,8 @@ pub struct Resources {
   bare: bool,
   cells_quarter: wgpu::RenderPipeline,
   cells_layout: wgpu::BindGroupLayout,
+  /// the motes behind them
+  dust: super::dust::DustPass,
   sparks_pipe: wgpu::RenderPipeline,
   sparks_layout: wgpu::BindGroupLayout,
   params: wgpu::Buffer,
@@ -1452,6 +1458,8 @@ pub struct Resources {
   /// the last of them, the rulers', the reticle's and the cursor's, as they were made last, and what of and for
   marks_q: Vec<Quad>,
   marks_of: Option<(Marked, MarksFor)>,
+  /// the accent of what was drawn last ([`Resources::draws`])
+  accent: Option<egui::Color32>,
   /// how many of them, at their beginning, are a wash over cells, of which there is no halo
   washes: u32,
   /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
@@ -1672,7 +1680,7 @@ impl Resources {
         layout_entry(7, fs, ro()),
       ],
     });
-    let src = format!("{p_wgsl}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{}\n{CELLS_WGSL}", ground_wgsl(), super::lattice::WGSL);
+    let src = format!("{p_wgsl}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{}\n{CELLS_WGSL}\n{}", ground_wgsl(), super::lattice::WGSL, super::dust::wgsl());
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cells"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cells"), bind_group_layouts: &[Some(&cells_layout)], immediate_size: 0 });
     let target = [Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })];
@@ -1690,6 +1698,7 @@ impl Resources {
       })
     };
     let (cells, cells_bare, cells_quarter) = (cells_of("fs"), cells_of("bare"), cells_of("quarter"));
+    let dust = super::dust::DustPass::new(device, &module, &pl, &target);
 
     let sparks_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
       label: Some("sparks"),
@@ -1913,6 +1922,7 @@ impl Resources {
       bare: false,
       cells_quarter,
       cells_layout,
+      dust,
       sparks_pipe,
       sparks_layout,
       params,
@@ -1929,6 +1939,7 @@ impl Resources {
       marks_q: Vec::new(),
       washes: 0,
       marks_of: None,
+      accent: None,
       ov_quads: device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("overlays"),
         size: 64 * 1024,
@@ -2167,6 +2178,7 @@ impl Resources {
   /// ([`FLASH_STEP`]); its foot, where its numbers changed. The quads are sent where any were made
   /// again: the feet alone where only they were.
   pub fn visuals(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, ppp: f32, now: f64, clock: &dyn Fn() -> f64) -> Vec<(crate::vis::VisId, f64)> {
+    self.draws(live);
     let mut times = Vec::new();
     self.vis_drawn = false;
     if live.visuals.is_empty() {
@@ -2416,9 +2428,20 @@ impl Resources {
     self.recorded = false;
   }
 
+  /// What this thread draws next is of `live`, and has its accent: with another than the last had, what was kept of its marks is made again.
+  fn draws(&mut self, live: &Live) {
+    let accent = live.light.levels.accent;
+    super::theme::set_accent(accent);
+    if std::mem::replace(&mut self.accent, accent) != accent {
+      self.vis_kept.clear();
+      (self.reads_kept, self.marks_of) = (ReadsKept::default(), None);
+    }
+  }
+
   /// What a window of one panel shows of this frame, whose visuals follow ([`Resources::visuals`]): its numbers and its lamps. It has no
   /// universe in it and no halo, which are the main window's.
   pub fn upload_panel(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32) {
+    self.draws(live);
     self.backdrop.frame += 1;
     debug_assert!(!live.light.levels.hdr, "a panel's window has no HDR output (`App::panel_lighting`)");
     self.paper = if self.float { live.light.levels.paper_value() } else { 1.0 };
@@ -2431,6 +2454,7 @@ impl Resources {
   /// pixels a point. Its passes are recorded by [`Resources::encode`], and [`Resources::after_submit`] is
   /// to be called once they went to the device: until then it counts for nothing.
   pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32) {
+    self.draws(live);
     self.give_up();
     self.read_stats();
     // the plates' backdrops are counted afresh at each build of egui's meshes, and the universe
@@ -2724,7 +2748,9 @@ impl Resources {
     for (i, e) in [wx, wy, wx + ww, wy + wh].into_iter().enumerate() {
       q.f(52 + i, e as f32);
     }
-    q.w[56..].copy_from_slice(&super::lattice::words(lt.crosses.as_ref(), &live.placed, edges, size));
+    q.w[56..DUST_AT].copy_from_slice(&super::lattice::words(lt.crosses.as_ref(), &live.placed, edges, size));
+    q.w[DUST_AT..].copy_from_slice(&super::dust::words(lt.dust.as_ref()));
+    self.dust.upload(device, queue, lt.dust.as_ref(), size, ppp);
     queue.write_buffer(&self.params, 0, bytes(&q.w));
     // the palette, where it changed
     if palette_new {
@@ -3561,6 +3587,9 @@ impl Resources {
     }
     self.draw_cells(pass);
     if self.corner.is_none() {
+      if let Some(cells) = &self.cells_group {
+        self.dust.draw(pass, cells);
+      }
       self.draw_sparks(pass);
       self.gate.draw(pass);
       // the overlays' marks, over the cells and the sparks; the pattern in hand; what lies under the marks;
@@ -3618,6 +3647,7 @@ impl Resources {
   /// point), into their buffer: drawn with the cells. What each overlay took to make, in seconds
   /// of `clock`, is returned: the renderer asks no clock of its own.
   pub fn overlays(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, live: &Live, size: [u32; 2], ppp: f32, clock: &dyn Fn() -> f64) -> Vec<(crate::app::overlays::Ov, f64)> {
+    self.draws(live);
     let mut times = Vec::new();
     let frame = self.in_hand.as_ref().map_or(&live.frame, |h| &h.frame).clone();
     // the gate's cells in the warm colour, as this target takes one

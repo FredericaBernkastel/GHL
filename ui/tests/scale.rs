@@ -14,7 +14,7 @@ const F16: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// (`scale.grid`, `scale.crosses`): a pixel read is its cells' light alone.
 fn sized(path: std::path::PathBuf, w: f32, h: f32) -> App {
   let mut s = on_black();
-  s.scale.grid = false;
+  undressed(&mut s);
   App::new(AppConfig { open: Some(path), size: vec2(w, h), engines: ghl::Config::cpu(), settings: s, ..Default::default() })
 }
 
@@ -222,12 +222,43 @@ fn from_four_pixels_a_cell_the_lattice_lies_between_cells_heavier_every_ten() {
   }
 }
 
+/// A view gone out by several powers of two at once has the frame before in it until the next has come, many of its cells in a pixel: as light as the
+/// next will be, cells and ground.
+/// spec: scale.density
+#[test]
+fn the_frame_before_is_as_light_under_a_view_gone_far_out() {
+  let file = scratch("half.rle", format!("x = 320, y = 360, rule = B3/S012345678\n{}!\n", "320o$".repeat(360)).as_bytes());
+  let mut app = sized(file, 640.0, 360.0);
+  app.settings.theme.ground = true;
+  for k in [1, 2, 3, 5] {
+    // the left half of the window live, the right half empty, at a pixel a cell
+    view(&mut app, Scale::Px(1), 320, 180);
+    let before = app.session.frame();
+    let mut off = Offscreen::new(&app, F16);
+    off.render_frame(&mut app, before.clone());
+    app.view = ViewState::centred(320, 180, Scale::Cells(k));
+    let was = off.render_frame(&mut app, before);
+    app.send_view();
+    settle(&mut app);
+    let mut is = off.render(&mut app);
+    while off.res.sending() {
+      is = off.render(&mut app);
+    }
+    for (x, what) in [(320 - (160 >> k), "live"), (320 + (160 >> k), "empty")] {
+      let (a, b) = (was.at(x, 180), is.at(x, 180));
+      assert!(if what == "live" { b[1] == 1.0 } else { b[1] > 0.001 && b[1] < 0.1 }, "guard: {what} at 2^{k}: {b:?}");
+      assert!((0..3).all(|c| (a[c] - b[c]).abs() <= 0.02 * b[c]), "{what} at 2^{k} cells a pixel: {a:?}, then {b:?}");
+    }
+  }
+}
+
 const SRGB: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// An app of `w × h` points as shipped but for its board, which has no panel on it: nothing for the crosses to keep out of
 /// but the strip, the rulers, the window's edges, and what the closed panels leave there ([`clear`]).
 fn bare(path: std::path::PathBuf, w: f32, h: f32, scale: f32) -> App {
   let mut s = apart(vec2(w, h));
+  (s.dressing.dust, s.dressing.corners) = (false, false);
   s.board.panels.iter_mut().for_each(|p| p.shown = ghl_ui::board::Shown::Closed);
   App::new(AppConfig { open: Some(path), size: vec2(w, h), scale, engines: ghl::Config::cpu(), settings: s, ..Default::default() })
 }
@@ -246,9 +277,9 @@ fn with_and_without(app: &mut App, off: &mut Offscreen) -> (Picture, Picture) {
   while off.res.sending() {
     on = off.render(app);
   }
-  app.settings.scale.grid = false;
+  app.settings.dressing.floor = false;
   let without = off.render(app);
-  app.settings.scale.grid = true;
+  app.settings.dressing.floor = true;
   (on, without)
 }
 
@@ -394,7 +425,7 @@ fn zoomed_out_a_cross_stands_where_two_numbers_of_the_rulers_meet_however_far_ou
 #[test]
 fn the_crosses_move_with_the_view_and_never_by_themselves() {
   let mut app = bare(scratch("moved-crosses.rle", GLIDER.as_bytes()), 900.0, 600.0, 1.0);
-  app.settings.light.ground = false;
+  app.settings.theme.ground = false;
   view(&mut app, Scale::Px(2), 5, 5);
   let mut off = Offscreen::new(&app, SRGB);
   let a = off.render(&mut app);
@@ -485,7 +516,7 @@ fn no_cross_is_under_a_panel_or_beside_the_universe_alone_and_each_is_whole_at_a
       let m = clear[clear.len() / 2];
       let plate = egui::Rect::from_center_size(egui::pos2(m.0 as f32, m.1 as f32), vec2(90.0, 70.0));
       let with = off.paint(&mut app, plate, true);
-      app.settings.scale.grid = false;
+      app.settings.dressing.floor = false;
       let none = off.paint(&mut app, plate, true);
       let inside = |k: usize| plate.contains(egui::pos2((k as u32 % with.w) as f32 + 0.5, (k as u32 / with.w) as f32 + 0.5));
       let differ: Vec<bool> = with.px.iter().zip(&none.px).enumerate().filter(|(_, (a, b))| a != b).map(|(k, _)| inside(k)).collect();

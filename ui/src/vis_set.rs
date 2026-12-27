@@ -111,6 +111,10 @@ impl Own {
   pub fn is_empty(&self) -> bool {
     self.0.is_empty()
   }
+  /// Everything in it, by its key.
+  pub fn kept(&self) -> impl Iterator<Item = (&str, i32)> {
+    self.0.iter().map(|(k, v)| (k.as_str(), *v))
+  }
 }
 
 macro_rules! switch {

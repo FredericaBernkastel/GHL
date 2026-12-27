@@ -518,7 +518,7 @@ pub fn nodes_layer(u: &mut ghl::Universe, view: &View, level: u32, was: &mut Ids
   if ids.len() != nx.saturating_mul(ny) {
     return Layer {
       name,
-      text: vec![format!("{} nodes of {} cells a side in view: too many to mark; a level up has fewer (F =)", group(nx.saturating_mul(ny) as u64), side_text(level))],
+      text: vec![format!("{} nodes of {} cells a side in view: too many to mark; a level up has fewer [vis.level-up]", group(nx.saturating_mul(ny) as u64), side_text(level))],
       ..Default::default()
     };
   }

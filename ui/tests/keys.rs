@@ -37,12 +37,12 @@ fn every_action_is_found_by_a_few_letters_and_runs_on_enter() {
   press(&mut app, Key::Enter);
   assert_eq!(generation(&mut app), 1);
   assert!(app.palette.is_none());
-  // a command this release does not do is listed dimmed, the reason in its row
+  // a command that cannot run now is listed dimmed, the reason in its row
   app.apply(Command::Key(Press::new(Key::Char('k'), Mods::CTRL)));
-  let later = app.keymap.rows.iter().find(|r| r.action == "own.dressing").expect("a later phase's").label.clone();
-  type_text(&mut app, &later);
+  let label = app.keymap.row("light.hdr").expect("the switch of the display's range").label.clone();
+  type_text(&mut app, &label);
   let rows = app.palette_rows();
-  assert!(rows[0].enabled.as_ref().is_err_and(|w| w.contains("phase 6")), "{:?}", rows[0]);
+  assert!(rows[0].enabled.as_ref().is_err_and(|w| w == "the display is not in HDR"), "{:?}", rows[0]);
 }
 
 /// spec: keys.prefix
@@ -280,7 +280,7 @@ fn every_action_runs_with_the_pointer_switched_off() {
   app.apply(Command::Pointer(ghl_ui::app::PointerCmd::Drag(egui::vec2(100.0, 0.0))));
   assert_eq!(app.view, v, "the pointer is switched off");
   // every action of the key table is reached by the palette, and runs or says why not
-  for (action, later) in ACTIONS {
+  for action in ACTIONS {
     if matches!(*action, "frame.quit" | "keys.pointer" | "full.toggle") {
       continue;
     }
@@ -291,9 +291,6 @@ fn every_action_runs_with_the_pointer_switched_off() {
     let i = rows.iter().position(|r| r.action.as_deref() == Some(action)).unwrap_or_else(|| panic!("{action} in the palette"));
     app.palette.as_mut().unwrap().selected = i;
     press(&mut app, Key::Enter);
-    if later.is_some() {
-      assert!(matches!(app.message, Some(Message::Refusal(Refusal::Later { .. }))), "{action} says what it waits for");
-    }
     // back out of anything it opened
     for _ in 0..3 {
       app.escape();

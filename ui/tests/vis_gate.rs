@@ -166,7 +166,7 @@ fn toward_hot(from: [f32; 4], to: [f32; 4]) -> f32 {
 /// On black and without the lattice, whose crosses lie on empty cells (`scale.crosses`): a pixel's light is its cells' and the mark's.
 fn cells_alone() -> ghl_ui::settings::Settings {
   let mut s = on_black();
-  s.scale.grid = false;
+  undressed(&mut s);
   s
 }
 
@@ -309,7 +309,7 @@ fn the_circuits_wires_are_at_under_half_strength_as_drawn_and_none_that_stands_i
   let d = drawn(&a, VisId::Network).unwrap();
   assert_eq!(d.step, DRAWN);
   let w = d.got.as_ref().unwrap().data.downcast_ref::<WordData>().unwrap().clone();
-  let palette = ghl_ui::app::palette_of(&a.doc.rule);
+  let palette = a.settings.palettes.of(&a.doc.rule);
   let hdr = vis::Light { lit: 3.0, peak: 5.0, fall: 0.1 };
   let mut pen = vis::Pen::new(&[], 1.0, [1024.0, 1024.0], None, hdr, d.got.as_ref().unwrap().at + 10.0, &palette);
   vis::draw(&mut pen, &d);

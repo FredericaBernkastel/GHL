@@ -63,7 +63,9 @@ impl Build<'_> {
       if s.layout.strip.background && s.palette.is_none() {
         self.background_line(ui, field.min.x - 20.0, mid);
       }
-      self.corners(ui);
+      if s.corners {
+        self.corners(ui);
+      }
     });
   }
 
@@ -233,7 +235,7 @@ impl Build<'_> {
   /// Windows' three buttons at the strip's right end, as the head of a panel's own window has them: the last one ends the program.
   fn window_buttons(&mut self, ui: &mut Ui, strip: Rect) {
     let three = WindowButtons { maximized: self.scene.maximized, close: "Quit" };
-    let does = [(None, Command::Window(Request::Minimize)), (None, Command::Window(Request::MaximizeToggle)), (Some("Ctrl+Q"), Command::act("frame.quit"))];
+    let does = [(None, Command::Window(Request::Minimize)), (None, Command::Window(Request::MaximizeToggle)), (self.keys.of("frame.quit"), Command::act("frame.quit"))];
     for ((resp, label), (key, cmd)) in three.show(ui, strip).into_iter().zip(three.names()).zip(does) {
       self.tells(&resp, &Tip::new(label).key(key), Some(Hangs::At(pos2(resp.rect.min.x + 8.0, STRIP))));
       self.given(&resp, label, cmd);
@@ -258,7 +260,7 @@ impl Build<'_> {
       let said = if unsaved { format!("{}, with edits not saved", self.scene.title) } else { self.scene.title.clone() };
       let resp = controls::said(ui, r, &said);
       let tip = Tip::new(&self.scene.title);
-      let tip = if unsaved { tip.body(Some("It has edits not saved.")).key(Some("Ctrl+S")) } else { tip };
+      let tip = if unsaved { tip.body(Some("It has edits not saved.")).key(self.keys.of("file.save")) } else { tip };
       self.tells(&resp, &tip, Some(Hangs::At(pos2(r.min.x, STRIP))));
     }
     r.min.x
@@ -275,7 +277,7 @@ impl Build<'_> {
   /// what is typed: a value's as wide as a path takes.
   fn palette_field(&mut self, ui: &mut Ui, r: Rect) {
     let name = "Find a command";
-    let key = (!matches!(&self.scene.palette, Some(p) if p.ask.is_some())).then_some("Ctrl+K");
+    let key = (!matches!(&self.scene.palette, Some(p) if p.ask.is_some())).then(|| self.keys.of("keys.palette")).flatten();
     let kept = Edit::new(name);
     let (text, open) = match &self.scene.palette {
       Some(p) => (&p.text, true),
@@ -313,7 +315,7 @@ impl Build<'_> {
     let some = !rows.is_empty();
     let keys: Vec<(&str, &str)> = [some.then_some(("↑ ↓", "choose")), p.enter.map(|e| ("Enter", e)), Some(("Esc", "close"))].into_iter().flatten().collect();
     let head = match &p.ask {
-      Some((what, takes)) => Some((what.as_str(), *takes)),
+      Some((what, takes)) => Some((what.as_str(), takes.as_str())),
       None => (!some).then_some(("Nothing found", "no command's name has these letters in their order")),
     };
     let list = List::new("The palette", &rows).size_of(Size::Large).on(some.then_some(p.selected)).head(head).foot(Some((&p.what, &keys)));
@@ -363,7 +365,7 @@ impl Build<'_> {
     let name = c.name(c.at).map_or(String::new(), |n| format!(", {n}"));
     let n = if c.unknown { "no state of the rule's".to_string() } else { format!("state {} of {}{name}", c.at, c.colours.len()) };
     let keys = [Some(("← ↑ ↓ →", "choose")), p.enter.map(|e| ("Enter", e)), Some(("Esc", "close"))].into_iter().flatten().collect::<Vec<_>>();
-    let head = p.ask.as_ref().map_or(("", ""), |(what, takes)| (what.as_str(), *takes));
+    let head = p.ask.as_ref().map_or(("", ""), |(what, takes)| (what.as_str(), takes.as_str()));
     let list = States { name: "The rule's states", of: &of, used: c.drawn, at: c.at, head, foot: (&n, &keys) };
     let at = Rect::from_min_size(room.min, vec2(room.width(), list.high(room.height())));
     let field = self.palette_line(at);
@@ -412,7 +414,7 @@ impl Build<'_> {
     self.tells(&resp, &Tip::new("In the background").body(Some(BACKGROUND_ABOUT)), hangs);
   }
 
-  /// The screen's corners (`.k-corner`, the second chrome): a right triangle of the cut's size in
+  /// The screen's corners (`own.dressing`; `.k-corner`, the second chrome): a right triangle of the cut's size in
   /// the upper right corner under the strip, and one in the lower right corner; the lower left
   /// corner is the console's.
   fn corners(&mut self, ui: &Ui) {

@@ -111,9 +111,9 @@ impl Build<'_> {
     let label = format!("Board {}", i + 1);
     let digit = (i + 1).to_string();
     let resp = Tile::new(&label, &digit).on(b.on).empty(b.of.is_empty()).show(ui, r);
-    self.given(&resp, &label, Command::arg("vis.board", crate::keys::Arg::Digit(i as u8 + 1)));
+    self.given(&resp, &label, Command::arg("vis.board", Arg::Digit(i as u8 + 1)));
     let title = if b.name.is_some() { format!("{label}, {name}") } else { label };
-    self.tells(&resp, &Tip::new(&title).key(Some(&format!("F {digit}"))).body(Some(&of)), None);
+    self.tells(&resp, &Tip::new(&title).key(Some(&Group::Visuals.digit(i + 1))).body(Some(&of)), None);
   }
 }
 
@@ -133,7 +133,7 @@ fn board_inks(b: &BoardTile) -> (Color32, Color32) {
 /// What a board is called, and which visuals it is of.
 fn board_words(d: usize, b: &BoardTile) -> (String, String) {
   if b.of.is_empty() {
-    return ("Empty".into(), format!("F {d} keeps what is open"));
+    return ("Empty".into(), format!("{} keeps what is open", Group::Visuals.digit(d)));
   }
   (b.name.clone().unwrap_or_else(|| "One's own".into()), b.of.clone())
 }

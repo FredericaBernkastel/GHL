@@ -48,7 +48,6 @@ PX = 3                        # the universe's pixels a cell, as in the main win
 CROP = (40, 12)               # the universe's cell at the figure's upper left
 BEGIN, END = "<!-- mock_settings: begin -->", "<!-- mock_settings: end -->"
 RATE_WIDE = 800               # the scale of the frames a second across, under its name
-LIGHT_PAGE = (68, 815, 936)   # the light's page: where its settings begin under its head, how much of them there is room for, how long they are (px)
 
 
 # ---- what the drawing is made from -----------------------------------------------------------------------------------
@@ -68,8 +67,11 @@ def registry():
 
 # the item of the registry each setting drawn belongs to: by its page and its name
 ITEMS = {"Light": {"HDR output": "light.hdr", "Paper white": "light.paper", "Peak": "light.peak", "Mean limit": "light.limit", "Light what changed": "light.activity",
-                   "Fall": "light.activity", "Which states glow": "light.states", "Glow": "light.glow", "Halo": "light.halo", "Ground": "light.ground", "Sparks": "light.sparks",
+                   "Fall": "light.activity", "Which states glow": "light.states", "Sparks": "light.sparks",
                    "Keep large areas from flashing": "light.flash", "Test card": "light.card"},
+         "Look and dressing": {"Accent": "own.look", "Size": "own.look", "Glow": "light.glow", "Halo": "light.halo", "Ground": "light.ground", None: "own.dressing"},
+         "Colours": {None: "own.colours"},
+         "Files and folders": {None: "own.settings"},
          "Frame rate": {None: "view.cap"}}
 VISUALS = "vis.settings"
 
@@ -131,9 +133,14 @@ def control(s, item, pal):
         of = [re.fullmatch(r"([\d.,]+)(.*)", o).groups() for o in v["options"]]
         return f'<span class="s-ctl"{b}>{controls_rest.selector_row([f for f, _ in of], v["index"], wide=48)}</span><span class="k-body s-unit">{esc(of[0][1].strip())}</span>'
     if kind == "list":
-        return f'<span class="k-select"{b}><span>{esc(v["options"][v["index"]])}</span><small>{v["index"] + 1}/{len(v["options"])}</small>{ic("chevron-down")}</span>'
+        return f'<span class="k-select{mod}"{b}><span>{esc(v["options"][v["index"]])}</span><small>{v["index"] + 1}/{len(v["options"])}</small>{ic("chevron-down")}</span>'
     if kind == "text":
-        return f'<span class="k-input"{b}><span>{esc(v["text"])}</span></span>'
+        shows = f'<span>{esc(v["text"])}</span>' if v["text"] else f'<span data-hint="{esc(s["empty"])}"></span>'
+        return f'<span class="k-input{" is-mono" if re.search(r"[/\\\\]", v["text"]) else ""}"{b}>{shows}</span>'
+    if kind == "colour":
+        return f'<span class="k-colour{mod}" style="--st:{v["colour"]}"{b}><i></i>{v["colour"]}</span>'
+    if kind == "words":
+        return f'<span class="s-mono"{b}>{esc(v["words"])}</span>'
     if kind == "press":
         return f'<span class="k-btn is-line{off}"{b}>{esc(s["press"])}</span>'
     if kind == "rate":
@@ -141,15 +148,27 @@ def control(s, item, pal):
     raise ValueError(kind)
 
 
-def setting(s, item, pal, n=None):
-    cls = ["k-set"] + ["is-mod"] * bool(s["shipped"]) + {"this": ["is-hit"], "not": ["is-dim"]}.get(s["found"], []) + ["is-wide"] * (s["control"] in ("states", "rate"))
+def focused(control):
+    """A control with the keyboard's focus on it."""
+    return re.sub(r'class="(k-[^"]*)"', r'class="\1 k-focus"', control, count=1)
+
+
+def stands_under(s):
+    """Whether a setting's control stands under its name: it is as wide as the page, or its longest choice has no room beside it."""
+    return s["control"] in ("states", "rate") or s["control"] == "selector" and max(map(len, s["is"]["options"])) > 40
+
+
+def setting(s, item, pal, n=None, focus=False):
+    """A setting's row; `focus`: the keys are on it."""
+    held = control(s, item, pal)
+    cls = ["k-set"] + ["is-mod"] * bool(s["shipped"]) + {"this": ["is-hit"], "not": ["is-dim"]}.get(s["found"], []) + ["is-wide"] * stands_under(s)
     back = f'<span class="k-reset"><span>{esc(s["shipped"])}</span><span class="k-btn k-small" data-item="own.reset">Put back</span></span>' if s["shipped"] else ""
     cl = f'<span class="cl">{n}</span>' if n else ""
     icon = ic(s["icon"]) if s["icon"] else '<span class="s-noi"></span>'
     about = f'{s["about"]} ({s["why"]})' if s["why"] else s["about"]
     hangs = f' data-needs="{esc(s["needs"])}"' if s["needs"] else ""
     return (f'<div class="{" ".join(cls)}" data-name="{html.escape(s["name"])}"{hangs}>{cl}<div>{icon}<b>{lit(s["name"], s["lit"])}</b><span>{esc(about)}</span></div>'
-            f'<div>{control(s, item, pal)}</div><div>{back}</div></div>')
+            f'<div>{focused(held) if focus else held}</div><div>{back}</div></div>')
 
 
 def head():
@@ -171,17 +190,23 @@ def search(q, found=None, at=None, n=None, changed=0):
     return f'<div class="s-find">{cl}{field}<div class="s-only">{seg}{every}</div></div>'
 
 
-def page(scene, pal, calls=None):
-    """The page of the group chosen, as the program has it: where it lies, its name with how much of it is changed or found, and its settings under
-    the heads of their groups. `calls`: the numbers of the drawing's key, by a setting's name, or by `note`, `said` and `press`."""
-    p, calls = scene["page"], calls or {}
-    n, changed, found = p["counts"]
+def page_head(scene):
+    """The head of the page of the group chosen: where it lies, its name with how much there is of it and how much is changed or found, the way back."""
+    p = scene["page"]
+    _, changed, found = p["counts"]
     crumbs = ic("chevron-right").join(f"<span>{esc(t)}</span>" for t in p["path"])
-    badges = [(n > 1, "", f"{n} settings"), (changed > 0, " is-hot", f"{changed} changed"), (scene["found"] and found, " is-cool", f"{found} found")]
+    badges = [(p["holds"], "", p["holds"]), (changed > 0, " is-hot", f"{changed} changed"), (scene["found"] and found, " is-cool", f"{found} found")]
     back = f'<span class="k-btn is-quiet k-small" data-item="own.reset">Put the {"group" if len(p["path"]) > 3 else "section"} back</span>' if changed else ""
-    of = f'<p class="k-body s-sub">of the visual <b>{esc(p["of"][0])}</b>: {esc(p["of"][1])}</p>' if p["of"] else ""
-    out = [f'<div class="s-head"><div class="k-crumbs">{crumbs}</div><div class="s-title"><p class="k-head">{ic(p["icon"])}{esc(p["path"][-1])}</p>'
-           + "".join(f'<span class="k-badge{c}">{t}</span>' for on, c, t in badges if on) + f'<span class="s-grow"></span>{back}</div>{of}</div>']
+    of = '<p class="k-body s-sub">{}<b>{}</b>{}</p>'.format(*map(esc, p["of"])) if p["of"] else ""
+    return (f'<div class="s-head"><div class="k-crumbs">{crumbs}</div><div class="s-title"><p class="k-head">{ic(p["icon"])}{esc(p["path"][-1])}</p>'
+            + "".join(f'<span class="k-badge{c}">{t}</span>' for on, c, t in badges if on) + f'<span class="s-grow"></span>{back}</div>{of}</div>')
+
+
+def page(scene, pal, calls=None, focus=None):
+    """The page of the group chosen, as the program has it: its head, and its settings under the heads of their groups. `calls`: the numbers of the
+    drawing's key, by a setting's name, or by `note`, `said` and `press`; `focus`: the setting the keys are on."""
+    p, calls = scene["page"], calls or {}
+    out = [page_head(scene)]
     items = ITEMS.get(p["path"][-1], {})
     cl = lambda k: f'<span class="cl">{calls[k]}</span>' if k in calls else ""  # noqa: E731
     for g in p["groups"]:
@@ -196,9 +221,10 @@ def page(scene, pal, calls=None):
             elif s["is"] is None:                                       # a line of words
                 words = f'<b>{esc(s["name"])}:</b> {esc(s["about"])}' if s["about"] else esc(s["name"])
                 bound = ' data-item="view.cap-cost"' if s["said"] else ""
-                out.append(f'<div class="k-note{" is-said" if s["said"] else ""}"{bound}>{ic(s["icon"] or p["icon"])}<span>{words}</span>{cl("said" if s["said"] else "note")}</div>')
+                how = " is-warn" if s["warns"] else " is-said" if s["said"] else ""
+                out.append(f'<div class="k-note{how}"{bound}>{ic(s["icon"] or p["icon"])}<span>{words}</span>{cl("said" if s["said"] else "note")}</div>')
             else:
-                out.append(setting(s, item, pal, calls.get(s["name"]) or (calls.get("this") if s["found"] == "this" else None)))
+                out.append(setting(s, item, pal, calls.get(s["name"]) or (calls.get("this") if s["found"] == "this" else None), focus is not None and s.get("i") == focus))
     return "".join(out)
 
 
@@ -279,6 +305,7 @@ figure.mock.whole:target .setfig{width:min(100vw,135.8vh)}
 .setfig .k-note.is-said{margin-top:12px;--bar:var(--c-hot);color:var(--c-ink)}
 .setfig .s-again{position:relative;display:flex;align-items:center;gap:14px;padding:8px 0 0 14px} .setfig .s-again>.k-body{color:var(--c-ink3)}
 .setfig .s-again>.cl{left:2px;top:4px}
+.setfig .s-mono{font:400 11.5px/1.2 var(--c-mono);color:var(--c-ink2)} .setfig .k-set .k-input{width:300px}
 .setfig .s-find>.cl{left:6px;top:4px}
 .setfig .s-left>.cl{left:8px;top:74px}
 .setfig .s-foot{position:relative;display:flex;align-items:center;gap:10px;padding:11px 18px 12px 22px;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--k-chrome2) 25%,transparent)}
@@ -309,8 +336,7 @@ def main():
     n_light, n_changed, _ = rest["page"]["counts"]
     groups = [g for g in rest["page"]["groups"] if g["name"]]
     left = (search("", n=1, changed=rest["changed"]), "".join(rows))
-    top, view, whole = LIGHT_PAGE
-    one = figure("mock-settings", under + window(left, page(rest, pal, {"note": 3, "Paper white": 4}), (top, round(view * view / whole)), n_tree=2, bottom=foot(rest["made"], n=5)),
+    one = figure("mock-settings", under + window(left, page(rest, pal, {"note": 3, "Paper white": 4}), n_tree=2, bottom=foot(rest["made"], n=5)),
                  f"<b>The settings window, at rest.</b> <span data-badge=\"own.window\"></span> Over the universe, which plays on beneath it: "
                  f"the program's group <i>Light</i> chosen, {n_light} settings in {len(groups)} groups, {n_changed} of them changed. "
                  f"The tree, the settings, their words, values and controls are the program's own, as it has them in this state on the evaluation machine's display.",

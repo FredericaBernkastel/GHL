@@ -2300,7 +2300,7 @@ impl App {
     let rules: Vec<&ghl::Rule> = std::iter::once(&self.doc.rule).chain(&others).collect();
     let w = rules.iter().filter(|r| r.icons().is_some()).map(|r| r.states().min(256) * 31).max()?;
     let mut rgba = Vec::new();
-    let of: Vec<Vec<(u32, u32)>> = rules.iter().map(|r| icon_rows(r, w, &mut rgba)).collect();
+    let of: Vec<Vec<(u32, u32)>> = rules.iter().map(|r| icon_rows(r, &self.settings.palettes.of(r), w, &mut rgba)).collect();
     let h = rgba.len() as u32 / (4 * w);
     let named = others.iter().zip(&of[1..]).map(|(r, rows)| (r.name().to_string(), Icons::of(w, h, rows))).collect();
     let p = Arc::new(Pics { key: key.clone(), w, h, rgba, rows: of[0].clone(), others: named });
@@ -2319,12 +2319,11 @@ impl App {
   }
 }
 
-/// A rule's icons painted under what `rgba` holds already, `w` pixels across, a row a size: each size and
+/// A rule's icons painted in its states' colours under what `rgba` holds already, `w` pixels across, a row a size: each size and
 /// the row it starts at. None for a rule without icons.
-fn icon_rows(rule: &ghl::Rule, w: u32, rgba: &mut Vec<u8>) -> Vec<(u32, u32)> {
+fn icon_rows(rule: &ghl::Rule, palette: &[[u8; 4]], w: u32, rgba: &mut Vec<u8>) -> Vec<(u32, u32)> {
   let Some(icons) = rule.icons() else { return Vec::new() };
   let states = rule.states().min(256);
-  let palette = super::palette_of(rule);
   let mut rows = Vec::new();
   for z in [7u32, 15, 31].into_iter().filter(|&z| icons.fitting(z).is_some_and(|s| s.size() == z)) {
     let y0 = rgba.len() as u32 / (4 * w);

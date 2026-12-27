@@ -675,10 +675,10 @@ fn the_clean_view_the_card_and_the_screensaver_have_the_whole_window_and_the_mid
 fn a_board_kept_with_a_visual_in_the_middle_opens_so() {
   let mut a = near(&[VisId::Word]);
   middle(&mut a, VisId::Word);
-  let text = serde_json::to_string(&a.settings).unwrap();
+  let kept = common::reopened(&a.settings);
   let size = vec2(1920.0, 1080.0);
   let started = |settings| App::new(AppConfig { open: Some(hutton32("misc/squares.rle")), size, engines: ghl::Config::cpu(), settings, ..Default::default() });
-  let b = started(serde_json::from_str(&text).unwrap());
+  let b = started(kept.clone());
   assert_eq!(corner(&b), corner(&a));
   // the pattern whole in the corner at the first frame
   let bb = b.session.with(|u| u.bounding_box()).unwrap();
@@ -686,7 +686,7 @@ fn a_board_kept_with_a_visual_in_the_middle_opens_so() {
   assert!(c.contains(at_cell(&b, (bb.x, bb.y))) && c.contains(at_cell(&b, (bb.x + bb.w as i64 - 1, bb.y + bb.h as i64 - 1))));
   // and with a visual the board has closed since, or that has no panel, nobody has the middle
   for v in [VisId::Word, VisId::Epoch] {
-    let mut s: ghl_ui::settings::Settings = serde_json::from_str(&text).unwrap();
+    let mut s = kept.clone();
     s.board.middle = Some(v);
     s.board.panel_mut(vis(VisId::Word)).shown = Shown::Closed;
     let b = started(s);
@@ -831,8 +831,8 @@ fn the_cells_in_the_corner_are_the_universes_pixel_by_pixel_and_none_is_drawn_be
   let mut a = squares(&[VisId::Word]);
   a.cursor = None;
   // no glow round the chrome, and the ground black: a cell's light alone
-  a.settings.light.halo = false;
-  a.settings.light.ground = false;
+  a.settings.theme.halo = false;
+  a.settings.theme.ground = false;
   crate::common::opened_long_ago(&mut a);
   look(&mut a, ViewState::centred(545, 300, Scale::Px(16)));
   let (mut h, rs) = harness(a);
@@ -844,7 +844,7 @@ fn the_cells_in_the_corner_are_the_universes_pixel_by_pixel_and_none_is_drawn_be
   let a = &h.state().app;
   let Scale::Px(n) = a.view.scale else { panic!("{:?}", a.view.scale) };
   let [x0, y0, w, hh] = a.corner_px().unwrap();
-  let palette = ghl_ui::app::palette_of(&a.doc.rule);
+  let palette = a.settings.palettes.of(&a.doc.rule);
   let (mut lit, mut dark, mut off) = (0, 0, Vec::new());
   let first = a.view.cell_at(w as f64, hh as f64, 0.5, 0.5);
   let last = a.view.cell_at(w as f64, hh as f64, w as f64 - 0.5, hh as f64 - 0.5);

@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// How deep the library's folders are read.
-const LIBRARY_DEPTH: u32 = 5;
+pub(super) const LIBRARY_DEPTH: u32 = 5;
 
 impl App {
   pub(super) fn file_action(&mut self, a: &str) -> bool {
@@ -27,7 +27,7 @@ impl App {
           true
         }
         None => {
-          self.refuse(Refusal::Unavailable { asked: "Not read again".into(), why: "the pattern came from no file".into(), next: "Open a pattern (Ctrl+O)".into() });
+          self.refuse(Refusal::Unavailable { asked: "Not read again".into(), why: "the pattern came from no file".into(), next: "Open a pattern [file.open]".into() });
           false
         }
       },
@@ -76,19 +76,20 @@ impl App {
     if let Some(o) = self.opening.take() {
       o.job.progress.stop();
     }
-    let dirs = self.settings.rule_folders.clone();
+    let dirs = self.settings.folders.rules.clone();
     let p = path.clone();
-    let other_rule = under.is_some();
+    let (other_rule, of) = (under.is_some(), path.clone());
     let job = Job::spawn(&self.visuals.wake, "opening", move |progress| patterns::open_under(&p, under.as_ref(), &dirs, progress));
     self.message = Some(Message::Work { what: format!("Reading {}", patterns::file_name(&path)), done: 0, total: 0 });
-    self.opening = Some(Opening { job, keep_view, note, other_rule });
+    let seen = if keep_view { Seen::Same } else { Seen::Whole };
+    self.opening = Some(Opening { job, of, seen, note, other_rule, first: false, play: false });
   }
 
   /// The open finished: the new universe, or the refusal with the old one still there.
   pub(super) fn poll_open(&mut self) {
     let Some(o) = &mut self.opening else { return };
     let (done, total) = o.job.progress.get();
-    let Some(result) = o.job.poll() else {
+    let Some(result) = o.job.poll().or_else(|| o.job.lost().then(|| Err(begin::lost(&o.of)))) else {
       if let Some(Message::Work { done: d, total: t, .. }) = &mut self.message {
         if (*d, *t) != (done, total) {
           *d = done;
@@ -98,50 +99,45 @@ impl App {
       }
       return;
     };
-    let (keep_view, note, other_rule) = (o.keep_view, o.note.take(), o.other_rule);
+    let (seen, note, other_rule, first, play) = (o.seen, o.note.take(), o.other_rule, o.first, o.play);
     self.opening = None;
     self.chrome_dirty = true;
-    match result.and_then(|o| universe(&o, &self.engines).map(|u| (o, u))) {
-      Ok((opened, u)) => {
-        let bb = u.bounding_box();
-        let doc = Doc {
-          path: Some(opened.path.clone()),
-          name: patterns::file_name(&opened.path),
-          rule: opened.rule.clone(),
-          rule_at: opened.rule_at.clone(),
-          size: bb.map_or((0, 0), |b| (b.w, b.h)),
-          tick: self.tick_of(&opened.path),
-          soup: None,
-          start: Start::File(opened.path.clone()),
-        };
-        self.settings.opened(opened.path.clone(), opened.rule.name().to_string());
-        self.settings.last_folder = opened.path.parent().map(Path::to_path_buf);
-        self.replace(u, doc);
-        self.saving.other_rule = other_rule;
-        self.reveal_open();
+    match result.and_then(|o| self.take_up(&o, other_rule, seen)) {
+      Ok(()) => {
         self.message = note.map(|n| Message::Note(About::Opened, n));
-        self.bbox = Some((bb, self.now));
-        if !keep_view {
-          self.cursor = None;
-          self.selected = None;
-          self.fit_now(bb);
+        if play {
+          self.act("run.play", Arg::None);
         }
-        self.send_view();
       }
-      Err(r) => self.refuse(r),
+      Err(r) => {
+        // (a start's: there is no universe from before to stay with)
+        if let (true, Ok(o)) = (first, patterns::open(&patterns::preset(), &self.settings.folders.rules, &Default::default())) {
+          let _ = self.take_up(&o, false, Seen::Whole);
+          self.stands_in = true;
+        }
+        self.refuse(r);
+      }
     }
+  }
+
+  /// A pattern read taken up in place of the universe on screen.
+  fn take_up(&mut self, opened: &Opened, other_rule: bool, seen: Seen) -> Result<(), Refusal> {
+    let u = universe(opened, &self.engines)?;
+    let bb = u.bounding_box();
+    self.settings.here.opened(opened.path.clone(), opened.rule.name().to_string());
+    self.settings.here.last_folder = opened.path.parent().map(Path::to_path_buf);
+    let tick = begin::tick_in(&self.settings, &opened.path);
+    self.replace(u, Doc { size: bb.map_or((0, 0), |b| (b.w, b.h)), ..Doc::of(opened, tick) });
+    self.saving.other_rule = other_rule;
+    self.reveal_open();
+    self.bbox = Some((bb, self.now));
+    self.see(seen, bb);
+    Ok(())
   }
 
   /// The same cells under another rule; states the rule does not have are refused first.
   pub(super) fn change_rule(&mut self, text: &str) -> bool {
-    let t = text.trim();
-    let as_path = crate::files::expand(t);
-    let rule = if matches!(patterns::kind(&as_path).0, Kind::Rule) {
-      patterns::rule_file(&as_path).map(|r| (r, RuleAt::File(as_path)))
-    } else {
-      patterns::find_rule(t, self.doc.path.as_deref().and_then(Path::parent), &self.settings.rule_folders)
-    };
-    let (rule, rule_at) = match rule {
+    let (rule, rule_at) = match patterns::rule_by(text.trim(), self.doc.path.as_deref().and_then(Path::parent), &self.settings.folders.rules) {
       Ok(r) => r,
       Err(r) => {
         self.refuse(r);
@@ -209,7 +205,7 @@ impl App {
   /// next of the app's own), the seed shown.
   pub(super) fn make_soup(&mut self, size: (u32, u32), rule: Option<&str>, seed: Option<u64>) -> bool {
     let rule = match rule {
-      Some(r) => match patterns::find_rule(r, None, &self.settings.rule_folders) {
+      Some(r) => match patterns::find_rule(r, None, &self.settings.folders.rules) {
         Ok(r) => r,
         Err(r) => {
           self.refuse(r);
@@ -228,13 +224,11 @@ impl App {
       self.seed >> 16
     });
     let grid = patterns::soup(size, rule.0.states(), seed);
-    let name = format!("soup {}×{}, seed {seed}", size.0, size.1);
-    self.made(name, grid, rule, Some((size, seed)), Start::Soup(size, seed))
+    self.made(Doc::soup(size, seed, rule), grid)
   }
 
   /// A universe of cells the app made itself, opened: no file is behind it. Edits that no file holds are asked about first.
-  pub(super) fn made(&mut self, name: String, grid: ghl::Grid, (rule, rule_at): (ghl::Rule, RuleAt), soup: Option<((u32, u32), u64)>, start: Start) -> bool {
-    let doc = Doc { path: None, name, rule, rule_at, size: (0, 0), tick: None, soup, start };
+  pub(super) fn made(&mut self, doc: Doc, grid: ghl::Grid) -> bool {
     self.once_saved(Next::Make(Box::new(ToMake { doc, pattern: Pattern::Cells(grid), at: (0, 0), note: None })))
   }
 
@@ -242,20 +236,18 @@ impl App {
     let opened = Opened { path: doc.path.clone().unwrap_or_else(|| PathBuf::from(&doc.name)), pattern, rule: doc.rule.clone(), rule_at: doc.rule_at.clone(), at };
     match universe(&opened, &self.engines) {
       Ok(u) => {
+        // (what was asked for last is what is open, and no file still being read takes its place)
+        if let Some(o) = self.opening.take() {
+          o.job.progress.stop();
+          self.message = None;
+        }
         let bb = u.bounding_box();
-        let empty = doc.start == Start::Empty;
         self.replace(u, Doc { size: bb.map_or((0, 0), |b| (b.w, b.h)), ..doc });
         self.bbox = Some((bb, self.now));
-        self.cursor = None;
-        self.selected = None;
         if let Some(n) = note {
           self.message = Some(Message::Note(About::Opened, n));
         }
-        if empty {
-          self.view_of_nothing();
-        } else {
-          self.fit_now(bb);
-        }
+        self.see(Seen::Whole, bb);
         true
       }
       Err(r) => {
@@ -266,7 +258,7 @@ impl App {
   }
 
   pub(super) fn open_recent(&mut self, idx: usize) {
-    let Some(r) = self.settings.recent.get(idx).cloned() else { return };
+    let Some(r) = self.settings.here.recent.get(idx).cloned() else { return };
     if !crate::files::exists(&r.path) {
       self.refuse(Refusal::Gone { file: patterns::file_name(&r.path) });
       return;
@@ -278,7 +270,7 @@ impl App {
 
   /// Read the library's folders, and then their files' headers, off the frame.
   pub(super) fn scan_library(&mut self) {
-    let folders = self.settings.drawer.folders.clone();
+    let folders = self.settings.folders.patterns.clone();
     self.scanning = Some(Job::spawn(&self.visuals.wake, "the library", move |_| folders.iter().map(|d| patterns::folder(d, LIBRARY_DEPTH)).collect()));
   }
 
@@ -341,8 +333,8 @@ impl App {
       holding(r, &path, &mut folders);
     }
     for f in folders {
-      if !self.settings.open_folders.contains(&f) {
-        self.settings.open_folders.push(f);
+      if !self.settings.here.open_folders.contains(&f) {
+        self.settings.here.open_folders.push(f);
       }
     }
   }
@@ -392,7 +384,7 @@ impl App {
       if !q.is_empty() && !holds(f, q) {
         return;
       }
-      let open = !q.is_empty() || app.settings.open_folders.contains(&f.path);
+      let open = !q.is_empty() || app.settings.here.open_folders.contains(&f.path);
       rows.push(DrawerRow { depth, name: f.name.clone(), path: f.path.clone(), folder: true, open, count: f.count(), size: 0, modified: 0 });
       if !open {
         return;
@@ -449,9 +441,9 @@ impl App {
     let Some(r) = rows.get(self.library.selected).cloned() else { return };
     if r.folder {
       if r.open {
-        self.settings.open_folders.retain(|p| *p != r.path);
+        self.settings.here.open_folders.retain(|p| *p != r.path);
       } else {
-        self.settings.open_folders.push(r.path);
+        self.settings.here.open_folders.push(r.path);
       }
     } else {
       self.library.typing = false;
@@ -465,12 +457,19 @@ impl App {
       return self.drawer_nav(p);
     }
     match self.edit(p) {
-      Keyed::Changed => self.library.selected = 0,
+      Keyed::Changed => self.drawer_narrowed(),
       Keyed::Moved => {}
       Keyed::Not => return !self.leaves_a_field(p),
     }
     self.chrome_dirty = true;
     true
+  }
+
+  /// Another text in the drawer's field: of the names left the first pattern's is in hand, for Enter to open it; with nothing typed, the first row.
+  pub(super) fn drawer_narrowed(&mut self) {
+    let first = if self.library.filter.text().trim().is_empty() { None } else { self.drawer_rows(self.drawer_step()).iter().position(|r| !r.folder) };
+    self.library.selected = first.unwrap_or(0);
+    self.chrome_dirty = true;
   }
 
   /// A key over the drawer's list: the arrows move through it, Enter acts.

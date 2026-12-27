@@ -50,6 +50,8 @@ enum Held {
   Taps,
   List,
   Text,
+  Words,
+  Colour,
   Press,
   Rate,
 }
@@ -67,19 +69,24 @@ fn ways(options: &[String]) -> Vec<Way<'_>> {
   options.iter().enumerate().map(|(k, o)| Way { words: o, colour: colours.then(|| crate::compose::vis::free_colour(k as i32)), ..Default::default() }).collect()
 }
 
-/// The room a page's row has for its control: beside the name, and under it; none beside it in a row too narrow for the two.
+/// The room a page's row has for its control: beside the name, and under it; none beside it in a row too narrow for the two. Whether it is a row
+/// of a window that stands alone.
 #[derive(Clone, Copy)]
-struct Room {
+pub(super) struct Room {
   beside: Option<f32>,
   under: f32,
+  alone: bool,
 }
 
 impl Room {
   /// The least a row is wide with its control beside the name.
   const LEAST: f32 = 640.0;
 
-  fn of(w: f32) -> Room {
-    Room { beside: (w >= Self::LEAST).then(|| SettingRow::room(w)), under: w - 52.0 }
+  pub(super) fn of(w: f32) -> Room {
+    Room { beside: (w >= Self::LEAST).then(|| SettingRow::room(w)), under: w - 52.0, alone: false }
+  }
+  pub(super) fn alone(w: f32) -> Room {
+    Room { beside: Some(SettingRow::ALONE), under: w, alone: true }
   }
 }
 
@@ -89,7 +96,10 @@ fn held(p: &egui::Painter, st: &Setting, r: Room) -> (Held, Vec2, bool) {
   let room = r.beside.unwrap_or(all.min(SettingRow::CONTROL));
   let least = |held: Held, size: Vec2| (held, size, under || size.x > room);
   match &st.field {
-    Field::Switch(_) | Field::Note => (Held::Switch, Switch::SIZE, under),
+    // (a key and an arrangement have pages of their own: `settings_keys`, `settings_tiles`)
+    Field::Switch(_) | Field::Note | Field::Key(_) | Field::Tile(_) => (Held::Switch, Switch::SIZE, under),
+    Field::Colour(c) => (Held::Colour, controls::Colour::new(&st.name, c.ink()).size(p), under),
+    Field::Words(_) => (Held::Words, vec2(room, WORDS), under),
     Field::Number { .. } => (Held::Number, vec2(room, Slider::ENDS), under),
     Field::States(on) => (Held::States, Comb::size(on.len(), Comb::per(all, on.len())), true),
     Field::Text(_) => (Held::Text, vec2(room, Line::HIGH), under),
@@ -117,11 +127,15 @@ fn held(p: &egui::Painter, st: &Setting, r: Room) -> (Held, Vec2, bool) {
   }
 }
 
+/// A line of words that is read where another setting has its control.
+const WORDS: f32 = 14.4;
+
 /// Under a field whose words cannot be taken: how far, and how high, what is wrong with them (`.k-why`).
 const WHY: (f32, f32) = (4.0, 12.0);
 
 fn why_high(row: &RowScene) -> f32 {
-  if row.wrong.is_some() {
+  // (what is wrong with a colour, its picker says)
+  if row.wrong.is_some() && !matches!(row.setting.field, Field::Colour(_)) {
     WHY.0 + WHY.1
   } else {
     0.0
@@ -178,7 +192,7 @@ impl Build<'_> {
     let field = Rect::from_min_size(pos2(r.min.x + 22.0, r.min.y), vec2(r.width() - 35.0, Line::LARGE));
     let count = s.found.map(|(i, n)| if n == 0 { "none".to_string() } else { format!("{i} of {n}") }).unwrap_or_default();
     let mut f = Line::new(name, &s.find).hint(name).icon("list-filter").large().stand(Stand::default().focus(s.part == Some(Part::Find)));
-    f = if s.find.is_empty() { f.key("Ctrl+F") } else { f.count(&count).steps(s.found.is_some_and(|f| f.1 > 1)).clears(true) };
+    f = if s.find.is_empty() { self.keys.of("own.find").map_or(f, |k| f.key(k)) } else { f.count(&count).steps(s.found.is_some_and(|f| f.1 > 1)).clears(true) };
     let t = f.show(ui, self.icons, field);
     self.given(&t.resp, name, act(SettingCmd::Find(None)));
     if let Some(at) = t.at {
@@ -277,7 +291,7 @@ impl Build<'_> {
     y += 12.0 + 8.0;
     // its name with its badges, and the way back for what is changed on it
     let mid = y + 12.0;
-    let (sets, changed, found) = page.counts;
+    let (_, changed, found) = page.counts;
     let mut end = r.max.x;
     let spot = page.path.last().map(|p| p.0);
     if changed > 0 && page.into.is_empty() {
@@ -288,8 +302,11 @@ impl Build<'_> {
     }
     pen.icon(self.icons, page.icon, pos2(r.min.x, y + 1.0), 22.0, Ink::holo2());
     let words = |n: usize, one: &str| format!("{n} {one}");
-    let badges =
-      [(sets > 1, words(sets, "settings"), Tint::Plain), (changed > 0, words(changed, "changed"), Tint::Hot), (s.found.is_some() && found > 0, words(found, "found"), Tint::Cool)];
+    let badges = [
+      (page.holds.is_some(), page.holds.clone().unwrap_or_default(), Tint::Plain),
+      (changed > 0, words(changed, "changed"), Tint::Hot),
+      (s.found.is_some() && found > 0, words(found, "found"), Tint::Cool),
+    ];
     let shown: Vec<Badge> = badges.iter().filter(|b| b.0).map(|(_, t, tint)| Badge::new(t, *tint)).collect();
     let taken: f32 = shown.iter().map(|b| b.wide(&pen.p) + 10.0).sum();
     let title = egui::FontId::new(24.0, egui::FontFamily::Proportional);
@@ -304,18 +321,24 @@ impl Build<'_> {
     ui.interact(Rect::from_min_max(pos2(r.min.x, y), pos2(x, y + 24.0)), Id::unique("settings: the page"), Sense::hover())
       .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, all.join(", ")));
     y += 24.0;
-    if let Some((name, shows)) = &page.of {
+    if let Some([of, name, shows]) = &page.of {
       y += 8.0;
       let body = theme::kit_font("--k-t-body");
-      let mut job = theme::piece("of the visual ", body.clone(), Ink::ink2());
+      let mut job = theme::piece(of, body.clone(), Ink::ink2());
       controls::append(&mut job, theme::piece(name, egui::FontId::new(body.size, theme::semibold()), Ink::ink()));
-      controls::append(&mut job, theme::piece(&format!(": {shows}"), body, Ink::ink2()));
+      controls::append(&mut job, theme::piece(shows, body, Ink::ink2()));
       pen.text_in(r.min.x, Align::Min, (y + 7.2, 14.4), job, r.width());
-      controls::said(ui, Rect::from_min_size(pos2(r.min.x, y), vec2(r.width(), 14.4)), &format!("of the visual {name}: {shows}"));
+      controls::said(ui, Rect::from_min_size(pos2(r.min.x, y), vec2(r.width(), 14.4)), &format!("{of}{name}{shows}"));
       y += 14.4;
     }
     let rows = Rect::from_min_max(pos2(r.min.x, (y + 12.0).round()), r.max);
-    self.settings_rows(ui, rows, edge, s, spot);
+    match s.section {
+      _ if !page.into.is_empty() => self.settings_rows(ui, rows, edge, s, spot),
+      Section::Keys => self.settings_keys(ui, rows, edge, s),
+      Section::Colours => self.settings_colours(ui, rows, edge, s),
+      Section::Arrangements => self.settings_tiles(ui, rows, edge, s),
+      _ => self.settings_rows(ui, rows, edge, s, spot),
+    }
   }
 
   /// The settings of a page, from the top of `r` down, as far as they are in view.
@@ -336,11 +359,11 @@ impl Build<'_> {
     let mut y = 3.0;
     for piece in &pieces {
       let (over, high) = match piece {
-        Piece::Note(st) => (2.0, note(st, |n| n.high(&p, w))),
+        Piece::Note(st) => (2.0, note(st, self.keys, |n| n.high(&p, w))),
         Piece::Fold(..) => (6.0, Fold::HIGH),
         Piece::Row(_, row, _) => {
           let (_, size, wide) = held(&p, &row.setting, room);
-          (0.0, setting_row(row, true, wide, &about(&row.setting)).high(&p, w, size.y + why_high(row)))
+          (0.0, setting_row(row, true, wide, &about(&row.setting, self.keys)).high(&p, w, size.y + why_high(row)))
         }
         Piece::Press(..) => (8.0, 28.0),
         Piece::Into(..) => (0.0, TREE_ROW),
@@ -383,7 +406,7 @@ impl Build<'_> {
           continue;
         }
         match piece {
-          Piece::Note(st) => drop(note(st, |n| n.show(ui, self.icons, row))),
+          Piece::Note(st) => drop(note(st, self.keys, |n| n.show(ui, self.icons, row))),
           Piece::Fold(name, count, open) => {
             let label = format!("{}: {name}", if *open { "Fold" } else { "Unfold" });
             let resp = Fold::new(&label, name, *count, *open).show(ui, self.icons, row);
@@ -410,14 +433,14 @@ impl Build<'_> {
 
   /// A setting's row, and the control it is set with.
   #[allow(clippy::too_many_arguments)]
-  fn setting_shown(&mut self, ui: &mut Ui, r: Rect, s: &SettingsScene, i: usize, row: &RowScene, after: bool, room: Room) {
+  pub(super) fn setting_shown(&mut self, ui: &mut Ui, r: Rect, s: &SettingsScene, i: usize, row: &RowScene, after: bool, room: Room) {
     let st = &row.setting;
     let id = s.section;
     let set = |v: Value| Command::Setting(SettingCmd::Set(id, i, v));
     let (kind, size, wide) = held(ui.painter(), st, room);
     let why = why_high(row);
-    let about = about(st);
-    let shown = setting_row(row, after, wide, &about);
+    let about = about(st, self.keys);
+    let shown = SettingRow { alone: room.alone, ..setting_row(row, after, wide, &about) };
     let c = shown.draw(ui, self.icons, r).control;
     if let Some(b) = shown.back(ui, self.icons, r, &format!("Put back: {}", st.name)) {
       self.given(&b, &format!("Put back: {}", st.name), set(Value::Shipped));
@@ -432,7 +455,7 @@ impl Build<'_> {
     let ui = &mut dim;
     // (where it stands beside the name, it stands in the middle of the row)
     let at = |h: f32| if wide { c.min } else { pos2(c.min.x, (c.center().y - (h + why) / 2.0).round()) };
-    if let Some(w) = &row.wrong {
+    if let Some(w) = row.wrong.as_ref().filter(|_| why > 0.0) {
       controls::wrong(ui, self.icons, pos2(c.min.x, at(size.y).y + size.y + WHY.0), w, c.width());
     }
     let off = |b: &mut Self, resp: &egui::Response| {
@@ -450,8 +473,12 @@ impl Build<'_> {
         pen.text(c.min.x + size.x + 8.0, Align::Min, (resp.rect.center().y, 14.4), theme::job(if *on { "on" } else { "off" }, theme::kit_font("--k-t-body"), Ink::ink2()));
         self.given(&resp, &st.name, set(Value::Bool(!on)));
       }
-      (Field::Number { value, min, max, step, unit }, _) => {
+      (Field::Number { value: kept, min, max, step, unit }, _) => {
         let typing = s.typing.as_ref().filter(|_| i == s.focused);
+        // (one that moves what the hand is on is set as that lets go: until then it is in the hand)
+        let hand = Id::unique(("settings: in the hand", &st.name));
+        let held = if st.let_go { self.ctx.data(|d| d.get_temp::<f32>(hand)) } else { None };
+        let value = &held.unwrap_or(*kept);
         let now = figure(*value);
         let n = Number::new(&st.name, &now, unit).typing(typing).stand(stand);
         let wide = n.size(ui.painter()).x;
@@ -465,7 +492,21 @@ impl Build<'_> {
           let scale = Slider::new(&name, *value, *min, *max).step(*step).shipped(was).ends(if a.is_empty() { &ends[0] } else { a }, if b.is_empty() { &ends[1] } else { b });
           let (resp, asked) = scale.stand(stand.focus(false)).show(ui, bar);
           off(self, &resp);
-          if let Some(v) = asked {
+          let asked = match (st.let_go, resp.is_pointer_button_down_on() || resp.dragged()) {
+            (true, true) => {
+              if let Some(v) = asked {
+                self.ctx.data_mut(|d| d.insert_temp(hand, v));
+                self.ctx.request_repaint(); // (its figure is drawn before it)
+              }
+              None
+            }
+            (true, false) if held.is_some() => {
+              self.ctx.data_mut(|d| d.remove::<f32>(hand));
+              held
+            }
+            _ => asked,
+          };
+          if let Some(v) = asked.filter(|v| v != kept) {
             self.out.intents.push(set(Value::Num(v)));
           }
         }
@@ -523,6 +564,18 @@ impl Build<'_> {
           self.out.intents.push(Command::Setting(SettingCmd::Caret(at)));
         }
       }
+      (Field::Words(w), _) => {
+        // (a file's place in the letters a path is in; all of it where it is cut short)
+        let mono = w.contains(['\\', '/']);
+        let y = at(WORDS).y + WORDS / 2.0;
+        let job = if mono { egui::text::LayoutJob::simple_singleline(w.clone(), egui::FontId::new(11.5, egui::FontFamily::Monospace), Ink::ink2()) } else { theme::job(w, theme::kit_font("--k-t-body"), Ink::ink2()) };
+        let (r, cut) = Pen::of(ui).text_in(c.min.x, Align::Min, (y, WORDS), job, size.x);
+        let resp = controls::said(ui, r, &format!("{}: {w}", st.name));
+        if cut {
+          self.tells(&resp, &if mono { Tip::new(w).mono() } else { Tip::new(w) }, None);
+        }
+      }
+      (Field::Colour(_), _) => self.setting_colour(ui, at(size.y), s, i, st, stand),
       (Field::Button, _) => {
         let resp = Button::new(&st.name, st.press).kind(Kind::Line).stand(stand).at(ui, self.icons, at(size.y));
         off(self, &resp);
@@ -559,7 +612,8 @@ impl Build<'_> {
           self.given(resp, &labels[*k], set(Value::Num(rungs[*k].at)));
         }
       }
-      (Field::Note, _) => {}
+      // (the keys and the arrangements have pages of their own: `settings_keys`, `settings_tiles`)
+      (Field::Note | Field::Key(_) | Field::Tile(_), _) => {}
     }
   }
 
@@ -683,16 +737,16 @@ impl Build<'_> {
       Err(why) => drop(self.tells(&resp, &Tip::new(&st.name).why(Some(why)), None)),
     }
     let x = resp.rect.max.x + 14.0;
-    Pen::of(ui).text_in(x, Align::Min, (r.center().y, 14.4), theme::job(&about(st), theme::kit_font("--k-t-body"), Ink::ink3()), r.max.x - x);
+    Pen::of(ui).text_in(x, Align::Min, (r.center().y, 14.4), theme::job(&about(st, self.keys), theme::kit_font("--k-t-body"), Ink::ink3()), r.max.x - x);
   }
 
   /// Whether to put every setting back, asked under the button that does (`own.reset`).
   fn settings_ask(&mut self, ui: &Ui, from: Rect, s: &SettingsScene) {
     let (n, goes) = if s.changed == 1 { ("1 setting".to_string(), "goes") } else { (format!("{} settings", s.changed), "go") };
     let words = format!(
-      "{goes} to what the program ships. So do the overlays of your own, the boards kept under the digits, the overlays' sets and the screensaver's list. Until the window is closed, Cancel takes this back too."
+      "{goes} to what the program ships. So do the colours you gave any rule's states, the arrangements you kept, the overlays of your own, the boards and the overlays' sets under the digits and the screensaver's list. Until the window is closed, Cancel takes this back too."
     );
-    let ask = controls::Ask { icon: "rotate-ccw", title: "Put every setting back?", bold: &n, words: &words, warn: true, more: 0.0 };
+    let ask = controls::Ask { icon: "rotate-ccw", title: "Put every setting back?", bold: &n, words: &words, warn: true, more: 0.0, then: &[] };
     let window = self.within();
     let w = 410.0f32.min(window.width());
     let h = ask.high(ui.painter(), w);
@@ -724,13 +778,13 @@ impl Build<'_> {
     pen.h(r.min.x, r.max.x, r.min.y, pen.mix(Ink::chrome2(), 0.25));
     let y = r.min.y + 11.0;
     let mut x = r.max.x - 18.0;
-    for (label, words, key, kind, keep) in [
-      ("Cancel: take back what was changed since the settings opened", "Cancel", "Esc", Kind::Plain, false),
-      ("OK: close the settings and keep what was changed", "OK", "Ctrl+Enter", Kind::Main, true),
+    for (label, words, action, kind, keep) in [
+      ("Cancel: take back what was changed since the settings opened", "Cancel", "own.cancel", Kind::Plain, false),
+      ("OK: close the settings and keep what was changed", "OK", "own.ok", Kind::Main, true),
     ] {
       let b = Button::new(label, words).kind(kind).least(96.0).up_to(ui, self.icons, pos2(x, y));
       self.given(&b, label, Command::Setting(SettingCmd::Close(keep)));
-      self.tells(&b, &Tip::new(label).key(Some(key)), Some(Hangs::From(b.rect)));
+      self.tells(&b, &Tip::new(label).key(self.keys.of(action)), Some(Hangs::From(b.rect)));
       x = b.rect.min.x - 10.0;
     }
     let made = if s.made == 0 { "none".to_string() } else { s.made.to_string() };
@@ -762,23 +816,28 @@ fn pieces(page: &PageScene) -> Vec<Piece<'_>> {
 }
 
 /// A line that says something, given to `f`: what it is about, stronger, and what it says of that; or its words alone.
-fn note<R>(st: &Setting, f: impl FnOnce(Note) -> R) -> R {
+fn note<R>(st: &Setting, keys: &Printed, f: impl FnOnce(Note) -> R) -> R {
   let icon = st.icon.unwrap_or("settings");
-  let bar = if st.said { Tint::Hot } else { Tint::Plain };
+  let bar = match (st.warns, st.said) {
+    (true, _) => Tint::Warn,
+    (_, true) => Tint::Hot,
+    _ => Tint::Plain,
+  };
   if st.about.is_empty() {
-    f(Note { icon, bold: "", words: &st.name, bar })
+    f(Note { icon, bold: "", words: &keys.said(&st.name), bar })
   } else {
-    f(Note { icon, bold: &format!("{}:", st.name), words: &st.about, bar })
+    f(Note { icon, bold: &format!("{}:", st.name), words: &keys.said(&st.about), bar })
   }
 }
 
-/// What a setting changes, and why it cannot be changed now.
-fn about(st: &Setting) -> String {
-  match &st.enabled {
+/// What a setting changes, and why it cannot be changed now, the commands it names with their keys.
+fn about(st: &Setting, keys: &Printed) -> String {
+  let words = match &st.enabled {
     Err(why) if st.about.is_empty() => format!("({why})"),
     Err(why) => format!("{} ({why})", st.about),
-    Ok(()) => st.about.clone(),
-  }
+    Ok(()) => return keys.said(&st.about).into_owned(),
+  };
+  keys.said(&words).into_owned()
 }
 
 fn setting_row<'a>(row: &'a RowScene, after: bool, wide: bool, about: &'a str) -> SettingRow<'a> {
@@ -788,7 +847,7 @@ fn setting_row<'a>(row: &'a RowScene, after: bool, wide: bool, about: &'a str) -
     Some(Hit::This) => Found::Hit,
     Some(Hit::Not) => Found::Dim,
   };
-  SettingRow { name: st.title(), about, icon: st.icon, found, lit: &row.lit, shipped: st.shipped.as_deref(), wide, after }
+  SettingRow { name: st.title(), about, icon: st.icon, found, lit: &row.lit, shipped: st.shipped.as_deref(), wide, after, alone: false }
 }
 
 /// What a press on a place of the tree is called: "Settings: light", "Settings: overlays, events", "Settings: network, colours".

@@ -55,7 +55,7 @@ impl App {
     let l = self.settings.board.panel(PanelId::Vis(v)).lock.filter(|_| v.locks())?;
     // (the screensaver's universes are not the one the board's panels are locked in, nor is the
     // last of them, until the pattern open before it is open again; and the paper's is another)
-    let here = self.saver.is_none() && !self.printed(v) && self.settings.locks_of.as_ref() == Some(&pattern_key(&self.doc));
+    let here = self.saver.is_none() && !self.printed(v) && self.settings.here.locks_of.as_ref() == Some(&pattern_key(&self.doc));
     here.then_some(l)
   }
 
@@ -163,7 +163,7 @@ impl App {
       self.refuse(Refusal::Unavailable {
         asked: asked("Not locked"),
         why: "it is drawn as the paper printed it, and follows nothing".into(),
-        next: "F P brings the live one back".into(),
+        next: "Bring the live one back [vis.paper]".into(),
       });
       return false;
     }
@@ -196,7 +196,7 @@ impl App {
       self.refuse(Refusal::Unavailable {
         asked: "Nothing locked".into(),
         why: "no panel that follows the cursor or the selection is open".into(),
-        next: format!("Open one (F F): {}", super::vis_open::names(&crate::vis::ALL.iter().map(|i| i.id).filter(|v| v.locks()).collect::<Vec<_>>())),
+        next: format!("Open one [vis.find]: {}", super::vis_open::names(&crate::vis::ALL.iter().map(|i| i.id).filter(|v| v.locks()).collect::<Vec<_>>())),
       });
       return false;
     }
@@ -252,7 +252,7 @@ impl App {
       self.refuse(Refusal::Unavailable {
         asked: format!("Not gone to the cells of {}", id.name()),
         why: if locks { "its padlock is open: it is locked on none".into() } else { NO_PADLOCK.into() },
-        next: if locks { "Lock it on the cells it shows first (P K)".into() } else { WHICH.into() },
+        next: if locks { "Lock it on the cells it shows first [panel.lock]".into() } else { WHICH.into() },
       });
       return false;
     };
@@ -322,14 +322,14 @@ impl App {
       return;
     }
     let key = pattern_key(&self.doc);
-    if self.settings.locks_of.as_ref() != Some(&key) {
+    if self.settings.here.locks_of.as_ref() != Some(&key) {
       for p in &mut self.settings.board.panels {
         p.lock = None;
       }
-      for e in self.settings.vis.boards.iter_mut().flatten().flat_map(|b| b.visuals.iter_mut()) {
+      for e in self.settings.vis.boards.values_mut().flat_map(|b| b.visuals.iter_mut()) {
         e.lock = None;
       }
-      self.settings.locks_of = Some(key);
+      self.settings.here.locks_of = Some(key);
       self.aim = None;
     }
   }

@@ -6,7 +6,7 @@
 use ghl::live::{Frame, Layer, Mark};
 
 use crate::app::{
-  overlays::{id_tint, Ov},
+  overlays::{accent_hue, id_tint, Ov},
   view::Placed,
 };
 
@@ -53,8 +53,8 @@ fn outline(out: &mut Vec<Rect4>, x: f32, y: f32, w: f32, h: f32, t: f32, c: [f32
 }
 
 /// How one mark of an overlay is drawn: its fill's colour and coverage, whether it is outlined,
-/// and whether it has a corner mark.
-fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32; 4]>, bool) {
+/// and whether it has a corner mark. `hue`: the accent's, which no tint for an ID has.
+fn style(d: &OverlayDraw, m: &Mark, most: u64, hue: f32) -> (Option<[f32; 4]>, Option<[f32; 4]>, bool) {
   let c = d.colour;
   let f = d.fill;
   match d.ov {
@@ -70,7 +70,7 @@ fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32
       if m.kind & LIVES == 0 {
         return (None, moved.or(d.marks.then(|| rgba(c, 0.16))), false);
       }
-      let fill = if m.kind & SHARED == 0 { rgba([0x28, 0x36, 0x5A], (f * 2.2).min(0.85)) } else { rgba(id_tint(m.value), f * (0.8 + 0.2 * (m.kind >> MANY & 3) as f32)) };
+      let fill = if m.kind & SHARED == 0 { rgba([0x28, 0x36, 0x5A], (f * 2.2).min(0.85)) } else { rgba(id_tint(m.value, hue), f * (0.8 + 0.2 * (m.kind >> MANY & 3) as f32)) };
       (Some(fill), moved, false)
     }
     // the grid and the box of its live cells outlined; the dispatch filled faintly; a tile's flags
@@ -101,7 +101,7 @@ fn style(d: &OverlayDraw, m: &Mark, most: u64) -> (Option<[f32; 4]>, Option<[f32
     Ov::Epoch | Ov::Cone => (None, None, false),
     Ov::Own(_) | Ov::Built(_) => {
       let col = match d.ramp {
-        Some((_, true)) => id_tint(m.value),
+        Some((_, true)) => id_tint(m.value, hue),
         Some((r, false)) => r.at(if most == 0 { 0.0 } else { m.value as f32 / most as f32 }),
         None => c,
       };
@@ -198,7 +198,8 @@ fn one(layer: &Layer, d: &OverlayDraw, p: &Placed, vw: f32, vh: f32, out: &mut V
     return;
   }
   let most = layer.marks.iter().map(|m| m.value).max().unwrap_or(0);
-  marks_with(layer, d, p, vw, vh, out, room, &|m| style(d, m, most), &|_| true);
+  let hue = accent_hue();
+  marks_with(layer, d, p, vw, vh, out, room, &|m| style(d, m, most, hue), &|_| true);
 }
 
 /// How a mark is drawn: its fill, its outline, and whether it has a corner mark.

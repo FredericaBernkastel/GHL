@@ -301,6 +301,19 @@ impl App {
     self.rules.filter.clear();
   }
 
+  /// The library's rules, read from where they are looked for now.
+  fn list_rules(&mut self) {
+    let (dirs, running) = (self.settings.folders.rules.clone(), self.doc.rule_at.clone());
+    self.rules.listing = Some(Job::spawn(&self.visuals.wake, "the library's rules", move |_| rules::library(&dirs, &running)));
+  }
+
+  /// The folders of rules are others: the window's list, where it is on the board, is read again.
+  pub(super) fn relist_rules(&mut self) {
+    if self.rules.readers.is_some() {
+      self.list_rules();
+    }
+  }
+
   /// Each frame: the list and the rule chosen, as far as they are read. The list is read each time the window
   /// comes on the board; what is read of its rules stays for as long as the program runs.
   pub(super) fn poll_rules(&mut self) {
@@ -310,8 +323,7 @@ impl App {
     }
     if self.rules.readers.is_none() {
       self.rules.readers = Some(Readers::new(self.visuals.wake.clone()));
-      let (dirs, running) = (self.settings.rule_folders.clone(), self.doc.rule_at.clone());
-      self.rules.listing = Some(Job::spawn(&self.visuals.wake, "the library's rules", move |_| rules::library(&dirs, &running)));
+      self.list_rules();
       if self.rules.page.at.is_none() {
         // (a board kept with the window open)
         self.choose_rule(self.doc.rule_at.clone());

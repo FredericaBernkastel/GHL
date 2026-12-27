@@ -17,6 +17,7 @@ use ghl::{
   live::{GpuState, Layer},
   EngineKind,
 };
+use ghl_ui::app::saver::By;
 use ghl_ui::{
   app::{
     overlays::{BuiltOverlay, Ov, OverlayDraw},
@@ -54,7 +55,7 @@ fn squares_file() -> String {
 fn playing(size: Vec2, pattern: &str, speed: &str, visuals: &str, minutes: u32) -> App {
   let mut a = app_sized(size.x, size.y);
   plays(&mut a, pattern, speed, visuals, minutes);
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   applied(&mut a);
   a
 }
@@ -332,7 +333,7 @@ fn a_kept_view_stays_as_it_was_kept_and_one_that_follows_goes_on_following() {
   a.cursor = None;
   plays(&mut a, &file, "1,024", "Word, Holder", 5);
   a.settings.screen.playlist[0].view = EntryView::Kept(4);
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   applied(&mut a);
   assert_eq!(a.view, kept, "the view as it was kept");
   assert_eq!(a.cursor, None, "with no cursor over it");
@@ -345,7 +346,7 @@ fn a_kept_view_stays_as_it_was_kept_and_one_that_follows_goes_on_following() {
   plays(&mut a, "", "64", "", 5);
   a.settings.screen.playlist.rotate_left(1);
   a.settings.screen.playlist[0].visuals = "Word".into();
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   applied(&mut a);
   assert_eq!(a.doc.name, "show-glider.rle");
   let v0 = a.view;
@@ -446,7 +447,7 @@ fn the_window_is_as_it_was_after_the_screensaver_with_visuals() {
   for keys in ["pk", "fk", "pg"] {
     a.message = None;
     common::vis::keys(&mut a, keys);
-    assert!(matches!(&a.message, Some(Message::Refusal(r)) if r.sentence().contains("screensaver")), "{keys}: {:?}", a.message.as_ref().map(|m| m.text()));
+    assert!(matches!(&a.message, Some(Message::Refusal(r)) if r.sentence().contains("screensaver")), "{keys}: {:?}", a.said());
   }
   a.message = None;
   // a hold of its visuals ends with it
@@ -509,14 +510,14 @@ fn engines_that_stop_end_the_screensaver_and_that_is_said() {
     App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: ghl::Config::cpu(), settings: apart(size), own_overlays: vec![failing], ..Default::default() });
   a.apply(Command::Overlay(Ov::Built(0)));
   plays(&mut a, SOUP, "64", "Holder", 5);
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   applied(&mut a);
   until_there(&mut a, 1, 15.0);
   a.requests.clear();
   fails.store(true, Ordering::SeqCst);
   wait(&mut a, Duration::from_secs(10), |a, _| a.stopped.is_some()).expect("the stop seen");
   assert!(a.saver.is_none() && !a.clean && !a.fullscreen, "the window as it was before, with what is said in it");
-  assert!(a.message.as_ref().is_some_and(|m| m.text().starts_with("The engines stopped")), "{:?}", a.message.as_ref().map(|m| m.text()));
+  assert!(a.said().starts_with("The engines stopped"), "{:?}", a.said());
   assert!(a.layout.clean.is_none() && there(&a).is_empty());
   assert!(a.requests.contains(&Request::Fullscreen(false)) && a.requests.contains(&Request::Pointer(true)));
 }
@@ -571,7 +572,7 @@ fn in_the_clean_view_the_keys_are_the_universes_and_no_panel_is_worked_out() {
 fn the_clean_view_draws_nothing_at_all_over_the_cells() {
   let size = vec(640.0, 400.0);
   let mut s = apart(size);
-  s.light.ground = false;
+  s.theme.ground = false;
   let glider = scratch("show-far-glider.rle", GLIDER.as_bytes());
   let mut a = App::new(AppConfig { open: Some(glider), size, engines: ghl::Config::cpu(), settings: s, ..Default::default() });
   a.view = ViewState::centred(5000, 5000, Scale::Px(1));
@@ -687,7 +688,7 @@ fn on_gpu(size: Vec2) -> (App, egui_wgpu::RenderState) {
 fn epoch_and_light_cone_come_and_go_over_the_cells_on_the_gpu() {
   let (mut a, _rs) = on_gpu(vec(1920.0, 1080.0));
   plays(&mut a, SOUP, "4096", "Epoch, Light cone", 5);
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   applied(&mut a);
   wait(&mut a, Duration::from_secs(120), |a, _| matches!(a.session.status().gpu, GpuState::Ready { .. } | GpuState::Failed(_))).expect("the GPU's kernels made, or refused");
   if let GpuState::Failed(why) = a.session.status().gpu {
@@ -737,7 +738,7 @@ fn an_overlay_a_person_has_on_stays_on_and_takes_no_turn() {
   open(&mut a, VisId::Epoch);
   assert!(a.overlays.on(Ov::Epoch));
   plays(&mut a, SOUP, "4096", "Epoch, Holder", 5);
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   applied(&mut a);
   until_there(&mut a, 1, 20.0);
   run_clock(&mut a, 25.0, 0.25);
@@ -752,10 +753,10 @@ fn an_overlay_a_person_has_on_stays_on_and_takes_no_turn() {
 fn a_visual_half_come_is_half_drawn_its_plate_its_words_and_its_pictures() {
   let size = vec(1920.0, 1080.0);
   let mut settings: Settings = apart(size);
-  (settings.light.halo, settings.light.ground) = (false, false);
+  (settings.theme.halo, settings.theme.ground) = (false, false);
   let mut a = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: ghl::Config::cpu(), settings, ..Default::default() });
   plays(&mut a, &squares_file(), "1,024", "Network, Word", 5);
-  a.start_saver(false);
+  a.start_saver(By::Hand);
   let (mut h, rs) = harness(a);
   let a = &mut h.state_mut().app;
   applied(a);
@@ -843,7 +844,8 @@ fn the_screensaver_with_its_visuals_as_drawn() {
     let began = a.saver.as_ref().unwrap().started;
     // (the app's clock stands meanwhile: how long the steps take is this machine's)
     let to = |a: &mut App, g: u64| {
-      a.session.step(g - a.session.status().generation);
+      let from = generation(a);
+      a.session.step(g - from);
       let until = std::time::Instant::now() + Duration::from_secs(60);
       while a.session.frame().generation != g {
         assert!(std::time::Instant::now() < until, "stepped to {g}");
@@ -861,7 +863,7 @@ fn the_screensaver_with_its_visuals_as_drawn() {
     let mut t = began + show::FIRST - 1.0;
     while there(&a).len() < 2 || a.saver.as_ref().unwrap().show.turns.iter().any(|x| x.came.is_none_or(|c| t < c + 2.0)) {
       a.tick(t);
-      let g = a.session.status().generation + 1;
+      let g = generation(&mut a) + 1;
       a.session.step(1);
       let here = |a: &App| a.session.frame().generation == g && a.open_visuals().iter().all(|&v| a.shown_of(v).0.is_some_and(|x| x.generation == g));
       let until = std::time::Instant::now() + Duration::from_secs(10);

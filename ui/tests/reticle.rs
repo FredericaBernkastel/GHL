@@ -33,8 +33,8 @@ fn far(x: i64, y: i64) -> (H, egui_wgpu::RenderState) {
   }
   // the marks' own pixels, without the chrome's halo around them (`light.halo`), on black
   // (`light.ground`)
-  settings.light.halo = false;
-  settings.light.ground = false;
+  settings.theme.halo = false;
+  settings.theme.ground = false;
   let app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: Config::cpu(), settings, ..Default::default() });
   let (mut h, rs) = harness(app);
   h.state_mut().app.apply(Command::value("view.goto", &format!("{x},{y}")));
@@ -169,7 +169,7 @@ fn the_reticle_about_the_cursor_turns_while_the_universe_plays_and_comes_round_a
   let at = |turn: f32| {
     let d = Marked {
       cursor: Some(CursorMark { cell: [1000.0, 600.0, 5.0, 5.0], framed: true, word: Some([1000.0, 600.0, 160.0, 5.0]) }),
-      reticle: Some(Reticle { at: [1002.5, 602.5], cell: 5.0, turn }),
+      reticle: Some(Reticle { at: [1002.5, 602.5], cell: 5.0, rings: true, turn }),
       ..Default::default()
     };
     let m = reticle::marks(&d, [1920, 1080], 1.0);
@@ -332,8 +332,8 @@ fn the_mark_of_the_focus_is_lit_where_the_display_has_the_headroom() {
   // a display of 1000 nits, paper white at 200: what is lit stands at three times paper white, its colour kept
   let size = vec2(1920.0, 1080.0);
   let mut settings = apart(size);
-  settings.light.halo = false;
-  settings.light.ground = false;
+  settings.theme.halo = false;
+  settings.theme.ground = false;
   let mut app = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size, engines: Config::cpu(), settings, ..Default::default() });
   app.apply(Command::Display(ghl_ui::app::light::Display::hdr(1000.0, 200.0)));
   app.apply(Command::value("view.goto", "4096,4096"));
@@ -384,7 +384,7 @@ fn the_rulers_number_the_cells_along_the_top_and_the_left_edge_and_go_with_them(
   let (mut h, rs) = far(4096, 4096);
   // the ticks' own pixels: from four pixels a cell the lattice runs under the rulers, its heavy
   // lines as blue as a tick (`scale.grid`)
-  h.state_mut().app.settings.scale.grid = false;
+  undressed(&mut h.state_mut().app.settings);
   ch(&mut h.state_mut().app, 'c');
   let s = h.state().app.scale as f64;
   let check = |h: &H, img: &image::RgbaImage| -> (f64, f64) {

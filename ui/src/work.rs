@@ -89,6 +89,16 @@ impl<T: Send + 'static> Job<T> {
   pub fn wait(mut self) -> Option<T> {
     self.result.take().or_else(|| self.rx.recv().ok())
   }
+
+  /// Wait for it no longer than `most`: [`Job::poll`] then has it, if it came.
+  pub fn wait_for(&mut self, most: std::time::Duration) {
+    if self.result.is_none() {
+      match self.rx.recv_timeout(most) {
+        Ok(v) => self.result = Some(v),
+        Err(e) => self.lost = e == mpsc::RecvTimeoutError::Disconnected,
+      }
+    }
+  }
 }
 
 /// Says that a job's thread is over, and wakes the frames' thread, as it is dropped.

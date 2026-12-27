@@ -149,8 +149,11 @@ pub struct Scene {
   pub rules: Option<Arc<super::rules_window::RulesScene>>,
   /// the panels whose buttons show
   pub buttons: Vec<PanelId>,
-  /// the chrome has its halo (`light.halo`)
+  /// the chrome has its halo (`own.look`), and the accent that a person gave it
   pub halo: bool,
+  pub accent: Option<egui::Color32>,
+  /// the marks at the window's corners are drawn (`own.dressing`)
+  pub corners: bool,
   /// the window is as large as its display, and those of the undocked panels that are
   pub maximized: bool,
   pub windows_max: Vec<PanelId>,
@@ -159,6 +162,8 @@ pub struct Scene {
   pub palette: Option<palette::PaletteScene>,
   pub keys_panel: Option<KeysScene>,
   pub message: Option<super::message::MessageScene>,
+  /// the keys as they are now, wherever one is printed
+  pub keys: Arc<Printed>,
   /// what has to be answered before the program goes on (`edit.unsaved`)
   pub question: Option<save::QuestionScene>,
   /// the pattern has edits not saved: its name is marked wherever it stands
@@ -169,6 +174,8 @@ pub struct Scene {
   pub pointer_off: bool,
   /// the settings window, while it is on the board
   pub settings: Option<Arc<super::settings_window::SettingsScene>>,
+  /// the screensaver's settings, where they are all there is
+  pub dialog: Option<Arc<super::saver_dialog::DialogScene>>,
   pub moving: Option<PanelId>,
   /// the panel in hand of the pointer
   pub dragging: Option<PanelId>,
@@ -756,6 +763,8 @@ pub struct Reticle {
   pub at: [f32; 2],
   /// the side of the cell it is about (0, about none)
   pub cell: f32,
+  /// it has its rings (`own.dressing`); without them four ticks point at its middle, and stand
+  pub rings: bool,
   /// where its rings have turned to: the seconds the universe has played, an eighth at a time (a step of
   /// its outer ring under a point), within 360 (both rings come round in it)
   pub turn: f32,
@@ -1127,17 +1136,10 @@ impl App {
     let cap = |k: Key, mods: Mods, r: &crate::keys::Row, faint: bool| KeyCap { key: key_name(k), label: r.label.clone(), icon: r.icon.clone(), then: None, faint, press: Press::new(k, mods) };
     if let Some(g) = self.group {
       let caps = self.keymap.seconds(g).into_iter().map(|(k, _, r)| cap(k, Mods::NONE, r, false)).collect();
-      let held = Vec::from([match g {
-        Group::Overlays => "O",
-        Group::Visuals => "F",
-        Group::Light => "L",
-        Group::Panel => "P",
-        Group::Keep => "M",
-        Group::Recall => "'",
-      }]);
-      return Some(KeysScene { title: format!("{}, then one of these", g.name()), caps, held, down: self.down_names(), hit: None, group: self.group, stays: false });
+      return Some(KeysScene { title: format!("{}, then one of these", g.name()), caps, held: vec![g.key()], down: self.down_names(), hit: None, group: self.group, stays: false });
     }
-    if !(self.mods.alt || self.help) {
+    // (a command that waits for its key has them all: Alt held is the beginning of one)
+    if !(self.mods.alt || self.help) || self.awaits_a_key() {
       return None;
     }
     let (place, mods) = (self.place(), Mods { alt: false, ..self.mods });
@@ -1218,6 +1220,7 @@ impl App {
     } else {
       Vec::new()
     };
+    let settings = self.settings_scene();
     Scene {
       size: self.size,
       scale: self.scale,
@@ -1247,14 +1250,18 @@ impl App {
       keys_panel: self.keys_panel(),
       maximized: self.maximized,
       windows_max: self.windows_max.clone(),
-      halo: self.settings.light.halo,
-      message: self.message.as_ref().map(Message::scene),
+      halo: self.settings.theme.halo,
+      accent: self.settings.theme.accent.map(crate::settings::Rgb::ink),
+      corners: self.settings.dressing.corners,
+      message: self.message.as_ref().map(|m| m.scene(&self.printed)),
+      keys: self.printed.clone(),
       question: self.question_scene(),
       unsaved: self.unsaved().is_some(),
       nothing: self.nothing(),
       hints: self.hints.clone(),
       pointer_off: self.settings.pointer_off,
-      settings: self.settings_scene(),
+      dialog: self.dialog_scene(settings.as_ref()),
+      settings,
       moving: self.moving.as_ref().map(|m| m.0),
       dragging: self.drag.as_ref().map(|g| g.panel),
       linking: self.linking,
@@ -1316,7 +1323,7 @@ impl App {
     self.lights.retain(|l| now - l.0 < through);
     let shown = self.layout.there().iter().any(|b| b.id == PanelId::Dial && b.step > 0 && b.shown != Shown::Closed) && !self.card;
     // (where in its second the ring will be as one that left now comes to it: with a new second begun since the last look, one leaves)
-    let on = (st.running && shown).then(|| (self.played - self.holders_at + circuit::runs() as f64).rem_euclid(1.0));
+    let on = (st.running && shown && self.motion).then(|| (self.played - self.holders_at + circuit::runs() as f64).rem_euclid(1.0));
     if let (Some(on), Some(was)) = (on, self.light_due) {
       if on < was {
         self.lights.push_back((now - on, if st.held.is_some() { Source::Pin } else { Source::Race }));
@@ -1474,14 +1481,14 @@ impl App {
     let (x, y, cell) = self.reticle_px();
     let at = [x as f32, y as f32];
     let reticle = (focus && !matches!(self.edit.tool, Some(edit::Tool::Paste(_)))).then(|| {
-      let turn = ((self.played * 8.0).floor() / 8.0).rem_euclid(360.0) as f32;
-      Reticle { at, cell, turn }
+      let rings = self.settings.dressing.rings;
+      let turn = if rings { ((self.moved * 8.0).floor() / 8.0).rem_euclid(360.0) as f32 } else { 0.0 };
+      Reticle { at, cell, rings, turn }
     });
     // (beside a cursor that is seen: without one the reticle is in the middle, and the pencil over no cell)
     let flag = (self.edit.tool == Some(edit::Tool::Draw) && cell > 0.0 && !self.card).then(|| {
       let state = self.edit.state;
-      let [r, g, b, _] = palette_of(&self.doc.rule)[state as usize];
-      FlagMark { at, cell, state, colour: [r, g, b], pictures: self.pictures() }
+      FlagMark { at, cell, state, colour: self.colour_of(state), pictures: self.pictures() }
     });
     let rulers = (!self.clean && !self.card && self.layout.corner.is_none()).then(|| {
       let least = RULER_STEP * self.scale as f64;

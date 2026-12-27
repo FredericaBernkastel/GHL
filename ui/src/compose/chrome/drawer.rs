@@ -140,7 +140,7 @@ impl Build<'_> {
       let (r, _) = ui.allocate_exact_size(t.rect.size(), Sense::hover());
       let label = "Grip: the drawer of patterns";
       let resp = controls::Grip::new(label, "panel-left").mirrored(t.mirrored).show(ui, self.icons, r);
-      let tip = Tip::new(if away { "Bring the drawer of patterns back" } else { "Put the drawer of patterns away" }).key(Some("Ctrl+1"));
+      let tip = Tip::new(if away { "Bring the drawer of patterns back" } else { "Put the drawer of patterns away" }).key(self.keys.of("frame.left"));
       self.tells(&resp, &tip, None);
       self.given(&resp, label, Command::act("frame.left"));
     });

@@ -67,7 +67,7 @@ impl App {
       self.refuse(Refusal::Unavailable {
         asked: "Not held still".into(),
         why: "no visual is open".into(),
-        next: "Open one (F F), or a board of them (F 1 to F 6); what is drawn over the cells goes on with the cells".into(),
+        next: "Open one [vis.find], or a board of them [vis.board]; what is drawn over the cells goes on with the cells".into(),
       });
       return false;
     }
@@ -75,7 +75,7 @@ impl App {
     let got = self.visuals.got.iter().map(|(f, g)| (*f, at_rest(g, self.now, speed))).collect();
     self.visuals.still = Some(Still { got, shown: HashMap::new() });
     self.still_filled();
-    self.message = Some(Message::Note(super::About::Still, "The visuals are held still; the universe goes on. F H lets them go on too.".into()));
+    self.message = Some(Message::Note(super::About::Still, "The visuals are held still; the universe goes on. The same command lets them go on too [vis.hold].".into()));
     true
   }
 

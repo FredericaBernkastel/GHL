@@ -27,7 +27,7 @@ pub struct Drawn {
 pub fn draw_with(h: &mut H, d: &VisDraw) -> Drawn {
   let pics = h.state_mut().app.vis_pics();
   let w = h.state();
-  let palette = ghl_ui::app::palette_of(&w.app.doc.rule);
+  let palette = w.app.settings.palettes.of(&w.app.doc.rule);
   let ppp = w.app.scale;
   let mut pen = Pen::new(&w.faces, ppp, [1024.0, 1024.0], pics.as_deref(), Light { lit: 3.0, peak: 5.0, fall: 0.1 }, w.app.now, &palette);
   pen.words = Some(Vec::new());

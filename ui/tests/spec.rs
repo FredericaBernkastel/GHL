@@ -44,7 +44,7 @@ fn the_keymap_is_the_key_table_both_ways() {
     assert_eq!(k.rows, theirs.rows, "data/keys.json is the specification's key table: export it again");
   }
   let table: BTreeSet<&str> = k.rows.iter().map(|r| r.action.as_str()).collect();
-  let ours: BTreeSet<&str> = ACTIONS.iter().map(|a| a.0).collect();
+  let ours: BTreeSet<&str> = ACTIONS.iter().copied().collect();
   assert!(table.difference(&ours).next().is_none(), "no row without an action: {:?}", table.difference(&ours).collect::<Vec<_>>());
   assert!(ours.difference(&table).next().is_none(), "no action without a row: {:?}", ours.difference(&table).collect::<Vec<_>>());
 }

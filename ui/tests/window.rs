@@ -10,9 +10,11 @@
 
 use std::{
   path::{Path, PathBuf},
-  process::{Command, Stdio},
+  process::Stdio,
   time::{Duration, Instant},
 };
+
+use crate::common::{starts, GHL_UI};
 
 /// The release build where there is one: the test profile keeps debug assertions, which a
 /// timing run must not have. These tests do not build it, so one older than its sources is refused.
@@ -20,7 +22,7 @@ fn exe() -> PathBuf {
   let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("release");
   let release = folder.join("ghl-ui.exe");
   if !release.exists() {
-    return PathBuf::from(env!("CARGO_BIN_EXE_ghl-ui"));
+    return PathBuf::from(GHL_UI);
   }
   let changed = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
   // cargo's own list beside the program: its path, a colon, and every file it was made of (a space
@@ -37,7 +39,7 @@ fn exe() -> PathBuf {
 fn run(args: &[&str]) -> (String, String) {
   let log = std::env::temp_dir().join(format!("ghl-ui-window-{}.tsv", std::process::id()));
   let _ = std::fs::remove_file(&log);
-  let out = Command::new(exe()).args(args).arg("--log").arg(&log).output().expect("the program runs");
+  let out = starts(exe()).args(args).arg("--log").arg(&log).output().expect("the program runs");
   let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
   assert!(!said.contains(": to be timed again"), "another window was in front of it: {said}");
   let line = std::fs::read_to_string(&log).unwrap_or_default();
@@ -48,7 +50,7 @@ fn run(args: &[&str]) -> (String, String) {
 /// is still running after `limit`.
 fn exit_of(args: &[&str], limit: Duration) -> (Option<i32>, String, Duration) {
   let t = Instant::now();
-  let mut child = Command::new(exe()).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program runs");
+  let mut child = starts(exe()).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program runs");
   let code = loop {
     if let Some(status) = child.try_wait().expect("the program's state") {
       break status.code();
@@ -341,7 +343,7 @@ mod threads {
 /// each of the program's own threads ran for, in millions of cycles, the most first.
 fn left_alone(args: &[&str], hand: &str) -> (f64, f64, Vec<(f64, String)>) {
   use std::io::BufRead;
-  let mut child = Command::new(exe()).args(["--size", "900x600", "--rest", "10", "--hand", hand]).args(args).stderr(Stdio::piped()).spawn().expect("the program runs");
+  let mut child = starts(exe()).args(["--size", "900x600", "--rest", "10", "--hand", hand]).args(args).stderr(Stdio::piped()).spawn().expect("the program runs");
   let id = child.id();
   let (mut from, mut found, mut said) = (None, None, String::new());
   for line in std::io::BufReader::new(child.stderr.take().expect("what it says")).lines().map_while(Result::ok) {

@@ -104,7 +104,7 @@ fn it_opens_over_the_universe_which_plays_on_and_a_change_is_in_force_at_once() 
 fn a_board_kept_with_the_window_open_has_its_page() {
   let mut a = app();
   a.settings_at(Section::Scale);
-  let kept = Settings::from_json(&a.settings.to_json());
+  let kept = common::reopened(&a.settings);
   let mut b = App::new(AppConfig { open: Some(ghl_ui::patterns::counter()), size: vec2(1920.0, 1080.0), engines: ghl::Config::cpu(), settings: kept, ..Default::default() });
   b.tick(0.1);
   assert_eq!((shown(&b), at(&b)), (Shown::Open, Spot::Page(Section::Light)));
@@ -123,7 +123,8 @@ fn a_setting_is_found_by_its_name_and_the_words_change_nothing() {
   // only the groups that hold one are left, all open, each with its count
   let s = a.scene().settings.unwrap();
   let rows: Vec<(&str, usize)> = s.tree.iter().map(|t| (t.name, if let ghl_ui::app::settings_window::RowEnd::Found(n) = t.end { n } else { 0 })).collect();
-  assert_eq!(rows[..4], [("The program", 2), ("Light", 2), ("What changed", 1), ("The instruments", 1)], "{rows:?}");
+  assert_eq!(rows[..4], [("The program", 4), ("Light", 1), ("What changed", 1), ("Keys", 2)], "{rows:?}");
+  assert!(rows.contains(&("Look and dressing", 1)) && rows.contains(&("Its light", 1)), "{rows:?}");
   assert!(rows.contains(&("Visuals", 1)) && rows.contains(&("Network", 1)) && rows.contains(&("Colours", 1)), "as deep as the settings go: {rows:?}");
   let n = s.found.unwrap().1;
   assert_eq!((s.found, on(&a).as_str()), (Some((1, n)), "Which states glow"), "the first of them shown at once");
@@ -135,7 +136,7 @@ fn a_setting_is_found_by_its_name_and_the_words_change_nothing() {
   };
   use ghl_ui::app::settings_window::Hit;
   let page = of(&a);
-  assert_eq!(page.len(), 3, "{page:?}");
+  assert_eq!(page.len(), 5, "{page:?}");
   assert_eq!((page[2].1, page[2].2.as_slice(), page[0].1), (Some(Hit::This), std::slice::from_ref(&(13..17)), Some(Hit::Not)), "{page:?}");
   // Enter to the next in the tree's order, Shift+Enter back, round and round
   let mut seen = vec![on(&a)];
@@ -143,7 +144,7 @@ fn a_setting_is_found_by_its_name_and_the_words_change_nothing() {
     press(&mut a, Key::Enter);
     seen.push(on(&a));
   }
-  assert_eq!(seen[1], "Glow");
+  assert!(seen.iter().any(|s| s == "Glow"), "{seen:?}");
   assert_eq!(seen.last().map(String::as_str), Some("The wires that glow"), "{seen:?}");
   assert_eq!(at(&a), Spot::Group(Section::Panel(PanelId::Vis(VisId::Network)), "Colours"));
   press(&mut a, Key::Enter);
@@ -279,7 +280,7 @@ fn ok_keeps_what_was_changed_and_the_file_has_it() {
   press_mods(&mut a, Key::Enter, Mods::CTRL);
   assert_eq!((shown(&a), a.settings_window.is_none(), a.settings.light.mean), (Shown::Closed, true, 400.0));
   assert_eq!(a.focus, Focus::Panel(PanelId::Readout), "what had the keys has them again");
-  assert_eq!(Settings::from_json(&a.settings.to_json()).light.mean, 400.0);
+  assert_eq!(common::reopened(&a.settings).light.mean, 400.0);
   // by its button
   a.settings_at(Section::Light);
   let (mut h, _) = harness(a);
@@ -345,7 +346,7 @@ fn one_setting_a_page_of_them_or_all_are_put_back_as_shipped() {
         Field::States(_) => Value::Toggle(1),
         _ => continue,
       };
-      if (s, i) == (Section::Light, 13) {
+      if s == Section::Light && st.name == "Test card" {
         continue; // (the test card is no setting that is kept)
       }
       a.set(s, i, v);
@@ -359,17 +360,18 @@ fn one_setting_a_page_of_them_or_all_are_put_back_as_shipped() {
   assert_eq!(a.scene().settings, None);
   // a page of them, and a group of one
   a.settings_at(Section::Light);
+  assert_eq!(a.page(Section::Light)[9].name, "Keep large areas from flashing", "guard");
   for (i, v) in [(2, Value::Num(200.0)), (4, Value::Num(500.0)), (9, Value::Bool(false))] {
     cmd(&mut a, SettingCmd::Set(Section::Light, i, v));
   }
   cmd(&mut a, SettingCmd::Go(Spot::Group(Section::Light, "The display")));
   cmd(&mut a, SettingCmd::Back);
-  assert_eq!((a.settings.light.paper, a.settings.light.mean, a.settings.light.halo), (None, 250.0, false), "the group's alone");
+  assert_eq!((a.settings.light.paper, a.settings.light.mean, a.settings.light.flash_guard), (None, 250.0, false), "the group's alone");
   cmd(&mut a, SettingCmd::Go(Spot::Page(Section::Light)));
   cmd(&mut a, SettingCmd::Back);
   assert_eq!(a.settings.light, Settings::default().light);
   // the screensaver's list with its section
-  let add = a.page(Section::Screen).len() - 1;
+  let add = a.page(Section::Screen).iter().position(|s| s.name == "Add the open pattern").expect("a button for one more");
   cmd(&mut a, SettingCmd::Set(Section::Screen, add, Value::Press));
   assert!(!a.settings.screen.playlist.is_empty());
   cmd(&mut a, SettingCmd::Section(Section::Screen));
@@ -656,7 +658,7 @@ fn light_runs(own: bool) {
 fn a_choices_list_and_the_question_lie_in_the_window_the_settings_are_in() {
   for size in [vec2(780.0, 420.0), vec2(1280.0, 700.0)] {
     let mut a = app_sized(2560.0, 1440.0);
-    a.settings.light.halo = !a.settings.light.halo;
+    a.settings.theme.halo = !a.settings.theme.halo;
     a.settings_at(Section::Screen);
     let row = a.page(Section::Screen).iter().position(|s| s.name == "1: view").unwrap();
     cmd(&mut a, SettingCmd::List(Section::Screen, row));
@@ -772,16 +774,15 @@ fn the_window_as_drawn() {
   snapshot(&mut h, &rs, "settings_found");
 }
 
-/// The settings window's scene as its drawing takes it (ui/tools/mock_settings.py): the tree's rows, the page and each setting on it with its
-/// control, and what is found and changed.
-fn told(h: &egui_kittest::Harness<'static, World>) -> serde_json::Value {
-  use ghl_ui::app::settings_window::{Hit, RowEnd};
+/// A setting on its page as the drawings take it (ui/tools/mock_settings.py, mock_own.py): its words, its value and its shipped one, and the control
+/// it is set with.
+pub fn row_told(p: &egui::Painter, i: usize, r: &ghl_ui::app::settings_window::RowScene) -> serde_json::Value {
+  use ghl_ui::app::settings_window::Hit;
   use serde_json::{json, Value as J};
-  let s = h.state().app.scene().settings.expect("the window open");
-  let lit = |v: &[std::ops::Range<usize>]| v.iter().map(|r| json!([r.start, r.end])).collect::<Vec<_>>();
   // (a figure as it is written, and no longer than that)
   let fig = |v: f32| json!((v as f64 * 1e4).round() / 1e4);
   let field = |f: &Field| match f {
+    Field::Key(k) => json!({"key": k.key, "icon": k.icon, "where": ghl_ui::app::keys_page::place_words(k), "stays": k.stays}),
     Field::Switch(on) => json!({"on": on}),
     Field::Number { value, min, max, step, unit } => json!({"value": fig(*value), "min": fig(*min), "max": fig(*max), "step": fig(*step), "unit": unit}),
     Field::States(on) => json!({"states": on}),
@@ -792,18 +793,31 @@ fn told(h: &egui_kittest::Harness<'static, World>) -> serde_json::Value {
       "speed": r.speed.iter().map(|s| json!([s.0, fig(s.1)])).collect::<Vec<_>>(),
     }),
     Field::Text(t) => json!({"text": t}),
+    Field::Colour(c) => json!({"colour": c.to_string()}),
+    Field::Words(w) => json!({"words": w}),
+    Field::Tile(t) => json!({"kept": t.kept.is_some(), "here": t.here}),
     Field::Button | Field::Note => J::Null,
   };
+  let t = &r.setting;
+  json!({
+    "i": i, "name": t.title(), "about": t.about, "icon": t.icon, "lit": lit_told(&r.lit),
+    "found": r.found.map(|f| match f { Hit::This => "this", Hit::Another => "another", Hit::Not => "not" }),
+    "control": ghl_ui::compose::chrome::control_of(p, t), "is": field(&t.field), "was": t.was.as_ref().map(field), "shipped": t.shipped,
+    "why": t.enabled.as_ref().err(), "wrong": r.wrong, "warns": t.warns, "needs": t.needs, "ends": t.ends, "press": t.press, "said": t.said, "empty": t.empty,
+  })
+}
+
+fn lit_told(v: &[std::ops::Range<usize>]) -> Vec<[usize; 2]> {
+  v.iter().map(|r| [r.start, r.end]).collect()
+}
+
+/// The settings window's scene as its drawing takes it (ui/tools/mock_settings.py): the tree's rows, the page and each setting on it, and what is
+/// found and changed.
+pub fn told(h: &egui_kittest::Harness<'static, World>) -> serde_json::Value {
+  use ghl_ui::app::settings_window::RowEnd;
+  use serde_json::{json, Value as J};
+  let s = h.state().app.scene().settings.expect("the window open");
   let p = h.ctx.debug_painter();
-  let row = |r: &ghl_ui::app::settings_window::RowScene| {
-    let t = &r.setting;
-    json!({
-      "name": t.title(), "about": t.about, "icon": t.icon, "lit": lit(&r.lit),
-      "found": r.found.map(|f| match f { Hit::This => "this", Hit::Another => "another", Hit::Not => "not" }),
-      "control": ghl_ui::compose::chrome::control_of(&p, t), "is": field(&t.field), "was": t.was.as_ref().map(field), "shipped": t.shipped,
-      "why": t.enabled.as_ref().err(), "needs": t.needs, "ends": t.ends, "press": t.press, "said": t.said,
-    })
-  };
   let page = &s.page;
   json!({
     "tree": s.tree.iter().map(|t| {
@@ -813,11 +827,13 @@ fn told(h: &egui_kittest::Harness<'static, World>) -> serde_json::Value {
         RowEnd::Found(n) => json!({"found": n}),
         RowEnd::Changed => json!("changed"),
       };
-      json!({"name": t.name, "icon": t.icon, "depth": t.depth, "can": t.can, "open": t.open, "on": t.on, "end": end, "lit": lit(&t.lit)})
+      json!({"name": t.name, "icon": t.icon, "depth": t.depth, "can": t.can, "open": t.open, "on": t.on, "end": end, "lit": lit_told(&t.lit)})
     }).collect::<Vec<_>>(),
     "page": {
-      "path": page.path.iter().map(|p| p.1).collect::<Vec<_>>(), "icon": page.icon, "of": page.of, "counts": page.counts,
-      "groups": page.groups.iter().map(|g| json!({"name": g.name, "count": g.count, "open": g.open, "rows": g.rows.iter().map(|r| row(&r.1)).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+      "path": page.path.iter().map(|p| p.1).collect::<Vec<_>>(), "icon": page.icon, "of": page.of, "holds": page.holds, "counts": page.counts,
+      "groups": page.groups.iter()
+        .map(|g| json!({"name": g.name, "count": g.count, "open": g.open, "rows": g.rows.iter().map(|r| row_told(&p, r.0, &r.1)).collect::<Vec<_>>()}))
+        .collect::<Vec<_>>(),
     },
     "find": s.find.text(), "found": s.found, "changed": s.changed, "made": s.made,
   })
@@ -835,7 +851,6 @@ fn the_drawing_is_made_from_the_programs_own_scenes() {
   };
   let mut a = drawn();
   a.settings_at(Section::Light);
-  cmd(&mut a, SettingCmd::Fold(Section::Light, "The test card"));
   let (mut h, _rs) = harness(a);
   h.run_steps(4);
   let rest = told(&h);
@@ -1008,8 +1023,8 @@ fn esc_ends_what_shows_that_key_before_it_takes_the_changes_back() {
   cmd(&mut a, SettingCmd::Set(Section::Light, 2, Value::Num(150.0)));
   assert_eq!(paper(&a), None, "guard: a display that is not in HDR has no paper white to set");
   assert!(matches!(a.message, Some(ghl_ui::app::Message::Refusal(_))));
-  cmd(&mut a, SettingCmd::Set(Section::Light, 8, Value::Num(0.5)));
-  let glow = a.settings.light.glow;
+  cmd(&mut a, SettingCmd::Set(Section::Look, 2, Value::Num(0.5)));
+  let glow = a.settings.theme.glow;
   a.apply(Command::value("run.goto", "100000000"));
   assert!(a.long.is_some(), "guard: a run that takes a while");
   press(&mut a, Key::Escape);
@@ -1018,11 +1033,11 @@ fn esc_ends_what_shows_that_key_before_it_takes_the_changes_back() {
     press(&mut a, Key::Escape);
     assert!(a.settings_window.is_some(), "the refusal");
   }
-  assert_eq!(a.settings.light.glow, glow, "and no change yet");
+  assert_eq!(a.settings.theme.glow, glow, "and no change yet");
   a.message = None;
   press(&mut a, Key::Escape);
   assert!(a.settings_window.is_none(), "then the window");
-  assert_eq!(a.settings.light.glow, Settings::default().light.glow, "with its changes");
+  assert_eq!(a.settings.theme.glow, Settings::default().theme.glow, "with its changes");
 }
 
 /// Minimized to its head the window is a panel like any other: the keys are the program's, and nothing is set that nobody sees.
@@ -1113,21 +1128,28 @@ fn a_place_that_is_gone_leaves_the_settings_on_its_page() {
   assert!(s.page.groups.iter().any(|g| !g.rows.is_empty()));
 }
 
-/// What cannot be set now can still be put back; and "Put all back" leaves a person's folders of patterns, which no page shows.
+/// What cannot be set now can still be put back; and "Put all back" takes in what a page has beside its switches and figures: the folders of
+/// patterns, the arrangements, the keys, the colours.
 /// spec: own.reset
 #[test]
 fn a_setting_that_waits_for_another_can_be_put_back() {
   let mut a = app();
   a.settings.light.afterglow = false;
-  a.settings.drawer.folders.push("Z:/patterns of mine".into());
+  a.settings.folders.patterns.push("Z:/patterns of mine".into());
   a.settings_at(Section::Light);
   let i = a.page(Section::Light).iter().position(|s| s.name == "Light what changed").unwrap();
   assert!(a.page(Section::Light)[i].enabled.is_err() && a.page(Section::Light)[i].shipped.is_some(), "guard: changed, and waiting for HDR output");
   cmd(&mut a, SettingCmd::Set(Section::Light, i, Value::Shipped));
   assert!(a.settings.light.afterglow && a.message.is_none(), "{:?}", a.message);
+  a.set(Section::Colours, 0, Value::Colour(ghl_ui::settings::Rgb([1, 2, 3])));
+  assert!(a.keep_arrangement("mine"));
+  a.settings.keys.insert("view.follow".into(), "Ctrl+J".into());
   cmd(&mut a, SettingCmd::AskAll);
   cmd(&mut a, SettingCmd::All(true));
-  assert!(a.settings.drawer.folders.iter().any(|f| f.ends_with("patterns of mine")));
+  let shipped = Settings::default();
+  assert_eq!((&a.settings.folders, &a.settings.layouts, &a.settings.keys, &a.settings.palettes), (&shipped.folders, &shipped.layouts, &shipped.keys, &shipped.palettes));
+  assert_eq!(a.keymap.key("view.follow"), Some("W"));
+  assert_eq!(a.scene().settings.unwrap().changed, 0);
 }
 
 /// Opened while the screensaver plays, the settings end it: it does not go on under the board.

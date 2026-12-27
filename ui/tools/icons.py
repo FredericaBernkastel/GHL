@@ -65,7 +65,7 @@ ICONS = (
     )),
     ("Palette and focus", (
         ("search", L, ("keys.palette",), None),
-        ("keyboard", L, ("keys.help",), None),
+        ("keyboard", L, ("keys.help", "own.keys"), "The keys: all of them named, and the page to change them"),
         ("type-square", B, ("keys.hints",), None),
         ("repeat", L, ("keys.repeat",), None),
         ("mouse-pointer-ban", L, ("keys.pointer",), None),
@@ -103,13 +103,13 @@ ICONS = (
         ("gpu", L, ("overlay.gpu",), None),
         ("target", L, ("overlay.outcomes",), None),
         ("diff", L, ("overlay.changed",), None),
-        ("palette", L, ("overlay.legend",), None),
+        ("palette", L, ("overlay.legend", "own.look"), "What the colours mean, and the look"),
         ("layers", L, ("overlay.set",), "An overlay set"),
         ("eye-off", L, ("overlay.none",), None),
     )),
     ("Visuals", (
         ("chart-network", L, ("vis.find",), "A visual; find one"),
-        ("layout-dashboard", L, ("vis.board",), "A board of visuals"),
+        ("layout-dashboard", L, ("vis.board", "own.layout", "own.arrange"), "A board of visuals; an arrangement of all there is on screen"),
         ("snowflake", L, ("vis.hold",), None),
         ("file-chart-column", L, ("vis.paper",), None),
         ("focus", L, ("vis.middle",), None),
@@ -150,7 +150,7 @@ ICONS = (
     )),
     ("Edit", (
         ("pencil", L, ("edit.draw",), None),
-        ("swatch-book", L, ("edit.state",), None),
+        ("swatch-book", L, ("edit.state", "own.colours"), "The states of the rule: to draw with, and their colours"),
         ("pipette", L, ("edit.take",), None),
         ("stamp", L, ("edit.set",), None),
         ("pencil-line", L, ("edit.stroke",), None),

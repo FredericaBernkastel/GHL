@@ -30,6 +30,23 @@ pub fn size(name: &str) -> f32 {
   tokens().get(name).and_then(|s| s.trim().trim_end_matches("px").parse().ok()).unwrap_or(12.0)
 }
 
+thread_local! {
+  /// The accent of what this thread draws, where that is not the kit's.
+  static ACCENT: std::cell::Cell<Option<Color32>> = const { std::cell::Cell::new(None) };
+}
+
+/// What this thread draws from now on has the accent `c`, or the kit's own. Whatever is drawn from says which it has, and whoever draws from
+/// it calls this first: no thread has another's.
+pub fn set_accent(c: Option<Color32>) {
+  ACCENT.set(c);
+}
+
+/// The kit's own accent.
+pub fn shipped_accent() -> Color32 {
+  static C: OnceLock<Color32> = OnceLock::new();
+  *C.get_or_init(|| color("--c-accent"))
+}
+
 /// The kit's colours by role.
 pub struct Ink;
 
@@ -62,8 +79,9 @@ impl Ink {
   pub fn holo() -> Color32 {
     once!(color("--c-holo"))
   }
+  /// The colour of what has the focus, in what is being drawn ([`set_accent`]).
   pub fn accent() -> Color32 {
-    once!(color("--c-accent"))
+    ACCENT.get().unwrap_or_else(shipped_accent)
   }
   pub fn warn() -> Color32 {
     once!(color("--c-warn"))
