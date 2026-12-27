@@ -430,6 +430,7 @@ pub fn live_of(h: &mut Harness<'static, World>) -> Live {
     vis_light,
     reads: w.app.reads(w.window),
     gate: if w.window.is_some() { None } else { w.app.gate_mask() },
+    hand: if w.window.is_some() { None } else { w.app.pattern_in_hand() },
   }
 }
 

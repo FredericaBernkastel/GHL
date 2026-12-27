@@ -47,6 +47,12 @@ pub enum Ask {
   Visual,
   /// a case of the paper's logs
   Case,
+  /// a state of the rule for the pencil to draw with, in a honeycomb of them all
+  State,
+  /// where the pattern is to be saved
+  Save,
+  /// the rule of a new universe
+  New,
 }
 
 impl Ask {
@@ -67,6 +73,9 @@ impl Ask {
       Ask::Frames => "at most so many a second while a universe plays: 240; display, for one a refresh; no cap",
       Ask::Visual => "by its name or what it shows; Enter opens it, or closes one that is open",
       Ask::Case => "a case of the paper's by its pattern, its rule or its run length: squares hutton32 65536",
+      Ask::State => "its number, a part of its name, or the arrows",
+      Ask::Save => "a file: .rle or .mc, either with .gz (Ctrl+S again: Windows' dialog)",
+      Ask::New => "the rule it has: B3/S23, a name, or a path to a .rule, .table or .tree file",
     }
   }
 }
@@ -196,6 +205,30 @@ impl PaletteRow {
   }
 }
 
+/// How many states a row of the honeycomb has.
+pub const COMB: usize = 16;
+
+/// The states of the rule as the honeycomb of them is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CombScene {
+  /// each state's colour; and how large the rule's pictures of them are, where it has some
+  pub colours: Vec<[u8; 3]>,
+  pub pictures: Option<super::scene::Pictures>,
+  /// the one the pencil draws with, and the one the keys are on
+  pub drawn: usize,
+  pub at: usize,
+  /// what the rule calls each, where it names them ([`CombScene::name`]); and whether what is typed is none of them
+  pub names: Vec<String>,
+  pub unknown: bool,
+}
+
+impl CombScene {
+  /// What the rule calls a state, where it says it.
+  pub fn name(&self, state: usize) -> Option<&str> {
+    self.names.get(state).map(String::as_str).filter(|n| !n.is_empty())
+  }
+}
+
 /// The palette as it is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaletteScene {
@@ -207,6 +240,8 @@ pub struct PaletteScene {
   /// what the rows are, said at its foot; and what Enter does with one, or with what is typed: nothing, where it takes a row and there is none
   pub what: String,
   pub enter: Option<&'static str>,
+  /// the states of the rule in place of rows
+  pub comb: Option<CombScene>,
 }
 
 impl Ask {
@@ -220,6 +255,9 @@ impl Ask {
       Ask::Visual => ("visual", "visuals", "open or close it"),
       Ask::Case => ("case", "cases", "find it"),
       Ask::Frames => ("rate", "rates", "take it"),
+      Ask::Save => ("file or folder", "files and folders", "save it"),
+      Ask::New => ("rule", "rules", "make it"),
+      Ask::State => ("", "", "draw with it"),
       _ => ("", "", "give it"),
     }
   }

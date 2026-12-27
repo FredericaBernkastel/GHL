@@ -229,7 +229,7 @@ fn pictured(k: usize) -> (Pictured, Vec<u8>) {
     Some((side, seed)) => ghl::Pattern::Cells(ghl_ui::results::harness_soup(side, seed)),
     None => {
       let p = c.found().unwrap_or_else(|| panic!("{} is not in the library", c.file));
-      ghl_ui::patterns::open_under(&p, Some(&c.rule), &dirs, &Default::default()).unwrap_or_else(|r| panic!("{}", r.sentence())).pattern
+      ghl_ui::patterns::open_under(&p, Some(&ghl_ui::patterns::Under::Named(c.rule.clone())), &dirs, &Default::default()).unwrap_or_else(|r| panic!("{}", r.sentence())).pattern
     }
   };
   let mut u = ghl::Universe::new(rule.clone(), ghl::Config::cpu()).unwrap();
@@ -327,7 +327,7 @@ fn paper_pattern(name: &str) -> (ghl::Rule, ghl::Pattern) {
   let rule = ghl_ui::patterns::find_rule(&c.rule, None, &dirs).unwrap_or_else(|r| panic!("{}: {}", c.rule, r.sentence())).0;
   let pattern = match c.soup() {
     Some((side, seed)) => ghl::Pattern::Cells(ghl_ui::results::harness_soup(side, seed)),
-    None => ghl_ui::patterns::open_under(&c.found().expect("in the library"), Some(&c.rule), &dirs, &Default::default()).unwrap_or_else(|r| panic!("{}", r.sentence())).pattern,
+    None => ghl_ui::patterns::open_under(&c.found().expect("in the library"), Some(&ghl_ui::patterns::Under::Named(c.rule.clone())), &dirs, &Default::default()).unwrap_or_else(|r| panic!("{}", r.sentence())).pattern,
   };
   (rule, pattern)
 }

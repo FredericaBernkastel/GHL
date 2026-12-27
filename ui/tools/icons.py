@@ -9,7 +9,7 @@ and what it means here where that is not the action's own label. An action has o
 one; `build` refuses a table that breaks that, or that leaves an action of the key table without one.
 
 The files in ui/icons/lucide and ui/icons/lucide-lab are the sets' own, as downloaded, at the commits named in
-ui/icons/SOURCE.json. They are read as text: only shapes and numbers that match the patterns below reach a page.
+ui/icons/SOURCE.json (which also names those written from the shapes in Lucide's package for React instead). They are read as text: only shapes and numbers that match the patterns below reach a page.
 ui/tools/kit.py and ui/tools/mock_main.py draw with what this module gives them (symbols, of_action, CSS).
 """
 import datetime
@@ -85,6 +85,7 @@ ICONS = (
         ("rotate-ccw", L, ("own.cancel", "own.reset"), "Take back what was changed in the settings: all since they opened, or one setting"),
     )),
     ("File", (
+        ("file-plus-corner", L, ("file.new",), None),
         ("folder-open", L, ("file.open",), None),
         ("refresh-cw", L, ("file.reload",), None),
         ("folder-clock", L, ("file.recent",), None),
@@ -150,10 +151,18 @@ ICONS = (
     ("Edit", (
         ("pencil", L, ("edit.draw",), None),
         ("swatch-book", L, ("edit.state",), None),
+        ("pipette", L, ("edit.take",), None),
+        ("stamp", L, ("edit.set",), None),
+        ("pencil-line", L, ("edit.stroke",), None),
         ("square-dashed-mouse-pointer", L, ("edit.select",), None),
+        ("group", L, ("edit.all",), None),
         ("eraser", L, ("edit.clear",), None),
         ("copy", L, ("edit.copy", "probe.copy"), None),
         ("clipboard-paste", L, ("edit.paste",), None),
+        ("rotate-cw-square", L, ("edit.turn-right",), None),
+        ("rotate-ccw-square", L, ("edit.turn-left",), None),
+        ("carets-to-axis-dashed-vertical", L, ("edit.mirror-x",), None),
+        ("carets-to-axis-dashed-horizontal", L, ("edit.mirror-y",), None),
         ("undo-2", L, ("edit.undo",), None),
         ("redo-2", L, ("edit.redo",), None),
     )),

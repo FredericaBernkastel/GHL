@@ -182,7 +182,7 @@ impl App {
     }
   }
 
-  fn clear_work(&mut self) {
+  pub(super) fn clear_work(&mut self) {
     if matches!(self.message, Some(Message::Work { .. })) {
       self.message = None;
     }
@@ -327,7 +327,7 @@ impl App {
         let Arg::Dir(d) = arg else { return false };
         self.follow_off();
         if self.cursor.is_some() {
-          self.move_cursor(d, 1);
+          self.move_cursor(d, self.far());
         } else {
           let (dx, dy) = d.step();
           self.view.pan_px(dx as f64 * w / 10.0, dy as f64 * h / 10.0);
@@ -375,6 +375,7 @@ impl App {
             Some(self.view.cell_at(w, h, px, py))
           }
         };
+        self.hand_keeps_up();
       }
       "view.follow" => {
         if self.follow.is_some() {
@@ -413,8 +414,8 @@ impl App {
     true
   }
 
-  /// The cell cursor moved by `n` cells; the view follows it at the edge.
-  fn move_cursor(&mut self, d: Dir, n: i64) {
+  /// The cell cursor moved by `n` cells, and what is in hand with it; the view follows it at the edge.
+  pub(super) fn move_cursor(&mut self, d: Dir, n: i64) {
     let Some((x, y)) = self.cursor else { return };
     let (dx, dy) = d.step();
     let lim = (HALF_I64 - 1, -HALF_I64);
@@ -442,6 +443,8 @@ impl App {
       self.view.pan_px(ex, ey);
     }
     self.chrome_dirty = true;
+    self.drawn_along((x, y));
+    self.hand_keeps_up();
   }
 
   pub(super) fn goto_cell(&mut self, x: i64, y: i64) {
@@ -552,7 +555,7 @@ impl App {
         if n == 0 {
           continue;
         }
-        self.move_cursor(d, n);
+        self.move_cursor(d, n * self.far());
         self.held.insert(d, (since, from + n as f64 / CURSOR_CELLS_PER_S));
       } else {
         self.view.pan_px(dx as f64 * w * PAN_WIDTHS_PER_S * dt, dy as f64 * h * PAN_WIDTHS_PER_S * dt);
@@ -591,16 +594,24 @@ impl App {
   /// The box of the live cells, asked of the session off this thread, a few times a second, and
   /// the state of the cell under the cursor.
   pub(super) fn poll_bbox(&mut self, now: f64) {
-    if let Some(j) = &mut self.bbox_job {
+    if let Some((j, count)) = &mut self.bbox_job {
       match j.poll() {
         Some(Ok((b, under))) => {
+          // (of the cells as they were before a hand changed them, it may be: asked again)
+          let stale = *count != self.edit.count;
           if let Some((b, of)) = b {
             let was = self.bbox.and_then(|(b, _)| b);
             self.bbox = Some((b, now));
-            self.bbox_of = Some(of);
+            self.bbox_of = (!stale).then_some(of);
             self.bbox_pace.read(was, b);
+            // (a pattern edited where its run begins is as large there as it is now)
+            if self.edit.edited && !stale && of.0 == self.session.status().origin {
+              let size = b.map_or((0, 0), |b| (b.w, b.h));
+              self.chrome_dirty |= self.doc.size != size;
+              self.doc.size = size;
+            }
           }
-          self.under_cursor = under;
+          self.under_cursor = under.filter(|_| !stale);
           self.bbox_job = None;
         }
         Some(Err(e)) => {
@@ -640,7 +651,7 @@ impl App {
     if boxed || moved {
       self.under_asked = now;
       let s = self.session.clone();
-      self.bbox_job = Some(Job::spawn(&self.visuals.wake, "the box of the live cells", move |_| {
+      let job = Job::spawn(&self.visuals.wake, "the box of the live cells", move |_| {
         // a read, not an edit: the stride goes on and a slow pace keeps its clock (`run.slow`);
         // and one that waits for a recursion in flight to land: asked every quarter of a second,
         // it would else cost every step longer than that
@@ -653,7 +664,8 @@ impl App {
           });
           (boxed.then(|| (u.bounding_box(), of)), under)
         })
-      }));
+      });
+      self.bbox_job = Some((job, self.edit.count));
     }
   }
 
@@ -713,6 +725,9 @@ impl App {
     if let PointerCmd::Move(at, cells) = p {
       (self.pointer, self.on_cells) = (at, cells);
       self.hover(at);
+      if let Some(c) = self.pointer_cell() {
+        self.hand_hovers(c);
+      }
       return;
     }
     if self.settings.pointer_off {
@@ -721,11 +736,16 @@ impl App {
     let (w, h) = self.viewport_px();
     let s = self.scale as f64;
     match p {
+      // (the rest of a press that set down what was in hand)
+      PointerCmd::Click(_) | PointerCmd::Drag(_) if self.hand_pressed() => {}
       PointerCmd::Click(at) => {
         self.focus = Focus::Universe;
         self.cursor = Some(self.cell_under(at));
         self.chrome_dirty = true;
       }
+      PointerCmd::Press(at) => self.hand_presses(self.cell_under(at)),
+      PointerCmd::Held(at) => self.hand_drags(self.cell_under(at)),
+      PointerCmd::Release => self.hand_lets_go(),
       PointerCmd::Drag(d) => {
         self.follow_off();
         self.view.pan_px(-(d.x as f64) * s, -(d.y as f64) * s);
@@ -758,7 +778,8 @@ impl App {
           ["panel.settings", "panel.min", "panel.max", "panel.undock", "panel.close", "panel.move", "panel.link"].map(String::from).to_vec()
         } else {
           self.pointer = Some(at);
-          ["view.cursor", "view.zoom-in", "view.zoom-out", "view.one", "view.fit", "view.follow", "view.keep"].map(String::from).to_vec()
+          let view = ["view.cursor", "view.zoom-in", "view.zoom-out", "view.one", "view.fit", "view.follow", "view.keep"];
+          self.edits_first().iter().chain(&view).map(|a| a.to_string()).collect()
         };
         self.palette = Some(Palette { first, ..Palette::commands() });
         self.chrome_dirty = true;

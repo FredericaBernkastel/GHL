@@ -83,12 +83,50 @@ pub struct List<'a> {
   foot: Option<(&'a str, &'a [(&'a str, &'a str)])>,
 }
 
-const PAD: f32 = 9.0;
-const HEAD: f32 = 26.0;
-const FOOT: f32 = 37.0;
+pub(crate) const PAD: f32 = 9.0;
+pub(crate) const HEAD: f32 = 26.0;
+pub(crate) const FOOT: f32 = 37.0;
 /// From the list's left edge to its wire, and to where its rows begin.
-const WIRE: f32 = 11.0;
+pub(crate) const WIRE: f32 = 11.0;
 const ROWS: f32 = 31.0;
+
+/// The plate a list is on (`.k-list`), in `r`: its pen, and the colour of its wire.
+pub(crate) fn plate(ui: &Ui, name: &str, r: Rect) -> (Pen, Color32) {
+  let plate = draw::pop();
+  let cut = Cut::br(PAD);
+  ui.painter().add(Shadow { offset: [0, 10], blur: 44, spread: 0, color: Color32::from_black_alpha(230) }.as_shape(r.shrink2(vec2(6.0, 6.0)), 0.0));
+  let pen = Pen::on(ui.painter().clone(), plate);
+  pen.cut(r, cut, plate);
+  // (nothing under it takes the pointer)
+  ui.interact(r, id_of(ui, name).with("plate"), Sense::click_and_drag());
+  let edge = pen.mix(Ink::chrome2(), 0.38);
+  pen.edge(r, cut, edge);
+  let wire = pen.mix(Ink::chrome2(), 0.65);
+  pen.ticks(r.min.x + WIRE, r.max.x - 1.0, r.min.y + 1.0, 8.0, 3.0, wire);
+  pen.h(r.min.x, r.max.x, r.min.y, Ink::glow());
+  (pen, wire)
+}
+
+/// The line at a list's head, from `y`: what a value is asked for, and what it takes.
+pub(crate) fn headed(ui: &Ui, pen: &Pen, r: Rect, y: f32, (what, takes): (&str, &str)) {
+  let mid = y + 3.0 + 7.5;
+  let x = pen.text(r.min.x + 40.0, Align::Min, (mid, 15.0), theme::job(what, face::body600(), Ink::ink())).max.x + 9.0;
+  pen.text_in(x, Align::Min, (mid, 15.0), theme::job(takes, face::body(), Ink::ink3()), r.max.x - 16.0 - x);
+  crate::said(ui, Rect::from_min_size(pos2(r.min.x, y), vec2(r.width(), HEAD)), &format!("{what}: {takes}"));
+}
+
+/// And at its foot: `n`, as far as there is room for it, and the keys it answers to.
+pub(crate) fn footed(pen: &Pen, r: Rect, n: &str, keys: &[(&str, &str)]) {
+  let top = r.max.y - 28.0;
+  pen.h(r.min.x, r.max.x, top, pen.mix(Ink::chrome2(), 0.3));
+  let mid = top + 14.5;
+  let mut x = r.max.x - 24.0;
+  for (k, says) in keys.iter().rev() {
+    x = pen.text(x, Align::Max, (mid, 10.0), theme::job(says, face::cap(), Ink::ink2())).min.x - 3.0;
+    x = pen.text(x, Align::Max, (mid, 10.0), key_job(k, 10.0, false)).min.x - 15.0;
+  }
+  pen.text_in(r.min.x + 40.0, Align::Min, (mid, 10.0), theme::job(n, face::cap(), Ink::ink3()), x - r.min.x - 40.0);
+}
 
 impl<'a> List<'a> {
   pub fn new(name: &'a str, rows: &'a [Row<'a>]) -> Self {
@@ -179,24 +217,10 @@ impl<'a> List<'a> {
 
   /// It in `r`: a response each of the rows shown, with its place among all of them.
   pub fn show(self, ui: &Ui, icons: &mut Icons, r: Rect) -> Vec<(usize, Response)> {
-    let plate = draw::pop();
-    let cut = Cut::br(PAD);
-    ui.painter().add(Shadow { offset: [0, 10], blur: 44, spread: 0, color: Color32::from_black_alpha(230) }.as_shape(r.shrink2(vec2(6.0, 6.0)), 0.0));
-    let pen = Pen::on(ui.painter().clone(), plate);
-    pen.cut(r, cut, plate);
-    // (nothing under it takes the pointer)
-    ui.interact(r, id_of(ui, self.name).with("plate"), Sense::click_and_drag());
-    let edge = pen.mix(Ink::chrome2(), 0.38);
-    pen.edge(r, cut, edge);
-    let wire = pen.mix(Ink::chrome2(), 0.65);
-    pen.ticks(r.min.x + WIRE, r.max.x - 1.0, r.min.y + 1.0, 8.0, 3.0, wire);
-    pen.h(r.min.x, r.max.x, r.min.y, Ink::glow());
+    let (pen, wire) = plate(ui, self.name, r);
     let mut y = r.min.y + PAD;
-    if let Some((what, takes)) = self.head {
-      let mid = y + 3.0 + 7.5;
-      let x = pen.text(r.min.x + 40.0, Align::Min, (mid, 15.0), theme::job(what, face::body600(), Ink::ink())).max.x + 9.0;
-      pen.text_in(x, Align::Min, (mid, 15.0), theme::job(takes, face::body(), Ink::ink3()), r.max.x - 16.0 - x);
-      crate::said(ui, Rect::from_min_size(pos2(r.min.x, y), vec2(r.width(), HEAD)), &format!("{what}: {takes}"));
+    if let Some(head) = self.head {
+      headed(ui, &pen, r, y, head);
       y += HEAD;
     }
     let row = self.row();
@@ -290,15 +314,7 @@ impl<'a> List<'a> {
       pen.rect(Rect::from_min_size(pos2(r.max.x - 4.0, track.min.y + k(self.from)), vec2(3.0, k(shown))), pen.mix(Ink::chrome2(), 0.55));
     }
     if let Some((n, keys)) = self.foot {
-      let top = r.max.y - 28.0;
-      pen.h(r.min.x, r.max.x, top, pen.mix(Ink::chrome2(), 0.3));
-      let mid = top + 14.5;
-      pen.text(r.min.x + 40.0, Align::Min, (mid, 10.0), theme::job(n, face::cap(), Ink::ink3()));
-      let mut x = r.max.x - 24.0;
-      for (k, says) in keys.iter().rev() {
-        x = pen.text(x, Align::Max, (mid, 10.0), theme::job(says, face::cap(), Ink::ink2())).min.x - 3.0;
-        x = pen.text(x, Align::Max, (mid, 10.0), key_job(k, 10.0, false)).min.x - 15.0;
-      }
+      footed(&pen, r, n, keys);
     }
     out
   }

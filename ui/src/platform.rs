@@ -98,7 +98,7 @@ pub struct Args {
   pub undock: bool,
   /// `--rest SECONDS`: the window left alone, and how many frames it presents in that time (`frame.rest`), after what
   /// `--hand STEPS` does in it first: actions by their names, with a value after `=`, keys typed after a colon, and numbers,
-  /// the seconds to wait between them (`--hand "run.play 2 run.play :f1"`). With the settings as shipped, and a person's left as they are
+  /// the seconds to wait between them (`--hand "run.play 2 run.play :f1 :^s"`: a key after `^` has Ctrl held). With the settings as shipped, and a person's left as they are
   pub rest: Option<f64>,
   pub hand: Vec<Step>,
   /// `--overlays LETTERS`: a timing run with these overlays on, by their second keys (b t e n g h
@@ -318,6 +318,8 @@ enum Wake {
   Scene,
   /// Windows' dialog answered
   Dialog(Option<PathBuf>),
+  /// and the one that asks where a pattern is to be saved
+  SaveTo(Option<PathBuf>),
   /// the device was lost: the frame's thread made another
   Lost(String),
   /// the frame's thread took the spare surface after a loss, or found none: another is made
@@ -931,6 +933,26 @@ impl Platform {
             let _ = proxy.send_event(Wake::Dialog(d.pick_file()));
           });
         }
+        Request::SaveDialog(to) => {
+          let proxy = self.proxy.clone();
+          let w2 = w.clone();
+          std::thread::spawn(move || {
+            let name = to.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            // (the kind proposed first: a name typed without an ending takes that one's)
+            let mut kinds: [(&str, &[&str]); 2] = [("Run length encoded", &["rle", "rle.gz"]), ("Macrocell", &["mc", "mc.gz"])];
+            if name.ends_with(".mc") || name.ends_with(".mc.gz") {
+              kinds.reverse();
+            }
+            let mut d = rfd::FileDialog::new().set_file_name(name).set_parent(&*w2);
+            for (kind, endings) in kinds {
+              d = d.add_filter(kind, endings);
+            }
+            if let Some(f) = to.parent() {
+              d = d.set_directory(f);
+            }
+            let _ = proxy.send_event(Wake::SaveTo(d.save_file()));
+          });
+        }
         Request::Fullscreen(on) => {
           // on the display the settings name, else the one the window is on
           let named = sh.app.lock().expect("lock poisoned").settings.screen.display.clone();
@@ -965,8 +987,15 @@ impl Platform {
           }
         }
         Request::Paste => {
-          if let Some(t) = self.state.as_mut().and_then(|s| s.clipboard_text()) {
-            self.apply(Command::Paste(t));
+          let t = self.state.as_mut().and_then(|s| s.clipboard_text()).unwrap_or_default();
+          self.apply(Command::Paste(t));
+        }
+        Request::Front => {
+          if w.is_minimized() == Some(true) {
+            w.set_minimized(false);
+          }
+          if !w.has_focus() {
+            w.focus_window();
           }
         }
         Request::Quit => self.quit(el),
@@ -1212,13 +1241,17 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
       Target::Panel { id, ctx, .. } => (Some(*id), ctx.clone()),
     };
     let chrome = chromes.entry(key).or_insert_with(|| Chrome::new(mono.clone()));
-    let mut outcome = None;
+    // (egui builds a frame twice where something was not as large as it thought, the second time without the events: what a person did is told
+    // by the first)
+    let (mut outcome, mut intents) = (None, Vec::new());
     let t_build = Instant::now();
     let full = c.run_ui(job.raw, |ui| {
-      outcome = Some(match key {
+      let mut out = match key {
         None => chrome.ui(ui, &job.scene),
         Some(id) => chrome.panel_window(ui, &job.scene, id),
-      });
+      };
+      intents.append(&mut out.intents);
+      outcome = Some(out);
     });
     let out = outcome.unwrap_or_default();
     let prims = join::joined(c.tessellate(full.shapes, full.pixels_per_point), full.pixels_per_point);
@@ -1273,7 +1306,7 @@ fn egui_thread(ctx: egui::Context, rx: mpsc::Receiver<Job>, sh: Arc<Shared>, pro
       }
     }
     let controls = if key.is_none() { out.controls } else { Vec::new() };
-    let _ = proxy.send_event(Wake::Built(Box::new(Built { target: key, platform: full.platform_output, intents: out.intents, controls, repaint })));
+    let _ = proxy.send_event(Wake::Built(Box::new(Built { target: key, platform: full.platform_output, intents, controls, repaint })));
   }
 }
 
@@ -1745,6 +1778,16 @@ impl Step {
   }
 }
 
+/// The keys of a step of the hand: a character each, the one after a `^` with Ctrl held.
+fn pressed(keys: &str) -> Vec<Press> {
+  let mut of = keys.chars();
+  std::iter::from_fn(|| match of.next()? {
+    '^' => of.next().map(|c| Press::new(Key::Char(c), Mods::CTRL)),
+    c => Some(Press::ch(c)),
+  })
+  .collect()
+}
+
 /// How long after the last step of the hand the window is taken to be at rest, in seconds. (A step that begins a replay is
 /// given a longer wait after it.)
 const LEFT_ALONE_AFTER: f64 = 4.0;
@@ -1762,7 +1805,7 @@ fn left_alone(sh: &Shared, proxy: &EventLoopProxy<Wake>, steps: &[Step], secs: f
       }
       Step::Do(a, None) => vec![Command::act(a)],
       Step::Do(a, Some(v)) => vec![Command::value(a, v)],
-      Step::Keys(k) => k.chars().map(|c| Command::Key(Press::ch(c))).collect(),
+      Step::Keys(k) => pressed(k).into_iter().map(Command::Key).collect(),
     };
     for c in cs {
       sh.hand(c);
@@ -2181,6 +2224,7 @@ fn frame_thread(sh: Arc<Shared>, mut gpu: Gpu, window: Arc<Window>, proxy: Event
         vis_light,
         reads: a.reads(None),
         gate: a.gate_mask(),
+        hand: a.pattern_in_hand(),
       };
       let shot = sh.shot.lock().expect("lock poisoned").take();
       // (more draws are owed while a frame is sent in parts, and while the card counts what is in it)
@@ -2938,6 +2982,7 @@ fn panel_thread(
           vis_light: ghl_ui::compose::vis::Light::NONE,
           reads: a.reads(Some(id)),
           gate: None,
+          hand: None,
         },
         post,
       )
@@ -3335,6 +3380,7 @@ impl ApplicationHandler<Wake> for Platform {
       }
       Wake::Scene => {}
       Wake::Dialog(p) => self.apply(Command::Dialog(p)),
+      Wake::SaveTo(p) => self.apply(Command::SaveTo(p)),
       Wake::Lost(why) => {
         // the undocked panels' windows drew on the lost device: they come back to the board
         let ids: Vec<PanelId> = self.undocked.keys().copied().collect();
@@ -3409,7 +3455,9 @@ impl ApplicationHandler<Wake> for Platform {
       }
     }
     match event {
-      WindowEvent::CloseRequested | WindowEvent::Destroyed => self.quit(el),
+      // (the app asks first where edits would be lost, and says when to go)
+      WindowEvent::CloseRequested => self.apply(Command::Window(Request::Quit)),
+      WindowEvent::Destroyed => self.quit(el),
       WindowEvent::Resized(size) => {
         // (minimized, it is some pixels large, or none: that is no size of the board's, and what is drawn goes on being of the size before)
         let minimized = w.is_minimized() == Some(true);

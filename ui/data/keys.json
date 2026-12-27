@@ -333,6 +333,15 @@
   "icon": "power"
  },
  {
+  "action": "file.new",
+  "label": "A new universe…",
+  "key": "Ctrl+N",
+  "where": "anywhere",
+  "group": "File",
+  "item": "edit.new",
+  "icon": "file-plus-corner"
+ },
+ {
   "action": "file.open",
   "label": "Open a pattern…",
   "key": "Ctrl+O",
@@ -803,6 +812,33 @@
   "icon": "swatch-book"
  },
  {
+  "action": "edit.take",
+  "label": "Draw with the state under the cursor",
+  "key": "Shift+E",
+  "where": "viewport",
+  "item": "edit.state",
+  "group": "Edit",
+  "icon": "pipette"
+ },
+ {
+  "action": "edit.set",
+  "label": "Set down what is in hand",
+  "key": "Enter",
+  "where": "a tool in hand",
+  "item": "edit.draw",
+  "group": "Edit",
+  "icon": "stamp"
+ },
+ {
+  "action": "edit.stroke",
+  "label": "Draw while moving",
+  "key": "Shift+← ↑ ↓ →",
+  "where": "a tool in hand",
+  "item": "edit.draw",
+  "group": "Edit",
+  "icon": "pencil-line"
+ },
+ {
   "action": "edit.select",
   "label": "Select",
   "key": "S",
@@ -810,6 +846,15 @@
   "group": "Edit",
   "item": "edit.select",
   "icon": "square-dashed-mouse-pointer"
+ },
+ {
+  "action": "edit.all",
+  "label": "Select the pattern",
+  "key": "Ctrl+A",
+  "where": "viewport",
+  "item": "edit.select",
+  "group": "Edit",
+  "icon": "group"
  },
  {
   "action": "edit.clear",
@@ -837,6 +882,42 @@
   "group": "Edit",
   "item": "edit.paste",
   "icon": "clipboard-paste"
+ },
+ {
+  "action": "edit.turn-right",
+  "label": "Turn right",
+  "key": "R",
+  "where": "viewport",
+  "item": "edit.turn",
+  "group": "Edit",
+  "icon": "rotate-cw-square"
+ },
+ {
+  "action": "edit.turn-left",
+  "label": "Turn left",
+  "key": "Shift+R",
+  "where": "viewport",
+  "item": "edit.turn",
+  "group": "Edit",
+  "icon": "rotate-ccw-square"
+ },
+ {
+  "action": "edit.mirror-x",
+  "label": "Mirror left and right",
+  "key": "Shift+H",
+  "where": "viewport",
+  "item": "edit.turn",
+  "group": "Edit",
+  "icon": "carets-to-axis-dashed-vertical"
+ },
+ {
+  "action": "edit.mirror-y",
+  "label": "Mirror top and bottom",
+  "key": "Shift+V",
+  "where": "viewport",
+  "item": "edit.turn",
+  "group": "Edit",
+  "icon": "carets-to-axis-dashed-horizontal"
  },
  {
   "action": "edit.undo",

@@ -27,6 +27,13 @@ pub enum About {
   /// a pattern opened under what it is of
   Opened,
   Picture,
+  /// the state the pencil draws with
+  State,
+  /// a step taken back, and one done again
+  Undone,
+  Redone,
+  Turned,
+  Saved,
 }
 
 impl About {
@@ -50,6 +57,11 @@ impl About {
       About::Timed => ("timed", "timer"),
       About::Opened => ("opened", "folder-open"),
       About::Picture => ("picture", "camera"),
+      About::State => ("state", "swatch-book"),
+      About::Undone => ("undone", "undo-2"),
+      About::Redone => ("redone", "redo-2"),
+      About::Turned => ("turned", "rotate-cw-square"),
+      About::Saved => ("saved", "floppy-disk"),
     }
   }
 }

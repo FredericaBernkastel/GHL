@@ -40,6 +40,8 @@ pub enum Refusal {
   NoView { slot: u8 },
   /// a command that needs something not there yet (a GPU, a pattern on disk)
   Unavailable { asked: String, why: String, next: String },
+  /// an edit, a copy or a file that came to nothing: what it did not do, of what, where that says more
+  NotDone { tag: &'static str, what: String, why: String, next: String },
   /// the session's thread stopped (it panicked): nothing more runs in this session
   Stopped { asked: String, why: String },
   /// a run, a step or a play past the end of the count (2^62): `left` generations are left to it
@@ -63,6 +65,7 @@ impl Refusal {
       Refusal::NoNeighbour { .. } => "Not linked",
       Refusal::NoView { .. } => "No view",
       Refusal::Unavailable { .. } => "Not now",
+      Refusal::NotDone { tag, .. } => tag,
       Refusal::Stopped { .. } => "Stopped",
       Refusal::End { .. } => "The end",
       Refusal::Edge { .. } => "The edge",
@@ -86,6 +89,8 @@ impl Refusal {
       Refusal::NoNeighbour { .. } => "Not linked".into(),
       Refusal::NoView { slot } => format!("Not back to view {slot}"),
       Refusal::Unavailable { asked, .. } => asked.clone(),
+      Refusal::NotDone { tag, what, .. } if what.is_empty() => tag.to_string(),
+      Refusal::NotDone { tag, what, .. } => format!("{tag}: {what}"),
       Refusal::Stopped { asked, .. } => asked.clone(),
       Refusal::End { asked, .. } => asked.clone(),
       Refusal::Edge { asked, .. } => asked.clone(),
@@ -111,7 +116,7 @@ impl Refusal {
       Refusal::NoPanel { .. } => "the focus is on the universe, not on a panel".into(),
       Refusal::NoNeighbour { side } => format!("no panel is snapped at the {side} of this one"),
       Refusal::NoView { .. } => "no view was kept under that digit for this pattern".into(),
-      Refusal::Unavailable { why, .. } => why.clone(),
+      Refusal::Unavailable { why, .. } | Refusal::NotDone { why, .. } => why.clone(),
       Refusal::Stopped { why, .. } => format!("the engines' thread stopped ({why})"),
       Refusal::End { left: 0, .. } => {
         "the count of generations ends at 2^62 (∞ in the readout), and the universe stands there: no engine counts past it".into()
@@ -144,7 +149,7 @@ impl Refusal {
       Refusal::NoPanel { .. } => "Tab to a panel first".into(),
       Refusal::NoNeighbour { .. } => "Snap a panel to it first (P M, then the arrows)".into(),
       Refusal::NoView { .. } => "Keep one with M and a digit".into(),
-      Refusal::Unavailable { next, .. } => next.clone(),
+      Refusal::Unavailable { next, .. } | Refusal::NotDone { next, .. } => next.clone(),
       Refusal::Stopped { .. } => "The last frame stays on screen; reload the pattern (Ctrl+R) or open another to run again".into(),
       Refusal::End { .. } => "Rewind (Home), or run to an earlier generation from the palette (Ctrl+K)".into(),
       Refusal::Edge { .. } => "The universe stays as it is there; rewind (Home), or run to an earlier generation from the palette (Ctrl+K)".into(),
@@ -176,6 +181,8 @@ impl Refusal {
       Refusal::NoNeighbour { side: s("left") },
       Refusal::NoView { slot: 3 },
       Refusal::Unavailable { asked: s("Not reloaded"), why: s("the pattern came from no file"), next: s("Open a pattern (Ctrl+O)") },
+      Refusal::NotDone { tag: "Not pasted", what: String::new(), why: s("the clipboard holds no text"), next: s("Copy a pattern as RLE, here or in Golly, and paste it again") },
+      Refusal::NotDone { tag: "Not saved", what: s("glider.rle"), why: s("access is denied"), next: s("Save it under another name (Ctrl+S)") },
       Refusal::Stopped { asked: s("Not run"), why: s("index out of bounds") },
       Refusal::End { asked: s("Not played"), left: 0 },
       Refusal::End { asked: s("Not run: Step 1,000"), left: 12 },

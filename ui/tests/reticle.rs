@@ -168,7 +168,7 @@ fn at_sixty_four_pixels_a_cell_the_reticle_rings_the_cell_and_crosses_none_of_it
 fn the_reticle_about_the_cursor_turns_while_the_universe_plays_and_comes_round_again() {
   let at = |turn: f32| {
     let d = Marked {
-      cursor: Some(CursorMark { cell: [1000.0, 600.0, 5.0, 5.0], word: [1000.0, 600.0, 160.0, 5.0] }),
+      cursor: Some(CursorMark { cell: [1000.0, 600.0, 5.0, 5.0], framed: true, word: Some([1000.0, 600.0, 160.0, 5.0]) }),
       reticle: Some(Reticle { at: [1002.5, 602.5], cell: 5.0, turn }),
       ..Default::default()
     };

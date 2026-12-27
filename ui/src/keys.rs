@@ -12,6 +12,8 @@ use serde::Deserialize;
 
 /// The key table as the specification exports it.
 pub const TABLE: &str = include_str!("../data/keys.json");
+/// The place, as the table names it, of the keys a tool in hand has of its own ([`Place::Hand`]).
+const HAND: &str = "a tool in hand";
 
 /// One row of the key table.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -131,6 +133,8 @@ impl Dir {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
   Viewport,
+  /// the universe with a tool in hand: the tool's own keys, and the viewport's but for those
+  Hand,
   /// a panel or a list
   Panel,
   /// a visual's panel: the arrows go from mark to mark of it
@@ -355,7 +359,8 @@ impl Keymap {
     match row.place.as_str() {
       "anywhere" => true,
       "anywhere but a text field" => place != Place::Text,
-      "viewport" => place == Place::Viewport,
+      "viewport" => matches!(place, Place::Viewport | Place::Hand),
+      HAND => place == Place::Hand,
       "a panel" => matches!(place, Place::Panel | Place::Visual),
       "a visual" => place == Place::Visual,
       "the settings window" => place == Place::Settings,
@@ -383,21 +388,22 @@ impl Keymap {
     if place == Place::Text && !press.mods.ctrl && !press.mods.alt && !matches!(press.key, Key::F(_)) {
       return Outcome::Nothing;
     }
-    for b in &self.bindings {
-      if let Chord::Single(k, m, arg) = b.chord {
-        if k == press.key && m == press.mods {
-          let row = &self.rows[b.row];
-          if self.applies(row, place) {
-            return Outcome::Action(Hit { action: &row.action, arg });
-          }
-        }
+    // (the tool in hand has its own meaning for some of the viewport's keys)
+    let of = |b: &Binding, own: bool| match b.chord {
+      Chord::Single(k, m, arg) if k == press.key && m == press.mods => {
+        let row = &self.rows[b.row];
+        ((row.place == HAND) == own && self.applies(row, place)).then_some(Hit { action: &row.action, arg })
       }
+      _ => None,
+    };
+    if let Some(hit) = [true, false].into_iter().find_map(|own| self.bindings.iter().find_map(|b| of(b, own))) {
+      return Outcome::Action(hit);
     }
     // a group's first key: a letter without modifiers, out of a text field
     if let (Key::Char(c), Mods::NONE) = (press.key, press.mods) {
       if place != Place::Text {
         if let Some(g) = Group::of_letter(c) {
-          if !g.viewport_only() || place == Place::Viewport {
+          if !g.viewport_only() || matches!(place, Place::Viewport | Place::Hand) {
             return Outcome::Open(g);
           }
         }
@@ -429,7 +435,8 @@ impl Keymap {
       }
       let (row, here) = (&self.rows[b.row], self.applies(&self.rows[b.row], place));
       match v.iter_mut().find(|x| x.0 == k) {
-        Some(x) if here && !x.2 => *x = (k, row, here),
+        // (the hand's own key in place of the viewport's)
+        Some(x) if here && (!x.2 || row.place == HAND) => *x = (k, row, here),
         Some(_) => {}
         None => v.push((k, row, here)),
       }
@@ -491,5 +498,22 @@ mod tests {
     assert_eq!(k.lookup(Press::ch('k'), Place::Text, None), Outcome::Nothing);
     assert_eq!(k.lookup(Press::new(Key::Char('k'), Mods::CTRL), Place::Text, None), Outcome::Action(Hit { action: "keys.palette", arg: Arg::None }));
     assert_eq!(k.lookup(Press::plain(Key::Up), Place::Panel, Some(Group::Panel)), Outcome::Action(Hit { action: "panel.max", arg: Arg::Dir(Dir::Up) }));
+  }
+
+  /// spec: edit.draw
+  #[test]
+  fn a_tool_in_hand_has_keys_of_its_own_and_leaves_the_viewport_the_others() {
+    let k = Keymap::default();
+    let of = |key, mods, place| match k.lookup(Press::new(key, mods), place, None) {
+      Outcome::Action(h) => Some(h.action.to_string()),
+      _ => None,
+    };
+    let (shift, none) = (Mods::SHIFT, Mods::NONE);
+    assert_eq!((of(Key::Left, shift, Place::Viewport), of(Key::Left, shift, Place::Hand)), (Some("view.page".into()), Some("edit.stroke".into())));
+    assert_eq!((of(Key::Enter, none, Place::Viewport), of(Key::Enter, none, Place::Hand)), (None, Some("edit.set".into())));
+    assert_eq!((of(Key::Left, none, Place::Hand), of(Key::Space, none, Place::Hand)), (Some("view.pan".into()), Some("run.play".into())));
+    assert_eq!(k.lookup(Press::ch('m'), Place::Hand, None), Outcome::Open(Group::Keep));
+    let on = |place| k.board(place, shift).into_iter().find(|b| b.0 == Key::Left).map(|b| (b.1.action.clone(), b.2));
+    assert_eq!((on(Place::Viewport), on(Place::Hand)), (Some(("view.page".into(), true)), Some(("edit.stroke".into(), true))));
   }
 }

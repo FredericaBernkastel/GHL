@@ -45,8 +45,9 @@ impl App {
     x1 <= x0 || y1 <= y0 || (d.x <= x0 && d.y <= y0 && end(d.x, d.w as u64) >= x1 && end(d.y, d.h as u64) >= y1)
   }
 
-  /// The cells framed in the viewport for the visuals, those seen: what is picked, what the mark read
-  /// stands for, and what the visuals follow while no cursor says it.
+  /// The cells framed in the viewport for the visuals, those seen: the node picked, what the mark read
+  /// stands for, and what the visuals follow while no cursor says it. (The cells picked have the selection's frame,
+  /// [`super::scene::FrameMark`].)
   pub fn cell_marks(&self) -> Vec<CellMark> {
     if self.clean || self.card {
       return Vec::new();
@@ -61,9 +62,6 @@ impl App {
         }
       }
     };
-    if let Some(l) = self.picked_cells() {
-      put(l, MarkKind::Picked);
-    }
     for l in self.node_places() {
       put(l, MarkKind::Picked);
     }
@@ -74,11 +72,6 @@ impl App {
       put(l, MarkKind::Followed);
     }
     v
-  }
-
-  /// The cells picked in the viewport's place: a tile, or a rectangle selected.
-  fn picked_cells(&self) -> Option<Lock> {
-    self.picks().cells.map(Lock::of)
   }
 
   /// The tiles in view that are the node picked, as far as they were looked for ([`super::vis_memo::Places`]).
@@ -118,17 +111,17 @@ impl App {
   }
 
   /// The marks at the edge of what is seen of the universe, each pointing to something out of view:
-  /// the cell cursor, and what is picked.
+  /// the cell cursor, and the cells selected, with how many they are: the two may point the same way, in the same colour.
   pub fn away_marks(&self) -> Vec<AwayMark> {
     if self.clean || self.card {
       return Vec::new();
     }
     let cursor = self.cursor.map(|(x, y)| (Lock { x, y, w: 1, h: 1 }, MarkKind::Cursor, format!("x {x}, y {y}")));
-    let picked = self.picked_cells().map(|l| {
-      let words = if l == Lock::tile(l.x, l.y) { format!("tile {}, {}", l.x.div_euclid(64), l.y.div_euclid(64)) } else { format!("x {}, y {}", l.x, l.y) };
-      (l, MarkKind::Picked, words)
+    let selected = self.picks().cells.map(Lock::of).map(|l| {
+      let words = if l == Lock::tile(l.x, l.y) { format!("tile {}, {}", l.x.div_euclid(64), l.y.div_euclid(64)) } else { format!("{} at x {}, y {}", super::edit::size_words(l.w, l.h), l.x, l.y) };
+      (l, MarkKind::Selected, words)
     });
-    [cursor, picked].into_iter().flatten().filter_map(|(l, kind, words)| self.away(l, kind, words)).collect()
+    [cursor, selected].into_iter().flatten().filter_map(|(l, kind, words)| self.away(l, kind, words)).collect()
   }
 
   fn away(&self, l: Lock, kind: MarkKind, words: String) -> Option<AwayMark> {

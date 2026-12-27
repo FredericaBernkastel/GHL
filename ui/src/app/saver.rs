@@ -5,8 +5,14 @@
 
 use std::collections::HashMap;
 
-use super::*;
-use crate::settings::{Entry, EntryView};
+use super::{
+  save::{ToMake, ToOpen},
+  *,
+};
+use crate::{
+  patterns::Under,
+  settings::{Entry, EntryView},
+};
 
 /// How long a universe may repeat itself before the screensaver moves on, in seconds.
 pub const SETTLE: f64 = 10.0;
@@ -22,8 +28,9 @@ type Seen = (u128, Option<(i64, i64, u64, u64)>);
 /// What was on screen before the screensaver, to come back to.
 #[derive(Clone, Debug)]
 pub struct Before {
-  pub path: Option<PathBuf>,
-  pub soup: Option<((u32, u32), u64, String)>,
+  pub doc: Doc,
+  /// under another rule than its file's own
+  other_rule: bool,
   pub view: ViewState,
   pub asked: Asked,
   pub playing: bool,
@@ -224,8 +231,8 @@ impl App {
     (self.palette, self.hints, self.group, self.message) = (None, None, None, None);
     (self.linking, self.help) = (false, false);
     let before = Before {
-      path: self.doc.path.clone(),
-      soup: self.doc.soup.map(|(s, seed)| (s, seed, self.doc.rule.name().to_string())),
+      doc: self.doc.clone(),
+      other_rule: self.saving.other_rule,
       view: self.window_view(),
       asked: self.asked,
       playing: self.playing,
@@ -269,14 +276,7 @@ impl App {
       return;
     }
     let b = s.before;
-    match (&b.soup, &b.path) {
-      (Some((size, seed, rule)), _) => {
-        self.make_soup(*size, Some(rule), Some(*seed));
-      }
-      // (its view is the one from before, not fitted anew once it is read)
-      (None, Some(p)) if self.doc.path.as_ref() != Some(p) => self.start_open(p.clone(), true),
-      _ => {}
-    }
+    self.back_to(&b);
     // (visuals held still in it were its own)
     self.visuals.still = None;
     self.set_window_view(b.view);
@@ -291,6 +291,34 @@ impl App {
     self.follow = None;
     self.window_back(&b);
     self.send_view();
+  }
+
+  /// What was open before the screensaver, from where its run began. (Edits that no file has went with it: they were asked about as it started.)
+  fn back_to(&mut self, b: &Before) {
+    let d = &b.doc;
+    let start = match (&d.start, &d.path, d.soup) {
+      (Start::File(_) | Start::Edited(_), Some(p), _) => Start::File(p.clone()),
+      (Start::Edited(_), None, Some((size, seed))) => Start::Soup(size, seed),
+      (Start::Edited(_), None, None) => Start::Empty,
+      (s, ..) => s.clone(),
+    };
+    match start {
+      // (the screensaver played the same)
+      Start::File(p) if self.doc.path.as_ref() == Some(&p) && self.doc.rule_at == d.rule_at => {}
+      // (its view is the one from before, not fitted anew once it is read)
+      Start::File(path) => {
+        let under = b.other_rule.then(|| Under::This(d.rule.clone(), d.rule_at.clone()));
+        self.read_file(ToOpen { path, under, keep_view: true, note: None });
+      }
+      start => match start.pattern(d.rule.states(), &self.settings.rule_folders, &Default::default()) {
+        Ok(pattern) => {
+          let at = if let Start::Cells(_, at) = start { at } else { (0, 0) };
+          self.make(ToMake { doc: Doc { start, ..d.clone() }, pattern, at, note: None });
+          self.saving.other_rule = b.other_rule;
+        }
+        Err(why) => self.refuse(Refusal::Unavailable { asked: format!("{} not opened again", d.name), why, next: "Open it from the drawer (Ctrl+1)".into() }),
+      },
+    }
   }
 
   /// The window as it was before the screensaver.

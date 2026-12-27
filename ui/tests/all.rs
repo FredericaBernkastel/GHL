@@ -14,6 +14,7 @@ mod controls;
 mod dial;
 mod drawn;
 mod e2e;
+mod edit;
 mod files;
 mod frame;
 mod instruments;

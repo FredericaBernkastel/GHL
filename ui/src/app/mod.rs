@@ -9,6 +9,7 @@
 //! buttons) goes out as [`Request`]s.
 
 pub mod cross;
+pub mod edit;
 pub mod empty;
 pub mod in_view;
 pub mod light;
@@ -24,10 +25,13 @@ pub mod rate;
 pub mod readings;
 pub mod refusal;
 pub mod rest;
+pub mod save;
 pub mod saver;
 pub mod scene;
 pub mod show;
+pub mod steps;
 pub mod still;
+pub mod turn;
 pub mod values;
 pub mod view;
 pub mod vis_eng;
@@ -113,6 +117,8 @@ struct Opening {
   keep_view: bool,
   /// said once it is open
   note: Option<String>,
+  /// under another rule than the file's own
+  other_rule: bool,
 }
 
 /// What the library's headers job hands back: each file and what its header says.
@@ -210,6 +216,10 @@ pub enum Command {
   Drop(PathBuf),
   /// Windows' dialog answered
   Dialog(Option<PathBuf>),
+  /// and the one that asks where the pattern is to be saved
+  SaveTo(Option<PathBuf>),
+  /// a button of the question that is up, by its rank among them (`edit.unsaved`)
+  Answer(usize),
   /// the graphics device was lost and made again
   DeviceLost(String),
   /// the display's refresh interval
@@ -264,11 +274,22 @@ impl Command {
     use Command::*;
     match self {
       Act(..) | Value(..) | Key(_) | Typed(..) | KeyUp(_) | Text(_) | Mods(_) | Pointer(_) | Drawer(_) | Rules(_) | PaletteRow(_) | PaletteAlong(_) | PaletteOff => true,
-      Caret(_) | Control(_) | Setting(_) | Drop(_) | Dialog(_) | Window(_) | Menu(_) | Overlay(_) | Copied | Paste(_) | Circuit(_) | Ask(_) => true,
+      Caret(_) | Control(_) | Setting(_) | Drop(_) | Dialog(_) | SaveTo(_) | Answer(_) | Window(_) | Menu(_) | Overlay(_) | Copied | Paste(_) | Circuit(_) | Ask(_) => true,
       // (what is under the pointer as the chrome was built last, and what a window of a panel's own says of itself)
       Panel(p) => !matches!(p, PanelCmd::Read(_) | PanelCmd::Window(..) | PanelCmd::Maximized(..)),
       KeysUp | KeysHere | Resize(..) | DeviceLost(_) | Interval(_) | Minimized(_) | Maximized(_) | Display(_) => false,
       Stats(_) | Presented(_) | Kernels(_) | OverlayDrawn(_) | VisDrawn(_) => false,
+    }
+  }
+  /// Whether it goes on while a question is up (`edit.unsaved`): what answers it, what the window says of itself, a look about in the universe,
+  /// a gesture that ends, and what would be asked about in its place.
+  fn while_asked(&self) -> bool {
+    use Command::*;
+    match self {
+      Key(_) | Typed(..) | KeyUp(_) | Mods(_) | Answer(_) | Window(_) | Drop(_) | Dialog(_) | SaveTo(_) => true,
+      Pointer(p) => !matches!(p, PointerCmd::Press(_) | PointerCmd::Held(_) | PointerCmd::Click(_) | PointerCmd::Right(_)),
+      Panel(p) => matches!(p, PanelCmd::To(..) | PanelCmd::End | PanelCmd::AimTo(..) | PanelCmd::AimEnd | PanelCmd::AimOff | PanelCmd::Over(..)) || !self.by_a_person(),
+      _ => !self.by_a_person(),
     }
   }
   pub fn act(a: &str) -> Command {
@@ -290,6 +311,11 @@ pub enum PointerCmd {
   /// where it is, in points (`None`: it left the window), and whether the cells are what is under
   /// it there: no panel, strip, menu or window of the program's
   Move(Option<Pos2>, bool),
+  /// its button went down in the viewport, went with it to another place, and came up: what is in hand takes these
+  /// (`edit.draw`), and else they are nothing by themselves
+  Press(Pos2),
+  Held(Pos2),
+  Release,
   /// a click in the viewport
   Click(Pos2),
   /// a drag in the viewport: points moved
@@ -382,6 +408,8 @@ pub enum OwnWindow {
 pub enum Request {
   /// Windows' own dialog for choosing a pattern, in this folder
   FileDialog(Option<PathBuf>),
+  /// and for where to save one: the path proposed
+  SaveDialog(PathBuf),
   Fullscreen(bool),
   Minimize,
   MaximizeToggle,
@@ -395,9 +423,11 @@ pub enum Request {
   /// what is on screen saved: a PNG in standard range at this path, and with HDR on a second
   /// file in the display's range beside it
   Shot(PathBuf),
-  /// this text on the clipboard; and what is there asked for ([`Command::Paste`])
+  /// this text on the clipboard; and what is there asked for ([`Command::Paste`]), an empty text where there is none
   Copy(String),
   Paste,
+  /// the main window in front, where it is minimized or behind another: it has something to ask
+  Front,
 }
 
 /// The open pattern.
@@ -427,18 +457,24 @@ pub enum Start {
   Soup((u32, u32), u64),
   /// a soup of the paper's harness, by its side and its seed
   Bench(usize, u32),
-  /// as macrocell text: the cells there were as the rule was changed in the middle of a run
-  Cells(Arc<str>),
+  /// as macrocell text, and where its root's corner lies: the cells there were as the rule was changed in the middle of a run
+  Cells(Arc<str>, (i64, i64)),
+  /// none: a new universe
+  Empty,
+  /// as a hand changed them where the run begins
+  Edited(save::Edited),
 }
 
 impl Start {
-  /// The cells, under a rule of `states` states: read from the disk, or made again.
+  /// The cells, under a rule of `states` states: read from the disk, or made again. (On a thread of a job's.)
   pub fn pattern(&self, states: u32, rule_dirs: &[PathBuf], progress: &crate::work::Progress) -> Result<ghl::Pattern, String> {
     match self {
       Start::File(p) => patterns::open(p, rule_dirs, progress).map(|o| o.pattern).map_err(|r| r.stopped()),
       Start::Soup(size, seed) => Ok(ghl::Pattern::Cells(patterns::soup(*size, states, *seed))),
       Start::Bench(side, seed) => Ok(ghl::Pattern::Cells(crate::results::harness_soup(*side, *seed))),
-      Start::Cells(t) => ghl::Macrocell::parse(t).map(ghl::Pattern::Macrocell).map_err(refusal::told),
+      Start::Cells(t, _) => ghl::Macrocell::parse(t).map(ghl::Pattern::Macrocell).map_err(refusal::told),
+      Start::Empty => Ok(ghl::Pattern::Cells(patterns::nothing())),
+      Start::Edited(e) => e.pattern(),
     }
   }
 }
@@ -600,7 +636,8 @@ pub struct App {
   opening: Option<Opening>,
   scanning: Option<Job<Vec<Folder>>>,
   heading: Option<Job<Headers>>,
-  bbox_job: Option<Job<Result<Watch, ghl::live::Stopped>>>,
+  /// with how often a hand had changed the cells then ([`edit::Editing::count`])
+  bbox_job: Option<(Job<Result<Watch, ghl::live::Stopped>>, u64)>,
   /// the generation and the population the box was read at
   bbox_of: Option<(u64, u128)>,
   /// how often it is asked for
@@ -610,9 +647,14 @@ pub struct App {
   /// the state under the cursor, as last read, and of which cell; when it was last asked for
   pub under_cursor: Option<((i64, i64), u8)>,
   under_asked: f64,
-  /// the rectangle selected (`edit.select`): Selection shows it; none, the tile under the cursor.
-  /// No gesture sets it yet (phase 5)
+  /// the rectangle selected (`edit.select`): Selection shows it; none, the tile under the cursor
   pub selected: Option<ghl::Rect>,
+  /// what is in hand over the universe, and the steps that can be taken back (ui/spec.html, Editing)
+  pub edit: edit::Editing,
+  /// the question that is up: it has the keys until it is answered (`edit.unsaved`)
+  pub question: Option<save::Question>,
+  /// the pattern on its way to a file, and what is asked of that (`edit.save`)
+  pub saving: save::Saving,
   hooks: Hooks,
   /// the display's refresh interval
   frame_interval: Duration,
@@ -755,7 +797,6 @@ pub struct ActionInfo {
   pub later: Option<&'static str>,
 }
 
-const P5: &str = "phase 5, Editing";
 const P6: &str = "phase 6, Making it one's own";
 
 /// Every action the program has: one for every row of the key table, and no other.
@@ -805,7 +846,8 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("file.rule", None),
   ("file.soup", None),
   ("rules.open", None),
-  ("file.save", Some(P5)),
+  ("file.new", None),
+  ("file.save", None),
   ("overlay.bbox", None),
   ("overlay.tiles", None),
   ("overlay.events", None),
@@ -849,14 +891,22 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
   ("probe.engine", None),
   ("probe.log", None),
   ("probe.copy", None),
-  ("edit.draw", Some(P5)),
-  ("edit.state", Some(P5)),
-  ("edit.select", Some(P5)),
-  ("edit.clear", Some(P5)),
-  ("edit.copy", Some(P5)),
-  ("edit.paste", Some(P5)),
-  ("edit.undo", Some(P5)),
-  ("edit.redo", Some(P5)),
+  ("edit.draw", None),
+  ("edit.state", None),
+  ("edit.take", None),
+  ("edit.set", None),
+  ("edit.stroke", None),
+  ("edit.select", None),
+  ("edit.all", None),
+  ("edit.clear", None),
+  ("edit.copy", None),
+  ("edit.paste", None),
+  ("edit.turn-right", None),
+  ("edit.turn-left", None),
+  ("edit.mirror-x", None),
+  ("edit.mirror-y", None),
+  ("edit.undo", None),
+  ("edit.redo", None),
   ("own.shot", None),
   ("own.window", None),
   ("own.find", None),
@@ -911,7 +961,7 @@ pub fn linear_palette_of(rule: &Rule) -> Vec<[f32; 3]> {
 fn universe(opened: &Opened, engines: &Config) -> Result<Universe, Refusal> {
   let no = |e| Refusal::Unreadable { file: patterns::file_name(&opened.path), why: refusal::told(e) };
   let mut u = Universe::new(opened.rule.clone(), engines.clone()).map_err(no)?;
-  u.load(&opened.pattern, (0, 0)).map_err(no)?;
+  u.load(&opened.pattern, opened.at).map_err(no)?;
   Ok(u)
 }
 
@@ -947,9 +997,10 @@ impl App {
         // the preset, then an empty Life universe: a window always opens
         let fallback = patterns::open(&patterns::preset(), &rule_dirs, &progress).unwrap_or_else(|_| Opened {
           path: PathBuf::from("empty"),
-          pattern: Pattern::Cells(ghl::Grid::new(1, 1)),
+          pattern: Pattern::Cells(patterns::nothing()),
           rule: Rule::named("B3/S23").unwrap(),
           rule_at: RuleAt::Named("B3/S23".into()),
+          at: (0, 0),
         });
         (fallback, Some(r))
       }
@@ -1036,6 +1087,9 @@ impl App {
       under_cursor: None,
       under_asked: f64::NEG_INFINITY,
       selected: None,
+      edit: Default::default(),
+      question: None,
+      saving: Default::default(),
       hooks: cfg.hooks,
       frame_interval: cfg.frame_interval,
       cut,
@@ -1189,6 +1243,8 @@ impl App {
     // the memo and its steps were the old universe's
     self.marks.picks.node = None;
     self.visuals.forget_memo();
+    self.edit.anew(doc.rule.states(), steps::Steps::default());
+    self.name_no_more();
     self.doc = doc;
     self.locks_opened();
     self.playing = false;
@@ -1229,6 +1285,8 @@ impl App {
     self.playing = false;
     self.long = None;
     self.follow = None;
+    // (nothing that is in hand can be set down any more)
+    self.edit.gone();
     // (the screensaver reads the universe as it goes from one entry to the next)
     self.saver_lost();
     self.refuse(Refusal::Stopped { asked: "The engines stopped".into(), why: why.to_string() });
@@ -1257,6 +1315,10 @@ impl App {
     }
     match action {
       "run.tick" if self.doc.tick.is_none() => Err("the pattern has no tick".into()),
+      a if a.starts_with("edit.") => self.can_edit(a),
+      "file.save" if self.saver.is_some() => Err("the screensaver has the universe".into()),
+      "file.save" if self.saving.writes() => Err("a file is being written".into()),
+      "file.save" if self.opening.is_some() => Err("another pattern is being read, and takes this one's place".into()),
       "file.reload" if self.doc.path.is_none() => Err("the pattern came from no file".into()),
       "panel.settings" | "panel.min" | "panel.max" | "panel.undock" | "panel.close" | "panel.move" | "panel.link" | "panel.lock" | "panel.goto"
         if !matches!(self.focus, Focus::Panel(_)) =>
@@ -1289,11 +1351,14 @@ impl App {
     if cmd.by_a_person() {
       self.person_at = self.now;
     }
+    if self.question.is_some() && !cmd.while_asked() {
+      return;
+    }
     match cmd {
       Command::Key(p) => self.key(p),
       Command::Typed(p, t) => {
         // (its letters are for the field there was as it went down, not for one it opens)
-        let field = self.hints.is_none() && self.place() == crate::keys::Place::Text;
+        let field = self.question.is_none() && self.hints.is_none() && self.place() == crate::keys::Place::Text;
         if let Some(p) = p {
           // (a key of the keyboard, which comes up again: one asked for by a press on the keys panel, or its letters, does not)
           self.note_down(p.key, true);
@@ -1308,9 +1373,12 @@ impl App {
         if let Some(d) = Dir::of(k) {
           self.held.remove(&d);
         }
+        self.let_go(k == Key::Enter, false);
       }
       // (the window lost the keyboard, and with it the hand: a panel in it stays where it is)
       Command::KeysUp => {
+        self.hand_lets_go();
+        self.pen_up();
         self.held.clear();
         self.chrome_dirty |= !self.down.is_empty();
         self.down.clear();
@@ -1325,6 +1393,7 @@ impl App {
         // (Alt let go of sends it away, however it came up)
         self.help &= !self.mods.alt || m.alt;
         self.mods = m;
+        self.let_go(false, !m.shift);
       }
       Command::KeysHere => self.keys_here(),
       Command::Act(a, arg) => {
@@ -1378,6 +1447,8 @@ impl App {
       Command::Drop(path) => self.open_path(path),
       Command::Dialog(Some(path)) => self.open_path(path),
       Command::Dialog(None) => {}
+      Command::SaveTo(path) => self.dialog_saves(path),
+      Command::Answer(i) => self.answer(i),
       Command::DeviceLost(why) => self.device_lost(&why),
       Command::Interval(i) => {
         self.frame_interval = i;
@@ -1400,12 +1471,10 @@ impl App {
       }
       Command::Circuit(c) => self.circuit(c),
       Command::Ask(a) => self.ask_speed(a),
-      Command::Window(r) => {
-        if r == Request::Quit {
-          self.quit = true;
-        }
-        self.requests.push(r);
+      Command::Window(Request::Quit) => {
+        self.leave();
       }
+      Command::Window(r) => self.requests.push(r),
       Command::Display(d) => {
         if d != self.display {
           self.display = d;
@@ -1422,7 +1491,11 @@ impl App {
       Command::Overlay(ov) => {
         self.toggle_overlay(ov);
       }
-      Command::Paste(t) => self.paste(&t),
+      Command::Paste(t) => {
+        if !self.clipboard(&t) {
+          self.paste(&t);
+        }
+      }
       Command::Copied => {
         if let Some(t) = self.copy.take() {
           let first = t.lines().next().unwrap_or_default().to_string();
@@ -1461,7 +1534,7 @@ impl App {
     // with the session's thread stopped, nothing that runs the universe or waits for it: such a
     // command would wait for a thread that is gone
     if let Some(why) = &self.stopped {
-      let waits = action.starts_with("run.") || matches!(action, "view.fit" | "full.saver" | "probe.engine" | "probe.race");
+      let waits = action.starts_with("run.") || action.starts_with("edit.") || matches!(action, "view.fit" | "full.saver" | "probe.engine" | "probe.race" | "file.save");
       if waits {
         let label = self.keymap.row(action).map_or(action.to_string(), |r| r.label.trim_end_matches('…').to_string());
         self.refuse(Refusal::Stopped { asked: format!("Not run: {label}"), why: why.clone() });
@@ -1475,6 +1548,12 @@ impl App {
       }
     }
     self.chrome_dirty = true;
+    // (a stroke is one step while the view, the pace and the pencil itself are all that is touched; anything else ends it)
+    let draws_on = action.starts_with("view.") || action.starts_with("edit.") || matches!(action, "run.play" | "run.step" | "run.tick" | "run.slower" | "run.faster" | "run.max");
+    if !draws_on {
+      self.land_turn();
+      self.pen_up();
+    }
     if action.starts_with("run.") || action.starts_with("file.") || matches!(action, "probe.race" | "full.saver") {
       let played = self.playing;
       self.stop_measuring();
@@ -1491,6 +1570,7 @@ impl App {
       a if a.starts_with("run.") => self.run_action(a, arg),
       a if a.starts_with("view.") => self.view_action(a, arg),
       a if a.starts_with("file.") => self.file_action(a),
+      a if a.starts_with("edit.") => self.edit_action(a, arg),
       "rules.open" => self.open_rules(),
       a if a.starts_with("panel.") => self.panel_action(a, arg),
       a if a.starts_with("light.") => self.light_action(a),
@@ -1533,8 +1613,7 @@ impl App {
         true
       }
       "frame.quit" => {
-        self.quit = true;
-        self.requests.push(Request::Quit);
+        self.leave();
         true
       }
       "full.toggle" => {
@@ -1554,7 +1633,7 @@ impl App {
         if self.saver.is_some() {
           self.stop_saver();
         } else {
-          self.start_saver(false);
+          self.once_saved(save::Next::Saver);
         }
         true
       }
@@ -1633,6 +1712,8 @@ impl App {
   /// A command given its value from the palette. `false` where the value was refused.
   pub fn with_value(&mut self, action: &str, text: &str) -> bool {
     self.chrome_dirty = true;
+    self.land_turn();
+    self.pen_up();
     if action.starts_with("run.") || action.starts_with("file.") || action == "probe.engine" {
       self.stop_measuring();
     }
@@ -1720,6 +1801,19 @@ impl App {
         true
       }
       "file.rule" => self.change_rule(text),
+      "file.new" => self.new_universe(text),
+      "file.save" => self.save_as(text),
+      "edit.state" => match self.state_by(text) {
+        Some(s) => {
+          self.state_in_hand(s);
+          true
+        }
+        None => {
+          let why = format!("{} has no state of that number or name", self.doc.rule.name());
+          self.refuse(Refusal::NotDone { tag: "Not taken", what: text.trim().to_string(), why, next: format!("Its states are 0 to {}", self.doc.rule.states().min(256) - 1) });
+          false
+        }
+      },
       "file.soup" => match values::soup(text) {
         Ok((size, rule, seed)) => self.make_soup(size, rule.as_deref(), seed),
         Err(w) => {
@@ -1789,6 +1883,9 @@ impl App {
     self.pace_session();
     self.point(now);
     self.poll_open();
+    self.poll_edit();
+    self.poll_start();
+    self.poll_save();
     self.poll_library();
     self.poll_rules();
     self.poll_settings();
@@ -1998,6 +2095,11 @@ impl App {
       h(&self.session);
     }
     self.chrome_dirty = true;
+  }
+
+  /// The end asked for: once no edit is lost by it.
+  pub fn leave(&mut self) {
+    self.once_saved(save::Next::Quit);
   }
 
   /// Leave: the settings to be written; the session closes with the app.

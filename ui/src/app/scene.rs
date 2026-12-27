@@ -91,6 +91,8 @@ pub struct DrawerLine {
 pub struct ReadoutWords {
   /// the state line's start: the speed, and the run it is: "full speed · 2nd run, after a rewind"
   pub state: String,
+  /// in its place while something is in hand: what, and what it edits
+  pub hand: Option<edit::HandWords>,
   /// after it: what else is in force
   pub extras: Vec<String>,
   /// the engine the run is held on, in its colour (sRGB), for as long as the hold lasts
@@ -157,6 +159,10 @@ pub struct Scene {
   pub palette: Option<palette::PaletteScene>,
   pub keys_panel: Option<KeysScene>,
   pub message: Option<super::message::MessageScene>,
+  /// what has to be answered before the program goes on (`edit.unsaved`)
+  pub question: Option<save::QuestionScene>,
+  /// the pattern has edits not saved: its name is marked wherever it stands
+  pub unsaved: bool,
   /// what is said of a view with no live cell in it (`view.lost`)
   pub nothing: Option<Nothing>,
   pub hints: Option<String>,
@@ -398,11 +404,17 @@ pub struct Dynamic {
 /// as they were made, for as long as it is the same.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marked {
+  /// the universe has the focus: the cursor's marks are in the focus colour
+  pub focus: bool,
   /// the cell cursor, where one is on
   pub cursor: Option<CursorMark>,
   /// the reticle, while the universe has the focus: about the cell cursor, or where none is in sight in
-  /// the middle of what is seen of the universe
+  /// the middle of what is seen of the universe; none with a pattern in hand, whose cells it would lie on
   pub reticle: Option<Reticle>,
+  /// the rectangle selected, and the one a pattern in hand covers
+  pub frames: Vec<FrameMark>,
+  /// the state the pencil in hand draws with, beside the cell cursor
+  pub flag: Option<FlagMark>,
   /// the rulers along the window's top and left edges, where they are shown
   pub rulers: Option<Rulers>,
   /// the places panels are locked on, and the one a padlock is held over
@@ -424,10 +436,67 @@ pub struct HeldMark {
   pub shut: bool,
 }
 
+/// A rectangle of cells selected, or covered by a pattern in hand, in device pixels as [`HeldMark`] has them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameMark {
+  pub x0: f32,
+  pub y0: f32,
+  pub x1: f32,
+  pub y1: f32,
+  /// a pattern in hand covers it; else it is selected
+  pub hand: bool,
+  /// its size in cells: "13 × 7"
+  pub words: String,
+}
+
+/// The state the pencil in hand draws with, on a line from the cell cursor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlagMark {
+  /// the cursor's middle, in device pixels, and the side of its cell
+  pub at: [f32; 2],
+  pub cell: f32,
+  pub state: u8,
+  /// its colour, sRGB
+  pub colour: [u8; 3],
+  pub pictures: Option<Pictures>,
+}
+
+/// The pictures a rule gives its states, 15 pixels a side. (Two are the same where they are one rule's: they are compared at every frame.)
+#[derive(Clone, Debug)]
+pub struct Pictures(pub Arc<crate::compose::vis::Pics>);
+
+impl PartialEq for Pictures {
+  fn eq(&self, o: &Pictures) -> bool {
+    Arc::ptr_eq(&self.0, &o.0) || self.0.key == o.0.key
+  }
+}
+
+impl Pictures {
+  pub const SIDE: usize = 15;
+
+  /// The picture of a state, RGBA, each pixel opaque or clear: the rule's of 15 a side, or the one of 7 with its pixels doubled; none where the
+  /// rule has neither, or it is empty.
+  pub fn of(&self, state: u8) -> Option<Vec<[u8; 4]>> {
+    let p = &self.0;
+    let (side, (x0, y0)) = [15u32, 7].into_iter().find_map(|z| Some((z as usize, p.at(z, state)?)))?;
+    let times = Self::SIDE / side;
+    let mut out = vec![[0; 4]; Self::SIDE * Self::SIDE];
+    for y in 0..side * times {
+      for x in 0..side * times {
+        let k = 4 * ((y0 as usize + y / times) * p.w as usize + x0 as usize + x / times);
+        out[y * Self::SIDE + x] = p.rgba.get(k..k + 4)?.try_into().ok()?;
+      }
+    }
+    out.iter().any(|p| p[3] > 0).then_some(out)
+  }
+}
+
 /// Whose a mark in the viewport is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkKind {
-  /// what is picked, in a visual or in the viewport
+  /// the rectangle selected (at an edge alone: in view it has a frame of its own, [`FrameMark`])
+  Selected,
+  /// what is picked in a visual
   Picked,
   /// what the mark of a visual that is read stands for
   Read,
@@ -674,8 +743,10 @@ pub struct DialDraw {
 pub struct CursorMark {
   /// the cell: its left, top, width and height, in device pixels
   pub cell: [f32; 4],
-  /// the word it lies in, the same way
-  pub word: [f32; 4],
+  /// it is framed: not with a pattern in hand, whose first cell lies on it
+  pub framed: bool,
+  /// the word it lies in, as the cell is given, where nothing is in hand
+  pub word: Option<[f32; 4]>,
 }
 
 /// The reticle: the universe's mark of the focus.
@@ -748,7 +819,8 @@ impl Dynamic {
     fn own(d: &Dynamic) -> impl Iterator<Item = &(Slot, String)> {
       d.slots.iter().filter(|(s, _)| !s.of_frames())
     }
-    self.marks.cursor != other.marks.cursor || self.marks.reticle != other.marks.reticle || self.dial != other.dial || self.pulse != other.pulse || self.hit != other.hit || self.minutes != other.minutes || !own(self).eq(own(other))
+    let marks = |d: &Dynamic, o: &Dynamic| d.marks.cursor != o.marks.cursor || d.marks.reticle != o.marks.reticle || d.marks.frames != o.marks.frames || d.marks.flag != o.marks.flag;
+    marks(self, other) || self.dial != other.dial || self.pulse != other.pulse || self.hit != other.hit || self.minutes != other.minutes || !own(self).eq(own(other))
   }
 }
 
@@ -948,6 +1020,7 @@ impl App {
     let about = format!("{} × {} cells · {}, {} states", values::group(d.size.0), values::group(d.size.1), d.rule.name(), d.rule.states());
     ReadoutWords {
       state,
+      hand: self.hand_words(),
       extras,
       held,
       ticks: d.tick.is_some() && self.settings.readout.ticks,
@@ -993,6 +1066,10 @@ impl App {
       "keys.hints" => self.hints.is_some(),
       "keys.help" => self.help,
       "keys.pointer" => self.settings.pointer_off,
+      "edit.draw" => self.edit.tool == Some(edit::Tool::Draw),
+      "edit.select" => matches!(self.edit.tool, Some(edit::Tool::Select { .. })),
+      // (no switch: it is lit while a pattern is in hand)
+      "edit.paste" => return matches!(self.edit.tool, Some(edit::Tool::Paste(_))).then_some(true),
       "full.toggle" => self.fullscreen,
       "full.clean" => self.clean,
       "full.saver" => self.saver.is_some(),
@@ -1067,7 +1144,7 @@ impl App {
     let mut caps: Vec<KeyCap> = self.keymap.board(place, mods).into_iter().map(|(k, r, here)| cap(k, mods, r, !here)).collect();
     if mods == Mods::NONE {
       for g in Group::ALL {
-        let faint = place == Place::Text || g.viewport_only() && place != Place::Viewport;
+        let faint = place == Place::Text || g.viewport_only() && !matches!(place, Place::Viewport | Place::Hand);
         let key = Key::Char(g.letter());
         caps.push(KeyCap {
           key: key_name(key),
@@ -1084,6 +1161,7 @@ impl App {
     }
     let where_ = match place {
       Place::Viewport => "the viewport",
+      Place::Hand => "the universe, with a tool in hand",
       Place::Panel => "a panel",
       Place::Visual => "a visual",
       Place::Text => "a text field",
@@ -1171,6 +1249,8 @@ impl App {
       windows_max: self.windows_max.clone(),
       halo: self.settings.light.halo,
       message: self.message.as_ref().map(Message::scene),
+      question: self.question_scene(),
+      unsaved: self.unsaved().is_some(),
       nothing: self.nothing(),
       hints: self.hints.clone(),
       pointer_off: self.settings.pointer_off,
@@ -1329,7 +1409,8 @@ impl App {
   /// under a panel, none, in the middle (the universe's focus is marked wherever the cursor was left).
   pub(super) fn reticle_px(&self) -> (f64, f64, f32) {
     let (w, h) = self.viewport_px();
-    let seen = |x: f64, y: f64| x >= 0.0 && y >= 0.0 && x < w && y < h && (self.layout.corner.is_some() || self.cells_under(pos2(x as f32, y as f32) / self.scale));
+    let under = |at| self.cells_under(at) || self.dips() && self.uncovered(at);
+    let seen = |x: f64, y: f64| x >= 0.0 && y >= 0.0 && x < w && y < h && (self.layout.corner.is_some() || under(pos2(x as f32, y as f32) / self.scale));
     match self.cursor.map(|(x, y)| self.view.pixel_of(w, h, x, y)).filter(|&(x, y)| seen(x, y)) {
       Some((x, y)) => (x, y, (1.0 / self.view.scale.cells_per_px()).max(1.0) as f32),
       None => {
@@ -1374,7 +1455,7 @@ impl App {
       slots.push((Slot::Working, self.spin_quarter().to_string()));
     }
     let (w, h) = self.viewport_px();
-    let focus = self.focus_mark() == Some(Focus::Universe);
+    let focus = self.focus_mark() == Some(Focus::Universe) || self.dips();
     let c = (1.0 / self.view.scale.cells_per_px()).max(1.0);
     let cursor = self.cursor.filter(|_| !self.card).map(|(x, y)| {
       let (px, py) = self.view.pixel_of(w, h, x, y);
@@ -1386,13 +1467,21 @@ impl App {
       let right = (wr + c / 2.0).max(px + c / 2.0);
       CursorMark {
         cell: [(px - c / 2.0) as f32, (py - c / 2.0) as f32, c as f32, c as f32],
-        word: [left as f32, (py - c / 2.0) as f32, (right - left) as f32, c as f32],
+        framed: !matches!(self.edit.tool, Some(edit::Tool::Paste(_))),
+        word: self.edit.tool.is_none().then_some([left as f32, (py - c / 2.0) as f32, (right - left) as f32, c as f32]),
       }
     });
-    let reticle = focus.then(|| {
+    let (x, y, cell) = self.reticle_px();
+    let at = [x as f32, y as f32];
+    let reticle = (focus && !matches!(self.edit.tool, Some(edit::Tool::Paste(_)))).then(|| {
       let turn = ((self.played * 8.0).floor() / 8.0).rem_euclid(360.0) as f32;
-      let (x, y, cell) = self.reticle_px();
-      Reticle { at: [x as f32, y as f32], cell, turn }
+      Reticle { at, cell, turn }
+    });
+    // (beside a cursor that is seen: without one the reticle is in the middle, and the pencil over no cell)
+    let flag = (self.edit.tool == Some(edit::Tool::Draw) && cell > 0.0 && !self.card).then(|| {
+      let state = self.edit.state;
+      let [r, g, b, _] = palette_of(&self.doc.rule)[state as usize];
+      FlagMark { at, cell, state, colour: [r, g, b], pictures: self.pictures() }
     });
     let rulers = (!self.clean && !self.card && self.layout.corner.is_none()).then(|| {
       let least = RULER_STEP * self.scale as f64;
@@ -1492,7 +1581,7 @@ impl App {
     }
     let held = if self.clean || self.card { Vec::new() } else { self.held_places().into_iter().filter_map(|(l, shut)| self.held_mark(l, shut)).collect() };
     let lit = self.vis_light(lv).lit;
-    let marks = Marked { cursor, reticle, rulers, held, cells: self.cell_marks(), away: self.away_marks() };
+    let marks = Marked { focus, cursor, reticle, frames: self.frame_marks(), flag, rulers, held, cells: self.cell_marks(), away: self.away_marks() };
     // (to a hundredth and twentieth of a second: a point and a quarter of its way)
     let pulse = self.light_till(st.running).map(|ends| ((self.now * 120.0).floor() / 120.0, ends));
     // (to a hundredth and twentieth of a second as well)
@@ -1544,6 +1633,21 @@ impl App {
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2((w / s) as f32, (h / s) as f32));
     let on_screen = (on.is_finite() && screen.intersects(on)).then_some(on);
     Some(SelLead { picture, on_screen, held: self.lock_of(VisId::Selection).is_some() })
+  }
+
+  /// The frames of what is selected and of a pattern in hand: in the clean view, which is nothing but the universe, of what is in hand alone.
+  fn frame_marks(&self) -> Vec<FrameMark> {
+    if self.card {
+      return Vec::new();
+    }
+    let one = |r: ghl::Rect, hand: bool| {
+      let m = self.held_mark(crate::board::Lock::of(r), false)?;
+      Some(FrameMark { x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, hand, words: edit::size_words(r.w, r.h) })
+    };
+    let selecting = matches!(self.edit.tool, Some(edit::Tool::Select { .. }));
+    let selected = self.selected.filter(|r| !r.is_empty() && (!self.clean || selecting));
+    let hand = self.pattern_in_hand().map(|h| ghl::Rect::new(h.at.0, h.at.1, h.grid.w as u64, h.grid.h as u64));
+    selected.and_then(|r| one(r, false)).into_iter().chain(hand.and_then(|r| one(r, true))).collect()
   }
 
   /// Where the viewport shows the cells a panel is locked on: the pixels whose middles are in them,

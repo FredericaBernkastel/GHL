@@ -4,8 +4,16 @@
 
 use std::path::Path;
 
-use super::{typing::Keyed, *};
-use crate::{keys::Mods, patterns::Kind};
+use super::{
+  save::{Next, ToMake, ToOpen},
+  steps::Steps,
+  typing::Keyed,
+  *,
+};
+use crate::{
+  keys::Mods,
+  patterns::{Kind, Under},
+};
 
 /// How deep the library's folders are read.
 const LIBRARY_DEPTH: u32 = 5;
@@ -29,7 +37,8 @@ impl App {
         self.library.typing = true;
         true
       }
-      "file.open" | "file.recent" | "file.rule" | "file.soup" => {
+      "file.save" => self.save_action(),
+      "file.open" | "file.recent" | "file.rule" | "file.soup" | "file.new" => {
         if let Some(ask) = Self::asks(a) {
           self.ask(a, ask);
         }
@@ -56,17 +65,23 @@ impl App {
     self.start_open_under(path, None, keep_view, None);
   }
 
-  /// [`App::start_open`] under the rule named in place of the file's own, with what is said once it is
-  /// open.
-  pub(super) fn start_open_under(&mut self, path: PathBuf, under: Option<String>, keep_view: bool, note: Option<String>) {
+  /// [`App::start_open`] under another rule than the file's own, with what is said once it is open. Edits that no file holds are asked about
+  /// first.
+  pub(super) fn start_open_under(&mut self, path: PathBuf, under: Option<Under>, keep_view: bool, note: Option<String>) {
+    self.once_saved(Next::Open(ToOpen { path, under, keep_view, note }));
+  }
+
+  /// A pattern's file read on a thread of its own.
+  pub(super) fn read_file(&mut self, ToOpen { path, under, keep_view, note }: ToOpen) {
     if let Some(o) = self.opening.take() {
       o.job.progress.stop();
     }
     let dirs = self.settings.rule_folders.clone();
     let p = path.clone();
-    let job = Job::spawn(&self.visuals.wake, "opening", move |progress| patterns::open_under(&p, under.as_deref(), &dirs, progress));
+    let other_rule = under.is_some();
+    let job = Job::spawn(&self.visuals.wake, "opening", move |progress| patterns::open_under(&p, under.as_ref(), &dirs, progress));
     self.message = Some(Message::Work { what: format!("Reading {}", patterns::file_name(&path)), done: 0, total: 0 });
-    self.opening = Some(Opening { job, keep_view, note });
+    self.opening = Some(Opening { job, keep_view, note, other_rule });
   }
 
   /// The open finished: the new universe, or the refusal with the old one still there.
@@ -83,7 +98,7 @@ impl App {
       }
       return;
     };
-    let (keep_view, note) = (o.keep_view, o.note.take());
+    let (keep_view, note, other_rule) = (o.keep_view, o.note.take(), o.other_rule);
     self.opening = None;
     self.chrome_dirty = true;
     match result.and_then(|o| universe(&o, &self.engines).map(|u| (o, u))) {
@@ -102,6 +117,7 @@ impl App {
         self.settings.opened(opened.path.clone(), opened.rule.name().to_string());
         self.settings.last_folder = opened.path.parent().map(Path::to_path_buf);
         self.replace(u, doc);
+        self.saving.other_rule = other_rule;
         self.reveal_open();
         self.message = note.map(|n| Message::Note(About::Opened, n));
         self.bbox = Some((bb, self.now));
@@ -134,10 +150,12 @@ impl App {
     };
     // (its cells as they stand, not as a measurement has run them)
     self.stop_measuring();
+    self.land_turn();
+    self.pen_up();
     let origin = self.session.status().origin;
-    let saved = match self.session.try_read(move |u| {
+    let (saved, corner) = match self.session.try_read(move |u| {
       let mut out = Vec::new();
-      u.save(ghl::Format::Macrocell, &mut out).map(|_| (out, u.generation() != origin))
+      (u.save(ghl::Format::Macrocell, &mut out).map(|_| (out, u.generation() != origin)), u.bounding_box().map_or((0, 0), |b| (b.x, b.y)))
     }) {
       Ok(s) => s,
       Err(e) => {
@@ -145,13 +163,16 @@ impl App {
         return false;
       }
     };
+    // (edits at the start are the cells there are now; and the box they lie in, for they are put where they were)
+    let edited = self.edit.edited;
     let read = |(b, moved): (Vec<u8>, bool)| {
       let t = String::from_utf8(b).map_err(|e| e.to_string())?;
       let m = ghl::Macrocell::parse(&t).map_err(refusal::told)?;
+      let at = patterns::root_at(&m, corner);
       // (cells the run has moved from the pattern's own are the run's new beginning)
-      Ok::<_, String>((Pattern::Macrocell(m), moved.then(|| Start::Cells(t.into()))))
+      Ok::<_, String>((Pattern::Macrocell(m), at, (moved || edited).then(|| Start::Cells(t.into(), at))))
     };
-    let (pattern, start) = match saved.map_err(refusal::told).and_then(read) {
+    let (pattern, at, start) = match saved.map_err(refusal::told).and_then(read) {
       Ok(p) => p,
       Err(why) => {
         self.refuse(Refusal::Unavailable { asked: format!("Rule not changed to {}", rule.name()), why, next: "The universe is unchanged".into() });
@@ -163,13 +184,17 @@ impl App {
       self.refuse(Refusal::States { rule: rule.name().to_string(), has: rule.states(), needs });
       return false;
     }
-    let opened = Opened { path: self.doc.path.clone().unwrap_or_else(|| PathBuf::from(&self.doc.name)), pattern, rule: rule.clone(), rule_at: rule_at.clone() };
+    let opened = Opened { path: self.doc.path.clone().unwrap_or_else(|| PathBuf::from(&self.doc.name)), pattern, rule: rule.clone(), rule_at: rule_at.clone(), at };
     match universe(&opened, &self.engines) {
       Ok(u) => {
         // (its box as it begins: that of the cells there are now)
         let size = u.bounding_box().map_or((0, 0), |b| (b.w, b.h));
         let doc = Doc { rule, rule_at, size, start: start.unwrap_or_else(|| self.doc.start.clone()), ..self.doc.clone() };
+        let unsaved = self.edit.steps.unsaved();
         self.replace(u, doc);
+        // (nothing to take back under another rule, and as much in no file as there was)
+        self.edit.steps = Steps::after(unsaved);
+        self.saving.other_rule = true;
         self.send_view();
         true
       }
@@ -207,18 +232,30 @@ impl App {
     self.made(name, grid, rule, Some((size, seed)), Start::Soup(size, seed))
   }
 
-  /// A universe of cells the app made itself, opened: no file is behind it.
+  /// A universe of cells the app made itself, opened: no file is behind it. Edits that no file holds are asked about first.
   pub(super) fn made(&mut self, name: String, grid: ghl::Grid, (rule, rule_at): (ghl::Rule, RuleAt), soup: Option<((u32, u32), u64)>, start: Start) -> bool {
-    let opened = Opened { path: PathBuf::from(&name), pattern: Pattern::Cells(grid), rule: rule.clone(), rule_at: rule_at.clone() };
+    let doc = Doc { path: None, name, rule, rule_at, size: (0, 0), tick: None, soup, start };
+    self.once_saved(Next::Make(Box::new(ToMake { doc, pattern: Pattern::Cells(grid), at: (0, 0), note: None })))
+  }
+
+  pub(super) fn make(&mut self, ToMake { doc, pattern, at, note }: ToMake) -> bool {
+    let opened = Opened { path: doc.path.clone().unwrap_or_else(|| PathBuf::from(&doc.name)), pattern, rule: doc.rule.clone(), rule_at: doc.rule_at.clone(), at };
     match universe(&opened, &self.engines) {
       Ok(u) => {
         let bb = u.bounding_box();
-        let doc = Doc { path: None, name, rule, rule_at, size: bb.map_or((0, 0), |b| (b.w, b.h)), tick: None, soup, start };
-        self.replace(u, doc);
+        let empty = doc.start == Start::Empty;
+        self.replace(u, Doc { size: bb.map_or((0, 0), |b| (b.w, b.h)), ..doc });
         self.bbox = Some((bb, self.now));
         self.cursor = None;
         self.selected = None;
-        self.fit_now(bb);
+        if let Some(n) = note {
+          self.message = Some(Message::Note(About::Opened, n));
+        }
+        if empty {
+          self.view_of_nothing();
+        } else {
+          self.fit_now(bb);
+        }
         true
       }
       Err(r) => {

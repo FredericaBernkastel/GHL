@@ -205,6 +205,11 @@ pub fn scratch(name: &str, bytes: &[u8]) -> PathBuf {
 /// A glider, heading down and right.
 pub const GLIDER: &str = "#N Glider\nx = 3, y = 3, rule = B3/S23\nbob$2bo$3o!\n";
 
+/// What the renderer draws over the cells of the newest frame.
+pub fn marks(app: &App) -> ghl_ui::app::scene::Marked {
+  app.dynamic(&app.session.frame(), &app.session.status()).marks
+}
+
 /// The generation the session is at, all commands done.
 pub fn generation(app: &mut App) -> u64 {
   app.session.settle();

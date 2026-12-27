@@ -1,10 +1,13 @@
 //! The top strip as the main window's drawing has it (ui/spec.html, The main window, drawn), and what drops from it: the menus, and the
 //! palette's list under its field.
 
-use controls::{Edit, Field, Hangs, List, Pic, Row, Size, Stand, Tap, Tip, Tool, WindowButtons};
+use controls::{Edit, Field, Hangs, List, Pic, Row, Size, Stand, State as StateCell, States, Tap, Tip, Tool, WindowButtons};
 
 use super::*;
-use crate::app::{palette::PaletteScene, scene::MenuRow};
+use crate::app::{
+  palette::{CombScene, PaletteScene},
+  scene::MenuRow,
+};
 
 /// Between the palette's icon and its words (`.win .top .pal`).
 const PALETTE_GAP: f32 = 10.0;
@@ -239,17 +242,31 @@ impl Build<'_> {
 
   /// The file's name (`.k-file`: Cascadia Mono at 11.5 points in the second holo blue, on a line of
   /// 1.2), ending at `right` on the strip's middle; one longer than `room` is cut short, the whole of it
-  /// in its tip. Where it begins.
+  /// in its tip. With edits not saved it has the mark of what is changed before it, and the tip says so. Where it begins.
   fn file_name(&mut self, ui: &mut Ui, right: f32, mid: f32, room: f32) -> f32 {
     let font = egui::FontId::new(11.5, egui::FontFamily::Monospace);
-    let job = one_line(ui.painter(), &self.scene.title, &font, Ink::holo2(), room);
+    let unsaved = self.scene.unsaved;
+    let before = if unsaved { MARKED } else { 0.0 };
+    let job = one_line(ui.painter(), &self.scene.title, &font, Ink::holo2(), room - before);
     let cut = job.text != self.scene.title;
-    let r = set_line(ui.painter(), right, Align::Max, (mid, font.size * 1.2), job);
-    if cut {
-      let resp = controls::said(ui, r, &self.scene.title);
-      self.tells(&resp, &Tip::new(&self.scene.title), Some(Hangs::At(pos2(r.min.x, STRIP))));
+    let mut r = set_line(ui.painter(), right, Align::Max, (mid, font.size * 1.2), job);
+    if unsaved {
+      r.min.x -= MARKED;
+      self.unsaved_mark(ui, pos2(r.min.x + 1.0 + 3.5, mid));
+    }
+    if cut || unsaved {
+      let said = if unsaved { format!("{}, with edits not saved", self.scene.title) } else { self.scene.title.clone() };
+      let resp = controls::said(ui, r, &said);
+      let tip = Tip::new(&self.scene.title);
+      let tip = if unsaved { tip.body(Some("It has edits not saved.")).key(Some("Ctrl+S")) } else { tip };
+      self.tells(&resp, &tip, Some(Hangs::At(pos2(r.min.x, STRIP))));
     }
     r.min.x
+  }
+
+  /// The mark of a file with edits not saved, before its name (`.k-mod`).
+  pub(super) fn unsaved_mark(&self, ui: &Ui, mid: Pos2) {
+    controls::changed_mark(&Pen::of(ui), mid, Ink::hot());
   }
 
   // ---- the palette ------------------------------------------------------------------------
@@ -289,6 +306,9 @@ impl Build<'_> {
     let r = s.layout.palette;
     // (under the field as the strip drew it)
     let x = self.field.map_or(r.min.x, |f| f.min.x.min(s.layout.size.x - r.width() - 8.0).max(0.0));
+    if let Some(c) = &p.comb {
+      return self.palette_states(p, c, Rect::from_min_size(pos2(x, STRIP), r.size()));
+    }
     let rows = palette_rows(p);
     let some = !rows.is_empty();
     let keys: Vec<(&str, &str)> = [some.then_some(("↑ ↓", "choose")), p.enter.map(|e| ("Enter", e)), Some(("Esc", "close"))].into_iter().flatten().collect();
@@ -300,15 +320,7 @@ impl Build<'_> {
     let most = list.fits(r.height());
     let list = list.most(most);
     let at = Rect::from_min_size(pos2(x, STRIP), vec2(r.width(), list.high()));
-    let field = self.field.unwrap_or_else(|| {
-      // (the strip is away: as much of it as the list is wide comes with that, for what is typed)
-      let strip = Rect::from_min_size(pos2(x, 0.0), vec2(r.width(), STRIP));
-      self.over("palette: its line", strip, |b, ui| {
-        ui.painter().rect_filled(strip, 0.0, controls::draw::pop());
-        b.palette_field(ui, Rect::from_center_size(strip.center(), vec2(strip.width() - 2.0 * PALETTE_GAP, Field::HIGH)));
-      });
-      strip
-    });
+    let field = self.palette_line(at);
     self.over("palette", at, |b, ui| {
       for (i, resp) in list.show(ui, b.icons, at) {
         let row = &p.rows[i];
@@ -326,6 +338,57 @@ impl Build<'_> {
     if self.pressed_beside(&[at, field]) {
       self.out.intents.push(Command::PaletteOff);
     }
+  }
+
+  /// Where the palette is typed into, over its list `at`: the strip's field; where the strip is away, as much of it as the list is wide comes
+  /// with that.
+  fn palette_line(&mut self, at: Rect) -> Rect {
+    if let Some(f) = self.field {
+      return f;
+    }
+    let strip = Rect::from_min_size(pos2(at.min.x, 0.0), vec2(at.width(), STRIP));
+    self.over("palette: its line", strip, |b, ui| {
+      ui.painter().rect_filled(strip, 0.0, controls::draw::pop());
+      b.palette_field(ui, Rect::from_center_size(strip.center(), vec2(strip.width() - 2.0 * PALETTE_GAP, Field::HIGH)));
+    });
+    strip
+  }
+
+  /// The rule's states to take one of (`edit.state`), in `room` under the palette's field: a honeycomb of them, each in its colour with the picture
+  /// the rule gives it.
+  fn palette_states(&mut self, p: &PaletteScene, c: &CombScene, room: Rect) {
+    let pictures: Vec<Option<Icon>> = (0..c.colours.len()).map(|k| self.state_picture(c.pictures.as_ref()?, k)).collect();
+    let of: Vec<StateCell> = c.colours.iter().zip(&pictures).map(|(&[r, g, b], pic)| StateCell { colour: Color32::from_rgb(r, g, b), picture: *pic, name: None }).collect();
+    let of: Vec<StateCell> = of.into_iter().enumerate().map(|(k, s)| StateCell { name: c.name(k), ..s }).collect();
+    let name = c.name(c.at).map_or(String::new(), |n| format!(", {n}"));
+    let n = if c.unknown { "no state of the rule's".to_string() } else { format!("state {} of {}{name}", c.at, c.colours.len()) };
+    let keys = [Some(("← ↑ ↓ →", "choose")), p.enter.map(|e| ("Enter", e)), Some(("Esc", "close"))].into_iter().flatten().collect::<Vec<_>>();
+    let head = p.ask.as_ref().map_or(("", ""), |(what, takes)| (what.as_str(), *takes));
+    let list = States { name: "The rule's states", of: &of, used: c.drawn, at: c.at, head, foot: (&n, &keys) };
+    let at = Rect::from_min_size(room.min, vec2(room.width(), list.high(room.height())));
+    let field = self.palette_line(at);
+    self.over("palette", at, |b, ui| {
+      for (i, resp) in list.show(ui, b.icons, at) {
+        let label = format!("state {i}");
+        b.given(&resp, &label, Command::PaletteRow(i));
+        b.tells(&resp, &Tip::new(&label).body(c.name(i)), None);
+      }
+    });
+    let turned = self.turned(at);
+    if turned != 0 {
+      self.out.intents.push(Command::PaletteAlong(turned));
+    }
+    if self.pressed_beside(&[at, field]) {
+      self.out.intents.push(Command::PaletteOff);
+    }
+  }
+
+  /// The picture the rule gives a state, 15 points a side, each of its pixels as many of the screen's.
+  fn state_picture(&mut self, of: &crate::app::scene::Pictures, state: usize) -> Option<Icon> {
+    use crate::app::scene::Pictures;
+    let px = of.of(state as u8)?;
+    let rgba: Vec<u8> = px.iter().flatten().copied().collect();
+    self.icons.picture(&self.ctx, &format!("state {state} of {}", of.0.key), Pictures::SIDE as u32, &rgba)
   }
 
   /// What the engines do in the background (`frame.background`), ending at `right`: a line the

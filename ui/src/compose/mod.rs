@@ -9,6 +9,7 @@ pub mod dial;
 pub mod gate;
 pub mod gpu;
 pub mod halo;
+pub mod hand;
 pub mod join;
 pub mod kit;
 pub mod lattice;

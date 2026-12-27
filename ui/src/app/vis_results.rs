@@ -91,11 +91,11 @@ pub fn library_name(path: &Path) -> Option<String> {
 
 /// A document's name in the logs: its file's place there, or the harness's soup.
 fn logged_name(d: &Doc) -> Option<String> {
-  match (&d.start, &d.path) {
-    (Start::Bench(side, seed), _) => Some(format!("soup:{side}:{seed}")),
-    (Start::Cells(_), _) => None,
-    (_, Some(p)) => library_name(p),
-    _ => None,
+  match &d.start {
+    Start::Bench(side, seed) => Some(format!("soup:{side}:{seed}")),
+    Start::File(p) => library_name(p),
+    // (cells a run or a hand has changed since, and those of a soup, are in no log)
+    Start::Cells(..) | Start::Edited(_) | Start::Soup(..) | Start::Empty => None,
   }
 }
 
@@ -749,15 +749,14 @@ impl App {
           return false;
         }
       };
-      let made = self.made(c.name.clone(), results::harness_soup(side, seed), rule, None, Start::Bench(side, seed));
-      if made {
-        self.message = Some(Message::Note(super::About::Opened, format!("{}, a soup of {side} × {side} cells: {ran}.", c.name)));
-      }
-      return made;
+      let note = Some(format!("{}, a soup of {side} × {side} cells: {ran}.", c.name));
+      let pattern = ghl::Pattern::Cells(results::harness_soup(side, seed));
+      let doc = Doc { path: None, name: c.name.clone(), rule: rule.0, rule_at: rule.1, size: (0, 0), tick: None, soup: None, start: Start::Bench(side, seed) };
+      return self.once_saved(super::save::Next::Make(Box::new(super::save::ToMake { doc, pattern, at: (0, 0), note })));
     }
     match c.found() {
       Some(p) => {
-        self.start_open_under(p, Some(c.rule.clone()), false, Some(format!("{}: {ran}.", c.short())));
+        self.start_open_under(p, Some(crate::patterns::Under::Named(c.rule.clone())), false, Some(format!("{}: {ran}.", c.short())));
         true
       }
       None => {

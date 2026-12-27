@@ -39,9 +39,10 @@ fn every_action_is_found_by_a_few_letters_and_runs_on_enter() {
   assert!(app.palette.is_none());
   // a command this release does not do is listed dimmed, the reason in its row
   app.apply(Command::Key(Press::new(Key::Char('k'), Mods::CTRL)));
-  type_text(&mut app, "save the pattern");
+  let later = app.keymap.rows.iter().find(|r| r.action == "own.dressing").expect("a later phase's").label.clone();
+  type_text(&mut app, &later);
   let rows = app.palette_rows();
-  assert!(rows[0].enabled.as_ref().is_err_and(|w| w.contains("phase 5")), "{:?}", rows[0]);
+  assert!(rows[0].enabled.as_ref().is_err_and(|w| w.contains("phase 6")), "{:?}", rows[0]);
 }
 
 /// spec: keys.prefix
@@ -433,8 +434,8 @@ fn the_palette_has_its_line_in_the_clean_view() {
 fn a_row_that_cannot_be_taken_says_why_in_its_tip() {
   let mut a = app();
   a.apply(Command::act("keys.palette"));
-  type_text(&mut a, "save the pattern");
-  let why = a.palette_rows()[0].enabled.clone().expect_err("guard: a command of a later release");
+  type_text(&mut a, "undo");
+  let why = a.palette_rows()[0].enabled.clone().expect_err("guard: nothing was done yet");
   let (mut h, _rs) = harness(a);
   h.run_steps(2);
   let label = h.state().app.palette_rows()[0].label.clone();

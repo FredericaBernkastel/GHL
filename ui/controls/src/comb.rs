@@ -6,8 +6,10 @@ use egui::{pos2, vec2, Align, Color32, Painter, Pos2, Rect, Response, Role, Sens
 use crate::{
   draw::{between, on_colour},
   face, focus_round,
-  icons::Icons,
-  id_of, line, named, pen,
+  icons::{Icon, Icons},
+  id_of, line,
+  list::{footed, headed, plate, FOOT, HEAD, PAD, WIRE},
+  named, pen,
   theme::{self, Ink},
   touch, Pen, Stand, Under,
 };
@@ -105,6 +107,103 @@ impl<'a> Comb<'a> {
     } else if self.stand.focus {
       focus_round(&pen, Rect::from_min_size(at, Self::size(self.colours.len(), per)), 3.0);
     }
+    out
+  }
+}
+
+/// A state as it is offered: its colour, the picture the rule gives it (15 a side), and what the rule calls it.
+#[derive(Clone, Copy, Debug)]
+pub struct State<'a> {
+  pub colour: Color32,
+  pub picture: Option<Icon>,
+  pub name: Option<&'a str>,
+}
+
+/// The states of a rule to take one of, dropped from a field as a list is (`.k-list`, with `.e-comb` of the drawings of editing): a cell of the
+/// honeycomb each in its own colour, with its picture and its number, sixteen a row, a tap of the list's wire to each row. State 0, which erases, has
+/// the eraser. The one in use is full, the one the keys are on has the focus's frame.
+#[derive(Clone, Copy, Debug)]
+pub struct States<'a> {
+  pub name: &'a str,
+  pub of: &'a [State<'a>],
+  pub used: usize,
+  pub at: usize,
+  pub head: (&'a str, &'a str),
+  pub foot: (&'a str, &'a [(&'a str, &'a str)]),
+}
+
+impl States<'_> {
+  /// How many of them a row has.
+  pub const PER: usize = 16;
+  const LEFT: f32 = 40.0;
+  /// What of its height is no row of cells: what is over the first and under the last, its head and its foot.
+  const REST: f32 = 2.0 * PAD + HEAD + FOOT - PAD + 4.0 + 10.0;
+
+  fn rows(&self) -> usize {
+    self.of.len().div_ceil(Self::PER).max(1)
+  }
+  /// How high it is, and no higher than `most`.
+  pub fn high(&self, most: f32) -> f32 {
+    let rows = ((most - Self::REST - Comb::CELL.y) / Comb::DOWN).floor().max(0.0) as usize + 1;
+    Self::REST + (rows.min(self.rows()) - 1) as f32 * Comb::DOWN + Comb::CELL.y
+  }
+
+  /// It in `r`: a response each of the states shown, with its number.
+  pub fn show(&self, ui: &Ui, icons: &mut Icons, r: Rect) -> Vec<(usize, Response)> {
+    let (pen, wire) = plate(ui, self.name, r);
+    headed(ui, &pen, r, r.min.y + PAD, self.head);
+    let top = r.min.y + PAD + HEAD + 4.0;
+    // (as many rows as there is room for, the one the keys are on among them)
+    let shown = (((r.height() - Self::REST - Comb::CELL.y) / Comb::DOWN).round().max(0.0) as usize + 1).min(self.rows());
+    let first = (self.at / Self::PER + 1).saturating_sub(shown);
+    let place = |i: usize| {
+      let (row, k) = (i / Self::PER, i % Self::PER);
+      Rect::from_min_size(pos2(r.min.x + Self::LEFT + k as f32 * Comb::CELL.x + (row % 2) as f32 * 15.0, top + (row - first) as f32 * Comb::DOWN), Comb::CELL)
+    };
+    for row in first..first + shown {
+      let y = place(row * Self::PER).center().y.floor();
+      pen.h(r.min.x + WIRE, r.min.x + if row % 2 == 0 { 35.0 } else { 50.0 }, y, wire);
+      if row + 1 == first + shown {
+        pen.v(r.min.x + WIRE, r.min.y, y + 1.0, wire);
+      }
+    }
+    let mut out = Vec::new();
+    for (i, s) in self.of.iter().enumerate().skip(first * Self::PER).take(shown * Self::PER) {
+      let cell = place(i);
+      let zone = Rect::from_min_max(cell.min + vec2(0.0, 5.0), cell.max - vec2(0.0, 5.0));
+      let stand = Stand::default();
+      let (resp, under) = touch(ui, zone, id_of(ui, self.name).with(i), Sense::click(), &stand);
+      let name = s.name.map_or(format!("state {i}"), |n| format!("state {i}: {n}"));
+      resp.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, i == self.at, &name));
+      let (used, on) = (i == self.used, i == self.at || under != Under::Rest);
+      // (state 0 has no colour of its own to be known by)
+      let colour = if i == 0 { Ink::ink3() } else { s.colour };
+      if used {
+        pen.hex(cell.shrink(3.0), 0.0, pen.mix(colour, 0.3));
+      }
+      pen.hex_line(cell, 0.5, 1.0, if used || on { pen.ink(colour) } else { pen.mix(colour, 0.55) });
+      let square = Rect::from_min_size(pos2(cell.min.x + 8.0, cell.min.y + 5.0), Vec2::splat(15.0));
+      match s.picture {
+        _ if i == 0 => pen.icon(icons, "eraser", cell.min + vec2(9.0, 7.0), 12.0, Ink::ink2()),
+        Some(p) => p.paint(&pen.p, square, Color32::WHITE),
+        None => pen.hex(Rect::from_center_size(pos2(cell.center().x, square.center().y), vec2(11.0, 12.6)), 0.0, pen.ink(colour)),
+      }
+      let ink = if used || on { Ink::ink() } else { Ink::ink3() };
+      let ppp = ui.ctx().pixels_per_point();
+      let font = face::num(9.0);
+      line::put(&pen.p, cell.center().x, Align::Center, ((cell.min.y + 28.5) * ppp).round() / ppp, face::plain(&i.to_string(), font, ink));
+      out.push((i, resp));
+    }
+    if (first * Self::PER..(first + shown) * Self::PER).contains(&self.at) && self.at < self.of.len() {
+      pen.hex_line(place(self.at).expand(2.0), 0.0, 1.5, pen.ink(Ink::accent()));
+    }
+    if shown < self.rows() {
+      // (how much of it there is, and where the part shown lies in it)
+      let track = Rect::from_min_max(pos2(r.max.x - 4.0, top), pos2(r.max.x - 1.0, place(first * Self::PER).min.y + (shown - 1) as f32 * Comb::DOWN + Comb::CELL.y));
+      let k = |n: usize| n as f32 / self.rows() as f32 * track.height();
+      pen.rect(Rect::from_min_size(pos2(track.min.x, track.min.y + k(first)), vec2(3.0, k(shown))), pen.mix(Ink::chrome2(), 0.55));
+    }
+    footed(&pen, r, self.foot.0, self.foot.1);
     out
   }
 }
@@ -262,5 +361,17 @@ mod tests {
     assert_eq!(Comb::per(300.0, 32), 9);
     assert_eq!(Comb::size(2, 2), vec2(60.0, 34.0));
     assert_eq!(Comb::size(256, 16).y, 15.0 * 26.0 + 34.0);
+  }
+
+  #[test]
+  fn the_states_offered_are_as_high_as_they_are_or_as_there_is_room_for() {
+    let states = [State { colour: Color32::RED, picture: None, name: None }; 256];
+    let of = |n: usize| States { name: "states", of: &states[..n], used: 1, at: 0, head: ("", ""), foot: ("", &[]) };
+    // (the drawing's two rows: 9, a head of 26, 4, 60 of cells, 10, a foot of 28, 9)
+    assert_eq!((of(32).high(1000.0), of(2).high(1000.0), of(17).high(1000.0)), (146.0, 120.0, 146.0));
+    assert_eq!(of(256).high(1000.0), 146.0 + 14.0 * 26.0);
+    let low = of(256).high(300.0);
+    assert!(low <= 300.0 && low > 300.0 - 26.0, "{low}");
+    assert_eq!(of(256).high(10.0), 120.0, "a row at the least");
   }
 }

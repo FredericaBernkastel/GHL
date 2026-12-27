@@ -4,7 +4,21 @@
   "repository": "https://github.com/lucide-icons/lucide",
   "commit": "7541cdc742308767a270f9e3741d2f9d2a0661da",
   "licence": "ISC, with parts from Feather under MIT",
-  "fetched": "2026-12-02"
+  "fetched": "2026-12-02",
+  "from lucide-react 1.96.0": {
+   "why": "written from the package's own nodes, 2026-12-27; 110 of the 111 icons taken before are the same in both",
+   "icons": [
+    "carets-to-axis-dashed-horizontal",
+    "carets-to-axis-dashed-vertical",
+    "file-plus-corner",
+    "group",
+    "pencil-line",
+    "pipette",
+    "rotate-ccw-square",
+    "rotate-cw-square",
+    "stamp"
+   ]
+  }
  },
  "lucide-lab": {
   "set": "Lucide Lab",

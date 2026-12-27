@@ -36,17 +36,22 @@ impl App {
 
   /// The same, of what lies under a text being typed: where the keys go once that is away.
   pub fn place_of_focus(&self) -> Place {
+    let universe = if self.edit.tool.is_some() { Place::Hand } else { Place::Viewport };
     match self.focus {
       // (in the clean view the panels are away: the keys are the universe's)
-      Focus::Panel(id) if self.put_away(id) => Place::Viewport,
+      Focus::Panel(id) if self.put_away(id) => universe,
       Focus::Panel(PanelId::Vis(_)) => Place::Visual,
       Focus::Panel(PanelId::Settings) if self.settings_focused() => Place::Settings,
       Focus::Panel(_) => Place::Panel,
-      Focus::Universe => Place::Viewport,
+      Focus::Universe => universe,
     }
   }
 
   pub(super) fn key(&mut self, p: Press) {
+    if self.question.is_some() {
+      self.question_key(p);
+      return;
+    }
     if p.key == Key::Escape && p.mods == Mods::NONE {
       // (held, it backs out of one thing, not of all there is)
       if !p.repeat {
@@ -114,8 +119,9 @@ impl App {
         self.key_hit = Some((p.key, self.now));
         self.chrome_dirty = true;
       }
-      // a held arrow moves by time: Windows' own repeat of it is not a press
-      if p.repeat && Dir::of(p.key).is_some() {
+      // a held arrow moves by time: Windows' own repeat of it is not a press; nor is a pencil held down put down again, or one thing pasted over
+      // and over
+      if p.repeat && (Dir::of(p.key).is_some() || a == "file.save" || a.starts_with("edit.") && !matches!(a.as_str(), "edit.undo" | "edit.redo")) {
         return;
       }
       // in the clean view a key does what it does, and its name shows for a second
@@ -181,6 +187,9 @@ impl App {
       self.message = Some(Message::Note(About::Stopped, "Opening stopped; the universe on screen is unchanged.".into()));
       return;
     }
+    if self.stop_saving() {
+      return;
+    }
     if self.long.is_some() {
       self.pause_long();
       return;
@@ -198,6 +207,9 @@ impl App {
       self.close_panel(PanelId::Rules);
       return;
     }
+    if self.put_tool_away() {
+      return;
+    }
     if self.saver.is_some() {
       self.stop_saver();
       return;
@@ -206,10 +218,9 @@ impl App {
       self.set_clean(false);
       return;
     }
-    if self.message.take().is_some() {
-      return;
-    }
-    if self.marks_escape() {
+    // (a note goes with whatever else this key lets go of: a selection thought gone and still there is cleared by the next key)
+    let noted = self.message.take().is_some();
+    if self.marks_escape() || noted {
       return;
     }
     if self.cursor.is_some() && self.follow.is_none() {
@@ -224,8 +235,7 @@ impl App {
     }
     if let Some(p) = &mut self.palette {
       p.text.insert(&t);
-      p.selected = 0;
-      self.chrome_dirty = true;
+      self.narrowed();
     } else if self.library.typing {
       self.library.filter.insert(&t);
       self.library.selected = 0;
@@ -321,6 +331,9 @@ impl App {
       "probe.engine" => Ask::Engine,
       "vis.find" => Ask::Visual,
       "vis.case" => Ask::Case,
+      "edit.state" => Ask::State,
+      "file.save" => Ask::Save,
+      "file.new" => Ask::New,
       _ => return None,
     })
   }
@@ -337,8 +350,8 @@ impl App {
           .enumerate()
           .filter_map(|(i, r)| {
             let (s, lit) = palette::found(&p.text, &r.label)?;
-            let first = p.first.iter().position(|a| *a == r.action).map_or(0, |_| 0);
-            let s = if p.first.contains(&r.action) { first as u32 } else { s + 100 };
+            // (those meant for what the pointer is on come first, in the order they are given)
+            let s = p.first.iter().position(|a| *a == r.action).map_or(s + 100, |i| i as u32);
             let row = PaletteRow { lit, key: r.key.clone(), tag: Some(r.menu().to_string()), action: Some(r.action.clone()), ..PaletteRow::new(&r.label).icon(&r.icon).if_so(self.can(&r.action)) };
             Some((s, i, row))
           })
@@ -350,6 +363,9 @@ impl App {
       palette::Mode::Value { ask: Ask::Visual, .. } => self.visual_rows(&p.text),
       palette::Mode::Value { ask: Ask::Case, .. } => self.case_rows(&p.text),
       palette::Mode::Value { ask: Ask::Frames, .. } => self.rate_rows(&p.text),
+      palette::Mode::Value { ask: Ask::State, .. } => self.state_rows(),
+      palette::Mode::Value { ask: Ask::Save, .. } => self.save_rows(&p.text),
+      palette::Mode::Value { ask: Ask::New, .. } => self.new_rows(&p.text),
       palette::Mode::Value { ask, .. } => self.completions(*ask, &p.text),
     }
   }
@@ -364,12 +380,34 @@ impl App {
       palette::Mode::Value { action, ask } => {
         let label = self.keymap.row(action).map_or(action.as_str(), |r| r.label.trim_end_matches('…')).to_string();
         let (one, many, enter) = ask.rows();
+        // (the name as it is typed is none of those that are there)
+        let n = n - usize::from(as_typed(&rows));
         let what = if many.is_empty() { String::new() } else { format!("{} {}", values::group(n as u64), if n == 1 { one } else { many }) };
-        let takes_a_row = matches!(ask, Ask::Recent | Ask::Engine | Ask::Visual);
-        (Some((label, ask.prompt())), what, (n > 0 || !takes_a_row).then_some(enter))
+        let takes_a_row = matches!(ask, Ask::Recent | Ask::Engine | Ask::Visual | Ask::Save);
+        (Some((label, ask.prompt())), what, (!rows.is_empty() || !takes_a_row).then_some(enter))
       }
     };
-    Some(palette::PaletteScene { ask, text: p.text.clone(), rows, selected: p.selected, what, enter })
+    let comb = matches!(p.mode, palette::Mode::Value { ask: Ask::State, .. }).then(|| self.comb_scene(p));
+    let rows = if comb.is_some() { Vec::new() } else { rows };
+    Some(palette::PaletteScene { ask, text: p.text.clone(), rows, selected: p.selected, what, enter, comb })
+  }
+
+  /// The rules by name whose name begins with what is typed.
+  pub(super) fn rules_named(&self, text: &str) -> Vec<PaletteRow> {
+    let t = text.trim().to_lowercase();
+    let mut v: Vec<String> = patterns::NAMED.iter().map(|s| s.to_string()).collect();
+    for d in &self.settings.rule_folders {
+      for e in crate::files::list(d) {
+        if matches!(patterns::kind(&e.path).0, patterns::Kind::Rule) {
+          if let Some(stem) = e.path.file_stem() {
+            v.push(stem.to_string_lossy().into_owned());
+          }
+        }
+      }
+    }
+    v.sort();
+    v.dedup();
+    v.into_iter().filter(|n| n.to_lowercase().starts_with(&t)).take(200).map(|n| PaletteRow { mono: true, ..PaletteRow::new(&n).icon("file-code").gives(&n) }).collect()
   }
 
   fn completions(&self, ask: Ask, text: &str) -> Vec<PaletteRow> {
@@ -382,22 +420,7 @@ impl App {
           PaletteRow { mono: true, ..PaletteRow::new(c.name).icon(if c.dir { "folder" } else { "file" }).gives(c.path).tag(size) }
         })
         .collect(),
-      Ask::Rule => {
-        let t = text.trim().to_lowercase();
-        let mut v: Vec<String> = patterns::NAMED.iter().map(|s| s.to_string()).collect();
-        for d in &self.settings.rule_folders {
-          for e in crate::files::list(d) {
-            if matches!(patterns::kind(&e.path).0, patterns::Kind::Rule) {
-              if let Some(stem) = e.path.file_stem() {
-                v.push(stem.to_string_lossy().into_owned());
-              }
-            }
-          }
-        }
-        v.sort();
-        v.dedup();
-        v.into_iter().filter(|n| n.to_lowercase().starts_with(&t)).take(200).map(|n| PaletteRow { mono: true, ..PaletteRow::new(&n).icon("file-code").gives(&n) }).collect()
-      }
+      Ask::Rule => self.rules_named(text),
       Ask::Recent => self
         .settings
         .recent
@@ -413,20 +436,47 @@ impl App {
     }
   }
 
+  /// Another text in the palette's line: the row in hand is the first again, or the state it names.
+  fn narrowed(&mut self) {
+    let state = match &self.palette {
+      Some(Palette { mode: palette::Mode::Value { ask: Ask::State, .. }, text, selected, .. }) => Some(self.state_by(text).map_or(*selected, usize::from)),
+      _ => None,
+    };
+    if let Some(p) = &mut self.palette {
+      p.selected = state.unwrap_or(0);
+    }
+    self.chrome_dirty = true;
+  }
+
   /// Open the palette for an action's value.
   pub(super) fn ask(&mut self, action: &str, ask: Ask) {
+    if ask == Ask::Save {
+      // (what is to be saved is kept first)
+      self.save_action();
+      return;
+    }
     let text = match ask {
       Ask::Path => self.settings.last_folder.as_ref().map(|f| format!("{}\\", f.display())).unwrap_or_default(),
       _ => String::new(),
     };
-    self.palette = Some(Palette::value(action, ask, text));
+    let selected = if ask == Ask::State { self.edit.state as usize } else { 0 };
+    self.palette = Some(Palette { selected, ..Palette::value(action, ask, text) });
     self.chrome_dirty = true;
   }
 
   fn palette_key(&mut self, p: Press) -> bool {
     let Some(pal) = self.palette.clone() else { return false };
     let rows = self.palette_rows();
+    let asks = |a: Ask| matches!(pal.mode, palette::Mode::Value { ask, .. } if ask == a);
     match (p.key, p.mods.ctrl) {
+      // over the honeycomb of the states every arrow goes to the next one that way
+      (Key::Up | Key::Down | Key::Left | Key::Right, false) if asks(Ask::State) => {
+        let (at, per, n) = (pal.selected as i64, palette::COMB as i64, rows.len() as i64);
+        let to = Dir::of(p.key).map_or(at, |d| at + d.step().0 + d.step().1 * per);
+        if let Some(q) = self.palette.as_mut().filter(|_| (0..n).contains(&to)) {
+          q.selected = to as usize;
+        }
+      }
       (Key::Up, false) => {
         if let Some(q) = &mut self.palette {
           q.selected = q.selected.saturating_sub(1);
@@ -440,10 +490,11 @@ impl App {
       (Key::Tab, false) => {
         // completion: the chosen row, or what all rows share
         if let palette::Mode::Value { .. } = pal.mode {
-          let vals: Vec<String> = rows.iter().filter_map(|r| r.value.clone()).collect();
-          let pick = rows.get(pal.selected).and_then(|r| r.value.clone()).filter(|_| vals.len() == 1 || pal.selected > 0).unwrap_or_else(|| palette::common_prefix(&vals));
+          let typed = usize::from(as_typed(&rows));
+          let vals: Vec<String> = rows.iter().skip(typed).filter_map(|r| r.value.clone()).collect();
+          let pick = rows.get(pal.selected).and_then(|r| r.value.clone()).filter(|_| vals.len() == 1 && typed == 0 || pal.selected > 0).unwrap_or_else(|| palette::common_prefix(&vals));
           if let Some(q) = &mut self.palette {
-            if !pick.is_empty() && !matches!(q.mode, palette::Mode::Value { ask: Ask::Recent, .. }) {
+            if !pick.is_empty() && !matches!(q.mode, palette::Mode::Value { ask: Ask::Recent | Ask::State, .. }) {
               q.text.set(pick);
               q.selected = 0;
             }
@@ -451,18 +502,21 @@ impl App {
         }
       }
       (Key::Enter, false) => self.palette_enter(false),
-      // Ctrl+O again on a path: Windows' own dialog
-      (Key::Char('o'), true) if matches!(pal.mode, palette::Mode::Value { ask: Ask::Path, .. }) => {
-        self.palette = None;
-        self.requests.push(Request::FileDialog(self.settings.last_folder.clone()));
+      // Ctrl+O again on a path, or Ctrl+S on a name: Windows' own dialog (and not by the same press, held)
+      (Key::Char('o'), true) if asks(Ask::Path) => {
+        if !p.repeat {
+          self.palette = None;
+          self.requests.push(Request::FileDialog(self.settings.last_folder.clone()));
+        }
+      }
+      (Key::Char('s'), true) if asks(Ask::Save) => {
+        if !p.repeat {
+          self.save_dialog(&pal.text);
+        }
       }
       // the field's own keys and every other key without a modifier stay in the field
       _ => match self.edit(p) {
-        super::typing::Keyed::Changed => {
-          if let Some(q) = &mut self.palette {
-            q.selected = 0;
-          }
-        }
+        super::typing::Keyed::Changed => self.narrowed(),
         super::typing::Keyed::Moved => {}
         super::typing::Keyed::Not => return !self.leaves_a_field(p),
       },
@@ -529,6 +583,35 @@ impl App {
             }
             None => return,
           },
+          // (the state in hand of the honeycomb, but for a name typed that none has)
+          Ask::State if !pressed && !pal.text.trim().is_empty() && self.state_by(&pal.text).is_none() => pal.text.to_string(),
+          Ask::State => chosen.unwrap_or_default(),
+          // the name as it is typed, or what is there under the row in hand: into a folder, with the palette left open; and one that no file
+          // can have stays to be changed
+          Ask::Save => {
+            let folder = |t: &str| !t.trim().is_empty() && crate::files::is_dir(&crate::files::expand(t));
+            let t = match rows.get(pal.selected) {
+              _ if pal.selected == 0 && folder(&pal.text) => pal.text.to_string(),
+              Some(r) => {
+                if let Err(why) = &r.enabled {
+                  self.refuse(Refusal::NotDone { tag: "Not saved", what: r.label.clone(), why: why.clone(), next: "Change the name".into() });
+                  return;
+                }
+                r.value.clone().unwrap_or_default()
+              }
+              None => return,
+            };
+            if folder(&t) {
+              if let Some(q) = &mut self.palette {
+                q.text.set(if t.ends_with(['\\', '/']) { t } else { format!("{t}\\") });
+                q.selected = 0;
+              }
+              return;
+            }
+            t
+          }
+          Ask::New if !pressed && pal.selected == 0 && names_a_rule(&pal.text, &rows) => pal.text.to_string(),
+          Ask::New => chosen.unwrap_or(pal.text.to_string()),
           // (a number of frames typed has a row of its own)
           Ask::Case | Ask::Frames => chosen.unwrap_or(pal.text.to_string()),
           _ => pal.text.to_string(),
@@ -538,6 +621,11 @@ impl App {
       }
     }
   }
+}
+
+/// Whether the first of the palette's rows is the file as it is named, and not one that is there ([`App::save_rows`]).
+fn as_typed(rows: &[PaletteRow]) -> bool {
+  rows.first().is_some_and(|r| r.icon == "floppy-disk")
 }
 
 /// Whether what is typed is a rule by itself, whatever else begins with it: one in notation (B3/S23) or by its path, or a name that is whole.

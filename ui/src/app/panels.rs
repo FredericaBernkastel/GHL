@@ -429,7 +429,11 @@ impl App {
   /// Whether the cells are what is at a point of the window: under its strip, and no panel there.
   /// (For a pointer that another window has, an undocked panel's: the chrome sees its own.)
   pub fn cells_under(&self, at: Pos2) -> bool {
-    egui::Rect::from_min_max(egui::pos2(0.0, layout::STRIP), egui::pos2(self.size.x, self.size.y)).contains(at) && self.panel_under(at, 0.0).is_none() && self.palette.is_none()
+    self.palette.is_none() && self.uncovered(at)
+  }
+  /// The same, whatever the palette asks for.
+  pub(super) fn uncovered(&self, at: Pos2) -> bool {
+    egui::Rect::from_min_max(egui::pos2(0.0, layout::STRIP), egui::pos2(self.size.x, self.size.y)).contains(at) && self.panel_under(at, 0.0).is_none()
   }
 
   /// The pointer over the window: the panel in front under it shows its buttons, and keeps them

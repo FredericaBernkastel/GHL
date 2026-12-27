@@ -241,10 +241,7 @@ pub fn job(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
 pub fn piece(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
   let chars: Vec<char> = text.chars().collect();
   let mono = FontId::new(font.size * NUM_SCALE, numbers());
-  // egui sets the foot of a smaller face's line on the row's, a pixel or two under the words' baseline: the numbers' line is made
-  // as high as puts the two baselines on one
-  let (w, n) = (metrics(&font), metrics(&mono));
-  let high = 2.0 * (n.ascent + w.height - w.ascent) - n.height;
+  let high = beside(&mono, &font);
   let mut job = egui::text::LayoutJob::default();
   let mut i = 0;
   while i < chars.len() {
@@ -259,6 +256,19 @@ pub fn piece(text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob 
     job.append(&run, 0.0, egui::TextFormat { font_id: f, color, line_height, ..Default::default() });
   }
   job
+}
+
+/// `text` in a face of its own, all of it, on the baseline of the words in `words` that it stands beside.
+pub fn figure(text: &str, font: FontId, words: &FontId, color: Color32) -> egui::text::LayoutJob {
+  let line_height = Some(beside(&font, words));
+  egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat { font_id: font, color, line_height, ..Default::default() })
+}
+
+/// How high a line of `font` is that has its baseline on that of the words it stands beside: egui sets the foot of a smaller face's line on the
+/// row's, a pixel or two under the words' baseline.
+fn beside(font: &FontId, words: &FontId) -> f32 {
+  let (w, n) = (metrics(words), metrics(font));
+  2.0 * (n.ascent + w.height - w.ascent) - n.height
 }
 
 /// Share Tech Mono (Carrois Type Design, SIL Open Font Licence 1.1), shipped with the program: the

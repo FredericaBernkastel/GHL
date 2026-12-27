@@ -179,10 +179,12 @@ pub enum FaceId {
   DialUp = 23,
   /// what a ruler's number has beside its digits, its sign first (Rajdhani 600 at 9)
   RulerWords = 24,
+  /// the size of what is selected or in hand, in cells (Share Tech Mono at 13)
+  Size = 25,
 }
 
 /// Every face, in the order of [`FaceId`].
-const FACES: [FaceId; 25] = [
+const FACES: [FaceId; 26] = [
   FaceId::Big,
   FaceId::BodyUp,
   FaceId::Read,
@@ -208,6 +210,7 @@ const FACES: [FaceId; 25] = [
   FaceId::DialWords,
   FaceId::DialUp,
   FaceId::RulerWords,
+  FaceId::Size,
 ];
 
 /// Every face, `letters` in the one names are written in besides its own.
@@ -428,6 +431,7 @@ fn font_of(f: FaceId) -> egui::FontId {
     FaceId::DialWords => egui::FontId::new(30.0, theme::light_face()),
     FaceId::DialUp => egui::FontId::new(30.0 * 0.64 * theme::NUM_SCALE, theme::numbers()),
     FaceId::RulerWords => egui::FontId::new(9.0, theme::semibold()),
+    FaceId::Size => egui::FontId::new(13.0, theme::numbers()),
   }
 }
 
@@ -507,6 +511,7 @@ impl Chrome {
       b.show();
       b.over_clean();
       b.palette();
+      b.question();
       return b.out;
     }
     // a visual maximized, or in the middle, covers the board: the panels under it are not drawn
@@ -559,6 +564,7 @@ impl Chrome {
     stack(&ctx, &layers);
     b.message();
     b.palette();
+    b.question();
     b.keys_panel();
     b.tip_of_mark(Rect::from_min_size(Pos2::ZERO, scene.size));
     b.hints();
@@ -903,12 +909,14 @@ impl Build<'_> {
   }
 
   /// What the pointer does over the universe, `r` where it is drawn: a click is the cell cursor's
-  /// place, a drag moves the view, the wheel zooms, the right button opens the palette.
+  /// place, a drag moves the view, the wheel zooms, the right button opens the palette. With something in
+  /// hand the primary button is its ([`Build::hand_input`]).
   fn universe_input(&mut self, r: &egui::Response) {
     if self.scene.pointer_off {
       return;
     }
-    if r.clicked() {
+    let hand = self.scene.readout.hand.is_some();
+    if r.clicked() && !hand {
       if let Some(p) = r.interact_pointer_pos() {
         self.out.intents.push(Command::Pointer(PointerCmd::Click(p)));
       }
@@ -918,13 +926,18 @@ impl Build<'_> {
         self.out.intents.push(Command::Pointer(PointerCmd::Right(p)));
       }
     }
-    if r.dragged() {
+    if r.dragged() && !(hand && r.dragged_by(egui::PointerButton::Primary)) {
       let d = r.drag_delta();
       if d != Vec2::ZERO {
         self.out.intents.push(Command::Pointer(PointerCmd::Drag(d)));
       }
     }
+    // (the button let go of is told last: what is told before it of a press that set something down is of that press)
+    self.hand_input(r, hand);
     if r.hovered() {
+      if hand {
+        r.ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+      }
       let (notches, at) = self.ctx.input(|i| {
         let n: f32 = i
           .events
@@ -942,6 +955,24 @@ impl Build<'_> {
         }
       }
     }
+  }
+
+  /// The primary button for what is in hand: where it went down over the universe, each place the pointer came to with it down, in their order
+  /// (a pencil draws through all of them); and that it came up again, whatever is in hand by then.
+  fn hand_input(&mut self, r: &egui::Response, hand: bool) {
+    let ours = r.is_pointer_button_down_on() || r.clicked() || r.drag_stopped();
+    let told: Vec<PointerCmd> = self.ctx.input(|i| {
+      i.events
+        .iter()
+        .filter_map(|e| match *e {
+          egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if ours && hand => Some(PointerCmd::Press(pos)),
+          egui::Event::PointerButton { button: egui::PointerButton::Primary, pressed: false, .. } => Some(PointerCmd::Release),
+          egui::Event::PointerMoved(pos) if ours && hand => Some(PointerCmd::Held(pos)),
+          _ => None,
+        })
+        .collect()
+    });
+    self.out.intents.extend(told.into_iter().map(Command::Pointer));
   }
 
   // ---- panels -----------------------------------------------------------------------------
@@ -2250,8 +2281,14 @@ impl Build<'_> {
     let (ax0, ax1) = (plate.min.x + 4.0, rect.max.x - 4.0);
     let top = plate.max.y + ABOUT_GAP;
     let mono = egui::FontId::new(11.5, egui::FontFamily::Monospace);
-    let job = one_line(&p, &w.file, &mono, Ink::holo2(), ax1 - ax0);
-    said(ui, &p, ax0, (top + 6.9, 13.8), job);
+    // (before the name of one with edits not saved the kit's mark, its foot a point over the baseline)
+    let before = if self.scene.unsaved { MARKED } else { 0.0 };
+    let job = one_line(&p, &w.file, &mono, Ink::holo2(), ax1 - ax0 - before);
+    if self.scene.unsaved {
+      let base = line::base(&mono, top, 13.8, ui.ctx().pixels_per_point());
+      self.unsaved_mark(ui, pos2(ax0 + 1.0 + 3.5, base - 1.0 - 3.5));
+    }
+    said(ui, &p, ax0 + before, (top + 6.9, 13.8), job);
     let body = theme::kit_font("--k-t-body");
     let mut job = theme::job(&w.about, body.clone(), Ink::ink2());
     line::cut(&p, &mut job, ax1 - ax0);
@@ -2290,7 +2327,29 @@ impl Build<'_> {
     // the state line: the speed and the run, the engine held in its colour, what else is in force;
     // one line, cut short at the plate's edge
     let cap = egui::FontId::new(theme::size("--k-t-cap"), egui::FontFamily::Proportional);
-    let mut job = controls::raised(&w.state, cap.clone(), Ink::ink3());
+    let mut square = None;
+    let mut job = match &w.hand {
+      None => controls::raised(&w.state, cap.clone(), Ink::ink3()),
+      // (what is in hand, in place of the speed: draw, its state's colour in a square of eight and its number)
+      Some(h) => {
+        let mut job = theme::job(h.mode, cap.clone(), Ink::hot());
+        let space = line::width(&p, &theme::job("n n", cap.clone(), Color32::WHITE)) - line::width(&p, &theme::job("nn", cap.clone(), Color32::WHITE));
+        let mut gap = space;
+        if let Some([r, g, b]) = h.colour {
+          square = Some((x0 + line::width(&p, &job) + space + 2.0, Color32::from_rgb(r, g, b)));
+          gap += 2.0 + 8.0 + 1.0 + space;
+        }
+        controls::append_after(&mut job, gap, theme::figure(&h.figure, egui::FontId::new(11.0, theme::numbers()), &cap, Ink::ink()));
+        if !h.then.is_empty() {
+          controls::append(&mut job, theme::job(&format!(" · {}", h.then), cap.clone(), Ink::ink3()));
+        }
+        job
+      }
+    };
+    if let Some((x, c)) = square {
+      let y = line::base(&cap, state, 13.0, ppp) + 0.5;
+      p.rect_filled(Rect::from_min_max(pos2(x, y - 8.0), pos2(x + 8.0, y)), 0.0, c);
+    }
     if let Some((words, c)) = &w.held {
       controls::append(&mut job, theme::job(&format!(" · {words}"), cap.clone(), Color32::from_rgb(c[0], c[1], c[2])));
     }
@@ -2401,6 +2460,9 @@ impl Build<'_> {
   }
 
 }
+
+/// What the mark of edits not saved takes before a file's name: a point, the mark's seven, seven.
+const MARKED: f32 = 15.0;
 
 /// How high the box of the generation is, and large (`.k-readout`, `.k-large`); and what lies between that and the pattern's lines under it.
 const BOX: f32 = 123.0;

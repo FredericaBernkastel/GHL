@@ -81,6 +81,8 @@ pub struct Live {
   pub reads: super::vis::marks::Reads,
   /// the cells the gate picked is one for, marked over the viewport
   pub gate: Option<super::gate::GateMask>,
+  /// the pattern in hand, over them
+  pub hand: Option<super::hand::InHand>,
 }
 
 /// The sparks kept at once: a ring, the oldest written over.
@@ -771,6 +773,13 @@ fn lin1(c: f32) -> f32 { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92,
 // lit past paper white, its colour in linear light times its light, by its coverage
 @fragment fn fs(i: O) -> @location(0) vec4f {
   let a = textureSample(atlas, samp, i.uv).a * i.color.a;
+  if (i.light < 0.0) {
+    // a veil: the ground, or black; as much of what lies under it comes through as would on sRGB values
+    let s = select(vec3f(0.0), ground_srgb(i.pos.xy, screen.size), i.light > -1.5);
+    if (screen.encode > 0.5) { return vec4f(s * a, a); }
+    let k = 1.0 - lin1(1.0 - a);
+    return vec4f(srgb_to_lin(s) * k * screen.paper, k);
+  }
   let g = i.color.rgb * a;
   if (screen.encode > 0.5) { return vec4f(g, a); }
   if (i.light > 1.0) {
@@ -963,9 +972,15 @@ struct Quad {
   rect: [f32; 4],
   uv: [f32; 4],
   color: [f32; 4],
-  /// past 1, lit: its colour in linear light times this, past paper white on a display in HDR
+  /// past 1, lit: its colour in linear light times this, past paper white on a display in HDR; [`VEIL`]
+  /// and [`VEIL_BLACK`], a veil under words
   light: f32,
 }
+
+/// A quad that is the ground there, as strong as its colour's alpha says on sRGB values; and one that is black, as
+/// an empty cell is where the ground is off.
+const VEIL: f32 = -1.0;
+const VEIL_BLACK: f32 = -2.0;
 
 /// What the marks' quads are made for, beside what is marked ([`Marked`]): where both are the same, they stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -974,6 +989,8 @@ struct MarksFor {
   /// where in the window that field is, in device pixels
   at: [u32; 2],
   lit: f32,
+  /// the universe's ground is on
+  ground: bool,
   atlas: [f32; 2],
   /// egui's build whose faces and glyphs they are set in
   build: u64,
@@ -1400,6 +1417,8 @@ pub struct Resources {
   frame0: Option<wgpu::BindGroup>,
   /// the cells the gate picked is one for, over them
   gate: super::gate::GatePass,
+  /// the pattern in hand, over those
+  hand: super::hand::HandPass,
   // the cells and the sparks; the cells where nothing is on them (`bare` in the shader), and whether
   // that is so in this frame; the cells at a quarter of the size, for the blur behind the panels
   cells: wgpu::RenderPipeline,
@@ -1433,6 +1452,8 @@ pub struct Resources {
   /// the last of them, the rulers', the reticle's and the cursor's, as they were made last, and what of and for
   marks_q: Vec<Quad>,
   marks_of: Option<(Marked, MarksFor)>,
+  /// how many of them, at their beginning, are a wash over cells, of which there is no halo
+  washes: u32,
   /// where the rulers', their numbers' and the cursor's quads start among the overlays': drawn
   /// over the chrome's halo, which is drawn over the overlays' marks
   ov_marks: u32,
@@ -1729,7 +1750,7 @@ impl Resources {
       })
       .collect();
 
-    let tmodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("slots"), source: wgpu::ShaderSource::Wgsl(TEXT_WGSL.into()) });
+    let tmodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("slots"), source: wgpu::ShaderSource::Wgsl(format!("{}{TEXT_WGSL}", ground_wgsl()).into()) });
     let text_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
       label: Some("slots"),
       entries: &[
@@ -1886,6 +1907,7 @@ impl Resources {
       compute_layout,
       frame0: None,
       gate: super::gate::GatePass::new(device, format),
+      hand: super::hand::HandPass::new(device, format),
       cells,
       cells_bare,
       bare: false,
@@ -1905,6 +1927,7 @@ impl Resources {
       recorded: true,
       ov_q: Vec::new(),
       marks_q: Vec::new(),
+      washes: 0,
       marks_of: None,
       ov_quads: device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("overlays"),
@@ -3531,20 +3554,23 @@ impl Resources {
     pass.set_viewport(0.0, 0.0, size[0] as f32, size[1] as f32, 0.0, 1.0);
     let split = self.ov_marks.min(self.ov_n);
     let marks = if self.corner.is_some() { 0..0 } else { split..self.ov_n };
+    let lines = (marks.start + self.washes).min(marks.end);
     if self.halo.masking {
-      self.draw_marks(pass, marks);
+      self.draw_marks(pass, lines..marks.end);
       return;
     }
     self.draw_cells(pass);
     if self.corner.is_none() {
       self.draw_sparks(pass);
       self.gate.draw(pass);
-      // the overlays' marks, over the cells and the sparks; the chrome's halo; the rulers, their
-      // numbers and the cursor; then egui's pass draws the chrome over them
+      // the overlays' marks, over the cells and the sparks; the pattern in hand; what lies under the marks;
+      // the chrome's halo; the rulers, their numbers and the cursor; then egui's pass draws the chrome over them
       self.draw_marks(pass, 0..split);
+      self.hand.draw(pass);
+      self.draw_marks(pass, marks.start..lines);
     }
     self.halo.draw(pass);
-    self.draw_marks(pass, marks);
+    self.draw_marks(pass, lines..marks.end);
   }
 
   /// The universe in the corner it is in, into `pass`, whose scissor is that corner, over a target
@@ -3557,7 +3583,10 @@ impl Resources {
     self.draw_cells(pass);
     self.draw_sparks(pass);
     self.gate.draw(pass);
-    self.draw_marks(pass, 0..self.ov_n);
+    let split = self.ov_marks.min(self.ov_n);
+    self.draw_marks(pass, 0..split);
+    self.hand.draw(pass);
+    self.draw_marks(pass, split..self.ov_n);
   }
 
   fn draw_cells(&self, pass: &mut wgpu::RenderPass<'_>) {
@@ -3596,6 +3625,22 @@ impl Resources {
     let lin = |c: f32| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
     let ink = [hot.r(), hot.g(), hot.b()].map(|c| c as f32 / 255.0).map(|c| if self.encoding == Encoding::Linear { lin(c) * self.paper } else { c });
     self.gate.upload(device, queue, live.gate.as_ref(), &live.placed, ink);
+    let grid = super::theme::Ink::grid();
+    let drawn = super::hand::Drawn {
+      placed: &live.placed,
+      screen: size,
+      palette: &self.palette,
+      states: live.palette.len().min(256) as u32,
+      icons: live.icons.as_deref(),
+      icon_pixels: &self.icons,
+      grid: live.light.grid,
+      line: [grid.r(), grid.g(), grid.b()].map(srgb_to_linear),
+      ground: live.light.levels.ground,
+      gain: live.light.gain,
+      paper: self.paper,
+      encoded: self.encoding == Encoding::Gamma,
+    };
+    self.hand.upload(device, queue, live.hand.as_ref(), &drawn);
     let Some((_, [aw, ah])) = self.atlas else {
       (self.ov_n, self.marks_of) = (0, None);
       return times;
@@ -3606,7 +3651,7 @@ impl Resources {
       Some(c) => (c, super::reticle::Field::corner([c[2], c[3]], ppp)),
       None => ([0, 0, size[0], size[1]], super::reticle::Field::window(size, ppp)),
     };
-    let made_for = MarksFor { field, at: [x0, y0], lit: live.vis_light.lit, atlas: [aw, ah], build: self.builds };
+    let made_for = MarksFor { field, at: [x0, y0], lit: live.vis_light.lit, ground: live.light.levels.ground, atlas: [aw, ah], build: self.builds };
     let stand = !self.whole && self.marks_of.as_ref().is_some_and(|(m, f)| *f == made_for && *m == live.dynamic.marks);
     if !stand {
       self.make_marks(&live.dynamic.marks, made_for, ppp);
@@ -3662,18 +3707,31 @@ impl Resources {
   /// The quads of what is marked over the cells and along the window's edges. (Every pixel of the reticle's rings is worked out here,
   /// and they turn eight times a second: made at each frame, they were a seventh of all that a frame took.)
   fn make_marks(&mut self, marks: &Marked, made_for: MarksFor, ppp: f32) {
-    let MarksFor { field, at, lit, atlas, .. } = made_for;
+    let MarksFor { field, at, lit, ground, atlas, .. } = made_for;
     let white = [0.5 / atlas[0], 0.5 / atlas[1], 0.5 / atlas[0], 0.5 / atlas[1]];
     let q = &mut self.marks_q;
     q.clear();
     let m = super::reticle::marks_on(marks, &field);
     let flat = |r: super::overlay::Rect4| Quad { light: 1.0, rect: [r.x, r.y, r.w, r.h], uv: white, color: r.rgba };
+    q.extend(m.washes.into_iter().map(flat));
+    q.extend(m.veils.into_iter().map(|r| Quad { light: if ground { VEIL } else { VEIL_BLACK }, ..flat(r) }));
+    self.washes = q.len() as u32;
+    q.extend(m.frames.into_iter().map(flat));
     q.extend(m.rulers.into_iter().map(flat));
-    if let (Some(words), Some(digits)) = (self.faces.get(FaceId::RulerWords as usize), self.faces.get(FaceId::Ruler as usize)) {
-      for l in m.labels {
-        let set = if l.up { glyph_quads_up } else { glyph_quads };
-        q.extend(set([if l.mono { digits } else { words }, digits], &l.text, l.x, l.y, l.rgba, atlas, ppp));
+    for l in m.labels {
+      use super::reticle::Says;
+      let [words, digits] = match l.says {
+        Says::Ruler => [FaceId::RulerWords, FaceId::Ruler],
+        Says::Place => [FaceId::Ruler; 2],
+        Says::Size => [FaceId::Size; 2],
+        Says::State => [FaceId::VisLabelNum; 2],
       }
+      .map(|f| self.faces.get(f as usize));
+      let (Some(words), Some(digits)) = (words, digits) else { continue };
+      let set = if l.up { glyph_quads_up } else { glyph_quads };
+      let wide = |c: char| if c.is_ascii_digit() { digits } else { words }.glyph(c).map_or(0.0, |g| g.advance);
+      let x = if l.end { l.x - l.text.chars().map(wide).sum::<f32>() } else { l.x };
+      q.extend(set([words, digits], &l.text, x, l.y, l.rgba, atlas, ppp));
     }
     // (what a panel follows is framed lit: ui/spec.html, Visuals, in general: Light)
     q.extend(m.held.into_iter().map(|r| Quad { light: lit, ..flat(r) }));
@@ -4343,7 +4401,7 @@ impl Resources {
     });
     let mut all = chrome.clone();
     self.chrome_cover = Some((of, chrome));
-    for q in self.ov_q.get(self.ov_marks as usize..).unwrap_or_default() {
+    for q in self.ov_q.get((self.ov_marks + self.washes) as usize..).unwrap_or_default() {
       all.add(q.bounds());
     }
     // (a slot's quads, and a visual's, lie together: the box round them all)

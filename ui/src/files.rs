@@ -44,10 +44,36 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
   if let Some(d) = path.parent() {
     std::fs::create_dir_all(d).map_err(|e| why(&e))?;
   }
-  // written beside, then moved over: a crash leaves the old file whole
-  let tmp = path.with_extension("tmp");
-  std::fs::write(&tmp, bytes).map_err(|e| why(&e))?;
-  std::fs::rename(&tmp, path).map_err(|e| why(&e))
+  // written beside, under a name nobody else gives, then moved over: a crash leaves the old file whole
+  let mut name = path.file_name().unwrap_or_default().to_os_string();
+  name.push(".ghl-new");
+  let new = path.with_file_name(name);
+  let done = std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, path));
+  done.map_err(|e| {
+    let _ = std::fs::remove_file(&new);
+    why(&e)
+  })
+}
+
+/// A folder for a test's files, gone with it.
+#[cfg(test)]
+pub struct Scratch(PathBuf);
+
+#[cfg(test)]
+impl Scratch {
+  pub fn new(name: &str) -> Scratch {
+    Scratch(std::env::temp_dir().join(format!("ghl-ui-{name}-{}", std::process::id())))
+  }
+  pub fn at(&self, name: &str) -> PathBuf {
+    self.0.join(name)
+  }
+}
+
+#[cfg(test)]
+impl Drop for Scratch {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_dir_all(&self.0);
+  }
 }
 
 /// Add `bytes` at the end of a log, making it and its folder where they are not.
@@ -142,6 +168,11 @@ pub fn repo() -> PathBuf {
     Some(s) => PathBuf::from(s),
     None => p,
   }
+}
+
+/// A person's own folder.
+pub fn home() -> PathBuf {
+  std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 
 /// Where what is on screen is saved: `Pictures\GHL`.

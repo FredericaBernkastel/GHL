@@ -3,7 +3,13 @@
 
 use crate::common;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+  sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+  },
+  time::Duration,
+};
 
 use common::*;
 use ghl::{
@@ -643,9 +649,15 @@ fn a_session_whose_thread_stopped_is_said_and_waited_for_by_nothing() {
 /// spec: probe.cell
 #[test]
 fn answers_still_out_when_another_pattern_is_opened_are_not_taken_for_its_own() {
+  // (it fails once the window has asked what it asks at a frame, and not before)
+  let asked = Arc::new(AtomicBool::new(false));
+  let go = asked.clone();
   let failing = BuiltOverlay {
     name: "Fails at generation 3".into(),
-    f: Arc::new(|u: &mut ghl::Universe, _: &ghl::live::View| {
+    f: Arc::new(move |u: &mut ghl::Universe, _: &ghl::live::View| {
+      while u.generation() >= 3 && !go.load(Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(1));
+      }
       assert!(u.generation() < 3, "a fault of the overlay's own, at generation {}", u.generation());
       Layer::default()
     }),
@@ -653,6 +665,7 @@ fn answers_still_out_when_another_pattern_is_opened_are_not_taken_for_its_own() 
   // two patterns of as many cells: nothing but their places tells one from the other
   let (first, second) = (scratch("asked-first.rle", b"x = 4, y = 4, rule = B3/S23\n2o$2o!\n"), scratch("asked-second.rle", b"x = 9, y = 9, rule = B3/S23\n7b2o$7b2o!\n"));
   for stop in [false, true] {
+    asked.store(false, Ordering::SeqCst);
     let mut app = App::new(AppConfig { open: Some(first.clone()), engines: ghl::Config::cpu(), settings: settings(), own_overlays: vec![failing.clone()], ..Default::default() });
     app.apply(Command::Panel(PanelCmd::Open(PanelId::Probe)));
     app.cursor = Some((0, 0));
@@ -665,6 +678,7 @@ fn answers_still_out_when_another_pattern_is_opened_are_not_taken_for_its_own() 
     app.bbox = None;
     app.probe.asked = None;
     app.tick(app.now + 1.0);
+    asked.store(true, Ordering::SeqCst);
     let t = std::time::Instant::now();
     while stop && app.session.stopped().is_none() {
       assert!(t.elapsed() < Duration::from_secs(10), "it stops");

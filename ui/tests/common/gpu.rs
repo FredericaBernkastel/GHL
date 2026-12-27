@@ -342,6 +342,7 @@ fn live(app: &mut App, frame: Arc<ghl::live::Frame>, before: Option<Option<f64>>
     vis_light,
     reads: app.reads(None),
     gate: app.gate_mask(),
+    hand: app.pattern_in_hand(),
   }
 }
 

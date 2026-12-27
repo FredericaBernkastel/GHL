@@ -585,6 +585,11 @@ fn near(m: &CellMark, r: [f32; 4]) -> bool {
   [m.x0, m.y0, m.x1, m.y1].iter().zip(r).all(|(a, b)| (a - b).abs() <= 1.0)
 }
 
+/// The frames of what is selected, which the viewport has over the cells.
+fn frames(h: &H) -> Vec<[f32; 4]> {
+  marks(&h.state().app).frames.iter().map(|m| [m.x0, m.y0, m.x1, m.y1]).collect()
+}
+
 /// spec: vis.cross
 #[test]
 fn a_tile_picked_in_tiles_is_marked_in_the_viewport_and_shown_by_selection_and_again_is_gone_to() {
@@ -614,7 +619,8 @@ fn a_tile_picked_in_tiles_is_marked_in_the_viewport_and_shown_by_selection_and_a
   assert_eq!(h.state().app.focus, Focus::Panel(vis(VisId::Tiles)), "and gives the visual the focus");
   until(&mut h.state_mut().app, VisId::Selection, Lock::tile(x, y));
   hover(&mut h, pos2(300.0, 1000.0));
-  assert!(viewport(&h).0.iter().any(|k| k.kind == MarkKind::Picked && near(k, want)));
+  let framed = frames(&h);
+  assert!(framed.len() == 1 && framed[0].iter().zip(want).all(|(a, b)| (a - b).abs() <= 1.0), "{framed:?} for {want:?}");
   let over = drawn(&h.state().app, VisId::Tiles).unwrap();
   assert!(over.picks.has(Thing::Tile(x, y)) && over.over.picked == Some(r));
   assert_eq!(viewport(&h).1, vec![], "in view, nothing points to it");
@@ -626,9 +632,9 @@ fn a_tile_picked_in_tiles_is_marked_in_the_viewport_and_shown_by_selection_and_a
   a.view.pan_px(-9000.0, 0.0);
   a.send_view();
   let away = h.state().app.away_marks();
-  let k = away.iter().find(|k| k.kind == MarkKind::Picked).expect("a mark that points to it");
+  let k = away.iter().find(|k| k.kind == MarkKind::Selected).expect("a mark that points to it");
   assert!(k.dir[0].abs() > 0.95 && k.words == format!("tile {}, {}", x / 64, y / 64), "{k:?}");
-  assert!(!viewport(&h).0.iter().any(|k| k.kind == MarkKind::Picked));
+  assert_eq!(frames(&h), Vec::<[f32; 4]>::new());
   // picked again, the viewport goes to it, at the scale it had
   let scale = h.state().app.view.scale;
   h.run_steps(2);
@@ -637,7 +643,7 @@ fn a_tile_picked_in_tiles_is_marked_in_the_viewport_and_shown_by_selection_and_a
   assert_eq!((a.view.scale, a.selected), (scale, Some(r)));
   let c = at_cell(a, (x + 32, y + 32));
   assert!((c - pos2(960.0, 540.0)).length() < 40.0, "in the middle of the window: {c:?}");
-  assert_eq!(a.away_marks().iter().filter(|k| k.kind == MarkKind::Picked).count(), 0);
+  assert_eq!(a.away_marks().iter().filter(|k| k.kind == MarkKind::Selected).count(), 0);
   // the pointer gone, nothing is read: the click left no cursor of the visual's; but an arrow goes on
   // from the mark it was on
   h.event(egui::Event::PointerGone);
@@ -650,7 +656,7 @@ fn a_tile_picked_in_tiles_is_marked_in_the_viewport_and_shown_by_selection_and_a
   assert_eq!((read(&h), h.state().app.selected), (None, Some(r)));
   key(&mut h, Key::Escape);
   assert_eq!(h.state().app.selected, None);
-  assert!(!viewport(&h).0.iter().any(|k| k.kind == MarkKind::Picked));
+  assert_eq!(frames(&h), Vec::<[f32; 4]>::new());
 }
 
 /// spec: vis.cross
@@ -764,7 +770,7 @@ fn what_is_picked_out_of_view_is_pointed_to_from_the_edge_of_what_is_seen() {
   a.view = ghl_ui::app::ViewState::centred(400, 800, ghl_ui::app::Scale::Px(4));
   a.send_view();
   let away = a.away_marks();
-  assert_eq!(away.iter().map(|k| (k.kind, k.words.as_str())).collect::<Vec<_>>(), [(MarkKind::Cursor, "x 545, y 300"), (MarkKind::Picked, "tile 0, 2")]);
+  assert_eq!(away.iter().map(|k| (k.kind, k.words.as_str())).collect::<Vec<_>>(), [(MarkKind::Cursor, "x 545, y 300"), (MarkKind::Selected, "tile 0, 2")]);
   let (w, hh) = a.viewport_px();
   let free = a.layout.free;
   for k in &away {
@@ -783,7 +789,7 @@ fn what_is_picked_out_of_view_is_pointed_to_from_the_edge_of_what_is_seen() {
   a.view = ghl_ui::app::ViewState::centred(300, 260, ghl_ui::app::Scale::Px(2));
   a.send_view();
   assert_eq!(a.away_marks(), vec![]);
-  assert!(a.cell_marks().iter().any(|k| k.kind == MarkKind::Picked));
+  assert_eq!(marks(a).frames.len(), 1);
   // not in the clean view, which is nothing but the universe, nor over the test card
   a.view = ghl_ui::app::ViewState::centred(400, 800, ghl_ui::app::Scale::Px(4));
   a.apply(Command::act("full.clean"));

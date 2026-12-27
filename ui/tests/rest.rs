@@ -240,6 +240,40 @@ fn a_cell_cursor_a_selection_and_a_locked_panel_come_to_rest() {
 
 /// spec: frame.rest
 #[test]
+fn whatever_is_in_hand_over_a_universe_that_stands_it_comes_to_rest() {
+  let mut a = app_shipped(1600.0, 900.0);
+  a.apply(Command::act("edit.draw"));
+  rests(&mut a, 20.0, "the pencil");
+  press(&mut a, Key::Enter);
+  a.apply(Command::KeyUp(Key::Enter));
+  assert!(rests(&mut a, 20.0, "a cell drawn").frames > 0 && a.unsaved().is_some());
+  a.apply(Command::act("edit.undo"));
+  rests(&mut a, 20.0, "and taken back");
+  a.apply(Command::act("edit.state"));
+  rests(&mut a, 20.0, "the rule's states");
+  press(&mut a, Key::Escape);
+  press(&mut a, Key::Escape);
+  a.apply(Command::act("edit.all"));
+  rests(&mut a, 20.0, "a selection");
+  a.apply(Command::act("edit.copy"));
+  a.apply(Command::act("edit.turn-right"));
+  rests(&mut a, 20.0, "turned, and copied");
+  a.apply(Command::act("edit.paste"));
+  a.apply(Command::Paste("x = 3, y = 1, rule = Hutton32b\n2IL!\n".into()));
+  assert!(a.pattern_in_hand().is_some(), "guard: in hand");
+  rests(&mut a, 20.0, "a pattern in hand");
+  press(&mut a, Key::Enter);
+  a.apply(Command::act("file.save"));
+  assert!(a.palette.is_some(), "guard: a name is asked for");
+  rests(&mut a, 20.0, "a name asked for");
+  press(&mut a, Key::Escape);
+  a.apply(Command::value("file.new", "B3/S23"));
+  assert!(a.question.is_some(), "guard: a question");
+  rests(&mut a, 20.0, "a question");
+}
+
+/// spec: frame.rest
+#[test]
 fn a_run_paused_comes_to_rest_whichever_engine_holds_the_state() {
   for k in [EngineKind::HostCells, EngineKind::Host] {
     let mut a = app_shipped(1600.0, 900.0);

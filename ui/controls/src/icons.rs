@@ -183,6 +183,16 @@ impl Icons {
     self.put(ctx, key, px + 1, &rgba, egui::TextureOptions::NEAREST).map(|i| (i, px + 1))
   }
 
+  /// A picture of `px` pixels a side, premultiplied RGBA, under `key`: drawn a pixel a pixel, or each of its pixels as large as it is drawn.
+  pub fn picture(&mut self, ctx: &egui::Context, key: &str, px: u32, rgba: &[u8]) -> Option<Icon> {
+    self.at_scale(ctx);
+    let k = format!("picture {key}");
+    if let Some(t) = self.loaded.get(&k) {
+      return Some(*t);
+    }
+    self.put(ctx, k, px, rgba, egui::TextureOptions::NEAREST)
+  }
+
   /// A pictogram given as SVG, `side` points a side, under `key`.
   pub fn get_svg(&mut self, ctx: &egui::Context, key: &str, svg: &str, side: f32) -> Option<Icon> {
     self.at_scale(ctx);

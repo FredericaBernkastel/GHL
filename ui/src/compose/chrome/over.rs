@@ -1,10 +1,14 @@
 //! What comes up over the chrome and goes again: a control's tip, a list, a question; and the chrome's part in every control of the crate's:
 //! its letters, and the command a press on it is.
 
-use controls::{draw, Hangs, Shelf, Tip, Tipped, Toast};
+use controls::{draw, Ask, Button, Hangs, Kind, Shelf, Tip, Tipped, Toast};
 
 use super::*;
 use crate::app::message::Said;
+
+/// How wide a question is, and how far under the strip it hangs.
+const QUESTION: f32 = 460.0;
+const HUNG: f32 = 14.0;
 
 /// The colour a float plate comes to on the screen, which the controls on it are mixed with: with the halo of its own cover showing through it
 /// (`halo` on), or as a window's that stands apart from the chrome.
@@ -139,10 +143,36 @@ impl Build<'_> {
     true
   }
 
-  /// The message row (`.k-toast`), let down from the strip while there is something to say.
+  /// What has to be answered (`edit.unsaved`), let down from the strip in the window's middle: what is asked, what comes of it, and its answers, a key
+  /// each. The universe goes on under it.
+  pub(super) fn question(&mut self) {
+    let s = self.scene;
+    let Some(q) = &s.question else { return };
+    let ask = Ask { icon: q.icon, title: &q.title, bold: &q.bold, words: &q.words, warn: false, more: 0.0 };
+    let window = self.window();
+    let w = QUESTION.min(window.width() - 16.0);
+    let top = if s.clean { 0.0 } else { STRIP };
+    let r = Rect::from_min_size(pos2(((window.width() - w) / 2.0).floor(), top + HUNG), vec2(w, ask.high(&self.ctx.debug_painter(), w)));
+    self.over("question", r, |b, ui| {
+      let pen = Pen::on(ui.painter().clone(), Ink::bg());
+      for x in [r.min.x + 30.0, r.max.x - 31.0] {
+        pen.v(x, top, r.min.y, pen.mix(Ink::chrome2(), 0.7));
+      }
+      let parts = ask.show(ui, b.icons, r);
+      let mut x = parts.answers.min.x;
+      for (i, a) in q.answers.iter().enumerate() {
+        let kind = if a.main { Kind::Main } else if a.quiet { Kind::Quiet } else { Kind::Plain };
+        let resp = Button::new(a.label, a.label).key(Some(a.key)).kind(kind).at(ui, b.icons, pos2(x, parts.answers.min.y));
+        x = resp.rect.max.x + 8.0;
+        b.given(&resp, a.label, Command::Answer(i));
+      }
+    });
+  }
+
+  /// The message row (`.k-toast`), let down from the strip while there is something to say (and nothing asked, which has its place).
   pub(super) fn message(&mut self) {
     let s = self.scene;
-    let Some(m) = &s.message else { return };
+    let Some(m) = s.message.as_ref().filter(|_| s.question.is_none()) else { return };
     let r = s.layout.message;
     let toast = Toast {
       said: match m.said {
