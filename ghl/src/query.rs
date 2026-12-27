@@ -139,9 +139,9 @@ pub struct Races {
   /// of those, the ones the recursion won by a leap ahead of the engine stayed with, in a chase
   /// for its long strides
   pub leapt: u64,
-  /// races that were due and not held: no other engine could take the state (and, of a race held
-  /// in a stride, the state did not reach the others within the pause it may take,
-  /// [`crate::Universe::set_race_pause`]); the records without `held`
+  /// races that were due, or asked for ([`crate::Universe::race_again`]), and not held: no other
+  /// engine could take the state, or it did not reach the challenger in time; the records without
+  /// `held`
   pub not_held: u64,
   /// the longest a chase's own work held a stride up on the universe's thread (its copy of the
   /// state, a slice of the quadtree's way to the others, a hand-over)

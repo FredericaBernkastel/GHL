@@ -147,8 +147,8 @@ promise:
   a rewind ends a chase at once (the challengers' engines come back holding nothing), and so does
   a read of the quadtree while the recursion chases. `Status::races` counts the races held, those
   held in the background, those another engine won, and the longest a race's own work held a
-  stride up. `Universe::race_again` asks for a duel in the stride, whatever it takes; the first
-  duel after a start, an edit or a rewind takes the time it takes. The GPU's grid costs what its
+  stride up. `Universe::race_again` asks for a duel in the next stride, whatever it takes, at every
+  speed: in a run within a time budget the next call begins with it. The GPU's grid costs what its
   box is, not what lives in it: beyond 16 MiB a buffer (content that spreads) the GPU gives the
   state back.
 * **What was learned stays learned.** A node keeps two results, the full one and the one of the

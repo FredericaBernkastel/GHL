@@ -1411,6 +1411,59 @@ fn gpu_config() -> Config {
   Config::cpu()
 }
 
+/// A race asked for through a session is held whatever drives it: a pace of its own, full speed, a
+/// run of steps; from the start of a run after a rewind, and later on.
+#[test]
+fn a_race_asked_for_is_held_at_every_speed() {
+  let path = sources::pattern("presets/hutton32b_8bit_counter.rle");
+  let (counter, _) = ghl::io::read_rle(&ghl::io::read_text(path).unwrap()).unwrap();
+  // (the counter is the recursion's, the soup plain cells')
+  let cases = [("the counter", Rule::named("Hutton32b").unwrap(), counter, EngineKind::Host), ("a soup", Rule::named("B3/S23").unwrap(), soup(900, 900, 2, 35, 97), EngineKind::HostCells)];
+  for (name, rule, g, king) in cases {
+    let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view: View::cells(0, 0, 200, 200), frame_interval: Duration::from_millis(4), ..Default::default() });
+    let ask = |s: &Session| {
+      s.with(|u| {
+        u.race_again();
+        u.race_records(None).last().map_or(0, |r| r.seq)
+      })
+    };
+    let held = |s: &Session, seq: u64, what: &str| {
+      let t = Instant::now();
+      loop {
+        if let Some(d) = s.read(move |u| u.race_records(Some(seq))).into_iter().find(|r| r.duel) {
+          return d;
+        }
+        assert!(t.elapsed() < Duration::from_secs(10), "{name}, {what}: a race was asked for, and none was held: {:?}", s.status());
+        std::thread::sleep(Duration::from_millis(5));
+      }
+    };
+    for speed in [Speed::Stride(8), Speed::Max] {
+      s.set_speed(speed);
+      s.rewind();
+      let seq = ask(&s);
+      s.play();
+      held(&s, seq, &format!("{speed:?}, from the start"));
+      // while it plays, once the engine that is king of such content holds the state
+      let t = Instant::now();
+      while speed == Speed::Max && s.read(|u| u.holder()) != king {
+        assert!(t.elapsed() < Duration::from_secs(20), "guard: {name}: {:?}", s.status());
+        std::thread::sleep(Duration::from_millis(5));
+      }
+      let seq = ask(&s);
+      held(&s, seq, &format!("{speed:?}, while it plays"));
+      s.pause();
+      s.settle();
+    }
+    s.rewind();
+    let seq = ask(&s);
+    s.step(5000);
+    s.settle();
+    assert!(s.read(move |u| u.race_records(Some(seq))).iter().any(|r| r.duel), "{name}: a race asked for before 5,000 steps");
+    let mut v = Reference::new(&rule, &g);
+    assert_eq!(s.read(|u| (u.generation(), u.fingerprint())), (5000, v.at(5000).fingerprint()), "{name}");
+  }
+}
+
 /// Strokes made while the universe plays, each between two kept states, and every one of the
 /// states come back to afterwards, backwards and forwards and then in no order, whichever engine
 /// holds the state: the frame after each is the reference's at the state's generation, with the

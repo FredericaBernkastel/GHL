@@ -1167,6 +1167,14 @@ impl Climb {
     (pace > 0.0).then(|| Duration::try_from_secs_f64(span(pace, self.k)).unwrap_or(Duration::MAX))
   }
 
+  /// The length of a stride this thread runs in the place of the flight's next step, a race that was
+  /// asked for ([`Core::asked`]): that step's, or where it is expected to take longer than `most`,
+  /// the longest that is not.
+  fn stride(&self, most: Duration) -> u32 {
+    let over = self.expect().map_or(1.0, |e| e.as_secs_f64() / most.as_secs_f64().max(1e-3));
+    self.k.saturating_sub(over.max(1.0).log2().ceil() as u32).max(MIN_STEP)
+  }
+
   /// The time the next step may take before it is given up: four times what it is expected to
   /// take, 50 ms at the least. `None`: any (nothing to go by).
   pub(crate) fn limit(&self, t: &crate::tuning::Trials) -> Option<Duration> {
@@ -3337,7 +3345,7 @@ impl Core {
     let rep = if !self.cpu_bulk() {
       self.race_home();
       self.run(gens, None, hub)
-    } else if self.race_again && gens >= 64 {
+    } else if self.race_again && gens >= 1 << MIN_STEP && self.regime().is_none() {
       // a race that was asked for: every engine at once in this stride, whatever it takes
       self.race_again = false;
       self.race_home();
@@ -3405,21 +3413,58 @@ impl Core {
     rep
   }
 
+  /// The race that was asked for ([`Universe::race_again`]) in a run within a time budget that ends
+  /// at `target`: held in one stride on this thread, as in a run of strides ([`Core::stride`]). A
+  /// flight comes home for it first, with what it landed in `rep`. `None`, and the wish waits: the
+  /// run is fixed to one engine, fewer than 64 generations are left to it, or an alternating rule
+  /// stands on an odd generation (the next stride is that one alone).
+  ///
+  /// The stride is as long as the king's own are: for a linear king the pace's, for the recursion
+  /// the flight's next step, since it is by its long steps that it is king (over 64 generations it
+  /// would lose the state to plain cells that it wins back a moment later), but none that is
+  /// expected to stand the picture still for longer than a step may ([`crate::tuning::Trials::aside`]).
+  /// The budget does not end it: a race cut short decides nothing. An interrupt does.
+  #[cold]
+  fn asked(&mut self, target: u64, rep: &mut StepReport, hub: &Hub) -> Option<StepReport> {
+    let least = 1u64 << MIN_STEP;
+    let at = self.race.flight.as_ref().filter(|_| self.flying()).map_or(self.generation, |f| f.sh.at.load(SeqCst));
+    if !self.cpu_bulk() || self.regime().is_some() || self.needs_parity_step() || target.saturating_sub(at) < least {
+      return None;
+    }
+    if self.flying() {
+      let patience = self.race.pause.clamp(Duration::from_millis(1), Duration::from_millis(16));
+      self.land(patience, Some(rep));
+    }
+    let left = target.saturating_sub(self.generation);
+    if left < least || (self.king() == EngineKind::Host && self.host_left_out()) {
+      // (the recursion holds the state for the moment alone: the next call gives it to an engine of
+      // the race, [`Core::place`])
+      return None;
+    }
+    let k = match self.king() {
+      EngineKind::Host => self.race.climb.as_ref().map_or(MIN_STEP, |c| c.stride(self.config.tuning.trials.aside)),
+      _ => self.race.pace_k,
+    };
+    Some(self.stride(1 << k.clamp(MIN_STEP, log2_floor(left)), hub))
+  }
+
   /// A race of every engine held in this stride ([`Universe::race_again`], [`Core::duel`]): the
-  /// GPU runs in it from the state plain cells hold, or lends its own to the host's engines.
+  /// GPU runs in it from the state plain cells hold, or lends its own to the host's engines. One
+  /// that no other engine could join is recorded as not held; one that an interrupt ended before it
+  /// began is still to be held.
   fn race_in_stride(&mut self, gens: u64, hub: &Hub) -> StepReport {
+    let (king, from, before) = (self.king(), self.generation, self.races);
+    #[cfg(feature = "gpu")]
+    let (fed, lent) = (king == EngineKind::HostCells && self.feed_gpu(gens), king == EngineKind::GpuSharedTile && self.lend(None));
+    self.race_king = Some(king);
+    let rep = self.run_cpu(gens, self.regime(), hub);
+    self.race_king = None;
     #[cfg(feature = "gpu")]
     {
-      let king = self.king();
-      let gen0 = self.generation;
-      let fed = king == EngineKind::HostCells && self.feed_gpu(gens);
-      let lent = king == EngineKind::GpuSharedTile && self.lend(None);
-      let held0 = self.races.held;
-      let rep = self.run_cpu(gens, self.regime(), hub);
       if lent || fed {
         // a grid still lent took no part: where the GPU held the state it is the state yet if
         // nothing ran; else it is stale, or a copy of what plain cells hold
-        let same = self.generation == gen0;
+        let same = self.generation == from;
         if let Some(g) = self.gpu.as_mut().filter(|g| g.is_lent()) {
           if same && lent {
             g.take_back();
@@ -3432,14 +3477,23 @@ impl Core {
       }
       // (the duels it held are counted as they are recorded, [`Core::race_record`]; of those, one
       // the GPU ran from its own grid)
-      self.races.from_gpu += (lent && self.races.held > held0) as u64;
-      rep
+      self.races.from_gpu += (lent && self.races.held > before.held) as u64;
     }
-    #[cfg(not(feature = "gpu"))]
-    {
-      // (the duels it held are counted as they are recorded, [`Core::race_record`])
-      self.run_cpu(gens, self.regime(), hub)
+    if (self.races.held, self.races.not_held) == (before.held, before.not_held) {
+      if rep.interrupted {
+        self.race_again = true;
+      } else {
+        let mut ran: Vec<Contender> = rep.by_engine.iter().map(|(e, t)| Contender { engine: *e, generations: t.generations, ran: t.wall }).collect();
+        ran.sort_by_key(|c| c.engine != king);
+        if ran.is_empty() {
+          ran.push(Contender { engine: king, generations: 0, ran: Duration::ZERO });
+        }
+        let why = format!("not held: the {} ran its {} generations alone (no other engine takes this state for so many, or nothing moves in it)", ran[0].engine.name(), rep.generations);
+        let winner = (self.king() == king).then_some(king);
+        self.race_record(RaceRecord { seq: 0, at: Instant::now(), duel: false, from, king, contenders: ran, copy: Duration::ZERO, winner, held: false, why });
+      }
     }
+    rep
   }
 
   /// The state the GPU holds comes to the quadtree, and the GPU holds it no more.
@@ -3488,6 +3542,9 @@ impl Core {
   /// remembered from call to call; what the budget leaves after it goes to shorter strides. The
   /// watch interrupts a stride that is still running when the budget is over by half.
   ///
+  /// A race that was asked for ([`Universe::race_again`]) is held in the first of its strides, and
+  /// what the budget leaves after it is run by whoever is king then ([`Core::asked`]).
+  ///
   /// The recursion as king flies [5]: this thread waits for it to park at a landing once the
   /// budget is over, brings it home with what it landed, and reports that; while its step goes
   /// on past the budget the call returns with nothing run, and the flight goes on [7].
@@ -3521,6 +3578,19 @@ impl Core {
           self.race_stop();
         }
         break;
+      }
+      if self.race_again {
+        if let Some(r) = self.asked(target, &mut rep, hub) {
+          merge(&mut rep, &r);
+          if r.interrupted || self.interrupt.load(SeqCst) {
+            rep.interrupted = true;
+            break;
+          }
+          if t0.elapsed() >= budget {
+            break;
+          }
+          continue;
+        }
       }
       let left = target - self.generation;
       // (with the recursion left out of the race, the GPU keeps a grid however large, as a hold

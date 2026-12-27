@@ -479,6 +479,9 @@ pub struct Core {
   race_sides: u32,
   race_incumbent: Option<EngineKind>,
   race_par: f64,
+  /// what held the state when the stride of a race that was asked for began (its way to the others
+  /// takes it from there before the duel): the king of the duel's record
+  race_king: Option<EngineKind>,
   /// the size of plain cells' state ([`Core::plain_size`]) when its way to the quadtree was last
   /// given up: no race in a stride is tried from a state as large
   gave_up_at: Option<usize>,
@@ -730,6 +733,7 @@ impl Universe {
       race_sides: 0,
       race_incumbent: None,
       race_par: 0.0,
+      race_king: None,
       gave_up_at: None,
       striding: false,
       slicing: false,
@@ -1062,9 +1066,10 @@ impl Universe {
   /// generations it landed since the last report are then in no report, and
   /// [`Universe::generation`] has them.
   ///
-  /// The other engines are tried against whoever holds the state as in [`Universe::advance`]. A
-  /// cycle that was detected is not skipped here: within a time budget it would be skipped
-  /// without end.
+  /// The other engines are tried against whoever holds the state as in [`Universe::advance`], and
+  /// a race that was asked for ([`Universe::race_again`]) is held in the call's first stride,
+  /// whatever it takes of the budget or beyond it. A cycle that was detected is not skipped here:
+  /// within a time budget it would be skipped without end.
   pub fn step_for(&mut self, budget: Duration) -> StepReport {
     self.step_within(budget, UNENDING)
   }
@@ -1298,6 +1303,17 @@ impl Universe {
   /// Have the next stride of 64 generations or more hold a duel of the engines, whoever is
   /// stayed with and however lately it won. Strides do so by themselves as the content changes
   /// (see [`Universe::advance`]); this is for a front end that knows better, and for tests.
+  ///
+  /// It is held in a stride of [`Universe::advance`], and in a run within a time budget
+  /// ([`Universe::step_for`], [`Universe::step_within`]) in the first stride of the next call, as
+  /// long as the engine that holds the state would have made it (a recursion in flight comes home
+  /// first): the call may then take longer than its budget, since the duel runs until an engine
+  /// is done, or an interrupt ends it. The wish waits while the run is held on one engine
+  /// ([`Universe::hold`]) or one engine is left in the race, while fewer than 64 generations are
+  /// asked for, and past an interrupt that came before the duel began. One [`RaceRecord`] tells
+  /// how it went: the duel, or, where no other engine could join it, a race not held.
+  ///
+  /// [`RaceRecord`]: crate::query::RaceRecord
   pub fn race_again(&mut self) {
     self.core_as_is().race_again = true;
   }
@@ -4993,8 +5009,9 @@ impl Core {
     // loses to the memo), from the host's state (the tiles' lead does not move it). The recursion
     // runs alone for a millisecond first, unless the content is a wide one for plain cells (many
     // mostly distinct tiles, where the memo seldom finishes at once): many runs are over by then,
-    // and the GPU costs them nothing. A grid the GPU lent to the host ([`Core::lend`]) is this
-    // state already: the GPU runs on from it at once, whatever the run's length.
+    // and the GPU costs them nothing. (Not in a race that was asked for: that one is held.) A grid
+    // the GPU lent to the host ([`Core::lend`]) is this state already: the GPU runs on from it at
+    // once, whatever the run's length.
     #[cfg(feature = "gpu")]
     let twin = self.gpu.as_ref().is_some_and(|g| g.lent_at(generation));
     #[cfg(not(feature = "gpu"))]
@@ -5006,7 +5023,7 @@ impl Core {
     #[cfg(feature = "gpu")]
     let gpu_wanted = (host || twin) && (twin || (g_lo..=g_hi).contains(&gens)) && self.regime().is_none() && self.racers().gpu && self.gpu.is_some();
     #[cfg(feature = "gpu")]
-    if gpu_wanted && !twin && (!tiles || few) {
+    if gpu_wanted && !twin && (!tiles || few) && self.race_king.is_none() {
       let tl = Instant::now();
       let lead = host_lead(&mut self.host, &mut start, gens, min_level, &mut cap, limit, &self.config.tuning.memory, self.config.threads.unwrap_or(1), self.config.tuning.race.host_solo, &mut self.marks);
       self.host_renumbered(start, &mut epoch);
@@ -5268,13 +5285,13 @@ impl Core {
       if gpu_side {
         contenders.push(Contender { engine: EngineKind::GpuSharedTile, generations: gpu_ran.load(SeqCst), ran: ns(2) });
       }
-      let king = if plain_held {
+      let king = self.race_king.unwrap_or(if plain_held {
         EngineKind::HostCells
       } else if twin {
         EngineKind::GpuSharedTile
       } else {
         EngineKind::Host
-      };
+      });
       // (the king first, where it ran)
       contenders.sort_by_key(|c| c.engine != king);
       (king, contenders, before + tr.duration_since(tp))

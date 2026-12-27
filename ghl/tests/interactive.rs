@@ -811,6 +811,178 @@ fn interrupted_duels_are_counted_as_recorded() {
   assert!(cut > 0, "some strides were interrupted");
 }
 
+/// A race asked for is held in the next call of a run within a time budget, as it is in a stride,
+/// whoever holds the state (the recursion, at home between the calls or in flight across them, plain
+/// cells, the GPU), and decided; the calls' reports have every generation, those a flight landed
+/// before it came home for the race among them; the state is a plain run's.
+#[test]
+fn a_race_asked_for_is_held_in_a_run_within_a_budget() {
+  let counter = std::fs::read_to_string(patterns().join("presets/hutton32b_8bit_counter.rle")).unwrap();
+  let counter = (Rule::named("Hutton32b").unwrap(), ghl::io::read_rle(&counter).unwrap().0);
+  let life = (Rule::named("B3/S23").unwrap(), soup(700, 600, 2, 35, 81));
+  // (an alternating rule: the recursion flies from even generations alone; what it makes of a soup
+  // fills the plane at a cell a generation, so that its steps are few)
+  let b0 = (Rule::named("B03/S23").unwrap(), soup(60, 50, 2, 30, 82));
+  let cpu = Config { detect_cycles: false, ..Config::cpu() };
+  let mut cases = vec![("the counter", &counter, cpu.clone(), Some(EngineKind::Host)), ("a soup", &life, cpu.clone(), Some(EngineKind::HostCells)), ("a soup of B0", &b0, cpu, None)];
+  #[cfg(feature = "gpu")]
+  if ghl::GpuContext::new().is_ok() {
+    let gpu = Config { engines: ghl::Engines::Gpu, calibrate: false, detect_cycles: false, ..Config::default() };
+    cases.extend([("the counter, with the GPU", &counter, gpu.clone(), None), ("a soup, with the GPU", &life, gpu.clone(), Some(EngineKind::GpuSharedTile)), ("a soup of B0, with the GPU", &b0, gpu, None)]);
+  }
+  let budget = Duration::from_millis(4);
+  // who held the state when a race was asked for
+  let mut kings: Vec<EngineKind> = Vec::new();
+  let expected: Vec<EngineKind> = cases.iter().filter_map(|c| c.3).collect();
+  for (name, (rule, g), config, wanted) in cases {
+    for (across, steps) in [(false, false), (true, false), (false, true), (true, true)] {
+      if rule.alternates() && !steps {
+        continue;
+      }
+      let name = format!("{name}, {}{}", if steps { "steps" } else { "full speed" }, if across { ", a flight across the calls" } else { "" });
+      let mut u = Universe::new(rule.clone(), config.clone()).unwrap();
+      u.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+      u.set_flight_across_calls(across);
+      let mut told = 0;
+      let mut go = |u: &mut Universe| {
+        let rep = if steps { u.step_within(budget, if rule.alternates() { 1 << 8 } else { 1 << 14 }) } else { u.step_for(budget) };
+        told += rep.generations;
+        assert_eq!((rep.interrupted, rep.generation), (false, told), "{name}: the reports have every generation: {rep:?}");
+      };
+      // (at the start of a run, and once the run has gone on for a while)
+      'rounds: for round in 0..3 {
+        let t = std::time::Instant::now();
+        while round > 0 && (u.generation() < 200 * round || (steps && wanted.is_some_and(|w| u.holder() != w))) {
+          assert!(t.elapsed() < Duration::from_secs(20), "guard: {name}: the state is held by {:?} at generation {}, {:?}", u.holder(), u.generation(), u.races());
+          if wanted != Some(EngineKind::Host) && u.holder() == EngineKind::Host && u.generation() > 1 << 17 {
+            // (the soup has settled, and the recursion does not give the state back)
+            break 'rounds;
+          }
+          go(&mut u);
+        }
+        if u.generation() > 1 << 40 {
+          // (at full speed the recursion leaps, and there may be nothing left to race for)
+          break;
+        }
+        let (king, seq) = (u.holder(), u.race_records(None).last().map_or(0, |r| r.seq));
+        u.race_again();
+        go(&mut u);
+        let records = records_are_whole(&u, &name);
+        let duel = records.iter().find(|r| r.seq > seq && r.duel).unwrap_or_else(|| panic!("{name}, round {round}: a race was asked for at generation {}, and none was held: {records:#?}", u.generation()));
+        // (a flight or a trial that ended with the call before may have handed the state on)
+        if !across && !cfg!(feature = "gpu") {
+          assert_eq!(duel.king, king, "{name}: {duel:?}");
+        }
+        kings.push(duel.king);
+        assert!(duel.held && duel.winner.is_some() && duel.contenders.iter().any(|c| c.generations >= 64), "{name}, round {round}: {duel:?}");
+        // the wish is fulfilled: no second duel comes of it
+        for _ in 0..3 {
+          go(&mut u);
+        }
+        assert_eq!(u.race_records(Some(seq)).iter().filter(|r| r.duel).count(), 1, "{name}, round {round}");
+      }
+      u.rest();
+      let mut v = reference(rule);
+      v.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
+      v.step(u.generation());
+      assert_eq!((u.population(), u.fingerprint()), (v.population(), v.fingerprint()), "{name}: the state at generation {}", u.generation());
+    }
+  }
+  assert!(expected.iter().all(|k| kings.contains(k)), "a race was asked for of each of {expected:?}: {kings:?}");
+}
+
+/// A race that was asked for waits for a stride that can hold it: not in fewer than 64 generations,
+/// not while the run is held on one engine or one is left in the race, not in a stride that was
+/// interrupted before it began.
+#[test]
+fn a_race_asked_for_waits_for_its_stride() {
+  let budget = Duration::from_millis(4);
+  let mut u = Universe::new(Rule::named("B3/S23").unwrap(), Config { detect_cycles: false, ..Config::cpu() }).unwrap();
+  u.load(&Pattern::Cells(soup(300, 300, 2, 35, 83)), (0, 0)).unwrap();
+  let duels = |u: &Universe| u.race_records(None).iter().filter(|r| r.duel).count();
+  u.race_again();
+  for _ in 0..3 {
+    u.step_within(budget, 40);
+    u.advance(32);
+  }
+  assert_eq!(duels(&u), 0, "a race within fewer than 64 generations");
+  u.step_within(budget, 64);
+  assert_eq!(duels(&u), 1);
+  for engine in [EngineKind::Host, EngineKind::HostCells] {
+    let before = duels(&u);
+    u.hold(Some(engine)).unwrap();
+    u.race_again();
+    u.step_for(budget);
+    u.advance(256);
+    assert_eq!(duels(&u), before, "a race while the run is held on {engine:?}");
+    u.hold(None).unwrap();
+    u.step_for(budget);
+    assert_eq!(duels(&u), before + 1, "let go of {engine:?}, the race is held");
+    u.race_among(&[engine]).unwrap();
+    u.race_again();
+    u.step_for(budget);
+    u.advance(256);
+    assert_eq!(duels(&u), before + 1, "a race with {engine:?} alone left in it");
+    u.race_among(&ghl::RACE_ENGINES).unwrap();
+    u.step_for(budget);
+    assert_eq!(duels(&u), before + 2, "every engine back, the race is held");
+  }
+  for within in [false, true] {
+    let before = duels(&u);
+    u.race_again();
+    u.interrupt().raise();
+    let go = |u: &mut Universe| if within { u.step_for(budget) } else { u.advance(256) };
+    go(&mut u);
+    go(&mut u);
+    assert_eq!(duels(&u), before + 1, "after an interrupt (within a budget: {within}): {:?}", u.races());
+  }
+  records_are_whole(&u, "a soup of Life");
+}
+
+/// A race that was asked for and that no other engine can join is not passed over in silence: its
+/// record says that it was not held, and the run goes on.
+#[test]
+fn a_race_asked_for_that_nobody_joins_is_recorded() {
+  let mut u = Universe::new(Rule::named("B3/S23").unwrap(), Config { detect_cycles: false, ..Config::cpu() }).unwrap();
+  // two guns, too far apart for plain cells
+  for x in [0, 1i64 << 45] {
+    u.load(&Pattern::Cells(glider_gun()), (x, 0)).unwrap();
+  }
+  for within in [false, true] {
+    let seq = u.race_records(None).last().map_or(0, |r| r.seq);
+    u.race_again();
+    let rep = if within { u.step_for(Duration::from_millis(4)) } else { u.advance(1024) };
+    assert!(rep.generations > 0);
+    let records = u.race_records(Some(seq));
+    let r = records.first().unwrap_or_else(|| panic!("no record of the race asked for (within a budget: {within})"));
+    assert_eq!((r.held, r.duel, r.king, r.winner), (false, false, EngineKind::Host, Some(EngineKind::Host)), "{r:?}");
+    assert!(r.contenders[0].generations >= 64 && r.why.starts_with("not held"), "{r:?}");
+  }
+  records_are_whole(&u, "two guns far apart");
+}
+
+/// With the GPU, a race that was asked for is held where the recursion would be done with the stride
+/// before the GPU has the state: it gets no start of its own in it.
+#[cfg(feature = "gpu")]
+#[test]
+fn a_race_asked_for_gives_the_recursion_no_start() {
+  if ghl::GpuContext::new().is_err() {
+    eprintln!("no GPU, skipping");
+    return;
+  }
+  let mut u = Universe::new(Rule::named("B3/S23").unwrap(), Config { engines: ghl::Engines::Gpu, calibrate: false, detect_cycles: false, ..Config::default() }).unwrap();
+  u.load(&Pattern::Cells(glider_gun()), (0, 0)).unwrap();
+  // (the memo knows the gun by now)
+  u.step(1 << 12);
+  for i in 0..6 {
+    let seq = u.race_records(None).last().map_or(0, |r| r.seq);
+    u.race_again();
+    u.advance(64);
+    let duel = u.race_records(Some(seq)).into_iter().find(|r| r.duel).unwrap_or_else(|| panic!("race {i}: none was held: {:?}", u.races()));
+    assert!(duel.contenders.iter().any(|c| c.engine == EngineKind::GpuSharedTile), "race {i}: {duel:?}");
+  }
+}
+
 /// Strides stay with an engine: after a duel the following strides are run by its winner alone.
 #[test]
 fn strides_stay_with_the_engine_of_the_last_duel() {

@@ -225,6 +225,25 @@ length did (a king in flight: two steps in a row at the length it stays at), eve
 brought to now and every T(e) back to T₀, at most once a second; paid(e) stays. `Universe::race_soon`
 does the same for a front end that changes the strides' length.
 
+**A race that is asked for** (`Universe::race_again`) is no trial but a *duel*: every engine that
+takes the state runs one stride of 2^k generations from σ(g), all side by side, and the first to
+finish it holds σ(g + 2^k) and is king. R gets no start before D in it, as it does in a bulk run.
+In `advance` the stride is the caller's. In a run within a time budget, at full speed and in a
+run of steps alike, it is the first stride of the next call: a trial in progress ends undecided,
+a flight comes home, and with n generations left to the target
+
+  k = min(max(k_κ, 6), ⌊log₂ n⌋),
+
+where k_κ is the king's own stride: a linear king's is the pace's (section 4), R's the next step of
+its flight (section 5), or where that is expected to take longer than the 250 ms a king may stand
+in a step, the longest that is not. R is king by its long steps, and over 64 generations it would
+lose the state to C only to win it back in its next trial. The budget does not end a duel, since
+one cut short decides nothing; an interrupt does. What the budget leaves after it is run by
+whoever is king then. The wish waits while n < 64, while the configuration or a hold fixes the
+engine, at an odd generation of an alternating rule, and past an interrupt that came before the
+duel began. Where no other engine takes the state for 2^k generations the king runs the stride
+alone, and the race is recorded as not held.
+
 **Stop.** A pause, an edit, a rewind or the end of the run stops a trial at once; it counts as
 neither won nor lost.
 
