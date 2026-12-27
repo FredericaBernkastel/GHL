@@ -27,7 +27,7 @@ script types no label and no edge, and it stops where a table and a heading of t
 9. [Marks and measures](#9-marks-and-measures)
 10. [Results and their publication](#10-results-and-their-publication)
 11. [Open decisions](#11-open-decisions)
-12. [Decisions taken](#12-decisions-taken)
+12. [Settled decisions](#12-settled-decisions)
 
 ## 1. Aim and rules
 
@@ -57,9 +57,11 @@ Eight rules hold from the first step on.
 4. **Invariants in types.** A verified contract is a value that the checker alone can make, and a
    layout is made of verified tiles alone. A pattern that reaches a user of the crate has then
    passed the checks by the construction of the program, not by a test that somebody ran.
-5. **A plain Rust library.** It builds on every target that the rule crates build on. It does not
-   depend on GHL, whose licence (AGPL-3.0) is not that of this crate (MIT); GHL is reached from
-   tests and tools outside the library.
+5. **Plain Rust, on GHL.** The crate depends on [`ghl`](../ghl), built without its GPU engines, and
+   takes from it what GHL already has: patterns and their files, rules, and the stepping of a
+   universe. It holds no simulator and no reader of pattern files of its own. It builds on every
+   target GHL builds on, and no dependency needs a compiler for another language. A build of the
+   crate carries GHL's licence, AGPL-3.0 ([Section 12](#12-settled-decisions)).
 6. **Fit to publish.** Every number is reproduced by one command from a clean checkout, with the
    machine, the time and the exact source in its record. What failed is kept beside what worked. A
    claim of being first is made only after the literature has been searched for it again.
@@ -76,7 +78,7 @@ Eight rules hold from the first step on.
 | The rule as a netlist | [`Hutton32b.netlist`](../research/bitslice/compiled/Hutton32b.netlist) | 353 gates (AND 155, OR 97, XOR 64, NOT 37), depth 69, checked against the rule table on all 33 554 432 neighbourhoods. `Hutton32.netlist`, 344 gates, lies beside it. |
 | The netlist type | [`ca-rule`](../ca-rule) | `Netlist`: its text form, and evaluation on machine words, 64 cases at once. `Table`: a Golly rule table and the next state of a neighbourhood. |
 | The compiler | [`ruletable2netlist`](../ruletable2netlist) | Any rule table that Golly reads, as a netlist that is checked against the table. It holds a module for binary decision diagrams. |
-| Simulation | GHL ([`ghl`](../ghl)), and `basis-probe` in the folder of the reference | Steps a pattern a generation at a time, sets cells at given generations, watches cells, and writes the states of a rectangle in every generation. |
+| Patterns and simulation | GHL ([`ghl`](../ghl)), a library; `basis-probe`, in the folder of the reference, is built on it | Patterns as grids and as macrocells, read from Golly's RLE and macrocell files, packed ones included, and written to them. Rules by name or from a file. A universe stepped by any number of generations, where cells are set and rectangles read. `basis-probe` sets cells at given generations, watches cells, and writes the states of a rectangle in every generation. |
 | The reference | [component basis reference](https://fredericabernkastel.github.io/Hutton32-Computer/component-basis.html); its sources in `doc/wiki` of the repository Hutton32-Computer | 52 components of the sheet `component-basis.rle` as data (`IP`: region, ports, function, timing), with 429 experiments that GHL runs. |
 | The models | `models/*.py` and `hdl/src/*.spade`, in the same folder | 51 components as synchronous logic (`Model`: inputs, registers, delay lines, logic), printed as Spade. The compiled text reproduces 339 of the experiments. |
 | Systems made by hand | the repository Hutton32-Computer, beside the sheet | An 8-bit decimal counter with a seven-segment output, a converter from binary to decimal digits, displays of 16 × 16 and of 32 × 32 points, the second with a serial interface, a read-only memory with its address decoder, a demultiplexer. They are patterns without contracts or models, and nothing of them is measured here yet. |
@@ -124,17 +126,25 @@ horizon 2.
 
 ### Step 0. Groundwork
 
-**Purpose.** The objects of Section III as code: a region as a finite-state machine.
+**Purpose.** The objects of Section III as code: a region as a finite-state machine. Patterns, their
+files and the stepping of a universe are GHL's and are not built again (rule 5).
 
 **First version.**
 
-- Cells, regions and patterns: a finite set of cells with its borders $`\partial^{+}D`$ and
-  $`\partial^{-}D`$ for a neighbourhood, the states of its cells, and reading and writing of RLE.
-- The machine $`ℳ(D,p)`$: one generation of a region from the rule's netlist, the border being given
-  from outside. Evaluation is bit-sliced, as in `ca-rule`: 64 environments of one region in a
-  machine word.
-- A comparison with GHL, outside the library: every box of the sheet, stepped by both, cell by cell.
-- The crate joins the suite of the rule crates in `.github/workflows/all-targets.yml`.
+- *From GHL, as it is:* a pattern as a grid of cells, read and written as RLE; the rule by its name;
+  the universe that steps a pattern, where cells are set and rectangles read.
+- *Regions.* A finite set of cells of a pattern, with its borders $`\partial^{+}D`$ and
+  $`\partial^{-}D`$ for a neighbourhood.
+- *The machine $`ℳ(D,p)`$:* one generation of a region from the rule's netlist, the border being
+  given from outside. Evaluation is bit-sliced, as in `ca-rule`: 64 environments of one region in a
+  machine word. GHL does not give this: it steps one universe, with ground around the pattern, one
+  environment a run. The same copies of the netlist, written as clauses, are the formulas of steps
+  3 and 5.
+- *A test against GHL,* in the crate: every box of the sheet stepped by both and compared cell by
+  cell, the machine taking its border from GHL's run.
+- The crate, and with it GHL without its GPU engines, joins the suites of
+  `.github/workflows/all-targets.yml` on the targets GHL builds on. Today that is x86-64 alone
+  ([Section 12](#12-settled-decisions)).
 
 **At scale.**
 
@@ -143,12 +153,13 @@ horizon 2.
   region cell by cell.
 - *Any rule.* Regions, borders, symmetries and fronts for every rule that `ca-rule` holds, so that
   steps 6 and 7 need no groundwork of their own.
-- *Formats.* Patterns in the formats that Golly and GHL read, the large ones included, with the
-  contract of a pattern in a file beside it and not in its comments.
+- *Files.* GHL writes the patterns, in the formats Golly reads, large ones as macrocells. The
+  contract of a pattern lies in a file beside it and not in its comments.
 
-**Done when** the evaluator agrees with GHL on every box of the sheet over the length of its
-experiments, and the crate builds on every target of the workflow. **Full when** the same holds for
-a second rule and for a layout of a million cells.
+**Done when** the machine agrees with GHL on every box of the sheet over the length of its
+experiments, and the workflow tests the crate on every target GHL builds on. **Full when** the same
+holds for a second rule and for a layout of a million cells, and GHL builds on every target of the
+rule crates.
 
 ### Step 1. Census
 
@@ -261,7 +272,7 @@ Hutton32b: a verified light-cone basis.
   from its tiles and not as a whole.
 - *Patterns with state.* The product circuit of Proposition 4, and a search for an inductive
   invariant: by induction over a few generations first, by stronger methods where that fails.
-- *The solver.* What `src/sat.rs` lacks ([Section 12](#12-decisions-taken)): solving under
+- *The solver.* What `src/sat.rs` lacks ([Section 12](#12-settled-decisions)): solving under
   assumptions, with the failed ones reported; a log of the learnt clauses, which is a refutation
   that a second program checks; and formulas written in the DIMACS form, so that a hard one can be
   given to any other solver without linking it.
@@ -517,7 +528,7 @@ refutation within bounds that are stated: a largest region and a least latency. 
 atlas of the functions of two inputs is complete within its bounds, and the bounds are named.
 
 **Risks.** The loop may need more counterexamples than the solver bears, and a solver without
-inprocessing may be the first thing to give ([Section 12](#12-decisions-taken)). The first sizes,
+inprocessing may be the first thing to give ([Section 12](#12-settled-decisions)). The first sizes,
 $`32^9`$ patterns on 3 × 3 cells and $`32^{16}`$ on 4 × 4, say where it will be felt. At scale: that
 the bounds within which the atlas is complete stay too small to say anything about the cells that a
 designer would use.
@@ -958,7 +969,7 @@ Each step gives a result that stands without the later ones. The sizes are estim
 
 | Step | Needs | Can run beside | Size |
 |---|---|---|---|
-| 0. Groundwork | nothing | 1 | small |
+| 0. Groundwork | GHL | 1 | small |
 | 1. Census | the reference, GHL | 0, 2 | small |
 | 2. Contracts | 0 | 1 | medium |
 | 3. Checker | 0, 2 | | large |
@@ -1081,8 +1092,9 @@ hypothesis of [Section 6](#6-research-tracks) holds.
 
 1. **The exchange with the reference.** The components are Python data in another repository. The
    format of the exported contracts, and the repository in which the files live.
-2. **GHL in tests.** A harness outside the library, such as `basis-probe`, or a crate for tests
-   alone.
+2. **The licence of the crate's source.** It is under the MIT licence, as the rule crates are. GHL,
+   which the crate depends on, is under AGPL-3.0, and so is every build of the crate ([Section
+   12](#12-settled-decisions)). Whether the source keeps the MIT licence or takes GHL's.
 3. **The front end.** The form in which a netlist enters: the export of the reference's models
    first; a netlist format of an HDL tool after, and which.
 4. **Framing.** How a contract states which slots carry bits of words. Duty and interleaving both
@@ -1107,29 +1119,15 @@ hypothesis of [Section 6](#6-research-tracks) holds.
 11. **The form of the public data:** the formats of atlas, census and certificates, and where they
     are deposited.
 
-## 12. Decisions taken
+## 12. Settled decisions
 
 ### The solver
 
-Steps 3 and 5 need a solver for satisfiability whose refutations can be checked again. The choice
-was between a library and a solver that the author of this workspace had written for another
-project. The libraries below were looked at on 2026-12-24, in their records on crates.io and in
-their own descriptions.
+Steps 3 and 5 need a solver for satisfiability whose refutations can be checked again. **The crate
+has its own, [`src/sat.rs`](src/sat.rs).** The reasons:
 
-| Solver | Last release | Licence | Dependencies | Clauses between calls | Assumptions | Refutations |
-|---|---|---|---|---|---|---|
-| The author's, now [`src/sat.rs`](src/sat.rs) | | that of this crate | none | yes | not yet | not yet |
-| `batsat` 0.6.0 | 2025-01-20 | MIT | 1 | yes | yes, with the failed ones | DRAT |
-| `crabsat` 0.1.3 | 2026-11-02, the first on 2026-10-13 | MIT | none without its default features | yes | yes, with the failed ones | DRAT |
-| `varisat` 0.2.2 | 2020-09-09 | MIT or Apache-2.0 | 15 | yes | yes, with the failed ones | a format of its own, with a checker |
-| `splr` 0.19.0 | 2026-08-22 | MPL-2.0 | 1 | no, since 0.18 | no | DRAT |
-
-Solvers that are reached through bindings, CaDiCaL, Kissat, MiniSat and CryptoMiniSat among them,
-need a compiler for C or C++ and are no plain Rust (rule 5 of [Section 1](#1-aim-and-rules)).
-
-**Taken: the author's solver, copied into the crate.** The reasons:
-
-- The crates of this workspace that a user interface builds on have no dependency outside it.
+- The crate has no dependency from outside this workspace but those of GHL
+  ([below](#ghl-as-a-library)).
 - It is deterministic, about 800 lines without its tests, and its search can be instrumented: to
   decide the cells of a pattern before anything else, for instance.
 - No answer of a solver is taken on trust here. A model is checked by evaluating it and a refutation
@@ -1138,17 +1136,28 @@ need a compiler for C or C++ and are no plain Rust (rule 5 of [Section 1](#1-aim
   the earlier ones by unit propagation, so the log of these clauses is a refutation in the DRAT form
   as it stands. Assumptions are decisions made first.
 
-**What is not known** is its speed on the formulas of steps 3 and 5. `crabsat` describes itself as
-following the design of Kissat, with inprocessing, and `batsat` as descended from a reimplementation
-of MiniSat; either may be much faster on large formulas. Two ways stay open, and neither changes the
-crate as it is built by default: a formula written in the DIMACS form goes to any solver outside,
-and a library can be put behind a feature of the crate. `crabsat` and `batsat` are the candidates:
-both are plain Rust under the MIT licence. Step 5 measures before either is taken.
+**What is not known** is its speed on the formulas of steps 3 and 5. Two ways stay open, and neither
+changes the crate as it is built by default: a formula written in the DIMACS form goes to any solver
+outside, and a library can be put behind a feature of the crate. The libraries in plain Rust, by
+their records on crates.io and their own descriptions on 2026-12-24:
+
+| Solver | Last release | Licence | Dependencies | Clauses between calls | Assumptions | Refutations |
+|---|---|---|---|---|---|---|
+| This crate's, [`src/sat.rs`](src/sat.rs) | | that of this crate | none | yes | not yet | not yet |
+| `batsat` 0.6.0 | 2025-01-20 | MIT | 1 | yes | yes, with the failed ones | DRAT |
+| `crabsat` 0.1.3 | 2026-11-02, the first on 2026-10-13 | MIT | none without its default features | yes | yes, with the failed ones | DRAT |
+| `varisat` 0.2.2 | 2020-09-09 | MIT or Apache-2.0 | 15 | yes | yes, with the failed ones | a format of its own, with a checker |
+| `splr` 0.19.0 | 2026-08-22 | MPL-2.0 | 1 | no, since 0.18 | no | DRAT |
+
+`crabsat` describes itself as following the design of Kissat, with inprocessing, and `batsat` as
+descended from a reimplementation of MiniSat; either may be much faster on large formulas. They are
+the candidates: both are plain Rust under the MIT licence. Step 5 measures before either is taken.
+Solvers that are reached through bindings, CaDiCaL, Kissat, MiniSat and CryptoMiniSat among them,
+need a compiler for C or C++ and are no plain Rust (rule 5 of [Section 1](#1-aim-and-rules)).
 
 ### What is taken from field-coupled nanocomputing
 
-Taken on 2026-12-26, after the framework `fiction` had been read at its source (Section 4.2 of the
-review).
+From the framework `fiction`, read at its source (Section 4.2 of the review):
 
 - **Taken over:** the discipline of its one clocking scheme, as monotone layouts (Proposition 7);
   constructions in topological order; the exact routing of a window by conflicts; compaction by
@@ -1157,3 +1166,28 @@ review).
   relaxed synchronisation (Proposition 8).
 - **Not taken over:** the assignment of clock numbers by satisfiability, since the potentials are a
   linear program here; the uniform tile, which costs latency and stays as something to compare with.
+
+### GHL as a library
+
+**The crate depends on `ghl` without its GPU engines** (`default-features = false`), as
+`basis-probe` does. The reasons:
+
+- Patterns, their files, rules and the stepping of a universe exist in GHL and are tested there. A
+  second copy would have to be kept equal to the first.
+- The crate's one user in view, GHL-UI, links GHL already.
+- What the crate needs and GHL has not is small: a region with its border as input (step 0),
+  evaluated in 64 environments at once and written as clauses. It is built on `ca-rule`.
+
+**The price.**
+
+- *Licence.* Every build of the crate is under AGPL-3.0. The licence of its own source is [open
+  decision 2](#11-open-decisions).
+- *Targets.* The crate builds where GHL does. On 2026-12-27 GHL without its GPU engines compiles for
+  x86-64 alone: for `wasm32-unknown-unknown`, `cargo check` stops at nine errors in
+  `ghl/src/universe.rs`, where code for every processor calls methods of a block compiled for x86-64
+  only. GHL has code paths for other processors, so this is a fault to mend and no limit of its
+  design. The workflow tests the rule crates on six native targets, three of them Arm64, and on two
+  of WebAssembly. Whether GHL's host engines, which use threads, clocks and files, run on
+  WebAssembly is not known.
+- *Weight.* The solver, the netlists and the timing need `ca-rule` alone. Should a use outside GHL
+  ask for them, the dependency can go behind a feature of the crate.

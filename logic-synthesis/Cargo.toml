@@ -5,6 +5,9 @@ edition = "2021"
 description = "Logic synthesis in radius-1 cellular automata: from a circuit to a pattern of cells that computes it"
 license = "MIT"
 
-# None yet. A library for the interface (ui/) to build on: plain Rust, like the rule crates, so
-# that it builds wherever they do.
+# GHL without its GPU engines, for what it already has: patterns and their files, rules, and the
+# stepping of a universe (roadmap.md, rule 5). The crate holds no simulator and no reader of pattern
+# files of its own. A build of it carries GHL's licence, AGPL-3.0, whatever the licence of its own
+# source (roadmap.md, open decision 2).
 [dependencies]
+ghl = { path = "../ghl", default-features = false }
