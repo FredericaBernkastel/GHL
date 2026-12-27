@@ -60,8 +60,8 @@ Eight rules hold from the first step on.
 5. **Plain Rust, on GHL.** The crate depends on [`ghl`](../ghl), built without its GPU engines, and
    takes from it what GHL already has: patterns and their files, rules, and the stepping of a
    universe. It holds no simulator and no reader of pattern files of its own. It builds on every
-   target GHL builds on, and no dependency needs a compiler for another language. A build of the
-   crate carries GHL's licence, AGPL-3.0 ([Section 12](#12-settled-decisions)).
+   target GHL builds on, and no dependency needs a compiler for another language. Its licence is
+   GHL's, AGPL-3.0 ([Section 12](#12-settled-decisions)).
 6. **Fit to publish.** Every number is reproduced by one command from a clean checkout, with the
    machine, the time and the exact source in its record. What failed is kept beside what worked. A
    claim of being first is made only after the literature has been searched for it again.
@@ -426,7 +426,7 @@ with initial values.
 
 - *First version.* The models of the reference, exported (step 2).
 - *At scale.* A netlist in a format that tools for an HDL write ([open decision
-  3](#11-open-decisions)), so that a design in Spade, Verilog or any other language that such a tool
+  2](#11-open-decisions)), so that a design in Spade, Verilog or any other language that such a tool
   reads can enter. The front end is trusted for nothing: the specification of a certificate is the
   netlist that entered, and whoever wants the description in the HDL itself covered needs a tool
   that proves the step before.
@@ -439,7 +439,7 @@ No stage of Section VII either: what makes a flow a tool.
   the treatment of each loop or the freedom to choose it.
 - *Reports* that name what costs: the path that sets the latency, the loop that sets the number of
   copies, the wires that hold the delay elements, the cells that stay at the ground.
-- *The interface to GHL-UI* ([open decision 5](#11-open-decisions)): a pattern with its ports,
+- *The interface to GHL-UI* ([open decision 4](#11-open-decisions)): a pattern with its ports,
   contracts and tiles, so that a circuit can be watched at work with its netlist beside it.
 - *A release* of the crate with its documentation, its library of proved cells and its certificates.
 
@@ -626,7 +626,7 @@ class of the fourth tier has been gone through.
 - *Three things to compare with.* The circuits and systems made by hand. The flow itself held to
   tiles of one size, set on a grid, which is the method of the organs of 1970 and of the compiler
   for the Game of Life (Section II-A of the README), and needs no tool from outside. And, if it is
-  decided ([open decision 6](#11-open-decisions)), a flow of field-coupled nanocomputing.
+  decided ([open decision 5](#11-open-decisions)), a flow of field-coupled nanocomputing.
 - *Every technique alone.* Each pass and each choice of the flow switched off in turn, with what it
   was worth on every benchmark.
 - *A bound beside every number:* the gap between what was found and what is proved to be the least.
@@ -721,7 +721,7 @@ every stage leaves a proof.
 **Method.** A format of certificate for each kind of pass. Dual solutions for every optimum that a
 linear program gives. Logs of learnt clauses for every refutation. Faults put in on purpose (step
 3). The definitions of Section III and Corollary 1, Propositions 1, 2 (a), 4 and 7 written in a
-proof assistant ([open decision 7](#11-open-decisions)), and `certify` proved sound against them.
+proof assistant ([open decision 6](#11-open-decisions)), and `certify` proved sound against them.
 
 **A result is** for every pass the size of its certificates, the time of the check and the share of
 the faults that were caught; the pass that resists, if one does; the trusted base in lines. At the
@@ -1092,31 +1092,28 @@ hypothesis of [Section 6](#6-research-tracks) holds.
 
 1. **The exchange with the reference.** The components are Python data in another repository. The
    format of the exported contracts, and the repository in which the files live.
-2. **The licence of the crate's source.** It is under the MIT licence, as the rule crates are. GHL,
-   which the crate depends on, is under AGPL-3.0, and so is every build of the crate ([Section
-   12](#12-settled-decisions)). Whether the source keeps the MIT licence or takes GHL's.
-3. **The front end.** The form in which a netlist enters: the export of the reference's models
+2. **The front end.** The form in which a netlist enters: the export of the reference's models
    first; a netlist format of an HDL tool after, and which.
-4. **Framing.** How a contract states which slots carry bits of words. Duty and interleaving both
+3. **Framing.** How a contract states which slots carry bits of words. Duty and interleaving both
    depend on it.
-5. **The interface to GHL-UI.** Which values the crate hands over: patterns with their contracts and
+4. **The interface to GHL-UI.** Which values the crate hands over: patterns with their contracts and
    ports. Not before step 4.
-6. **A baseline from outside.** Whether to describe the basis as a library of uniform tiles for the
+5. **A baseline from outside.** Whether to describe the basis as a library of uniform tiles for the
    framework [`fiction`](https://github.com/cda-tum/fiction) and to run its flow on the benchmarks.
    It would set the tools of the nearest technology beside this crate. It costs a build in C++
    outside the workspace, and a tile grid of one delay, which is what this project sets out to do
    without. The flow held to tiles on a grid (step 8) gives a comparison of the same kind without
    it.
-7. **The proof assistant** for the mechanisation of track 1, and how much of the README is written
+6. **The proof assistant** for the mechanisation of track 1, and how much of the README is written
    in it.
-8. **The processor** of tier 5: what the one written for the purpose has to be able to do, and which
+7. **The processor** of tier 5: what the one written for the purpose has to be able to do, and which
    core from outside follows it.
-9. **Where long searches run.** The atlas and the census of rules may take more than one machine
+8. **Where long searches run.** The atlas and the census of rules may take more than one machine
    gives in a reasonable time. Whether they run here over weeks, or elsewhere.
-10. **The rule as a variable** ([Section 7](#7-directions-without-an-end)): whether changes to
-    Hutton32b are in the scope of this project at all, or stay with the rule's author as a separate
-    work that this project feeds.
-11. **The form of the public data:** the formats of atlas, census and certificates, and where they
+9. **The rule as a variable** ([Section 7](#7-directions-without-an-end)): whether changes to
+   Hutton32b are in the scope of this project at all, or stay with the rule's author as a separate
+   work that this project feeds.
+10. **The form of the public data:** the formats of atlas, census and certificates, and where they
     are deposited.
 
 ## 12. Settled decisions
@@ -1180,8 +1177,9 @@ From the framework `fiction`, read at its source (Section 4.2 of the review):
 
 **The price.**
 
-- *Licence.* Every build of the crate is under AGPL-3.0. The licence of its own source is [open
-  decision 2](#11-open-decisions).
+- *Licence.* The crate is under AGPL-3.0, as GHL is; the rule crates are under the MIT licence.
+  Use in closed-source software needs GHL's commercial licence
+  ([COMMERCIAL.md](../COMMERCIAL.md)).
 - *Targets.* The crate builds where GHL does. On 2026-12-27 GHL without its GPU engines compiles for
   x86-64 alone: for `wasm32-unknown-unknown`, `cargo check` stops at nine errors in
   `ghl/src/universe.rs`, where code for every processor calls methods of a block compiled for x86-64

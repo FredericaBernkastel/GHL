@@ -9,11 +9,10 @@
 //!
 //! # Why this is not a dependency
 //!
-//! The crates of this workspace that a user interface builds on depend on
-//! nothing outside it, and build wherever Rust does. A solver whose search can
-//! be read and instrumented here keeps that. Its answers are not taken on
-//! trust either way: a model is checked by evaluating it, and a refutation is
-//! to be checked by a second program (`roadmap.md`, step 3).
+//! This crate adds no dependency of its own to those of GHL, and a solver whose
+//! search can be read and instrumented here keeps that. Its answers are not
+//! taken on trust either way: a model is checked by evaluating it, and a
+//! refutation is to be checked by a second program (`roadmap.md`, step 3).
 //!
 //! The solver was written by the author of this workspace for another project
 //! and is copied from it, with its comments adapted.

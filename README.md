@@ -68,7 +68,7 @@ Patterns and rules come from three git submodules, each pinned to a commit:
 
 ## License
 
-GHL is dual-licensed. `ca-rule`, `ruletable2netlist` and `logic-synthesis` are under the
+GHL is dual-licensed. `ca-rule` and `ruletable2netlist` are under the
 [MIT license](ca-rule/LICENSE), the other crates and code under the [GNU AGPL-3.0](LICENSE); work by
 other authors keeps its own license. To use the AGPL parts in closed-source software, see
 [commercial licensing](COMMERCIAL.md).

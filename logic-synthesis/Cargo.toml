@@ -3,11 +3,10 @@ name = "logic-synthesis"
 version = "0.1.0"
 edition = "2021"
 description = "Logic synthesis in radius-1 cellular automata: from a circuit to a pattern of cells that computes it"
-license = "MIT"
+license = "AGPL-3.0-only"
 
 # GHL without its GPU engines, for what it already has: patterns and their files, rules, and the
 # stepping of a universe (roadmap.md, rule 5). The crate holds no simulator and no reader of pattern
-# files of its own. A build of it carries GHL's licence, AGPL-3.0, whatever the licence of its own
-# source (roadmap.md, open decision 2).
+# files of its own. Its licence is GHL's: the LICENSE of the repository.
 [dependencies]
 ghl = { path = "../ghl", default-features = false }
