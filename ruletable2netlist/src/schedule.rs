@@ -340,9 +340,9 @@ fn bottom_up(dag: &Dag, rng: &mut Rng, noise: bool) -> Vec<u32> {
   let mut waiting: Vec<u32> = (0..n).map(|g| dag.users[dag.inputs + g].len() as u32).collect();
   // when a value became live (in steps of the backward walk), u32::MAX if not yet
   let mut since = vec![u32::MAX; nv];
-  for v in dag.inputs..nv {
-    if dag.output[v] {
-      since[v] = 0;
+  for (since, &output) in since.iter_mut().zip(&dag.output).skip(dag.inputs) {
+    if output {
+      *since = 0;
     }
   }
   let mut ready: Vec<u32> = (0..n as u32).filter(|&g| waiting[g as usize] == 0).collect();
@@ -502,7 +502,7 @@ pub fn schedule(nl: &Netlist, registers: usize, effort: usize, seed: u64) -> Net
 /// Move gate `g` and its cone (the gates whose every reader is in the cone) so that they stand in
 /// their present order right before place `target` (a place in the present order), or right
 /// before where `g` stands if there is no target.
-fn gather(dag: &Dag, ord: &mut Vec<u32>, pos: &mut Vec<u32>, g: usize, target: Option<usize>) {
+fn gather(dag: &Dag, ord: &mut Vec<u32>, pos: &mut [u32], g: usize, target: Option<usize>) {
   let n = dag.gates;
   let mut inside = vec![false; n];
   inside[g] = true;

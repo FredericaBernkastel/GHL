@@ -407,7 +407,7 @@ pub fn ordinal(n: u64) -> String {
 }
 
 /// A rate as the state line prints it: grouped below a million, else `1.4 × 10^14` with the
-/// exponent as raised digits (the face has no superscripts: [`Raised`]).
+/// exponent as raised digits (the face has no superscripts).
 pub fn rate(r: f64) -> String {
   if !r.is_finite() || r <= 0.0 {
     return "0".into();

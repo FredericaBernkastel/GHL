@@ -244,7 +244,7 @@ fn a_rule_the_events_step_has_no_tiles_and_each_visual_of_them_says_so() {
   let (mut h, _rs) = common::e2e::harness(a);
   h.run_steps(2);
   // (a sentence goes on over its lines)
-  let mut words = |v: VisId| common::vis::written(&mut h, v, |pen, d| ghl_ui::compose::vis::draw_body(pen, d)).replace(" | ", " ");
+  let mut words = |v: VisId| common::vis::written(&mut h, v, ghl_ui::compose::vis::draw_body).replace(" | ", " ");
   let w = words(VisId::Selection);
   assert!(w.to_lowercase().contains("no strips"), "{w}");
 }
@@ -1285,7 +1285,7 @@ fn life_soup() -> std::path::PathBuf {
       x ^= x << 13;
       x ^= x >> 17;
       x ^= x << 5;
-      row.push(if x % 3 == 0 { 'o' } else { 'b' });
+      row.push(if x.is_multiple_of(3) { 'o' } else { 'b' });
     }
     rows.push(row);
   }

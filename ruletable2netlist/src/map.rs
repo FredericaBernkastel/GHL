@@ -40,16 +40,17 @@ fn cost(net: &Net, form: &[u8], pol: &mut [bool], inv: &mut [bool]) -> usize {
   c + inv.iter().filter(|&&x| x).count()
 }
 
+/// The first guess of the nodes' forms: an AND of two complements is the complement of an OR.
+fn first_forms(net: &Net) -> Vec<u8> {
+  net.nodes.iter().map(|x| (x.kind == Kind::And && x.a & 1 == 1 && x.b & 1 == 1) as u8).collect()
+}
+
 /// Gates of a network with its inverters, by a quick choice of forms (a first guess and two
 /// descents): what the optimiser compares when it counts inverters too.
 pub fn quick_cost(net: &Net) -> usize {
   let n = net.len();
   let first = net.inputs + 1;
-  let mut form = vec![0u8; n];
-  for i in first..n {
-    let x = net.nodes[i];
-    form[i] = (x.kind == Kind::And && x.a & 1 == 1 && x.b & 1 == 1) as u8;
-  }
+  let mut form = first_forms(net);
   let (mut pol, mut inv) = (vec![false; n], vec![false; n]);
   let mut cur = cost(net, &form, &mut pol, &mut inv);
   for _ in 0..2 {
@@ -77,11 +78,7 @@ pub fn to_netlist(net: &Net, cells: &[Pos], bits: usize) -> Netlist {
   let net = net.compact();
   let n = net.len();
   let first = net.inputs + 1;
-  let mut form = vec![0u8; n];
-  for i in first..n {
-    let x = net.nodes[i];
-    form[i] = (x.kind == Kind::And && x.a & 1 == 1 && x.b & 1 == 1) as u8;
-  }
+  let mut form = first_forms(&net);
   let (mut pol, mut inv) = (vec![false; n], vec![false; n]);
   let mut cur = cost(&net, &form, &mut pol, &mut inv);
   let mut best = (cur, form.clone());
@@ -140,8 +137,8 @@ pub fn to_netlist(net: &Net, cells: &[Pos], bits: usize) -> Netlist {
   // what a node gives, and its inverter once one is made
   let mut native: Vec<Signal> = vec![Signal::Zero; n];
   let mut inverted: Vec<Option<Signal>> = vec![None; n];
-  for i in 1..=net.inputs {
-    native[i] = Signal::Input(i as u16 - 1);
+  for (i, input) in native[1..=net.inputs].iter_mut().enumerate() {
+    *input = Signal::Input(i as u16);
   }
   fn read(gates: &mut Vec<Gate>, native: &[Signal], inverted: &mut [Option<Signal>], pol: &[bool], x: usize, want: bool) -> Signal {
     if want == pol[x] {

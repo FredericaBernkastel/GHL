@@ -28,7 +28,7 @@ fn main() {
       s ^= s << 13;
       s ^= s >> 7;
       s ^= s << 17;
-      *v = if s % 3 == 0 { ((s >> 20) % n) as u8 } else { 0 };
+      *v = if s.is_multiple_of(3) { ((s >> 20) % n) as u8 } else { 0 };
     }
     let a = interp.next(&tab, &mut scratch);
     let cells: Vec<u8> = fields.iter().map(|p| tab[order.iter().position(|q| q == p).unwrap()]).collect();

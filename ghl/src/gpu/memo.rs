@@ -500,7 +500,7 @@ impl Memo {
     }
     ctx.submit(Some(enc.finish()));
     let ids = ctx.read_u32(&ib, 0, n);
-    if ids.iter().any(|&i| i == 0xFFFF_FFFE) {
+    if ids.contains(&0xFFFF_FFFE) {
       return Err(Error::table_full("nodes"));
     }
     self.node_count += n;
@@ -537,7 +537,7 @@ impl Memo {
     }
     ctx.submit(Some(enc.finish()));
     let ids = ctx.read_u32(&ib, 0, n);
-    if ids.iter().any(|&i| i == 0xFFFF_FFFE) {
+    if ids.contains(&0xFFFF_FFFE) {
       return Err(Error::table_full("tiles"));
     }
     self.tile_count += n;
@@ -602,14 +602,14 @@ impl Memo {
         self.g2h[a].insert(gid, h);
       }
     }
-    for lv in a + 1..=l {
-      if need[lv].is_empty() {
+    for (lv, need) in need.iter().enumerate().skip(a + 1) {
+      if need.is_empty() {
         continue;
       }
-      let keys: Vec<[u32; 4]> = need[lv].iter().map(|&id| e.ch(lv, id).map(|c| self.h2g[lv - 1][&c])).collect();
-      let pops: Vec<u32> = need[lv].iter().map(|&id| e.population(lv, id).min(u32::MAX as u64) as u32).collect();
+      let keys: Vec<[u32; 4]> = need.iter().map(|&id| e.ch(lv, id).map(|c| self.h2g[lv - 1][&c])).collect();
+      let pops: Vec<u32> = need.iter().map(|&id| e.population(lv, id).min(u32::MAX as u64) as u32).collect();
       let g = self.insert_nodes(ctx, lv as u32, &keys, &pops)?;
-      for (&h, &gid) in need[lv].iter().zip(&g) {
+      for (&h, &gid) in need.iter().zip(&g) {
         self.h2g[lv].insert(h, gid);
         self.g2h[lv].insert(gid, h);
       }
@@ -719,8 +719,9 @@ impl Memo {
 
 /// The probe and insert rates on a table larger than the L2 cache, for calibration: R_P on a
 /// 64 MiB table half full, R_I as a batch of 2^20 new keys, the best of six into an empty table
-/// each, less what an empty submission takes (a batch is over in a millisecond).
-pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, Vec<(u64, f64)>)> {
+/// each, less what an empty submission takes (a batch is over in a millisecond). R_P, R_I, and the
+/// bytes of the table R_P is of.
+pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, u64)> {
   let log2 = 21u32;
   let n = 1u64 << 20;
   let mut s = 0x2545_F491u32;
@@ -776,7 +777,7 @@ pub fn calibrate_tables(ctx: &GpuContext) -> Result<(f64, f64, Vec<(u64, f64)>)>
     let t = run(&m, 1, true);
     r_i = r_i.max(n as f64 / (t - empty).max(t / 2.0));
   }
-  Ok((r_p, r_i, vec![((ENTRY << log2) * 4, r_p)]))
+  Ok((r_p, r_i, (ENTRY << log2) * 4))
 }
 
 /// The host's view of a table's home slot of a node key (for the inspector).

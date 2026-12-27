@@ -91,9 +91,9 @@ mod tests {
   fn table() {
     let t = life_like_table(8, 12, Neighbourhood::Moore);
     // fields w s e n c nw ne sw se: a live centre (bit 4) with w and s survives
-    assert_eq!(t[0b1_0000 | 0b11], 1);
-    assert_eq!(t[0b0_0000 | 0b111], 1);
-    assert_eq!(t[0b1_0000 | 0b1], 0);
-    assert_eq!(t[0b0_0000 | 0b11 | 1 << 5], 1);
+    assert_eq!(t[0b1_0011], 1);
+    assert_eq!(t[0b0_0111], 1);
+    assert_eq!(t[0b1_0001], 0);
+    assert_eq!(t[0b10_0011], 1);
   }
 }

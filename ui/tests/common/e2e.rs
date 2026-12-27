@@ -47,12 +47,15 @@ pub struct World {
   pub dial_scene: Option<fn(&mut ghl_ui::app::scene::DialScene)>,
   /// the scene changed as given before the chrome draws it: words of a run no test can make the engines have at the moment
   /// it renders ([`super::drawing`])
-  pub scene: Option<Arc<dyn Fn(&mut ghl_ui::app::scene::Scene)>>,
+  pub scene: Option<SceneFn>,
   /// the window is an undocked panel's, and not the main one
   pub window: Option<ghl_ui::board::PanelId>,
   /// [`ProgramRenderer`]'s
   pub sent: Arc<std::sync::Mutex<ghl_ui::compose::textures::Sent>>,
 }
+
+/// A change of the scene before the chrome draws it.
+pub type SceneFn = Arc<dyn Fn(&mut ghl_ui::app::scene::Scene)>;
 
 /// A harness over `app`, at the app's size and scale, rendering with wgpu.
 pub fn harness(app: App) -> (Harness<'static, World>, egui_wgpu::RenderState) {
@@ -111,7 +114,7 @@ pub fn nits(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderState) -> sup
   rs.renderer.write().set_paper_white(if w.window.is_some() { w.app.panel_lighting().levels } else { w.app.levels() }.paper_value());
   let (w, hh, px) = window_bytes(rs, &h.ctx, h.output(), false, None).expect("the window rendered");
   let c = |b: &[u8]| super::gpu::f16(u16::from_le_bytes([b[0], b[1]]));
-  super::gpu::Picture { w, h: hh, px: px.chunks_exact(8).map(|p| [c(&p[0..]), c(&p[2..]), c(&p[4..]), c(&p[6..])]).collect() }
+  super::gpu::Picture { w, h: hh, px: px.as_chunks::<8>().0.iter().map(|p| [c(&p[0..]), c(&p[2..]), c(&p[4..]), c(&p[6..])]).collect() }
 }
 
 fn harness_of(app: App, rs: egui_wgpu::RenderState, window: Option<ghl_ui::board::PanelId>, size: egui::Vec2) -> (Harness<'static, World>, egui_wgpu::RenderState) {

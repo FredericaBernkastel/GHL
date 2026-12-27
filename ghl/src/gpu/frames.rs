@@ -55,7 +55,7 @@ pub enum FrameLayout {
 }
 
 /// A zoomed-out view: `nx × ny` blocks of `2^level` cells a side, block `(i, j)` from cell
-/// `((bx0 + i) << level, (by0 + j) << level)` ([`FrameStore::engine_blocks`]).
+/// `((bx0 + i) << level, (by0 + j) << level)` (`FrameStore::engine_blocks`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Blocks {
   pub bx0: i64,

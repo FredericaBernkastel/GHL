@@ -245,7 +245,7 @@ pub fn spread(heights: &[f32], room: f32) -> Vec<f32> {
     .collect()
 }
 
-/// A map a visual draws ([`Pen::map`]): a picture of a pixel a cell, held by the renderer in the
+/// A map a visual draws ([`Brush::map`]): a picture of a pixel a cell, held by the renderer in the
 /// visual's own texture at row `y0`. Its pixels are made only where the renderer does not hold
 /// them under `key`: sRGB colour, and in the fourth byte its light ([`map_code`]).
 pub struct MapUse {
@@ -552,7 +552,7 @@ impl<'a> Pen<'a> {
   /// column as wide as the widest of them, the names left of it fourteen apart, wrapped at their
   /// words where they are wider, each row on its number's baseline and five under the last; a
   /// heading (`.v-h`) where a row is one, ten more above it where it is not the first. A value that
-  /// would leave the names less than [`KV_NAME`] is no part of the column: where its own name does
+  /// would leave the names less than `KV_NAME` is no part of the column: where its own name does
   /// not fit beside it, it is under it. Its height.
   pub fn kv_list(&mut self, rows: &[KvRow], x: f32, top: f32, w: f32) -> f32 {
     let rows: Vec<KvRow> = rows
@@ -687,6 +687,9 @@ impl<'a> Pen<'a> {
   }
 }
 
+/// A word of a paragraph: its runs, each with whether it is of a file's name.
+type Word = Vec<(String, bool)>;
+
 impl<'a> Pen<'a> {
   /// A paragraph (`p.k-body`: the body at 12 on lines of 14.4, the second ink) wrapped at its words
   /// within `w`, a name between backticks set as a file's (`.k-file`: the mono face, the second
@@ -694,7 +697,7 @@ impl<'a> Pen<'a> {
   pub fn para(&mut self, text: &str, x: f32, top: f32, w: f32) -> f32 {
     // the words, each its runs with whether each is of a name: a name and the words it touches
     // with no space between (`(Session::status):`) are one word, broken nowhere
-    let mut words: Vec<Vec<(String, bool)>> = Vec::new();
+    let mut words: Vec<Word> = Vec::new();
     let mut glue = false;
     for (k, part) in text.split('`').enumerate() {
       let code = k % 2 == 1;
@@ -713,10 +716,10 @@ impl<'a> Pen<'a> {
     }
     let space = self.width(FaceId::VisBody, " ", 0.0);
     let run_w = |pen: &Pen, (t, code): &(String, bool)| if *code { pen.width(FaceId::VisMono, t, 0.0) } else { pen.line_width(FaceId::VisBody, FaceId::VisBodyNum, t) };
-    let wide = |pen: &Pen, wd: &Vec<(String, bool)>| wd.iter().map(|r| run_w(pen, r)).sum::<f32>();
+    let wide = |pen: &Pen, wd: &Word| wd.iter().map(|r| run_w(pen, r)).sum::<f32>();
     // (a path wider than a line may break after any of its folders: the pieces after the first follow the
     // one before them with no space)
-    let mut parts: Vec<(Vec<(String, bool)>, bool)> = Vec::new();
+    let mut parts: Vec<(Word, bool)> = Vec::new();
     for wd in words {
       if wide(self, &wd) <= w || !wd.iter().any(|r| r.1 && r.0.contains('/')) {
         parts.push((wd, false));
@@ -725,7 +728,7 @@ impl<'a> Pen<'a> {
       let pieces = wd.into_iter().flat_map(|(t, code)| if code { t.split_inclusive('/').map(|p| (p.to_string(), true)).collect::<Vec<_>>() } else { vec![(t, false)] });
       parts.extend(pieces.enumerate().map(|(k, p)| (vec![p], k > 0)));
     }
-    let mut lines: Vec<Vec<(Vec<(String, bool)>, bool)>> = vec![Vec::new()];
+    let mut lines: Vec<Vec<(Word, bool)>> = vec![Vec::new()];
     let mut at = 0.0;
     for (wd, joined) in parts {
       let ww = wide(self, &wd);

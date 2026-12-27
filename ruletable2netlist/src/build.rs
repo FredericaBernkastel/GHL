@@ -44,6 +44,11 @@ enum Effect {
   Copy(usize),
 }
 
+/// Transitions of one effect, by their places in their list.
+type Group = (Effect, Vec<usize>);
+/// Which list a chain is of, and its groups in the order they are tried.
+type Chain = (usize, Vec<Group>);
+
 fn effect(c: &Case) -> Effect {
   match c.out {
     Out::Copy(0) => Effect::Keep,
@@ -332,7 +337,7 @@ impl Builder {
   /// Where each group of each chain applies, the groups' conditions factored together. A
   /// transition is a product of literals: the bits of the centre (its set as cubes over them),
   /// one predicate per other cell, one comparator per bound pair.
-  fn factored(&mut self, cases: &[Vec<Case>], chains: &[(usize, Vec<(Effect, Vec<usize>)>)]) -> Vec<Vec<Lit>> {
+  fn factored(&mut self, cases: &[Vec<Case>], chains: &[Chain]) -> Vec<Vec<Lit>> {
     let (bits, n) = (self.space.bits, self.space.n);
     // variables: the centre's bits, then predicates and comparators as they come
     let mut leaves: Vec<Lit> = self.cell_bits[0].clone();
@@ -508,10 +513,10 @@ pub fn build(table: &Table, cases: &[Vec<Case>], style: Style) -> Option<Built> 
     // that comes after every group holding an earlier transition it must yield to
     let one = style != Style::Chain;
     let possible = |c: &Case| c.sets.iter().all(|s| !and_sets(s, &valid).is_empty());
-    let mut chains: Vec<(usize, Vec<(Effect, Vec<usize>)>)> = Vec::new();
+    let mut chains: Vec<Chain> = Vec::new();
     for (li, cases) in cases.iter().enumerate() {
       let effects: Vec<Effect> = cases.iter().map(|c| if one { bit_effect(c, li) } else { effect(c) }).collect();
-      let mut groups: Vec<(Effect, Vec<usize>)> = Vec::new();
+      let mut groups: Vec<Group> = Vec::new();
       let mut group_of: Vec<usize> = vec![usize::MAX; cases.len()];
       for i in 0..cases.len() {
         if !possible(&cases[i]) {
@@ -569,9 +574,9 @@ pub fn build(table: &Table, cases: &[Vec<Case>], style: Style) -> Option<Built> 
 
 /// Groups of a list of transitions: a transition joins the first group of its effect that comes
 /// after every group holding an earlier transition it must yield to.
-fn grouped(cases: &[Case], effects: &[Effect], valid: &StateSet, per_bit: bool) -> Vec<(Effect, Vec<usize>)> {
+fn grouped(cases: &[Case], effects: &[Effect], valid: &StateSet, per_bit: bool) -> Vec<Group> {
   let possible = |c: &Case| c.sets.iter().all(|s| !and_sets(s, valid).is_empty());
-  let mut groups: Vec<(Effect, Vec<usize>)> = Vec::new();
+  let mut groups: Vec<Group> = Vec::new();
   let mut group_of: Vec<usize> = vec![usize::MAX; cases.len()];
   for i in 0..cases.len() {
     if !possible(&cases[i]) {
@@ -734,10 +739,10 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
   let mut selected: Vec<Option<usize>> = vec![None; k];
   let mut uses = vec![Vec::<StateSet>::new(); k];
   for c in canon {
-    for i in 1..k {
-      let s = and_sets(&c.sets[i], &valid);
-      if s != valid && invariant(&s) && !uses[i].contains(&s) {
-        uses[i].push(s);
+    for (set, uses) in c.sets.iter().zip(&mut uses).skip(1) {
+      let s = and_sets(set, &valid);
+      if s != valid && invariant(&s) && !uses.contains(&s) {
+        uses.push(s);
       }
     }
   }
@@ -962,9 +967,9 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
         }
         continue;
       }
-      for t in 0..order {
+      for (t, &is_t) in turned.iter().enumerate() {
         let mut lits = p.fixed.clone();
-        lits.push(turned[t]);
+        lits.push(is_t);
         for m in &p.moving {
           lits.extend(leaves.member(&mut b, sym.turn_cell(m.cell, t), &sym.turn_set(&m.set, t)));
         }
@@ -1030,7 +1035,7 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
       continue;
     }
     let mut t: Vec<Lit> = Vec::with_capacity(bits);
-    for bit in 0..bits {
+    for (bit, &own) in centre.iter().enumerate() {
       t.push(match *e {
         // the state, turned as the centre is: free on the centre states without orientation
         Effect::Const(v) => {
@@ -1053,7 +1058,7 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
           };
           b.cell_bits[cell][bit]
         }
-        Effect::Keep => centre[bit],
+        Effect::Keep => own,
       });
     }
     results.push((*e, t));
@@ -1071,7 +1076,7 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
       which[r] = b.net.or(which[r], first);
       before = b.net.or(before, m);
     }
-    for bit in 0..bits {
+    for (bit, out) in out.iter_mut().enumerate() {
       let mut by: Vec<(Lit, Lit)> = Vec::new();
       for (r, &w) in results.iter().zip(&which) {
         match by.iter_mut().find(|x| x.0 == r.1[bit]) {
@@ -1079,12 +1084,12 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
           None => by.push((r.1[bit], w)),
         }
       }
-      let mut o = b.net.and(not(before), out[bit]);
+      let mut o = b.net.and(not(before), *out);
       for (t, w) in by {
         let x = b.net.and(w, t);
         o = b.net.or(o, x);
       }
-      out[bit] = o;
+      *out = o;
     }
   }
   // Signals for the optimiser to try: a set tested in one direction and its turned images in
@@ -1119,9 +1124,9 @@ pub fn build_folded(table: &Table, sym: &Symmetry, canon: &[Case], rest: &[Vec<C
       for &(cell, l) in members {
         // this cell is the selected one for the orientation t with turn_cell(i, t) == cell
         let mut hit = l;
-        for t in 0..order {
+        for (t, &is_t) in turned.iter().enumerate() {
           if sym.turn_cell(i, t) == cell {
-            hit = b.net.and(hit, not(leaves.lits[(turned[t] >> 1) as usize]));
+            hit = b.net.and(hit, not(leaves.lits[(is_t >> 1) as usize]));
           }
         }
         others = b.net.or(others, hit);

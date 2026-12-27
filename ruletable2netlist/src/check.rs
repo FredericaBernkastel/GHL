@@ -22,7 +22,8 @@ const PAT: [u64; 6] =
 pub struct Rng(pub u64);
 
 impl Rng {
-  pub fn next(&mut self) -> u64 {
+  /// The next 64 bits.
+  pub fn draw(&mut self) -> u64 {
     self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
     let mut z = self.0;
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -30,7 +31,7 @@ impl Rng {
     z ^ (z >> 31)
   }
   pub fn below(&mut self, n: usize) -> usize {
-    (self.next() % n as u64) as usize
+    (self.draw() % n as u64) as usize
   }
 }
 
@@ -72,8 +73,8 @@ impl Space {
   pub fn pack(&self, pts: &[Nb], w: usize, out: &mut [u64]) {
     out[..self.inputs() * w].fill(0);
     for (j, p) in pts.iter().enumerate().take(64 * w) {
-      for c in 0..self.k {
-        let mut v = p[c];
+      for (c, &state) in p[..self.k].iter().enumerate() {
+        let mut v = state;
         let mut i = c * self.bits;
         while v != 0 {
           if v & 1 == 1 {
@@ -161,7 +162,7 @@ impl<'a> Checker<'a> {
     }
     let first = self.words;
     self.pts.extend_from_slice(pts);
-    while self.pts.len() % 64 != 0 {
+    while !self.pts.len().is_multiple_of(64) {
       self.pts.push(*pts.last().unwrap());
     }
     self.total += pts.len() as u64;

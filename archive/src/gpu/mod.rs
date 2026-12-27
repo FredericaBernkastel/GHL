@@ -13,21 +13,27 @@ use {
 
 mod gpu_automata;
 
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Uniform {
-  pub display_x_range: [f32; 2],
-  pub display_y_range: [f32; 2],
-  pub simulation_dimm: [u32; 2]
-}
+pub use uniform::Uniform;
 
-impl Default for Uniform {
-  fn default() -> Self {
-    Self {
-      display_x_range: [0.0, 1.0],
-      display_y_range: [0.0, 1.0],
-      simulation_dimm: [1, 1],
-    }}}
+// (in a module of its own: this version of bytemuck's derive makes a function and a type nothing uses)
+#[allow(dead_code)]
+mod uniform {
+  #[repr(C)]
+  #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+  pub struct Uniform {
+    pub display_x_range: [f32; 2],
+    pub display_y_range: [f32; 2],
+    pub simulation_dimm: [u32; 2]
+  }
+
+  impl Default for Uniform {
+    fn default() -> Self {
+      Self {
+        display_x_range: [0.0, 1.0],
+        display_y_range: [0.0, 1.0],
+        simulation_dimm: [1, 1],
+      }}}
+}
 
 pub struct GPUDriver {
   shader: ShaderModule,

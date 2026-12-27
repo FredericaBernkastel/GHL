@@ -529,8 +529,8 @@ impl Engine {
     // one gate: AND of two covers (OR for the complement), XOR of two nodes
     cands.clear();
     let cv = [self.covers(&on, &off, 40), self.covers(&off, &on, 40)];
-    for p in 0..2 {
-      for (a, b) in Self::pairs(&cv[p], 6) {
+    for (p, c) in cv.iter().enumerate() {
+      for (a, b) in Self::pairs(c, 6) {
         cands.push(Cand::G(Kind::And, a, b, p == 1));
       }
     }
@@ -546,9 +546,8 @@ impl Engine {
 
     // two gates
     cands.clear();
-    for p in 0..2 {
+    for (p, c) in cv.iter().enumerate() {
       let on = if p == 0 { &on } else { &off };
-      let c = &cv[p];
       // a & b & c
       let m = c.len().min(24);
       let mut found = 0;

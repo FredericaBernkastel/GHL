@@ -223,10 +223,10 @@ fn a_reclaim_in_parts_keeps_to_its_slice() {
 
 /// A soup of Life played by the recursion at full speed, its memo growing by millions of nodes a
 /// second and reclaimed when it is full, at the memory limit as it is and at 1 GB: no frame comes
-/// more than 20 ms after the one before (the UI's `run.max-memo`). The memo's tables are doubled
-/// ahead of need in parts between strides (and run fuller while a doubling is made), a reclaim
-/// keeps what the last steps asked for, which the next ask for again, and a call whose time went to
-/// the memo (a reclaim's turn, a stride given up at its deadline) still ends its frame.
+/// more than 20 ms after the one before (the UI's `run.max-memo`). The memo's tables grow within the
+/// recursion's steps, on its own thread, a reclaim keeps what the last steps asked for, which the
+/// next ask for again, and a call whose time went to the memo (a reclaim's turn, a stride given up
+/// at its deadline) still ends its frame.
 #[test]
 #[ignore]
 fn a_growing_memo_holds_no_frame_up() {
@@ -378,7 +378,7 @@ fn the_speed_changes_while_it_plays() {
       match speed {
         Speed::PerSecond(r) if r >= 10.0 => assert!((ran as f64 / (0.4 * r) - 1.0).abs() < 0.15, "{name}: {ran} generations in 0.4 s at {r} a second"),
         Speed::PerSecond(_) => assert!(ran <= 2),
-        Speed::Stride(k) => assert!(ran >= 10 << k && ran % (1 << k) == 0, "{name}: {ran} generations in strides of {}", 1u64 << k),
+        Speed::Stride(k) => assert!(ran >= 10 << k && ran.is_multiple_of(1 << k), "{name}: {ran} generations in strides of {}", 1u64 << k),
         Speed::Max => assert!(ran > 100, "{name}: {ran} generations in 0.4 s at full speed"),
       }
     }

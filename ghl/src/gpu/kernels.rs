@@ -73,7 +73,7 @@ pub fn rule_source(rule: &Rule) -> RuleSource {
     }
     let mut idx = String::new();
     for (f, &p) in fields.iter().enumerate() {
-      let _ = write!(idx, "    idx |= ({}) << {}u;\n", state(p), f as u32 * b);
+      let _ = writeln!(idx, "    idx |= ({}) << {}u;", state(p), f as u32 * b);
     }
     let step = format!(
       "fn lut_get(i: u32) -> u32 {{ return (extra[i >> 2u] >> ((i & 3u) * 8u)) & 0xFFu; }}\nfn rule9({all}) -> array<u32, {b}> {{\n  var o = {z};\n  for (var i = 0u; i < 32u; i++) {{\n    var idx = 0u;\n{idx}    let v = lut_get(idx);\n{sc}  }}\n  return o;\n}}\n",
@@ -86,7 +86,7 @@ pub fn rule_source(rule: &Rule) -> RuleSource {
   let order = RuleTree::order(tree.neighbours());
   let mut walk = String::new();
   for &p in order {
-    let _ = write!(walk, "    node = extra[node * {st}u + ({})];\n", state(p), st = tree.states());
+    let _ = writeln!(walk, "    node = extra[node * {st}u + ({})];", state(p), st = tree.states());
   }
   let step = format!(
     "fn rule9({all}) -> array<u32, {b}> {{\n  var o = {z};\n  for (var i = 0u; i < 32u; i++) {{\n    var node = {root}u;\n{walk}{sc}  }}\n  return o;\n}}\n",

@@ -126,8 +126,11 @@ pub enum Overlay {
   Outcomes,
   /// anything else, computed on the session's thread with the universe at the frame's generation:
   /// marks, or data for a front end's visual in [`Layer::payload`] ([`Layer::of`])
-  Custom(Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync>),
+  Custom(LayerFn),
 }
+
+/// Makes an overlay's layer for a frame, on the session's thread ([`Overlay::Custom`]).
+pub type LayerFn = Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync>;
 
 impl std::fmt::Debug for Overlay {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -285,8 +288,8 @@ pub struct Status {
   pub gpu: GpuState,
   /// what the session does beside its strides that takes a visible time, for a front end to show
   /// (a spinner with its text): the GPU's kernels being compiled, a race in the background, a
-  /// reclaim in parts, the memo's tables made larger ahead of need, the recursion catching up with
-  /// content new to it ([`crate::Activity`]); empty when nothing is
+  /// reclaim in parts, the recursion catching up with content new to it ([`crate::Activity`]); empty
+  /// when nothing is
   pub background: Vec<crate::Activity>,
   /// the last [`LONG_STRIDES`] strides that took longer than a frame's interval, the oldest first,
   /// with what they spent their time on: none is lost between two frames that read the status,
@@ -523,9 +526,13 @@ impl Default for SessionConfig {
   }
 }
 
+/// What a front end has done to the universe on the session's thread, and what it only looks at there.
+type Change = Box<dyn FnOnce(&mut Universe) + Send>;
+type Look = Box<dyn FnOnce(&Universe) + Send>;
+
 enum Cmd {
   #[cfg(feature = "gpu")]
-  FrameDevice(Option<crate::GpuContext>),
+  FrameDevice(Option<Box<crate::GpuContext>>),
   Play,
   Pause,
   Step(u64),
@@ -544,13 +551,13 @@ enum Cmd {
   Overlays(Vec<Overlay>),
   Palette(Option<Vec<[f32; 3]>>),
   Blend(bool),
-  With(Box<dyn FnOnce(&mut Universe) + Send>),
+  With(Change),
   /// a look at the universe that changes nothing ([`Session::read`])
-  Read(Box<dyn FnOnce(&Universe) + Send>),
+  Read(Look),
   /// one that waits for a recursion in flight to be home ([`Session::read_when_home`])
-  ReadHome(Box<dyn FnOnce(&Universe) + Send>),
+  ReadHome(Look),
   /// a change of the universe's engines or limits that leaves its cells as they are: not an edit
-  Engines(Box<dyn FnOnce(&mut Universe) + Send>),
+  Engines(Change),
   /// answered once nothing is left to do of what was asked before, and a frame shows it
   Settle(mpsc::Sender<()>),
   Quit,
@@ -862,7 +869,7 @@ impl Session {
   /// again (`None`): [`SessionConfig::frame_device`].
   #[cfg(feature = "gpu")]
   pub fn set_frame_device(&self, ctx: Option<crate::GpuContext>) {
-    self.send(Cmd::FrameDevice(ctx), false);
+    self.send(Cmd::FrameDevice(ctx.map(Box::new)), false);
   }
   /// Set cells: `((x, y), state)`. Edits made at the generation a rewind goes to change what it
   /// goes to.
@@ -1119,7 +1126,7 @@ struct Sim {
   gen_seen: u64,
   /// looks at the universe that wait for a recursion in flight to be home
   /// ([`Session::read_when_home`])
-  reads: Vec<Box<dyn FnOnce(&Universe) + Send>>,
+  reads: Vec<Look>,
   rate: f64,
   /// when the generation last advanced, and to what: the last half second's, three at the least
   /// ([`Sim::rate_now`])
@@ -1349,7 +1356,7 @@ impl Sim {
         }
         #[cfg(feature = "gpu")]
         Cmd::FrameDevice(ctx) => {
-          self.frames = ctx.and_then(|c| crate::gpu::frames::FrameStore::new(c).ok());
+          self.frames = ctx.and_then(|c| crate::gpu::frames::FrameStore::new(*c).ok());
           self.dirty = true;
         }
         Cmd::FrameInterval(d) => {

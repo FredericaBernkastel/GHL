@@ -40,11 +40,11 @@ mod strip;
 use over::plate_under;
 pub use settings::control_of;
 
-/// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
-/// draws one that is not here as `?` (∞, the generation at the end of the count, was).
 /// How much larger than the drawing's a lamp's pictogram is drawn at most (the console at its most).
 const ICON_MOST: f32 = 1.15;
 
+/// The characters a slot's text is written with: the renderer finds each in egui's atlas, and
+/// draws one that is not here as `?` (∞, the generation at the end of the count, was).
 pub const CHARSET: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~×·◜◝◞◟∞…–";
 
 /// What the line of the engines' background work says, where a person asks (its tooltip).
@@ -52,7 +52,7 @@ pub const BACKGROUND_ABOUT: &str = "What the engines are doing in the background
 the rule's programs for the graphics card are being built, up to a minute the first time a rule is seen and moments after \
 that; the universe plays on the processor meanwhile. Racing: another engine runs beside the one playing, to find out \
 whether it is faster; the one playing goes on. Reclaiming memory, catching up on new content: the generation stands \
-still while they last. Growing the memo's tables: the memory of results made larger before a step would have to.";
+still while they last.";
 
 /// A face of the slots: its glyphs in egui's atlas, at the build's scale.
 #[derive(Clone, Debug, Default, PartialEq)]

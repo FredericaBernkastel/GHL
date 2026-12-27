@@ -321,6 +321,7 @@ mod tests {
   }
 
   #[test]
+  #[expect(clippy::single_range_in_vec_init, reason = "the one stretch found, not the numbers in it")]
   fn the_words_found_are_lit_wherever_they_stand_whatever_their_case() {
     assert_eq!(found_in("The wires that glow", "glow"), Some(vec![15..19]));
     assert_eq!(found_in("Glow, and glowing", "glow"), Some(vec![0..4, 10..14]));

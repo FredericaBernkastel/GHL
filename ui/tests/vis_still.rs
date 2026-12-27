@@ -211,7 +211,7 @@ fn a_held_visual_with_no_foot_says_so_in_its_own_words_clear_of_the_marks_in_its
   until(&mut a, VisId::Selection, Lock::tile(545, 300));
   let (mut h, _rs) = harness(a);
   h.run_steps(2);
-  let whole = |h: &mut H, v: VisId| written(h, v, |pen, d| ghl_ui::compose::vis::draw(pen, d));
+  let whole = |h: &mut H, v: VisId| written(h, v, ghl_ui::compose::vis::draw);
   assert!(whole(&mut h, VisId::Tiles).contains("the ring: tile 8, 4, under the cursor"), "{}", whole(&mut h, VisId::Tiles));
   let title = |h: &mut H| {
     // the words over its edge: what they say, and where they end

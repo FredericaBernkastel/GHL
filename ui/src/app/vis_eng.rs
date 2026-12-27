@@ -579,12 +579,24 @@ impl CellsFetch {
   }
 }
 
+/// The selection's cells, asked for.
+struct SelRead {
+  later: ghl::Later<Vec<u8>>,
+  /// the cells read: the selection's, with a ring about them where it is read whole
+  read: Rect,
+  rect: Rect,
+  /// it is a tile's
+  tile: bool,
+  /// cells a pixel's side it is drawn at ([`sel_k`])
+  k: u64,
+}
+
 /// What the plain cells' fetch asked at a frame's cut: the tiles plain cells hold and their live
 /// cells, read at once (the host's, while they hold the state), and the selection's cells, which
 /// come when whatever holds the state has them ([`ghl::Later`]).
 pub struct CellsRead {
   data: CellsData,
-  sel: Option<(ghl::Later<Vec<u8>>, Rect, Rect, bool, u64)>,
+  sel: Option<SelRead>,
   /// the locator asked for with them, and what theirs is to be of, whichever it comes to be
   locator: Option<LocatorRead>,
   about: Option<About>,
@@ -665,7 +677,7 @@ impl CellsRead {
       let k = sel_k(r);
       // (a selection read whole carries a ring for its next generation; a pooled one does not)
       let read = if k == 1 { Rect::new(r.x - 1, r.y - 1, r.w + 2, r.h + 2) } else { r };
-      (u.read_later(read), read, r, tile, k)
+      SelRead { later: u.read_later(read), read, rect: r, tile, k }
     });
     CellsRead { data: d, sel, locator, about, rule, follows: p.sel_follow }
   }
@@ -673,7 +685,7 @@ impl CellsRead {
   /// Whether the cells are in, the selection's and the locator's: finishing then waits for nothing. (A thread that waits for cells of the
   /// GPU's holds up whoever presents a frame meanwhile, and the run behind it.)
   pub fn ready(&self) -> bool {
-    self.sel.as_ref().is_none_or(|s| s.0.is_ready()) && self.locator.as_ref().is_none_or(|l| l.later.is_ready())
+    self.sel.as_ref().is_none_or(|s| s.later.is_ready()) && self.locator.as_ref().is_none_or(|l| l.later.is_ready())
   }
 
   /// The data, of the generation they were asked at.
@@ -682,7 +694,7 @@ impl CellsRead {
     if let Some(l) = self.locator {
       d.locator = Some(Arc::new(l.finish(None)));
     }
-    if let Some((later, read, r, tile, k)) = self.sel {
+    if let Some(SelRead { later, read, rect: r, tile, k }) = self.sel {
       let cells = later.wait();
       if k == 1 {
         let inner = crop(&cells, read.w as usize, 1, 1, r.w as usize, r.h as usize);
@@ -895,10 +907,8 @@ pub fn events_read(u: &mut ghl::Universe, name: &str, view: Rect, room: (usize, 
       d.listed.push((x, y, c[0]));
     }
   }
-  if room.0 > 0 && room.1 > 0 {
-    if host {
-      d.view = Some(super::vis_film::raster_in(u, view, room, palette));
-    }
+  if room.0 > 0 && room.1 > 0 && host {
+    d.view = Some(super::vis_film::raster_in(u, view, room, palette));
   }
   d
 }

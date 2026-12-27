@@ -443,7 +443,7 @@ fn race_session() -> super::vis_race::SesData {
     .zip(&r.rows)
     .map(|(f, row)| {
       let across = runs.film_w as usize * 4;
-      let given = (0..f.h as usize).flat_map(|y| runs.film_rgba[(f.y as usize + y) * across..][..f.w as usize * 4].chunks_exact(4)).map(|c| [c[0], c[1], c[2]]).collect();
+      let given = (0..f.h as usize).flat_map(|y| runs.film_rgba[(f.y as usize + y) * across..][..f.w as usize * 4].as_chunks::<4>().0).map(|&[r, g, b, _]| [r, g, b]).collect();
       let (x, y, w, h) = f.cells;
       let raster = Raster { rect: Rect::new(x, y, w, h), level: f.per.trailing_zeros(), w: f.w as usize, h: f.h as usize, given, ..Default::default() };
       FilmFrame {
@@ -850,7 +850,8 @@ mod tests {
   /// What cannot be worked out says why, and the live visual is there again; so does what is cut short.
   #[test]
   fn a_figure_that_cannot_be_made_says_why_and_leaves_the_live_visual() {
-    let make: [(fn(&Progress) -> Result<Made, NotMade>, &str); 2] = [
+    type Make = fn(&Progress) -> Result<Made, NotMade>;
+    let make: [(Make, &str); 2] = [
       (|_| Err("the paper's counter is not in the library".into()), "the paper's counter is not in the library"),
       (|_| panic!("a job that falls"), "working it out was cut short"),
     ];

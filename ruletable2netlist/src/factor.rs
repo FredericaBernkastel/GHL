@@ -17,6 +17,9 @@ use ca_rule::StateSet;
 pub type Cube = Vec<u32>;
 pub type Sop = Vec<Cube>;
 
+/// Two cubes of a sum: which sum, and the cubes' places in it.
+type Two = (usize, usize, usize);
+
 /// Divisors with more literals than this are not looked for.
 const MAX_DIVISOR: usize = 10;
 
@@ -66,8 +69,8 @@ pub fn fast_extract(sops: &mut Vec<Sop>, vars: u32) -> Vec<Sop> {
   loop {
     // pairs of literals
     let mut pairs: FxMap<(u32, u32), u32> = FxMap::default();
-    // sums of two cubes: what they save, and where they occur (sum, cube, cube)
-    let mut doubles: FxMap<(Cube, Cube), (usize, Vec<(usize, usize, usize)>)> = FxMap::default();
+    // sums of two cubes: what they save, and where they occur
+    let mut doubles: FxMap<(Cube, Cube), (usize, Vec<Two>)> = FxMap::default();
     for (s, sop) in all.iter().enumerate() {
       for c in sop {
         for i in 0..c.len() {

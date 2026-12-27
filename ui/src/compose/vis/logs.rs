@@ -814,10 +814,11 @@ fn median_rows() -> Vec<KvRow<'static>> {
 
 // ---- the suite --------------------------------------------------------------------------------------------
 
+/// A group of the suite's cases: its name, the short one, and which cases are of it.
+type Group = (&'static str, &'static str, fn(&Case) -> bool);
+
 /// The suite's cases in groups by their rules, as the paper's figure has them.
-fn suite_groups() -> [(&'static str, &'static str, fn(&Case) -> bool); 4] {
-  let is = |c: &Case, n: &str| crate::results::same_rule(&c.rule, n);
-  let _ = is;
+fn suite_groups() -> [Group; 4] {
   [
     ("Hutton32, Hutton32b and Nobili32", "32 states", |c| matches!(c.rule.as_str(), "Hutton32" | "Hutton32b" | "Nobili32")),
     ("JvN29", "JvN29", |c| c.rule == "JvN29"),

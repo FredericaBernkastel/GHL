@@ -287,6 +287,7 @@ mod tests {
     // c0, c1, n0, n1
     nl.eval_words(&[0b1100, 0b1010, 0b0110, 0b0001], &mut scratch, &mut out);
     assert_eq!(out[1] & 15, 0b1010);
-    assert_eq!(out[0] & 15, (!0b1010u64 & 0b1010 | 0b0001) & 15);
+    // (t1 and c1 have no bit in common: what is left is n1)
+    assert_eq!(out[0] & 15, 0b0001);
   }
 }

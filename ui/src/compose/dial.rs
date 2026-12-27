@@ -7,7 +7,7 @@
 //! [`circuit`] is the geometry both draw from.
 
 use super::theme::Ink;
-use crate::app::scene::DialDraw;
+use crate::app::scene::{DialDraw, HeldSecond};
 
 /// The drawing's box: the dial's picture is this many units a side.
 pub const BOX: f32 = 320.0;
@@ -527,7 +527,7 @@ pub fn band_marks(d: Band, rect: egui::Rect, ppp: f32) -> Vec<Mark> {
 
 /// The inner ring, where it is shown: a mark a second, the newest at the scale's end, in the colour of what held the
 /// state then; what holds it now at four fifths, a second before the pattern dim.
-pub fn held_marks(held: &[Option<([u8; 3], bool)>], rect: egui::Rect, ppp: f32) -> Vec<Mark> {
+pub fn held_marks(held: &[HeldSecond], rect: egui::Rect, ppp: f32) -> Vec<Mark> {
   let mut out = Vec::new();
   let (c, u) = frame(rect, ppp);
   let tau = std::f32::consts::TAU;

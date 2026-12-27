@@ -621,6 +621,7 @@ impl Rule {
 
   /// The network the GPU compiles into its kernels for this rule, if any: its own, or the adder
   /// tree of its B and S sets ([`Rule::gpu_use`]).
+  #[cfg(feature = "gpu")]
   pub(crate) fn gpu_network(&self) -> Option<std::borrow::Cow<'_, Network>> {
     match (self.gpu_use(), self.life_like_masks()) {
       (Use::Network, _) => self.network().map(std::borrow::Cow::Borrowed),
@@ -824,8 +825,8 @@ fn apply_colors(body: &str, states: u32) -> Vec<[u8; 3]> {
       // states between them evenly spaced and rounded
       let (a, z) = (rgb(v[0], v[1], v[2]), rgb(v[3], v[4], v[5]));
       let max = n.saturating_sub(1);
-      for st in 1..=max {
-        p[st] = if max <= 1 || st == 1 {
+      for (st, colour) in p.iter_mut().enumerate().skip(1) {
+        *colour = if max <= 1 || st == 1 {
           a
         } else if st == max {
           z
@@ -835,10 +836,8 @@ fn apply_colors(body: &str, states: u32) -> Vec<[u8; 3]> {
           [mix(a[0], z[0]), mix(a[1], z[1]), mix(a[2], z[2])]
         };
       }
-    } else if v.len() >= 4 {
-      if (v[0] as usize) < n {
-        p[v[0] as usize] = rgb(v[1], v[2], v[3]);
-      }
+    } else if v.len() >= 4 && (v[0] as usize) < n {
+      p[v[0] as usize] = rgb(v[1], v[2], v[3]);
     }
   }
   p

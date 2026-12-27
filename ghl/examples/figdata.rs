@@ -159,7 +159,7 @@ fn main() {
   let mut d = DenseGrid::new(&ctx, &k, gw as u64, gh as u64, gx0, gy0, Some(&first)).expect("a grid");
   let (tw, th) = d.tile_cells();
   assert_eq!((tw, th), (64, 48));
-  assert!(GX % tw as usize == 0 && GY % th as usize == 0);
+  assert!(GX.is_multiple_of(tw as usize) && GY.is_multiple_of(th as usize));
   d.set_variant(0);
   // the epoch before: its first dispatch steps every tile (nothing is known about the cells yet)
   d.step(&ctx, &k, EPOCH, AT - EPOCH, true);
@@ -568,8 +568,9 @@ fn candidates(out: &std::path::Path) {
   let acorn = pat(&[".O.....", "...O...", "OO..OOO"]);
   let rabbits = pat(&["O...OOO", "OOO..O.", ".O....."]);
   let bunnies = pat(&["O.....O.", "..O...O.", "..O..O.O", ".O.O...."]);
-  // (name, rule, what it is, the seed, for a named pattern: a generation by which it has settled and its population then)
-  let list: Vec<(&str, &str, &str, Grid, Option<(u64, u64)>)> = vec![
+  // name, rule, what it is, the seed, for a named pattern: a generation by which it has settled and its population then
+  type Seed = (&'static str, &'static str, &'static str, Grid, Option<(u64, u64)>);
+  let list: Vec<Seed> = vec![
     ("life-rpentomino", "B3/S23", "the r-pentomino", rpent.clone(), Some((1200, 116))),
     ("life-acorn", "B3/S23", "the acorn", acorn, Some((6000, 633))),
     ("life-rabbits", "B3/S23", "rabbits", rabbits, Some((18000, 1744))),
@@ -1093,7 +1094,7 @@ fn ulc(out: &std::path::Path, ctx: &GpuContext) {
   let st = v.stats();
   let levels: Vec<String> = st.levels.iter().map(|l| format!("[{},{},{}]", l.0, l.1, l.2)).collect();
   // the universe as a pattern file, for the runs of the engines on it
-  fs::write(out.join("ulc2x2.rle"), ghl::io::write_rle(&block, &rule.name(), true)).unwrap();
+  fs::write(out.join("ulc2x2.rle"), ghl::io::write_rle(&block, rule.name(), true)).unwrap();
   let back = Pattern::load(out.join("ulc2x2.rle")).expect("the universe written");
   assert!(matches!(&back.pattern, Pattern::Cells(g) if g.cells == block.cells && g.w == block.w), "the pattern file holds the universe");
   eprintln!("ULC: workgroup tile ({}, {}) with {best} cells changed; floor window at ({}, {}); host: {} levels, {} nodes", wt.0, wt.1, fwin.0, fwin.1, levels.len(), st.host_nodes);

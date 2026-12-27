@@ -124,11 +124,11 @@ fn from_file(name: &str, table: &str, netlist: &str, kind: NetworkKind) -> Rule 
 /// A hash of a rule's table, to recognise the canonical ones.
 pub(crate) fn table_hash(t: &[u8]) -> u64 {
   let mut h = 0x9E37_79B9_7F4A_7C15u64 ^ t.len() as u64;
-  let mut chunks = t.chunks_exact(8);
-  for c in &mut chunks {
-    h = (h ^ u64::from_le_bytes(c.try_into().unwrap())).wrapping_mul(0x0000_0100_0000_01B3).rotate_left(29);
+  let (words, rest) = t.as_chunks::<8>();
+  for &w in words {
+    h = (h ^ u64::from_le_bytes(w)).wrapping_mul(0x0000_0100_0000_01B3).rotate_left(29);
   }
-  for &b in chunks.remainder() {
+  for &b in rest {
     h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01B3);
   }
   h ^ (h >> 32)

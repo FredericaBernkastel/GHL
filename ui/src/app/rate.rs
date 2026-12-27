@@ -1083,7 +1083,7 @@ impl App {
   fn speed_kept(&self) -> bool {
     let has = self.session.status().rate;
     match self.asked {
-      Asked::PerSecond(e) if self.playing && has > 0.0 => has >= 0.9 * 2f64.powi(e as i32),
+      Asked::PerSecond(e) if self.playing && has > 0.0 => has >= 0.9 * 2f64.powi(e),
       _ => true,
     }
   }

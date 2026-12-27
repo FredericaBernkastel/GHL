@@ -695,7 +695,7 @@ fn a_name_is_cut_anywhere_and_what_is_found_in_it_lit_up_to_there() {
       for room in (0..=200).step_by(9) {
         for (k, &from) in bounds.iter().enumerate() {
           for &to in &bounds[k..(k + 4).min(bounds.len())] {
-            let (r, cut) = found_text(&pen, 10.0, (50.0, 12.0), name, font.clone(), Color32::WHITE, &[from..to], room as f32);
+            let (r, cut) = found_text(&pen, 10.0, (50.0, 12.0), name, font.clone(), Color32::WHITE, std::slice::from_ref(&(from..to)), room as f32);
             // (an ellipsis is there in the narrowest)
             if cut && room >= 18 {
               WIDE.with(|w| w.borrow_mut().push(r.width() - room as f32));

@@ -33,6 +33,35 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 name = "overview"
 required-features = []
 
+# these ask for the GPU by name
+[[example]]
+name = "figdata"
+required-features = ["gpu"]
+
+[[example]]
+name = "framebench"
+required-features = ["gpu"]
+
+[[example]]
+name = "gpubench"
+required-features = ["gpu"]
+
+[[example]]
+name = "kernels"
+required-features = ["gpu"]
+
+[[example]]
+name = "playbench"
+required-features = ["gpu"]
+
+[[example]]
+name = "reclaimbench"
+required-features = ["gpu"]
+
+[[example]]
+name = "uibench"
+required-features = ["gpu"]
+
 [[bench]]
 name = "stages"
 harness = false

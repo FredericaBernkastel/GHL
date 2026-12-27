@@ -1112,7 +1112,7 @@ fn table_max(pen: &mut Pen, b: Rect, d: &WordData, lut: Option<&crate::vis::LutD
       let (k, w) = (fold, mwid as u64);
       let code = super::map_code(0, false);
       let (lit, dark) = ([60, 84, 140, code], [0, 0, 0, code]);
-      pix.chunks_exact_mut(4).for_each(|p| p.copy_from_slice(&dark));
+      pix.as_chunks_mut::<4>().0.fill(dark);
       points_seen(seen, sx, k, |x, y| {
         let o = ((y * w + x) * 4) as usize;
         pix[o..o + 4].copy_from_slice(&lit);

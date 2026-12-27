@@ -237,7 +237,7 @@ impl<J: Send + 'static, R: Send + Sync + 'static> Aside<J, R> {
     let g = self.shared.0.lock().expect("lock poisoned");
     !g.busy && g.job.is_none()
   }
-  /// Whether it has nothing to do and has rested from the last it did ([`RESTS`]): asked before more is fetched for it while the
+  /// Whether it has nothing to do and has rested from the last it did (`RESTS`): asked before more is fetched for it while the
   /// universe runs, so that nothing is read that it has no time for.
   pub fn free(&self) -> bool {
     let g = self.shared.0.lock().expect("lock poisoned");

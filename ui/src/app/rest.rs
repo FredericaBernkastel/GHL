@@ -19,7 +19,7 @@ use std::{
 
 use ghl::{
   live::{GpuState, Status},
-  Activity, EngineKind,
+  EngineKind,
 };
 
 use super::{
@@ -74,21 +74,16 @@ enum Why {
   Spins,
 }
 
-/// Whether what a session's status has in the background goes on. The memo's tables are made larger ahead of need between
-/// strides, and wait where there are none; everything else comes to its end, over a universe that stands as well.
-pub fn goes_on(a: &Activity, st: &Status) -> bool {
-  !matches!(a, Activity::Growing { .. }) || Stir::runs(st).is_some()
-}
-
 impl Stir {
   /// The session plays, or carries out steps asked for.
   pub fn runs(st: &Status) -> Option<Stir> {
     (st.running || st.pending_steps > 0).then_some(Stir(Why::Runs))
   }
 
-  /// The engines work at something in the background: kernels compiled, a race or a reclaim finished.
+  /// The engines work at something in the background: kernels compiled, a race or a reclaim finished. It comes to its end over a
+  /// universe that stands as well.
   pub fn works(st: &Status) -> Option<Stir> {
-    (st.background.iter().any(|a| goes_on(a, st)) || matches!(st.gpu, GpuState::Compiling)).then_some(Stir(Why::Works))
+    (!st.background.is_empty() || matches!(st.gpu, GpuState::Compiling)).then_some(Stir(Why::Works))
   }
 
   /// A job whose progress is on screen, while its thread is at it. (One that shows nothing meanwhile wakes the window when it is

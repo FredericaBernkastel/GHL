@@ -357,7 +357,9 @@ fn the_cells_in_view_stand_on_the_papers_line_at_the_bytes_of_a_table_they_use()
       assert_eq!(m.reading.name, format!("the cells in view load {} entries on {} cache lines", group(want.entries.len() as u64), group(want.lines)));
       // the paper's runs of the whole table, each where it is drawn on this plot: of those that used less and
       // more, the nearest (several at one place: their middle, both scales logarithmic)
-      let mut runs: Vec<(u64, f64, f32, f32)> = Vec::new();
+      // (the table's bytes, the rate, and where its mark is)
+      type Run = (u64, f64, f32, f32);
+      let mut runs: Vec<Run> = Vec::new();
       for r in p.marks.iter().filter(|r| r.0 == "table") {
         let value = format!("{} cell-updates a second", vis::logs::rate_words(r.3));
         let k = marks.iter().find(|k| k.reading.value == value && k.reading.name == format!("{}'s table on {}", f.rule, r.1)).unwrap_or_else(|| panic!("the run {r:?}"));
@@ -366,7 +368,7 @@ fn the_cells_in_view_stand_on_the_papers_line_at_the_bytes_of_a_table_they_use()
       runs.sort_by_key(|r| r.0);
       let at = |n: u64| {
         let same: Vec<_> = runs.iter().filter(|r| r.0 == n).collect();
-        let mean = |f: &dyn Fn(&(u64, f64, f32, f32)) -> f64| same.iter().map(|r| f(r)).sum::<f64>() / same.len() as f64;
+        let mean = |f: &dyn Fn(&Run) -> f64| same.iter().map(|r| f(r)).sum::<f64>() / same.len() as f64;
         (mean(&|r| r.1.ln()), same[0].2 as f64, mean(&|r| r.3 as f64))
       };
       let (less, more) = (runs.iter().rev().find(|r| r.0 <= bytes).map(|r| r.0), runs.iter().find(|r| r.0 > bytes).map(|r| r.0));

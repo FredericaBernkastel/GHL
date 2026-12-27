@@ -117,8 +117,8 @@ pub fn reclaim_within(e: &mut Engine, roots: &[(usize, u32)], keep_results: bool
 fn four_windows(e: &Engine, l: usize, c: [u32; 4]) -> [u32; 4] {
   let (l1, l2) = (&e.levels[l - 1], &e.levels[l - 2]);
   let mut g = [[0u32; 4]; 4];
-  for q in 0..4 {
-    let cc = l1.nodes[c[q] as usize].ch;
+  for (q, &c) in c.iter().enumerate() {
+    let cc = l1.nodes[c as usize].ch;
     let (ox, oy) = ((q & 1) * 2, (q >> 1) * 2);
     g[oy][ox] = cc[0];
     g[oy][ox + 1] = cc[1];
@@ -454,7 +454,7 @@ impl Job {
     let mut steps = 0usize;
     let mut out_of_time = || {
       steps += 1;
-      steps % CHUNK == 0 && until.is_some_and(|t| Instant::now() >= t)
+      steps.is_multiple_of(CHUNK) && until.is_some_and(|t| Instant::now() >= t)
     };
     let a = self.a;
     if self.phase == Phase::Mark {
@@ -578,8 +578,7 @@ impl Job {
     while self.level_next < self.top {
       if self.building.is_none() {
         let l = self.level_next;
-        let mut new = Level::default();
-        new.stats = e.levels[l].stats;
+        let mut new = Level { stats: e.levels[l].stats, ..Level::default() };
         // (room for all of them at once: the table is not filled again at each doubling)
         new.reserve(self.kept[l].count());
         let old = if self.free_old { Some(std::mem::take(&mut e.levels[l])) } else { None };

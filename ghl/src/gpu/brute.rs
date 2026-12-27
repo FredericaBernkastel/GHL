@@ -220,7 +220,10 @@ pub struct Activity {
   pub live: u32,
 }
 
-/// A dense grid of bit-planes on the GPU.
+/// Live blocks of 64×64 cells read back: each one's place on the lattice of 64 cells, and the words of
+/// them all, one block after another.
+pub type Gathered = (Vec<(i32, i32)>, Vec<u32>);
+
 /// The buffers of [`DenseGrid::gather_blocks`], kept from one gather to the next: room for `cap`
 /// blocks of `planes` planes.
 pub struct Gather {
@@ -246,8 +249,7 @@ impl PendingGather {
   /// Without waiting: `None` while the GPU is not done; then each live block's place on the
   /// lattice of 64 cells and its words, or `Err` with the number of live blocks where they were
   /// more than the copy held (0: the mapping failed).
-  #[allow(clippy::type_complexity)]
-  pub fn poll(&self, ctx: &GpuContext) -> Option<std::result::Result<(Vec<(i32, i32)>, Vec<u32>), u64>> {
+  pub fn poll(&self, ctx: &GpuContext) -> Option<std::result::Result<Gathered, u64>> {
     if ctx.is_lost() {
       return Some(Err(0));
     }
@@ -397,6 +399,7 @@ impl PendingRect {
   }
 }
 
+/// A dense grid of bit-planes on the GPU.
 pub struct DenseGrid {
   /// groups per row and rows, the ring included
   pub ww: u32,
@@ -760,7 +763,7 @@ impl DenseGrid {
   /// the exact box is not known. Everything else that reads the grid goes through the queue, after
   /// the epochs submitted, and reads the generation they end at.
   pub fn step_ahead(&mut self, ctx: &GpuContext, k: &DenseKernels, gens: u64, gen0: u64) {
-    debug_assert!(self.variant < k.tiles.len() && gens > 0 && gens % k.k_of(self.variant) == 0, "whole dispatches of the active tile");
+    debug_assert!(self.variant < k.tiles.len() && gens > 0 && gens.is_multiple_of(k.k_of(self.variant)), "whole dispatches of the active tile");
     self.record(ctx, k, gens, gen0, true);
     debug_assert!(!self.force, "an epoch ahead ends with a dispatch of the active tile");
     let turn = self.ahead_turn;
@@ -1184,7 +1187,7 @@ impl DenseGrid {
   /// The exact bounding box of the current cells (absolute) where it is known without a read of
   /// the GPU: from a census, or read with the last epoch's record. `None`: not known (a census
   /// tells, [`DenseGrid::census`]). Asking at every frame makes the epochs read it with their
-  /// records ([`DenseGrid::box_wanted`]), so that such a front end waits for none.
+  /// records (`DenseGrid::box_wanted`), so that such a front end waits for none.
   #[allow(clippy::type_complexity)]
   pub fn known_box(&self) -> Option<Option<(i64, i64, i64, i64)>> {
     let before = self.box_asked.swap(self.box_clock(), std::sync::atomic::Ordering::Relaxed);
@@ -1381,7 +1384,7 @@ impl DenseGrid {
   /// a glider that left for the horizon makes the box around the content large, not the content.
   /// `Err` with the number of live blocks where they are more than `most` (nothing is read
   /// then), or more than one binding holds. `bufs` keeps the buffers from call to call.
-  pub fn gather_blocks(&self, ctx: &GpuContext, k: &DenseKernels, bufs: &mut Option<Gather>, inner: &Rect, most: usize) -> std::result::Result<(Vec<(i32, i32)>, Vec<u32>), usize> {
+  pub fn gather_blocks(&self, ctx: &GpuContext, k: &DenseKernels, bufs: &mut Option<Gather>, inner: &Rect, most: usize) -> std::result::Result<Gathered, usize> {
     let b = self.b as u64;
     let (bx0, bx1) = (inner.x.div_euclid(64), (inner.x1() - 1).div_euclid(64) + 1);
     let (by0, by1) = (inner.y.div_euclid(64), (inner.y1() - 1).div_euclid(64) + 1);

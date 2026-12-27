@@ -3,12 +3,10 @@
 //! standard error, with when it ended, what it was, how long it took and how many page faults the
 //! process took meanwhile; and every frame that comes more than 20 ms after the one before is
 //! printed with the events of a millisecond or more that ran since that one and how much of it the
-//! session's thread had a core for ([`late_frame`]). The events: a stride, a turn of the memo's
-//! growth ahead of need and the size of its slice, a table or an array of the memo grown at once
-//! (which, and its bytes), a reclaim's turn, a level's table made at its size (`Level::reserve`),
-//! the hand-over of garbage to the freeing thread and the free itself, and the cut of a frame. Off
-//! (the variable not set), an event costs a test of a flag.
-
+//! session's thread had a core for ([`late_frame`]). The events: a stride, a table or an array of
+//! the memo grown at once (which, and its bytes), a reclaim's turn, a level's table made at its
+//! size (`Level::reserve`), the hand-over of garbage to the freeing thread and the free itself, and
+//! the cut of a frame. Off (the variable not set), an event costs a test of a flag.
 //!
 //! The same module keeps two things a front end reads without any variable set:
 //!
@@ -52,7 +50,7 @@ pub enum Part {
 }
 
 impl Part {
-  /// Every kind, in the order of [`Parts`]' counters.
+  /// Every kind, in the order of `Parts`' counters.
   pub const ALL: [Part; 5] = [Part::Copy, Part::Conversion, Part::Reclaim, Part::StepChange, Part::GridGrowth];
   fn index(self) -> usize {
     self as usize
@@ -100,14 +98,17 @@ pub(crate) fn part(p: Part, took: Duration) {
 
 /// Work of kind `p` from now until the guard goes: [`part`] when it goes, whichever way the work
 /// ends.
+#[cfg(any(feature = "gpu", test))]
 pub(crate) fn timed(p: Part) -> Timed {
   Timed(p, Instant::now())
 }
 
 /// Work in progress ([`timed`]).
+#[cfg(any(feature = "gpu", test))]
 #[must_use = "the work is timed until the guard goes"]
 pub(crate) struct Timed(Part, Instant);
 
+#[cfg(any(feature = "gpu", test))]
 impl Drop for Timed {
   fn drop(&mut self) {
     part(self.0, self.1.elapsed());

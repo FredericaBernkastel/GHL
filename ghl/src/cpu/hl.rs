@@ -85,7 +85,7 @@ impl LevelStats {
 /// A node has two results, of which the recursion uses one at a time: the full one (its centre
 /// `2^(l-2)` generations on, the same under every step) and the slow one (its centre one step on,
 /// where the step is shorter than that). `res` holds the full one and `slow` the slow one, with the
-/// step it is for ([`slow_pack`]); a level up to `k + 2` asks for the first and a level above for
+/// step it is for (`slow_pack`); a level up to `k + 2` asks for the first and a level above for
 /// the second, so that a change of the step ([`Engine::set_step`]), a single generation between
 /// two long runs for one, drops no full result and goes over no node.
 #[repr(C)]
@@ -94,7 +94,7 @@ pub struct Node {
   pub ch: [u32; 4],
   /// the full result (a level up to `k + 2`'s own natural step), whatever the engine's step is
   pub res: u32,
-  /// the slow result, for the one step it carries in its top bits ([`slow_pack`]): a level above
+  /// the slow result, for the one step it carries in its top bits (`slow_pack`): a level above
   /// `k + 2` asks for results of the step `2^k` only
   pub slow: u32,
   pop: AtomicU64,
@@ -212,19 +212,13 @@ pub struct Level {
   pub(super) short: bool,
   /// the level grew since the engine last looked
   pub(super) grew: bool,
-  /// the table and the node array at twice their size, made in parts between strides
-  /// ([`super::ahead`])
-  pub(super) table_ahead: Option<Box<super::ahead::TableAhead>>,
-  pub(super) nodes_ahead: Option<Box<super::ahead::NodesAhead>>,
-  /// the nodes below it are copied into the node array in the making (0 when none is): a result
-  /// memoized for one of them is noted in `rewritten` and copied again before the arrays swap
-  pub(super) ahead_mark: usize,
-  pub(super) rewritten: Vec<u32>,
+  /// the room reserved for the table at twice its size ([`super::ahead`])
+  pub(super) table_ahead: Option<Vec<u64>>,
 }
 
 impl Default for Level {
   fn default() -> Level {
-    Level { nodes: Vec::new(), slots: Vec::new(), shift: 0, stats: LevelStats::default(), allow: u64::MAX, short: false, grew: false, table_ahead: None, nodes_ahead: None, ahead_mark: 0, rewritten: Vec::new() }
+    Level { nodes: Vec::new(), slots: Vec::new(), shift: 0, stats: LevelStats::default(), allow: u64::MAX, short: false, grew: false, table_ahead: None }
   }
 }
 
@@ -367,8 +361,6 @@ impl Level {
   }
   /// Drop the results of both kinds.
   pub fn clear_results(&mut self) {
-    // (the node array in the making holds copies of them)
-    self.drop_nodes_ahead();
     for n in self.nodes.iter_mut() {
       n.res = NONE;
       n.slow = NONE;
@@ -516,7 +508,6 @@ impl Level {
         return false;
       }
       self.grew = true;
-      self.nodes_grew_at_once();
     }
     // (at its size at once: the doublings on the way would each lay out a table and place every
     // node, a reclaim's levels built anew in a turn among them)
@@ -534,7 +525,7 @@ impl Level {
 
   /// Append a node that is known to be new.
   pub(crate) fn push(&mut self, ch: [u32; 4]) -> u32 {
-    // (a large table runs fuller while its doubling is made ahead, between strides)
+    // (a large table runs on past half: `ahead.rs`)
     if (self.nodes.len() + 1) * 2 > self.slots.len() && !self.grow_later() && !self.try_grow() {
       // no room to grow: the table runs fuller than half (linear probing still finds every node)
       // for the few nodes the recursion makes before it sees `short`, gives up and reclaims
@@ -576,7 +567,6 @@ impl Level {
     if !self.may(n as u64 * 8) {
       return false;
     }
-    // (what was made ahead for this doubling, in parts, was not ready in time)
     self.drop_table_ahead();
     let span = crate::trace::begin("table grown at once");
     let mut slots = Vec::new();
@@ -602,7 +592,6 @@ impl Level {
     let span = crate::trace::begin("node array grown at once");
     if self.may(more as u64 * NODE_BYTES) && self.nodes.try_reserve_exact(more).is_ok() {
       self.grew = true;
-      self.nodes_grew_at_once();
       span.end(|| format!("to {} nodes, {} MB, {} copied", self.nodes.capacity(), (self.nodes.capacity() as u64 * NODE_BYTES) >> 20, self.nodes.len()));
       return;
     }
@@ -722,10 +711,8 @@ pub struct Engine {
   pub(super) tiles: Vec<u32>,
   pub(super) tile_pop: Vec<u32>,
   pub(super) tile_slots: Vec<u32>,
-  /// the tile store's table and arrays at twice their size, made in parts between strides
-  /// ([`super::ahead`])
-  pub(super) tile_table_ahead: Option<Box<super::ahead::TileTableAhead>>,
-  pub(super) tile_arrays_ahead: Option<Box<super::ahead::TileArraysAhead>>,
+  /// the room reserved for the tile store's table at twice its size ([`super::ahead`])
+  pub(super) tile_table_ahead: Option<Vec<u32>>,
   /// `levels[l]` for `l > a`; lower indices are unused
   pub levels: Vec<Level>,
   /// the nodes the last steps took the results of (the root with its padding, level and ID): a
@@ -818,7 +805,6 @@ impl Engine {
       tile_pop: Vec::new(),
       tile_slots: vec![NONE; 1024],
       tile_table_ahead: None,
-      tile_arrays_ahead: None,
       levels: Vec::new(),
       last_steps: Vec::new(),
       asked: Asked::default(),
@@ -878,12 +864,12 @@ impl Engine {
     // (their IDs were of before the reclaim)
     self.last_steps.clear();
     self.asked.clear();
-    // (the tiles were renumbered: what was made ahead for the old store is of no use)
-    self.drop_tiles_ahead(true, true);
+    // (the room was for the table of before)
+    self.drop_tiles_ahead();
   }
   /// Change the step to `2^k` generations. A level up to `k + 2` asks for full results, a level
   /// above for slow ones, which are results of this step only: a slow result is memoized with the
-  /// step it is for ([`slow_pack`]), so that the change of step is no more than this assignment,
+  /// step it is for (`slow_pack`), so that the change of step is no more than this assignment,
   /// whatever the memo holds. Full results are never dropped, and a slow result comes back into
   /// use when its step is the step again: a universe run in long steps, stepped a generation at a
   /// time and run on finds what it learned, and so does one that alternates between two steps.
@@ -1021,7 +1007,7 @@ impl Engine {
     if table.try_reserve_exact(slots).is_err() {
       return false;
     }
-    self.drop_tiles_ahead(true, false);
+    self.drop_tiles_ahead();
     let span = crate::trace::begin("tile table grown at once");
     table.resize(slots, NONE);
     self.tile_slots = table;
@@ -1153,9 +1139,7 @@ impl Engine {
   #[inline(always)]
   pub(super) fn memoize(&mut self, l: usize, id: u32, r: u32) {
     let (full, k) = (l - 2 <= self.step_log2, self.step_log2);
-    let lv = &mut self.levels[l];
-    lv.note_result(id);
-    let n = &mut lv.nodes[id as usize];
+    let n = &mut self.levels[l].nodes[id as usize];
     if full {
       n.res = r;
     } else {
@@ -1451,8 +1435,8 @@ impl Engine {
     let c = self.ch(l, m);
     // 4x4 array of level-(l-2) nodes
     let mut g = [[0u32; 4]; 4];
-    for q in 0..4 {
-      let cc = self.ch(l - 1, c[q]);
+    for (q, &c) in c.iter().enumerate() {
+      let cc = self.ch(l - 1, c);
       let (ox, oy) = ((q & 1) * 2, (q >> 1) * 2);
       g[oy][ox] = cc[0];
       g[oy][ox + 1] = cc[1];
@@ -1653,6 +1637,7 @@ impl Engine {
     self.fill_ids(id, l, lt, 0, 0, n, &mut out);
     out
   }
+  #[expect(clippy::too_many_arguments, reason = "the node, its place in the grid, and the grid")]
   fn fill_ids(&self, id: u32, l: usize, lt: usize, x: usize, y: usize, n: usize, out: &mut [u32]) {
     if l == lt {
       out[y * n + x] = id;
@@ -1839,7 +1824,7 @@ impl Engine {
     }
     if l == self.a {
       let words = self.tile_words(id);
-      for (k, plane) in out.chunks_exact_mut(64).take(self.geom.planes as usize).enumerate() {
+      for (k, plane) in out.as_chunks_mut::<64>().0.iter_mut().take(self.geom.planes as usize).enumerate() {
         for yy in 0..self.geom.side {
           plane[y + yy] |= self.geom.row(words, k, yy) << x;
         }
@@ -2211,7 +2196,6 @@ impl Engine {
     let (full, k) = (l - 2 <= self.step_log2, self.step_log2);
     let lv = Self::level_fast(&mut self.levels, l);
     lv.stats.misses += 1;
-    lv.note_result(id);
     let n = &mut lv.nodes[id as usize];
     if full {
       n.res = res;
@@ -2900,7 +2884,7 @@ impl McWriter {
       return 0;
     }
     if l == e.a || (self.two_state && l <= 3) {
-      return self.cells(e, &e.expand(id, l).cells, l);
+      return self.cells(&e.expand(id, l).cells, l);
     }
     if let Some(&i) = self.memo.get(&(l as u32, id, 0)) {
       return i;
@@ -2918,7 +2902,7 @@ impl McWriter {
   }
 
   /// A square of raw cells of side `2^d` (row-major), as nodes of the format.
-  fn cells(&mut self, e: &Engine, cells: &[u8], d: usize) -> u64 {
+  fn cells(&mut self, cells: &[u8], d: usize) -> u64 {
     if cells.iter().all(|&c| c == 0) {
       return 0;
     }
@@ -2966,7 +2950,7 @@ impl McWriter {
       for y in 0..side {
         leaf[y * 8..y * 8 + side].copy_from_slice(&cells[y * side..(y + 1) * side]);
       }
-      return self.cells(e, &leaf, 3);
+      return self.cells(&leaf, 3);
     }
     let h = side / 2;
     let mut k = [0u64; 4];
@@ -2976,7 +2960,7 @@ impl McWriter {
       for y in 0..h {
         sub[y * h..(y + 1) * h].copy_from_slice(&cells[(oy + y) * side + ox..(oy + y) * side + ox + h]);
       }
-      *kq = self.cells(e, &sub, d - 1);
+      *kq = self.cells(&sub, d - 1);
     }
     let s = format!("{} {} {} {} {}", d, k[0], k[1], k[2], k[3]);
     let key = (d as u32, u32::MAX - 1, hash_cells(cells));
@@ -3136,7 +3120,7 @@ mod tests {
     let mut s = 0x9E37_79B9u64;
     for c in g.cells.iter_mut() {
       s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-      *c = ((s >> 33) % 3 == 0) as u8;
+      *c = (s >> 33).is_multiple_of(3) as u8;
     }
     let mut e = Engine::new(&rule, 3, 3);
     let (id, level) = e.from_grid(&g);

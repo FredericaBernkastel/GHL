@@ -775,16 +775,10 @@ fn what_goes_on_is_looked_at_till_it_is_over() {
   let since = Instant::now();
   let (f, st) = a.frame();
   let with = |b: Vec<Activity>, st: &ghl::live::Status| a.stirs(&ghl::live::Status { background: b, ..st.clone() }, f.seq, f.seq).lasts();
-  let runs = ghl::live::Status { running: true, ..st.clone() };
   let racing = || Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::HostCells] };
   for b in [racing(), Activity::Reclaiming { since, turns: 3 }, Activity::CompilingKernels { since, gates: None }] {
     assert!(with(vec![b.clone()], &st), "{b:?} comes to its end over a run that stopped");
   }
-  let growing = || vec![Activity::Growing { urgency: 0.7 }];
-  assert!(!with(growing(), &st), "the memo's tables are made larger between strides, and there are none");
-  a.note_background(&ghl::live::Status { background: growing(), ..st.clone() }, a.now);
-  assert_eq!(a.background_words(&ghl::live::Status { background: growing(), ..st.clone() }), None, "nor does the strip say so");
-  assert!(a.stirs(&ghl::live::Status { background: growing(), ..runs }, f.seq, f.seq).lasts());
 }
 
 /// A run paused in the middle of a reclaim of the memo in parts: the session runs it to its end, and then the window rests.
@@ -830,7 +824,7 @@ fn a_key_after_a_minute_at_rest_is_a_key_of_now() {
     l.pass(rest);
     l.hand(&mut a, Command::Key(ghl_ui::keys::Press::plain(Key::Right)));
     let tapped = a.view.x.c - x;
-    assert!(tapped > 0 && (tapped as i64) < across, "guard: a tap moves the view a little: {tapped} of {across}");
+    assert!(tapped > 0 && tapped < across, "guard: a tap moves the view a little: {tapped} of {across}");
     a.tick(a.now + LOOK);
     l.hand(&mut a, Command::KeyUp(Key::Right));
     l.goes_on(&mut a, 20.0, 0.3).expect("asleep again");

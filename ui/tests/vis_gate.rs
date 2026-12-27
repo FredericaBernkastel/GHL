@@ -386,7 +386,7 @@ fn the_board_ships_the_circuit_as_the_main_windows_drawing_has_it() {
   let o = p.rect.min.to_vec2();
   let at = |t: &str| words.iter().find(|w| w.0.trim() == t).unwrap_or_else(|| panic!("\"{t}\" in {:?}", words.iter().map(|w| w.0.as_str()).collect::<Vec<_>>())).1 - o;
   let near = |a: egui::Pos2, x: f32, y: f32| assert!((a.x - x).abs() < 1.0 && (a.y - y).abs() < 1.5, "{a:?} for {x}, {y}");
-  let line = written(&mut h, VisId::Network, |pen, d| vis::draw(pen, d));
+  let line = written(&mut h, VisId::Network, vis::draw);
   for t in ["Hutton32 · 342 gates · depth 80", "lit by how many of the 32 cells give a one", "the cell, next: a row a bit-plane", "8 of 32 cells change", "generation 20,480"] {
     assert!(line.contains(t), "\"{t}\" in {line}");
   }

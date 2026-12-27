@@ -176,7 +176,7 @@ impl Table {
         }
         digits.iter().map(|c| c.to_string()).collect()
       } else {
-        line.split(|c: char| c == ',' || c == ' ' || c == '\t').filter(|t| !t.is_empty()).take(k + 1).map(str::to_string).collect()
+        line.split([',', ' ', '\t']).filter(|t| !t.is_empty()).take(k + 1).map(str::to_string).collect()
       };
       if toks.len() < k + 1 {
         return Err(format!("{name}: transition {} has {} fields, not {}", toks.join(","), toks.len(), k + 1));
@@ -242,7 +242,7 @@ impl Table {
           None => return Err(format!("{}: symmetries {sym} are not supported", self.name)),
         };
         let count: usize = count.parse().map_err(|_| format!("{}: symmetries {sym} are not supported", self.name))?;
-        if count == 0 || nb.len() % count != 0 {
+        if count == 0 || !nb.len().is_multiple_of(count) {
           return Err(format!("{}: symmetries {sym} do not fit the {} neighbourhood", self.name, self.nbhd.golly_name()));
         }
         let mut all = rotations(count);
@@ -454,8 +454,9 @@ impl<'a> Interp<'a> {
   pub fn next(&self, nb: &[u8], scratch: &mut [u64]) -> u8 {
     let w = self.words;
     scratch.copy_from_slice(&self.rows[nb[0] as usize * w..nb[0] as usize * w + w]);
-    for i in 1..self.k {
-      let row = &self.rows[(i * self.n + nb[i] as usize) * w..(i * self.n + nb[i] as usize) * w + w];
+    for (i, &state) in nb[..self.k].iter().enumerate().skip(1) {
+      let at = (i * self.n + state as usize) * w;
+      let row = &self.rows[at..at + w];
       for (s, r) in scratch.iter_mut().zip(row) {
         *s &= r;
       }

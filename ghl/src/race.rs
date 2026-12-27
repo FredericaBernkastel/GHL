@@ -104,9 +104,9 @@ impl Frozen {
       Frozen::Cells { pos, cells } => {
         let bw = planes * 64;
         let mut rows = vec![0u64; pos.len() * bw];
-        for (s, block) in cells.chunks_exact(4096).enumerate() {
+        for (s, block) in cells.as_chunks::<4096>().0.iter().enumerate() {
           let out = &mut rows[s * bw..(s + 1) * bw];
-          for (y, line) in block.chunks_exact(64).enumerate() {
+          for (y, line) in block.as_chunks::<64>().0.iter().enumerate() {
             for (x, &c) in line.iter().enumerate() {
               for k in 0..planes {
                 out[k * 64 + y] |= (((c >> k) & 1) as u64) << x;
@@ -258,7 +258,7 @@ fn tree_rows(host: &mut Engine, r: Root, planes: usize, max_blocks: usize, leave
   let mut n = 0u32;
   while let Some((x, y, l, id)) = open.pop() {
     n += 1;
-    if n % 64 == 0 && leave() {
+    if n.is_multiple_of(64) && leave() {
       return None;
     }
     if host.is_empty(l, id) {
@@ -826,6 +826,7 @@ fn linear_main(slot: Arc<Mutex<Option<Eng>>>, p: Params, f: u64, src: Arc<Source
   drop(guard);
   // generations per run: about a millisecond's, so that the universe gets the engine soon
   let mut chunk = 1u64;
+  #[cfg_attr(not(feature = "gpu"), expect(unused_mut, reason = "only a grid on the GPU is ever spent"))]
   let mut spent = false;
   loop {
     if sh.stop.load(SeqCst) {
@@ -1934,6 +1935,7 @@ impl Core {
   }
 
   /// The GPU's engines are out as a challenger.
+  #[cfg(feature = "gpu")]
   pub(crate) fn gpu_out(&self) -> bool {
     self.race.trial.as_ref().is_some_and(|t| t.lane.as_ref().is_some_and(|l| l.kind == EngineKind::GpuSharedTile)) || self.race.retiring.iter().any(|l| l.kind == EngineKind::GpuSharedTile)
   }
@@ -2415,8 +2417,8 @@ impl Core {
     drop(b);
     let keep = self.race.buffers.clone();
     let w = self.race.pool.take();
+    #[expect(clippy::slow_vector_initialization, reason = "written, not allocated zeroed: an allocation's pages come with their first write")]
     let _ = w.tx.send((crate::prio::BELOW_NORMAL, Box::new(move || {
-      // (written, not allocated zeroed: an allocation's pages come with their first write)
       let mut r: Vec<u64> = Vec::with_capacity(rows);
       r.resize(rows, 0);
       let mut c: Vec<u8> = Vec::with_capacity(cells);

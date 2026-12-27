@@ -62,6 +62,8 @@ impl Bdd {
     Bdd { nodes: vec![Node { level: levels as u32, lo: ONE, hi: ONE }], table: vec![0; 1 << 16], cache: vec![Entry::default(); 1 << 16], limit, full: false, levels }
   }
 
+  /// Nodes of the diagrams, the constant among them.
+  #[expect(clippy::len_without_is_empty, reason = "never empty: the constant is there from the start")]
   pub fn len(&self) -> usize {
     self.nodes.len()
   }
@@ -256,14 +258,14 @@ impl Bdd {
       return None;
     }
     // the levels a path skips are free
-    let mut bits: Vec<bool> = (0..self.levels).map(|_| rng.next() & 1 == 1).collect();
+    let mut bits: Vec<bool> = (0..self.levels).map(|_| rng.draw() & 1 == 1).collect();
     let mut cur = f;
     while cur >> 1 != 0 {
       let x = self.nodes[(cur >> 1) as usize];
       let c = cur & 1;
       let (lo, hi) = (x.lo ^ c, x.hi ^ c);
       let (pl, ph) = (self.shares(lo, memo).0, self.shares(hi, memo).0);
-      let u = (rng.next() >> 11) as f64 / (1u64 << 53) as f64;
+      let u = (rng.draw() >> 11) as f64 / (1u64 << 53) as f64;
       let take_hi = if pl + ph > 0.0 { u * (pl + ph) < ph } else { hi != ZERO };
       bits[x.level as usize] = take_hi;
       cur = if take_hi { hi } else { lo };
@@ -429,12 +431,11 @@ impl Prover {
       val.push(bdd.var(self.level[i]));
     }
     let lit = |val: &[Ref], l: Lit| val[node(l)] ^ (l & 1);
-    for i in net.inputs + 1..net.len() {
-      if !live[i] || bdd.full {
+    for (g, &live) in net.nodes.iter().zip(&live).skip(net.inputs + 1) {
+      if !live || bdd.full {
         val.push(ZERO);
         continue;
       }
-      let g = net.nodes[i];
       let (a, b) = (lit(&val, g.a), lit(&val, g.b));
       val.push(match g.kind {
         Kind::And => bdd.and(a, b),
@@ -508,7 +509,7 @@ mod tests {
     let mut p = Prover::new(space, &cases, 1 << 20, 1).unwrap();
     // the network as built is equal; one with an output bit stuck at 0 is not, and every
     // counterexample shows it
-    let built = crate::build::build(&t, &[cases.clone()], crate::Style::Flat).unwrap().net;
+    let built = crate::build::build(&t, std::slice::from_ref(&cases), crate::Style::Flat).unwrap().net;
     assert!(matches!(p.prove(&built, 8), Proof::Equal));
     let mut broken = built.clone();
     broken.outputs[1] = crate::net::FALSE;

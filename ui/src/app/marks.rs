@@ -95,8 +95,12 @@ pub struct Marks {
   pub node_from: Option<(i64, i64)>,
   /// where Network draws the word's cells over the network, and in what panel, at which step and for
   /// what rule it was so, and whether the word had a next generation there
-  pub word_row: Option<((Rect, usize, String, bool, crate::vis_set::Own), Option<Rect>)>,
+  pub word_row: Option<(WordRowOf, Option<Rect>)>,
 }
+
+/// What the place of Network's cells of the word turns on: its panel, its step, the rule, whether the
+/// word had a next generation, and the visual's own settings.
+type WordRowOf = (Rect, usize, String, bool, crate::vis_set::Own);
 
 /// What a visual's data are, told apart by the allocations they are in.
 fn told_apart(g: Option<&Got>) -> [usize; 2] {

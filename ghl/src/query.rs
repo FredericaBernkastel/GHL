@@ -203,9 +203,6 @@ pub enum Activity {
   Racing { since: std::time::Instant, stayed_with: EngineKind, challengers: Vec<EngineKind> },
   /// the memo reclaimed in parts between strides (the generation stands still while it lasts)
   Reclaiming { since: std::time::Instant, turns: u32 },
-  /// the memo's tables made larger ahead of need between strides; `urgency`, 0 to 1: how far the
-  /// one nearest to it has gone toward doubling at once in a stride
-  Growing { urgency: f64 },
   /// the recursion working through content new to it: its strides, which are those shown, given
   /// up at the frames' deadlines and taken up again for longer than a stride of its pace stands
   /// still (four times `Budget::still_bound`); the generation stands still while it lasts
@@ -353,7 +350,7 @@ pub struct Stats {
   pub overflows: u64,
   pub reclaims: u64,
   /// the reclaims that were done in parts, in the time between the strides of a run within a time
-  /// budget ([`Universe::step_for`]); the others are included in `reclaims` all the same
+  /// budget ([`crate::Universe::step_for`]); the others are included in `reclaims` all the same
   pub reclaims_in_parts: u64,
   /// the step in generations and the base tile's side
   pub step: u64,

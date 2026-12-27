@@ -793,25 +793,24 @@ fn events(golly: &Path, out: &Path) {
 /// window's drawing (ui/tools/mock_rules.py): the adder tree of Life (B3/S23), checked against the rule's table on
 /// every neighbourhood.
 fn netlists(dir: &Path) {
-  for (name, file) in [("B3/S23", "B3-S23.netlist")] {
-    let rule = ghl::Rule::named(name).unwrap();
-    let net = rule.network().expect("a Life-like rule has its adder tree");
-    let (not, and, or, xor) = net.counts();
-    let bad = net.verify(&rule);
-    assert_eq!(bad, 0, "{name}: the network differs from the table");
-    let n = rule.table().map_or(0, |t| t.len());
-    let head = format!(
-      "# {name} ({} states, {:?}) as a bit-sliced gate network, ghl's adder tree for a Life-like rule (Network::life_like).\n\
-       # Checked against the rule's table on {n} neighbourhoods (all of them).\n\
-       # {} gates (AND {and}, OR {or}, XOR {xor}, NOT {not}), depth {}\n",
-      rule.states(),
-      rule.neighbourhood(),
-      net.gates().len(),
-      net.depth()
-    );
-    fs::write(dir.join(file), head + &net.to_netlist()).unwrap();
-    eprintln!("netlists: {name}, {} gates, depth {}", net.gates().len(), net.depth());
-  }
+  let (name, file) = ("B3/S23", "B3-S23.netlist");
+  let rule = ghl::Rule::named(name).unwrap();
+  let net = rule.network().expect("a Life-like rule has its adder tree");
+  let (not, and, or, xor) = net.counts();
+  let bad = net.verify(&rule);
+  assert_eq!(bad, 0, "{name}: the network differs from the table");
+  let n = rule.table().map_or(0, |t| t.len());
+  let head = format!(
+    "# {name} ({} states, {:?}) as a bit-sliced gate network, ghl's adder tree for a Life-like rule (Network::life_like).\n\
+     # Checked against the rule's table on {n} neighbourhoods (all of them).\n\
+     # {} gates (AND {and}, OR {or}, XOR {xor}, NOT {not}), depth {}\n",
+    rule.states(),
+    rule.neighbourhood(),
+    net.gates().len(),
+    net.depth()
+  );
+  fs::write(dir.join(file), head + &net.to_netlist()).unwrap();
+  eprintln!("netlists: {name}, {} gates, depth {}", net.gates().len(), net.depth());
   // how each platform computes the rules the Rules window's drawing shows, as ghl says (Rule::forms)
   // Golly's rules, as the repository holds them (the submodule research/golly)
   let golly = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../research/golly/Rules");

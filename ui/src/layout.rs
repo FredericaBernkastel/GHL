@@ -116,7 +116,7 @@ const LABEL_ADVANCE: [f32; 95] = [
   6.656, 3.312, 11.656, 7.688, 7.500, 7.656, 7.594, 4.844, 6.500, 5.219, 7.688, 6.469, 10.281, 6.406, 6.938, 6.281, 4.531, 3.219, 4.531, 8.031,
 ];
 
-/// A name's width at the label's size, by [`LABEL_ADVANCE`] (a letter outside ASCII as an M).
+/// A name's width at the label's size, by `LABEL_ADVANCE` (a letter outside ASCII as an M).
 pub fn label_width(name: &str) -> f32 {
   name.chars().map(|c| (c as usize).checked_sub(32).and_then(|i| LABEL_ADVANCE.get(i)).copied().unwrap_or(10.5625)).sum()
 }

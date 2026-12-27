@@ -46,10 +46,12 @@ pub struct MemoFigure {
   pub asked: Vec<(u32, u64, u64, u64)>,
   pub node: MemoNode,
   pub table: MemoTable,
-  /// a level each: the level, the tiles of the universe that are not empty and how many of them are different
-  /// (none past the root), the nodes, the slots and the bytes of its table
-  pub tables: Vec<(u32, Option<u64>, Option<u64>, u64, u64, u64)>,
+  pub tables: Vec<LevelRow>,
 }
+
+/// A level of the memo: the level, the tiles of the universe that are not empty and how many of them are different
+/// (none past the root), the nodes, the slots and the bytes of its table.
+pub type LevelRow = (u32, Option<u64>, Option<u64>, u64, u64, u64);
 
 /// The node it takes apart: its first cell and its side, its ID and its result's; the tiles of half its side round
 /// it, four a row, its own quarters in the middle.

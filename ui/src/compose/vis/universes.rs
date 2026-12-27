@@ -121,7 +121,7 @@ fn row(pen: &mut Pen, list: &[(usize, &'static Pictured)], x: f32, y: f32, tw: f
     for (i, (_, p)) in list.iter().enumerate() {
       let left = i * pitch;
       for r in out.chunks_exact_mut(whole * 4) {
-        for q in r[left * 4..(left + w) * 4].chunks_exact_mut(4) {
+        for q in r[left * 4..(left + w) * 4].as_chunks_mut::<4>().0 {
           q[3] = super::map_code(0, false);
         }
       }

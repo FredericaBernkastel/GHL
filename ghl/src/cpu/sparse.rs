@@ -16,6 +16,9 @@ use crate::{
 /// Cells kept free around the live rectangle: a change this close to the border grows the grid.
 const MARGIN: usize = 4;
 
+/// What takes a cell: its place and its state.
+pub type PutCell<'a> = dyn FnMut(i64, i64, u8) + 'a;
+
 /// The event-driven plain-cell engine of one rule.
 pub struct Sparse {
   rule: Rule,
@@ -80,7 +83,8 @@ impl Sparse {
 
   /// Start from the live cells `(x, y, state)` whose bounding box is `[x0, x1) × [y0, y1)`: every
   /// cell that a live cell can influence is evaluated in the first generation.
-  pub fn load(&mut self, bbox: (i64, i64, i64, i64), cells: &mut dyn FnMut(&mut dyn FnMut(i64, i64, u8))) {
+  /// `cells` calls what it is given with each of them.
+  pub fn load(&mut self, bbox: (i64, i64, i64, i64), cells: &mut dyn FnMut(&mut PutCell)) {
     let (bx0, by0, bx1, by1) = bbox;
     let m = 2 * MARGIN as i64;
     self.x0 = bx0 - m;
@@ -253,7 +257,7 @@ impl Sparse {
       for (j, &c) in row.iter().enumerate() {
         if c != 0 {
           let x = (xa - cx) as usize + j;
-          for (k, r) in out.chunks_exact_mut(64).take(planes).enumerate() {
+          for (k, r) in out.as_chunks_mut::<64>().0.iter_mut().take(planes).enumerate() {
             r[yy] |= (((c >> k) & 1) as u64) << x;
           }
         }
@@ -584,7 +588,7 @@ mod tests {
           s ^= s << 13;
           s ^= s >> 7;
           s ^= s << 17;
-          if s % 3 == 0 {
+          if s.is_multiple_of(3) {
             let v = (1 + (s >> 20) % (rule.states() as u64 - 1)) as u8;
             g.set(m + x, m + y, v);
             live.push((x as i64 - 7, y as i64 + 11, v));

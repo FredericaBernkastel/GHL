@@ -224,7 +224,7 @@ fn ring(img: &image::RgbaImage, (x, y): (f64, f64), r0: f64, r1: f64) -> usize {
 
 /// Whether a pixel is the warm colour of the kit (#DA8B64), a step or two of rounding off it at most.
 fn warm(p: [u8; 4]) -> bool {
-  [0xDA, 0x8B, 0x64].iter().zip(p).all(|(&w, v)| (w as i32 - v as i32).abs() <= 2)
+  [0xDA, 0x8B, 0x64].iter().zip(p).all(|(&w, v)| (w - v as i32).abs() <= 2)
 }
 
 /// Where the readout's warm bar stands while it has the focus: on no plate, four out from its left edge, four wide and as tall as it.

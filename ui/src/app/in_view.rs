@@ -106,9 +106,9 @@ impl Planes {
   pub fn of(v: &ViewCells, planes: usize) -> Planes {
     let (across, rows) = (v.rect.w as usize / 32 + 2, v.rect.h as usize + 2);
     let mut words = vec![0u32; planes * across * rows];
-    for (i, cells) in v.cells.chunks_exact(32).enumerate() {
-      for (j, eight) in cells.chunks_exact(8).enumerate() {
-        let c = u64::from_le_bytes(eight.try_into().expect("eight cells"));
+    for (i, cells) in v.cells.as_chunks::<32>().0.iter().enumerate() {
+      for (j, eight) in cells.as_chunks::<8>().0.iter().enumerate() {
+        let c = u64::from_le_bytes(*eight);
         if c == 0 {
           continue;
         }

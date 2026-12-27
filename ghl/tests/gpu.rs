@@ -41,7 +41,7 @@ fn random(w: usize, h: usize, states: u32, seed: u32) -> Grid {
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;
-    *c = if s % 2 == 0 { 0 } else { (s >> 9) as u8 % states as u8 };
+    *c = if s.is_multiple_of(2) { 0 } else { (s >> 9) as u8 % states as u8 };
   }
   g
 }
@@ -839,7 +839,7 @@ fn the_gpus_epoch_and_traffic_are_counted() {
   let start = e.start.expect("cells were live at the epoch's start");
   let (tw, th) = (e.tile.0 as i64, e.tile.1 as i64);
   let first = e.dispatches[0].rect;
-  assert!(first.0 as i64 <= (start.0 - e.x - e.k as i64).max(0) / tw && first.2 as i64 >= (start.2 - e.x + e.k as i64 - 1).min(e.w as i64 - 1) / tw + 1, "the first dispatch {first:?} covers the start {start:?} wider by k");
+  assert!(first.0 as i64 <= (start.0 - e.x - e.k as i64).max(0) / tw && first.2 as i64 > (start.2 - e.x + e.k as i64 - 1).min(e.w as i64 - 1) / tw, "the first dispatch {first:?} covers the start {start:?} wider by k");
   let mut h = Universe::new(rule.clone(), Config::cpu()).unwrap();
   h.load(&Pattern::Cells(g.clone()), (0, 0)).unwrap();
   h.step(e.generation - e.generations);

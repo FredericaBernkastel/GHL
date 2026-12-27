@@ -3,8 +3,8 @@
 //!
 //! WebAssembly without an operating system (`wasm32-unknown-unknown`) has none: `Instant::now`
 //! panics there. Its clock is this module's [`Instant`] instead, which counts the compiler's looks
-//! at the clock, each [`TICK`] of time, unless the program that embeds the compiler gives a clock
-//! of its own with [`set_clock`] (JavaScript's `performance.now`, say). Every loop that runs
+//! at the clock, each `TICK` of time, unless the program that embeds the compiler gives a clock
+//! of its own with `set_clock` (JavaScript's `performance.now`, say). Every loop that runs
 //! against a deadline also ends by itself, so a budget counted in looks cuts the work short at
 //! some point and never runs it without end; it is the same on every run.
 

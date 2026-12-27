@@ -393,7 +393,7 @@ impl GpuContext {
   /// start) is undefined behaviour: in the window, resized again and again while the GPU ran,
   /// it lost the device and ended the program with an access violation (2026-12-18). Where wgpu
   /// sees the submission before it waits, it refuses the configuration ("Failed to wait for GPU
-  /// to come idle") and drops the callbacks its wait collected ([`map_state`]).
+  /// to come idle") and drops the callbacks its wait collected (`map_state`).
   ///
   /// Taking it waits only for the submissions under way to return. Nothing of the library needs
   /// to run for a configuration to finish: wgpu waits for the device itself, and the library's
@@ -459,7 +459,7 @@ impl GpuContext {
 
   /// The largest storage binding, in bytes (below 2 GiB on both backends).
   pub fn max_binding(&self) -> u64 {
-    (self.limits.max_storage_buffer_binding_size as u64).min(self.limits.max_buffer_size).min((2u64 << 30) - 4)
+    self.limits.max_storage_buffer_binding_size.min(self.limits.max_buffer_size).min((2u64 << 30) - 4)
   }
 
   /// The most workgroups one dispatch takes in a dimension: the device's limit, held to WebGPU's
@@ -471,7 +471,7 @@ impl GpuContext {
 
   /// The dispatch for `n` invocations of a kernel of 64-wide workgroups: up to
   /// [`GpuContext::max_groups`] across, then down. Such a kernel reads its index as
-  /// `gid.x + gid.y * FOLD_AT`, which [`GpuContext::module`] writes for this device.
+  /// `gid.x + gid.y * FOLD_AT`, which `GpuContext::module` writes for this device.
   pub fn grid64(&self, n: u64) -> (u32, u32) {
     let max = self.max_groups() as u64;
     let groups = n.div_ceil(64).max(1);

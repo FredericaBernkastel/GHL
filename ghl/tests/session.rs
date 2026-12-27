@@ -11,7 +11,7 @@ use std::{
 };
 
 use ghl::{
-  live::{Frame, Layer, Mark, Overlay, Pixels, Session, SessionConfig, Speed, View},
+  live::{Frame, Layer, LayerFn, Mark, Overlay, Pixels, Session, SessionConfig, Speed, View},
   Config, EngineKind, Grid, Pattern, Rect, Regime, Rule, Universe,
 };
 
@@ -33,13 +33,16 @@ fn universe(rule: &Rule, g: &Grid, config: Config) -> Universe {
   u
 }
 
+/// Cells set: their places and states.
+type Cells = Vec<((i64, i64), u8)>;
+
 /// The recursion alone, by plain steps: what every frame is compared with.
 struct Reference {
   u: Universe,
   rule: Rule,
   g: Grid,
   /// the edits made so far, with their generations
-  edits: Vec<(u64, Vec<((i64, i64), u8)>)>,
+  edits: Vec<(u64, Cells)>,
 }
 
 impl Reference {
@@ -672,7 +675,7 @@ fn overlays_come_with_the_frames() {
   let rule = Rule::named("B3/S23").unwrap();
   let g = soup(300, 200, 2, 35, 71);
   let view = View::cells(0, 0, 300, 200);
-  let custom: Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync> = Arc::new(|u, v| Layer { name: "custom".into(), marks: vec![Mark { rect: v.rect(), kind: 7, value: u.generation() }], text: vec![format!("{:?}", u.holder())], ..Default::default() });
+  let custom: LayerFn = Arc::new(|u, v| Layer { name: "custom".into(), marks: vec![Mark { rect: v.rect(), kind: 7, value: u.generation() }], text: vec![format!("{:?}", u.holder())], ..Default::default() });
   let overlays = vec![Overlay::BoundingBox, Overlay::CellTiles, Overlay::Nodes { level: 6 }, Overlay::Events, Overlay::Custom(custom)];
   let s = Session::new(universe(&rule, &g, Config { detect_cycles: false, ..Config::cpu() }), SessionConfig { view, overlays, ..Default::default() });
   s.step(5);
@@ -1108,7 +1111,7 @@ fn a_session_that_stopped_says_so() {
   let rule = Rule::named("B3/S23").unwrap();
   let g = soup(64, 64, 2, 35, 93);
   let view = View::cells(0, 0, 64, 64);
-  let boom: Arc<dyn Fn(&mut Universe, &View) -> Layer + Send + Sync> = Arc::new(|u, _| {
+  let boom: LayerFn = Arc::new(|u, _| {
     if u.generation() >= 3 {
       panic!("an overlay that fails at generation {}", u.generation());
     }

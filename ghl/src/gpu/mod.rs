@@ -37,6 +37,7 @@ use memo::Memo;
 use sweep::IdGrid;
 
 /// Where the GPU holds the universe.
+#[expect(clippy::large_enum_variant, reason = "a universe has one of it")]
 pub(crate) enum State {
   None,
   Dense(DenseGrid),
@@ -44,6 +45,10 @@ pub(crate) enum State {
   Sharded(shard::ShardedGrid),
   Ids(IdGrid),
 }
+
+/// Writes the rows of a dense grid: called with its words, the groups a row, the planes and the first
+/// cell's `x` ([`GpuCore::feed_dense`]).
+pub(crate) type FillRows<'a> = dyn FnMut(&mut [u32], usize, usize, i64) + 'a;
 
 /// The GPU's part of a universe.
 pub struct GpuCore {
@@ -162,7 +167,7 @@ fn random_grid(w: usize, h: usize, states: u32, seed: u32) -> Grid {
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;
-    *c = if s % 3 == 0 { 0 } else { (s >> 8) as u8 % states.max(1) as u8 };
+    *c = if s.is_multiple_of(3) { 0 } else { (s >> 8) as u8 % states.max(1) as u8 };
   }
   g
 }
@@ -262,7 +267,7 @@ impl GpuCore {
       seed ^= seed << 13;
       seed ^= seed >> 17;
       seed ^= seed << 5;
-      *c = if seed % 23 == 0 { 1 + (seed >> 8) as u8 % (self.rule.states().max(2) - 1) as u8 } else { 0 };
+      *c = if seed.is_multiple_of(23) { 1 + (seed >> 8) as u8 % (self.rule.states().max(2) - 1) as u8 } else { 0 };
     }
     let epochs = [3 * kk, 2 * kk, kk + 5];
     let total: u64 = epochs.iter().sum();
@@ -615,7 +620,7 @@ impl GpuCore {
     // (the variants the race allows: the plain kernel alone, or the active tile's alone)
     let (tile_on, plain_on) = self.kernels_on;
     let per_dispatch: Vec<u64> = (0..nvar).map(|v| self.kernels.k_of(v)).collect();
-    let whole = |v: usize| !ahead || v == 0 || v == plain || left % per_dispatch[v] == 0;
+    let whole = |v: usize| !ahead || v == 0 || v == plain || left.is_multiple_of(per_dispatch[v]);
     let allowed = |v: usize| if v == plain { plain_on } else { tile_on && whole(v) };
     if !allowed(self.variant_best) {
       self.variant_best = if tile_on { 0 } else { plain };
@@ -681,7 +686,7 @@ impl GpuCore {
       }
     }
     let t = Instant::now();
-    if ahead && cancel.is_none() && !trial && variant < plain && gens >= kk && gens % kk == 0 {
+    if ahead && cancel.is_none() && !trial && variant < plain && gens >= kk && gens.is_multiple_of(kk) {
       d.step_ahead(&self.ctx, &self.kernels, gens, gen0);
       let wall = t.elapsed();
       self.dispatches += d.last_dispatches;
@@ -811,14 +816,14 @@ impl GpuCore {
   /// is then the twin of the state of `generation`, as a grid that was lent is
   /// ([`GpuCore::lend`]): a duel takes it from there. `false` where the grid would not fit one
   /// binding, or its words would not be written by `until`.
-  pub(crate) fn feed_dense(&mut self, bbox: (i64, i64, i64, i64), gens: u64, generation: u64, until: Option<Instant>, fill: &mut dyn FnMut(&mut [u32], usize, usize, i64)) -> Result<bool> {
+  pub(crate) fn feed_dense(&mut self, bbox: (i64, i64, i64, i64), gens: u64, generation: u64, until: Option<Instant>, fill: &mut FillRows) -> Result<bool> {
     self.ctx.check()?;
     let w = self.ctx.watch();
     let out = self.feed_dense_in(bbox, gens, generation, until, fill);
     w.end().and(out)
   }
 
-  fn feed_dense_in(&mut self, bbox: (i64, i64, i64, i64), gens: u64, generation: u64, until: Option<Instant>, fill: &mut dyn FnMut(&mut [u32], usize, usize, i64)) -> Result<bool> {
+  fn feed_dense_in(&mut self, bbox: (i64, i64, i64, i64), gens: u64, generation: u64, until: Option<Instant>, fill: &mut FillRows) -> Result<bool> {
     let _for = crate::link::purpose(crate::link::Purpose::State);
     let (x0, y0, x1, y1) = bbox;
     let planes = self.rule.planes() as usize;
@@ -932,7 +937,7 @@ impl GpuCore {
       let mut aligned = true;
       host.for_each_tile(root.id, root.level, root.x, root.y, &mut |tx, ty, id| {
         let cx = (tx - gx0) as u64;
-        aligned &= cx % side as u64 == 0;
+        aligned &= cx.is_multiple_of(side as u64);
         words.extend_from_slice(host.tile_words(id));
         pos.extend_from_slice(&[(1 + cx / 32) as u32, (cx % 32) as u32, (ty - gy0 + 1) as u32]);
       });
@@ -1029,17 +1034,17 @@ impl GpuCore {
   /// device is lost (or wgpu raised an error): the GPU keeps what it held, and the host's quadtree
   /// holds what it did (the nodes made of what came back are of no harm until the next reclaim).
   pub fn download(&mut self, host: &mut Engine, align: usize) -> Result<Root> {
-    self.to_host(host, align, false)
+    self.read_back(host, align, false)
   }
 
   /// A copy of the GPU's state in the host's quadtree, the GPU holding the state on
   /// ([`GpuCore::download`] that keeps it): for a read of the whole state, which then leaves a run
   /// held on the GPU where it is.
   pub fn copy_to_host(&mut self, host: &mut Engine, align: usize) -> Result<Root> {
-    self.to_host(host, align, true)
+    self.read_back(host, align, true)
   }
 
-  fn to_host(&mut self, host: &mut Engine, align: usize, keep: bool) -> Result<Root> {
+  fn read_back(&mut self, host: &mut Engine, align: usize, keep: bool) -> Result<Root> {
     let _for = crate::link::purpose(crate::link::Purpose::State);
     self.ctx.check()?;
     let w = self.ctx.watch();

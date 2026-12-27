@@ -38,8 +38,6 @@ struct PLevel {
   slots: *const AtomicU64,
   mask: usize,
   shift: u32,
-  /// the level's [`super::hl::Level::ahead_mark`]: a result memoized below it is noted
-  mark: usize,
 }
 
 /// The tile store as the threads of a step see it.
@@ -112,8 +110,6 @@ struct Worker<'s, 'a> {
   out: Vec<u32>,
   misses: Vec<u64>,
   brute: u64,
-  /// results memoized for nodes copied into a node array in the making, `(level, id)`
-  rewritten: Vec<(usize, u32)>,
 }
 
 // SAFETY: a worker is used by one thread; it holds a reference to the shared state and its own data
@@ -250,7 +246,7 @@ impl Worker<'_, '_> {
           continue;
         }
         spins += 1;
-        if spins % 64 == 0 {
+        if spins.is_multiple_of(64) {
           if self.lead {
             self.watch();
           }
@@ -275,9 +271,6 @@ impl Worker<'_, '_> {
     self.res_slot(l, id).store(word, Ordering::Release);
     if out != NONE {
       self.misses[l] += 1;
-      if (id as usize) < self.sh.levels.get_unchecked(l).mark {
-        self.rewritten.push((l, id));
-      }
     }
     out
   }
@@ -392,7 +385,7 @@ impl Worker<'_, '_> {
     }
     if self.lead {
       self.checked = self.checked.wrapping_add(1);
-      if self.checked % 256 == 0 {
+      if self.checked.is_multiple_of(256) {
         self.watch();
       }
     }
@@ -438,8 +431,8 @@ impl Worker<'_, '_> {
       // down (no time passes), then four results
       let c = self.ch(l, id);
       let mut g = [[0u32; 4]; 4];
-      for q in 0..4 {
-        let cc = self.ch(l - 1, c[q]);
+      for (q, &c) in c.iter().enumerate() {
+        let cc = self.ch(l - 1, c);
         let (ox, oy) = ((q & 1) * 2, (q >> 1) * 2);
         g[oy][ox] = cc[0];
         g[oy][ox + 1] = cc[1];
@@ -527,7 +520,7 @@ pub enum ParStep {
 impl Engine {
   /// Whether [`Engine::step_root_par`] can run this engine's step: a window kernel for the floor,
   /// the rule's own floor, and a step of at least half a base tile's side (so that no level
-  /// brute-forces through the atlas). A step that is recorded ([`super::record`]) stays on one.
+  /// brute-forces through the atlas). A step that is recorded (`super::record`) stays on one.
   pub fn can_step_on_threads(&self) -> bool {
     #[cfg(target_arch = "x86_64")]
     let kernel = self.win.is_some() || self.cell_win.is_some();
@@ -607,7 +600,7 @@ impl Engine {
       .iter_mut()
       .map(|lv| {
         let cap = lv.nodes.capacity().min(lv.slots.len() / 2);
-        PLevel { nodes: lv.nodes.as_mut_ptr(), cap, len: AtomicUsize::new(lv.nodes.len()), slots: lv.slots.as_ptr() as *const AtomicU64, mask: lv.slots.len().wrapping_sub(1), shift: lv.shift, mark: lv.ahead_mark }
+        PLevel { nodes: lv.nodes.as_mut_ptr(), cap, len: AtomicUsize::new(lv.nodes.len()), slots: lv.slots.as_ptr() as *const AtomicU64, mask: lv.slots.len().wrapping_sub(1), shift: lv.shift }
       })
       .collect();
     let before: Vec<usize> = self.levels.iter().map(|lv| lv.nodes.len()).collect();
@@ -655,7 +648,6 @@ impl Engine {
         out: vec![0; w],
         misses: vec![0; n_levels],
         brute: 0,
-        rewritten: Vec::new(),
       })
       .collect();
     let res = crate::prio::scope(|sc| {
@@ -692,9 +684,6 @@ impl Engine {
     }
     self.stats.tile_inserts += (n_tiles - tiles_before) as u64;
     self.stats.brute_calls += workers.iter().map(|wk| wk.brute).sum::<u64>();
-    for &(l, id) in workers.iter().flat_map(|wk| &wk.rewritten) {
-      self.levels[l].note_result(id);
-    }
     self.add_node_count(created);
     (res, full, sh.paused.load(Ordering::Relaxed))
   }
@@ -738,7 +727,7 @@ mod tests {
       s ^= s << 13;
       s ^= s >> 7;
       s ^= s << 17;
-      *c = if s % 3 == 0 { (1 + (s >> 20) % (states as u64 - 1)) as u8 } else { 0 };
+      *c = if s.is_multiple_of(3) { (1 + (s >> 20) % (states as u64 - 1)) as u8 } else { 0 };
     }
     g
   }

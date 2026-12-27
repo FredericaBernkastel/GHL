@@ -65,14 +65,14 @@ impl Tab {
   fn first(&self, nb: &[u8], from: usize, scratch: &mut [u64]) -> Option<usize> {
     let w = self.words;
     scratch.copy_from_slice(&self.rows[nb[0] as usize * w..][..w]);
-    for c in 1..self.k {
-      let row = &self.rows[(c * self.n + nb[c] as usize) * w..][..w];
+    for (c, &state) in nb[..self.k].iter().enumerate().skip(1) {
+      let row = &self.rows[(c * self.n + state as usize) * w..][..w];
       for (s, r) in scratch.iter_mut().zip(row) {
         *s &= r;
       }
     }
-    for wi in from / 64..w {
-      let mut m = scratch[wi];
+    for (wi, &word) in scratch.iter().enumerate().skip(from / 64) {
+      let mut m = word;
       if wi == from / 64 {
         m &= !0u64 << (from % 64);
       }
@@ -213,7 +213,7 @@ pub fn simplify_with(space: Space, cases: Vec<Case>, bit: Option<usize>, centres
           }
         }
       }
-      wider.sort_by(|a, b| b.0.cmp(&a.0));
+      wider.sort_by_key(|w| std::cmp::Reverse(w.0));
       wider.truncate(5);
       wider.insert(0, (0, valid));
       if let Some(sym) = sym.filter(|_| c > 0) {
@@ -340,8 +340,9 @@ pub fn unify(space: Space, lists: &mut [Vec<Case>], what: &[(Option<usize>, Opti
   let mut tried: Vec<(usize, StateSet)> = Vec::new();
   let mut given_up = 0;
   while Instant::now() < deadline {
-    // who tests what
-    let mut uses: FxMap<(usize, StateSet), Vec<(usize, usize, usize)>> = FxMap::default();
+    // who tests what: per cell and set, the lists, transitions and cells
+    type Test = (usize, usize, usize);
+    let mut uses: FxMap<(usize, StateSet), Vec<Test>> = FxMap::default();
     for (l, t) in tabs.iter().enumerate() {
       for (i, c) in t.cases.iter().enumerate() {
         for cell in 1..k {

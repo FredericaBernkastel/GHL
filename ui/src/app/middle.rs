@@ -156,7 +156,7 @@ impl App {
   pub(super) fn set_window_view(&mut self, v: ViewState) {
     self.view = v;
     if self.layout.corner.is_some() {
-      let given = self.into_corner(v);
+      let given = self.seen_in_corner(v);
       self.cornered = Some(Cornered { window: OfWindow::As(v), given });
       self.view = given;
     }
@@ -164,7 +164,7 @@ impl App {
 
   /// What the corner shows of the window's view `v`: the cells it has in the region no panel covers,
   /// all of them, in the middle.
-  fn into_corner(&self, v: ViewState) -> ViewState {
+  fn seen_in_corner(&self, v: ViewState) -> ViewState {
     let ((w, h), (x, y, fw, fh), (cw, ch)) = (self.window_px(), self.free_px(), self.viewport_px());
     let mut c = v;
     c.pan_px(x + (fw - w) / 2.0, y + (fh - h) / 2.0);

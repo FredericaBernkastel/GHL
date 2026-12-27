@@ -37,16 +37,16 @@ fn parts() -> Vec<Part> {
 fn light(img: &RgbaImage, [x0, y0, x1, y1]: [i32; 4]) -> (Vec<f64>, Vec<f64>) {
   let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
   let (mut across, mut down) = (vec![0.0; w], vec![0.0; h]);
-  for j in 0..h {
-    for i in 0..w {
+  for (j, down) in down.iter_mut().enumerate() {
+    for (i, across) in across.iter_mut().enumerate() {
       let (x, y) = (x0 + i as i32, y0 + j as i32);
       if x < 0 || y < 0 || x >= img.width() as i32 || y >= img.height() as i32 {
         continue;
       }
       let p = img.get_pixel(x as u32, y as u32).0;
       let l = 0.3 * p[0] as f64 + 0.5 * p[1] as f64 + 0.2 * p[2] as f64;
-      across[i] += l / h as f64;
-      down[j] += l / w as f64;
+      *across += l / h as f64;
+      *down += l / w as f64;
     }
   }
   (across, down)

@@ -163,7 +163,7 @@ pub fn parse(body: &str) -> std::result::Result<Table, String> {
       }
       digits.iter().map(|c| c.to_string()).collect()
     } else {
-      line.split(|c: char| c == ',' || c == ' ' || c == '\t').filter(|t| !t.is_empty()).map(str::to_string).collect()
+      line.split([',', ' ', '\t']).filter(|t| !t.is_empty()).map(str::to_string).collect()
     };
     if toks.len() < n + 1 {
       return Err(err(&format!("too few entries: expected {}", n + 1)));
@@ -249,6 +249,7 @@ fn fill_table(t: &Table, bits: u32, table: &mut [u8]) {
   // walk the centre first: transitions usually name it
   let mut walk: Vec<usize> = vec![centre];
   walk.extend((0..fields.len()).filter(|&f| f != centre));
+  #[expect(clippy::too_many_arguments, reason = "the walk, how far it is, and the table it fills")]
   fn rec(t: &Table, tpos: &[usize], walk: &[usize], depth: usize, bits: u32, index: usize, cand: &[u32], table: &mut [u8]) {
     let f = walk[depth];
     let p = tpos[f];

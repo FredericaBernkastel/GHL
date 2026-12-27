@@ -351,8 +351,9 @@ fn strips_of(name: &str, gens: u64) -> StripRun {
     .map(|g| {
       assert_eq!(t.run(1, g - 1, 1, None), 1);
       let last = t.last_generation();
-      let sum = |f: &dyn Fn(&((i32, i32), u32, u16)) -> u32| last.iter().map(f).sum::<u32>();
-      [sum(&|t| t.1.count_ones()), sum(&|t| t.2.count_ones()), last.len() as u32].map(|v| u16::try_from(v).expect("as many as fit"))
+      let stepped: u32 = last.iter().map(|t| t.1.count_ones()).sum();
+      let changed: u32 = last.iter().map(|t| t.2.count_ones()).sum();
+      [stepped, changed, last.len() as u32].map(|v| u16::try_from(v).expect("as many as fit"))
     })
     .collect();
   StripRun { name: name.to_string(), rule: rule.name().to_string(), held: t.len() as u32, of }

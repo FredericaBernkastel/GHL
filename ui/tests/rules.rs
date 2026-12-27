@@ -201,7 +201,7 @@ fn the_letters_typed_narrow_the_list_and_the_arrows_go_through_what_is_left() {
   let (names, now) = left(&a);
   assert_eq!(names, want, "the names that hold them, in the list's order, whatever their case");
   assert_eq!(now.as_ref(), want.first(), "the running rule is not left: the first that is, is chosen");
-  assert_eq!(a.palette.is_none() && a.hints.is_none(), true, "letters are the field's: no key of the universe's fires");
+  assert!(a.palette.is_none() && a.hints.is_none(), "letters are the field's: no key of the universe's fires");
   // the arrows go through what is left, to its ends, and the page follows
   for (k, i) in [(Key::Down, 1), (Key::Down, 2), (Key::Up, 1), (Key::End, want.len() - 1), (Key::Down, want.len() - 1), (Key::Home, 0), (Key::Up, 0)] {
     press(&mut a, k);

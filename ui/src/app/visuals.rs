@@ -264,7 +264,7 @@ pub struct Got {
   pub took: f64,
   /// what the app keeps of the run beside them (the network's bands as they moved, `net::Ages`)
   pub derived: Option<Arc<dyn Any + Send + Sync>>,
-  /// data worked out beside the run ([`Aside`]): what that took (seconds)
+  /// data worked out beside the run ([`crate::work::Aside`]): what that took (seconds)
   pub aside: Option<f64>,
   /// how often new data come while the run moves
   pub rhythm: Option<Rhythm>,
@@ -881,7 +881,7 @@ pub fn view_rect(bbox: Option<ghl::Rect>, view: &ghl::live::View) -> Option<ghl:
 
 /// The cells in view as the session's thread copies them for the visuals of the cells in view
 /// (`Part::View`), with a ring of their neighbours: 32 columns at either side, a row above and
-/// below. Everything else is worked out from the copy beside the run ([`Aside`]).
+/// below. Everything else is worked out from the copy beside the run ([`crate::work::Aside`]).
 #[derive(Clone)]
 pub struct ViewCells {
   pub rule: ghl::Rule,
@@ -1168,7 +1168,7 @@ pub fn eval_view(job: ViewJob, beside: &Beside, threads: usize, nets: &Nets, liv
   d.ones = parts.into_iter().flat_map(|p| p.ones).collect();
   d.counts = counts;
   d.by_state = vec![(0, 0); 256];
-  for (cells, ones) in d.cells.chunks_exact(32).zip(&d.ones) {
+  for (cells, ones) in d.cells.as_chunks::<32>().0.iter().zip(&d.ones) {
     // (most words of most universes)
     if cells.iter().all(|&c| c == 0) {
       d.by_state[0].0 += 32;

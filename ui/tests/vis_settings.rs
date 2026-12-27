@@ -53,11 +53,10 @@ fn give(a: &mut App, v: VisId, d: &Decl, to: Option<i32>) {
 /// The sizes a visual is drawn at to find what a setting does: each step's least, larger ones where
 /// histories have their room, and maximized.
 fn sizes(v: VisId) -> Vec<(Vec2, usize)> {
-  let s = v.info().steps;
   let mut out = Vec::new();
-  for k in 0..4 {
-    out.push(s[k]);
-    out.push(vec2(s[k].x * 1.1, s[k].y * 1.8));
+  for s in v.info().steps {
+    out.push(s);
+    out.push(vec2(s.x * 1.1, s.y * 1.8));
   }
   out.push(vec2(1920.0, 1012.0));
   out.push(vec2(2560.0, 1372.0));
@@ -315,7 +314,7 @@ fn a_change_is_drawn_with_the_next_frame_kept_on_every_board_and_taken_back_by_c
   place(&mut a, VisId::Word, 700.0, 200.0, vec2(860.0, 480.0));
   let (mut h, _rs) = harness(a);
   h.run_steps(3);
-  let words = |h: &mut H| written(h, VisId::Word, |pen, d| vis::draw(pen, d));
+  let words = |h: &mut H| written(h, VisId::Word, vis::draw);
   assert!(words(&mut h).contains("newest on top"));
   give(&mut h.state_mut().app, VisId::Word, &vis_set::HISTORY, Some(0));
   // (no fetch between: the scene of the very next frame has it)

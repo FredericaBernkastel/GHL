@@ -29,10 +29,13 @@ fn near(a: Rgb, b: Rgb) -> bool {
   a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.02)
 }
 
+/// Where a mark is, and the colour drawn there.
+type Mark = (Rect, Option<Rgb>);
+
 /// What a visual draws at a step: its marks by what they stand for and what they say it is, with
 /// where they are and the colour drawn there; and its keys, by their first words.
 struct Step {
-  marks: HashMap<(Thing, String), (Rect, Option<Rgb>)>,
+  marks: HashMap<(Thing, String), Mark>,
   keys: Vec<(String, Rgb)>,
 }
 
@@ -113,7 +116,7 @@ fn a_mark_kept_from_one_step_to_the_next_keeps_its_colour_and_its_place() {
         }
       }
       // the marks of the same thing, said to be the same
-      let both: Vec<(&(Thing, String), &(Rect, Option<Rgb>), &(Rect, Option<Rgb>))> = w[0].marks.iter().filter_map(|(t, a)| Some((t, a, w[1].marks.get(t)?))).collect();
+      let both: Vec<(&(Thing, String), &Mark, &Mark)> = w[0].marks.iter().filter_map(|(t, a)| Some((t, a, w[1].marks.get(t)?))).collect();
       kept += both.len();
       for (t, a, b) in &both {
         if let (Some(ca), Some(cb)) = (a.1, b.1) {

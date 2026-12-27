@@ -41,8 +41,10 @@ impl Error {
 }
 
 /// The message that marks a GPU memo table that filled up.
+#[cfg(feature = "gpu")]
 const TABLE_FULL: &str = "a memo table is full";
 
+#[cfg(feature = "gpu")]
 impl Error {
   /// A GPU memo table filled up. The memo engine grows its tables and runs the burst again, so
   /// a caller sees this only from tables at their largest size.

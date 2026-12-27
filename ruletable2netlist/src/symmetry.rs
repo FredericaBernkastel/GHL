@@ -189,8 +189,8 @@ fn covariant(space: Space, interp: &Interp, pi: &[usize], tau: &[u8], threads: u
     }
   });
   let mut set = StateSet::default();
-  for c in 0..space.n {
-    if !fails[c].load(std::sync::atomic::Ordering::Relaxed) {
+  for (c, fails) in fails.iter().enumerate() {
+    if !fails.load(std::sync::atomic::Ordering::Relaxed) {
       set.insert(c as u8);
     }
   }

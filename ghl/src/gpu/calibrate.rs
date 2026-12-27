@@ -7,7 +7,7 @@
 //! An idle card runs at a tenth of its clocks and takes some hundred milliseconds of work to raise
 //! them, and a submission and the wait for it cost a tenth of a millisecond, as much as a small
 //! run's work: single short runs gave rates 2 to 50 times too low (2026-12-23). So a rate is taken
-//! by [`pace`], over runs long enough and until the card is no faster.
+//! by `pace`, over runs long enough and until the card is no faster.
 
 use std::time::{Duration, Instant};
 
@@ -149,7 +149,7 @@ pub fn calibrate(ctx: &GpuContext, k: &DenseKernels, states: u32, mut base: Rate
   // (the kernels first: the latencies are those of a card that works)
   let (plain, tile) = brute_rates(ctx, k, states)?;
   let (dispatch, pass, submit, readback) = latencies(ctx)?;
-  let (r_p, r_i, sizes) = memo::calibrate_tables(ctx)?;
+  let (r_p, r_i, table) = memo::calibrate_tables(ctx)?;
   base.r_b = plain;
   base.r_p = r_p;
   base.r_i = r_i;
@@ -159,7 +159,7 @@ pub fn calibrate(ctx: &GpuContext, k: &DenseKernels, states: u32, mut base: Rate
   base.readback_s = readback;
   base.wave_s = 16.0 * dispatch;
   base.measured = true;
-  Ok(Calibrated { rates: base, kernel: k.name(), r_b: vec![(format!("{} plain", k.name()), plain), (format!("{} shared tile", k.name()), tile)], r_p: sizes })
+  Ok(Calibrated { rates: base, kernel: k.name(), r_b: vec![(format!("{} plain", k.name()), plain), (format!("{} shared tile", k.name()), tile)], r_p: vec![(table, r_p)] })
 }
 
 /// This machine's rates for `rule`, measured now, without a universe: for a front end that shows

@@ -289,7 +289,10 @@ impl App {
   /// then not where one of the last two stood (`last`).
   fn show_stand(&self, v: VisId, steps: &[usize], others: &[Rect], last: &[Option<usize>; 2], live: &Live) -> Option<Stand> {
     let (m, s) = (self.show_margin(), self.scale);
-    let mut best: Option<((usize, usize, usize, f32, usize), Stand)> = None;
+    // (the least is the best: the level of live cells under it, the step's rank, how lately one stood
+    // there, the share of live cells, the place)
+    type Fit = (usize, usize, usize, f32, usize);
+    let mut best: Option<(Fit, Stand)> = None;
     for (rank, &step) in steps.iter().enumerate() {
       let size = v.info().steps[step];
       let room = self.size - size - Vec2::splat(2.0 * m);
@@ -306,7 +309,7 @@ impl App {
         let over = live.share(Rect::from_min_max(pos2(rect.min.x * s, rect.min.y * s), pos2(rect.max.x * s, rect.max.y * s)));
         let level = [0.0, 0.01, 0.05].iter().filter(|&&l| over > l).count();
         let lately = last.iter().rev().position(|&l| l == Some(place)).map_or(0, |i| i + 1);
-        let key = (level, rank, lately, over, place);
+        let key: Fit = (level, rank, lately, over, place);
         if best.as_ref().is_none_or(|b| key < b.0) {
           best = Some((key, Stand { step, place, rect }));
         }

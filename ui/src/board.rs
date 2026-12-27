@@ -600,7 +600,7 @@ impl Default for Board {
 
 impl Board {
   /// The board as shipped, laid out for a window of `window` points: the drawing's panels where it
-  /// has them, in a window smaller than the drawing on an axis fitted along it ([`fit_spans`]),
+  /// has them, in a window smaller than the drawing on an axis fitted along it (`fit_spans`),
   /// each first at the step of detail it has in the drawing, else at its least, so that no two of
   /// them meet; any that are left meet as little as their least sizes let them. Two shipped linked
   /// one on the other are as wide as one another in every window. The boards' panel is open where all

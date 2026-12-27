@@ -190,6 +190,7 @@ pub struct Burst {
 
 impl IdGrid {
   /// A grid of `nx * ny` IDs (phase A) at `(x0, y0)`.
+  #[expect(clippy::too_many_arguments, reason = "the grid: of which level, how large, where, and its IDs")]
   pub fn new(ctx: &GpuContext, memo: &Memo, lt: u32, nx: u32, ny: u32, x0: i64, y0: i64, ids: &[u32], empty: u32) -> Result<IdGrid> {
     // a sweep is one dispatch, 16 by 16 windows a workgroup
     if (nx + 1).div_ceil(16).max((ny + 1).div_ceil(16)) > ctx.max_groups() {
@@ -321,7 +322,7 @@ impl IdGrid {
 
   /// Run `n` sweeps (even, from phase A) from a snapshot in one compute pass; one read-back.
   pub fn burst(&mut self, ctx: &GpuContext, n: u32) -> Burst {
-    debug_assert!(!self.in_b && n % 2 == 0);
+    debug_assert!(!self.in_b && n.is_multiple_of(2));
     let mut enc = ctx.device.create_command_encoder(&Default::default());
     self.encode_snapshot(&mut enc);
     enc.clear_buffer(&self.counters, 0, None);
@@ -464,6 +465,7 @@ pub fn build_from_ids(e: &mut Engine, ids: &[u32], nx: usize, ny: usize, lt: usi
   while (1usize << (level - lt)) < nx.max(ny) {
     level += 1;
   }
+  #[expect(clippy::too_many_arguments, reason = "the grid, and which part of it the node is")]
   fn rec(e: &mut Engine, ids: &[u32], nx: usize, ny: usize, lt: usize, l: usize, i0: usize, j0: usize) -> u32 {
     if i0 >= nx || j0 >= ny {
       return e.empty(l);

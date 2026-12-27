@@ -164,7 +164,7 @@ fn a_table_edited_and_read_again_under_its_name_marks_the_rows_it_has_now() {
       let mut row = String::new();
       for _ in 0..64 {
         r = r.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        row.push([b'.', b'A', b'B'][(r >> 24) as usize % 3] as char);
+        row.push(b".AB"[(r >> 24) as usize % 3] as char);
       }
       row
     })

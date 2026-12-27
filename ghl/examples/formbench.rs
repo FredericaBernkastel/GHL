@@ -181,6 +181,7 @@ fn main() {
   let rule = if Path::new(&rule_arg).is_file() { Rule::load(&rule_arg) } else { Rule::named(&rule_arg) }.unwrap_or_else(|e| panic!("{rule_arg}: {e}"));
   let net = rule.network().unwrap_or_else(|| panic!("{}: no gate network", rule.name())).clone();
   let with_net = rule.with_network_on(Platforms { cpu: true, gpu: true });
+  #[cfg(feature = "gpu")]
   let without = rule.with_network_on(Platforms { cpu: false, gpu: false });
   // a Life-like rule: its adder tree as well (the interpreter would not run: Life-like rules run
   // on their adder trees or compiled networks); a rule whose generations alternate has no LUT

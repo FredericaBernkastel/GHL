@@ -264,9 +264,9 @@ pub fn tree(root_dir: &Path, out: &Path) {
     }
     nodes.sort_unstable();
     let mut distinct = vec![0usize; level + 1];
-    for l in A..=level {
+    for (l, distinct) in distinct.iter_mut().enumerate().skip(A) {
       let of: Vec<&(usize, i64, i64, u32)> = nodes.iter().filter(|n| n.0 == l).collect();
-      distinct[l] = of.iter().map(|n| n.3).collect::<std::collections::HashSet<u32>>().len();
+      *distinct = of.iter().map(|n| n.3).collect::<std::collections::HashSet<u32>>().len();
       if l > 6 {
         continue;
       }

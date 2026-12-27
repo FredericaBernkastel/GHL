@@ -360,13 +360,13 @@ impl App {
     let rows = self.palette_rows();
     let n = rows.len();
     let (ask, what, enter) = match &p.mode {
-      palette::Mode::Commands => (None, format!("{n} of {} commands", self.keymap.rows.len()), Some("run it").filter(|_| n > 0)),
+      palette::Mode::Commands => (None, format!("{n} of {} commands", self.keymap.rows.len()), (n > 0).then_some("run it")),
       palette::Mode::Value { action, ask } => {
         let label = self.keymap.row(action).map_or(action.as_str(), |r| r.label.trim_end_matches('…')).to_string();
         let (one, many, enter) = ask.rows();
         let what = if many.is_empty() { String::new() } else { format!("{} {}", values::group(n as u64), if n == 1 { one } else { many }) };
         let takes_a_row = matches!(ask, Ask::Recent | Ask::Engine | Ask::Visual);
-        (Some((label, ask.prompt())), what, Some(enter).filter(|_| n > 0 || !takes_a_row))
+        (Some((label, ask.prompt())), what, (n > 0 || !takes_a_row).then_some(enter))
       }
     };
     Some(palette::PaletteScene { ask, text: p.text.clone(), rows, selected: p.selected, what, enter })

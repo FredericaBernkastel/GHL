@@ -158,7 +158,7 @@ fn the_dial_is_drawn_as_the_main_windows_drawing_has_it() {
   // tiles held the state but for three seconds of the recursion
   let tiles = engine_colour(EngineKind::HostCells);
   let recursion = engine_colour(EngineKind::Host);
-  let held: Vec<Option<([u8; 3], bool)>> = (0..HELD_KEPT).map(|i| Some(if (21..24).contains(&i) { (recursion, false) } else { (tiles, true) })).collect();
+  let held: Vec<ghl_ui::app::scene::HeldSecond> = (0..HELD_KEPT).map(|i| Some(if (21..24).contains(&i) { (recursion, false) } else { (tiles, true) })).collect();
   let had = dial_share(44_491.0);
   let first = dial_share(34_300.0);
   h.state_mut().dial = Some(DialDraw { had, first: Some(first), engine: tiles, held, turn: 0.0, light: 1.0, current: None });
@@ -611,7 +611,7 @@ fn the_wheel_over_the_dial_halves_and_doubles_the_speed_asked_and_leaves_the_uni
   let_go(&mut h, at);
   assert_eq!(h.state().app.asked, Asked::PerSecond(10));
   let scale = h.state().app.view.scale;
-  let centre = h.state().app.view.clone();
+  let centre = h.state().app.view;
   let wheel = |h: &mut H, notches: f32| {
     h.hover_at(rect.center() + egui::vec2(0.0, -60.0));
     h.run_steps(1);

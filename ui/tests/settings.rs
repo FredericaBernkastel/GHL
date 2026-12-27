@@ -136,7 +136,7 @@ fn a_setting_is_found_by_its_name_and_the_words_change_nothing() {
   use ghl_ui::app::settings_window::Hit;
   let page = of(&a);
   assert_eq!(page.len(), 3, "{page:?}");
-  assert_eq!((page[2].1, page[2].2.as_slice(), page[0].1), (Some(Hit::This), &[13..17][..], Some(Hit::Not)), "{page:?}");
+  assert_eq!((page[2].1, page[2].2.as_slice(), page[0].1), (Some(Hit::This), std::slice::from_ref(&(13..17)), Some(Hit::Not)), "{page:?}");
   // Enter to the next in the tree's order, Shift+Enter back, round and round
   let mut seen = vec![on(&a)];
   for _ in 1..n {

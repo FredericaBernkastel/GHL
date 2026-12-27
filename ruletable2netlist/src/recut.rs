@@ -62,7 +62,7 @@ impl Sizes {
       6 => 2 + self.of(f0) + self.of(f0 ^ f1),
       _ => 2 + self.of(f1) + self.of(f0 ^ f1),
     };
-    self.0.insert(tt, (s, (step.0 << 3 | step.1 as u8) as u8));
+    self.0.insert(tt, (s, step.0 << 3 | step.1 as u8));
     s
   }
 

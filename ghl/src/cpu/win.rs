@@ -132,6 +132,9 @@ impl Prog {
   }
   /// Evaluate on the neighbour words `nb[plane][position]`; read the result with [`Prog::output`].
   /// `slots` come from [`Prog::scratch`] with this program's size (a shorter scratch is a panic).
+  ///
+  /// # Safety
+  /// The processor has AVX2: code compiled without it has to have asked.
   #[inline]
   #[target_feature(enable = "avx2")]
   pub fn eval(&self, nb: &[[__m256i; 9]; 8], slots: &mut [Y]) {
@@ -553,7 +556,7 @@ mod tests {
         *s ^= *s << 13;
         *s ^= *s >> 7;
         *s ^= *s << 17;
-        if *s % density == 0 {
+        if s.is_multiple_of(density) {
           ((*s >> 20) % states as u64) as u8
         } else {
           0
@@ -568,7 +571,7 @@ mod tests {
     let geom = TileGeom::new(a, rule.planes());
     let leaf = Leaf::new(rule).with_simd(false);
     let side = geom.side;
-    let mut s = 0x1234_5678_9ABC_DEFu64 ^ a as u64;
+    let mut s = 0x0123_4567_89AB_CDEFu64 ^ a as u64;
     for trial in 0..40 {
       let density = [1, 2, 5][trial % 3];
       let tiles: Vec<Vec<u32>> = (0..4).map(|_| random_tile(&geom, rule.states(), &mut s, density)).collect();

@@ -46,7 +46,7 @@ impl<'a> Switch<'a> {
   pub fn new(name: &'a str, on: bool) -> Self {
     Switch { name, on, hangs: false, feeds: false, stand: Stand::default() }
   }
-  /// Another setting's wire comes up at its first hole, and is drawn by whoever draws both ([`wire::feed`]).
+  /// Another setting's wire comes up at its first hole, and is drawn by whoever draws both ([`crate::wire::feed`]).
   pub fn hangs(mut self, hangs: bool) -> Self {
     self.hangs = hangs;
     self

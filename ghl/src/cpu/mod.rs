@@ -1,7 +1,7 @@
 //! The engines of the host: the recursion of paper Algorithm 2 on base tiles stored as bit-planes
 //! ([`hl`]), the brute force on `u64` words that it uses below its floor ([`leaf`]), the positional
 //! sweep that is the GPU hit path's oracle ([`flat`]), and the reclaiming of unreachable nodes
-//! ([`reclaim`]).
+//! ([`mod@reclaim`]).
 
 mod ahead;
 pub mod cellwin;

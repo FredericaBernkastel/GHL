@@ -24,7 +24,7 @@ fn main() {
             s ^= s >> 7;
             s ^= s << 17;
             // sparse live cells, states of the rule
-            if s % 4 == 0 {
+            if s.is_multiple_of(4) {
               g.set(x, y, ((s >> 8) % rule.states() as u64) as u8);
             }
           }

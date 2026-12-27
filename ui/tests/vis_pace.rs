@@ -208,8 +208,7 @@ fn the_foot_says_how_far_behind_a_visual_is_and_reads_in_full() {
 /// spec: vis.live
 #[test]
 fn how_far_past_a_generation_the_viewport_is_goes_by_when_it_first_was() {
-  let mut v = ghl_ui::app::visuals::Visuals::default();
-  v.viewport_log = [(1.0, 10), (1.5, 20), (2.0, 21), (2.25, 40)].into_iter().collect();
+  let v = ghl_ui::app::visuals::Visuals { viewport_log: [(1.0, 10), (1.5, 20), (2.0, 21), (2.25, 40)].into_iter().collect(), ..Default::default() };
   assert_eq!(v.past(40, 3.0), 0.0, "the one it shows");
   assert_eq!(v.past(50, 3.0), 0.0, "one it has not come to");
   assert_eq!(v.past(21, 3.0), 0.75);

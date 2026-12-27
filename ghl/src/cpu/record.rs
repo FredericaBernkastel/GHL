@@ -280,7 +280,7 @@ mod tests {
       s ^= s << 13;
       s ^= s >> 7;
       s ^= s << 17;
-      *c = if s % 3 == 0 { (1 + (s >> 20) % (states as u64 - 1)) as u8 } else { 0 };
+      *c = if s.is_multiple_of(3) { (1 + (s >> 20) % (states as u64 - 1)) as u8 } else { 0 };
     }
     g
   }

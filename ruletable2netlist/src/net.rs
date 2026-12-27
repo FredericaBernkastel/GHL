@@ -94,6 +94,8 @@ impl Net {
     ((i + 1) << 1) as Lit
   }
 
+  /// Nodes of the network, the constant and the inputs among them.
+  #[expect(clippy::len_without_is_empty, reason = "never empty: node 0 is the constant")]
   pub fn len(&self) -> usize {
     self.nodes.len()
   }

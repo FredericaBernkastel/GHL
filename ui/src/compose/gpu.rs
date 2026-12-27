@@ -51,6 +51,9 @@ impl Encoding {
   }
 }
 
+/// A rule's colours, sRGB, one a state.
+pub type Palette = Arc<Vec<[u8; 4]>>;
+
 /// What one frame draws: the session's frame and how it lies on the viewport, the palette, how it
 /// is lit, the slots' texts.
 #[derive(Clone)]
@@ -63,7 +66,7 @@ pub struct Live {
   /// `dynamic` lies over the cells is from its upper left corner
   pub corner: Option<[u32; 4]>,
   /// the rule's colours, sRGB
-  pub palette: Arc<Vec<[u8; 4]>>,
+  pub palette: Palette,
   pub light: Lighting,
   /// the rule's icons at the size the cells are drawn, where they are drawn
   pub icons: Option<Arc<IconUpload>>,
@@ -1101,19 +1104,19 @@ struct LitBy {
 /// panel's thread submits and presents to the same queue as the main window's.
 static SUBMITS: RwLock<()> = RwLock::new(());
 
-/// Submit `cmds` to `queue` ([`SUBMITS`]).
+/// Submit `cmds` to `queue` (`SUBMITS`).
 pub fn submit<I: IntoIterator<Item = wgpu::CommandBuffer>>(queue: &wgpu::Queue, cmds: I) -> wgpu::SubmissionIndex {
   let _shared = SUBMITS.read().unwrap_or_else(|e| e.into_inner());
   queue.submit(cmds)
 }
 
-/// Present a window's frame ([`SUBMITS`]).
+/// Present a window's frame (`SUBMITS`).
 pub fn present(queue: &wgpu::Queue, frame: wgpu::SurfaceTexture) {
   let _shared = SUBMITS.read().unwrap_or_else(|e| e.into_inner());
   queue.present(frame);
 }
 
-/// The program's own submissions and presents held off until this is dropped ([`SUBMITS`]): for a
+/// The program's own submissions and presents held off until this is dropped (`SUBMITS`): for a
 /// configuration of a window's surface. Not to be held on a thread that then submits.
 #[must_use = "the submissions are held only while this lives"]
 pub fn hold_submits() -> RwLockWriteGuard<'static, ()> {
@@ -1196,7 +1199,7 @@ impl Timing {
     Timing { set, resolve, read, busy: false, busy_made: Passes::default(), made: Passes::default(), period: queue.get_timestamp_period(), samples: Vec::new(), frames: 0 }
   }
 
-  /// The frame's timestamps resolved; a frame in [`TIMED`] read back.
+  /// The frame's timestamps resolved; a frame in `TIMED` read back.
   pub fn resolve(&mut self, enc: &mut wgpu::CommandEncoder) -> bool {
     self.frames += 1;
     if let Some(view) = self.busy.then(|| when_mapped(&self.read)).flatten() {
@@ -1285,7 +1288,7 @@ struct VisKey {
   also: Option<GotKey>,
   ppp: f32,
   light: super::vis::Light,
-  palette: Arc<Vec<[u8; 4]>>,
+  palette: Palette,
   pics: usize,
   atlas: [f32; 2],
   faces: u64,
@@ -1470,7 +1473,7 @@ pub struct Resources {
   fresh: Option<LightStats>,
   /// the palette as last written, in linear light, whether each state glows in the fourth place
   /// the colours and the states that glow the palette's buffer has
-  palette_of: Option<(Arc<Vec<[u8; 4]>>, Vec<bool>)>,
+  palette_of: Option<(Palette, Vec<bool>)>,
   /// how many palettes were sent
   palettes: u32,
   /// the frame whose cells the cells' buffer has, or that has them in buffers of its own: kept until another is, so that those are not
@@ -1520,7 +1523,7 @@ pub struct Resources {
   /// was drawn from is another
   dial_ring: Option<DialCache<u32>>,
   dial_band: Option<DialCache<super::dial::Band>>,
-  dial_held: Option<DialCache<Vec<Option<([u8; 3], bool)>>>>,
+  dial_held: Option<DialCache<Vec<crate::app::scene::HeldSecond>>>,
   /// the slots' quads of the frame before: their list is written over, not grown anew at every frame
   slot_quads: Vec<Quad>,
   /// what the screen's uniform has ([`Resources::write_screen`])
@@ -4373,7 +4376,7 @@ impl Resources {
 /// halo of what they drew is at most that much behind them, or twice that where a visual is drawn anew
 /// in the frame it is due in and frames come fast enough for the next to make it (`now`, seconds of the frames' clock; `None`, made at every call, as the
 /// tests draw). A frame that draws it as it was leaves one owed ([`super::halo::Halo::owed`]). It is made and drawn where the chrome is, and as far
-/// round it as it reaches ([`Resources::halo_where`]).
+/// round it as it reaches (`Resources::halo_where`).
 pub fn chrome_halo(
   renderer: &mut egui_wgpu::Renderer,
   device: &wgpu::Device,

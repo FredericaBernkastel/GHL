@@ -64,6 +64,9 @@ const POP_STALE: u32 = u32::MAX;
 
 use crate::tile::SPREAD;
 
+/// A block of cells of a zoomed-out view: how many live, and the sum of their colours.
+type Block = (u32, [f32; 3]);
+
 /// Scratch of one thread: the slots of the network's interpreter.
 struct Scratch {
   slots: Vec<Y>,
@@ -131,7 +134,7 @@ pub struct Tiles {
   colour: Vec<(u64, [f32; 3])>,
   colour_pal: Option<Palette>,
   /// tile `i`'s blocks of `2^sub_level` cells a side at `sub[i]`, with the version they are of
-  sub: Vec<(u64, Box<[(u32, [f32; 3])]>)>,
+  sub: Vec<(u64, Box<[Block]>)>,
   sub_level: u32,
   /// the cells of a view being counted generation by generation ([`crate::blend`])
   pub(crate) blend: Option<Box<Recording>>,
@@ -655,7 +658,7 @@ impl Tiles {
           continue;
         }
         // the tile's first block, as a block of the view
-        let (bi, bj) = ((tx * T as i64 >> level) - bx0, (ty * T as i64 >> level) - by0);
+        let (bi, bj) = (((tx * T as i64) >> level) - bx0, ((ty * T as i64) >> level) - by0);
         for q in 0..per_tile {
           let j = bj + q as i64;
           if j < 0 || j as usize >= ny {
@@ -771,7 +774,7 @@ impl Tiles {
       if !kept {
         self.tile_blocks(t, level, pal, &mut fresh);
       }
-      let tb: &[(u32, [f32; 3])] = if kept { &self.sub[t as usize].1 } else { &fresh };
+      let tb: &[Block] = if kept { &self.sub[t as usize].1 } else { &fresh };
       // the tile's first block, as a block of the view
       let (bi, bj) = (((tx * T as i64) >> level) - bx0, ((ty * T as i64) >> level) - by0);
       for q in 0..per_tile {
@@ -793,9 +796,9 @@ impl Tiles {
     }
   }
 
-  /// The blocks of `2^level` cells a side (a tile's size at most) of tile `t`, row by row: their
-  /// live cells and the sums of their colours in `pal`.
-  fn tile_blocks(&self, t: u32, level: u32, pal: &Palette, out: &mut [(u32, [f32; 3])]) {
+  /// The blocks of `2^level` cells a side (a tile's size at most) of tile `t`, row by row, their
+  /// colours in `pal`.
+  fn tile_blocks(&self, t: u32, level: u32, pal: &Palette, out: &mut [Block]) {
     let (side, per_tile) = (1usize << level, T >> level);
     let mut planes = [0u64; 8];
     for q in 0..per_tile {
@@ -1340,6 +1343,7 @@ impl Src {
 /// above, the rows themselves and the rows below are summed along the row (west and east as two
 /// bits; with the centre for the rows above and below), and the count of eight neighbours is the
 /// sum of the three two-bit numbers.
+#[expect(clippy::too_many_arguments, reason = "the rule, the three tiles read, and where the strips go")]
 #[inline(always)]
 unsafe fn moore(birth: u16, survive: u16, own: Src, east: Src, west: Src, dst: *mut u64, need: u32, acc: &mut Acc) {
   let both = birth & survive;
@@ -1546,7 +1550,7 @@ mod tests {
         s ^= s << 13;
         s ^= s >> 7;
         s ^= s << 17;
-        if s % one_in != 0 {
+        if !s.is_multiple_of(one_in) {
           continue;
         }
         let v = (1 + (s >> 20) % (states as u64 - 1)) as u8;

@@ -974,7 +974,7 @@ impl Square {
 pub struct Places {
   /// how many there are; none where the view has too many tiles to look through
   pub n: Option<u64>,
-  /// their first cells, the first [`PLACES_MOST`] of them
+  /// their first cells, the first `PLACES_MOST` of them
   pub at: Vec<(i64, i64)>,
 }
 
@@ -1271,11 +1271,13 @@ fn put(o: &Observer, level: u32, id: u32, (x, y): (usize, usize), row: usize, ou
   }
 }
 
+/// What a node is looked at by: its level, and its cell or its ID.
+type LookedAt = (u32, Option<(i64, i64)>, u32);
+
 /// A node along the steps recorded since it was looked at.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NodeLog {
-  /// the level and the cell, or the ID, it is of
-  of: Option<(u32, Option<(i64, i64)>, u32)>,
+  of: Option<LookedAt>,
   pub steps: Vec<NodeWas>,
 }
 

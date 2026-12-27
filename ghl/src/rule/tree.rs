@@ -92,6 +92,7 @@ impl RuleTree {
     let mut data: Vec<u32> = Vec::new();
     let mut memo: FxHashMap<(u8, Vec<u32>), u32> = FxHashMap::default();
     let vars = neighbors as usize + 1;
+    #[expect(clippy::too_many_arguments, reason = "how deep it is, the function, and the tree it builds")]
     fn rec(
       depth: usize,
       vars: usize,

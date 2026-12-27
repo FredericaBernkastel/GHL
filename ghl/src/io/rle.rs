@@ -75,9 +75,12 @@ pub fn read_rle(text: &str) -> Result<(Grid, String)> {
   Ok((g, rule))
 }
 
-/// Read Golly extended RLE as its live cells `(x, y, state)`, with the pattern's width and height
+/// A live cell of a pattern: `(x, y, state)`.
+pub type LiveCell = (usize, usize, u8);
+
+/// Read Golly extended RLE as its live cells, with the pattern's width and height
 /// and the rule named in the header: a pattern of a few cells may span more than a grid can hold.
-pub fn read_rle_cells(text: &str) -> Result<(Vec<(usize, usize, u8)>, usize, usize, String)> {
+pub fn read_rle_cells(text: &str) -> Result<(Vec<LiveCell>, usize, usize, String)> {
   let mut lines = text.lines();
   let (mut w, mut h, mut rule) = (0usize, 0usize, String::new());
   let mut header = false;

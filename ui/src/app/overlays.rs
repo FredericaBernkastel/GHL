@@ -324,11 +324,8 @@ impl OverlaySettings {
 #[derive(Clone)]
 pub struct BuiltOverlay {
   pub name: String,
-  pub f: LayerFn,
+  pub f: ghl::live::LayerFn,
 }
-
-/// A function that makes an overlay's layer: `Overlay::Custom`'s.
-pub type LayerFn = Arc<dyn Fn(&mut ghl::Universe, &View) -> Layer + Send + Sync>;
 
 impl std::fmt::Debug for BuiltOverlay {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -38,7 +38,7 @@ fn soup(w: usize, h: usize, states: u32, density: u64, seed: u64) -> Grid {
 fn records_are_whole(u: &Universe, name: &str) -> Vec<ghl::RaceRecord> {
   let records = u.race_records(None);
   for w in records.windows(2) {
-    assert!(w[0].seq < w[1].seq && w[0].at <= w[1].at, "{name}: records in order: {:?}", &w);
+    assert!(w[0].seq < w[1].seq && w[0].at <= w[1].at, "{name}: records in order: {:?}", w);
   }
   for r in &records {
     assert!(!r.contenders.is_empty() && (!r.duel || r.contenders.len() >= 2), "{name}: {r:?}");
@@ -117,16 +117,16 @@ fn same_view(u: &Universe, v: &Universe, rect: Rect, what: &str) {
 }
 
 /// A script of a front end's calls on `u`, mirrored on `v` by plain steps of the recursion.
+#[expect(clippy::too_many_arguments, reason = "the two universes, the pattern in them, and how long a script of which seed")]
 fn script(u: &mut Universe, v: &mut Universe, states: u32, origin: (i64, i64), size: (i64, i64), ops: usize, seed: u64, name: &str) {
   let mut r = Rng(seed);
   let view = |r: &mut Rng| Rect::new(origin.0 - 40 + r.below(60) as i64, origin.1 - 40 + r.below(60) as i64, 90 + r.below(size.0 as u64) , 70 + r.below(size.1 as u64));
   for i in 0..ops {
-    let what;
-    match r.below(10) {
+    let what = match r.below(10) {
       0 | 1 => {
         u.step(1);
         v.step(1);
-        what = "step(1)".to_string();
+        "step(1)".to_string()
       }
       2 => {
         let n = 1 + r.below(200);
@@ -136,24 +136,24 @@ fn script(u: &mut Universe, v: &mut Universe, states: u32, origin: (i64, i64), s
         let ended = rep.end && u.generation() == ghl::END;
         assert!(!rep.interrupted && (rep.generations == n || ended), "{name}: advance({n}) from {at}: {rep:?}");
         v.step(n);
-        what = format!("advance({n})");
+        format!("advance({n})")
       }
       3 | 4 => {
         let n = 1u64 << (6 + r.below(4));
         u.advance(n);
         v.step(n);
-        what = format!("advance({n})");
+        format!("advance({n})")
       }
       5 => {
         let n = 1 + r.below(90);
         u.step(n);
         v.step(n);
-        what = format!("step({n})");
+        format!("step({n})")
       }
       6 => {
         let rep = u.step_for(Duration::from_micros(150 + r.below(400)));
         v.step(rep.generations);
-        what = format!("step_for: {} generations", rep.generations);
+        format!("step_for: {} generations", rep.generations)
       }
       _ => {
         // an edit: a few cells in and around the pattern, some set and some cleared
@@ -161,9 +161,9 @@ fn script(u: &mut Universe, v: &mut Universe, states: u32, origin: (i64, i64), s
         let cells: Vec<((i64, i64), u8)> = (0..n).map(|_| ((origin.0 - 8 + r.below(size.0 as u64 + 16) as i64, origin.1 - 8 + r.below(size.1 as u64 + 16) as i64), r.below(states as u64) as u8)).collect();
         u.set_cells(&cells);
         v.set_cells(&cells);
-        what = format!("edit of {n} cells");
+        format!("edit of {n} cells")
       }
-    }
+    };
     same_view(u, v, view(&mut r), &format!("{name}, call {i} ({what})"));
     if i % 16 == 15 {
       assert_eq!(u.population(), v.population(), "{name}, call {i}: population");
@@ -319,7 +319,7 @@ fn the_gpu_joins_a_race_without_the_quadtree() {
   assert_eq!(u.fingerprint(), v.fingerprint(), "the final state");
 }
 
-//// The Gosper glider gun: a gun that the recursion runs in leaps, and gliders that plain cells
+/// The Gosper glider gun: a gun that the recursion runs in leaps, and gliders that plain cells
 /// follow cell by cell.
 fn glider_gun() -> Grid {
   let text = "x = 36, y = 9, rule = B3/S23\n24bo$22bobo$12b2o6b2o12b2o$11bo3bo4b2o12b2o$2o8bo5bo3b2o$2o8bo3bob2o4bobo$10bo5bo7bo$11bo3bo$12b2o!\n";

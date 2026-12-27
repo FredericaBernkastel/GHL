@@ -112,7 +112,7 @@ fn main() {
       }
       fs::write(out.join("counter_entries.bin"), idx).unwrap();
       let palette: Vec<String> = h32b.palette().iter().map(|c| format!("[{},{},{}]", c[0], c[1], c[2])).collect();
-      write!(json, "\"counter\":{{\"file\":\"{}\",\"w\":{w},\"h\":{h},\"gap\":{GAP},\"cells\":\"counter.bin\",\"next\":\"counter_next.bin\",\"entries\":\"counter_entries.bin\",\"palette\":[{}]}},\n", file.rsplit('/').next().unwrap(), palette.join(",")).unwrap();
+      writeln!(json, "\"counter\":{{\"file\":\"{}\",\"w\":{w},\"h\":{h},\"gap\":{GAP},\"cells\":\"counter.bin\",\"next\":\"counter_next.bin\",\"entries\":\"counter_entries.bin\",\"palette\":[{}]}},", file.rsplit('/').next().unwrap(), palette.join(",")).unwrap();
     }
     write!(rows, "{}{{\"key\":\"{key}\",\"file\":\"{}\",\"kind\":\"tiled\",\"used\":\"{used}\",\"w\":{w},\"h\":{h},\"cells\":{},\"gens\":{gens},\"entries\":{},\"lines\":{},\"pages\":{}}}", if rows.is_empty() { "" } else { ",\n  " }, file.rsplit('/').next().unwrap(), w * h, f.0, f.1, f.2).unwrap();
   }

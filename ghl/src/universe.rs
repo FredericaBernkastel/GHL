@@ -486,9 +486,6 @@ pub struct Core {
   striding: bool,
   /// a run within a time budget is in progress ([`Core::run_for`]): the memo is reclaimed in parts
   slicing: bool,
-  /// some table of the host's memo is to be made larger ahead of need, in parts between strides
-  /// ([`crate::cpu::Engine::grow_turn`])
-  grow_due: bool,
   /// the reclaim in parts under way ([`Core::reclaim_turn`]; it goes along with the recursion
   /// when it flies, and is carried on there), and the bytes the host held after the last reclaim
   reclaim_job: Option<ReclaimJob>,
@@ -550,6 +547,15 @@ pub(crate) fn paper_rates(rule: &Rule) -> Rates {
   Rates { host_r_b: Rates::paper(kernel_class(rule, false)).host_r_b, ..Rates::paper(kernel_class(rule, true)) }
 }
 
+/// What a universe knows of its GPU beside the rates: the brute force of its kernels and the probes of
+/// a table, as calibrated, and the kernels' name.
+#[derive(Default)]
+struct Found {
+  r_b: Vec<(String, f64)>,
+  r_p: Vec<(u64, f64)>,
+  kernel: String,
+}
+
 /// `rule` with its network on the platforms `config` names, where it names them.
 fn rule_for(rule: Rule, config: &Config) -> Result<Rule> {
   let rule = match config.network_on {
@@ -588,16 +594,16 @@ impl Universe {
     config.tuning.validate()?;
     let rule = rule_for(rule, &config)?;
     let mut rates = paper_rates(&rule);
-    let mut calib_extra = (Vec::new(), Vec::new(), String::new());
+    let mut found = Found::default();
     let gpu = match gpu {
       Some(ctx) => {
         let g = crate::gpu::GpuCore::new(ctx, &rule, &config)?;
         if config.calibrate {
           let c = g.calibrate()?;
           rates = c.rates.clone();
-          calib_extra = (c.r_b.clone(), c.r_p.clone(), c.kernel.clone());
+          found = Found { r_b: c.r_b.clone(), r_p: c.r_p.clone(), kernel: c.kernel.clone() };
         } else {
-          calib_extra.2 = g.kernel_name();
+          found.kernel = g.kernel_name();
         }
         Some(g)
       }
@@ -607,7 +613,7 @@ impl Universe {
     if let Some(r) = &config.tuning.costs.rates {
       rates = r.clone();
     }
-    let u = Universe::assemble(rule, config, rates, calib_extra, gpu.is_some())?;
+    let u = Universe::assemble(rule, config, rates, found, gpu.is_some())?;
     if let Some(mut g) = gpu {
       let mut core = u.core.write().unwrap();
       g.set_base_tile(core.host.a as u32);
@@ -621,10 +627,10 @@ impl Universe {
     config.tuning.validate()?;
     let rule = rule_for(rule, &config)?;
     let rates = config.tuning.costs.rates.clone().unwrap_or_else(|| paper_rates(&rule));
-    Universe::assemble(rule, config, rates, (Vec::new(), Vec::new(), String::new()), false)
+    Universe::assemble(rule, config, rates, Found::default(), false)
   }
 
-  fn assemble(rule: Rule, config: Config, rates: Rates, extra: (Vec<(String, f64)>, Vec<(u64, f64)>, String), has_gpu: bool) -> Result<Universe> {
+  fn assemble(rule: Rule, config: Config, rates: Rates, found: Found, has_gpu: bool) -> Result<Universe> {
     let class = kernel_class(&rule, has_gpu);
     // a rule the CPU runs on its LUT or tree is stepped cell by cell: on base tiles of 2×2 cells
     // (Golly's choice for such rules), so that the LUT is asked once per distinct 4×4 window and
@@ -659,9 +665,9 @@ impl Universe {
     let root = Root { id: 0, level: a as usize, x: 0, y: 0 };
     let rho = rates.rho();
     let calibration = Calibration {
-      kernel: if extra.2.is_empty() { format!("{class:?}") } else { extra.2.clone() },
-      r_b: extra.0,
-      r_p: extra.1,
+      kernel: if found.kernel.is_empty() { format!("{class:?}") } else { found.kernel },
+      r_b: found.r_b,
+      r_p: found.r_p,
       rho,
       base_tile: 1 << a,
       floor_window: 2 << a,
@@ -726,7 +732,6 @@ impl Universe {
       gave_up_at: None,
       striding: false,
       slicing: false,
-      grow_due: false,
       reclaim_job: None,
       held_after_reclaim: 0,
       reclaims_in_parts: 0,
@@ -1404,9 +1409,8 @@ impl Universe {
   // ---- queries --------------------------------------------------------------------------------
 
   /// What the universe does beside its strides that takes a visible time ([`crate::Activity`]):
-  /// a race in the background, a reclaim in parts, its tables made larger ahead of need, the
-  /// recursion catching up with content new to it. A session adds the GPU's kernels being compiled
-  /// ([`crate::live::Status::background`]).
+  /// a race in the background, a reclaim in parts, the recursion catching up with content new to
+  /// it. A session adds the GPU's kernels being compiled ([`crate::live::Status::background`]).
   pub fn background(&self) -> Vec<crate::Activity> {
     let c = self.settled();
     let mut out = Vec::new();
@@ -1415,9 +1419,6 @@ impl Universe {
     }
     if let Some(rj) = c.reclaim_job.as_ref() {
       out.push(crate::Activity::Reclaiming { since: rj.began, turns: rj.turns });
-    }
-    if c.grow_due {
-      out.push(crate::Activity::Growing { urgency: c.host.growth_urgency() });
     }
     // (the recursion in a step that stands the generation still for longer than four times the
     // bound below which it climbs at an even pace)
@@ -2711,8 +2712,8 @@ impl Core {
   }
 
   /// Live cells in active blocks: the cells of the non-empty base tiles' 64×64 blocks.
+  #[cfg(feature = "gpu")]
   fn active_cells(&self) -> f64 {
-    #[cfg(feature = "gpu")]
     if let Some(g) = self.gpu.as_ref() {
       if g.holds_state() {
         return g.active_cells();
@@ -2982,9 +2983,6 @@ impl Core {
     } else if self.slicing && self.reclaim_job.is_none() && used > self.reclaim_mark() {
       self.begin_reclaim(true);
     }
-    // (the memo's tables grow within the recursion's steps, which run on a thread of their own
-    // while it flies: nothing is made larger ahead of need between strides)
-    self.grow_due = false;
   }
 
   /// A reclaim in parts begins: what it keeps is marked within the turns it gets.
@@ -5323,15 +5321,9 @@ impl Core {
 
   /// The GPU's grid has grown beyond what a run of strides keeps there (content that spreads):
   /// its state goes to the host's engines, block by block as ever.
+  #[cfg(feature = "gpu")]
   fn gpu_outgrown(&self) -> bool {
-    #[cfg(feature = "gpu")]
-    {
-      self.gpu.as_ref().is_some_and(|g| g.holds_dense() && g.outgrown())
-    }
-    #[cfg(not(feature = "gpu"))]
-    {
-      false
-    }
+    self.gpu.as_ref().is_some_and(|g| g.holds_dense() && g.outgrown())
   }
 
   /// The state plain cells hold, to the GPU as they hold it: the rows of their tiles, or the
@@ -5427,7 +5419,7 @@ impl Core {
     if let Some(t) = self.tiles.as_ref() {
       return t.len();
     }
-    self.sparse.as_ref().map_or(0, |e| e.area() as usize / 4096)
+    self.sparse.as_ref().map_or(0, |e| e.area() / 4096)
   }
 
   /// Plain cells hold a state at least seven tenths as large as the one whose way to the
@@ -5735,8 +5727,8 @@ fn sum_rect(e: &Engine, r: Root, x: i64, y: i64, s: i64, palette: &[[u8; 3]], me
       for c in e.ch(l, id) {
         let (p, s) = node_sum(e, l - 1, c, palette, memo);
         acc.0 += p;
-        for i in 0..3 {
-          acc.1[i] += s[i];
+        for (sum, s) in acc.1.iter_mut().zip(s) {
+          *sum += s;
         }
       }
       acc

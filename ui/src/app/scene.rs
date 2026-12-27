@@ -643,6 +643,10 @@ pub struct Current {
   pub light: f32,
 }
 
+/// A second of the dial's inner ring: the colour of the engine that held the state in it and whether
+/// it holds it now; none for a second before the pattern was opened.
+pub type HeldSecond = Option<([u8; 3], bool)>;
+
 /// The dial's moving parts as the renderer draws them (`Slot::Dial`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DialDraw {
@@ -652,10 +656,9 @@ pub struct DialDraw {
   pub first: Option<f32>,
   /// the band's colour, sRGB: the engine of the last stride's
   pub engine: [u8; 3],
-  /// the inner ring's marks, a second each, the oldest first: the colour of the engine that held
-  /// the state in that second and whether it holds it now; none for a second before the pattern
-  /// was opened (no marks at the first step, where the ring is not drawn)
-  pub held: Vec<Option<([u8; 3], bool)>>,
+  /// the inner ring's marks, a second each, the oldest first (no marks at the first step, where the
+  /// ring is not drawn)
+  pub held: Vec<HeldSecond>,
   /// where the ring that turns stands, in degrees clockwise
   pub turn: f32,
   /// the needle's light: the factor on its colour in linear light (1, paper white)
@@ -827,7 +830,7 @@ impl App {
   /// kind of work with the time it was first seen: the app asks no clock, and how long a work
   /// has run is the app's time since then ([`App::background_words`]).
   pub fn note_background(&mut self, st: &Status, now: f64) {
-    let kinds: Vec<_> = st.background.iter().filter(|a| super::rest::goes_on(a, st)).map(std::mem::discriminant).collect();
+    let kinds: Vec<_> = st.background.iter().map(std::mem::discriminant).collect();
     self.background.retain(|(k, _)| kinds.contains(k));
     for k in kinds {
       if !self.background.iter().any(|(seen, _)| *seen == k) {
@@ -839,9 +842,7 @@ impl App {
 
   /// What the engines do in the background, as the strip's line says it (`frame.background`):
   /// the work that holds the GPU or the generation back longest, with a spinner and how long it
-  /// has run since it was noted ([`App::note_background`]); `None` while nothing runs. The memo's
-  /// tables grown ahead of need are left out until one is half way to doubling inside a step:
-  /// they are grown all the time a universe grows, and a line always turning would say nothing.
+  /// has run since it was noted ([`App::note_background`]); `None` while nothing runs.
   pub fn background_words(&self, st: &Status) -> Option<String> {
     use ghl::Activity;
     let rank = |a: &Activity| match a {
@@ -849,10 +850,9 @@ impl App {
       Activity::CatchingUp { .. } => 1,
       Activity::Reclaiming { .. } => 2,
       Activity::Racing { .. } => 3,
-      Activity::Growing { .. } => 4,
-      _ => 5,
+      _ => 4,
     };
-    let a = st.background.iter().filter(|a| super::rest::goes_on(a, st) && !matches!(a, Activity::Growing { urgency } if *urgency < 0.5)).min_by_key(|a| rank(a))?;
+    let a = st.background.iter().min_by_key(|a| rank(a))?;
     let seen = self.background.iter().find(|(k, _)| *k == std::mem::discriminant(a)).map_or(self.background_now, |s| s.1);
     let secs = (self.background_now - seen).max(0.0);
     let text = match a {
@@ -863,7 +863,6 @@ impl App {
         [one] => format!("racing {} · {secs:.0} s", one.name()),
         many => format!("racing {} engines · {secs:.0} s", many.len()),
       },
-      Activity::Growing { urgency } => format!("growing the memo's tables · {:.0} %", urgency * 100.0),
       _ => "busy in the background".to_string(),
     };
     Some(text)

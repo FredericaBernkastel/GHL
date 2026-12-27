@@ -207,8 +207,8 @@ impl<'a> Domain<'a> {
           false
         }
       };
-      for j in 0..self.k - 1 {
-        let add = full[j] & !q.sets[j];
+      for (j, &all) in full.iter().enumerate() {
+        let add = all & !q.sets[j];
         grow(&mut q, j, add);
       }
       for c in 0..self.centres.len() {
@@ -220,15 +220,15 @@ impl<'a> Domain<'a> {
           }
         }
       }
-      for j in 0..self.k - 1 {
-        if q.sets[j] == full[j] {
+      for (j, &all) in full.iter().enumerate() {
+        if q.sets[j] == all {
           continue;
         }
         // a set other cubes test in this cell already, the most used first; else class by class
         let mut known: Vec<(usize, u32)> = Vec::new();
         for o in &cubes {
           let s = o.sets[j];
-          if s != full[j] && s & q.sets[j] == q.sets[j] && s != q.sets[j] {
+          if s != all && s & q.sets[j] == q.sets[j] && s != q.sets[j] {
             match known.iter_mut().find(|x| x.1 == s) {
               Some(x) => x.0 += 1,
               None => known.push((1, s)),
@@ -346,7 +346,7 @@ pub fn covers(space: Space, lut: &[u8], sym: &Symmetry) -> Option<(Vec<Case>, Ve
         })
         .collect()
     };
-    for bit in 0..space.bits {
+    for (bit, rest) in rest.iter_mut().enumerate() {
       for set in [true, false] {
         // set: the bit becomes 1 where the centre's is 0; clear: 0 where it is 1; where the
         // bit stays as it is either is free
@@ -364,7 +364,7 @@ pub fn covers(space: Space, lut: &[u8], sym: &Symmetry) -> Option<(Vec<Case>, Ve
           })
           .collect();
         for q in d.cover(&tri, &turns) {
-          rest[bit].push(d.case(&q, if set { 1 << bit } else { 0 }));
+          rest.push(d.case(&q, if set { 1 << bit } else { 0 }));
         }
       }
     }

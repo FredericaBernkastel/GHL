@@ -791,7 +791,7 @@ fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and
     app.note_background(st, 112.0);
   };
   st.gpu = ghl::live::GpuState::Compiling;
-  st.background = vec![Activity::Growing { urgency: 0.2 }, Activity::CompilingKernels { since, gates: Some(12_345) }];
+  st.background = vec![Activity::CompilingKernels { since, gates: Some(12_345) }];
   note(&mut app, &st);
   let line = app.background_words(&st).expect("a line while the kernels compile");
   assert_eq!(line, "compiling GPU kernels · 12 s", "what, and how long");
@@ -799,12 +799,6 @@ fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and
   assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling (12,345 gates)"));
   st.background = vec![Activity::CompilingKernels { since, gates: None }];
   assert_eq!(app.gpu_words(&st).as_deref(), Some("GPU kernels compiling"), "a rule of no network: no gates to count");
-  // (the memo's work takes its turns between strides: it goes on while the universe runs)
-  st.running = true;
-  st.background = vec![Activity::Growing { urgency: 0.2 }];
-  assert_eq!(app.background_words(&st), None, "the memo's tables grown ahead of need say nothing");
-  st.background = vec![Activity::Growing { urgency: 0.75 }];
-  assert!(app.background_words(&st).is_some_and(|l| l.ends_with("growing the memo's tables · 75 %")));
   st.background = vec![Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::GpuSharedTile] }, Activity::Reclaiming { since, turns: 3 }];
   app.note_background(&ghl::live::Status { background: Vec::new(), ..st.clone() }, 99.0);
   note(&mut app, &st);
@@ -821,7 +815,6 @@ fn what_runs_in_the_background_is_a_line_under_the_generation_with_a_spinner_and
     Activity::CatchingUp { since },
     Activity::Reclaiming { since, turns: 12 },
     Activity::Racing { since, stayed_with: EngineKind::Host, challengers: vec![EngineKind::GpuMemoHost] },
-    Activity::Growing { urgency: 1.0 },
   ] {
     st.background = vec![a];
     let l = app.background_words(&st).expect("a line");

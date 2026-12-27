@@ -19,7 +19,7 @@ fn soup(side: usize, states: u32, seed: u32) -> Grid {
     s ^= s << 13;
     s ^= s >> 17;
     s ^= s << 5;
-    *c = if s % 3 == 0 { (1 + (s >> 8) % (states - 1)) as u8 } else { 0 };
+    *c = if s.is_multiple_of(3) { (1 + (s >> 8) % (states - 1)) as u8 } else { 0 };
   }
   g
 }

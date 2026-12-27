@@ -398,8 +398,8 @@ mod dense {
             }
             // an empty neighbourhood stays empty (no B0): skip the circuit
             let o = if _mm256_testz_si256(any, any) != 0 { [Y::ZERO; 5] } else { c5_step(*c5, c, n, e, s, w) };
-            for k in 0..5 {
-              _mm256_storeu_si256(out.add((k * h + y) * ww + j) as *mut __m256i, o[k].0);
+            for (k, o) in o.iter().enumerate() {
+              _mm256_storeu_si256(out.add((k * h + y) * ww + j) as *mut __m256i, o.0);
             }
           }
           Kernel::Network(_, Some(_)) | Kernel::Compiled(_) => {
@@ -730,8 +730,8 @@ impl Leaf {
             }
             // an empty neighbourhood stays empty (no B0): skip the circuit
             let o = if any == 0 { [0u64; 5] } else { c5_step(*c5, c, n, e, s, w) };
-            for k in 0..5 {
-              out.data[(k * h + y) * ww + j] = o[k];
+            for (k, &ok) in o.iter().enumerate() {
+              out.data[(k * h + y) * ww + j] = ok;
             }
           }
         }
@@ -777,8 +777,8 @@ impl Leaf {
               continue;
             }
             net.eval64(&|pos, bit| words[bit as usize][pos_index(pos)], &mut scratch, &mut o);
-            for k in 0..p {
-              out.data[(k * h + y) * ww + j] = o[k];
+            for (k, &ok) in o.iter().enumerate().take(p) {
+              out.data[(k * h + y) * ww + j] = ok;
             }
           }
         }
@@ -811,8 +811,8 @@ impl Leaf {
                 *ok |= (((r >> k) & 1) as u64) << lane;
               }
             }
-            for k in 0..p {
-              out.data[(k * h + y) * ww + j] = o[k];
+            for (k, &ok) in o.iter().enumerate().take(p) {
+              out.data[(k * h + y) * ww + j] = ok;
             }
           }
         }

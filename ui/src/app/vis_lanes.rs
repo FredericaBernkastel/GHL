@@ -8,7 +8,7 @@
 //!
 //! The window is read at a cut of the run (`Universe::read_later`: where the GPU holds the cells,
 //! nothing waits for it) and stepped beside the run (`work::Aside`); the panel plays its
-//! generations at the pace its settings give it ([`SPEED`], six a second as shipped), and the next
+//! generations at the pace its settings give it (`vis_set::SPEED`, six a second as shipped), and the next
 //! window is read once they have played.
 
 use std::sync::Mutex;
@@ -227,6 +227,7 @@ impl LanesFetch {
   /// the universe stands); another asked where the dispatch shown has played and the run moved on,
   /// the cursor went to another tile, or what holds the state changed.
   /// `locked`: a cell of the tile the panel is locked on, in place of the cursor's (`vis.lock`).
+  #[allow(clippy::too_many_arguments, reason = "what a turn turns on, each from another place")]
   pub fn turn(&mut self, u: &ghl::Universe, cursor: Option<(i64, i64)>, locked: Option<(i64, i64)>, on: On, middle: Option<(i64, i64)>, running: bool, speed: i32) -> Option<LanesJob> {
     let cursor = locked.or(cursor);
     // the tile under the pointer, where something lives in it, and that one still once the pointer

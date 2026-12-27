@@ -421,6 +421,7 @@ impl Policy {
       let (mode, mut ch, mut cb, below) = {
         let reg = &self.regions[&key];
         let (mut ch, mut cb, mut below) = (0.0, 0.0, 0.0);
+        #[expect(clippy::needless_range_loop, reason = "four tables are read at the level")]
         for l in a + 1..CELLS_SLOT {
           if reg.req[l] == 0 {
             continue;

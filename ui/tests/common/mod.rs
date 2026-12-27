@@ -255,7 +255,7 @@ pub fn squares_log() -> Vec<ghl_ui::app::vis_eng::RunPoint> {
 
 /// [`squares_log`] over the last `n` generations.
 pub fn squares_run(n: u64) -> Vec<ghl_ui::app::vis_eng::RunPoint> {
-  let loaded = ghl::Pattern::load(&hutton32("misc/squares.rle")).expect("squares.rle");
+  let loaded = ghl::Pattern::load(hutton32("misc/squares.rle")).expect("squares.rle");
   let rule = ghl::Rule::named(&loaded.rule).expect("its rule");
   let mut u = ghl::Universe::new(rule, ghl::Config::cpu()).expect("a universe");
   u.load(&loaded.pattern, (0, 0)).expect("loaded");

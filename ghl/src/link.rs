@@ -4,7 +4,7 @@
 //! driver's count holds every program's.
 //!
 //! What a transfer is for is the purpose of the work it is part of, set for the thread that does
-//! the work ([`purpose`]): a frame's cut, a stride's dispatches, a state on its way. A transfer
+//! the work (`purpose`): a frame's cut, a stride's dispatches, a state on its way. A transfer
 //! outside any is [`Purpose::Other`].
 
 use std::{

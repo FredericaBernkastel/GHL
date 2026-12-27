@@ -69,8 +69,11 @@ fn entry(a: &App) -> usize {
   a.saver.as_ref().expect("playing").at
 }
 
-/// The visuals there are now: each with its panel's rectangle and how much of it is drawn.
-fn there(a: &App) -> Vec<(VisId, Rect, f32)> {
+/// A visual that is there: its panel's rectangle and how much of it is drawn.
+type There = (VisId, Rect, f32);
+
+/// The visuals there are now.
+fn there(a: &App) -> Vec<There> {
   a.visual_draws().iter().map(|d| (d.id, d.rect, d.alpha)).collect()
 }
 
@@ -107,7 +110,7 @@ fn the_visuals_an_entry_names_come_and_go_in_turn_one_or_two_at_a_time() {
   let mut a = playing(vec(2560.0, 1440.0), SOUP, "64", "Word, Holder, Network", 5);
   let window = Rect::from_min_size(egui::Pos2::ZERO, a.size);
   // what was there at each quarter of a second
-  let mut seen: Vec<(f64, Vec<(VisId, Rect, f32)>)> = Vec::new();
+  let mut seen: Vec<(f64, Vec<There>)> = Vec::new();
   while since(&a) < 92.0 {
     run_clock(&mut a, 0.25, 0.25);
     assert_eq!(entry(&a), 0, "the soup goes on, at {:.2} s", since(&a));
