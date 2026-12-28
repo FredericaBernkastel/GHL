@@ -1,0 +1,2 @@
+# The pictures the tests compare with are kept in Git LFS.
+tests/snapshots/** filter=lfs diff=lfs merge=lfs -text

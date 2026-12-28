@@ -1,7 +1,7 @@
 # What a frame takes on the control library, once more (2026-12-26)
 
 The interface was moved onto the crate `ui/controls` on 25 December; its cost was timed that morning (`../../2026-12-25/ui-controls`), before the boards' panel and the
-mends of the reviews. These are the runs for the program as committed (5db323b4), against the one before the move (bb9147ad). The library `ghl` is the same in both.
+mends of the reviews. These are the runs for the program as committed (6cb35047), against the one before the move (55fa669e). The library `ghl` is the same in both.
 
     python parts.py OUT ROUNDS NAME=EXE@FOLDER ... -- CASE:VAR=VALUE;... ...     a frame part by part, headless (`ui/tests/frame_parts.rs`)
     python windows.py OUT ROUNDS SECONDS NAME=EXE ... -- CASE ...                the real window, in front of all others

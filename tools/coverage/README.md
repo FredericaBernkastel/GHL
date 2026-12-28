@@ -1,6 +1,6 @@
 # Code coverage
 
-Line coverage of the Rust code, measured on 2026-12-14 at commit `2b04541` with uncommitted changes, with rustc 1.99.1 (58cf8f9c3 2026-10-13). The run built and tested both workspaces in 98 min: 366 tests passed, 12 failed, 31 are ignored by default.
+Line coverage of the Rust code, measured on 2026-12-14 at commit `1cd46bf` with uncommitted changes, with rustc 1.99.1 (58cf8f9c3 2026-10-13). The run built and tested both workspaces in 98 min: 366 tests passed, 12 failed, 31 are ignored by default.
 
 | Crate | Files | Lines | Covered by its own tests | Covered by all tests |
 |:--|--:|--:|--:|--:|

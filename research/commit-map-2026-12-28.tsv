@@ -1,0 +1,118 @@
+# On 2026-12-28 the commits after 39605c77 (paper-v1) were rewritten: snapshots and recorded logs moved to Git LFS.
+# Records made before that day name the old hashes; this is what became of each.
+old	new	date	subject
+8b9aa95029ec0ca278632463c473314c07b10954	3cf140bd5a7b4785d5edfdd1c00570e2bcd2d465	2026-12-09	ghl: keep frames and the generation moving while the memo is reclaimed
+2077cfd0415e1804048f2bb839081d360761345a	3d1a836ea99cbbbfade9daf39167d7287864fb43	2026-12-09	ui: frames thread in MMCSS, timing from settled, a setting to leave a processor free
+eeebade237efbb4149ad366b89587fa0f85a9998	3d4581ea49adb99181aab9b040d80ba4bb1db68c	2026-12-09	research: eng-reclaim-keep's batches and the timing wrapper
+c5dbc28c898ffc775b2e0069435dab3eea82512f	b6a36f437d557aef470621439eb35c62fbf1717f	2026-12-09	ui: picture tools for the window's mockup in HDR
+4e9787b8d32d46d878e7279cdd8b6c8b315aa205	99773a40de2a35843fd56e82bcc6b2f730d3b3ee	2026-12-08	Update README.md
+e65220387a2a171a5281de792a412eac697348f8	62f74c219ed8bfc9b039131258548a2083ccd0ea	2026-12-09	Merge branch 'master' of https://github.com/FredericaBernkastel/GHL
+459ce1a7e4712423dba2c6018855f1ae511eb179	0cd402cbdf74f7698d279b6aaab5f89a68c172ec	2026-12-10	ui: concept art of zooming into the rule's network as one graph, with its measurements
+d536f1d150cf2308e9497863c561a7205440b2f1	df95bb344624480244e012a17e272e2d654cb82d	2026-12-10	update README.md
+d69260c3a301e657135f76df370a502ec5584a15	349960df1eeeb254102c922dd4886a8c429c8446	2026-12-12	ghl: race scheduler and memo reclaim rewritten from formal definitions
+70a07ad992a599a60d80d22a2f2ececb597716f6	ff3b5e966aea505e1a30c522490ff2e5bc5db537	2026-12-12	ui: device-side zoomed-out frames, background work line, bench mode
+09d589fbe08224d4d0c185b327fed56e572bbdae	72ddbf128ac40177b41ca29eae0266a30f08665c	2026-12-12	research: bench-ui harness, machine records, logs of 2026-12-10..12
+8402f727374e34c74ce6991078669a5a8306673c	f69209f27c47dc41cdd1e56c03a0891eac879b4d	2026-12-12	research: trace of the recursion's gap to Golly in the window
+3555bb847ff291f178ce7e1dbcfce23291ce5979	a518ce612500fdfe4d02b58341abe266f2bbb554	2026-12-12	ghl: one asked mark per computation; the reclaim finds the rest
+803be994aef9fb03c33b2690b8a0caea3255ba16	232434e8bca0f82ad216b11c3d25f496b723cbad	2026-12-12	research: bench-ui as a turned diamond, its notes along the edges
+a4f0ab39f2601d475e72c6bbb2ffb640b04b09c0	b93f1105dd12a00be23934b76960772d1b58fdc9	2026-12-12	research: bench-ui figure's key runs along the lower left edge
+c884f7a7e77f2eb870d778e20284532733a0a871	f3c93abdb95b4a9d15742f636c296ea7f1d08d56	2026-12-12	research: bench-ui figure names GHL-UI, 60 s, shorter prose
+58f2509f2bb5352f31ccf6297191cdf35f5b9bec	42659c28e071161336d2fb4fe46bfabd08b8e58d	2026-12-12	ghl: Session::on_frame, a hook called after every published frame
+ea932c14eafa16b5e7b21aa1448c3c5267040033	f8a0299d81b48a7dc5e7e93e94b62df2b117c205	2026-12-12	ui: draw only what changed, also while a universe plays
+036f0088a3d8f2863425c32402e26c2a2f7d97a5	6d46783b9ad9e053cb233e9ac51ade58342ece3b	2026-12-12	research: bench-ui reads the window's idle time and late gaps
+6a482d3d1cd5b545a01f00f321211b1168898ccc	863e7402db8a01373d6b40c9dbcb35281947a130	2026-12-13	ghl: the window's instruments; a sync no longer loses the recursion's engine
+49e5ad153fa0d72496796a9fb9832d9896ddf0d0	a519bd153340752813394636fa8f3869082c949e	2026-12-13	ui: phase 3, the instruments, drawn as the main window's drawing has them
+a2e4ca039c1299337e22c9e3b5ceadbb750e8ac6	c2500965043754f5ea39d8acfbe06b76f6c3c550	2026-12-13	update ruletable2netlist/README.md
+483371d80cb62f733948616ce0fd6a0ce7ef35c4	1bf37426f95aba805e46a707fd9cce2abd9ecda5	2026-12-13	ruletable2netlist: README math uses \lt, so GitHub renders it
+961b5737dc8269cec7a831b2d89341b08a940202	1642f7ea00733104fe7688064119e10bd7c12e46	2026-12-13	ruletable2netlist: README algorithm section as highlighted math only
+2e53ffcc5217d8651979a6c6c3c6fe8358500c7d	403b310f8acec57f9065b51370095fb3cdfc63d7	2026-12-13	ui: keep the snapshots as lossless WebP (zenwebp), a sixth of the PNGs
+d7488de9a4729f9016e361b085a0db443296348b	5758e7c4c5140e3cfbe81111fc57b3c140efff30	2026-12-13	ruletable2netlist: the README math section's build and highlighter
+9e704103942c9f68e5323372496f05a8c542458c	b07c4b98b9cbe92a9bc384406022b9b56a13e0ac	2026-12-13	ruletable2netlist: README math blocks share one width on GitHub
+3ca5f128ca54fc59bd5bb994e04eb6874d6d7302	021e936f855ed52b3a1747646c36be9b2af6ee79	2026-12-13	update ruletable2netlist/README.md
+de314c547a6ec725a1ed6c6638119a29bdf0bb5d	4fd28e2431779ebdb13543f6e41b088ca77062f6	2026-12-13	ghl: what the visuals read, and reads that do not wait for the GPU
+b8f59a80a3c6689956f81e229851ec6239e52d96	bb013a51fcb7a05146b6d9b036e7d11fb78b5d5e	2026-12-13	README: key features link the benchmarks' figures, and gzipped patterns
+e22fa8d84d9ff150f30cd674be42d92f49364922	88a7c50df0a99f50c62710c410185e82e05a44e1	2026-12-13	ui: phase 4, the rule as a circuit, and a backdrop blur under the panels
+2187941ca5358217e032f8991a5625909142269a	3b28dd5112af567935d4958e51e4b4eab6db6977	2026-12-13	ghl: the bounding box on the GPU, read with each epoch's record
+89b824f466585d827aaa239a92ee2240462f9a43	8274173a3004916e58d76bc5562bceba1c7eb8e5	2026-12-13	ui: panels by the pointer, panels that overlap, a settings window, and visuals that keep up
+2b04541d7622455ab97d90957785017f2acc8031	1cd46bf7e2fe1e0729044848448fcd69d2121933	2026-12-13	ui: the board as the main window's drawing, squares.rle at start, edges the pointer finds, and numbers that keep still
+a47cf26ab3a430a9b774962006ec6edaa16072ba	122ce4ad3504cb3116b6f1c09cffc3bd54002873	2026-12-14	ui: the cell cursor and the rulers, as the main window's drawing has them
+62552be8501d92034aafebb7f5256decece9245d	098c23e4addbc2d720432e53df9aae55d97252fa	2026-12-14	tools: line coverage of the Rust code, and its badge in the README
+61beb4f9e6b9898699372de171dc3e7b1e1fdf07	288ff4ac139a293a2e03b71f641bd515d2d32b8a	2026-12-15	ghl: the universe's edge, the end of the count, and a population past 2^64
+a478e9e055b482c4cde8b3d73aa156894ead76a8	d33a6bf4656b49a1515970db02478bb32484fec0	2026-12-15	ui: the universe's limits: the end of the count, its edge, and the view at the largest and smallest scales
+ea19ff2fc54f6d596d0bad645e4fa6fe695b9d23	02d0a4bbcda9b1e1cc991cc47cfcaf597678e32d	2026-12-15	ui: ∞ drawn at the end of the count, not a question mark
+c58468f4416eaba79c8ebbe36ee38d4195b42848	e8fd8f49653a9d71ad7507aaaf379d993633c741	2026-12-16	rewrite bench-ui runner
+7c3de6c37ae02ccffa3f004f233f0fd46c6f9a14	573d84121c09fa2864e9d1a1a655b25ef68f6c3e	2026-12-16	rewrite bench-ui runner
+d13bb55214b6aaa39fef34821572e7fbc7ae58b5	b90b6fbab6cfa97bea7d2e2f93e4f7ad4457f593	2026-12-16	fix B0 edge cases
+2b920285e766086bac85560f3ef334bca53555cd	cf8a94754abef8b4ffb53bf78d1f56a085658ae4	2026-12-16	.
+b550231b8044d0ac0f00473150e6779c8b1ff991	f532e1dfee2881fa0129f382f5fed2138a541a71	2026-12-16	bench-ui: runs end where the universe halts, only what the window opens is scheduled, and the figure's tip opened
+ee2e427943892493fa596f3584724a79da955890	33a5b282cf70f6a29dff1061cc1e7e0a011b9829	2026-12-17	bench-ui: a second machine's batch, its edge stops in the figure, the tip in rows by GHL-UI's time
+572b37841015b8295ef7cc9042cb4adc85e44424	9625f828654de0fcf12e4c0f275bcda672505aa0	2026-12-17	fig_bench_ui: point names inside the diamond, kept off its edges
+878bc620bf40cd91745c20a728ae81824e5aef36	831e60a3de8d62bd6644fd67ac7928b6b50ece05	2026-12-17	ruletable2netlist: run on wasm32-unknown-unknown
+51c2809142b140ec6b90e4ef963793bd1b4c7e24	cf1a9e23c3757bc2f886e128935c7adff5b429ca	2026-12-17	ci: run the rule crates on every target, by hand
+0c213a0d5af5be0d55e091397c97a1f836e25bcb	a0f30ab60fa48eb0e2bba99fb81e12a86b0ae9bf	2026-12-17	Update README.md
+ba8e15f847bcc3f9dd534654cf6ea5dd8fca948d	b2bca99e783982d90917f35fe6040b6441eca567	2026-12-17	ui: the probe reads no node off another engine, and the panels' blur from a quarter-size image
+386d9a3463c551e04dbef21b1c2520268db33a3a	4fb622e9727c2b6fcd68c410cc75b4be85ace6ba	2026-12-17	ghl: an observer holds the recursion home only while it lives
+5947b0bdac23fbca11e56e2eb93811cc3ae0cc77	edfaf64c83ba31c7c8b5ae15dc552b2198999bbc	2026-12-17	ui: the console as the spec draws it, lamps lit at the display's peak, and visuals that fill their panels
+db79bf6322501c43e8807ad6b949a49d6532fb16	22b5541b40044d92b8d15aa5c3ae10120ebb5571	2026-12-18	ghl: the GPU steps an epoch ahead of its record, and reads that need no callback
+51ec2017846208aff48435b97c642a7baa85b802	f4d507bfeb1c5603371de1fb92fe495384d95a2f	2026-12-18	ui: read GPU readbacks once mapped, not when their callback says so
+09c262493f0a037a4738e99583e7dc4a1e10bcc1	7d6e2d265e424e77e396dfc248422eb9df5db250	2026-12-18	ghl: a front end's surface configuration holds the library's submissions
+f9688f2c4e8eeb55cb8cb0ced6ffb29ba276093c	4437d865add4627882c04747b6b8b504a64d6ce5	2026-12-18	ui: configure the surface with every submission held off
+726f16c6a01635acdf4150fa0b01178c19e6933c	84926fdbaa2920e9871fe93335748c780df8200d	2026-12-18	ghl: the end of the count at once after the recursion's leap
+fe392d0681d7f818fd026084125e11e8f81bd2d1	d9d318d3649355d7788c5e570b95cce1251f898a	2026-12-18	ghl: the end of the count without steps bound to the low bits
+4bbf81c54727e16805fa989d84e77176f56ce8ef	44ce20c69b3f8a9822a6b81472f46de64dc70caf	2026-12-18	ui: the patterns drawer as the main window's drawing has it, and icons rasterized at their size
+0649932cb1da10c9d853f24a2d41e50a117d763e	8c672761a7fb5f3e2674f70aa2ec9021028727a8	2026-12-18	ui: the screensaver's test waits for the universe at each step of its clock
+05ccd4364731e16e3df7279c2f98d33156580ff3	e543cc5130b447a72020162cf9a8de042f95b446	2026-12-18	ui: the readout as the main window's drawing has it, and the chrome's halo
+5e84ef315e980804708e9da082681831cd4dddc1	99de98c3fa1f830ecf13f7aae319426747115590	2026-12-18	ui: no halo around the chrome; the drawing's glow is the program's own
+21a2efce76ec949f99ae83d98377331cd9f9c71c	554c4633643dbefef8f5606f38b0dfc89eba7a83	2026-12-19	ui: the dial, the halo drawn again, the kit's ground and the strip as drawn
+c7ade16eaaf608955a5de3e5036853c2025a65d2	82613df51b0cc8c70400264c6b7fb0cbd34566e7	2026-12-19	delete AGENTS.md
+ae29bfe131cd7fc9162945ee65d1864240e94621	83fda2204fab109e6f916b3acd0afa63f26a131d	2026-12-19	ui: frame stats once a frame, visuals and halo kept between frames
+bad48c1ee048a9b02518565f479cb6e0fe396c29	3ddbd670f10c903c26ee605013b67918f954439d	2026-12-20	ghl: a race among the engines chosen
+32058542d6de59087f15b6bfd41f68cd029ae050	2441c9f017ceee428f21ba97171cc54204834661	2026-12-20	ui: the dial as redrawn, its circuit, and the strip on a plate
+2ee71e7f7ab9f3c87ae77ecd84e974daae118355	368e294b5b0b741cf76768658ac027e0a310802c	2026-12-20	ui: the speed from the dial, and what a click works lit under the pointer
+bb0dd07400a19c3f29a77507d284013d8155f37f	b4c2c446ced4d19dd59723cd7b50150cbdfd73c3	2026-12-20	ghl: more for the visuals, a run clock, and the status's population at rest
+34abc8676d08c9373405ccad91544ac558cdbed2	cad5248277767ad3293d2ea7d8c63701df197ae9	2026-12-21	ghl: a zoomed-out read leaves a held GPU run on the GPU
+b86eae52f536f7fae564e7cdcdd7cb0c2530b23b	38439e772d6a16a33e7a066255104d854db0cef9	2026-12-21	ui: the engines at work as visuals, Epoch and Light cone over the cells, letters on whole pixels
+d8dc3668b02c2322fcba58bcbda26e99b19934de	324724cb984dfdbc5d007fe0c7228ce9727afda4	2026-12-22	ghl: plain cells held from a trial, words of wide rules, races counted as recorded
+b3a448b53c27b36e1f303bba1f67170f2f6f96dd	150bd7fa02ad98c81ce92e74214bd70eb5d107e2	2026-12-22	ghl: a step of the recursion recorded as it runs, and its tables read in place
+7c4e1eb32874453d9e0aa8e6cf6d5c41f07e09ac	0d3230fbdea7b27345fea33f600bf1d767f335a0	2026-12-23	ghl: the row a neighbourhood takes, found by its centre, and how it lies on it
+5a01dae1a9956acb14a6cd1249e97c1599a641bc	28b943c780ab0b14f943c43f59e7d34f04271091	2026-12-23	ghl: measure the GPU's rates on a card that is awake
+e688f97c434045815359d326f53cd77e902cc936	23b0623368ec540b72e423cef5eecd8bac93a00a	2026-12-23	ghl: a paused session ends the race its last stride left on
+644ef43ad84e8677731af61c26f6c4d50bd8996c	65ed39b305bd7d71d8901924e204cfa23780ecfb	2026-12-23	ui: the one graph running, a gate at a time, its flashes at 1000 nits in HDR
+930d6d8b5909876791ccbf359b10360ec1318cbd	92c15c924af387708bd7ad1a4855eb555e72e959	2026-12-23	ui: the visuals live, the Rules window, a reading on every mark
+5146d3847feaf221abdd82c41ece133bb73f5f37	bcf29fd36dcac649d636c15a0ff6a6a7b9ecb5a8	2026-12-23	Add logic-synthesis, a stub of a library crate
+f9341121f83a22e0fbb6ae0b9d8a71890f1dc451	00e79b3a2d41fdd2b796b9e6f8daf3d9525d0b7e	2026-12-24	update logic-synthesis/README.md
+7fb346f8715442213429d54c1354ca6d4ca11df4	e5e6e32257cb4f67a99b58dd2cad6d20d853156f	2026-12-24	logic-synthesis: README revised after a full check of its text and proofs
+121d53680be681d4a2d1b2a23769c05e26562966	e1de576abbffb45d22180f4de6edd1368dea74b4	2026-12-24	logic-synthesis: README reworked around period 1, serial logic
+d65a6da11e373aa5b81dcf9cffad924eb7915d7a	d0fd833c73b660e49c148f48bb124c1096e01cb9	2026-12-24	logic-synthesis: pipelining as a design rule, loops closed by interleaving
+3f359b4ec3b09023811494ceab2f2330836de1c2	b1eaff350e13b9bb7a6530b66e31e5710473c30f	2026-12-24	logic-synthesis: "serial basis" becomes "light-cone basis"
+a2310225152ce2b3b3e8ba57a9d77a71ee7941b4	eba103350e5f457e4f5a96d3e7e5b34109cf42ba	2026-12-24	logic-synthesis: a CDCL solver for satisfiability, src/sat.rs
+316e97fde3f9f3c948cbbc017ae43af66eeb0336	630fc9540a83fe5afdfee526e2501bfde3f83a17	2026-12-24	logic-synthesis: roadmap.md, the programme of work step by step
+dfbf6c91b12b726a11be8e52a837dae62ffefcff	62a4956ab66cb42385811354a951392ce0093fb4	2026-12-25	ghl: the GPU stands in for a recursion in a long step, and a win must hold
+3ec4b508682764950b129e142c9b6c8a7cfc67b6	5a8e1425908daf4e3a1eab04ec1704903e2dfd32	2026-12-25	bench-ui: a case whose window lay behind another is made again
+78df87df5c713d6014d3002bfbcc7cd26364d337	e34fcc8208211713479a6fea2913556a69aad38f	2026-12-25	ui: a paused window costs nothing, frames cost less, an empty visual says why
+cdfe63f630c695b3744531eb46c814b2bf3650c4	73a887a77e6578dd9ec03d7d8bc129dea69f2843	2026-12-25	ui: the frames a second of a run on a slider, with what they cost it
+b54c68929f236455a5f29e208350b1492fdd5bfd	f2e61467a4a5319cd0c7576d83f86c86d2eb7891	2026-12-25	logic-synthesis: the scope widens to a whole flow of synthesis
+bb9147add771d0af8a4bddbf0ef819c936170afe	55fa669e5484e5581825ee1ff2e10f6f8202c51c	2026-12-25	logic-synthesis: a literature review, and the README corrected from it
+5db323b4de2545273b8812a059daf0702a76915c	6cb350472b264184124e46f6d534ab24a65033a2	2026-12-25	ui: the kit's controls as a crate, and the whole program drawn with them
+9075943230d36f2fec74ff460f490a25069b4c13	b924bbaf8e6763b44657dcdafe3305e18330d447	2026-12-26	logic-synthesis: monotone layouts, held inputs, and the literature behind them
+6cb5532dbae105d112588d464e14a2f8d6c7bcf8	51e1e956f7505fdf1789382559a0d631fd97f4a9	2026-12-26	ui: what the control library costs a frame, timed again on the committed program
+0302687ed0becfe0b7aebe8af3c323db36fa5995	18dbda8a7e5503dbaf23a7fa06e060898a42aa31	2026-12-27	logic-synthesis: the README as a whitepaper, the roadmap in full with its figure
+7786ff07c96f9e5447a868c0eb45458019f0b132	c156a883fbf35a5e0940236ee42d1d0e921994a5	2026-12-27	logic-synthesis: the process of Conjecture 2 defined as a proved descent
+da2ffb95d47efc275e46683928b758f320d688e3	ff1a12639dfae000b48d2e6786ffa5065b7f37f2	2026-12-27	update logic-synthesis/README.md
+92c1b4ad1eab10b12e2d092f135239db93a73ed2	f4e7b502be372a7beccb44b6fda1058319980ded	2026-12-27	ui: the display's refresh signal held on while the window draws
+1aa403d5d864cd4a5dd04e6bd8b7a4faf328024b	c19d32a0bb9f3ed67975210cf1a6db510c9ad871	2026-12-27	ui: the cells in view unpacked beside the run, and their sums made quicker
+6e00b6da1ce6b51bab2b087a9517740367a54089	5b03113397f96072ab5ff38e0459a1728e450805	2026-12-27	Compiler warnings and clippy findings cleared in every crate in use
+05e8b19cd70ce89a11067507f9c9037ac20a60ad	ac57306f939ebc7757cfac56441535f58b7773af	2026-12-27	ui: a macrocell's rule found wherever its head names it, faults said plainly
+02e549687a2e28c3ebfcbdf716f62b1f76783294	448524186ab6762f5550076a500c329ec54490ec	2026-12-27	ghl: kept states, edits in the GPU's grid, and turns, for a front end that edits
+595196eff82e5158805b5672e24de22e9649def9	6881b45c53f17d18dc6dd64c41dc934de89231e6	2026-12-27	ui: editing: cells drawn, selected, copied, turned, undone and saved
+a91a67287d842169e149145a0b182a626e4061ac	b00853a76eb22e0b7b4155f7f2b9816500892cf4	2026-12-27	bench-ui: a run under another rule than its pattern's is not counted
+34be0f19aeca0aedb8f6007b09ec0bf23ba33a42	c06fff51488634649f09ce80659caf312212fff0	2026-12-27	ui: made one's own: keys, look, colours, arrangements, start, screensaver
+34f52151d1664dc94ee818b575924b978759ecd5	9675fc1be3c3f3682340831b1ebf54d158b7cfe8	2026-12-27	logic-synthesis: the README's prose made concise
+ea6ab4bc0845280abf8939738293b99336ca952d	b12e484d283545095bcefa6562d4a930eeb8b1d9	2026-12-27	logic-synthesis: depends on ghl, and the roadmap follows
+ccad2b4aa6253f1267c87074cdd29c88b3c78671	273ad04d2ff94aa20b6fb8c67c3709a151dde604	2026-12-28	ghl: a race asked for is held at every speed
+517a08636ced1da01a15eb690b8989a22578040d	dda7b05f336dedadf38b812dde08f402b719fd64	2026-12-28	ui: X races the engines at every speed, and says what came of it
+153ab8a774a96766d53f1faa3a425f959f06333e	769cafefefcbd26147134ef5d2b5a09480a13d31	2026-12-28	logic-synthesis: under AGPL-3.0, as ghl
+baecde77ff1be8fdb7207c9221626e526e1dd3c4	f2eac90838f1a1c6c009dbcd0714baa241160edb	2026-12-28	logic-synthesis: Lean 4 throughout, and certify proved through hax
+cc343de0684f0f7c621a99748b1cd906f671e93b	cf6bc3cfde12748197d247ea8b1ebea7ef07b18e	2026-12-28	Lean coverage: the badge, its count, and the aim in the roadmap
+5ae6dc365731e390f6778add27be43e86699854a	6874f875f8c37462fada0179b604384eb12f132c	2026-12-28	logic-synthesis: GHL's 317-gate netlist, and what GHL's stepper gives
+c101c8c0f0eaf0e6744d6cb8913acf44dab8e736	c2610981017bb4c41c0b2352e83b8f5302f3d738	2026-12-28	logic-synthesis: step 0, the machine in step with GHL, and the proof build

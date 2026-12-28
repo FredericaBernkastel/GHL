@@ -2,3 +2,15 @@
 # `cmp` against the upstream files holds on every checkout.
 patterns/** -text
 rules/** -text
+
+# Recorded data of the runs is kept in Git LFS, byte for byte; notes and scripts beside it are plain files.
+logs/** filter=lfs diff=lfs merge=lfs -text
+logs/**/*.md !filter !diff !merge !text
+logs/**/*.py !filter !diff !merge !text
+logs/**/*.sh !filter !diff !merge !text
+logs/**/*.ps1 !filter !diff !merge !text
+logs/**/*.rs !filter !diff !merge !text
+logs/**/*.toml !filter !diff !merge !text
+logs/**/*.lock !filter !diff !merge !text
+logs/**/*.patch !filter !diff !merge !text
+logs/**/.gitignore !filter !diff !merge !text

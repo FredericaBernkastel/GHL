@@ -1,7 +1,7 @@
 # Lean coverage
 
 The share of the workspace's Rust code that is proved in Lean 4 through
-[hax](https://github.com/pereq-dev/hax). Counted on 2026-12-28 at commit `5ae6dc36` with uncommitted changes.
+[hax](https://github.com/pereq-dev/hax). Counted on 2026-12-28 at commit `6874f875` with uncommitted changes.
 
 | Crate | Files | Functions | Lines | Proved | Plain | Unsafe | Threads | GPU |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
