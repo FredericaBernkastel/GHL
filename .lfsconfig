@@ -1,0 +1,6 @@
+# Clones leave the recorded runs and the UI tests' pictures out: nearly 10,000 files that only the
+# snapshot tests and the figures' scripts read. They are pointers until fetched, for example:
+#   git lfs pull --include="ui/tests/snapshots" --exclude=""
+# To have all of them, always: git config lfs.fetchexclude none, then git lfs pull
+[lfs]
+	fetchexclude = research/logs,ui/tests/snapshots
