@@ -34,6 +34,19 @@ Example: compile a rule table into a gate network:
 cargo run --release -p ruletable2netlist --bin ruletable2netlist -- research/hutton32-computer/doc/Hutton32b.rule --seconds 60 --out circuits/
 ```
 
+<details>
+<summary>Logs and UI snapshots (Git LFS)</summary>
+
+A clone leaves out the logs of the measurements and the UI tests' snapshots (300+ MB), which are kept in
+[Git LFS](https://git-lfs.com). To rebuild the paper's figures and tables, or to run the UI's
+snapshot tests, fetch them first:
+```sh
+git lfs pull --include="research/logs" --exclude=""          # figures and tables
+git lfs pull --include="ui/tests/snapshots" --exclude=""     # snapshot tests
+```
+
+</details>
+
 ### 🖥️ GUI
 Windows only; ~40% complete.  
 You can download prebuilt binaries from the [releases](https://github.com/FredericaBernkastel/GHL/releases) page, or compile it yourself:
