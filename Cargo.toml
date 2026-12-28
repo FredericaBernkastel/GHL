@@ -1,8 +1,9 @@
 # Layers, bottom up: ca-rule (rule formats shared by all: neighbourhoods, Golly rule tables, gate
 # netlists; no dependencies), ruletable2netlist (rule table -> checked, optimised netlist; depends
 # on ca-rule only), ghl (the engines; on top of both). A user interface goes on top of ghl.
-# On top of ghl as well, logic-synthesis (circuit -> pattern of cells; a stub still), for the user
-# interface too: it takes patterns, rules and simulation from ghl, built without the GPU engines.
+# On top of ghl as well, logic-synthesis (circuit -> pattern of cells; so far regions of cells as
+# finite-state machines, and a solver), for the user interface too: it takes patterns, rules and
+# simulation from ghl, built without the GPU engines.
 [workspace]
 resolver = "2"
 members = ["ca-rule", "ruletable2netlist", "logic-synthesis", "ghl"]

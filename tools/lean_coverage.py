@@ -7,8 +7,8 @@
 
 The workspace's Rust code is to be proved in Lean 4 through hax (logic-synthesis/roadmap.md,
 "The proofs of the Rust code"). A function is *proved* when it carries a hax contract
-(`#[hax_lib::requires(..)]`, `#[hax_lib::ensures(..)]`) and Lean has checked the theorem hax states
-for that contract. A contract that is assumed, for code hax does not carry into Lean, is no proof.
+(`#[cfg_attr(hax, requires(..))]`, `#[cfg_attr(hax, ensures(..))]`) and Lean has checked the theorem
+hax states for that contract. A contract that is assumed, for code hax does not carry into Lean, is no proof.
 The coverage is the lines of the proved functions over the lines of all functions. It says that
 what the contracts state is proved, and not that they state enough.
 
@@ -33,9 +33,13 @@ into the first class that fits:
 method of another type names none of the words above, and hax's subset of Rust has limits this
 count does not look for.
 
-The script reads sources only. It does not run hax or Lean. Until the listing of the theorems
-Lean has checked is wired in, it knows of no proved function, and it stops when it meets a
-contract, so the badge can never show less than is proved without saying so.
+The script reads sources only. It does not run hax or Lean. Which theorems Lean has checked it
+takes from tools/lean-coverage/theorems.tsv, the listing that the proof build writes
+(tools/lean_proofs.py, which does run them). A function counts when the listing has a theorem of
+its contract that rests on the axioms of Lean's own logic and on nothing else. The listing has a
+digest of the text of everything hax carried into Lean, contracts included. Where one of these
+texts is no longer in the sources, or a contract is not in the listing, the script stops: what is
+proved is then known only when the proof build has run again.
 
 Written:
     tools/lean-coverage/badge.svg    the badge, coloured by the coverage
@@ -44,6 +48,7 @@ Written:
 
 import argparse
 import datetime
+import hashlib
 import os
 import re
 import subprocess
@@ -53,6 +58,10 @@ import tomllib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PAGE = os.path.join(HERE, "lean-coverage")
+
+LISTING = os.path.join(PAGE, "theorems.tsv")
+# the axioms of Lean's own logic: a theorem that rests on any other is listed and not counted
+STANDARD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
 CLASSES = ("plain", "unsafe", "threads", "gpu")
 # words that name concurrency: threads, locks, channels, and every `Atomic..` type
@@ -197,11 +206,10 @@ def is_test(attrs):
 
 
 def has_contract(attrs):
-    for a in attrs:
-        words = [v for k, v, _ in a if k == "id"]
-        if "hax_lib" in words and ("requires" in words or "ensures" in words):
-            return True
-    return False
+    """Whether one of the attributes is a contract, `cfg_attr(hax, ensures(..))` or a longer form.
+    Any attribute with one of the two words counts: a contract that this overlooks would be missing
+    from the count without notice, one that it takes by mistake stops the count."""
+    return any(k == "id" and v in ("requires", "ensures") for a in attrs for k, v, _ in a)
 
 
 QUALIFIERS = {"pub", "default", "async", "const", "unsafe", "extern", "safe"}
@@ -265,7 +273,7 @@ def items(toks, a, b, path, found, test_mods):
                 found.append({
                     "path": path, "name": toks[j + 1][1], "line": toks[start][2],
                     "lines": toks[hi][2] - toks[start][2] + 1,
-                    "contract": has_contract(attrs),
+                    "contract": has_contract(attrs), "listed": False, "proved": False,
                     "unsafe": unsafe or "unsafe" in words,
                     "threads": any(w in THREAD_WORDS or w.startswith("Atomic") for w in words),
                     "gpu": "/gpu/" in "/" + path or "wgpu" in words,
@@ -308,6 +316,80 @@ def crate_functions(crate):
 
 def klass(fn):
     return next((c for c in CLASSES[1:] if fn[c]), "plain")
+
+
+# ---------------------------------------------------------------- what Lean has checked
+
+def source_lines(path):
+    """The lines of a file, named from the root of the repository; none if it is gone."""
+    try:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            return f.read().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def digest(lines):
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:32]
+
+
+def read_listing(text):
+    """The Lean packages of a listing, whose head says what its lines mean."""
+    packages = []
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        word, *rest = line.split("\t")
+        if word == "package":
+            packages.append(dict(zip(("crate", "name", "tools"), rest), taken=[], contracts=[]))
+        elif word == "taken":
+            path, count, text_digest, item = rest
+            packages[-1]["taken"].append((path, int(count), text_digest, item))
+        elif word == "contract":
+            item, theorem, axioms = rest
+            packages[-1]["contracts"].append((item, None if theorem == "-" else theorem, axioms.split()))
+        else:
+            raise ValueError(f"{LISTING}: not known here: {line}")
+    return packages
+
+
+def places(package):
+    """Where the items that hax took stand in the sources as they are now, {item: (path, line)},
+    and the items whose text is there no more. Items that moved are found: a text is looked for in
+    the whole of its file. Of equal texts the first belongs to the first item, and so on."""
+    found, gone, seen = {}, [], {}
+    for path, count, text_digest, item in package["taken"]:
+        lines = source_lines(path)
+        starts = [i for i in range(len(lines) - count + 1) if digest(lines[i:i + count]) == text_digest]
+        nth = seen[path, text_digest] = seen.get((path, text_digest), -1) + 1
+        if nth < len(starts):
+            found[item] = (path, starts[nth] + 1)
+        else:
+            gone.append(f"{path}: the text of {item} is not the one that Lean has seen")
+    return found, gone
+
+
+def mark_proved(packages, functions):
+    """Sets "proved" of every function that the listing has a theorem for. Returns the rows
+    (function, theorem, axioms) of the contracts, and what keeps the listing from saying what is
+    proved in these sources."""
+    at = {(f["path"], f["line"]): f for f in functions}
+    rows, wrong = [], []
+    for package in packages:
+        found, gone = places(package)
+        wrong += gone
+        for item, theorem, axioms in package["contracts"]:
+            f = at.get(found.get(item))
+            if f and f["contract"]:
+                f["listed"] = True
+                f["proved"] = theorem is not None and STANDARD_AXIOMS.issuperset(axioms)
+                rows.append((f, theorem, axioms))
+            elif item in found:
+                wrong.append(f"{item}: no function with a contract begins at {':'.join(map(str, found[item]))}")
+    # a function whose text has changed is not found either: that is said once
+    wrong = wrong or [f"{f['path']}:{f['line']}: {f['name']} has a contract that is not in the listing"
+                      for f in functions if f["contract"] and not f["listed"]]
+    return rows, wrong
 
 
 # ---------------------------------------------------------------- the badge
@@ -371,7 +453,28 @@ def thousands(n):
     return f"{n:,}".replace(",", " ")
 
 
-def page(crates, tallies):
+def theorems(rows):
+    """The part of the page that lists the contracts."""
+    if not rows:
+        return "No function carries a contract yet."
+    table = []
+    for f, theorem, axioms in rows:
+        where = f"[`{f['path']}`](../../{f['path']})"
+        rests = ", ".join(f"`{a}`" for a in axioms) if axioms else "nothing"
+        table.append(f"| `{f['name']}` in {where} | {f['lines']} | "
+                     + (f"`{theorem}` | {rests} |" if theorem else "none | |"))
+    return f"""Every contract, the theorem that Lean has checked for it, and the axioms the theorem rests on. It
+says that the function returns for all arguments that `requires` admits, so it neither panics nor
+runs on for ever, and that the result is as `ensures` states. `propext`, `Classical.choice` and
+`Quot.sound` are the axioms of Lean's own logic. A theorem that rests on anything else is listed and
+not counted.
+
+| Function | Lines | Theorem | Rests on |
+|:--|--:|:--|:--|
+{chr(10).join(table)}"""
+
+
+def page(crates, tallies, rows_of_contracts):
     commit = git("rev-parse", "--short", "HEAD")
     # the sources that are counted, and nothing else of the crates' folders
     dirty = " with uncommitted changes" if git("status", "--porcelain", "--", *(c + "/src" for c in crates)) else ""
@@ -401,9 +504,9 @@ The share of the workspace's Rust code that is proved in Lean 4 through
 
 The shares are of lines. A *function* is one with a body, methods and default methods of traits
 included; its *lines* run from its first line to its closing brace. A function is *proved* when
-it carries a hax contract (`#[hax_lib::requires(..)]`, `#[hax_lib::ensures(..)]`) and Lean has
-checked the theorem hax states for that contract. A contract that is assumed, for code hax does
-not carry into Lean, is no proof. The badge shows the proved share of the total.
+it carries a hax contract (`#[cfg_attr(hax, requires(..))]`, `#[cfg_attr(hax, ensures(..))]`) and
+Lean has checked the theorem hax states for that contract. A contract that is assumed, for code hax does not carry
+into Lean, is no proof. The badge shows the proved share of the total.
 
 The coverage says that what the contracts state is proved. It does not say that they state
 enough: which statements carry the weight in each crate is written in
@@ -424,6 +527,10 @@ macro writes (the count reads the source, not its expansion), the shaders of the
 which the Rust code holds as text), and what lies outside the root workspace (`ui/`, `research/`,
 `archive/`, `ci/`).
 
+## The theorems
+
+{theorems(rows_of_contracts)}
+
 ## Counting it again
 
 ```sh
@@ -432,9 +539,12 @@ python tools/lean_coverage.py --check         # fails when this page or the badg
 python tools/lean_coverage.py --list unsafe   # the functions of one class
 ```
 
-The script reads the sources and runs neither hax nor Lean. Until the listing of the theorems
-Lean has checked is wired into it, it knows of no proved function, and it stops when it meets a
-contract. See the top of [`tools/lean_coverage.py`](../lean_coverage.py).
+The script reads the sources and runs neither hax nor Lean, so it runs on any machine. Which
+theorems Lean has checked it takes from [`theorems.tsv`](theorems.tsv), the listing of the proof
+build ([`tools/lean_proofs.py`](../lean_proofs.py)), which has a digest of the text of everything
+that hax carried into Lean. Where a function that was proved has changed since, or a new contract
+stands in the code, the script stops until the proof build has run again. See the top of
+[`tools/lean_coverage.py`](../lean_coverage.py).
 """
     return body, badge_svg("Lean coverage", f"{total:.1f}%", colour(total)), stamp
 
@@ -447,13 +557,8 @@ def main():
 
     with open(os.path.join(ROOT, "Cargo.toml"), "rb") as f:
         crates = tomllib.load(f)["workspace"]["members"]
-    tallies, every = {}, []
-    for crate in crates:
-        files, fns = crate_functions(crate)
-        t = {"files": files, "fns": len(fns), "lines": sum(f["lines"] for f in fns), "proved": 0,
-             **{c: sum(f["lines"] for f in fns if klass(f) == c) for c in CLASSES}}
-        tallies[crate] = t
-        every.extend(fns)
+    counted = {crate: crate_functions(crate) for crate in crates}
+    every = [f for _, fns in counted.values() for f in fns]
 
     if args.list:
         for f in every:
@@ -461,14 +566,21 @@ def main():
                 print(f"{f['path']}:{f['line']}  {f['name']}  ({f['lines']} lines)")
         return 0
 
-    contracts = [f for f in every if f["contract"]]
-    if contracts:
-        first = contracts[0]
-        sys.exit(f"{len(contracts)} functions carry a hax contract (the first: {first['path']}:{first['line']} "
-                 f"{first['name']}), and this script cannot yet tell which of their theorems Lean has checked. "
-                 "Wire that listing in before the badge is drawn again.")
+    listing = ""
+    if os.path.exists(LISTING):
+        with open(LISTING, encoding="utf-8") as f:
+            listing = f.read()
+    rows, wrong = mark_proved(read_listing(listing), every)
+    if wrong:
+        shown = "".join(f"\n  {w}" for w in wrong[:10]) + (f"\n  and {len(wrong) - 10} more" if len(wrong) > 10 else "")
+        sys.exit("What is proved cannot be told from the listing of the last proof build:" + shown
+                 + "\nRun the proof build (python tools/lean_proofs.py; hax needs Linux or macOS), then this again.")
 
-    body, badge, stamp = page(crates, tallies)
+    tallies = {crate: {"files": files, "fns": len(fns), "lines": sum(f["lines"] for f in fns),
+                       "proved": sum(f["lines"] for f in fns if f["proved"]),
+                       **{c: sum(f["lines"] for f in fns if klass(f) == c) for c in CLASSES}}
+               for crate, (files, fns) in counted.items()}
+    body, badge, stamp = page(crates, tallies, rows)
     targets = {os.path.join(PAGE, "README.md"): body, os.path.join(PAGE, "badge.svg"): badge}
     if args.check:
         stale = []

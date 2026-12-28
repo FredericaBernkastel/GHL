@@ -1,0 +1,58 @@
+# The proof build. hax carries the Rust functions that have contracts into Lean, Lean checks the
+# proofs, and what comes out is compared with the listing in the repository
+# (tools/lean-coverage/theorems.tsv), from which the Lean coverage is counted. Run by hand:
+# Actions > proofs > Run workflow.
+#
+# The same on a machine of one's own, on Linux or in WSL: python tools/lean_proofs.py
+name: proofs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # What is installed here. Charon and Aeneas are fetched by hax, Lean and its libraries by elan and
+  # Lake, in the versions that hax and the Lean packages pin.
+  HAX: 0.5.1
+  HAX_SHA256: 5ac30d212d682b9e4f83ae7de3611b03a9e1eb716a7c308909c166418e3941a9
+  ELAN: 4.5.0
+  ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+
+jobs:
+  lean:
+    name: hax and Lean
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Lean, Mathlib and the two libraries take 15 GB, and a runner may have no more than that free
+      - name: room on the disk, by removing Android's and .NET's kits
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
+      - name: hax and elan
+        run: |
+          mkdir "$RUNNER_TEMP/tools"
+          cd "$RUNNER_TEMP/tools"
+          curl -fsSL -o hax.tar.zst "https://github.com/pereq-dev/hax/releases/download/cargo-hax-v$HAX/cargo-hax-x86_64-unknown-linux-gnu.tar.zst"
+          curl -fsSL -o elan.tar.gz "https://github.com/leanprover/elan/releases/download/v$ELAN/elan-x86_64-unknown-linux-gnu.tar.gz"
+          printf '%s  %s\n' "$HAX_SHA256" hax.tar.zst "$ELAN_SHA256" elan.tar.gz | sha256sum --check --strict
+          tar -xf hax.tar.zst
+          tar -xf elan.tar.gz
+          install cargo-hax "$HOME/.cargo/bin/"
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: the proofs, and their listing
+        run: python3 tools/lean_proofs.py --check
+      - name: the page and the badge of the Lean coverage
+        run: python3 tools/lean_coverage.py --check
+      - name: what hax wrote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extraction
+          path: '*/proofs/*/lean/*/Extraction/'
+          if-no-files-found: ignore

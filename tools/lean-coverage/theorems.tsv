@@ -1,0 +1,25 @@
+# What is proved of the workspace's Rust code. Written by tools/lean_proofs.py, which runs hax and
+# Lean; do not edit. The fields of a line are apart by tabs.
+#
+#   package   the crate, its Lean package, the versions of hax and Lean
+#   taken     a file, a number of lines, a digest of their text, the item that hax took from there
+#   contract  the function, its theorem or -, the axioms and models that the theorem rests on
+
+package	ca-rule	CaRule	hax 0.5.1, Lean 4.36.0
+taken	ca-rule/src/lib.rs	1	04fa64e017225909b09176f3af1f1b09	ca_rule::bits_for::post
+taken	ca-rule/src/lib.rs	3	972c74c9d878aa63b5a56236a0a6d9ec	ca_rule::bits_for
+taken	ca-rule/src/nbhd.rs	1	538bb6e38bedd700be1fa8253fa712cb	ca_rule::nbhd::{impl core::cmp::Eq for ca_rule::nbhd::Pos}
+taken	ca-rule/src/nbhd.rs	11	d0bd4b297955c1e6f7b1da643af2035b	ca_rule::nbhd::Pos
+taken	ca-rule/src/nbhd.rs	1	740730c41b4943d7e747f0be9552274a	ca_rule::nbhd::{ca_rule::nbhd::Pos}::offset::post
+taken	ca-rule/src/nbhd.rs	13	9fa8251bf3bced3058b43838b0d8cd7f	ca_rule::nbhd::{ca_rule::nbhd::Pos}::offset
+taken	ca-rule/src/nbhd.rs	13	9bfe7e741e15b35a8be8e4dd5c75f664	ca_rule::nbhd::{ca_rule::nbhd::Pos}::name
+taken	ca-rule/src/nbhd.rs	1	d35626f941b61e26c2894b15ec08142f	ca_rule::nbhd::{ca_rule::nbhd::Pos}::ALL
+taken	ca-rule/src/nbhd.rs	1	723fbad064971960ed052288067bf478	ca_rule::nbhd::{impl core::cmp::Eq for ca_rule::nbhd::Neighbourhood}
+taken	ca-rule/src/nbhd.rs	8	b12a7a928328b145ba5ffd57c86ffb56	ca_rule::nbhd::Neighbourhood
+taken	ca-rule/src/nbhd.rs	8	871344fca15705a495d2dea1b3d073fd	ca_rule::nbhd::{ca_rule::nbhd::Neighbourhood}::fields
+taken	ca-rule/src/nbhd.rs	3	4134362232a0132d80fd3119aeeb2421	ca_rule::nbhd::{ca_rule::nbhd::Neighbourhood}::cells
+taken	ca-rule/src/nbhd.rs	3	c5fe243722012d73d2d2ed70a9c7c567	ca_rule::nbhd::{ca_rule::nbhd::Neighbourhood}::neighbours
+taken	ca-rule/src/nbhd.rs	8	6798173c3f439aed60c32c0ab02e4af7	ca_rule::nbhd::{ca_rule::nbhd::Neighbourhood}::table_order
+taken	ca-rule/src/nbhd.rs	8	317284b3d8b575e925ccf2b92b975ea1	ca_rule::nbhd::{ca_rule::nbhd::Neighbourhood}::golly_name
+contract	ca_rule::bits_for	ca_rule.bits_for.spec.proof	Classical.choice Quot.sound propext
+contract	ca_rule::nbhd::{ca_rule::nbhd::Pos}::offset	ca_rule.nbhd.Pos.offset.spec.proof	Classical.choice Quot.sound propext

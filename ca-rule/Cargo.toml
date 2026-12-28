@@ -7,3 +7,12 @@ license = "MIT"
 
 # No dependencies: this is the bottom of the workspace.
 [dependencies]
+
+# But for the contracts on the functions, `#[cfg_attr(hax, ensures(..))]`. hax alone sets `cfg(hax)`;
+# it carries them into Lean, where they are proved (`hax.toml`, `proofs/`). The version is that of the
+# hax that reads them.
+[target.'cfg(hax)'.dependencies]
+hax-lib = "=0.5.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hax)'] }

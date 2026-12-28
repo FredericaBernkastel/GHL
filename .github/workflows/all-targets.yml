@@ -11,8 +11,9 @@
 #                                       system, in Node (libtest does not run there)
 #
 # A suite is {"name", "dir", "cargo"}: in the folder `dir`, `cargo test` with the arguments
-# `cargo`. To cover another crate, add its suite to the targets it supports, or a job of its own
-# for targets only it runs on. For example ghl, and ui, a workspace of its own that runs on Windows:
+# `cargo`; and "submodules" where its tests read files of some. To cover another crate, add its
+# suite to the targets it supports, or a job of its own for targets only it runs on. For example ghl
+# with its GPU engines, and ui, a workspace of its own that runs on Windows:
 #
 #   { "name": "ghl", "dir": ".", "cargo": "-p ghl --release --locked" }
 #   ui:
@@ -49,6 +50,25 @@ jobs:
       suites: >-
         [
           { "name": "rule crates", "dir": ".", "cargo": "-p ca-rule -p ruletable2netlist --release --locked" }
+        ]
+
+  # On top of ghl, built without its GPU engines, which builds on x86-64 alone. The tests hold the
+  # crate against ghl's stepping on the sheet of the component basis.
+  logic-synthesis:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86-64, runner: ubuntu-latest }
+          - { name: macOS x86-64, runner: macos-15-intel }
+          - { name: Windows x86-64, runner: windows-latest }
+    uses: ./.github/workflows/target-native.yml
+    with:
+      runner: ${{ matrix.runner }}
+      suites: >-
+        [
+          { "name": "logic synthesis", "dir": ".", "cargo": "-p logic-synthesis --release --locked", "submodules": "research/hutton32-computer" }
         ]
 
   wasm32-wasip1:

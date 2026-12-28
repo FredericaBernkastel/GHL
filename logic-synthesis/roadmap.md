@@ -84,8 +84,9 @@ Eight rules hold from the first step on.
 | Systems made by hand | the repository Hutton32-Computer, beside the sheet | An 8-bit decimal counter with a seven-segment output, a converter from binary to decimal digits, displays of 16 × 16 and of 32 × 32 points, the second with a serial interface, a read-only memory with its address decoder, a demultiplexer. They are patterns without contracts or models, and nothing of them is measured here yet. |
 | The statements | [README.md](README.md) | Definitions 1 to 5, Lemma 1, Corollary 1 and Propositions 1 to 8, with proofs or outlines of proofs written by hand. No machine has checked one of them. |
 | The literature | [research/literature.md](research/literature.md) | A review of 228 references on the seven aims, with how each was read, and lists of what is left to read. |
-| The count of the proofs of the code | [`tools/lean_coverage.py`](../tools/lean_coverage.py), with [its page](../tools/lean-coverage/README.md) | The functions of the workspace's Rust code, and the share of their lines that is proved in Lean: the Lean coverage. No function carries a contract yet. |
-| This crate | [`src/sat.rs`](src/sat.rs) | A solver for satisfiability by conflict-driven clause learning: deterministic, no dependencies, clauses can be added between two calls. Nothing else yet. |
+| The proofs of the code | [`tools/lean_proofs.py`](../tools/lean_proofs.py) and [`tools/lean_coverage.py`](../tools/lean_coverage.py), with [their page](../tools/lean-coverage/README.md) | The first runs hax and Lean and lists every contract with its theorem and what the theorem rests on. The second counts from that listing the Lean coverage: the share of the lines of the workspace's Rust functions that is proved. Two functions of `ca-rule` are. |
+| Regions and machines | [`src/region.rs`](src/region.rs), [`src/machine.rs`](src/machine.rs), [`src/logic.rs`](src/logic.rs) | The machine $`ℳ(D,p)`$ of a region of any shape, under any rule with a netlist: on machine words, for 64 environments at once, and as clauses, for all of them. A test holds it against GHL on the 429 experiments of the reference and on the 24 boxes of the sheet. |
+| The solver | [`src/sat.rs`](src/sat.rs) | Satisfiability by conflict-driven clause learning: deterministic, no dependencies, clauses can be added between two calls. |
 
 ## 3. Three horizons
 
@@ -103,13 +104,13 @@ of a rule ([Section 8](#8-order-and-dependencies)). Beyond the three horizons li
 have no end to reach ([Section 7](#7-directions-without-an-end)).
 
 The steps across the first two horizons, a line each; [Section 4](#4-the-steps) has them in full.
-The last column is the state of each step on 2026-12-27: not begun, begun, first version, or at
+The last column is the state of each step on 2026-12-28: not begun, begun, first version, or at
 scale, with a word on what there is. It is changed by hand when a step changes its state, and the
 figure follows it.
 
 | Step | First version | At scale | State |
 |---|---|---|---|
-| 0. Groundwork | A region as a machine, in step with GHL on the sheet | Any rule; a layout of a million cells | not begun |
+| 0. Groundwork | A region as a machine, in step with GHL on the sheet | Any rule; a layout of a million cells | begun: CI to run |
 | 1. Census | The states and rows that the sheet uses | What synthesis adds; the rows that are free | not begun |
 | 2. Contracts | A contract for each of the 52 components | A calculus of contracts; the counter as a tree | not begun |
 | 3. Checker | A verified basis of Hutton32b, and `certify` | Proof by parts; the trusted base; faults caught | begun: the solver |
@@ -134,24 +135,32 @@ files and the stepping of a universe are GHL's and are not built again (rule 5).
 
 - *From GHL, as it is:* a pattern as a grid of cells, read and written as RLE; the rule by its name;
   the universe that steps a pattern, where cells are set and rectangles read.
-- *Regions.* A finite set of cells of a pattern, with its borders $`\partial^{+}D`$ and
-  $`\partial^{-}D`$ for a neighbourhood.
-- *The machine $`ℳ(D,p)`$:* one generation of a region from the rule's netlist, the border being
-  given from outside. One walk over the netlist, cell by cell, does two things. On machine words, as
-  in `ca-rule`, it steps 64 environments of one region at once. On literals of the solver it writes
-  the clauses that are the formulas of steps 3 and 5. GHL gives the first and not the second: its
-  stepper of plain cells (`Leaf`, on a `PlaneGrid`) can step many environments of a rectangle side
-  by side, each in a ring of border cells that the caller writes before every generation, but it
-  returns cells and no clauses.
-- *A test against GHL,* in the crate: every box of the sheet stepped by both and compared cell by
-  cell, the machine taking its border from GHL's run.
-- The crate, and with it GHL without its GPU engines, joins the suites of
+- *Regions* ([`src/region.rs`](src/region.rs)). A finite set of cells, with its borders
+  $`\partial^{+}D`$ and $`\partial^{-}D`$ for a neighbourhood.
+- *The machine $`ℳ(D,p)`$* ([`src/machine.rs`](src/machine.rs)): one generation of a region from
+  the rule's netlist, the border being given from outside. One walk over the netlist does two things
+  ([`src/logic.rs`](src/logic.rs)). On machine words, as in `ca-rule`, it steps 64 environments of
+  one region at once. On literals of the solver it writes the clauses that are the formulas of steps
+  3 and 5. What is constant in a region, its ground above all, adds no clause. GHL gives the first
+  and not the second: its stepper of plain cells (`Leaf`, on a `PlaneGrid`) can step many
+  environments of a rectangle side by side, each in a ring of border cells that the caller writes
+  before every generation, but it returns cells and no clauses.
+- *A test against GHL* ([`tests/component_basis.rs`](tests/component_basis.rs)): the 429 experiments
+  of the reference over their whole length, on the whole of what each of them loads and on the
+  component alone, and the 24 boxes of the sheet as they are drawn over 256 generations. Both step
+  the region, the machine takes its border from GHL's run, and the states are compared cell by cell.
+  The experiments are data of the test, written by
+  [`research/tools/basis_experiments.py`](research/tools/basis_experiments.py) from the sources of
+  the reference.
+- The crate, and with it GHL without its GPU engines, is in the suites of
   `.github/workflows/all-targets.yml` on the targets GHL builds on. Today that is x86-64 alone
   ([Section 12](#12-settled-decisions)).
-- *The proof build:* a workflow that runs hax and Lean on the workspace, and lists every contract
-  with its theorem and the axioms that the theorem rests on. The count of the Lean coverage reads
-  that listing ([Section 12](#the-proofs-of-the-rust-code)). `ca-rule` goes through it first, and
-  shows what hax takes of code that was not written for it.
+- *The proof build* ([`tools/lean_proofs.py`](../tools/lean_proofs.py), which
+  `.github/workflows/proofs.yml` runs): hax and Lean on every crate that has a `hax.toml`, and a
+  listing of every contract with its theorem and the axioms that the theorem rests on. The count of
+  the Lean coverage reads that listing ([Section 12](#the-proofs-of-the-rust-code)). `ca-rule` is in
+  it with two contracts, both proved: a cell of a neighbourhood lies within distance 1 of the centre
+  (`Pos::offset`), and a state is coded in as many bits as the last state has (`bits_for`).
 
 **At scale.**
 
@@ -165,9 +174,10 @@ files and the stepping of a universe are GHL's and are not built again (rule 5).
 
 **Done when** the machine agrees with GHL on every box of the sheet over the length of its
 experiments, the workflow tests the crate on every target GHL builds on, and the proof build has
-checked a first contract of `ca-rule`. **Full when** the same holds for a second rule and for a
-layout of a million cells, GHL builds on every target of the rule crates, and `ca-rule` is proved
-whole.
+checked a first contract of `ca-rule`. The first and the last hold on the machine of development;
+what is left is a run of the two workflows on GitHub. **Full when** the same holds for a second rule
+and for a layout of a million cells, GHL builds on every target of the rule crates, and `ca-rule` is
+proved whole.
 
 ### Step 1. Census
 
@@ -1265,12 +1275,19 @@ the lines of the functions that are proved, over the lines of all functions of t
 [its page](../tools/lean-coverage/README.md) gives the table by crate, and the README of the
 repository shows it as a badge. What follows:
 
-- *Where it stands.* On 2026-12-28 the coverage is 0.0 % of 45 702 lines in 2 132 functions: no
-  function carries a contract, and `certify` is not written. 76.1 % of the lines lie in functions
-  that are safe and name neither a thread nor the GPU. That is the most that hax could take of the
-  code as it is written, and a bound only: what its Lean backend takes of this code is known when it
-  has run on it. 2.9 % lie in unsafe functions, 8.6 % in functions that name threads, locks or
-  atomics, and 12.4 % in the GPU engines.
+- *Where it stands.* On 2026-12-28 the coverage is 16 of 45 961 lines, in 2 of 2 168 functions, both
+  of `ca-rule`; `certify` is not written. 76.2 % of the lines lie in functions that are safe and
+  name neither a thread nor the GPU. That is the most that hax could take of the code as it is
+  written, and a bound only. 2.9 % lie in unsafe functions, 8.5 % in functions that name threads,
+  locks or atomics, and 12.4 % in the GPU engines.
+- *What hax takes of code that was not written for it,* tried on `ca-rule`, all of it safe and
+  without threads. Of its 46 functions hax 0.5.1 takes 21 as they are, the small ones: 101 of 641
+  lines. Eight more, 92 lines, wait for models in hax's library, such as of comparing strings, of
+  `format!` and of `position`. The other 17, 448 lines, are not translated: they have a `continue`
+  of an outer loop, a return out of a loop, a closure behind `dyn` or a chain of iterators that the
+  translator does not take, or they call a function that has. The two parsers, the expansion of a
+  table into its cases and the evaluation on machine words are among these 25. Before `ca-rule` is
+  proved whole, that code is written in the Rust hax takes, or hax has grown.
 - *The order.* `ca-rule` first: 641 lines of functions and no dependency, and every other crate
   builds on it, `certify` among them. Then `certify` and `logic-synthesis`, whose new code is
   written with its contracts, in the Rust hax takes. Then `ruletable2netlist`. `ghl` last: it has
@@ -1307,7 +1324,14 @@ repository shows it as a badge. What follows:
   can be written out with the code is to be tried.
 - *What is not counted:* the functions that a macro writes, the text of the shaders, and the
   interface (`ui/`), which is a workspace of its own and not among the crates above.
+- *A contract in the code* stands on its function as `#[cfg_attr(hax, ensures(..))]`. hax alone sets
+  `cfg(hax)`, and `hax-lib` is a dependency under that condition alone, so every other build of
+  these crates is without it and only the lockfiles name it. It cannot be a dependency for
+  development: Cargo gives those to tests and examples, and a contract stands in the library.
 - *The count and the build.* The count reads the sources and runs on any machine. Which contracts
-  are proved it takes from the proof build (step 0), which runs where hax runs. Until it is given
-  that listing the count stops at the first contract it meets and draws no badge, so the badge
-  cannot differ from what is proved without notice. A contract that is assumed is not coverage.
+  are proved it takes from the [listing](../tools/lean-coverage/theorems.tsv) of the proof build
+  (step 0), which runs where hax runs. The listing is read from Lean's environment after the build,
+  since a package may build with a proof missing or left open. It has a digest of the text of
+  everything that hax took: where that text has changed since, or a contract is not in the listing,
+  the count stops and draws no badge, so the badge cannot differ from what is proved without notice.
+  A contract that is assumed is not coverage.

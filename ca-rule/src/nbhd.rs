@@ -14,8 +14,10 @@ pub enum Pos {
   NW,
 }
 
+#[cfg_attr(hax, attributes)]
 impl Pos {
   /// `(dx, dy)` of this cell from the centre.
+  #[cfg_attr(hax, ensures(|(dx, dy)| -1 <= dx && dx <= 1 && -1 <= dy && dy <= 1))]
   pub fn offset(self) -> (i32, i32) {
     match self {
       Pos::C => (0, 0),

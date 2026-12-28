@@ -1,0 +1,7 @@
+# hax writes these anew in every proof build
+/CaRule/Extraction/
+/CaRule/Extraction.lean
+/llbc/
+/aeneas-error.log
+# Lake's packages and what it builds
+/.lake/

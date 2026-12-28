@@ -1,0 +1,18 @@
+# What hax carries into Lean (https://github.com/pereq-dev/hax): the crate without the items named
+# here. The proofs are in proofs/ca-rule/lean/CaRule/Verification; python tools/lean_proofs.py builds
+# them and lists what is proved.
+[scenario.ca-rule]
+backend = "lean"
+exclude = [
+  # Of these two hax 0.5.1 takes the small functions only: the others have, or call one that has, a
+  # `continue` of an outer loop, a return out of a loop, or a closure behind `dyn`. A function comes
+  # in with its contract.
+  "ca_rule::netlist",
+  "ca_rule::table",
+  # hax's library has no model of `str`'s `==`, `trim` and `to_ascii_lowercase`, nor of `position`
+  "ca_rule::nbhd::_::from_name",
+  "ca_rule::nbhd::_::from_golly_name",
+  "ca_rule::nbhd::_::field_of",
+  # nothing is stated about what is printed for debugging
+  "{impl core::fmt::Debug for _}",
+]

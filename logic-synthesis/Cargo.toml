@@ -10,3 +10,5 @@ license = "AGPL-3.0-only"
 # files of its own. Its licence is GHL's: the LICENSE of the repository.
 [dependencies]
 ghl = { path = "../ghl", default-features = false }
+# the netlist of a rule and the neighbourhoods, which GHL takes from here too
+ca-rule = { path = "../ca-rule" }

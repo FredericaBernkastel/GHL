@@ -12,7 +12,8 @@ on:
       suites:
         description: >-
           JSON list of the suites to run, each {"name", "dir", "cargo"}: in the folder `dir`,
-          `cargo test` with the arguments `cargo`
+          `cargo test` with the arguments `cargo`; with "submodules" too, the paths of those that
+          its tests read, apart by spaces
         type: string
         required: true
 
@@ -36,6 +37,12 @@ jobs:
         working-directory: ${{ matrix.suite.dir }}
     steps:
       - uses: actions/checkout@v4
+      - name: submodules ${{ matrix.suite.submodules }}
+        if: matrix.suite.submodules
+        working-directory: ${{ github.workspace }}
+        env:
+          SUBMODULES: ${{ matrix.suite.submodules }}
+        run: git submodule update --init --depth 1 -- $SUBMODULES
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
