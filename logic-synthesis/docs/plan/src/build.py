@@ -94,7 +94,7 @@ def made(was):
             sys.exit("%s has no block %s: the plan itself is missing" % (PAGE, name))
         blocks[name] = m.group(0)
     plan = json.loads(re.search(r">(.*)</script>", blocks["plan-data"], re.S).group(1))
-    fill = dict(blocks, title=html.escape(plan["meta"]["name"], quote=False), joints=json.dumps(joints(plan["reqs"]), separators=(",", ":")))
+    fill = dict(blocks, title=html.escape(plan["meta"]["name"]), lead=html.escape(plan["meta"]["lead"]), joints=json.dumps(joints(plan["reqs"]), separators=(",", ":")))
     for name in re.findall(r"\{\{file:([\w.]+)\}\}", part("page.html")):
         text = part(name) if name != "rule" else "\n".join(l for l in read(RULE).splitlines() if not l.startswith("#"))
         end = "</style" if name.endswith(".css") else "</script"

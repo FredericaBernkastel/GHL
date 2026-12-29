@@ -17,6 +17,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Logic synthesis in cellular automata</title>
+<meta name="description" content="The aim: from a netlist of gates and flip-flops to a pattern of cells that computes it, with a proof, at period 1 and with less latency than the circuits made by hand; first for Hutton32b, then for other rules.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Liserotte W.">
+<meta property="og:title" content="Logic synthesis in cellular automata">
+<meta property="og:description" content="The aim: from a netlist of gates and flip-flops to a pattern of cells that computes it, with a proof, at period 1 and with less latency than the circuits made by hand; first for Hutton32b, then for other rules.">
+<meta property="og:url" content="https://fredericabernkastel.github.io/papers/articles/logic-synthesis.html">
+<!-- docs/preview/figure.py draws the picture; the site carries it, for a preview needs a whole address -->
+<meta property="og:image" content="https://fredericabernkastel.github.io/papers/img/logic-synthesis.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="One circuit, an 8-bit serial adder, in four stages: its RTL description, logic synthesis, the gate-level netlist, and a cellular automata pattern with bits passing through it.">
+<meta name="twitter:card" content="summary_large_image">
 <script>/* the theme that this reader has chosen, before anything is drawn; page.js has the choice */
 try { const t = localStorage.getItem('development-plan:theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
