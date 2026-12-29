@@ -13,7 +13,7 @@ use ghl_ui::{
   app::{App, Command},
   compose::{
     chrome::Chrome,
-    gpu::{Live, Resources},
+    gpu::{Live, Ramp, Resources},
   },
 };
 
@@ -366,7 +366,8 @@ pub fn prepare_after(h: &mut Harness<'static, World>, rs: &egui_wgpu::RenderStat
   // (a window of one panel has a size of its own)
   let (pw, ph) = if window { (own.x.round() as f64, own.y.round() as f64) } else { w.app.window_px() };
   let mut r = rs.renderer.write();
-  let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::new(&rs.device, rs.target_format, 1.0));
+  // (the ground without its dither, which made the kept pictures 40 % larger; `tests/light.rs` holds the dither)
+  let mut res = r.callback_resources.remove::<Resources>().unwrap_or_else(|| Resources::with_ramp(&rs.device, rs.target_format, 1.0, Ramp::Plain));
   res.slots = w.out_slots.clone();
   res.faces = w.faces.clone();
   // (the faces given anew, as the window's thread takes egui's build: what was made with the

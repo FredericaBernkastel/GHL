@@ -122,15 +122,28 @@ const SPARK_BUDGET: f32 = 600.0;
 /// A spark's life, in seconds.
 pub const SPARK_LIFE: f32 = 0.5;
 
+/// How the ground's ramp comes to the eight bits of a display.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ramp {
+  /// as the program shows it: its steps of a level broken up by an ordered dither
+  Dithered,
+  /// in its steps, as the tests' kept pictures have it: lossless WebP packs a dither badly
+  Plain,
+}
+
 /// The kit's ground (`.k-ground`: `radial-gradient(ellipse 80% 78% at 50% 42%, --c-ramp0 0%,
 /// #020C14 55%, --c-ramp1 100%)`), as WGSL: `ground_srgb` the ramp's colour at a device pixel of a
 /// window `size` pixels, mixed on sRGB values as CSS mixes a gradient, and `ground_lin` the same
 /// in linear light. What an empty cell and the space past the pattern stand on, where the ground
 /// is on; the halo reads it too, to lie over it as the drawing composites the two.
-pub fn ground_wgsl() -> String {
+pub fn ground_wgsl(ramp: Ramp) -> String {
   use super::theme::color;
   let v = |c: egui::Color32| format!("vec3f({:.6}, {:.6}, {:.6})", c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
   let (c0, c1, c2) = (v(color("--c-ramp0")), v(egui::Color32::from_rgb(0x02, 0x0c, 0x14)), v(color("--c-ramp1")));
+  let dither = match ramp {
+    Ramp::Dithered => "1.0",
+    Ramp::Plain => "0.0",
+  };
   format!(
     r#"
 // an ordered dither of under half a level of eight bits, by the device pixel: the ramp in steps of
@@ -138,7 +151,7 @@ pub fn ground_wgsl() -> String {
 fn ground_dither(q: vec2f) -> f32 {{
   var m = array<f32, 16>(0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
   let i = vec2u(vec2i(floor(q)) & vec2i(3));
-  return ((m[i.y * 4u + i.x] + 0.5) / 16.0 - 0.5) / 255.0;
+  return {dither} * ((m[i.y * 4u + i.x] + 0.5) / 16.0 - 0.5) / 255.0;
 }}
 fn ground_srgb(q: vec2f, size: vec2f) -> vec3f {{
   let t = length(vec2f((q.x - 0.5 * size.x) / (0.80 * size.x), (q.y - 0.42 * size.y) / (0.78 * size.y)));
@@ -1616,6 +1629,11 @@ pub struct Resources {
 
 impl Resources {
   pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, paper: f32) -> Resources {
+    Resources::with_ramp(device, format, paper, Ramp::Dithered)
+  }
+
+  /// The same, the ground's ramp as `ramp` says.
+  pub fn with_ramp(device: &wgpu::Device, format: wgpu::TextureFormat, paper: f32, ramp: Ramp) -> Resources {
     let p_wgsl = p_wgsl();
     let common = format!("{p_wgsl}\n{}", COMMON_WGSL.replace("__LIT__", &format!("{LIT:.1}")));
     let cs = wgpu::ShaderStages::COMPUTE;
@@ -1680,7 +1698,7 @@ impl Resources {
         layout_entry(7, fs, ro()),
       ],
     });
-    let src = format!("{p_wgsl}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{}\n{CELLS_WGSL}\n{}", ground_wgsl(), super::lattice::WGSL, super::dust::wgsl());
+    let src = format!("{p_wgsl}\n{LIGHT_WORD_WGSL}\n{OUT_WGSL}\n{}\n{}\n{CELLS_WGSL}\n{}", ground_wgsl(ramp), super::lattice::WGSL, super::dust::wgsl());
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("cells"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cells"), bind_group_layouts: &[Some(&cells_layout)], immediate_size: 0 });
     let target = [Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })];
@@ -1759,7 +1777,7 @@ impl Resources {
       })
       .collect();
 
-    let tmodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("slots"), source: wgpu::ShaderSource::Wgsl(format!("{}{TEXT_WGSL}", ground_wgsl()).into()) });
+    let tmodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("slots"), source: wgpu::ShaderSource::Wgsl(format!("{}{TEXT_WGSL}", ground_wgsl(ramp)).into()) });
     let text_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
       label: Some("slots"),
       entries: &[
@@ -1899,7 +1917,7 @@ impl Resources {
       mapped_at_creation: false,
     });
     let backdrop = Backdrop::new(device, format);
-    let halo = super::halo::Halo::new(device, format, &backdrop.layout);
+    let halo = super::halo::Halo::new(device, format, &backdrop.layout, ramp);
     let mut r = Resources {
       encoding: Encoding::of(format),
       float: matches!(format, wgpu::TextureFormat::Rgba16Float | wgpu::TextureFormat::Rgba32Float),
@@ -1916,7 +1934,7 @@ impl Resources {
       compute_layout,
       frame0: None,
       gate: super::gate::GatePass::new(device, format),
-      hand: super::hand::HandPass::new(device, format),
+      hand: super::hand::HandPass::new(device, format, ramp),
       cells,
       cells_bare,
       bare: false,

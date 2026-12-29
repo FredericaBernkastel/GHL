@@ -638,6 +638,80 @@ fn ground_at(x: u32, y: u32, w: f32, h: f32) -> [f32; 3] {
   }
 }
 
+/// The window's size in device pixels, and places of it whose cell is empty and all the cells about it, away from the strip,
+/// the rulers and every panel (and the halo around them).
+fn empty_places(app: &App) -> ((u32, u32), Vec<(u32, u32)>) {
+  let (wf, hf) = app.viewport_px();
+  let (w, hh) = (wf as u32, hf as u32);
+  let panels: Vec<egui::Rect> = app.layout.panels.iter().filter(|p| p.shown.on_screen()).map(|p| p.rect.expand(30.0)).collect();
+  let mut places = Vec::new();
+  for gy in 0..24 {
+    for gx in 0..40 {
+      let (x, y) = (40 + gx * (w - 80) / 40, 74 + gy * (hh - 100) / 24);
+      if panels.iter().any(|r| r.contains(egui::pos2(x as f32, y as f32))) {
+        continue;
+      }
+      let (cx, cy) = app.view.cell_at(wf, hf, x as f64 + 0.5, y as f64 + 0.5);
+      let st: Vec<u8> = app.session.with(move |u| {
+        let mut st = vec![0u8; 9];
+        u.read_region(ghl::Rect { x: cx - 1, y: cy - 1, w: 3, h: 3 }, &mut st);
+        st
+      });
+      if st.iter().all(|&s| s == 0) {
+        places.push((x, y));
+      }
+    }
+  }
+  assert!(places.len() >= 40, "guard: places of empty universe to read: {}", places.len());
+  ((w, hh), places)
+}
+
+/// spec: light.ground
+#[test]
+fn the_grounds_ramp_is_dithered_so_that_it_has_no_rings() {
+  use common::e2e::*;
+  use ghl_ui::{
+    compose::gpu::{Ramp, Resources},
+    layout::PanelId,
+  };
+  // how far the mean of a patch of 4 x 4 pixels, one round of the dither, is from the ramp there, over the places of empty
+  // universe: a ramp in its steps is a quarter of a level off, a dithered one hardly at all
+  let off = |ramp: Option<Ramp>| {
+    let mut a = app();
+    undressed(&mut a.settings);
+    a.focus = ghl_ui::app::Focus::Panel(PanelId::Readout);
+    let (mut h, rs) = harness(a);
+    h.run_steps(4);
+    // (the program's own drawing, or one with the ramp asked for)
+    let res = match ramp {
+      None => Resources::new(&rs.device, rs.target_format, 1.0),
+      Some(r) => Resources::with_ramp(&rs.device, rs.target_format, 1.0, r),
+    };
+    rs.renderer.write().callback_resources.insert(res);
+    prepare(&mut h, &rs);
+    let shot = h.render().expect("a render");
+    let ((w, hh), places) = empty_places(&h.state().app);
+    let (mut sum, mut n) = (0.0f32, 0);
+    for &(x, y) in &places {
+      let patch: Vec<(u32, u32)> = (0..16).map(|i| (x + i % 4, y + i / 4)).collect();
+      // (green and blue: red is a level or two in all)
+      for k in 1..3 {
+        let mean = |f: &dyn Fn(u32, u32) -> f32| patch.iter().map(|&(x, y)| f(x, y)).sum::<f32>() / 16.0;
+        let want = mean(&|x, y| ground_at(x, y, w as f32, hh as f32)[k]);
+        if want > 1.0 {
+          sum += (mean(&|x, y| shot.get_pixel(x, y).0[k] as f32) - want).abs();
+          n += 1;
+        }
+      }
+    }
+    assert!(n >= 40, "guard: patches of the ramp to read: {n}");
+    sum / n as f32
+  };
+  let (shipped, plain) = (off(None), off(Some(Ramp::Plain)));
+  assert!(shipped < 0.08, "the program's ramp is {shipped} of a level off");
+  assert!(plain > 0.15, "guard: the ramp in its steps is {plain} of a level off");
+}
+
 /// spec: light.ground
 #[test]
 fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_first_state_black() {
@@ -659,38 +733,14 @@ fn empty_cells_stand_on_the_kits_ground_or_on_black_and_the_visuals_keep_the_fir
   };
   let on = shot(&mut h);
   assert!(h.state().app.settings.theme.ground, "on as shipped");
-  // places of the universe whose cell is empty, away from the strip, the rulers and every panel
-  // (and the halo around them)
-  let (wf, hf) = h.state().app.viewport_px();
-  let (w, hh) = (wf as u32, hf as u32);
-  let app = &h.state().app;
-  let panels: Vec<egui::Rect> = app.layout.panels.iter().filter(|p| p.shown.on_screen()).map(|p| p.rect.expand(30.0)).collect();
-  let mut places = Vec::new();
-  for gy in 0..24 {
-    for gx in 0..40 {
-      let (x, y) = (40 + gx * (w - 80) / 40, 74 + gy * (hh - 100) / 24);
-      if panels.iter().any(|r| r.contains(egui::pos2(x as f32, y as f32))) {
-        continue;
-      }
-      let (cx, cy) = app.view.cell_at(wf, hf, x as f64 + 0.5, y as f64 + 0.5);
-      let st: Vec<u8> = app.session.with(move |u| {
-        let mut st = vec![0u8; 9];
-        u.read_region(ghl::Rect { x: cx - 1, y: cy - 1, w: 3, h: 3 }, &mut st);
-        st
-      });
-      if st.iter().all(|&s| s == 0) {
-        places.push((x, y));
-      }
-    }
-  }
-  assert!(places.len() >= 40, "guard: places of empty universe to read: {}", places.len());
+  let ((w, hh), places) = empty_places(&h.state().app);
   let mut blue = 0.0f32;
   for &(x, y) in &places {
     let want = ground_at(x, y, w as f32, hh as f32);
     let got = on.get_pixel(x, y).0;
-    // (within a level and a half: the dither's half a level, and the rounding's)
+    // (within a level: the rounding's half, and the halves of two ways to reckon it)
     for k in 0..3 {
-      assert!((got[k] as f32 - want[k]).abs() <= 1.5, "at {x}, {y}: the ground {want:?}, drawn {got:?}");
+      assert!((got[k] as f32 - want[k]).abs() <= 1.0, "at {x}, {y}: the ground {want:?}, drawn {got:?}");
     }
     blue = blue.max(got[2] as f32);
   }

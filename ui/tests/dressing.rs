@@ -250,7 +250,7 @@ fn each_of_the_four_goes_by_itself_and_without_them_the_ground_has_nothing_on_it
     let cell = |p: &image::Rgba<u8>| p.0[..3].iter().any(|c| *c > 60);
     let beside = none.get_pixel(if x + 3 < w { x + 3 } else { x - 3 }, y);
     if !cell(p) && !cell(beside) {
-      // (the ground's own light goes over it slowly, a level or two of dither about it: nothing in it has an edge)
+      // (the ground's own light goes over it slowly, a level at a step: nothing in it has an edge)
       assert!((0..3).all(|k| p.0[k].abs_diff(beside.0[k]) <= 3), "{x}, {y}: {:?}, beside it {beside:?}", p.0);
       ground += 1;
     }

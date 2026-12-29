@@ -244,9 +244,12 @@ fn a_visual_with_no_flash_in_it_is_drawn_once_for_its_data() {
   prepare(&mut h, &rs);
   let live = live_of(&mut h);
   let (scale, fall) = (h.state().app.scale, live.vis_light.fall);
-  // data that come now, and what is drawn of each at the frames of 120 Hz after it
-  let t0 = h.state().app.now + 100.0;
+  // data that come now, and what is drawn of each at the frames of 120 Hz after it (each time later than the last, as
+  // data do come: the drawing knows them by when they came and where they lie, and memory let go of is given out again)
+  let mut t0 = h.state().app.now + 100.0;
   let mut frames = |v: VisId| {
+    t0 += 10.0;
+    let mut kept: Option<std::sync::Arc<WordData>> = None;
     let mut made = std::collections::BTreeSet::new();
     for k in 0..20 {
       let t = t0 + 0.001 + k as f64 * (FLASH_STEP + 0.0005);
@@ -254,11 +257,16 @@ fn a_visual_with_no_flash_in_it_is_drawn_once_for_its_data() {
       for d in &mut live.visuals {
         if let Some(g) = d.got.as_mut() {
           (g.at, g.generation) = (t0, g.generation + 1);
-          // (a cell of the word was in another state in the data before)
+          // (a cell of the word's own row that lives was in another state in the data before: one that is empty now has no flash)
           if let Some(w) = g.data.downcast_ref::<WordData>() {
-            let mut before = w.clone();
-            before.now[5] ^= 1;
-            g.before = Some(std::sync::Arc::new(before));
+            let before = kept.get_or_insert_with(|| {
+              let mut before = w.clone();
+              let own = 32 * w.up..32 * (w.up + 1);
+              let i = own.into_iter().find(|&i| w.now[i] != 0).expect("guard: a living cell in the word");
+              before.now[i] ^= 1;
+              std::sync::Arc::new(before)
+            });
+            g.before = Some(before.clone());
           }
         }
       }

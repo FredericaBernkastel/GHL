@@ -688,7 +688,9 @@ fn a_gate_picked_in_the_network_is_the_one_every_visual_marks_and_gate_draws() {
     assert!(drawn(&h.state().app, v).unwrap().picks.has(Thing::Gate(g)), "{}", v.name());
   }
   hover(&mut h, pos2(300.0, 1000.0));
-  h.run_steps(2);
+  // (the panels the pointer was over keep their buttons for 0.3 s: the picture is of after that, whenever it left each)
+  h.run_steps(24);
+  assert!([VisId::Network, VisId::GateRows, VisId::Gate].iter().all(|&v| !h.state().app.buttons_shown(PanelId::Vis(v))), "no panel's buttons with the pointer away");
   picture(&mut h, &rs, "vis_picked_gate");
   // picked again it is let go: Gate goes back to the one it chose itself
   click_at(&mut h, m.rect.center());

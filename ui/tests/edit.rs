@@ -1553,7 +1553,9 @@ fn editing_looks_as_it_is_drawn() {
     opened_long_ago(&mut a);
     a.message = None;
     let v = a.view.placed(a.viewport_px().0, a.viewport_px().1).view;
-    wait(&mut a, LONG, |a, f| f.view == v && a.bbox.is_some() && !a.edit.works()).expect("its cells");
+    // (the readout's size counted of the cells as they are now: a new universe's box, of no cells, was there before)
+    let size = a.session.read(|u| u.bounding_box()).map_or((0, 0), |b| (b.w, b.h));
+    wait(&mut a, LONG, |a, f| f.view == v && a.doc.size == size && !a.edit.works()).expect("its cells, and their size");
     let (mut h, rs) = harness(a);
     snapshot(&mut h, &rs, name);
   };

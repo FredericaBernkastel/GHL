@@ -124,9 +124,9 @@ pub struct HandPass {
 }
 
 impl HandPass {
-  pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> HandPass {
+  pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, ramp: super::gpu::Ramp) -> HandPass {
     let label = Some("the pattern in hand");
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label, source: wgpu::ShaderSource::Wgsl(format!("{}{WGSL}", super::gpu::ground_wgsl()).into()) });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label, source: wgpu::ShaderSource::Wgsl(format!("{}{WGSL}", super::gpu::ground_wgsl(ramp)).into()) });
     let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
       binding,
       visibility,

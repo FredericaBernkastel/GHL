@@ -278,9 +278,11 @@ fn a_run_of_a_rule_that_alternates_draws_one_of_its_networks_and_where_it_stands
   }
   assert!(last > 60 && word.len() > 15 && view.len() > 15, "guard: generation {last}, {} words, {} views", word.len(), view.len());
   for seen in [&word, &view] {
-    // (a frame that comes late may leave an odd one the only new one there is)
-    let odd = seen.iter().filter(|g| *g % 2 == 1).count();
-    assert!(odd * 10 <= seen.len(), "{odd} odd generations of {}: {seen:?}", seen.len());
+    // (32 generations a second: with the last data a tenth of a second old, three generations, an odd one is taken, and on
+    // a busy machine they are that old each time; one sooner than that is the other network drawn in its turn)
+    let seen: Vec<u64> = seen.iter().copied().collect();
+    let odd = seen.windows(2).filter(|w| w[1] % 2 == 1 && w[1] - w[0] < 3).count();
+    assert!(odd * 10 <= seen.len(), "{odd} odd generations of {} too soon after the last: {seen:?}", seen.len());
   }
   // where it stands, at an odd generation too
   a.apply(Command::act("run.play"));

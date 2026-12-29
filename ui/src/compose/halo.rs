@@ -237,7 +237,7 @@ const SPREAD: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 impl Halo {
   /// The halo for targets of `format`, the screen's uniform at binding 0 being the slots' own, and
   /// the plates' backdrops bound by `backdrop`.
-  pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, backdrop: &wgpu::BindGroupLayout) -> Halo {
+  pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, backdrop: &wgpu::BindGroupLayout, ramp: super::gpu::Ramp) -> Halo {
     let fs = wgpu::ShaderStages::FRAGMENT;
     let uniform_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
       binding,
@@ -255,7 +255,7 @@ impl Halo {
       device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("halo"), entries: &[uniform_entry(0), uniform_entry(1), texture_entry(2), texture_entry(3)] });
     let uniform =
       device.create_buffer(&wgpu::BufferDescriptor { label: Some("halo"), size: 48 + 4 * WEIGHTS as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-    let src = format!("{}\n{HALO_WGSL}", super::gpu::ground_wgsl());
+    let src = format!("{}\n{HALO_WGSL}", super::gpu::ground_wgsl(ramp));
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("halo"), source: wgpu::ShaderSource::Wgsl(src.into()) });
     let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("halo"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
     let pl_plate =
