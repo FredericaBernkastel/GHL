@@ -3,3 +3,5 @@
 /bitslice/**/target*/
 __pycache__/
 /paper2/arxiv/
+# records of runs: one worth keeping is added by hand (git add -f), and goes to Git LFS (.gitattributes)
+/logs/
