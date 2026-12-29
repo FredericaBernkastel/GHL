@@ -1,7 +1,7 @@
 # Lean coverage
 
 The share of the workspace's Rust code that is proved in Lean 4 through
-[hax](https://github.com/pereq-dev/hax). Counted on 2026-12-28 at commit `6874f875` with uncommitted changes.
+[hax](https://github.com/pereq-dev/hax). Counted on 2026-12-29 at commit `075ad2ff` with uncommitted changes.
 
 | Crate | Files | Functions | Lines | Proved | Plain | Unsafe | Threads | GPU |
 |:--|--:|--:|--:|--:|--:|--:|--:|--:|
@@ -19,8 +19,9 @@ into Lean, is no proof. The badge shows the proved share of the total.
 
 The coverage says that what the contracts state is proved. It does not say that they state
 enough: which statements carry the weight in each crate is written in
-[the roadmap](../../logic-synthesis/roadmap.md#the-proofs-of-the-rust-code), with the order of the
-crates and what stands between the code and its proof.
+[the development plan](../../logic-synthesis/docs/roadmap.html), a page to open in a browser
+("Can everything be proved?"), with the order of the crates and what stands between the code and
+its proof.
 
 The other four columns say what stands between the code and hax today. hax takes safe Rust
 without threads, and code that calls another crate needs a model of that crate. Every function is

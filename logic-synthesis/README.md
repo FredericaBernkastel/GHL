@@ -25,10 +25,12 @@ routing, technology mapping, universality, von Neumann neighbourhood.
 
 **Code and data**: This paper is the README of crate `logic-synthesis` in repository
 <https://github.com/FredericaBernkastel/GHL>. The crate is a library for [GHL-UI](../ui); it holds a
-satisfiability solver ([`src/sat.rs`](src/sat.rs)) and nothing else yet. [roadmap.md](roadmap.md)
-sets out the programme of work, [research/literature.md](research/literature.md) the literature
-review and its method. The text is kept in [research/whitepaper_src.md](research/whitepaper_src.md)
-and built into this file by `research/tools/build_readme.py`, which numbers sections, equations and
+satisfiability solver ([`src/sat.rs`](src/sat.rs)) and the machine of a region
+([`src/machine.rs`](src/machine.rs), Section III-B), and nothing of the flow yet. The [development
+plan](docs/roadmap.html), a page to open in a browser, sets out the programme of work and records
+what of it is built; [research/literature.md](research/literature.md) gives the literature review
+and its method. The text is kept in [research/whitepaper_src.md](research/whitepaper_src.md) and
+built into this file by `research/tools/build_readme.py`, which numbers sections, equations and
 references. Components a pattern can be built of are documented for Hutton32b, each with ports,
 timing and limits measured in GHL, in the [component basis
 reference](https://fredericabernkastel.github.io/Hutton32-Computer/component-basis.html), called the
@@ -114,8 +116,8 @@ leave open (Sections VII and VIII).
   with the nearest work found, and a programme of work (Section IX).
 
 **What the paper is not.** It reports no experiment and no implementation: of the programme the
-crate holds a solver. Its propositions are argued in outline and by hand. Section X-B collects what
-this leaves open.
+crate holds a solver and the machine of a region. Its propositions are argued in outline and by
+hand. Section X-B collects what this leaves open.
 
 Section II places the work. Section III gives the definitions. Sections IV to VI take the
 conjectures in turn, Section VII sets out the flow, Section VIII the aims, and Section IX the order
@@ -958,14 +960,14 @@ Before a netlist is laid out it is made smaller and shallower. One technique wor
 two-input AND gates and inverters, and alternates rewriting, which shares logic, with balancing,
 which lowers delay [\[31\]]. Three things change here.
 
-- *The costs are those of the tiles at hand.* Beyond a wire between the same ports, the OR of the
-  sheet costs nothing, its AND and XNOR one generation, its NOT three, its XOR and NAND four (the
-  marks of `roadmap.md`). These are the costs of hand-made circuits, not of the medium. The NOT is
-  an XNOR with one input never driven, as the reference describes it, and the rest of its cost is
-  the way round the cell of that input. What the medium itself charges for each function is a result
-  of the search of Section V-C, and the internal form follows it: a graph of AND, XNOR and OR is the
-  first candidate, an inverter being an XNOR. Optimisation for the count of one kind of gate, in
-  networks of AND, XOR and inverters, is the model [\[32\]].
+- *The costs are those of the tiles at hand.* Beyond a wire between the same ports, by the latencies
+  and port distances of the reference, the OR of the sheet costs nothing, its AND and XNOR one
+  generation, its NOT three, its XOR and NAND four. These are the costs of hand-made circuits, not
+  of the medium. The NOT is an XNOR with one input never driven, as the reference describes it, and
+  the rest of its cost is the way round the cell of that input. What the medium itself charges for
+  each function is a result of the search of Section V-C, and the internal form follows it: a graph
+  of AND, XNOR and OR is the first candidate, an inverter being an XNOR. Optimisation for the count
+  of one kind of gate, in networks of AND, XOR and inverters, is the model [\[32\]].
 - *Depth is latency.* Off the loops, logic depth does not limit the rate. It adds to latency,
   generation by generation, and balancing serves the first aim directly. On a loop it counts against
   the bound of Section IV-B.
@@ -1309,11 +1311,11 @@ the abstract alone, and the databases of design-automation publishers were not s
 
 ## IX. Programme of Work
 
-The order below is proposed. Each step gives a result that stands without the later ones.
-[roadmap.md](roadmap.md) sets the steps out in detail: what each starts from, what it leaves behind,
-and when it is done. Beyond the steps it gives three horizons, of which a first proved circuit is
-the nearest, the targets at scale up to a processor, a research track for each aim of Section VIII,
-and open-ended directions.
+The order below is proposed. Each step gives a result that stands without the later ones. The
+[development plan](docs/roadmap.html) divides them into items: behaviours whose tests assert an
+outcome, and questions that a record answers. An item counts as built only on that evidence. Its
+phases lead from a first proved circuit to systems up to a processor, to other rules, and to an
+answer or a bound for each aim of Section VIII; beyond them it names directions without an end.
 
 1. **Census.** Over the reference's experiments, record the set of states and the set of
    neighbourhoods, the rows of the expanded table, that occur. The result is the measured form of
@@ -1344,10 +1346,11 @@ and open-ended directions.
 
 ![The programme as a directed graph of its steps](roadmap.svg)
 
-**Fig. 1.** The programme of work as a directed graph, drawn from the tables of
-[roadmap.md](roadmap.md). The spine is the first horizon and ends in a first proved circuit; the
-search and the other rules fork off it; the research tracks, one for each aim of Section VIII,
-branch off where the steps they need are done. The badge under a step is its state.
+**Fig. 1.** The programme of work, a picture of the interactive figure in the [development
+plan](docs/roadmap.html). Large circles are the steps above, with the groundwork as step 0; the
+squares under a step are its items, green once built. The spine ends in a first proved circuit; the
+search and the other rules fork off it. The seven research tracks, one for each aim of Section VIII,
+branch off where the steps they need are done, or begin at once, and end at the texts they lead to.
 
 ## X. Discussion
 
@@ -1368,9 +1371,10 @@ supplies the contracts, and the marks to beat.
 
 ### B. Limitations
 
-- *Nothing is built.* Of the programme the crate holds a satisfiability solver. No number in this
-  paper is a result of it: the latencies, frames and component counts are those of the reference,
-  where they are evidence by test.
+- *The flow is not built.* Of the programme the crate holds a satisfiability solver and the machine
+  $`ℳ(D,p)`$, tested against GHL on the experiments of the reference. No number in this paper is a
+  result of it: the latencies, frames and component counts are those of the reference, where they
+  are evidence by test.
 - *No proof is checked.* The propositions are argued in outline and by hand. The outline of
   Proposition 2 leaves out routing (Section IV-B). Propositions 7 and 8 were derived for this paper
   and were not found in the sources read; nobody else has gone through them.
@@ -1408,8 +1412,7 @@ None of this is built. The first step that would change that is a verified light
 Hutton32b, and the first circuit to synthesise is the reference's serial adder, against the 157
 generations of the hand-made one (Section IX). Two questions need less: whether any region of
 Hutton32b computes AND with no generation beyond a wire, and which rules of a small class carry a
-signal at all. Both can be asked of a rule's netlist alone ([roadmap.md](roadmap.md), tracks 3 and
-6).
+signal at all. Both can be asked of a rule's netlist alone (aims 3 and 6 of Section VIII).
 
 ## References
 

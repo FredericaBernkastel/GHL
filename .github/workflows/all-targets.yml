@@ -54,6 +54,7 @@ jobs:
 
   # On top of ghl, built without its GPU engines, which builds on x86-64 alone. The tests hold the
   # crate against ghl's stepping on the sheet of the component basis.
+  # plan: machine.systems
   logic-synthesis:
     name: ${{ matrix.name }}
     strategy:

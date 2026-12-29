@@ -80,6 +80,7 @@ fn in_parallel<T: Sync>(mut tasks: Vec<T>, weight: impl Fn(&T) -> u64, run: impl
   });
 }
 
+// plan: machine.sheet
 /// Every experiment, over its whole length, on two regions: all that the experiment loads, and the
 /// component alone, which the wires about it drive across its boundary.
 #[test]
@@ -106,6 +107,7 @@ fn every_experiment_runs_as_in_ghl() {
   );
 }
 
+// plan: machine.sheet
 /// Every box as it is drawn, frame, captions and demonstrations included, in a run of the whole
 /// sheet.
 #[test]
@@ -122,6 +124,7 @@ fn every_box_runs_as_in_ghl() {
   }
 }
 
+// plan: machine.environments
 /// The experiments that begin with one pattern are environments of one machine, and it runs in all
 /// of them at once: the region is what they load without the cells that they drive, which are on
 /// its outer boundary, and nothing but the first state and the boundary is taken from GHL.

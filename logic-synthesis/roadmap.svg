@@ -1,354 +1,720 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1265" viewBox="0 0 1200 1265" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">
-<title>Roadmap: three horizons of logic synthesis in cellular automata</title>
-<defs>
-<marker id="ah-a9b6c3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#a9b6c3"/></marker>
-<marker id="ah-6cb771" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#6cb771"/></marker>
-<marker id="ah-b99cce" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#b99cce"/></marker>
-<marker id="ah-9aa7b4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#9aa7b4"/></marker>
-</defs>
-<rect width="1200" height="1265" fill="#ffffff"/>
-<rect x="28.00" y="374.00" width="492.00" height="423.60" fill="#fef6f6"/>
-<rect x="520.00" y="374.00" width="652.00" height="423.60" fill="#f6fcfe"/>
-<text x="28.0" y="40.0" font-size="18" fill="#2b3440" letter-spacing="1.4" font-weight="bold">ROADMAP: THREE HORIZONS OF LOGIC SYNTHESIS IN CELLULAR AUTOMATA</text>
-<text x="28.0" y="62.0" font-size="13" fill="#667380">9 steps, each in a first version and at scale; 7 tracks of research that branch off; 16 rungs of targets; 6 units of publication; 8 directions without an end</text>
-<line x1="28.00" y1="74.00" x2="1172.00" y2="74.00" stroke="#2b3440" stroke-width="1.6"/>
-<rect x="28.00" y="88.00" width="487.00" height="26.00" fill="#fddfdf" stroke="#cd9898" stroke-width="0.8" rx="4"/>
-<text x="42.0" y="105.5" font-size="11.2" fill="#6b2424" letter-spacing="1.5" font-weight="bold">HORIZON 1 — A PROVED CIRCUIT</text>
-<rect x="525.00" y="88.00" width="647.00" height="26.00" fill="#def3fd" stroke="#81acc1" stroke-width="0.8" rx="4"/>
-<text x="539.0" y="105.5" font-size="11.2" fill="#24546b" letter-spacing="1.5" font-weight="bold">HORIZON 2 — A FLOW THAT SCALES</text>
-<rect x="28.00" y="119.00" width="1144.00" height="24.00" fill="#f0defd" stroke="#b99cce" stroke-width="0.8" rx="4"/>
-<text x="42.0" y="135.5" font-size="11.2" fill="#4d246b" letter-spacing="1.5" font-weight="bold">HORIZON 3 — RESULTS</text>
-<text x="215.2" y="135.5" font-size="11.3" fill="#4d246b">tracks of research branch off as soon as the steps that they need are done, and run beside the other two horizons</text>
-<line x1="108.00" y1="420.00" x2="188.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="112.00" y1="420.00" x2="182.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="232.00" y1="420.00" x2="312.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="236.00" y1="420.00" x2="306.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="356.00" y1="420.00" x2="436.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="360.00" y1="420.00" x2="430.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="480.00" y1="420.00" x2="551.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="484.00" y1="420.00" x2="545.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="565.00" y1="420.00" x2="623.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="569.00" y1="420.00" x2="617.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="637.00" y1="420.00" x2="695.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="641.00" y1="420.00" x2="689.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="709.00" y1="420.00" x2="767.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="713.00" y1="420.00" x2="761.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="781.00" y1="420.00" x2="839.00" y2="420.00" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="785.00" y1="420.00" x2="833.00" y2="420.00" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="858.00" y1="420.00" x2="1142.00" y2="420.00" stroke="#6cb771" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ah-6cb771)"/>
-<text x="1134.0" y="411.0" font-size="11" fill="#246b28" text-anchor="end">beyond the horizons</text>
-<circle cx="86.00" cy="420.00" r="22.0" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
-<text x="86.0" y="425.8" font-size="16" fill="#6b2424" font-weight="bold" text-anchor="middle">0</text>
-<rect x="34.85" y="452.00" width="102.30" height="17.00" fill="#fcf7de" stroke="#b3a665" stroke-width="1" rx="8.5"/>
-<circle cx="44.85" cy="460.50" r="3.6" fill="#b3a665"/>
-<text x="53.4" y="464.3" font-size="10.5" fill="#2b3440">begun: CI to run</text>
-<text x="86.0" y="485.2" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Groundwork</text>
-<text x="86.0" y="501.5" font-size="11" fill="#667380" text-anchor="middle">A region as a</text>
-<text x="86.0" y="514.7" font-size="11" fill="#667380" text-anchor="middle">machine, in step with</text>
-<text x="86.0" y="527.9" font-size="11" fill="#667380" text-anchor="middle">GHL on the sheet</text>
-<text x="86.0" y="544.1" font-size="11" fill="#24546b" text-anchor="middle">at scale: any rule; a</text>
-<text x="86.0" y="557.3" font-size="11" fill="#24546b" text-anchor="middle">layout of a million</text>
-<text x="86.0" y="570.5" font-size="11" fill="#24546b" text-anchor="middle">cells</text>
-<circle cx="210.00" cy="420.00" r="22.0" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
-<text x="210.0" y="425.8" font-size="16" fill="#6b2424" font-weight="bold" text-anchor="middle">2</text>
-<rect x="173.15" y="452.00" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="183.15" cy="460.50" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="191.6" y="464.3" font-size="10.5" fill="#667380">not begun</text>
-<text x="210.0" y="485.2" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Contracts</text>
-<text x="210.0" y="501.5" font-size="11" fill="#667380" text-anchor="middle">A contract for each of</text>
-<text x="210.0" y="514.7" font-size="11" fill="#667380" text-anchor="middle">the 52 components</text>
-<text x="210.0" y="530.9" font-size="11" fill="#24546b" text-anchor="middle">at scale: a calculus of</text>
-<text x="210.0" y="544.1" font-size="11" fill="#24546b" text-anchor="middle">contracts; the counter</text>
-<text x="210.0" y="557.3" font-size="11" fill="#24546b" text-anchor="middle">as a tree</text>
-<circle cx="334.00" cy="420.00" r="22.0" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
-<text x="334.0" y="425.8" font-size="16" fill="#6b2424" font-weight="bold" text-anchor="middle">3</text>
-<rect x="280.23" y="452.00" width="107.55" height="17.00" fill="#fcf7de" stroke="#b3a665" stroke-width="1" rx="8.5"/>
-<circle cx="290.23" cy="460.50" r="3.6" fill="#b3a665"/>
-<text x="298.7" y="464.3" font-size="10.5" fill="#2b3440">begun: the solver</text>
-<text x="334.0" y="485.2" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Checker</text>
-<text x="334.0" y="501.5" font-size="11" fill="#667380" text-anchor="middle">A verified basis of</text>
-<text x="334.0" y="514.7" font-size="11" fill="#667380" text-anchor="middle">Hutton32b, and</text>
-<text x="334.0" y="527.9" font-size="11" fill="#667380" text-anchor="middle"><tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10.2">certify</tspan></text>
-<text x="334.0" y="544.1" font-size="11" fill="#24546b" text-anchor="middle">at scale: proof by</text>
-<text x="334.0" y="557.3" font-size="11" fill="#24546b" text-anchor="middle">parts; the trusted</text>
-<text x="334.0" y="570.5" font-size="11" fill="#24546b" text-anchor="middle">base; faults caught</text>
-<circle cx="458.00" cy="420.00" r="22.0" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
-<text x="458.0" y="425.8" font-size="16" fill="#6b2424" font-weight="bold" text-anchor="middle">4</text>
-<rect x="421.15" y="452.00" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="431.15" cy="460.50" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="439.6" y="464.3" font-size="10.5" fill="#667380">not begun</text>
-<text x="458.0" y="485.2" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">The flow</text>
-<text x="458.0" y="501.5" font-size="11" fill="#667380" text-anchor="middle">The serial adder</text>
-<text x="458.0" y="514.7" font-size="11" fill="#667380" text-anchor="middle">synthesised and</text>
-<text x="458.0" y="527.9" font-size="11" fill="#667380" text-anchor="middle">certified</text>
-<text x="458.0" y="544.1" font-size="11" fill="#24546b" text-anchor="middle">at scale: systems up</text>
-<text x="458.0" y="557.3" font-size="11" fill="#24546b" text-anchor="middle">to a processor, each</text>
-<text x="458.0" y="570.5" font-size="11" fill="#24546b" text-anchor="middle">with its bound</text>
-<circle cx="558.00" cy="420.00" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="558.0" y="444.2" font-size="11" fill="#2b3440" text-anchor="middle">Arithmetic</text>
-<text x="558.0" y="457.2" font-size="10.5" fill="#667380" text-anchor="middle">by hand</text>
-<circle cx="630.00" cy="420.00" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="630.0" y="444.2" font-size="11" fill="#2b3440" text-anchor="middle">Counter</text>
-<text x="630.0" y="457.2" font-size="10.5" fill="#667380" text-anchor="middle">by hand</text>
-<circle cx="702.00" cy="420.00" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="702.0" y="444.2" font-size="11" fill="#2b3440" text-anchor="middle">Memory and</text>
-<text x="702.0" y="457.2" font-size="11" fill="#2b3440" text-anchor="middle">display</text>
-<text x="702.0" y="470.2" font-size="10.5" fill="#667380" text-anchor="middle">by hand</text>
-<circle cx="774.00" cy="420.00" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="774.0" y="444.2" font-size="11" fill="#2b3440" text-anchor="middle">Processor</text>
-<circle cx="846.00" cy="420.00" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="846.0" y="444.2" font-size="11" fill="#2b3440" text-anchor="middle">Computer</text>
-<text x="702.0" y="405.0" font-size="11" fill="#24546b" text-anchor="middle">the ladder of circuits, tier 2 to tier 6</text>
-<circle cx="396.00" cy="420.00" r="3.2" fill="#a9b6c3"/>
-<line x1="396.00" y1="420.00" x2="396.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6"/>
-<line x1="396.00" y1="616.60" x2="562.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="112.00" y1="616.60" x2="396.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="252.0" y="608.6" font-size="11" fill="#667380" text-anchor="middle">orders the search</text>
-<line x1="612.00" y1="616.60" x2="692.00" y2="616.60" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="616.00" y1="616.60" x2="686.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="736.00" y1="616.60" x2="816.00" y2="616.60" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="740.00" y1="616.60" x2="810.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="860.00" y1="616.60" x2="931.00" y2="616.60" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="864.00" y1="616.60" x2="925.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="945.00" y1="616.60" x2="997.00" y2="616.60" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="949.00" y1="616.60" x2="991.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="1011.00" y1="616.60" x2="1063.00" y2="616.60" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="1015.00" y1="616.60" x2="1057.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="1077.00" y1="616.60" x2="1129.00" y2="616.60" stroke="#e4e9ef" stroke-width="3"/>
-<line x1="1081.00" y1="616.60" x2="1123.00" y2="616.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<circle cx="86.00" cy="616.60" r="22.0" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
-<text x="86.0" y="622.4" font-size="16" fill="#6b2424" font-weight="bold" text-anchor="middle">1</text>
-<rect x="49.15" y="648.60" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="59.15" cy="657.10" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="67.6" y="660.9" font-size="10.5" fill="#667380">not begun</text>
-<text x="86.0" y="681.9" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Census</text>
-<text x="86.0" y="698.1" font-size="11" fill="#667380" text-anchor="middle">The states and rows</text>
-<text x="86.0" y="711.3" font-size="11" fill="#667380" text-anchor="middle">that the sheet uses</text>
-<text x="86.0" y="727.5" font-size="11" fill="#24546b" text-anchor="middle">at scale: what</text>
-<text x="86.0" y="740.7" font-size="11" fill="#24546b" text-anchor="middle">synthesis adds; the</text>
-<text x="86.0" y="753.9" font-size="11" fill="#24546b" text-anchor="middle">rows that are free</text>
-<circle cx="590.00" cy="616.60" r="22.0" fill="#def3fd" stroke="#81acc1" stroke-width="1.6"/>
-<text x="590.0" y="622.4" font-size="16" fill="#24546b" font-weight="bold" text-anchor="middle">5</text>
-<rect x="553.15" y="648.60" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="563.15" cy="657.10" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="571.6" y="660.9" font-size="10.5" fill="#667380">not begun</text>
-<text x="590.0" y="681.9" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Search below the</text>
-<text x="590.0" y="696.2" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">basis</text>
-<text x="590.0" y="712.5" font-size="11" fill="#667380" text-anchor="middle">Gates bettered, or</text>
-<text x="590.0" y="725.7" font-size="11" fill="#667380" text-anchor="middle">proved least within</text>
-<text x="590.0" y="738.9" font-size="11" fill="#667380" text-anchor="middle">bounds</text>
-<text x="590.0" y="755.1" font-size="11" fill="#24546b" text-anchor="middle">at scale: the atlas of</text>
-<text x="590.0" y="768.3" font-size="11" fill="#24546b" text-anchor="middle">two and of three</text>
-<text x="590.0" y="781.5" font-size="11" fill="#24546b" text-anchor="middle">inputs</text>
-<circle cx="714.00" cy="616.60" r="22.0" fill="#def3fd" stroke="#81acc1" stroke-width="1.6"/>
-<text x="714.0" y="622.4" font-size="16" fill="#24546b" font-weight="bold" text-anchor="middle">6</text>
-<rect x="677.15" y="648.60" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="687.15" cy="657.10" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="695.6" y="660.9" font-size="10.5" fill="#667380">not begun</text>
-<text x="714.0" y="681.9" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Rediscovery</text>
-<text x="714.0" y="698.1" font-size="11" fill="#667380" text-anchor="middle">The basis found from</text>
-<text x="714.0" y="711.3" font-size="11" fill="#667380" text-anchor="middle">netlist and scheme</text>
-<text x="714.0" y="724.5" font-size="11" fill="#667380" text-anchor="middle">alone</text>
-<text x="714.0" y="740.7" font-size="11" fill="#24546b" text-anchor="middle">at scale: two further</text>
-<text x="714.0" y="753.9" font-size="11" fill="#24546b" text-anchor="middle">rules; less given to</text>
-<text x="714.0" y="767.1" font-size="11" fill="#24546b" text-anchor="middle">the search</text>
-<circle cx="838.00" cy="616.60" r="22.0" fill="#def3fd" stroke="#81acc1" stroke-width="1.6"/>
-<text x="838.0" y="622.4" font-size="16" fill="#24546b" font-weight="bold" text-anchor="middle">7</text>
-<rect x="801.15" y="648.60" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="811.15" cy="657.10" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="819.6" y="660.9" font-size="10.5" fill="#667380">not begun</text>
-<text x="838.0" y="681.9" font-size="12.5" fill="#2b3440" font-weight="bold" text-anchor="middle">Other rules</text>
-<text x="838.0" y="698.1" font-size="11" fill="#667380" text-anchor="middle">One more rule</text>
-<text x="838.0" y="711.3" font-size="11" fill="#667380" text-anchor="middle">certified; one failure</text>
-<text x="838.0" y="724.5" font-size="11" fill="#667380" text-anchor="middle">with its bounds</text>
-<text x="838.0" y="740.7" font-size="11" fill="#24546b" text-anchor="middle">at scale: a collection</text>
-<text x="838.0" y="753.9" font-size="11" fill="#24546b" text-anchor="middle">in tiers; a whole class</text>
-<text x="838.0" y="767.1" font-size="11" fill="#24546b" text-anchor="middle">gone through</text>
-<circle cx="938.00" cy="616.60" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="938.0" y="640.8" font-size="11" fill="#2b3440" text-anchor="middle">Hutton32</text>
-<circle cx="1004.00" cy="616.60" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="1004.0" y="640.8" font-size="11" fill="#2b3440" text-anchor="middle">The older</text>
-<text x="1004.0" y="653.8" font-size="11" fill="#2b3440" text-anchor="middle">family</text>
-<circle cx="1070.00" cy="616.60" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="1070.0" y="640.8" font-size="11" fill="#2b3440" text-anchor="middle">Other</text>
-<text x="1070.0" y="653.8" font-size="11" fill="#2b3440" text-anchor="middle">signals</text>
-<circle cx="1136.00" cy="616.60" r="7.0" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/>
-<text x="1136.0" y="640.8" font-size="11" fill="#2b3440" text-anchor="middle">A whole</text>
-<text x="1136.0" y="653.8" font-size="11" fill="#2b3440" text-anchor="middle">class</text>
-<text x="1037.0" y="601.6" font-size="11" fill="#24546b" text-anchor="middle">the ladder of rules, tier 1 to tier 4</text>
-<circle cx="368.00" cy="420.00" r="3.2" fill="#b99cce"/>
-<line x1="368.00" y1="420.00" x2="368.00" y2="172.00" stroke="#b99cce" stroke-width="1.6"/>
-<line x1="368.00" y1="260.00" x2="392.00" y2="260.00" stroke="#b99cce" stroke-width="1.6"/>
-<circle cx="404.00" cy="260.00" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="404.0" y="264.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">1</text>
-<line x1="418.00" y1="260.00" x2="1142.00" y2="260.00" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="425.0" y="252.0" font-size="12.5" fill="#2b3440" font-weight="bold">Proof of every stage</text>
-<text x="554.2" y="252.0" font-size="11" fill="#667380">The trusted base in lines, and the faults that <tspan font-family="'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" font-size="10.2">certify</tspan> catches.</text>
-<text x="425.0" y="277.0" font-size="11" fill="#4d246b">begins when step 3 has certificates</text>
-<rect x="1148.00" y="249.00" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="264.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">E</text>
-<line x1="368.00" y1="216.00" x2="392.00" y2="216.00" stroke="#b99cce" stroke-width="1.6"/>
-<circle cx="404.00" cy="216.00" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="404.0" y="220.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">2</text>
-<line x1="418.00" y1="216.00" x2="1142.00" y2="216.00" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="425.0" y="208.0" font-size="12.5" fill="#2b3440" font-weight="bold">The library</text>
-<text x="497.9" y="208.0" font-size="11" fill="#667380">One gate of the sheet bettered, or proved least within bounds.</text>
-<text x="425.0" y="233.0" font-size="11" fill="#4d246b">begins when step 3 checks tiles</text>
-<rect x="1148.00" y="205.00" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="220.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">C</text>
-<line x1="368.00" y1="172.00" x2="392.00" y2="172.00" stroke="#b99cce" stroke-width="1.6"/>
-<circle cx="404.00" cy="172.00" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="404.0" y="176.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">7</text>
-<line x1="418.00" y1="172.00" x2="1142.00" y2="172.00" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="425.0" y="164.0" font-size="12.5" fill="#2b3440" font-weight="bold">Construction</text>
-<text x="511.8" y="164.0" font-size="11" fill="#667380">A writer of the sheet with a contract and a proof.</text>
-<text x="425.0" y="189.0" font-size="11" fill="#4d246b">begins when steps 2 and 3 have their first versions</text>
-<rect x="1148.00" y="161.00" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="176.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">F</text>
-<circle cx="492.00" cy="420.00" r="3.2" fill="#b99cce"/>
-<line x1="492.00" y1="420.00" x2="492.00" y2="304.00" stroke="#b99cce" stroke-width="1.6"/>
-<line x1="492.00" y1="348.00" x2="516.00" y2="348.00" stroke="#b99cce" stroke-width="1.6"/>
-<circle cx="528.00" cy="348.00" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="528.0" y="352.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">4</text>
-<line x1="542.00" y1="348.00" x2="1142.00" y2="348.00" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="549.0" y="340.0" font-size="12.5" fill="#2b3440" font-weight="bold">Space and time</text>
-<text x="649.7" y="340.0" font-size="11" fill="#667380">The price of the monotone discipline on the smallest netlists.</text>
-<text x="549.0" y="365.0" font-size="11" fill="#4d246b">begins when step 4d has its first version</text>
-<rect x="1148.00" y="337.00" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="352.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">B</text>
-<line x1="492.00" y1="304.00" x2="516.00" y2="304.00" stroke="#b99cce" stroke-width="1.6"/>
-<circle cx="528.00" cy="304.00" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="528.0" y="308.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">5</text>
-<line x1="542.00" y1="304.00" x2="1142.00" y2="304.00" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="549.0" y="296.0" font-size="12.5" fill="#2b3440" font-weight="bold">Full pipelines</text>
-<text x="637.9" y="296.0" font-size="11" fill="#667380">Duty, fill, padding and volume of the adders in every form.</text>
-<text x="549.0" y="321.0" font-size="11" fill="#4d246b">begins when step 4 has built the six targets</text>
-<rect x="1148.00" y="293.00" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="308.5" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">B</text>
-<circle cx="86.00" cy="827.60" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="86.0" y="832.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">3</text>
-<line x1="100.00" y1="827.60" x2="1142.00" y2="827.60" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="107.0" y="819.6" font-size="12.5" fill="#2b3440" font-weight="bold">The speed of logic</text>
-<text x="225.8" y="819.6" font-size="11" fill="#667380">Whether AND has the excess 0 on any region of Hutton32b.</text>
-<text x="107.0" y="844.6" font-size="11" fill="#4d246b">begins <tspan font-weight="bold">at once</tspan>, for the closure</text>
-<rect x="1148.00" y="816.60" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="832.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">C</text>
-<circle cx="590.00" cy="827.60" r="4.2" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/>
-<text x="599.0" y="844.6" font-size="11" fill="#4d246b">step 5 for the rest</text>
-<circle cx="86.00" cy="871.60" r="12.0" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
-<text x="86.0" y="876.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">6</text>
-<line x1="100.00" y1="871.60" x2="1142.00" y2="871.60" stroke="#b99cce" stroke-width="1.6" marker-end="url(#ah-b99cce)"/>
-<text x="107.0" y="863.6" font-size="12.5" fill="#2b3440" font-weight="bold">Rules</text>
-<text x="150.0" y="863.6" font-size="11" fill="#667380">The signals of every rule of the class of tier 4.</text>
-<text x="107.0" y="888.6" font-size="11" fill="#4d246b">begins <tspan font-weight="bold">at once</tspan>, for the search for signals</text>
-<rect x="1148.00" y="860.60" width="22.00" height="22.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1159.0" y="876.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">D</text>
-<circle cx="714.00" cy="871.60" r="4.2" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/>
-<text x="723.0" y="888.6" font-size="11" fill="#4d246b">step 6 for certificates</text>
-<text x="32.0" y="170.0" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">HOW TO READ</text>
-<circle cx="40.00" cy="188.00" r="7" fill="#fddfdf" stroke="#cd9898" stroke-width="1.4"/>
-<circle cx="58.00" cy="188.00" r="7" fill="#def3fd" stroke="#81acc1" stroke-width="1.4"/>
-<text x="78.0" y="192.0" font-size="11" fill="#667380">a step: pink if its first version is horizon 1, blue if</text>
-<text x="78.0" y="205.2" font-size="11" fill="#667380">horizon 2</text>
-<circle cx="49.00" cy="220.90" r="6" fill="#ffffff" stroke="#81acc1" stroke-width="2"/>
-<text x="78.0" y="224.9" font-size="11" fill="#667380">a rung of a ladder of targets</text>
-<line x1="32.00" y1="237.60" x2="66.00" y2="237.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<line x1="32.00" y1="245.60" x2="66.00" y2="245.60" stroke="#a9b6c3" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="78.0" y="244.6" font-size="11" fill="#667380">the second needs the first; dashed: the first only</text>
-<text x="78.0" y="257.8" font-size="11" fill="#667380">orders it</text>
-<circle cx="38.00" cy="273.50" r="6" fill="#f0defd" stroke="#b99cce" stroke-width="1.4"/>
-<line x1="44.70" y1="273.50" x2="54.00" y2="273.50" stroke="#b99cce" stroke-width="1.6"/>
-<rect x="55.00" y="267.50" width="12.00" height="12.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="3"/>
-<text x="78.0" y="277.5" font-size="11" fill="#667380">a track of research, and the unit in which it is made</text>
-<text x="78.0" y="290.7" font-size="11" fill="#667380">public</text>
-<line x1="32.00" y1="306.40" x2="66.00" y2="306.40" stroke="#b99cce" stroke-width="1.6"/>
-<circle cx="49.00" cy="306.40" r="4.2" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/>
-<text x="78.0" y="310.4" font-size="11" fill="#667380">where a later step joins a track that began before it</text>
-<line x1="86.00" y1="390.00" x2="86.00" y2="382.00" stroke="#cd9898" stroke-width="1.4"/>
-<line x1="86.00" y1="382.00" x2="334.00" y2="382.00" stroke="#cd9898" stroke-width="1.4"/>
-<line x1="334.00" y1="382.00" x2="334.00" y2="390.00" stroke="#cd9898" stroke-width="1.4"/>
-<line x1="210.00" y1="382.00" x2="210.00" y2="374.00" stroke="#cd9898" stroke-width="1.4"/>
-<rect x="85.56" y="344.00" width="248.89" height="30.00" fill="#fddfdf" stroke="#cd9898" stroke-width="1.2" rx="5"/>
-<text x="210.0" y="363.5" font-size="12.5" fill="#6b2424" font-weight="bold" text-anchor="middle">unit A: Contracts and a verified basis</text>
-<circle cx="86.00" cy="927.60" r="22.0" fill="#e9edf1" stroke="#9aa7b4" stroke-width="1.6"/>
-<text x="86.0" y="933.4" font-size="16" fill="#2b3440" font-weight="bold" text-anchor="middle">8</text>
-<line x1="112.00" y1="927.60" x2="1142.00" y2="927.60" stroke="#9aa7b4" stroke-width="1.6" marker-end="url(#ah-9aa7b4)"/>
-<text x="118.0" y="918.6" font-size="12.5" fill="#2b3440" font-weight="bold">Benchmarks and results</text>
-<rect x="273.19" y="906.30" width="73.70" height="17.00" fill="#ffffff" stroke="#a9b6c3" stroke-width="1" rx="8.5"/>
-<circle cx="283.19" cy="914.80" r="3.0" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="291.7" y="918.6" font-size="10.5" fill="#667380">not begun</text>
-<text x="355.9" y="918.6" font-size="11" fill="#667380">Every number rebuilt by one command</text>
-<text x="553.8" y="918.6" font-size="11" fill="#24546b">at scale: the tiers; three comparisons; a bound by every number</text>
-<text x="118.0" y="945.6" font-size="11" fill="#667380">needs whatever is built; runs beside every step; grows with the rest</text>
-<line x1="28.00" y1="967.60" x2="1172.00" y2="967.60" stroke="#e4e9ef" stroke-width="1"/>
-<text x="28.0" y="986.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">STATE OF</text>
-<text x="28.0" y="1000.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">THE STEPS</text>
-<circle cx="181.00" cy="990.60" r="4.4" fill="#ffffff" stroke="#a9b6c3" stroke-width="1.4"/>
-<text x="192.0" y="994.6" font-size="11.3" fill="#2b3440">not begun</text>
-<circle cx="273.26" cy="990.60" r="5" fill="#b3a665"/>
-<text x="284.3" y="994.6" font-size="11.3" fill="#2b3440">begun</text>
-<circle cx="346.68" cy="990.60" r="5" fill="#cd9898"/>
-<text x="357.7" y="994.6" font-size="11.3" fill="#2b3440">first version</text>
-<circle cx="446.44" cy="990.60" r="5" fill="#81acc1"/>
-<text x="457.4" y="994.6" font-size="11.3" fill="#2b3440">at scale</text>
-<text x="1172.0" y="994.6" font-size="11" fill="#667380" text-anchor="end">on 2026-12-28, of the 9 steps: 7 not begun; 2 begun</text>
-<line x1="28.00" y1="1011.60" x2="1172.00" y2="1011.60" stroke="#e4e9ef" stroke-width="1"/>
-<text x="28.0" y="1030.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">UNITS OF</text>
-<text x="28.0" y="1044.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">PUBLICATION</text>
-<rect x="176.00" y="1024.60" width="20.00" height="20.00" fill="#fddfdf" stroke="#cd9898" stroke-width="1.4" rx="4"/>
-<text x="186.0" y="1039.1" font-size="12.5" fill="#6b2424" font-weight="bold" text-anchor="middle">A</text>
-<text x="203.0" y="1032.0" font-size="11.3" fill="#2b3440">Contracts and a verified</text>
-<text x="203.0" y="1045.2" font-size="11.3" fill="#2b3440">basis</text>
-<rect x="342.00" y="1024.60" width="20.00" height="20.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="352.0" y="1039.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">B</text>
-<text x="369.0" y="1038.6" font-size="11.3" fill="#2b3440">Lag</text>
-<rect x="508.00" y="1024.60" width="20.00" height="20.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="518.0" y="1039.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">C</text>
-<text x="535.0" y="1032.0" font-size="11.3" fill="#2b3440">An atlas, and the speed</text>
-<text x="535.0" y="1045.2" font-size="11.3" fill="#2b3440">of logic</text>
-<rect x="674.00" y="1024.60" width="20.00" height="20.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="684.0" y="1039.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">D</text>
-<text x="701.0" y="1038.6" font-size="11.3" fill="#2b3440">A census of rules</text>
-<rect x="840.00" y="1024.60" width="20.00" height="20.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="850.0" y="1039.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">E</text>
-<text x="867.0" y="1032.0" font-size="11.3" fill="#2b3440">A flow that proves every</text>
-<text x="867.0" y="1045.2" font-size="11.3" fill="#2b3440">stage</text>
-<rect x="1006.00" y="1024.60" width="20.00" height="20.00" fill="#f0defd" stroke="#b99cce" stroke-width="1.4" rx="4"/>
-<text x="1016.0" y="1039.1" font-size="12.5" fill="#4d246b" font-weight="bold" text-anchor="middle">F</text>
-<text x="1033.0" y="1038.6" font-size="11.3" fill="#2b3440">Construction</text>
-<line x1="28.00" y1="1055.60" x2="1172.00" y2="1055.60" stroke="#e4e9ef" stroke-width="1"/>
-<text x="28.0" y="1074.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">LEVELS</text>
-<text x="28.0" y="1088.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">OF PROOF</text>
-<circle cx="181.00" cy="1078.60" r="5" fill="#cd9898"/>
-<text x="192.0" y="1082.6" font-size="11.3" fill="#2b3440">tested</text>
-<line x1="228.78" y1="1078.60" x2="252.78" y2="1078.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<circle cx="267.78" cy="1078.60" r="5" fill="#cd9898"/>
-<text x="278.8" y="1082.6" font-size="11.3" fill="#2b3440">certified</text>
-<line x1="324.34" y1="1078.60" x2="348.34" y2="1078.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<circle cx="363.34" cy="1078.60" r="5" fill="#81acc1"/>
-<text x="374.3" y="1082.6" font-size="11.3" fill="#2b3440">certified least</text>
-<line x1="446.91" y1="1078.60" x2="470.91" y2="1078.60" stroke="#a9b6c3" stroke-width="1.6" marker-end="url(#ah-a9b6c3)"/>
-<circle cx="485.91" cy="1078.60" r="5" fill="#b99cce"/>
-<text x="496.9" y="1082.6" font-size="11.3" fill="#2b3440">mechanised</text>
-<text x="1172.0" y="1082.6" font-size="11" fill="#667380" text-anchor="end">the colour is the horizon in which a level is first reached; every result names its level</text>
-<line x1="28.00" y1="1099.60" x2="1172.00" y2="1099.60" stroke="#e4e9ef" stroke-width="1"/>
-<text x="28.0" y="1118.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">DIRECTIONS</text>
-<text x="28.0" y="1132.6" font-size="10.5" fill="#667380" letter-spacing="1.2" font-weight="bold">WITHOUT AN END</text>
-<text x="176.0" y="1126.6" font-size="11.3" fill="#246b28">The rule as a variable</text>
-<text x="300.5" y="1126.6" font-size="11.3" fill="#246b28">Other grids</text>
-<text x="425.0" y="1120.0" font-size="11.3" fill="#246b28">A language for the</text>
-<text x="425.0" y="1133.2" font-size="11.3" fill="#246b28">medium</text>
-<text x="549.5" y="1120.0" font-size="11.3" fill="#246b28">Design for the</text>
-<text x="549.5" y="1133.2" font-size="11.3" fill="#246b28">simulator</text>
-<text x="674.0" y="1126.6" font-size="11.3" fill="#246b28">Records with proofs</text>
-<text x="798.5" y="1126.6" font-size="11.3" fill="#246b28">Back to hardware</text>
-<text x="923.0" y="1120.0" font-size="11.3" fill="#246b28">Other ways of</text>
-<text x="923.0" y="1133.2" font-size="11.3" fill="#246b28">updating</text>
-<text x="1047.5" y="1126.6" font-size="11.3" fill="#246b28">A theory of speed</text>
-<line x1="28.00" y1="1143.60" x2="1172.00" y2="1143.60" stroke="#e4e9ef" stroke-width="1"/>
-<text x="28.0" y="1169.6" font-family="Georgia, 'Times New Roman', serif" font-size="13.2" fill="#55626f">Figure 1 | Filled circles are the steps of the programme, an arrow from one to the next says that the second needs the first, and rings are rungs of the ladders of targets. The spine is</text>
-<text x="28.0" y="1189.1" font-family="Georgia, 'Times New Roman', serif" font-size="13.2" fill="#55626f">horizon 1 and ends in a proved circuit; under every step stands, in blue, what it becomes at scale in horizon 2, where the flow climbs to a processor and a computer and the search</text>
-<text x="28.0" y="1208.6" font-family="Georgia, 'Times New Roman', serif" font-size="13.2" fill="#55626f">goes on to other rules. Tracks of research branch off the spine where the steps that they need are done, two begin at once, and each runs to the unit in which its results are made</text>
-<text x="28.0" y="1228.1" font-family="Georgia, 'Times New Roman', serif" font-size="13.2" fill="#55626f">public, with its first result beside its name. The badge under a step is its state on the day named below the graph. Every label, edge, lane and badge is read from the tables of</text>
-<text x="28.0" y="1247.6" font-family="Georgia, 'Times New Roman', serif" font-size="13.2" fill="#55626f">roadmap.md.</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" class="rm-svg" width="1200" height="974" viewBox="0 0 1200 974" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" role="img" aria-label="Roadmap: 14 of 266 items built, in 16 steps and tracks.">
+<rect width="1200" height="974" fill="#ffffff"/>
+<g class="rm-p" data-p="P1">
+<rect x="3" y="1" width="144.9" height="48" rx="4" fill="#fddfdf" stroke="#cd9898" stroke-width=".8"/>
+<rect x="8" y="42" width="134.9" height="3" rx="1.5" fill="#58a669"/>
+<text x="10" y="14.5" font-size="11" font-weight="700" fill="#6b2424">P1</text>
+<text x="140.9" y="14.5" font-size="10.5" fill="#6b2424" text-anchor="end">14 of 14</text>
+<text x="10" y="27" font-size="11" fill="#6b2424">In step with GHL</text></g>
+<g class="rm-p" data-p="P2">
+<rect x="152.9" y="1" width="144.9" height="48" rx="4" fill="#fddfdf" stroke="#cd9898" stroke-width=".8"/>
+<text x="159.9" y="14.5" font-size="11" font-weight="700" fill="#6b2424">P2</text>
+<text x="290.8" y="14.5" font-size="10.5" fill="#6b2424" text-anchor="end">0 of 35</text>
+<text x="159.9" y="27" font-size="11" fill="#6b2424">First proofs</text></g>
+<g class="rm-p" data-p="P3">
+<rect x="302.8" y="1" width="144.9" height="48" rx="4" fill="#fddfdf" stroke="#cd9898" stroke-width=".8"/>
+<text x="309.8" y="14.5" font-size="11" font-weight="700" fill="#6b2424">P3</text>
+<text x="440.6" y="14.5" font-size="10.5" fill="#6b2424" text-anchor="end">0 of 37</text>
+<text x="309.8" y="27" font-size="11" fill="#6b2424">A synthesised adder</text></g>
+<g class="rm-p" data-p="P4">
+<rect x="452.6" y="1" width="144.9" height="48" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width=".8"/>
+<text x="459.6" y="14.5" font-size="11" font-weight="700" fill="#24546b">P4</text>
+<text x="590.5" y="14.5" font-size="10.5" fill="#24546b" text-anchor="end">0 of 31</text>
+<text x="459.6" y="27" font-size="11" fill="#24546b">A library from the medium</text></g>
+<g class="rm-p" data-p="P5">
+<rect x="602.5" y="1" width="144.9" height="48" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width=".8"/>
+<text x="609.5" y="14.5" font-size="11" font-weight="700" fill="#24546b">P5</text>
+<text x="740.4" y="14.5" font-size="10.5" fill="#24546b" text-anchor="end">0 of 40</text>
+<text x="609.5" y="27" font-size="11" fill="#24546b">A flow that chooses</text></g>
+<g class="rm-p" data-p="P6">
+<rect x="752.4" y="1" width="144.9" height="48" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width=".8"/>
+<text x="759.4" y="14.5" font-size="11" font-weight="700" fill="#24546b">P6</text>
+<text x="890.3" y="14.5" font-size="10.5" fill="#24546b" text-anchor="end">0 of 39</text>
+<text x="759.4" y="27" font-size="11" fill="#24546b">Systems up to a computer</text></g>
+<g class="rm-p" data-p="P7">
+<rect x="902.3" y="1" width="144.9" height="48" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width=".8"/>
+<text x="909.3" y="14.5" font-size="11" font-weight="700" fill="#24546b">P7</text>
+<text x="1040.1" y="14.5" font-size="10.5" fill="#24546b" text-anchor="end">0 of 31</text>
+<text x="909.3" y="27" font-size="11" fill="#24546b">Other rules</text></g>
+<g class="rm-p" data-p="P8">
+<rect x="1052.1" y="1" width="144.9" height="48" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width=".8"/>
+<text x="1059.1" y="14.5" font-size="11" font-weight="700" fill="#4d246b">P8</text>
+<text x="1190" y="14.5" font-size="10.5" fill="#4d246b" text-anchor="end">0 of 39</text>
+<text x="1059.1" y="27" font-size="11" fill="#4d246b">Theorems and</text>
+<text x="1059.1" y="39" font-size="11" fill="#4d246b">construction</text></g>
+<path d="M3 204H621V409.5H137V592.5H3Z" fill="#fef4f4"/>
+<path d="M621 204H1197V592.5H137V409.5H621Z" fill="#f4fbfe"/>
+<g class="rm-e" data-a="s0" data-b="s2">
+<path d="M90 233H179" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M177 229.4L184 233L177 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="s2" data-b="s3">
+<path d="M236 233H325" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M323 229.4L330 233L323 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="s3" data-b="s4">
+<path d="M382 233H494" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M492 229.4L499 233L492 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="s4" data-b="r">
+<path d="M551 233H665" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M663 229.4L670 233L663 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="r" data-b="r">
+<path d="M689 233H747.8" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M745.8 229.4L752.8 233L745.8 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="r" data-b="r">
+<path d="M771.8 233H830.6" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M828.6 229.4L835.6 233L828.6 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="r" data-b="r">
+<path d="M854.6 233H913.4" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M911.4 229.4L918.4 233L911.4 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="r" data-b="r">
+<path d="M937.4 233H996.2" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M994.2 229.4L1001.2 233L994.2 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="r" data-b="r">
+<path d="M1020.2 233H1079" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M1077 229.4L1084 233L1077 236.6Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="r" data-b="beyond">
+<path d="M1104 233H1191" fill="none" stroke="#6cb771" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M1190 229.4L1197 233L1190 236.6Z" fill="#6cb771"/></g>
+<g class="rm-t">
+<text x="1195" y="224" font-size="11" fill="#246b28" text-anchor="end">beyond the plan</text></g>
+<g class="rm-e" data-a="s3" data-b="s5">
+<path d="M429 233V438.5Q429 446.5 437 446.5H519" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M517 442.9L524 446.5L517 450.1Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="s1" data-b="s5">
+<path d="M90 446.5H426" fill="none" stroke="#a3b0bd" stroke-width="1.6" stroke-dasharray="5 4"/></g>
+<g class="rm-t">
+<text x="257" y="439.5" font-size="11" fill="#5e6276" text-anchor="middle">orders the search</text></g>
+<g class="rm-e" data-a="s5" data-b="s6">
+<path d="M576 446.5H665" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M663 442.9L670 446.5L663 450.1Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="s4" data-b="s7">
+<path d="M621 233V393.5Q621 401.5 629 401.5H834Q842 401.5 842 409.5V416.5" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M838.4 414.5L842 421.5L845.6 414.5Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="s7" data-b="q">
+<path d="M868 446.5H935" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M933 442.9L940 446.5L933 450.1Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="q" data-b="q">
+<path d="M959 446.5H1004.3" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M1002.3 442.9L1009.3 446.5L1002.3 450.1Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="q" data-b="q">
+<path d="M1028.3 446.5H1073.7" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M1071.7 442.9L1078.7 446.5L1071.7 450.1Z" fill="#a3b0bd"/></g>
+<g class="rm-e" data-a="q" data-b="q">
+<path d="M1097.7 446.5H1143" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M1141 442.9L1148 446.5L1141 450.1Z" fill="#a3b0bd"/></g>
+<circle class="rm-g" cx="429" cy="233" r="3" fill="#a3b0bd"/>
+<circle class="rm-g" cx="621" cy="233" r="3" fill="#a3b0bd"/>
+<g class="rm-n" data-n="s0">
+<circle cx="64" cy="233" r="21" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
+<path d="M64 212A21 21 0 1 1 43 233" fill="none" stroke="#58a669" stroke-width="2.6" stroke-linecap="round"/>
+<text x="64" y="238.4" font-size="15" font-weight="700" fill="#6b2424" text-anchor="middle">0</text>
+<text x="64" y="274.5" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">Regions and</text>
+<text x="64" y="289" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">machines</text>
+<text x="64" y="302.5" font-size="10.8" fill="#5e6276" text-anchor="middle">A region as a machine, in</text>
+<text x="64" y="315.5" font-size="10.8" fill="#5e6276" text-anchor="middle">step with GHL on the</text>
+<text x="64" y="328.5" font-size="10.8" fill="#5e6276" text-anchor="middle">sheet.</text>
+<text x="64" y="342" font-size="10.8" fill="#2d3245" text-anchor="middle">9 of 12 built</text></g>
+<rect x="5.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="15.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="25.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="35.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="45.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="55.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="65.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="75.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="85.5" y="350.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="95.5" y="350.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="105.5" y="350.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="115.5" y="350.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<g class="rm-n" data-n="s2">
+<circle cx="210" cy="233" r="21" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
+<text x="210" y="238.4" font-size="15" font-weight="700" fill="#6b2424" text-anchor="middle">2</text>
+<text x="210" y="274.5" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">Contracts</text>
+<text x="210" y="288" font-size="10.8" fill="#5e6276" text-anchor="middle">A contract for each of the</text>
+<text x="210" y="301" font-size="10.8" fill="#5e6276" text-anchor="middle">52 components.</text>
+<text x="210" y="314.5" font-size="10.8" fill="#2d3245" text-anchor="middle">0 of 15 built</text></g>
+<rect x="151.5" y="323" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="161.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="171.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="181.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="191.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="201.5" y="323" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="211.5" y="323" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="221.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="231.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="241.5" y="323" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="251.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="261.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="151.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="161.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="171.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<g class="rm-n" data-n="s3">
+<circle cx="356" cy="233" r="21" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
+<path d="M356 212A21 21 0 0 1 368.7 216.3" fill="none" stroke="#58a669" stroke-width="2.6" stroke-linecap="round"/>
+<text x="356" y="238.4" font-size="15" font-weight="700" fill="#6b2424" text-anchor="middle">3</text>
+<text x="356" y="274.5" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">Checker</text>
+<text x="356" y="288" font-size="10.8" fill="#5e6276" text-anchor="middle">A verified basis of</text>
+<text x="356" y="301" font-size="10.8" fill="#5e6276" text-anchor="middle">Hutton32b, and</text>
+<text x="356" y="314" font-size="10.8" fill="#5e6276" text-anchor="middle">ca-check.</text>
+<text x="356" y="327.5" font-size="10.8" fill="#2d3245" text-anchor="middle">3 of 29 built</text></g>
+<rect x="297.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="307.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="317.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="327.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="337.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="347.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="357.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="367.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="377.5" y="336" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="387.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="397.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="407.5" y="336" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="297.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="307.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="317.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="327.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="337.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="347.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="357.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="367.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="377.5" y="346" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="297.5" y="356" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="307.5" y="356" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="317.5" y="356" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="327.5" y="356" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="337.5" y="356" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="347.5" y="356" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="357.5" y="356" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="367.5" y="356" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<g class="rm-n" data-n="s4">
+<circle cx="525" cy="233" r="21" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
+<text x="525" y="238.4" font-size="15" font-weight="700" fill="#6b2424" text-anchor="middle">4</text>
+<text x="525" y="274.5" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">The flow</text>
+<text x="525" y="288" font-size="10.8" fill="#5e6276" text-anchor="middle">The half adder and six adders</text>
+<text x="525" y="301" font-size="10.8" fill="#5e6276" text-anchor="middle">beside those made by hand.</text>
+<text x="525" y="314.5" font-size="10.8" fill="#2d3245" text-anchor="middle">0 of 84 built</text></g>
+<rect x="441.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="461.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="511.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="521.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="531.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="541.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="551.5" y="323" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="441.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="461.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="333" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="333" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="441.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="461.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="511.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="521.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="531.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="541.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="551.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="561.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="571.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="581.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="591.5" y="343" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="441.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="353" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="461.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="511.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="521.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="531.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="541.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="551.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="561.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="571.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="581.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="591.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="601.5" y="353" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="441.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="461.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="511.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="521.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="531.5" y="363" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="441.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="461.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="373" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M505 374.5L507 376.5L505 378.5L503 376.5Z" fill="#d87183"/>
+<rect x="511.5" y="373" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="441.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="451.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="461.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="471.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="481.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="511.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="521.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="531.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="541.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="551.5" y="383" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M555 384.5L557 386.5L555 388.5L553 386.5Z" fill="#d87183"/>
+<rect x="561.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="571.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="581.5" y="383" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<g class="rm-n" data-n="s1">
+<circle cx="64" cy="446.5" r="21" fill="#fddfdf" stroke="#cd9898" stroke-width="1.6"/>
+<text x="64" y="451.9" font-size="15" font-weight="700" fill="#6b2424" text-anchor="middle">1</text>
+<text x="64" y="488" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">Census</text>
+<text x="64" y="501.5" font-size="10.8" fill="#5e6276" text-anchor="middle">The states and rows that</text>
+<text x="64" y="514.5" font-size="10.8" fill="#5e6276" text-anchor="middle">the sheet uses.</text>
+<text x="64" y="528" font-size="10.8" fill="#2d3245" text-anchor="middle">0 of 7 built</text></g>
+<rect x="30.5" y="536.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="40.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="50.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="60.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="70.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="80.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="90.5" y="536.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<g class="rm-n" data-n="s5">
+<circle cx="550" cy="446.5" r="21" fill="#def3fd" stroke="#81acc1" stroke-width="1.6"/>
+<text x="550" y="451.9" font-size="15" font-weight="700" fill="#24546b" text-anchor="middle">5</text>
+<text x="550" y="488" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">Search below the</text>
+<text x="550" y="502.5" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">basis</text>
+<text x="550" y="516" font-size="10.8" fill="#5e6276" text-anchor="middle">Gates bettered, or</text>
+<text x="550" y="529" font-size="10.8" fill="#5e6276" text-anchor="middle">proved least within</text>
+<text x="550" y="542" font-size="10.8" fill="#5e6276" text-anchor="middle">bounds.</text>
+<text x="550" y="555.5" font-size="10.8" fill="#2d3245" text-anchor="middle">0 of 14 built</text></g>
+<rect x="491.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="511.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="521.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="531.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="541.5" y="564" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="551.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="561.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="571.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="581.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="591.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="601.5" y="564" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="491.5" y="574" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="501.5" y="574" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<g class="rm-n" data-n="s6">
+<circle cx="696" cy="446.5" r="21" fill="#def3fd" stroke="#81acc1" stroke-width="1.6"/>
+<text x="696" y="451.9" font-size="15" font-weight="700" fill="#24546b" text-anchor="middle">6</text>
+<text x="696" y="488" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">Rediscovery</text>
+<text x="696" y="501.5" font-size="10.8" fill="#5e6276" text-anchor="middle">Wire and corner from the</text>
+<text x="696" y="514.5" font-size="10.8" fill="#5e6276" text-anchor="middle">netlist alone.</text>
+<text x="696" y="528" font-size="10.8" fill="#2d3245" text-anchor="middle">0 of 7 built</text></g>
+<rect x="662.5" y="536.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="672.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="682.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="692.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="702.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="712.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="722.5" y="536.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<g class="rm-n" data-n="s7">
+<circle cx="842" cy="446.5" r="21" fill="#def3fd" stroke="#81acc1" stroke-width="1.6"/>
+<text x="842" y="451.9" font-size="15" font-weight="700" fill="#24546b" text-anchor="middle">7</text>
+<text x="842" y="488" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">The flow for other</text>
+<text x="842" y="502.5" font-size="12.5" font-weight="700" fill="#2d3245" text-anchor="middle">rules</text>
+<text x="842" y="516" font-size="10.8" fill="#5e6276" text-anchor="middle">One more rule certified.</text>
+<text x="842" y="529.5" font-size="10.8" fill="#2d3245" text-anchor="middle">0 of 13 built</text></g>
+<rect x="783.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="793.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="803.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="813.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="823.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="833.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="843.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="853.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="863.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="873.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="883.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="893.5" y="538" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="783.5" y="548" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<g class="rm-c rm-g2" data-r="system.arithmetic">
+<circle cx="679" cy="233" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="679" y="253" font-size="10.8" fill="#2d3245" text-anchor="middle">Arithmetic</text>
+<text x="679" y="265" font-size="10" fill="#5e6276" text-anchor="middle">by hand</text></g>
+<g class="rm-c rm-g2" data-r="system.counter">
+<circle cx="761.8" cy="233" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="761.8" y="253" font-size="10.8" fill="#2d3245" text-anchor="middle">Counter</text>
+<text x="761.8" y="265" font-size="10" fill="#5e6276" text-anchor="middle">by hand</text></g>
+<g class="rm-c rm-g2" data-r="system.memory">
+<circle cx="844.6" cy="233" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="844.6" y="253" font-size="10.8" fill="#2d3245" text-anchor="middle">Memory</text>
+<text x="844.6" y="265" font-size="10" fill="#5e6276" text-anchor="middle">by hand</text></g>
+<g class="rm-c rm-g2" data-r="system.display">
+<circle cx="927.4" cy="233" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="927.4" y="253" font-size="10.8" fill="#2d3245" text-anchor="middle">Display</text>
+<text x="927.4" y="265" font-size="10" fill="#5e6276" text-anchor="middle">by hand</text></g>
+<g class="rm-c rm-g2" data-r="system.processor">
+<circle cx="1010.2" cy="233" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="1010.2" y="253" font-size="10.8" fill="#2d3245" text-anchor="middle">Processor</text></g>
+<g class="rm-c rm-g2" data-r="system.computer">
+<circle cx="1093" cy="233" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="1093" y="253" font-size="10.8" fill="#2d3245" text-anchor="middle">Computer</text></g>
+<g class="rm-c rm-g2" data-r="rule.hutton32">
+<circle cx="949" cy="446.5" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="949" y="466.5" font-size="10.8" fill="#2d3245" text-anchor="middle">Hutton32</text></g>
+<g class="rm-c rm-g2" data-r="rule.family">
+<circle cx="1018.3" cy="446.5" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="1018.3" y="466.5" font-size="10.8" fill="#2d3245" text-anchor="middle">The older</text>
+<text x="1018.3" y="478.5" font-size="10.8" fill="#2d3245" text-anchor="middle">family</text></g>
+<g class="rm-c rm-g2" data-r="rule.undirected rule.moving">
+<circle cx="1087.7" cy="446.5" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="1087.7" y="466.5" font-size="10.8" fill="#2d3245" text-anchor="middle">Other signals</text></g>
+<g class="rm-c rm-g2" data-r="class.all">
+<circle cx="1157" cy="446.5" r="6.5" fill="#ffffff" stroke="#81acc1" stroke-width="2.2"/></g>
+<g class="rm-t">
+<text x="1157" y="466.5" font-size="10.8" fill="#2d3245" text-anchor="middle">A whole</text>
+<text x="1157" y="478.5" font-size="10.8" fill="#2d3245" text-anchor="middle">class</text></g>
+<g class="rm-t">
+<text x="886" y="218" font-size="11" fill="#24546b" text-anchor="middle">the ladder of circuits</text>
+<text x="1053" y="431.5" font-size="11" fill="#24546b" text-anchor="middle">the ladder of rules</text></g>
+<g class="rm-e" data-a="s3" data-b="t7">
+<path d="M391 233V92Q391 84 399 84H411" fill="none" stroke="#b99cce" stroke-width="1.6"/></g>
+<g class="rm-e" data-a="t7" data-b="end">
+<path d="M436 84H1167" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1165 80.4L1172 84L1165 87.6Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t7">
+<circle cx="422" cy="84" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<text x="422" y="88.3" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">7</text>
+<text x="441" y="75.5" font-size="12.5" font-weight="700" fill="#2d3245">Circuits that build circuits</text>
+<text x="603.2" y="75.5" font-size="10.8" fill="#2d3245">0 of 8 built</text>
+<text x="663" y="75.5" font-size="10.8" fill="#5e6276">A writer of the sheet with a contract and a proof.</text></g>
+<rect x="1076.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1086.5" y="80.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1096.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1106.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1116.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1126.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1136.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1146.5" y="80.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1177" y="74" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="1187" y="88.3" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">G</text>
+<g class="rm-e" data-a="s4" data-b="t5">
+<path d="M560 233V132Q560 124 568 124H580" fill="none" stroke="#b99cce" stroke-width="1.6"/></g>
+<g class="rm-e" data-a="t5" data-b="end">
+<path d="M605 124H1167" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1165 120.4L1172 124L1165 127.6Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t5">
+<circle cx="591" cy="124" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<text x="591" y="128.3" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">5</text>
+<text x="610" y="115.5" font-size="12.5" font-weight="700" fill="#2d3245">Full pipelines</text>
+<text x="697.9" y="115.5" font-size="10.8" fill="#2d3245">0 of 7 built</text>
+<text x="757.7" y="115.5" font-size="10.8" fill="#5e6276">Words without a gap between them.</text></g>
+<rect x="1078.5" y="120.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1088.5" y="120.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1102.5" y="120.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1116.5" y="120.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1126.5" y="120.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1136.5" y="120.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1146.5" y="120.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1177" y="114" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="1187" y="128.3" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">F</text>
+<g class="rm-e" data-a="s4" data-b="t4">
+<path d="M560 233V172Q560 164 568 164H580" fill="none" stroke="#b99cce" stroke-width="1.6"/></g>
+<g class="rm-e" data-a="t4" data-b="end">
+<path d="M605 164H1143" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1141 160.4L1148 164L1141 167.6Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t4">
+<circle cx="591" cy="164" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<text x="591" y="168.3" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">4</text>
+<text x="610" y="155.5" font-size="12.5" font-weight="700" fill="#2d3245">Space and time as one problem</text>
+<text x="805.6" y="155.5" font-size="10.8" fill="#2d3245">0 of 8 built</text>
+<text x="865.4" y="155.5" font-size="10.8" fill="#5e6276">What the monotone discipline costs.</text></g>
+<rect x="1048.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1058.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1068.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1082.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1092.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1102.5" y="160.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1112.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1122.5" y="160.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1153" y="154" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="1163" y="168.3" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">C</text>
+<rect x="1177" y="154" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="1187" y="168.3" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">F</text>
+<circle class="rm-g" cx="391" cy="233" r="3" fill="#b99cce"/>
+<circle class="rm-g" cx="560" cy="233" r="3" fill="#b99cce"/>
+<g class="rm-e" data-a="s5" data-b="t2">
+<path d="M623 446.5V618.5Q623 626.5 631 626.5H643" fill="none" stroke="#b99cce" stroke-width="1.6"/></g>
+<circle class="rm-g" cx="623" cy="446.5" r="3" fill="#b99cce"/>
+<g class="rm-e" data-a="t2" data-b="end">
+<path d="M668 626.5H1167" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1165 622.9L1172 626.5L1165 630.1Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t2">
+<circle cx="654" cy="626.5" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<text x="654" y="630.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">2</text>
+<text x="673" y="618" font-size="12.5" font-weight="700" fill="#2d3245">Atlas of cells</text>
+<text x="758.1" y="618" font-size="10.8" fill="#2d3245">0 of 10 built</text>
+<text x="824" y="618" font-size="10.8" fill="#5e6276">The 16 functions of two inputs.</text></g>
+<rect x="1048.5" y="623" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1052 624.5L1054 626.5L1052 628.5L1050 626.5Z" fill="#d87183"/>
+<rect x="1058.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1068.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1078.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1088.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1098.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1112.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1126.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1136.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1146.5" y="623" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1177" y="616.5" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="1187" y="630.8" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">B</text>
+<g class="rm-e" data-a="t1" data-b="end">
+<path d="M78 671.5H1167" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1165 667.9L1172 671.5L1165 675.1Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t1">
+<circle cx="64" cy="671.5" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M64 660.5A11 11 0 0 1 71.4 663.4" fill="none" stroke="#58a669" stroke-width="2.6" stroke-linecap="round"/>
+<text x="64" y="675.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">1</text>
+<text x="83" y="663" font-size="12.5" font-weight="700" fill="#2d3245">Proofs by machine</text>
+<text x="202.8" y="663" font-size="10.8" fill="#2d3245">2 of 17 built</text>
+<text x="268.7" y="663" font-size="10.8" fill="#5e6276">The first contracts, and a count of what is proved.</text></g>
+<rect x="970.5" y="668" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="980.5" y="668" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<rect x="994.5" y="668" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1004.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1018.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1032.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1042.5" y="668" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1046 669.5L1048 671.5L1046 673.5L1044 671.5Z" fill="#d87183"/>
+<rect x="1052.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1066.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1076.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1086.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1096.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1106.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1116.5" y="668" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1120 669.5L1122 671.5L1120 673.5L1118 671.5Z" fill="#d87183"/>
+<rect x="1126.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1136.5" y="668" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1146.5" y="668" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1150 669.5L1152 671.5L1150 673.5L1148 671.5Z" fill="#d87183"/>
+<rect x="1177" y="661.5" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="1187" y="675.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">E</text>
+<g class="rm-t">
+<text x="83" y="685.5" font-size="10.8" fill="#4d246b">begins at once</text></g>
+<g class="rm-e" data-a="s3" data-b="t1">
+<circle cx="356" cy="671.5" r="4" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/></g>
+<g class="rm-t">
+<text x="364" y="685.5" font-size="10.8" fill="#4d246b">after step 3: 3 items</text></g>
+<g class="rm-e" data-a="s4" data-b="t1">
+<circle cx="525" cy="671.5" r="4" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/></g>
+<g class="rm-t">
+<text x="533" y="685.5" font-size="10.8" fill="#4d246b">after step 4: 2 items</text></g>
+<g class="rm-e" data-a="t3" data-b="end">
+<path d="M78 716.5H1167" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1165 712.9L1172 716.5L1165 720.1Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t3">
+<circle cx="64" cy="716.5" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<text x="64" y="720.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">3</text>
+<text x="83" y="708" font-size="12.5" font-weight="700" fill="#2d3245">The speed of logic</text>
+<text x="200.7" y="708" font-size="10.8" fill="#2d3245">0 of 9 built</text>
+<text x="260.6" y="708" font-size="10.8" fill="#5e6276">Whether AND can be as fast as a wire.</text></g>
+<rect x="1050.5" y="713" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1060.5" y="713" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1070.5" y="713" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1084.5" y="713" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1094.5" y="713" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1108.5" y="713" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1122.5" y="713" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1136.5" y="713" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1146.5" y="713" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1150 714.5L1152 716.5L1150 718.5L1148 716.5Z" fill="#d87183"/>
+<rect x="1177" y="706.5" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="1187" y="720.8" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">B</text>
+<g class="rm-t">
+<text x="83" y="730.5" font-size="10.8" fill="#4d246b">begins at once</text></g>
+<g class="rm-e" data-a="s5" data-b="t3">
+<circle cx="550" cy="716.5" r="4" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/></g>
+<g class="rm-t">
+<text x="558" y="730.5" font-size="10.8" fill="#4d246b">after step 5: 4 items</text></g>
+<g class="rm-e" data-a="s7" data-b="t3">
+<circle cx="842" cy="716.5" r="4" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/></g>
+<g class="rm-t">
+<text x="850" y="730.5" font-size="10.8" fill="#4d246b">after step 7: 1 item</text></g>
+<g class="rm-e" data-a="t6" data-b="end">
+<path d="M78 761.5H1167" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<path d="M1165 757.9L1172 761.5L1165 765.1Z" fill="#b99cce"/></g>
+<g class="rm-n" data-n="t6">
+<circle cx="64" cy="761.5" r="11" fill="#f0defd" stroke="#b99cce" stroke-width="1.6"/>
+<text x="64" y="765.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">6</text>
+<text x="83" y="753" font-size="12.5" font-weight="700" fill="#2d3245">Which rules compute</text>
+<text x="217.4" y="753" font-size="10.8" fill="#2d3245">0 of 8 built</text>
+<text x="277.2" y="753" font-size="10.8" fill="#5e6276">The rules of a class of 4096 that carry a signal.</text></g>
+<rect x="1072.5" y="758" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1086.5" y="758" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1096.5" y="758" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1106.5" y="758" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1116.5" y="758" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1126.5" y="758" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1130 759.5L1132 761.5L1130 763.5L1128 761.5Z" fill="#d87183"/>
+<rect x="1136.5" y="758" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1146.5" y="758" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1177" y="751.5" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="1187" y="765.8" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">D</text>
+<g class="rm-t">
+<text x="83" y="775.5" font-size="10.8" fill="#4d246b">begins at once</text></g>
+<g class="rm-e" data-a="s6" data-b="t6">
+<circle cx="696" cy="761.5" r="4" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/></g>
+<g class="rm-t">
+<text x="704" y="775.5" font-size="10.8" fill="#4d246b">after step 6: 1 item</text></g>
+<g class="rm-e" data-a="s7" data-b="t6">
+<circle cx="842" cy="761.5" r="4" fill="#ffffff" stroke="#b99cce" stroke-width="1.8"/></g>
+<g class="rm-t">
+<text x="850" y="775.5" font-size="10.8" fill="#4d246b">after step 7: 2 items</text></g>
+<g class="rm-e" data-a="s8" data-b="end">
+<path d="M88 812.5H1192" fill="none" stroke="#9aa7b4" stroke-width="1.6"/>
+<path d="M1190 808.9L1197 812.5L1190 816.1Z" fill="#9aa7b4"/></g>
+<g class="rm-n" data-n="s8">
+<circle cx="64" cy="812.5" r="21" fill="#e9edf1" stroke="#9aa7b4" stroke-width="1.6"/>
+<text x="64" y="817.9" font-size="15" font-weight="700" fill="#2d3245" text-anchor="middle">8</text>
+<text x="93" y="804" font-size="12.5" font-weight="700" fill="#2d3245">Benchmarks and results</text>
+<text x="246.2" y="804" font-size="10.8" fill="#2d3245">0 of 10 built</text>
+<text x="312" y="804" font-size="10.8" fill="#5e6276">Every number rebuilt by one command.</text></g>
+<rect x="1069.5" y="809" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<rect x="1079.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1093.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1103.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1113.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1123.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1137.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1151.5" y="809" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<rect x="1161.5" y="809" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1165 810.5L1167 812.5L1165 814.5L1163 812.5Z" fill="#d87183"/>
+<rect x="1171.5" y="809" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M1175 810.5L1177 812.5L1175 814.5L1173 812.5Z" fill="#d87183"/>
+<g class="rm-t">
+<text x="93" y="826.5" font-size="10.8" fill="#5e6276">beside every step</text></g>
+<path d="M64 206V199H356V206M210 199V192" fill="none" stroke="#cd9898" stroke-width="1.4" class="rm-g"/>
+<rect x="110.5" y="168" width="198.9" height="24" rx="5" fill="#fddfdf" stroke="#cd9898" stroke-width="1.2"/>
+<text x="210" y="184" font-size="11.5" font-weight="700" fill="#6b2424" text-anchor="middle">A: Contracts and a verified basis</text>
+<circle cx="11" cy="69.5" r="6.5" fill="#fddfdf" stroke="#cd9898" stroke-width="1.4"/>
+<circle cx="28" cy="69.5" r="6.5" fill="#def3fd" stroke="#81acc1" stroke-width="1.4"/>
+<path d="M11 63A6.5 6.5 0 0 1 17.2 71.5" fill="none" stroke="#58a669" stroke-width="2.2" stroke-linecap="round"/>
+<text x="43" y="73" font-size="11" fill="#5e6276">a step, in the colour of its main phase; the green arc is the share built</text>
+<g class="rm-s" data-s="built">
+<rect x="3.5" y="82.5" width="7" height="7" rx="1.3" fill="#9dd9a5" stroke="#449057"/>
+<text x="16" y="90" font-size="11" fill="#2d3245">14 built</text></g>
+<g class="rm-s" data-s="ready">
+<rect x="63" y="82.5" width="7" height="7" rx="1.3" fill="#a3caff" stroke="#538cd0"/>
+<text x="75.5" y="90" font-size="11" fill="#2d3245">27 ready to build</text></g>
+<g class="rm-s" data-s="queued">
+<rect x="168.3" y="82.5" width="7" height="7" rx="1.3" fill="#e0e5ef" stroke="#b2bbcc"/>
+<text x="180.8" y="90" font-size="11" fill="#2d3245">214 after other items</text></g>
+<g class="rm-s" data-s="waiting">
+<rect x="3.5" y="98.5" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M7 100L9 102L7 104L5 102Z" fill="#d87183"/>
+<text x="16" y="106" font-size="11" fill="#2d3245">11 waiting for people</text></g>
+<path d="M3 116H29" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M27 112.4L34 116L27 119.6Z" fill="#a3b0bd"/>
+<path d="M3 123H34" fill="none" stroke="#a3b0bd" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="43" y="123" font-size="11" fill="#5e6276">leads to what needs it; dashed: only orders it</text>
+<circle cx="19" cy="136" r="5.5" fill="#ffffff" stroke="#81acc1" stroke-width="2"/>
+<text x="43" y="140" font-size="11" fill="#5e6276">a circuit or a rule to reach, filled once built</text>
+<path d="M3 153H20" fill="none" stroke="#b99cce" stroke-width="1.6"/>
+<rect x="21" y="146.5" width="13" height="13" rx="3" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="43" y="157" font-size="11" fill="#5e6276">a track of research and the text it leads to</text>
+<path d="M3 846.5H1197" fill="none" stroke="#e5e1ee" stroke-width="1"/>
+<text x="3" y="864.5" font-size="9.5" font-weight="700" fill="#5e6276" letter-spacing="0.6">TEXTS TO PUBLISH</text>
+<rect x="150" y="854.5" width="20" height="20" rx="4" fill="#fddfdf" stroke="#cd9898" stroke-width="1.3"/>
+<text x="160" y="868.8" font-size="12" font-weight="700" fill="#6b2424" text-anchor="middle">A</text>
+<text x="176" y="865" font-size="10.8" fill="#2d3245">Contracts and a</text>
+<text x="176" y="877.5" font-size="10.8" fill="#2d3245">verified basis</text>
+<rect x="280.9" y="854.5" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="290.9" y="868.8" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">B</text>
+<text x="306.9" y="865" font-size="10.8" fill="#2d3245">The atlas and the</text>
+<text x="306.9" y="877.5" font-size="10.8" fill="#2d3245">speed of logic</text>
+<rect x="411.8" y="854.5" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="421.8" y="868.8" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">C</text>
+<text x="437.8" y="865" font-size="10.8" fill="#2d3245">Lag and the faster</text>
+<text x="437.8" y="877.5" font-size="10.8" fill="#2d3245">circuits</text>
+<rect x="549.1" y="860" width="7" height="7" rx="1.3" fill="#ffc7cc" stroke="#d87183"/>
+<path d="M552.6 861.5L554.6 863.5L552.6 865.5L550.6 863.5Z" fill="#d87183"/>
+<text x="561.6" y="865" font-size="10.8" fill="#2d3245">Have a person go</text>
+<text x="561.6" y="877.5" font-size="10.8" fill="#2d3245">through the</text>
+<text x="561.6" y="890" font-size="10.8" fill="#2d3245">statements</text>
+<rect x="673.5" y="854.5" width="20" height="20" rx="4" fill="#def3fd" stroke="#81acc1" stroke-width="1.3"/>
+<text x="683.5" y="868.8" font-size="12" font-weight="700" fill="#24546b" text-anchor="middle">D</text>
+<text x="699.5" y="865" font-size="10.8" fill="#2d3245">The census of rules</text>
+<rect x="804.4" y="854.5" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="814.4" y="868.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">E</text>
+<text x="830.4" y="865" font-size="10.8" fill="#2d3245">A flow that proves</text>
+<text x="830.4" y="877.5" font-size="10.8" fill="#2d3245">every stage</text>
+<rect x="935.3" y="854.5" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="945.3" y="868.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">F</text>
+<text x="961.3" y="865" font-size="10.8" fill="#2d3245">Space, time and full</text>
+<text x="961.3" y="877.5" font-size="10.8" fill="#2d3245">pipelines</text>
+<rect x="1066.1" y="854.5" width="20" height="20" rx="4" fill="#f0defd" stroke="#b99cce" stroke-width="1.3"/>
+<text x="1076.1" y="868.8" font-size="12" font-weight="700" fill="#4d246b" text-anchor="middle">G</text>
+<text x="1092.1" y="865" font-size="10.8" fill="#2d3245">Circuits that build</text>
+<text x="1092.1" y="877.5" font-size="10.8" fill="#2d3245">circuits</text>
+<path d="M3 904H1197" fill="none" stroke="#e5e1ee" stroke-width="1"/>
+<text x="3" y="922" font-size="9.5" font-weight="700" fill="#5e6276" letter-spacing="0.6">LEVELS OF PROOF</text>
+<g class="rm-h" data-l="0">
+<text x="150" y="922" font-size="11" fill="#2d3245">tested</text></g>
+<g class="rm-e" data-a="l" data-b="l">
+<path d="M186 918H201" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M199 914.4L206 918L199 921.6Z" fill="#a3b0bd"/></g>
+<g class="rm-h" data-l="1">
+<text x="214" y="922" font-size="11" fill="#2d3245">certified</text></g>
+<g class="rm-e" data-a="l" data-b="l">
+<path d="M258.5 918H273.5" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M271.5 914.4L278.5 918L271.5 921.6Z" fill="#a3b0bd"/></g>
+<g class="rm-h" data-l="2">
+<text x="286.5" y="922" font-size="11" fill="#2d3245">certified least</text></g>
+<g class="rm-e" data-a="l" data-b="l">
+<path d="M357.3 918H372.3" fill="none" stroke="#a3b0bd" stroke-width="1.6"/>
+<path d="M370.3 914.4L377.3 918L370.3 921.6Z" fill="#a3b0bd"/></g>
+<g class="rm-h" data-l="3">
+<text x="385.3" y="922" font-size="11" fill="#2d3245">mechanised</text></g>
+<path d="M3 932H1197" fill="none" stroke="#e5e1ee" stroke-width="1"/>
+<text x="3" y="950" font-size="9.5" font-weight="700" fill="#5e6276" letter-spacing="0.6">BEYOND THE PLAN</text>
+<g class="rm-h" data-d="N22">
+<text x="150" y="950" font-size="10.8" fill="#246b28">The rule as a variable</text></g>
+<g class="rm-h" data-d="N23">
+<text x="280.9" y="950" font-size="10.8" fill="#246b28">Other grids</text></g>
+<g class="rm-h" data-d="N24">
+<text x="411.8" y="950" font-size="10.8" fill="#246b28">A language for the</text>
+<text x="411.8" y="962.5" font-size="10.8" fill="#246b28">medium</text></g>
+<g class="rm-h" data-d="N25">
+<text x="542.6" y="950" font-size="10.8" fill="#246b28">Layouts made for the</text>
+<text x="542.6" y="962.5" font-size="10.8" fill="#246b28">simulator</text></g>
+<g class="rm-h" data-d="N26">
+<text x="673.5" y="950" font-size="10.8" fill="#246b28">A public table of records</text></g>
+<g class="rm-h" data-d="N27">
+<text x="804.4" y="950" font-size="10.8" fill="#246b28">Back to hardware</text></g>
+<g class="rm-h" data-d="N28">
+<text x="935.3" y="950" font-size="10.8" fill="#246b28">Other ways of updating</text></g>
+<g class="rm-h" data-d="N29">
+<text x="1066.1" y="950" font-size="10.8" fill="#246b28">A theory of speed</text></g>
+<g class="rm-links"></g></svg>

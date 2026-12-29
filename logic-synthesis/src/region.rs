@@ -112,6 +112,7 @@ fn place(cells: &[Cell], cell: Cell) -> Option<usize> {
 mod tests {
   use super::*;
 
+  // plan: machine.region
   #[test]
   fn one_cell_reads_its_neighbours_and_is_read_by_them() {
     let one = Region::new(Neighbourhood::VonNeumann, [(5, 7)]);
@@ -121,6 +122,7 @@ mod tests {
     assert_eq!(Region::new(Neighbourhood::OneDimensional, [(5, 7)]).outer_boundary(), [(4, 7), (6, 7)]);
   }
 
+  // plan: machine.region
   #[test]
   fn a_hole_belongs_to_the_outer_boundary() {
     // a ring of eight cells about one that is not in the region
@@ -131,6 +133,7 @@ mod tests {
     assert_eq!(ring.inner_boundary(), ring.cells());
   }
 
+  // plan: machine.region
   #[test]
   fn order_and_repetition_do_not_matter() {
     let there = [(0, 0), (1, 0), (0, 1), (3, -2)];
@@ -139,6 +142,7 @@ mod tests {
     assert_eq!(Region::new(Neighbourhood::Moore, there).cells(), [(3, -2), (0, 0), (1, 0), (0, 1)]);
   }
 
+  // plan: machine.region
   #[test]
   fn a_rectangle_is_its_cells() {
     let rect = Region::rectangle(Neighbourhood::VonNeumann, Rect::new(-1, 2, 4, 3));
@@ -149,6 +153,7 @@ mod tests {
     assert_eq!(Region::rectangle(Neighbourhood::Moore, Rect::new(0, 0, 0, 5)).outer_boundary(), []);
   }
 
+  // plan: machine.region
   /// The boundaries against their definitions, cell by cell, on sets with holes and islands.
   #[test]
   fn boundaries_are_as_defined() {

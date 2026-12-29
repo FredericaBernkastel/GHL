@@ -6,8 +6,8 @@ description = "Logic synthesis in radius-1 cellular automata: from a circuit to 
 license = "AGPL-3.0-only"
 
 # GHL without its GPU engines, for what it already has: patterns and their files, rules, and the
-# stepping of a universe (roadmap.md, rule 5). The crate holds no simulator and no reader of pattern
-# files of its own. Its licence is GHL's: the LICENSE of the repository.
+# stepping of a universe (docs/roadmap.html, decision D02). The crate holds no simulator and no reader of
+# pattern files of its own. Its licence is GHL's: the LICENSE of the repository.
 [dependencies]
 ghl = { path = "../ghl", default-features = false }
 # the netlist of a rule and the neighbourhoods, which GHL takes from here too

@@ -5,8 +5,8 @@
     python tools/lean_coverage.py --check   exit 1 if the page or the badge are not what the sources give
     python tools/lean_coverage.py --list unsafe   the functions of one class, a line each
 
-The workspace's Rust code is to be proved in Lean 4 through hax (logic-synthesis/roadmap.md,
-"The proofs of the Rust code"). A function is *proved* when it carries a hax contract
+The workspace's Rust code is to be proved in Lean 4 through hax (logic-synthesis/docs/roadmap.html,
+decision D05). A function is *proved* when it carries a hax contract
 (`#[cfg_attr(hax, requires(..))]`, `#[cfg_attr(hax, ensures(..))]`) and Lean has checked the theorem
 hax states for that contract. A contract that is assumed, for code hax does not carry into Lean, is no proof.
 The coverage is the lines of the proved functions over the lines of all functions. It says that
@@ -510,8 +510,9 @@ into Lean, is no proof. The badge shows the proved share of the total.
 
 The coverage says that what the contracts state is proved. It does not say that they state
 enough: which statements carry the weight in each crate is written in
-[the roadmap](../../logic-synthesis/roadmap.md#the-proofs-of-the-rust-code), with the order of the
-crates and what stands between the code and its proof.
+[the development plan](../../logic-synthesis/docs/roadmap.html), a page to open in a browser
+("Can everything be proved?"), with the order of the crates and what stands between the code and
+its proof.
 
 The other four columns say what stands between the code and hax today. hax takes safe Rust
 without threads, and code that calls another crate needs a model of that crate. Every function is

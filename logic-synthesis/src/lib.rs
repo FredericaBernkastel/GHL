@@ -1,8 +1,9 @@
 //! Logic synthesis in radius-1 cellular automata: from the description of a circuit to a pattern of
 //! cells that computes it.
 //!
-//! `README.md` says what the crate is for and gives the definitions its code follows, `roadmap.md`
-//! in which steps it is built. There is no synthesis yet, but what the steps rest on:
+//! `README.md` says what the crate is for and gives the definitions its code follows.
+//! `docs/roadmap.html`, a page to open in a browser, explains the project from its principles and
+//! keeps the plan of what is built. There is no synthesis yet, but what it rests on:
 //!
 //! * [`Region`]: a finite set of cells with the boundaries across which it reads the plane and is
 //!   read by it;

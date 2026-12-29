@@ -265,6 +265,7 @@ mod tests {
     states.iter().find(|(c, _)| *c == cell).expect("a cell of the square").1
   }
 
+  // plan: machine.step
   /// The machine's step on words against the rule's own table, in 64 environments.
   #[test]
   fn a_generation_is_the_rule_on_every_cell() {
@@ -285,6 +286,7 @@ mod tests {
     }
   }
 
+  // plan: machine.clauses
   /// The formula of two generations against the same on words. In the formula the first state is
   /// given and the inputs are open, so its assignments are the environments: with the inputs of an
   /// environment it has the last state that the words have, and with these inputs no other.
@@ -336,6 +338,7 @@ mod tests {
     }
   }
 
+  // plan: machine.ground
   #[test]
   fn ground_adds_nothing_to_a_formula() {
     for name in RULES {
@@ -350,6 +353,7 @@ mod tests {
     }
   }
 
+  // plan: machine.output
   #[test]
   fn the_output_is_the_state_on_the_inner_boundary() {
     let machine = Machine::new(&Rule::named("Hutton32b").unwrap(), (0..20).map(|i| (i % 5, i / 5))).unwrap();
@@ -360,6 +364,7 @@ mod tests {
     assert!(output.iter().all(|&((x, y), state)| i64::from(state) == x + 5 * y));
   }
 
+  // plan: machine.refusals
   #[test]
   fn only_a_rule_with_one_netlist_has_machines() {
     let rule = "@RULE Rule90\n@TABLE\nn_states:2\nneighborhood:oneDimensional\nsymmetries:none\n0,1,0,1\n0,0,1,1\n1,1,0,1\n1,0,1,1\n1,0,0,0\n1,1,1,0\n";
@@ -369,6 +374,7 @@ mod tests {
     assert_eq!(Machine::new(&flashing, [(0, 0)]).unwrap_err(), MachineError::Alternates { rule: "B0/S23".into() });
   }
 
+  // plan: machine.refusals
   #[test]
   #[should_panic(expected = "bits in a state of this region")]
   fn a_state_of_another_region_is_refused() {

@@ -218,6 +218,7 @@ mod tests {
     }
   }
 
+  // plan: machine.environments
   #[test]
   fn words_carry_64_cases_apart() {
     let state = |e: usize| (e * 37 % 251) as u8;
@@ -231,6 +232,7 @@ mod tests {
     assert_eq!(Words.fixed_cell(0b101), [!0, 0, !0, 0, 0, 0, 0, 0]);
   }
 
+  // plan: machine.environments
   #[test]
   fn gates_on_words_are_their_functions() {
     // environments 0 to 3 hold the four cases of two bits
@@ -244,6 +246,7 @@ mod tests {
     assert_eq!((Words.constant(false), Words.constant(true)), (0, !0));
   }
 
+  // plan: machine.clauses
   /// Every gate on every pair of constants, literals and complements: in each assignment of the
   /// open literals the output has the value of its function, and can have no other.
   #[test]
@@ -269,6 +272,7 @@ mod tests {
     }
   }
 
+  // plan: machine.clauses
   /// An open cell takes each state of its rule and no other, for every number of states.
   #[test]
   fn an_open_cell_has_the_states_of_its_rule() {
@@ -291,6 +295,7 @@ mod tests {
     }
   }
 
+  // plan: machine.ground
   #[test]
   fn constants_and_repeated_literals_cost_nothing() {
     let mut c = Clauses::new();

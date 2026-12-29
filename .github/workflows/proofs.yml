@@ -45,8 +45,10 @@ jobs:
           install cargo-hax "$HOME/.cargo/bin/"
           ./elan-init -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # plan: lean.build
       - name: the proofs, and their listing
         run: python3 tools/lean_proofs.py --check
+      # plan: lean.coverage
       - name: the page and the badge of the Lean coverage
         run: python3 tools/lean_coverage.py --check
       - name: what hax wrote

@@ -12,7 +12,7 @@
 //! This crate adds no dependency of its own to those of GHL, and a solver whose
 //! search can be read and instrumented here keeps that. Its answers are not
 //! taken on trust either way: a model is checked by evaluating it, and a
-//! refutation is to be checked by a second program (`roadmap.md`, step 3).
+//! refutation is to be checked by a second program (`docs/roadmap.html`, step 3).
 //!
 //! The solver was written by the author of this workspace for another project
 //! and is copied from it, with its comments adapted.
@@ -852,17 +852,20 @@ mod tests {
     })
   }
 
+  // plan: solver.decides
   #[test]
   fn a_trivial_formula_is_satisfied_and_the_model_says_so() {
     assert!(check_model(3, &[&[1, 2], &[-1, 3], &[-2, -3]]));
   }
 
+  // plan: solver.decides
   #[test]
   fn a_contradiction_is_refused() {
     assert_eq!(solve_cnf(1, &[&[1], &[-1]]), Verdict::Unsat);
     assert_eq!(solve_cnf(2, &[&[1, 2], &[1, -2], &[-1, 2], &[-1, -2]]), Verdict::Unsat);
   }
 
+  // plan: solver.decides
   /// **The pigeonhole principle**, which is the standard stress test for clause
   /// learning and is exponential for resolution: `n + 1` pigeons into `n` holes
   /// is unsatisfiable and a solver has to prove it. Small `n` here because the
@@ -888,6 +891,7 @@ mod tests {
     }
   }
 
+  // plan: solver.decides
   /// `n` pigeons into `n` holes is satisfiable, and the model must be a genuine
   /// permutation. The companion to the test above: together they show the
   /// solver is deciding rather than always answering one way.
@@ -910,6 +914,7 @@ mod tests {
     assert!(check_model(n * n, &refs));
   }
 
+  // plan: solver.decides
   /// **Against brute force, on every formula of a small shape.**
   ///
   /// A solver is wrong in the cases nobody thought of, so this enumerates
@@ -953,6 +958,7 @@ mod tests {
     assert_eq!(checked, 3276, "the enumeration is not the one this claims to be");
   }
 
+  // plan: solver.decides
   /// Random 3-SAT at the satisfiable end of the ratio, checked by evaluating
   /// the model rather than by trusting the verdict.
   #[test]
@@ -986,6 +992,7 @@ mod tests {
     }
   }
 
+  // plan: solver.repeats
   /// **The same problem gives the same answer**, which this crate requires of
   /// everything it reports and which a solver is the most likely thing to
   /// break — an iteration order over a hash map is enough to do it.
@@ -1025,6 +1032,7 @@ mod tests {
     assert_eq!(run(), run());
   }
 
+  // plan: solver.again
   /// Adding a clause after a solve and solving again keeps everything learnt,
   /// which is what a refinement loop depends on.
   #[test]
@@ -1044,6 +1052,7 @@ mod tests {
     assert_eq!(s.solve(None), Verdict::Unsat);
   }
 
+  // plan: solver.again
   /// A budget that runs out says `Unknown` and says nothing else — it must not
   /// be mistaken for `Unsat`, which is the failure that would turn "too hard
   /// for this budget" into "no such pattern exists".

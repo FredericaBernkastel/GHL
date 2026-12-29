@@ -1,0 +1,20 @@
+/* The pictures that run: a canvas, its buttons, and a table of bits. The colours are those of page.css and figure.css. */
+.demo{display:grid;gap:12px;margin:22px 0 24px;font:400 14px/20px var(--sans)}
+.demo canvas{display:block;max-width:100%}
+.demo .run{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.demo .btn{padding:0 10px}
+.demo .btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.demo .note{margin:0;font-size:13px;line-height:19px;color:var(--muted)}
+.demo input[type=number]{width:5.2em;height:30px;padding:0 6px 0 9px;font:inherit;font-size:15px;color:var(--fg);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-s)}
+.demo output{font-weight:600;font-variant-numeric:tabular-nums}
+.bits{justify-self:start;border-collapse:separate;border-spacing:3px;font:400 13px/20px var(--sans)}
+.bits th,.bits td{border:0;padding:0;text-align:center;vertical-align:middle}
+.bits th{padding-right:10px;font-weight:500;color:var(--fg);text-align:left;white-space:nowrap}
+.bits td>*{display:flex;align-items:center;justify-content:center;width:26px;height:24px;margin:0 auto;padding:0;font:inherit;font-variant-numeric:tabular-nums;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:4px}
+.bits td>button{cursor:pointer}
+.bits td>button:hover{border-color:var(--accent)}
+.bits td>.on{color:var(--on-t);background:var(--on);border-color:var(--on-l)}
+.bits td.now>*{outline:2px solid var(--rm-blue-l);outline-offset:1px}
+@media (max-width:940px){.demo{margin:14px 0 10px}}
+@media (max-width:560px){.demo .run{gap:8px}.bits{border-spacing:1px}.bits td>*{width:24px}}
+@media print{.demo .run{display:none}}
